@@ -1,37 +1,54 @@
 import { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { collection, addDoc, serverTimestamp, doc, updateDoc } from 'firebase/firestore';
+import { collection, addDoc, serverTimestamp, doc, updateDoc, increment, query, where, getDocs, limit, runTransaction } from 'firebase/firestore';
 import { db } from '../lib/firebase';
 import ProgressBar from '../components/modules/checkout/ProgressBar';
 import CheckoutForm from '../components/modules/checkout/CheckoutForm';
 import CheckoutSummary from '../components/modules/checkout/CheckoutSummary';
+import OrderSuccess from '../components/modules/checkout/OrderSuccess';
 import { useUserProfileStore } from '../store/useUserProfileStore';
 import { useCartStore } from '../store/useCartStore';
 import { useOrderStore } from '../store/useOrderStore';
+import { useSettingsStore } from '../store/useSettingsStore';
 
-export type DeliveryMethod = 'delivery' | 'pickup';
+export type DeliveryMethod = 'delivery' | 'pickup' | 'dine-in' | 'kiosk';
 
 export default function Checkout() {
-    const navigate = useNavigate();
     const { profile, updateProfile } = useUserProfileStore();
-    const { items, clearCart, getTotalPrice } = useCartStore();
+    const { items, clearCart, getTotalPrice, getDiscountAmount, appliedCoupon, tableNumber, isCounterOrder } = useCartStore();
     const addOrder = useOrderStore(state => state.addOrder);
+    const { settings } = useSettingsStore();
 
-    const [deliveryMethod, setDeliveryMethod] = useState<DeliveryMethod>('delivery');
+    const [deliveryMethod, setDeliveryMethod] = useState<DeliveryMethod>(
+        isCounterOrder ? 'pickup' : (tableNumber ? 'dine-in' : 'delivery')
+    );
     const [selectedAddressId, setSelectedAddressId] = useState<string | null>(null);
     const [isProcessing, setIsProcessing] = useState(false);
+    const [isOrderSuccess, setIsOrderSuccess] = useState(false);
+    const [lastOrderId, setLastOrderId] = useState('');
+    const [lastOrderNumber, setLastOrderNumber] = useState('');
+    const [confirmedTableNumber, setConfirmedTableNumber] = useState<string | null>(null);
+
+    useEffect(() => {
+        if (tableNumber) {
+            if (isCounterOrder) {
+                setDeliveryMethod('pickup');
+            } else {
+                setDeliveryMethod('dine-in');
+            }
+        }
+    }, [tableNumber, isCounterOrder]);
 
     const [formData, setFormData] = useState({
         fullName: '',
         phoneNumber: '',
         whatsappNumber: '',
         address: '',
-        instructions: ''
+        deliveryInstructions: ''
     });
 
     const hasBaseInfo = !!(profile?.displayName && profile?.phoneNumber && profile?.whatsappNumber);
     const hasAddresses = !!(profile?.addresses && profile.addresses.length > 0);
-    const showInputs = !hasBaseInfo || (deliveryMethod === 'delivery' && !hasAddresses);
+    const showInputs = !hasBaseInfo || (deliveryMethod === 'delivery' && (!hasAddresses || selectedAddressId === null));
 
     // Initialize form data from profile
     useEffect(() => {
@@ -60,11 +77,64 @@ export default function Checkout() {
             return;
         }
 
+        if (settings && !settings.isOpen) {
+            alert("Sorry, the restaurant is currently closed and not accepting orders.");
+            return;
+        }
+
+        // Check if selected method is active
+        if (settings?.orderMethods) {
+            if (deliveryMethod === 'delivery' && !settings.orderMethods.delivery) {
+                alert("Sorry, delivery is currently unavailable.");
+                return;
+            }
+            if (deliveryMethod === 'pickup' && !settings.orderMethods.pickup) {
+                alert("Sorry, pickup is currently unavailable.");
+                return;
+            }
+            if (isCounterOrder && settings.orderMethods.counter === false) {
+                alert("Sorry, the self-service kiosk is currently unavailable.");
+                return;
+            }
+            if (deliveryMethod === 'dine-in') {
+                if (!settings.orderMethods.dineIn) {
+                    alert("Sorry, dine-in is currently unavailable.");
+                    return;
+                }
+
+                // Extra check for QR/Table activity
+                if (tableNumber) {
+                    try {
+                        const tablesRef = collection(db, 'tables');
+                        const q = query(tablesRef, where('number', '==', tableNumber), limit(1));
+                        const tableSnap = await getDocs(q);
+
+                        if (!tableSnap.empty) {
+                            const tableData = tableSnap.docs[0].data();
+                            if (tableData.isActive === false) {
+                                alert("This QR code / Table is currently inactive. Please contact staff.");
+                                return;
+                            }
+                        }
+                    } catch (err) {
+                        console.error("Error checking table status:", err);
+                        // We allow it if there's a technical error checking status to avoid blocking customers
+                    }
+                }
+            }
+        }
+
+        const subtotal = getTotalPrice();
+        if (settings && subtotal < settings.minimumOrderAmount) {
+            alert(`Minimum order amount is ${settings.minimumOrderAmount}`);
+            return;
+        }
+
         // Final data to use for order
         let finalAddress = '';
         if (deliveryMethod === 'pickup') {
             finalAddress = 'Store Pickup';
-        } else if (showInputs) {
+        } else if (showInputs || selectedAddressId === null) {
             finalAddress = formData.address;
         } else {
             // User is in selection mode, use selected or first available
@@ -77,7 +147,7 @@ export default function Checkout() {
             phoneNumber: formData.phoneNumber,
             whatsappNumber: formData.whatsappNumber,
             address: finalAddress,
-            instructions: formData.instructions
+            deliveryInstructions: formData.deliveryInstructions
         };
 
         // Basic validation
@@ -129,38 +199,120 @@ export default function Checkout() {
 
             // 2. Create Order
             const subtotal = getTotalPrice();
-            const deliveryFee = deliveryMethod === 'delivery' ? 5 : 0;
-            const tax = subtotal * 0.05;
-            const total = subtotal + deliveryFee + tax;
+            const discount = getDiscountAmount();
+
+            // Use settings for delivery and tax
+            const deliveryFee = deliveryMethod === 'delivery'
+                ? (settings?.freeDeliveryMinOrder && subtotal >= settings.freeDeliveryMinOrder ? 0 : (settings?.deliveryCharges || 0))
+                : 0;
+
+            const taxRate = (settings?.taxPercentage || 0) / 100;
+            const discountedSubtotal = subtotal - discount;
+            const tax = settings?.taxEnabled ? Math.max(0, discountedSubtotal * taxRate) : 0;
+            const total = discountedSubtotal + deliveryFee + tax + (settings?.packagingCharges || 0);
 
             // Sanitize items and fields to avoid 'undefined' Firebase errors
-            const orderItems = items.map(({ description, ...rest }) => {
-                const cleanItem: any = { ...rest };
-                // Ensure no optional fields are undefined
-                if (cleanItem.tags === undefined) delete cleanItem.tags;
-                if (cleanItem.createdAt === undefined) delete cleanItem.createdAt;
-                if (cleanItem.notes === undefined) cleanItem.notes = "";
-                return cleanItem;
-            });
+            const orderItems = items.map(item => ({
+                id: item.id || '',
+                title: item.title || '',
+                price: Number(item.price) || 0,
+                quantity: Number(item.quantity) || 1,
+                imageUrl: item.imageUrl || '',
+                category: item.category || '',
+                selectedVariant: item.selectedVariant || null,
+                isGift: false
+            }));
+
+            // Add Free Gift items to the actual items list if coupon is 'free_item'
+            if (appliedCoupon?.type === 'free_item' && appliedCoupon.freeItems) {
+                appliedCoupon.freeItems.forEach((gift: any) => {
+                    orderItems.push({
+                        id: gift.id || `gift-${Math.random()}`,
+                        title: gift.title,
+                        price: 0,
+                        quantity: 1,
+                        imageUrl: gift.imageUrl || 'https://cdn-icons-png.flaticon.com/512/679/679821.png',
+                        category: 'gift',
+                        selectedVariant: null,
+                        isGift: true
+                    });
+                });
+            }
+
+            // Determine initial payment status based on settings
+            let initialPaymentStatus: 'paid' | 'unpaid' = 'unpaid';
+            const timing = isCounterOrder ? settings?.paymentTiming?.counter :
+                deliveryMethod === 'delivery' ? settings?.paymentTiming?.delivery :
+                    deliveryMethod === 'pickup' ? settings?.paymentTiming?.pickup :
+                        settings?.paymentTiming?.dineIn;
+
+            // 1. Get sequential order number via transaction
+            let orderNumber = '001';
+            try {
+                const counterRef = doc(db, 'settings', 'counters');
+                orderNumber = await runTransaction(db, async (transaction) => {
+                    const counterDoc = await transaction.get(counterRef);
+                    let nextNum = 1;
+                    if (counterDoc.exists()) {
+                        nextNum = (counterDoc.data().lastOrderNumber || 0) + 1;
+                    }
+                    transaction.set(counterRef, { lastOrderNumber: nextNum }, { merge: true });
+                    return nextNum.toString().padStart(3, '0');
+                });
+            } catch (err) {
+                console.error("Error generating order number:", err);
+                // Last resort fallback to make it numeric
+                orderNumber = Math.floor(100 + Math.random() * 899).toString();
+            }
 
             const docRef = await addDoc(collection(db, 'orders'), {
                 uid: profile.uid,
+                orderNumber, // Sequential numeric ID
                 items: orderItems,
-                subtotal,
-                deliveryFee,
-                tax,
-                total,
-                deliveryMethod,
+                subtotal: subtotal || 0,
+                discount: discount || 0,
+                appliedCoupon: appliedCoupon ? {
+                    id: appliedCoupon.id || '',
+                    code: appliedCoupon.code || '',
+                    type: appliedCoupon.type || '',
+                    value: appliedCoupon.value || 0,
+                    freeItems: appliedCoupon.freeItems || []
+                } : null,
+                deliveryFee: deliveryFee || 0,
+                tax: tax || 0,
+                packagingCharges: (settings?.packagingCharges || 0),
+                total: total || 0,
+                deliveryMethod: isCounterOrder ? 'kiosk' : (deliveryMethod || 'pickup'),
+                tableNumber: isCounterOrder ? 'Counter' : (deliveryMethod === 'dine-in' ? (tableNumber || 'Unknown') : null),
                 contactInfo: {
                     fullName: orderData.fullName || "",
                     phoneNumber: orderData.phoneNumber || "",
                     whatsappNumber: orderData.whatsappNumber || "",
                 },
-                shippingAddress: orderData.address || "",
-                instructions: orderData.instructions || "",
-                status: 'pending',
+                shippingAddress: isCounterOrder ? 'Self-Service Kiosk' : (deliveryMethod === 'dine-in' ? `Table ${tableNumber || '?'}` : (orderData.address || "")).toString(),
+                kitchenInstructions: useCartStore.getState().kitchenInstructions || "",
+                deliveryInstructions: orderData.deliveryInstructions || "",
+                instructions: orderData.deliveryInstructions || "", // Legacy fallback
+                status: isCounterOrder ? (settings?.orderVerification?.counter === false ? 'pending' : 'waiting_payment') : (
+                    (deliveryMethod === 'delivery' && settings?.orderVerification?.delivery) ||
+                    (deliveryMethod === 'pickup' && settings?.orderVerification?.pickup) ||
+                    (deliveryMethod === 'dine-in' && settings?.orderVerification?.dineIn)
+                ) ? 'verifying' : 'pending',
+                paymentStatus: initialPaymentStatus,
+                paymentTiming: timing || 'after',
                 createdAt: serverTimestamp()
             });
+
+            // 2.1 Update Coupon Usage
+            if (appliedCoupon) {
+                try {
+                    await updateDoc(doc(db, 'coupons', appliedCoupon.id), {
+                        usedCount: increment(1)
+                    });
+                } catch (couponErr) {
+                    console.error("Failed to update coupon usage:", couponErr);
+                }
+            }
 
             try {
                 // Update local order cache immediately
@@ -172,6 +324,7 @@ export default function Checkout() {
                     tax,
                     total,
                     deliveryMethod,
+                    tableNumber: deliveryMethod === 'dine-in' ? tableNumber : null,
                     status: 'pending',
                     createdAt: Date.now()
                 });
@@ -180,10 +333,13 @@ export default function Checkout() {
                 // We don't fail the whole order if only the local cache update fails
             }
 
-            // 3. Clear Cart and Redirect
+            // 3. Clear Cart and Update UI
+            setConfirmedTableNumber(tableNumber);
             clearCart();
-            alert("Order placed successfully!");
-            navigate('/profile'); // Redirecting to profile/orders
+            setLastOrderId(docRef.id);
+            setLastOrderNumber(orderNumber);
+            setIsOrderSuccess(true);
+            window.scrollTo({ top: 0, behavior: 'smooth' });
 
         } catch (error) {
             console.error("Order placement failed:", error);
@@ -192,6 +348,22 @@ export default function Checkout() {
             setIsProcessing(false);
         }
     };
+
+    if (isOrderSuccess) {
+        return (
+            <div className="px-4 md:px-10 lg:px-20 xl:px-40 flex flex-1 justify-center py-12">
+                <div className="flex flex-col max-w-[1200px] flex-1">
+                    <OrderSuccess
+                        orderId={lastOrderId}
+                        orderNumber={lastOrderNumber}
+                        deliveryMethod={deliveryMethod}
+                        tableNumber={confirmedTableNumber}
+                        isCounterOrder={isCounterOrder}
+                    />
+                </div>
+            </div>
+        );
+    }
 
     return (
         <div className="px-4 md:px-10 lg:px-20 xl:px-40 flex flex-1 justify-center py-12">
@@ -202,7 +374,7 @@ export default function Checkout() {
                             <h1 className="text-white text-4xl md:text-5xl font-bold leading-tight pb-1 bg-gradient-to-r from-primary via-primary-light to-primary bg-clip-text text-transparent animate-gradient bg-[length:200%_auto]">
                                 Checkout
                             </h1>
-                            <p className="text-gray-400 text-base font-light tracking-wide">Finish your order to get your culinary experience started.</p>
+                            <p className="text-muted text-base font-light tracking-wide">Finish your order to get your culinary experience started.</p>
                         </div>
 
                         <ProgressBar />

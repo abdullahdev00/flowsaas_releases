@@ -19,10 +19,10 @@ export default function Button({
     const baseStyles = "inline-flex items-center justify-center rounded-full font-bold transition-all duration-300 focus:outline-none disabled:opacity-50 disabled:cursor-not-allowed active:scale-95";
 
     const variants = {
-        primary: "bg-primary text-black shadow-[0_0_20px_rgba(212,175,55,0.3)] hover:shadow-[0_0_30px_rgba(212,175,55,0.5)] hover:bg-primary-light",
-        outline: "bg-white/5 backdrop-blur-md border border-white/20 text-white hover:bg-white/10 hover:border-primary/50 hover:text-primary",
-        ghost: "bg-transparent text-white hover:text-primary",
-        icon: "bg-white/5 border border-white/10 text-white hover:bg-primary hover:text-black"
+        primary: "bg-primary text-white shadow-sm hover:bg-primary-light",
+        outline: "bg-dark/5 backdrop-blur-md border border-dark/10 text-main hover:bg-dark/10 hover:border-primary/50 hover:text-primary",
+        ghost: "bg-transparent text-main hover:text-primary",
+        icon: "bg-dark/5 border border-dark/10 text-main hover:bg-primary hover:text-white"
     };
 
     const sizes = {

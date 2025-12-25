@@ -1,0 +1,169 @@
+
+
+interface CustomerDetailsModalProps {
+    customer: any;
+    orders: any[];
+    onClose: () => void;
+}
+
+export default function CustomerDetailsModal({ customer, orders, onClose }: CustomerDetailsModalProps) {
+    if (!customer) return null;
+
+    const userOrders = orders.filter(o => o.uid === customer.id).sort((a, b) => (b.createdAt?.seconds || 0) - (a.createdAt?.seconds || 0));
+
+    return (
+        <div className="fixed inset-0 z-[150] flex items-center justify-center p-4">
+            <div className="absolute inset-0 bg-black/80 backdrop-blur-sm" onClick={onClose}></div>
+
+            <div className="relative bg-[#0A0A0A] border border-white/10 w-full max-w-4xl rounded-[2.5rem] overflow-hidden shadow-2xl animate-in zoom-in-95 duration-200 flex flex-col max-h-[90vh]">
+                {/* Header */}
+                <div className="p-5 sm:p-8 border-b border-white/5 flex justify-between items-center bg-white/[0.02] shrink-0">
+                    <div className="flex items-center gap-4">
+                        <div className="relative">
+                            {customer.photoURL ? (
+                                <img src={customer.photoURL} alt="" className="size-12 sm:size-14 rounded-2xl border border-white/10 object-cover" />
+                            ) : (
+                                <div className="size-12 sm:size-14 rounded-2xl bg-primary/10 border border-primary/20 flex items-center justify-center text-primary font-black text-xl">
+                                    {customer.displayName?.[0] || '?'}
+                                </div>
+                            )}
+                            {customer.statusType === 'vip' && (
+                                <div className="absolute -top-1 -right-1 size-5 bg-primary rounded-full border-2 border-[#121212] flex items-center justify-center">
+                                    <span className="material-symbols-outlined text-[10px] font-black text-black">star</span>
+                                </div>
+                            )}
+                        </div>
+                        <div className="min-w-0">
+                            <h2 className="text-lg sm:text-2xl font-black text-white flex items-center gap-2 uppercase tracking-tighter truncate">
+                                {customer.displayName || 'Anonymous Identity'}
+                            </h2>
+                            <div className="flex items-center gap-2 mt-1">
+                                <span className={`text-[8px] px-2 py-0.5 rounded-lg border border-white/10 text-gray-400 uppercase font-black tracking-widest bg-white/5`}>
+                                    {customer.status}
+                                </span>
+                                <p className="text-gray-600 text-[8px] font-black uppercase tracking-widest hidden sm:block">ID: {customer.id.slice(-8)}</p>
+                            </div>
+                        </div>
+                    </div>
+                    <button onClick={onClose} className="size-10 rounded-full flex items-center justify-center text-gray-500 hover:text-white hover:bg-white/5 transition-all cursor-pointer">
+                        <span className="material-symbols-outlined">close</span>
+                    </button>
+                </div>
+
+                <div className="overflow-y-auto no-scrollbar p-5 sm:p-8">
+                    <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
+                        {/* Summary Column */}
+                        <div className="space-y-6 sm:space-y-8">
+                            <section>
+                                <h3 className="text-[10px] font-black text-primary uppercase tracking-[0.2em] mb-4 flex items-center gap-2">
+                                    <span className="size-1.5 rounded-full bg-primary"></span>
+                                    Contact Profile
+                                </h3>
+                                <div className="bg-white/5 rounded-[2rem] p-5 border border-white/5 space-y-5">
+                                    <div className="flex flex-col gap-1.5">
+                                        <p className="text-[8px] text-gray-600 uppercase font-black tracking-widest">Digital Address</p>
+                                        <div className="flex items-center gap-3 text-xs sm:text-sm text-white font-bold truncate">
+                                            <span className="material-symbols-outlined text-sm text-gray-500">alternate_email</span>
+                                            {customer.email || 'NOT_REGISTERED'}
+                                        </div>
+                                    </div>
+                                    <div className="flex flex-col gap-1.5">
+                                        <p className="text-[8px] text-gray-600 uppercase font-black tracking-widest">Dialing Code</p>
+                                        <div className="flex items-center gap-3 text-xs sm:text-sm text-white font-black tracking-widest">
+                                            <span className="material-symbols-outlined text-sm text-gray-500">call</span>
+                                            {customer.phoneNumber || customer.whatsappNumber || 'OFFLINE'}
+                                        </div>
+                                    </div>
+                                    <div className="flex flex-col gap-1.5">
+                                        <p className="text-[8px] text-gray-600 uppercase font-black tracking-widest">Onboarding Date</p>
+                                        <div className="flex items-center gap-3 text-xs sm:text-sm text-white font-bold">
+                                            <span className="material-symbols-outlined text-sm text-gray-500">calendar_today</span>
+                                            {customer.createdAt?.seconds ? new Date(customer.createdAt.seconds * 1000).toLocaleDateString() : 'UNKNOWN'}
+                                        </div>
+                                    </div>
+                                </div>
+                            </section>
+
+                            <section>
+                                <h3 className="text-[10px] font-black text-gray-500 uppercase tracking-[0.2em] mb-4 flex items-center gap-2">
+                                    <span className="size-1.5 rounded-full bg-gray-500"></span>
+                                    Logistics Base
+                                </h3>
+                                <div className="space-y-3">
+                                    {customer.addresses?.length > 0 ? (
+                                        customer.addresses.map((addr: any) => (
+                                            <div key={addr.id} className="bg-white/[0.02] rounded-2xl p-4 border border-white/5 group hover:border-primary/20 transition-all">
+                                                <p className="text-[8px] text-primary uppercase font-black mb-1.5 tracking-widest flex items-center gap-2">
+                                                    <span className="material-symbols-outlined text-[10px]">location_on</span>
+                                                    {addr.label}
+                                                </p>
+                                                <p className="text-[11px] text-gray-400 leading-relaxed font-bold uppercase tracking-tight">{addr.address}</p>
+                                            </div>
+                                        ))
+                                    ) : (
+                                        <div className="p-4 bg-white/5 rounded-2xl border border-white/5 border-dashed text-center">
+                                            <p className="text-[10px] text-gray-600 font-bold uppercase tracking-widest">No verified locations</p>
+                                        </div>
+                                    )}
+                                </div>
+                            </section>
+                        </div>
+
+                        {/* Order History Column */}
+                        <div className="lg:col-span-2 space-y-6 sm:space-y-8">
+                            <section>
+                                <div className="flex justify-between items-center mb-4">
+                                    <h3 className="text-[10px] font-black text-primary uppercase tracking-[0.2em] flex items-center gap-2">
+                                        <span className="size-1.5 rounded-full bg-primary"></span>
+                                        Lifecycle History
+                                    </h3>
+                                    <span className="text-[9px] text-gray-600 font-black uppercase tracking-widest bg-white/5 px-2 py-1 rounded-md border border-white/5">{userOrders.length} Total Cycles</span>
+                                </div>
+
+                                <div className="space-y-3">
+                                    {userOrders.length > 0 ? (
+                                        userOrders.map((order: any) => (
+                                            <div key={order.id} className="flex items-center justify-between bg-black/40 p-4 sm:p-5 rounded-2xl border border-white/5 hover:border-primary/20 transition-all group">
+                                                <div className="flex items-center gap-4">
+                                                    <div className={`size-10 sm:size-12 rounded-xl flex items-center justify-center font-black text-[10px] border ${order.status === 'completed' ? 'bg-green-500/10 text-green-500 border-green-500/20' :
+                                                        order.status === 'pending' ? 'bg-amber-500/10 text-amber-500 border-amber-500/20' :
+                                                            'bg-red-500/10 text-red-500 border-red-500/20'
+                                                        }`}>
+                                                        #{order.id.slice(-4).toUpperCase()}
+                                                    </div>
+                                                    <div>
+                                                        <p className="text-xs sm:text-sm text-white font-black uppercase tracking-tight">{new Date(order.createdAt?.seconds * 1000).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })}</p>
+                                                        <p className="text-[8px] sm:text-[9px] text-gray-600 uppercase font-black tracking-widest mt-0.5">{order.items?.length || 0} Assets • {order.deliveryMethod}</p>
+                                                    </div>
+                                                </div>
+                                                <div className="text-right">
+                                                    <p className="text-xs sm:text-sm text-white font-black italic tracking-tighter">Rs. {order.total?.toFixed(0)}</p>
+                                                    <p className={`text-[8px] sm:text-[9px] uppercase font-black tracking-[0.2em] mt-0.5 ${order.status === 'completed' ? 'text-green-500' :
+                                                        order.status === 'pending' ? 'text-amber-500' :
+                                                            'text-red-500'
+                                                        }`}>{order.status}</p>
+                                                </div>
+                                            </div>
+                                        ))
+                                    ) : (
+                                        <div className="py-16 text-center bg-black/20 rounded-[2.5rem] border border-white/5 border-dashed">
+                                            <span className="material-symbols-outlined text-5xl text-gray-800 mb-3">shopping_cart_off</span>
+                                            <p className="text-[10px] text-gray-600 font-black uppercase tracking-[0.2em]">Deployment history is null</p>
+                                        </div>
+                                    )}
+                                </div>
+                            </section>
+                        </div>
+                    </div>
+                </div>
+
+                {/* Footer */}
+                <div className="p-5 sm:p-8 bg-white/[0.02] border-t border-white/5 flex justify-end shrink-0">
+                    <button onClick={onClose} className="w-full sm:w-auto px-10 py-4 bg-primary text-black font-black uppercase tracking-widest rounded-full hover:scale-105 active:scale-95 transition-all text-xs cursor-pointer shadow-xl shadow-primary/20">
+                        Terminate Session
+                    </button>
+                </div>
+            </div>
+        </div>
+    );
+}

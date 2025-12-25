@@ -1,0 +1,565 @@
+import { useState, useEffect } from 'react';
+import { QRCodeSVG } from 'qrcode.react';
+import { db } from '../firebase';
+import {
+    collection,
+    onSnapshot,
+    addDoc,
+    updateDoc,
+    deleteDoc,
+    doc,
+    query,
+    orderBy,
+    serverTimestamp,
+    setDoc,
+    getDoc
+} from 'firebase/firestore';
+import ConfirmationModal from '../components/ui/ConfirmationModal';
+import type { Table, MockupConfig } from '../components/tables/types';
+import TableCard from '../components/tables/TableCard';
+import TableFormModal from '../components/tables/TableFormModal';
+import UrlEditModal from '../components/tables/UrlEditModal';
+import DomainConfig from '../components/tables/DomainConfig';
+import QRDesignModal from '../components/tables/QRDesignModal';
+
+export default function Tables() {
+    const [tables, setTables] = useState<Table[]>([]);
+    const [loading, setLoading] = useState(true);
+    const [isModalOpen, setIsModalOpen] = useState(false);
+    const [editingTable, setEditingTable] = useState<Table | null>(null);
+
+    const [confirmModal, setConfirmModal] = useState<{
+        isOpen: boolean;
+        tableId: string;
+        title: string;
+        message: string;
+    }>({
+        isOpen: false,
+        tableId: '',
+        title: '',
+        message: ''
+    });
+
+    const [urlEditModal, setUrlEditModal] = useState<{
+        isOpen: boolean;
+        tableId: string;
+        url: string;
+    }>({
+        isOpen: false,
+        tableId: '',
+        url: ''
+    });
+
+    const [mockupConfig, setMockupConfig] = useState<MockupConfig | null>(null);
+    const [baseDomain, setBaseDomain] = useState(window.location.origin);
+    const [isDesignModalOpen, setIsDesignModalOpen] = useState(false);
+    const [isDownloading, setIsDownloading] = useState<string | null>(null);
+    const [isProcessing, setIsProcessing] = useState(false);
+
+    useEffect(() => {
+        const q = query(collection(db, 'tables'), orderBy('number', 'asc'));
+        const unsubscribe = onSnapshot(q, (snapshot) => {
+            const tableData = snapshot.docs.map(doc => ({
+                id: doc.id,
+                ...doc.data()
+            })) as Table[];
+            setTables(tableData);
+            setLoading(false);
+        });
+
+        const fetchConfig = async () => {
+            try {
+                const docRef = doc(db, 'settings', 'qr_mockup');
+                const docSnap = await getDoc(docRef);
+                if (docSnap.exists()) {
+                    const data = docSnap.data();
+                    setMockupConfig(data as any);
+                    if (data.baseDomain) setBaseDomain(data.baseDomain);
+                }
+            } catch (err) {
+                console.error(err);
+            }
+        };
+        fetchConfig();
+
+        return () => unsubscribe();
+    }, []);
+
+    const getEncryptedUrl = (number: string) => {
+        const token = btoa(`hs-table-${number}`);
+        const cleanDomain = baseDomain.endsWith('/') ? baseDomain.slice(0, -1) : baseDomain;
+        return `${cleanDomain}/menu?t=${token}`;
+    };
+
+    const handleFormSubmit = async (data: { number: string; capacity: number }) => {
+        const qrUrl = getEncryptedUrl(data.number);
+        if (editingTable) {
+            await updateDoc(doc(db, 'tables', editingTable.id), {
+                number: data.number,
+                capacity: data.capacity,
+                qrUrl
+            });
+        } else {
+            await addDoc(collection(db, 'tables'), {
+                number: data.number,
+                capacity: Number(data.capacity),
+                status: 'available',
+                isActive: true,
+                qrUrl,
+                createdAt: serverTimestamp()
+            });
+        }
+    };
+
+    const handleDelete = async () => {
+        setIsProcessing(true);
+        try {
+            if (confirmModal.title === "Delete Table") {
+                await deleteDoc(doc(db, 'tables', confirmModal.tableId));
+            } else {
+                const table = tables.find(t => t.id === confirmModal.tableId);
+                if (table) {
+                    await updateDoc(doc(db, 'tables', table.id), { isActive: !table.isActive });
+                }
+            }
+            setConfirmModal({ ...confirmModal, isOpen: false });
+        } catch (err) {
+            console.error(err);
+        } finally {
+            setIsProcessing(false);
+        }
+    };
+
+    const handleDownloadRawQR = async (table: Table) => {
+        setIsDownloading(table.id + '-raw');
+        try {
+            const qrSvg = document.getElementById(`qr-${table.id}`) as any;
+            if (!qrSvg) throw new Error("QR SVG not found");
+
+            const svgData = new XMLSerializer().serializeToString(qrSvg);
+            const canvas = document.createElement('canvas');
+            const ctx = canvas.getContext('2d');
+            if (!ctx) return;
+
+            const qrImg = new Image();
+            qrImg.src = 'data:image/svg+xml;base64,' + btoa(svgData);
+
+            await new Promise((resolve) => {
+                qrImg.onload = resolve;
+            });
+
+            canvas.width = 1000;
+            canvas.height = 1000;
+            ctx.fillStyle = 'white';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            ctx.drawImage(qrImg, 50, 50, 900, 900);
+
+            const link = document.createElement('a');
+            link.download = `Table-${table.number}-Pure-QR.png`;
+            link.href = canvas.toDataURL('image/png');
+            link.click();
+        } catch (err) {
+            console.error(err);
+        } finally {
+            setIsDownloading(null);
+        }
+    };
+
+    const handleDownloadBrandedCard = async (table: Table) => {
+        if (!mockupConfig) {
+            alert("Please setup QR Design Mockup first!");
+            setIsDesignModalOpen(true);
+            return;
+        }
+
+        setIsDownloading(table.id + '-branded');
+        try {
+            const canvas = document.createElement('canvas');
+            const ctx = canvas.getContext('2d');
+            if (!ctx) return;
+
+            const bgImg = new Image();
+            bgImg.crossOrigin = "anonymous";
+            bgImg.src = mockupConfig.imageUrl;
+
+            await new Promise((resolve, reject) => {
+                bgImg.onload = resolve;
+                bgImg.onerror = reject;
+            });
+
+            const imgW = bgImg.naturalWidth;
+            const imgH = bgImg.naturalHeight;
+            canvas.width = imgW;
+            canvas.height = imgH;
+            ctx.drawImage(bgImg, 0, 0);
+
+            const qrSvg = document.getElementById(`qr-${table.id}`) as any;
+            if (!qrSvg) throw new Error("QR SVG not found");
+
+            const svgData = new XMLSerializer().serializeToString(qrSvg);
+            const qrImg = new Image();
+            qrImg.src = 'data:image/svg+xml;base64,' + btoa(svgData);
+
+            await new Promise((resolve) => {
+                qrImg.onload = resolve;
+            });
+
+            const qrW = (mockupConfig.qrSize / 100) * imgW;
+            const centerX = (mockupConfig.qrX / 100) * imgW;
+            const centerY = (mockupConfig.qrY / 100) * imgH;
+            const destX = centerX - (qrW / 2);
+            const destY = centerY - (qrW / 2);
+
+            ctx.fillStyle = 'white';
+            ctx.fillRect(destX, destY, qrW, qrW);
+
+            const padding = qrW * 0.1;
+            const qrSizeWithPadding = qrW - (padding * 2);
+            ctx.drawImage(qrImg, destX + padding, destY + padding, qrSizeWithPadding, qrSizeWithPadding);
+
+            const link = document.createElement('a');
+            link.download = `Table-${table.number}-Branded.png`;
+            link.href = canvas.toDataURL('image/png');
+            link.click();
+        } catch (err) {
+            console.error(err);
+        } finally {
+            setIsDownloading(null);
+        }
+    };
+
+    const handleDownloadCounterQR = async () => {
+        setIsDownloading('counter-qr');
+        try {
+            const qrSvg = document.getElementById('counter-qr-hidden') as any;
+            if (!qrSvg) throw new Error("Hidden QR component not found");
+
+            const svgData = new XMLSerializer().serializeToString(qrSvg);
+            const canvas = document.createElement('canvas');
+            const ctx = canvas.getContext('2d');
+            if (!ctx) return;
+
+            const qrImg = new Image();
+            qrImg.src = 'data:image/svg+xml;base64,' + btoa(svgData);
+
+            await new Promise((resolve) => {
+                qrImg.onload = resolve;
+            });
+
+            canvas.width = 1000;
+            canvas.height = 1000;
+            ctx.fillStyle = 'white';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            ctx.drawImage(qrImg, 50, 50, 900, 900);
+
+            const link = document.createElement('a');
+            link.download = `HafizSons-Counter-QR.png`;
+            link.href = canvas.toDataURL('image/png');
+            link.click();
+        } catch (err) {
+            console.error(err);
+        } finally {
+            setIsDownloading(null);
+        }
+    };
+
+    const handleDownloadCounterBranded = async () => {
+        if (!mockupConfig) {
+            alert("Please setup QR Design Mockup first!");
+            setIsDesignModalOpen(true);
+            return;
+        }
+
+        setIsDownloading('counter-branded');
+        try {
+            const canvas = document.createElement('canvas');
+            const ctx = canvas.getContext('2d');
+            if (!ctx) return;
+
+            const bgImg = new Image();
+            bgImg.crossOrigin = "anonymous";
+            bgImg.src = mockupConfig.imageUrl;
+
+            await new Promise((resolve, reject) => {
+                bgImg.onload = resolve;
+                bgImg.onerror = reject;
+            });
+
+            const imgW = bgImg.naturalWidth;
+            const imgH = bgImg.naturalHeight;
+            canvas.width = imgW;
+            canvas.height = imgH;
+            ctx.drawImage(bgImg, 0, 0);
+
+            const qrSvg = document.getElementById(`counter-qr-hidden`) as any;
+            if (!qrSvg) throw new Error("QR SVG not found");
+
+            const svgData = new XMLSerializer().serializeToString(qrSvg);
+            const qrImg = new Image();
+            qrImg.src = 'data:image/svg+xml;base64,' + btoa(svgData);
+
+            await new Promise((resolve) => {
+                qrImg.onload = resolve;
+            });
+
+            const qrW = (mockupConfig.qrSize / 100) * imgW;
+            const centerX = (mockupConfig.qrX / 100) * imgW;
+            const centerY = (mockupConfig.qrY / 100) * imgH;
+            const destX = centerX - (qrW / 2);
+            const destY = centerY - (qrW / 2);
+
+            ctx.fillStyle = 'white';
+            ctx.fillRect(destX, destY, qrW, qrW);
+
+            const padding = qrW * 0.1;
+            const qrSizeWithPadding = qrW - (padding * 2);
+            ctx.drawImage(qrImg, destX + padding, destY + padding, qrSizeWithPadding, qrSizeWithPadding);
+
+            const link = document.createElement('a');
+            link.download = `HafizSons-Counter-Kiosk.png`;
+            link.href = canvas.toDataURL('image/png');
+            link.click();
+        } catch (err) {
+            console.error(err);
+        } finally {
+            setIsDownloading(null);
+        }
+    };
+
+    const handleCopyCounterLink = () => {
+        const url = baseDomain.endsWith('/') ? `${baseDomain}menu?kiosk=${btoa('hs-counter')}` : `${baseDomain}/menu?kiosk=${btoa('hs-counter')}`;
+        navigator.clipboard.writeText(url);
+        alert("Counter Ordering Link copied!");
+    };
+
+    const handleDownloadMenuQR = async () => {
+        setIsDownloading('general-menu');
+        try {
+
+            // Create a temporary container for the QR
+            const div = document.createElement('div');
+            div.style.display = 'none';
+            document.body.appendChild(div);
+
+            // We'll use a hidden canvas to render the QR
+            const canvas = document.createElement('canvas');
+            const ctx = canvas.getContext('2d');
+            if (!ctx) return;
+
+            // Using standard QR code generation logic
+            const qrSize = 1000;
+            canvas.width = qrSize;
+            canvas.height = qrSize;
+
+            // For general menu, we'll use a simple approach using an image creator
+            // OR we can add a hidden QRCodeSVG component in the render and reference it
+            const qrSvg = document.getElementById('general-menu-qr-hidden') as any;
+            if (!qrSvg) throw new Error("Hidden QR component not found");
+
+            const svgData = new XMLSerializer().serializeToString(qrSvg);
+            const qrImg = new Image();
+            qrImg.src = 'data:image/svg+xml;base64,' + btoa(svgData);
+
+            await new Promise((resolve) => {
+                qrImg.onload = resolve;
+            });
+
+            ctx.fillStyle = 'white';
+            ctx.fillRect(0, 0, qrSize, qrSize);
+            ctx.drawImage(qrImg, 50, 50, 900, 900);
+
+            const link = document.createElement('a');
+            link.download = `HafizSons-General-Menu-QR.png`;
+            link.href = canvas.toDataURL('image/png');
+            link.click();
+
+            document.body.removeChild(div);
+        } catch (err) {
+            console.error(err);
+            alert("Failed to generate Menu QR. Please try again.");
+        } finally {
+            setIsDownloading(null);
+        }
+    };
+
+    return (
+        <div className="p-6 space-y-8 max-w-[1400px] mx-auto min-h-screen pb-20">
+            {/* Hidden QR for General Menu Generation */}
+            <div className="hidden">
+                <QRCodeSVG
+                    id="general-menu-qr-hidden"
+                    value={baseDomain.endsWith('/') ? `${baseDomain}menu` : `${baseDomain}/menu`}
+                    size={1000}
+                    level="H"
+                />
+                <QRCodeSVG
+                    id="counter-qr-hidden"
+                    value={baseDomain.endsWith('/') ? `${baseDomain}menu?kiosk=${btoa('hs-counter')}` : `${baseDomain}/menu?kiosk=${btoa('hs-counter')}`}
+                    size={1000}
+                    level="H"
+                />
+            </div>
+
+            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
+                <div className="flex items-center gap-3">
+                    <div className="size-12 rounded-2xl bg-primary flex items-center justify-center shadow-lg shadow-primary/20">
+                        <span className="material-symbols-outlined text-black text-2xl">grid_view</span>
+                    </div>
+                    <div>
+                        <h1 className="text-xl font-black text-white tracking-tight uppercase leading-none">Table Management</h1>
+                        <p className="text-gray-500 text-[10px] font-bold uppercase tracking-widest mt-1">Manage restaurant layout & QR orders</p>
+                    </div>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-3">
+                    <DomainConfig
+                        baseDomain={baseDomain}
+                        setBaseDomain={setBaseDomain}
+                        mockupConfig={mockupConfig}
+                    />
+
+                    <button
+                        onClick={handleDownloadMenuQR}
+                        disabled={isDownloading === 'general-menu'}
+                        className="flex items-center gap-2 bg-surface h-10 px-4 rounded-xl border border-white/5 hover:border-primary/20 transition-all cursor-pointer group disabled:opacity-50"
+                    >
+                        {isDownloading === 'general-menu' ? (
+                            <div className="size-3.5 border-2 border-primary/30 border-t-primary rounded-full animate-spin" />
+                        ) : (
+                            <span className="material-symbols-outlined text-primary text-lg">qr_code_2</span>
+                        )}
+                        <span className="text-[10px] font-black text-white uppercase tracking-widest">Menu QR</span>
+                    </button>
+
+                    <div className="flex bg-surface rounded-xl border border-white/5 overflow-hidden">
+                        <button
+                            onClick={handleDownloadCounterQR}
+                            disabled={isDownloading === 'counter-qr'}
+                            className="flex items-center gap-2 h-10 px-4 border-r border-white/5 hover:bg-white/5 transition-all cursor-pointer disabled:opacity-50"
+                            title="Download Raw QR"
+                        >
+                            {isDownloading === 'counter-qr' ? (
+                                <div className="size-3.5 border-2 border-indigo-400/30 border-t-indigo-400 rounded-full animate-spin" />
+                            ) : (
+                                <span className="material-symbols-outlined text-indigo-400 text-lg">qr_code</span>
+                            )}
+                            <span className="text-[10px] font-black text-white uppercase tracking-widest">Kiosk QR</span>
+                        </button>
+                        <button
+                            onClick={handleDownloadCounterBranded}
+                            disabled={isDownloading === 'counter-branded'}
+                            className="flex items-center justify-center size-10 hover:bg-white/5 transition-all cursor-pointer border-r border-white/5 text-indigo-400"
+                            title="Download Branded Card"
+                        >
+                            {isDownloading === 'counter-branded' ? (
+                                <div className="size-3.5 border-2 border-indigo-400/30 border-t-indigo-400 rounded-full animate-spin" />
+                            ) : (
+                                <span className="material-symbols-outlined text-lg font-bold">photo_library</span>
+                            )}
+                        </button>
+                        <button
+                            onClick={handleCopyCounterLink}
+                            className="flex items-center justify-center size-10 hover:bg-white/5 transition-all cursor-pointer text-indigo-400"
+                            title="Copy Link"
+                        >
+                            <span className="material-symbols-outlined text-lg">content_copy</span>
+                        </button>
+                    </div>
+
+                    <button
+                        onClick={() => setIsDesignModalOpen(true)}
+                        className="flex items-center gap-2 bg-surface h-10 px-4 rounded-xl border border-white/5 hover:border-primary/20 transition-all cursor-pointer group"
+                    >
+                        <span className="material-symbols-outlined text-primary text-lg">brush</span>
+                        <span className="text-[10px] font-black text-white uppercase tracking-widest">Mockup</span>
+                    </button>
+
+                    <button
+                        onClick={() => {
+                            setEditingTable(null);
+                            setIsModalOpen(true);
+                        }}
+                        className="flex items-center gap-2 bg-primary h-10 px-6 rounded-xl hover:scale-105 transition-all text-black cursor-pointer shadow-lg shadow-primary/10"
+                    >
+                        <span className="material-symbols-outlined text-lg font-bold">add</span>
+                        <span className="text-[10px] font-black uppercase tracking-widest">Add Table</span>
+                    </button>
+                </div>
+            </div>
+
+            {loading ? (
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 animate-pulse">
+                    {[1, 2, 3, 4, 5, 6, 7, 8].map(i => (
+                        <div key={i} className="h-64 bg-surface border border-white/5 rounded-3xl"></div>
+                    ))}
+                </div>
+            ) : (
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
+                    {tables.map(table => (
+                        <TableCard
+                            key={table.id}
+                            table={table}
+                            isDownloading={isDownloading}
+                            onEdit={(t) => { setEditingTable(t); setIsModalOpen(true); }}
+                            onToggleActive={(t) => setConfirmModal({
+                                isOpen: true,
+                                tableId: t.id,
+                                title: t.isActive ? "Deactivate?" : "Activate?",
+                                message: t.isActive ? "Disable scanning?" : "Enable scanning?"
+                            })}
+                            onDelete={(t) => setConfirmModal({
+                                isOpen: true,
+                                tableId: t.id,
+                                title: "Delete Table",
+                                message: `Erase Table ${t.number} and all its data?`
+                            })}
+                            onEditUrl={(t) => setUrlEditModal({
+                                isOpen: true,
+                                tableId: t.id,
+                                url: t.qrUrl
+                            })}
+                            onDownloadRaw={handleDownloadRawQR}
+                            onDownloadBranded={handleDownloadBrandedCard}
+                        />
+                    ))}
+                </div>
+            )}
+
+            <TableFormModal
+                isOpen={isModalOpen}
+                onClose={() => setIsModalOpen(false)}
+                onSubmit={handleFormSubmit}
+                editingTable={editingTable}
+            />
+
+            <UrlEditModal
+                isOpen={urlEditModal.isOpen}
+                tableId={urlEditModal.tableId}
+                url={urlEditModal.url}
+                onClose={() => setUrlEditModal({ ...urlEditModal, isOpen: false })}
+            />
+
+            <ConfirmationModal
+                isOpen={confirmModal.isOpen}
+                onClose={() => setConfirmModal({ ...confirmModal, isOpen: false })}
+                onConfirm={handleDelete}
+                title={confirmModal.title}
+                message={confirmModal.message}
+                isLoading={isProcessing}
+                confirmText={confirmModal.title === "Delete Table" ? "Erase" : (confirmModal.title === "Deactivate?" ? "Deactivate" : "Activate")}
+                variant={confirmModal.title === "Delete Table" ? "danger" : (confirmModal.title === "Deactivate?" ? "danger" : "primary")}
+            />
+
+            {isDesignModalOpen && (
+                <QRDesignModal
+                    onClose={() => setIsDesignModalOpen(false)}
+                    config={mockupConfig}
+                    onSave={async (newConfig: MockupConfig) => {
+                        await setDoc(doc(db, 'settings', 'qr_mockup'), newConfig, { merge: true });
+                        setMockupConfig(newConfig);
+                    }}
+                />
+            )}
+        </div>
+    );
+}

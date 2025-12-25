@@ -1,0 +1,114 @@
+interface OrderStatsProps {
+    waitingPayment: number;
+    newOrders: number;
+    inKitchen: number;
+    ready: number;
+    returned: number;
+}
+
+export default function OrderStats({ waitingPayment, newOrders, inKitchen, ready, returned }: OrderStatsProps) {
+    return (
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 md:gap-6 w-full max-w-full">
+            <OrderStatCard
+                icon="payments"
+                count={waitingPayment.toString()}
+                label="Waiting Payment"
+                badge="At Counter"
+                color="indigo"
+            />
+            <OrderStatCard
+                icon="notification_important"
+                count={newOrders.toString()}
+                label="New Orders"
+                badge="Action Needed"
+                color="red"
+            />
+            <OrderStatCard
+                icon="skillet"
+                count={inKitchen.toString()}
+                label="In Kitchen"
+                badge="Cooking"
+                color="orange"
+            />
+            <OrderStatCard
+                icon="check_circle"
+                count={ready.toString()}
+                label="Ready"
+                badge="Pickup"
+                color="green"
+            />
+            <OrderStatCard
+                icon="assignment_return"
+                count={returned.toString()}
+                label="Returned"
+                badge="Returns"
+                color="primary"
+            />
+        </div>
+    );
+}
+
+function OrderStatCard({ icon, count, label, badge, color }: any) {
+    const allStyles: any = {
+        primary: {
+            text: 'text-primary',
+            bg: 'bg-primary/10',
+            border: 'border-primary/20',
+            tagBg: 'bg-primary/10',
+            tagText: 'text-primary',
+            bar: 'bg-primary'
+        },
+        red: {
+            text: 'text-red-500',
+            bg: 'bg-red-500/10',
+            border: 'border-red-500/20',
+            tagBg: 'bg-red-900/20',
+            tagText: 'text-red-400',
+            bar: 'bg-red-500'
+        },
+        orange: {
+            text: 'text-orange-500',
+            bg: 'bg-orange-500/10',
+            border: 'border-orange-500/20',
+            tagBg: 'bg-orange-900/20',
+            tagText: 'text-orange-400',
+            bar: 'bg-orange-500'
+        },
+        green: {
+            text: 'text-green-500',
+            bg: 'bg-green-500/10',
+            border: 'border-green-500/20',
+            tagBg: 'bg-green-900/20',
+            tagText: 'text-green-400',
+            bar: 'bg-green-500'
+        },
+        indigo: {
+            text: 'text-indigo-400',
+            bg: 'bg-indigo-500/10',
+            border: 'border-indigo-500/20',
+            tagBg: 'bg-indigo-900/20',
+            tagText: 'text-indigo-300',
+            bar: 'bg-indigo-500'
+        }
+    };
+
+    const styles = allStyles[color] || allStyles.primary;
+
+    return (
+        <div className="bg-surface p-2.5 md:p-6 rounded-xl md:rounded-3xl border border-white/5 relative overflow-hidden group hover:border-primary/30 transition-all flex flex-col justify-between min-h-[100px] md:min-h-[160px] min-w-0 w-full">
+            <div className="flex justify-between items-start">
+                <div className={`p-1.5 md:p-3 ${styles.bg} rounded-lg md:rounded-xl ${styles.text} border ${styles.border}`}>
+                    <span className="material-symbols-outlined text-xs md:text-xl filled">{icon}</span>
+                </div>
+                <span className={`text-[7px] md:text-[10px] font-black uppercase tracking-widest ${styles.tagText} ${styles.tagBg} px-1.5 py-0.5 rounded-lg`}>
+                    {badge}
+                </span>
+            </div>
+            <div className="mt-2 md:mt-3">
+                <h3 className="text-lg md:text-4xl font-black text-white tracking-tight leading-none mb-0.5 md:mb-1">{count}</h3>
+                <p className="text-gray-500 text-[8px] md:text-sm font-black uppercase tracking-widest leading-none">{label}</p>
+            </div>
+            <div className={`absolute bottom-0 left-0 w-full h-1 ${styles.bar} opacity-20 group-hover:opacity-100 transition-all`}></div>
+        </div>
+    );
+}

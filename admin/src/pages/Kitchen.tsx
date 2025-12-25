@@ -1,0 +1,260 @@
+import { useState, useEffect, useMemo } from 'react';
+import { db } from '../firebase';
+import { useAuth } from '../context/AuthContext';
+import {
+    collection,
+    onSnapshot,
+    query,
+    doc,
+    updateDoc,
+    where,
+    arrayUnion
+} from 'firebase/firestore';
+import { KitchenHeader } from '../components/kitchen/KitchenHeader';
+import { KitchenSidebar } from '../components/kitchen/KitchenSidebar';
+import { KitchenGrid } from '../components/kitchen/KitchenGrid';
+
+export interface KitchenOrder {
+    id: string;
+    items: any[];
+    status: 'pending' | 'cooking' | 'ready';
+    createdAt: any;
+    tableNumber?: string;
+    deliveryMethod: string;
+    contactInfo?: {
+        fullName: string;
+    };
+}
+
+export default function Kitchen() {
+    const { user, role, categoryAccess } = useAuth();
+    const [orders, setOrders] = useState<KitchenOrder[]>([]);
+    const [loading, setLoading] = useState(true);
+
+    useEffect(() => {
+        setLoading(true);
+        const q = query(
+            collection(db, 'orders'),
+            where('status', 'in', ['pending', 'cooking'])
+        );
+
+        const unsubscribe = onSnapshot(q, (snapshot) => {
+            let ordersData = snapshot.docs.map(doc => ({
+                id: doc.id,
+                ...doc.data()
+            })) as KitchenOrder[];
+
+            // In-memory sort to bypass index requirements
+            ordersData.sort((a, b) => {
+                const timeA = a.createdAt?.seconds || 0;
+                const timeB = b.createdAt?.seconds || 0;
+                return timeA - timeB;
+            });
+
+            setOrders((prev: KitchenOrder[]) => {
+                // Play sound ONLY if new orders are added
+                if (ordersData.length > prev.length) {
+                    const audio = new Audio('https://assets.mixkit.co/active_storage/sfx/2869/2869-preview.mp3');
+                    audio.play().catch(e => console.log('Audio playback blocked or failed:', e));
+                }
+                return ordersData;
+            });
+            setLoading(false);
+        }, (err) => {
+            console.error("Kitchen listener error:", err);
+            alert("Kitchen System Offline. Check index or permissions: " + err.message);
+        });
+
+        return () => unsubscribe();
+    }, []);
+
+    const updateStatus = async (orderId: string, newStatus: string) => {
+        try {
+            const staffInfo = {
+                uid: user?.uid || 'unknown',
+                name: user?.displayName || user?.email?.split('@')[0] || 'Kitchen Staff',
+                at: new Date()
+            };
+
+            const orderRef = doc(db, 'orders', orderId);
+            const updateData: any = {
+                status: newStatus,
+                updatedAt: new Date(),
+                timeline: arrayUnion({
+                    status: newStatus,
+                    at: new Date(),
+                    user: { uid: staffInfo.uid, name: staffInfo.name }
+                })
+            };
+
+            if (newStatus === 'cooking') updateData.cookingBy = staffInfo;
+            if (newStatus === 'ready') updateData.readyBy = staffInfo;
+
+            await updateDoc(orderRef, updateData);
+        } catch (err: any) {
+            console.error("Failed to update status:", err);
+            alert("Action Failed: " + err.message);
+        }
+    };
+
+    const toggleItemReady = async (orderId: string, itemIdx: number) => {
+        try {
+            const order = orders.find((o: KitchenOrder) => o.id === orderId);
+            if (!order) return;
+
+            const newItems = [...order.items];
+            newItems[itemIdx] = {
+                ...newItems[itemIdx],
+                isReady: !newItems[itemIdx].isReady,
+                readyAt: !newItems[itemIdx].isReady ? new Date() : null,
+                readyBy: !newItems[itemIdx].isReady ? {
+                    uid: user?.uid || 'unknown',
+                    name: user?.displayName || user?.email?.split('@')[0] || 'Kitchen Staff'
+                } : null
+            };
+
+            const orderRef = doc(db, 'orders', orderId);
+            const allReady = newItems.every((item: any) => item.isReady);
+
+            const staffInfo = {
+                uid: user?.uid || 'unknown',
+                name: user?.displayName || user?.email?.split('@')[0] || 'Kitchen Staff',
+                at: new Date()
+            };
+
+            const updateData: any = {
+                items: newItems,
+                status: allReady ? 'ready' : (order.status === 'pending' ? 'cooking' : order.status),
+                updatedAt: new Date(),
+                timeline: arrayUnion({
+                    status: allReady ? 'ready' : (order.status === 'pending' ? 'cooking' : order.status),
+                    at: new Date(),
+                    user: { uid: staffInfo.uid, name: staffInfo.name },
+                    note: `Item ${itemIdx + 1} marked as ${!newItems[itemIdx].isReady ? 'pending' : 'ready'}`
+                })
+            };
+
+            if (allReady) updateData.readyBy = staffInfo;
+            if (!allReady && order.status === 'pending') updateData.cookingBy = staffInfo;
+
+            await updateDoc(orderRef, updateData);
+        } catch (err: any) {
+            console.error("Failed to toggle item ready:", err);
+            alert("Action Failed: " + err.message);
+        }
+    };
+
+    const handleFinishAction = async (orderId: string) => {
+        try {
+            const masterOrder = orders.find((o: KitchenOrder) => o.id === orderId);
+            if (!masterOrder) return;
+
+            const staffInfo = {
+                uid: user?.uid || 'unknown',
+                name: user?.displayName || user?.email?.split('@')[0] || 'Kitchen Staff',
+                at: new Date()
+            };
+
+            const hasFullAccess = role === 'superadmin' || !categoryAccess || categoryAccess.length === 0;
+            const newItems = masterOrder.items.map((item: any) => {
+                if (hasFullAccess || !item.category || categoryAccess.includes(item.category)) {
+                    if (!item.isReady) {
+                        return {
+                            ...item,
+                            isReady: true,
+                            readyAt: new Date(),
+                            readyBy: { uid: staffInfo.uid, name: staffInfo.name }
+                        };
+                    }
+                }
+                return item;
+            });
+
+            const allReady = newItems.every((item: any) => item.isReady);
+
+            const orderRef = doc(db, 'orders', orderId);
+            const updateData: any = {
+                items: newItems,
+                status: allReady ? 'ready' : masterOrder.status,
+                updatedAt: new Date(),
+                timeline: arrayUnion({
+                    status: allReady ? 'ready' : masterOrder.status,
+                    at: new Date(),
+                    user: { uid: staffInfo.uid, name: staffInfo.name },
+                    note: 'All items marked as ready (Bulk Action)'
+                })
+            };
+
+            if (allReady) updateData.readyBy = staffInfo;
+
+            await updateDoc(orderRef, updateData);
+        } catch (err: any) {
+            console.error("Failed to finish items:", err);
+            alert("Action Failed: " + err.message);
+        }
+    };
+
+    // Filtered orders based on staff category access
+    const visibleOrders = useMemo(() => {
+        if (role === 'superadmin' || !categoryAccess || categoryAccess.length === 0) return orders;
+
+        return (orders.map((order: KitchenOrder) => {
+            const filteredItems = order.items.filter((item: any) =>
+                !item.category || categoryAccess.includes(item.category)
+            );
+            if (filteredItems.length === 0) return null;
+            return {
+                ...order,
+                items: filteredItems.map(item => {
+                    const originalIndex = order.items.findIndex((i: any) => i === item);
+                    return { ...item, _originalIndex: originalIndex };
+                }),
+                _originalItemsCount: order.items.length
+            };
+        }).filter(Boolean) as KitchenOrder[]);
+    }, [orders, role, categoryAccess]);
+
+    const productionSummary = useMemo(() => {
+        const summary: Record<string, { title: string, quantity: number }> = {};
+        visibleOrders.forEach(order => {
+            order.items.forEach((item: any) => {
+                if (item.isReady) return;
+                const key = item.id || item.title;
+                if (!summary[key]) {
+                    summary[key] = { title: item.title, quantity: 0 };
+                }
+                summary[key].quantity += (item.quantity || 1);
+            });
+        });
+        return Object.values(summary).sort((a, b) => b.quantity - a.quantity);
+    }, [visibleOrders]);
+
+    if (loading) {
+        return (
+            <div className="flex flex-col items-center justify-center h-[70vh] gap-4">
+                <div className="size-16 border-4 border-primary border-t-transparent rounded-full animate-spin"></div>
+                <p className="text-gray-500 font-black uppercase tracking-[0.3em] animate-pulse">Initializing Kitchen Matrix...</p>
+            </div>
+        );
+    }
+
+    return (
+        <div className="flex flex-col gap-8 pb-20 animate-in fade-in duration-700">
+            <KitchenHeader
+                orderCount={orders.length}
+                pendingCount={orders.filter(o => o.status === 'pending').length}
+            />
+
+            <div className="grid grid-cols-1 lg:grid-cols-4 gap-8">
+                <KitchenSidebar productionSummary={productionSummary} />
+
+                <KitchenGrid
+                    orders={visibleOrders}
+                    onUpdateStatus={updateStatus}
+                    onToggleItemReady={toggleItemReady}
+                    onFinishAction={handleFinishAction}
+                />
+            </div>
+        </div>
+    );
+}

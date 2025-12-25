@@ -1,0 +1,854 @@
+import { useState, useEffect } from 'react';
+import { db } from '../firebase';
+import { doc, getDoc, setDoc, serverTimestamp } from 'firebase/firestore';
+import ConfirmationModal from '../components/ui/ConfirmationModal';
+
+interface DaySchedule {
+    isOpen: boolean;
+    openingTime: string;
+    closingTime: string;
+}
+
+interface RestaurantSettings {
+    // General Info
+    restaurantName: string;
+    address: string;
+    phone: string;
+    email: string;
+
+    // Tax & Charges
+    taxEnabled: boolean;
+    taxPercentage: number;
+    serviceChargeEnabled: boolean;
+    serviceChargePercentage: number;
+    deliveryCharges: number;
+    packagingCharges: number;
+
+    // Delivery Settings
+    freeDeliveryMinOrder: number;
+    minimumOrderAmount: number;
+
+    // Global Operating Hours
+    isOpen: boolean;
+    orderCutoffMinutes: number; // Minutes before closing time to stop accepting orders
+
+    // Detailed Operating Days
+    operatingDays: {
+        monday: DaySchedule;
+        tuesday: DaySchedule;
+        wednesday: DaySchedule;
+        thursday: DaySchedule;
+        friday: DaySchedule;
+        saturday: DaySchedule;
+        sunday: DaySchedule;
+    };
+
+    // Order Methods & Payments
+    orderMethods: {
+        delivery: boolean;
+        pickup: boolean;
+        dineIn: boolean;
+        counter: boolean;
+    };
+    paymentTiming: {
+        delivery: 'before' | 'after';
+        pickup: 'before' | 'after';
+        dineIn: 'before' | 'after';
+        counter: 'before' | 'after';
+    };
+    orderVerification: {
+        delivery: boolean;
+        pickup: boolean;
+        dineIn: boolean;
+        counter: boolean;
+        staff: boolean;
+    };
+    promoAttemptsLimit: number;
+
+    updatedAt?: any;
+}
+
+const DEFAULT_SCHEDULE: DaySchedule = {
+    isOpen: true,
+    openingTime: '12:00',
+    closingTime: '00:00'
+};
+
+const INITIAL_SETTINGS: RestaurantSettings = {
+    restaurantName: 'Hafiz Sons',
+    address: '123 Main St, City',
+    phone: '+92 300 1234567',
+    email: 'contact@hafizsons.com',
+    taxEnabled: true,
+    taxPercentage: 5,
+    serviceChargeEnabled: false,
+    serviceChargePercentage: 0,
+    deliveryCharges: 150,
+    packagingCharges: 0,
+    freeDeliveryMinOrder: 2000,
+    minimumOrderAmount: 500,
+    isOpen: true,
+    orderCutoffMinutes: 30,
+    operatingDays: {
+        monday: { ...DEFAULT_SCHEDULE },
+        tuesday: { ...DEFAULT_SCHEDULE },
+        wednesday: { ...DEFAULT_SCHEDULE },
+        thursday: { ...DEFAULT_SCHEDULE },
+        friday: { ...DEFAULT_SCHEDULE },
+        saturday: { ...DEFAULT_SCHEDULE },
+        sunday: { ...DEFAULT_SCHEDULE }
+    },
+    orderMethods: {
+        delivery: true,
+        pickup: true,
+        dineIn: true,
+        counter: true
+    },
+    paymentTiming: {
+        delivery: 'after',
+        pickup: 'after',
+        dineIn: 'after',
+        counter: 'after'
+    },
+    orderVerification: {
+        delivery: false,
+        pickup: false,
+        dineIn: false,
+        counter: true,
+        staff: false
+    },
+    promoAttemptsLimit: 5
+};
+
+const SETTINGS_LS_KEY = 'restaurant_settings_cache';
+
+const DAYS_LIST = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'] as const;
+
+export default function Settings() {
+    const [settings, setSettings] = useState<RestaurantSettings>(() => {
+        // Try local cache first
+        const cache = localStorage.getItem(SETTINGS_LS_KEY);
+        return cache ? JSON.parse(cache) : INITIAL_SETTINGS;
+    });
+
+    const [loading, setLoading] = useState(true);
+    const [saving, setSaving] = useState(false);
+    const [message, setMessage] = useState('');
+
+    // Modal states
+    const [showSaveConfirm, setShowSaveConfirm] = useState(false);
+    const [showStatusConfirm, setShowStatusConfirm] = useState(false);
+    const [tempStatusToggle, setTempStatusToggle] = useState(false);
+
+    useEffect(() => {
+        const fetchSettings = async () => {
+            try {
+                const docRef = doc(db, 'settings', 'restaurant');
+                const docSnap = await getDoc(docRef);
+                if (docSnap.exists()) {
+                    const fetchedData = docSnap.data() as RestaurantSettings;
+                    setSettings(prev => ({ ...prev, ...fetchedData }));
+                    // Update cache
+                    localStorage.setItem(SETTINGS_LS_KEY, JSON.stringify(fetchedData));
+                }
+            } catch (err) {
+                console.error("Error fetching settings:", err);
+            } finally {
+                setLoading(false);
+            }
+        };
+        fetchSettings();
+    }, []);
+
+    const performSave = async () => {
+        setSaving(true);
+        setMessage('');
+        setShowSaveConfirm(false);
+        try {
+            const dataToSave = {
+                ...settings,
+                updatedAt: serverTimestamp()
+            };
+            await setDoc(doc(db, 'settings', 'restaurant'), dataToSave);
+
+            // Sync local storage
+            localStorage.setItem(SETTINGS_LS_KEY, JSON.stringify(dataToSave));
+
+            setMessage('Settings saved successfully!');
+            setTimeout(() => setMessage(''), 3000);
+        } catch (err) {
+            console.error("Error saving settings:", err);
+            setMessage('Failed to save settings.');
+        } finally {
+            setSaving(false);
+        }
+    };
+
+    const confirmStatusToggle = async () => {
+        const newSettings = { ...settings, isOpen: tempStatusToggle };
+        setSettings(newSettings);
+        setShowStatusConfirm(false);
+
+        try {
+            setSaving(true);
+            await setDoc(doc(db, 'settings', 'restaurant'), {
+                ...newSettings,
+                updatedAt: serverTimestamp()
+            });
+            localStorage.setItem(SETTINGS_LS_KEY, JSON.stringify(newSettings));
+            setMessage(`Restaurant is now ${tempStatusToggle ? 'OPEN' : 'CLOSED'}`);
+            setTimeout(() => setMessage(''), 3000);
+        } catch (err) {
+            console.error("Error toggling status:", err);
+            setMessage('Failed to update status.');
+        } finally {
+            setSaving(false);
+        }
+    };
+
+    const applyMondayToAll = () => {
+        const mondaySchedule = { ...settings.operatingDays.monday };
+        const updatedDays = { ...settings.operatingDays };
+
+        DAYS_LIST.forEach(day => {
+            updatedDays[day] = { ...mondaySchedule };
+        });
+
+        setSettings(prev => ({ ...prev, operatingDays: updatedDays }));
+        setMessage('Monday schedule applied to all days!');
+        setTimeout(() => setMessage(''), 3000);
+    };
+
+    const updateDaySchedule = (day: keyof RestaurantSettings['operatingDays'], field: keyof DaySchedule, value: any) => {
+        setSettings(prev => ({
+            ...prev,
+            operatingDays: {
+                ...prev.operatingDays,
+                [day]: {
+                    ...prev.operatingDays[day],
+                    [field]: value
+                }
+            }
+        }));
+    };
+
+    if (loading && !localStorage.getItem(SETTINGS_LS_KEY)) {
+        return (
+            <div className="flex items-center justify-center py-20">
+                <div className="size-12 border-4 border-primary/20 border-t-primary rounded-full animate-spin"></div>
+            </div>
+        );
+    }
+
+    return (
+        <div className="flex flex-col gap-6 md:gap-8 animate-in fade-in slide-in-from-bottom-4 duration-700 pb-20 md:pb-0">
+            <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
+                <div>
+                    <h1 className="text-2xl md:text-3xl font-black text-white tracking-tight uppercase">Settings</h1>
+                    <p className="text-gray-500 text-xs md:text-sm mt-1">Operational controls & Pricing configuration</p>
+                </div>
+                <div className="flex items-center gap-3 w-full md:w-auto">
+                    <button
+                        type="button"
+                        onClick={() => {
+                            setTempStatusToggle(!settings.isOpen);
+                            setShowStatusConfirm(true);
+                        }}
+                        className={`flex-1 md:flex-none px-4 md:px-6 py-3 rounded-2xl border transition-all cursor-pointer flex items-center justify-center gap-2 ${settings.isOpen
+                            ? 'bg-green-500/10 border-green-500/20 text-green-500 hover:bg-green-500/20'
+                            : 'bg-red-500/10 border-red-500/20 text-red-500 hover:bg-red-500/20'
+                            }`}
+                    >
+                        <span className="material-symbols-outlined text-lg">{settings.isOpen ? 'notifications_active' : 'notifications_off'}</span>
+                        <span className="text-[10px] md:text-xs font-black uppercase whitespace-nowrap">{settings.isOpen ? 'Shop is Open' : 'Shop is Closed'}</span>
+                    </button>
+
+                    <button
+                        onClick={() => setShowSaveConfirm(true)}
+                        disabled={saving}
+                        className="flex-1 md:flex-none px-6 md:px-8 py-3 bg-primary text-black font-black uppercase tracking-widest rounded-2xl hover:scale-105 transition-all shadow-lg shadow-primary/20 disabled:opacity-50 cursor-pointer flex items-center justify-center gap-2"
+                    >
+                        {saving ? (
+                            <div className="size-4 border-2 border-black/30 border-t-black rounded-full animate-spin" />
+                        ) : (
+                            <span className="material-symbols-outlined text-sm">backup</span>
+                        )}
+                        <span className="text-[10px] md:text-xs font-black uppercase tracking-widest">{saving ? 'Saving...' : 'Save'}</span>
+                    </button>
+                </div>
+            </div>
+
+            {/* General Info */}
+            <div className="bg-surface border border-white/5 rounded-[1.5rem] md:rounded-[2.5rem] p-5 md:p-8 shadow-2xl">
+                <div className="flex items-center gap-3 mb-6 pb-4 border-b border-white/5">
+                    <span className="material-symbols-outlined text-primary text-2xl">info</span>
+                    <h2 className="text-lg md:text-xl font-black text-white uppercase tracking-tight">Identity & Contact</h2>
+                </div>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4 md:gap-6">
+                    <div className="space-y-2">
+                        <label className="text-[10px] font-black text-gray-500 uppercase tracking-widest pl-1">Name</label>
+                        <input
+                            type="text"
+                            value={settings.restaurantName}
+                            onChange={(e) => setSettings({ ...settings, restaurantName: e.target.value })}
+                            className="w-full bg-black/40 border border-white/10 rounded-2xl p-4 text-white focus:border-primary outline-none transition-all font-bold text-sm"
+                        />
+                    </div>
+                    <div className="space-y-2">
+                        <label className="text-[10px] font-black text-gray-500 uppercase tracking-widest pl-1">Phone</label>
+                        <input
+                            type="text"
+                            value={settings.phone}
+                            onChange={(e) => setSettings({ ...settings, phone: e.target.value })}
+                            className="w-full bg-black/40 border border-white/10 rounded-2xl p-4 text-white focus:border-primary outline-none transition-all font-bold text-sm"
+                        />
+                    </div>
+                    <div className="space-y-2">
+                        <label className="text-[10px] font-black text-gray-500 uppercase tracking-widest pl-1">Email</label>
+                        <input
+                            type="email"
+                            value={settings.email}
+                            onChange={(e) => setSettings({ ...settings, email: e.target.value })}
+                            className="w-full bg-black/40 border border-white/10 rounded-2xl p-4 text-white focus:border-primary outline-none transition-all font-bold text-sm"
+                        />
+                    </div>
+                    <div className="space-y-2">
+                        <label className="text-[10px] font-black text-gray-500 uppercase tracking-widest pl-1">Address</label>
+                        <input
+                            type="text"
+                            value={settings.address}
+                            onChange={(e) => setSettings({ ...settings, address: e.target.value })}
+                            className="w-full bg-black/40 border border-white/10 rounded-2xl p-4 text-white focus:border-primary outline-none transition-all font-bold text-sm"
+                        />
+                    </div>
+                </div>
+            </div>
+
+            {/* Financials & Delivery */}
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 md:gap-8">
+                <div className="bg-surface border border-white/5 rounded-[1.5rem] md:rounded-[2.5rem] p-5 md:p-8 shadow-2xl h-full">
+                    <div className="flex items-center gap-3 mb-6 pb-4 border-b border-white/5">
+                        <span className="material-symbols-outlined text-primary text-2xl">account_balance_wallet</span>
+                        <h2 className="text-lg md:text-xl font-black text-white uppercase tracking-tight">Financials</h2>
+                    </div>
+                    <div className="space-y-6">
+                        <div className="grid grid-cols-2 gap-4">
+                            <div className="space-y-2">
+                                <label className="text-[10px] font-black text-gray-500 uppercase tracking-widest pl-1">Tax (%)</label>
+                                <input
+                                    type="number"
+                                    value={settings.taxPercentage}
+                                    onChange={(e) => setSettings({ ...settings, taxPercentage: parseFloat(e.target.value) })}
+                                    className="w-full bg-black/40 border border-white/10 rounded-2xl p-4 text-white focus:border-primary outline-none transition-all font-bold text-sm"
+                                />
+                            </div>
+                            <div className="flex items-center gap-3 pt-6">
+                                <label className="relative inline-flex items-center cursor-pointer">
+                                    <input
+                                        type="checkbox"
+                                        checked={settings.taxEnabled}
+                                        onChange={(e) => setSettings({ ...settings, taxEnabled: e.target.checked })}
+                                        className="sr-only peer"
+                                    />
+                                    <div className="w-10 h-5.5 bg-gray-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-4.5 after:w-4.5 after:transition-all peer-checked:bg-primary"></div>
+                                </label>
+                                <span className="text-[10px] font-bold text-gray-400 uppercase">Apply</span>
+                            </div>
+                        </div>
+
+                        <div className="grid grid-cols-2 gap-4">
+                            <div className="space-y-2">
+                                <label className="text-[10px] font-black text-gray-500 uppercase tracking-widest pl-1">Service (%)</label>
+                                <input
+                                    type="number"
+                                    value={settings.serviceChargePercentage}
+                                    onChange={(e) => setSettings({ ...settings, serviceChargePercentage: parseFloat(e.target.value) })}
+                                    className="w-full bg-black/40 border border-white/10 rounded-2xl p-4 text-white focus:border-primary outline-none transition-all font-bold text-sm"
+                                />
+                            </div>
+                            <div className="flex items-center gap-3 pt-6">
+                                <label className="relative inline-flex items-center cursor-pointer">
+                                    <input
+                                        type="checkbox"
+                                        checked={settings.serviceChargeEnabled}
+                                        onChange={(e) => setSettings({ ...settings, serviceChargeEnabled: e.target.checked })}
+                                        className="sr-only peer"
+                                    />
+                                    <div className="w-10 h-5.5 bg-gray-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-4.5 after:w-4.5 after:transition-all peer-checked:bg-primary"></div>
+                                </label>
+                                <span className="text-[10px] font-bold text-gray-400 uppercase">Apply</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div className="bg-surface border border-white/5 rounded-[1.5rem] md:rounded-[2.5rem] p-5 md:p-8 shadow-2xl h-full">
+                    <div className="flex items-center gap-3 mb-6 pb-4 border-b border-white/5">
+                        <span className="material-symbols-outlined text-primary text-2xl">local_shipping</span>
+                        <h2 className="text-lg md:text-xl font-black text-white uppercase tracking-tight">Delivery</h2>
+                    </div>
+                    <div className="grid grid-cols-2 gap-4 md:gap-6">
+                        <div className="space-y-2">
+                            <label className="text-[10px] font-black text-gray-500 uppercase tracking-widest pl-1">Fee</label>
+                            <input
+                                type="number"
+                                value={settings.deliveryCharges}
+                                onChange={(e) => setSettings({ ...settings, deliveryCharges: parseFloat(e.target.value) })}
+                                className="w-full bg-black/40 border border-white/10 rounded-2xl p-4 text-white focus:border-primary outline-none transition-all font-bold text-sm"
+                            />
+                        </div>
+                        <div className="space-y-2">
+                            <label className="text-[10px] font-black text-gray-500 uppercase tracking-widest pl-1">Free Above</label>
+                            <input
+                                type="number"
+                                value={settings.freeDeliveryMinOrder}
+                                onChange={(e) => setSettings({ ...settings, freeDeliveryMinOrder: parseFloat(e.target.value) })}
+                                className="w-full bg-black/40 border border-white/10 rounded-2xl p-4 text-white focus:border-primary outline-none transition-all font-bold text-sm"
+                            />
+                        </div>
+                        <div className="space-y-2">
+                            <label className="text-[10px] font-black text-gray-500 uppercase tracking-widest pl-1">Min. Order</label>
+                            <input
+                                type="number"
+                                value={settings.minimumOrderAmount}
+                                onChange={(e) => setSettings({ ...settings, minimumOrderAmount: parseFloat(e.target.value) })}
+                                className="w-full bg-black/40 border border-white/10 rounded-2xl p-4 text-white focus:border-primary outline-none transition-all font-bold text-sm"
+                            />
+                        </div>
+                        <div className="space-y-2">
+                            <label className="text-[10px] font-black text-gray-500 uppercase tracking-widest pl-1">Packaging</label>
+                            <input
+                                type="number"
+                                value={settings.packagingCharges}
+                                onChange={(e) => setSettings({ ...settings, packagingCharges: parseFloat(e.target.value) })}
+                                className="w-full bg-black/40 border border-white/10 rounded-2xl p-4 text-white focus:border-primary outline-none transition-all font-bold text-sm"
+                            />
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            {/* Order Methods & Payments */}
+            <div className="bg-surface border border-white/5 rounded-[1.5rem] md:rounded-[2.5rem] p-5 md:p-8 shadow-2xl">
+                <div className="flex items-center gap-3 mb-6 pb-4 border-b border-white/5">
+                    <span className="material-symbols-outlined text-primary text-2xl">payments</span>
+                    <h2 className="text-lg md:text-xl font-black text-white uppercase tracking-tight">Order Methods & Payments</h2>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+                    {/* Delivery Settings */}
+                    <div className="p-4 bg-black/20 rounded-2xl border border-white/5 space-y-4">
+                        <div className="flex items-center justify-between">
+                            <span className="text-sm font-black text-white uppercase tracking-wide">Delivery</span>
+                            <label className="relative inline-flex items-center cursor-pointer">
+                                <input
+                                    type="checkbox"
+                                    checked={settings.orderMethods?.delivery ?? true}
+                                    onChange={(e) => setSettings({
+                                        ...settings,
+                                        orderMethods: { ...settings.orderMethods, delivery: e.target.checked }
+                                    })}
+                                    className="sr-only peer"
+                                />
+                                <div className="w-10 h-5.5 bg-gray-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-4.5 after:w-4.5 after:transition-all peer-checked:bg-primary"></div>
+                            </label>
+                        </div>
+                        <div className="space-y-2">
+                            <label className="text-[10px] font-black text-gray-500 uppercase tracking-widest pl-1 flex items-center gap-2">
+                                Collect Payment
+                                <span className="text-[7px] bg-primary/10 text-primary/60 px-1.5 py-0.5 rounded-full border border-primary/20 tracking-normal">Online Coming Soon</span>
+                            </label>
+                            <select
+                                value={settings.paymentTiming?.delivery ?? 'after'}
+                                onChange={(e) => setSettings({
+                                    ...settings,
+                                    paymentTiming: { ...settings.paymentTiming, delivery: e.target.value as 'before' | 'after' }
+                                })}
+                                className="w-full bg-black/40 border border-white/10 rounded-xl p-3 text-white font-bold text-xs focus:border-primary outline-none"
+                            >
+                                <option value="before" disabled className="bg-surface opacity-50">Before Placing Order (Coming Soon)</option>
+                                <option value="after" className="bg-surface">After (On Delivery)</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    {/* Pickup Settings */}
+                    <div className="p-4 bg-black/20 rounded-2xl border border-white/5 space-y-4">
+                        <div className="flex items-center justify-between">
+                            <span className="text-sm font-black text-white uppercase tracking-wide">Pickup</span>
+                            <label className="relative inline-flex items-center cursor-pointer">
+                                <input
+                                    type="checkbox"
+                                    checked={settings.orderMethods?.pickup ?? true}
+                                    onChange={(e) => setSettings({
+                                        ...settings,
+                                        orderMethods: { ...settings.orderMethods, pickup: e.target.checked }
+                                    })}
+                                    className="sr-only peer"
+                                />
+                                <div className="w-10 h-5.5 bg-gray-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-4.5 after:w-4.5 after:transition-all peer-checked:bg-primary"></div>
+                            </label>
+                        </div>
+                        <div className="space-y-2">
+                            <label className="text-[10px] font-black text-gray-500 uppercase tracking-widest pl-1 flex items-center gap-2">
+                                Collect Payment
+                                <span className="text-[7px] bg-primary/10 text-primary/60 px-1.5 py-0.5 rounded-full border border-primary/20 tracking-normal">Online Coming Soon</span>
+                            </label>
+                            <select
+                                value={settings.paymentTiming?.pickup ?? 'after'}
+                                onChange={(e) => setSettings({
+                                    ...settings,
+                                    paymentTiming: { ...settings.paymentTiming, pickup: e.target.value as 'before' | 'after' }
+                                })}
+                                className="w-full bg-black/40 border border-white/10 rounded-xl p-3 text-white font-bold text-xs focus:border-primary outline-none"
+                            >
+                                <option value="before" disabled className="bg-surface opacity-50">Before Placing Order (Coming Soon)</option>
+                                <option value="after" className="bg-surface">After (At Counter)</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    {/* Dine-in Settings */}
+                    <div className="p-4 bg-black/20 rounded-2xl border border-white/5 space-y-4">
+                        <div className="flex items-center justify-between">
+                            <span className="text-sm font-black text-white uppercase tracking-wide">Dine-in (Table)</span>
+                            <label className="relative inline-flex items-center cursor-pointer">
+                                <input
+                                    type="checkbox"
+                                    checked={settings.orderMethods?.dineIn ?? true}
+                                    onChange={(e) => setSettings({
+                                        ...settings,
+                                        orderMethods: { ...settings.orderMethods, dineIn: e.target.checked }
+                                    })}
+                                    className="sr-only peer"
+                                />
+                                <div className="w-10 h-5.5 bg-gray-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-4.5 after:w-4.5 after:transition-all peer-checked:bg-primary"></div>
+                            </label>
+                        </div>
+                        <div className="space-y-2">
+                            <label className="text-[10px] font-black text-gray-500 uppercase tracking-widest pl-1 flex items-center gap-2">
+                                Collect Payment
+                                <span className="text-[7px] bg-primary/10 text-primary/60 px-1.5 py-0.5 rounded-full border border-primary/20 tracking-normal">Online Coming Soon</span>
+                            </label>
+                            <select
+                                value={settings.paymentTiming?.dineIn ?? 'after'}
+                                onChange={(e) => setSettings({
+                                    ...settings,
+                                    paymentTiming: { ...settings.paymentTiming, dineIn: e.target.value as 'before' | 'after' }
+                                })}
+                                className="w-full bg-black/40 border border-white/10 rounded-xl p-3 text-white font-bold text-xs focus:border-primary outline-none"
+                            >
+                                <option value="before" disabled className="bg-surface opacity-50">Before (Advanced Pay) - Coming Soon</option>
+                                <option value="after" className="bg-surface">After (On Table Finish)</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    {/* Counter Kiosk Settings */}
+                    <div className="p-4 bg-indigo-500/5 rounded-2xl border border-indigo-500/10 space-y-4">
+                        <div className="flex items-center justify-between">
+                            <span className="text-sm font-black text-indigo-300 uppercase tracking-wide">Self-Service Kiosk</span>
+                            <label className="relative inline-flex items-center cursor-pointer">
+                                <input
+                                    type="checkbox"
+                                    checked={settings.orderMethods?.counter ?? true}
+                                    onChange={(e) => setSettings({
+                                        ...settings,
+                                        orderMethods: { ...settings.orderMethods, counter: e.target.checked }
+                                    })}
+                                    className="sr-only peer"
+                                />
+                                <div className="w-10 h-5.5 bg-gray-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-4.5 after:w-4.5 after:transition-all peer-checked:bg-indigo-500"></div>
+                            </label>
+                        </div>
+                        <div className="space-y-2">
+                            <label className="text-[10px] font-black text-indigo-500/60 uppercase tracking-widest pl-1 flex items-center gap-2">
+                                Collect Payment
+                                <span className="text-[7px] bg-indigo-500/10 text-indigo-500/60 px-1.5 py-0.5 rounded-full border border-indigo-500/20 tracking-normal">At Counter</span>
+                            </label>
+                            <select
+                                value={settings.paymentTiming?.counter ?? 'after'}
+                                disabled
+                                className="w-full bg-black/40 border border-white/10 rounded-xl p-3 text-indigo-400 font-bold text-xs focus:border-indigo-500 outline-none opacity-80"
+                            >
+                                <option value="after" className="bg-surface">Fixed: Pay at Counter First</option>
+                            </select>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            {/* Promo Code Security */}
+            <div className="bg-surface border border-white/5 rounded-[1.5rem] md:rounded-[2.5rem] p-5 md:p-8 shadow-2xl">
+                <div className="flex items-center gap-3 mb-6 pb-4 border-b border-white/5">
+                    <span className="material-symbols-outlined text-primary text-2xl">security</span>
+                    <h2 className="text-lg md:text-xl font-black text-white uppercase tracking-tight">Promo Code Security</h2>
+                </div>
+
+                <div className="flex flex-col md:flex-row items-center justify-between p-6 bg-black/20 rounded-2xl border border-white/5 gap-6">
+                    <div className="flex-1 space-y-2 text-center md:text-left">
+                        <h3 className="text-white font-black uppercase text-xs tracking-widest flex items-center justify-center md:justify-start gap-2">
+                            Anti-Spam Threshold
+                        </h3>
+                        <p className="text-[10px] text-gray-400 font-medium uppercase tracking-wide">
+                            Maximum failed attempts allowed before a 24-hour block is applied to the customer's account.
+                        </p>
+                    </div>
+
+                    <div className="flex items-center gap-4 bg-black/30 p-4 rounded-2xl border border-white/5">
+                        <div className="flex flex-col items-center gap-1">
+                            <input
+                                type="number"
+                                min="1"
+                                max="20"
+                                value={settings.promoAttemptsLimit}
+                                onChange={(e) => setSettings({ ...settings, promoAttemptsLimit: parseInt(e.target.value) || 5 })}
+                                className="w-20 bg-black/60 border border-white/10 rounded-xl p-3 text-white text-center font-bold text-xl focus:border-primary outline-none transition-all"
+                            />
+                            <span className="text-[10px] text-gray-500 font-black uppercase tracking-widest">Attempts</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            {/* Operational Protocol */}
+            <div className="bg-surface border border-white/5 rounded-[1.5rem] md:rounded-[2.5rem] p-5 md:p-8 shadow-2xl">
+                <div className="flex items-center gap-3 mb-6 pb-4 border-b border-white/5">
+                    <span className="material-symbols-outlined text-primary text-2xl">verified_user</span>
+                    <h2 className="text-lg md:text-xl font-black text-white uppercase tracking-tight">Operational Protocol</h2>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                    {/* Customer Method Verification */}
+                    <div className="p-6 bg-black/20 rounded-2xl border border-white/5 space-y-4">
+                        <h3 className="text-white font-black uppercase text-xs tracking-widest flex items-center gap-2 mb-2">
+                            <span className="material-symbols-outlined text-sm">room_service</span>
+                            Customer Order Verification
+                        </h3>
+
+                        <div className="space-y-4">
+                            <div className="flex items-center justify-between p-3 bg-black/20 rounded-xl border border-white/5">
+                                <span className="text-[10px] font-black text-gray-400 uppercase tracking-widest">Delivery Orders</span>
+                                <label className="relative inline-flex items-center cursor-pointer">
+                                    <input
+                                        type="checkbox"
+                                        checked={settings.orderVerification?.delivery}
+                                        onChange={(e) => setSettings({
+                                            ...settings,
+                                            orderVerification: { ...settings.orderVerification, delivery: e.target.checked }
+                                        })}
+                                        className="sr-only peer"
+                                    />
+                                    <div className="w-10 h-5.5 bg-gray-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-4.5 after:w-4.5 after:transition-all peer-checked:bg-primary"></div>
+                                </label>
+                            </div>
+
+                            <div className="flex items-center justify-between p-3 bg-black/20 rounded-xl border border-white/5">
+                                <span className="text-[10px] font-black text-gray-400 uppercase tracking-widest">Pickup Orders</span>
+                                <label className="relative inline-flex items-center cursor-pointer">
+                                    <input
+                                        type="checkbox"
+                                        checked={settings.orderVerification?.pickup}
+                                        onChange={(e) => setSettings({
+                                            ...settings,
+                                            orderVerification: { ...settings.orderVerification, pickup: e.target.checked }
+                                        })}
+                                        className="sr-only peer"
+                                    />
+                                    <div className="w-10 h-5.5 bg-gray-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-4.5 after:w-4.5 after:transition-all peer-checked:bg-primary"></div>
+                                </label>
+                            </div>
+
+                            <div className="flex items-center justify-between p-3 bg-black/20 rounded-xl border border-white/5">
+                                <span className="text-[10px] font-black text-gray-400 uppercase tracking-widest">Dine-in Orders</span>
+                                <label className="relative inline-flex items-center cursor-pointer">
+                                    <input
+                                        type="checkbox"
+                                        checked={settings.orderVerification?.dineIn}
+                                        onChange={(e) => setSettings({
+                                            ...settings,
+                                            orderVerification: { ...settings.orderVerification, dineIn: e.target.checked }
+                                        })}
+                                        className="sr-only peer"
+                                    />
+                                    <div className="w-10 h-5.5 bg-gray-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-4.5 after:w-4.5 after:transition-all peer-checked:bg-primary"></div>
+                                </label>
+                            </div>
+
+                            <div className="flex items-center justify-between p-3 bg-indigo-500/10 rounded-xl border border-indigo-500/20">
+                                <span className="text-[10px] font-black text-indigo-300 uppercase tracking-widest">Counter Kiosk Orders</span>
+                                <label className="relative inline-flex items-center cursor-pointer">
+                                    <input
+                                        type="checkbox"
+                                        checked={settings.orderVerification?.counter}
+                                        onChange={(e) => setSettings({
+                                            ...settings,
+                                            orderVerification: { ...settings.orderVerification, counter: e.target.checked }
+                                        })}
+                                        className="sr-only peer"
+                                    />
+                                    <div className="w-10 h-5.5 bg-gray-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-4.5 after:w-4.5 after:transition-all peer-checked:bg-indigo-500"></div>
+                                </label>
+                            </div>
+                        </div>
+                    </div>
+
+                    {/* Staff Verification */}
+                    <div className="p-6 bg-black/20 rounded-2xl border border-white/5 space-y-6 flex flex-col justify-between">
+                        <div className="space-y-4">
+                            <h3 className="text-white font-black uppercase text-xs tracking-widest flex items-center gap-2 mb-2">
+                                <span className="material-symbols-outlined text-sm">point_of_sale</span>
+                                Admin / Staff Verification
+                            </h3>
+
+                            <div className="flex items-center justify-between p-4 bg-black/30 rounded-xl border border-white/5 group hover:border-primary/30 transition-all">
+                                <div className="space-y-1">
+                                    <span className="text-[10px] font-black text-white uppercase tracking-widest block">Counter Staff Verification</span>
+                                    <p className="text-[9px] text-gray-500 font-medium">Verify orders placed via Order Taker page</p>
+                                </div>
+                                <label className="relative inline-flex items-center cursor-pointer">
+                                    <input
+                                        type="checkbox"
+                                        checked={settings.orderVerification?.staff}
+                                        onChange={(e) => setSettings({
+                                            ...settings,
+                                            orderVerification: { ...settings.orderVerification, staff: e.target.checked }
+                                        })}
+                                        className="sr-only peer"
+                                    />
+                                    <div className="w-11 h-6 bg-gray-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-primary"></div>
+                                </label>
+                            </div>
+                        </div>
+
+                        <div className="p-4 bg-primary/5 rounded-xl border border-primary/10 border-dashed">
+                            <p className="text-[9px] text-primary/60 font-black uppercase tracking-widest text-center leading-relaxed">
+                                Note: If enabled, all staff-placed orders will require approval in the Order Log before hit the kitchen.
+                            </p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            {/* Daily Schedule */}
+            <div className="bg-surface border border-white/5 rounded-[1.5rem] md:rounded-[2.5rem] p-5 md:p-8 shadow-2xl">
+                <div className="flex flex-col md:flex-row md:items-center justify-between mb-8 pb-4 border-b border-white/5 gap-4">
+                    <div className="flex flex-col md:flex-row md:items-center gap-4">
+                        <div className="flex items-center gap-3">
+                            <span className="material-symbols-outlined text-primary text-2xl">event_available</span>
+                            <h2 className="text-lg md:text-xl font-black text-white uppercase tracking-tight">Schedule</h2>
+                        </div>
+                        <button
+                            type="button"
+                            onClick={applyMondayToAll}
+                            className="w-fit text-[9px] md:text-[10px] font-black text-primary px-3 py-2 rounded-lg border border-primary/20 hover:bg-primary/10 transition-colors uppercase tracking-widest flex items-center gap-2 cursor-pointer"
+                        >
+                            <span className="material-symbols-outlined text-xs">content_copy</span>
+                            Apply Mon to All
+                        </button>
+                    </div>
+                    <div className="flex items-center justify-between md:justify-end gap-4 w-full md:w-auto p-3 bg-black/20 rounded-xl border border-white/5">
+                        <label className="text-[10px] font-bold text-gray-500 uppercase tracking-widest">Order Cutoff</label>
+                        <div className="flex items-center gap-2">
+                            <input
+                                type="number"
+                                value={settings.orderCutoffMinutes}
+                                onChange={(e) => setSettings({ ...settings, orderCutoffMinutes: parseInt(e.target.value) })}
+                                className="w-12 md:w-16 bg-black/60 border border-white/5 rounded-lg p-2 text-white text-center font-bold text-xs"
+                            />
+                            <span className="text-[10px] text-gray-600 font-bold uppercase">Mins</span>
+                        </div>
+                    </div>
+                </div>
+
+                <div className="space-y-3 md:space-y-4">
+                    {DAYS_LIST.map(day => (
+                        <div key={day} className={`flex flex-col lg:grid lg:grid-cols-4 gap-4 p-4 md:p-6 rounded-2xl md:rounded-3xl border transition-all ${settings.operatingDays[day].isOpen ? 'bg-white/[0.02] border-white/5' : 'bg-red-500/[0.02] border-red-500/10 opacity-60 grayscale'
+                            }`}>
+                            <div className="flex items-center justify-between lg:justify-start gap-4">
+                                <div className="flex items-center gap-3">
+                                    <label className="relative inline-flex items-center cursor-pointer">
+                                        <input
+                                            type="checkbox"
+                                            checked={settings.operatingDays[day].isOpen}
+                                            onChange={(e) => updateDaySchedule(day, 'isOpen', e.target.checked)}
+                                            className="sr-only peer"
+                                        />
+                                        <div className="w-10 h-5.5 bg-gray-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-4.5 after:w-4.5 after:transition-all peer-checked:bg-primary"></div>
+                                    </label>
+                                    <span className="text-xs md:text-sm font-black text-white uppercase tracking-wide">{day}</span>
+                                </div>
+                                <span className={`lg:hidden text-[8px] font-black px-2 py-1 rounded-full border ${settings.operatingDays[day].isOpen ? 'bg-primary/10 border-primary/20 text-primary' : 'bg-red-500/10 border-red-500/20 text-red-500'
+                                    } uppercase tracking-widest`}>
+                                    {settings.operatingDays[day].isOpen ? 'Open' : 'Holiday'}
+                                </span>
+                            </div>
+
+                            <div className="grid grid-cols-2 lg:contents gap-4">
+                                <div className="space-y-1">
+                                    <label className="text-[8px] font-bold text-gray-500 uppercase">Open</label>
+                                    <input
+                                        type="time"
+                                        disabled={!settings.operatingDays[day].isOpen}
+                                        value={settings.operatingDays[day].openingTime}
+                                        onChange={(e) => updateDaySchedule(day, 'openingTime', e.target.value)}
+                                        className="w-full bg-black/60 border border-white/5 rounded-xl p-2.5 text-white font-bold text-xs"
+                                    />
+                                </div>
+
+                                <div className="space-y-1">
+                                    <label className="text-[8px] font-bold text-gray-500 uppercase">Close</label>
+                                    <input
+                                        type="time"
+                                        disabled={!settings.operatingDays[day].isOpen}
+                                        value={settings.operatingDays[day].closingTime}
+                                        onChange={(e) => updateDaySchedule(day, 'closingTime', e.target.value)}
+                                        className="w-full bg-black/60 border border-white/5 rounded-xl p-2.5 text-white font-bold text-xs"
+                                    />
+                                </div>
+                            </div>
+
+                            <div className="hidden lg:flex items-center justify-end">
+                                <span className={`text-[10px] font-black px-3 py-1.5 rounded-full border ${settings.operatingDays[day].isOpen ? 'bg-primary/10 border-primary/20 text-primary' : 'bg-red-500/10 border-red-500/20 text-red-500'
+                                    } uppercase tracking-widest`}>
+                                    {settings.operatingDays[day].isOpen ? 'Operational' : 'Holiday'}
+                                </span>
+                            </div>
+                        </div>
+                    ))}
+                </div>
+            </div>
+
+            {/* Success Message Mobile */}
+            {message && (
+                <div className={`fixed bottom-6 left-4 right-4 md:left-1/2 md:right-auto md:-translate-x-1/2 flex items-center justify-center gap-3 px-6 py-4 rounded-2xl border backdrop-blur-xl animate-in fade-in slide-in-from-bottom-4 z-[100] ${message.includes('success') || message.includes('applied') || message.includes('OPEN') || message.includes('CLOSED') ? 'bg-green-500/10 border-green-500/20 text-green-500' : 'bg-red-500/10 border-red-500/20 text-red-500'
+                    }`}>
+                    <span className="material-symbols-outlined text-sm">{message.includes('success') || message.includes('applied') || message.includes('OPEN') || message.includes('CLOSED') ? 'check_circle' : 'error'}</span>
+                    <span className="text-xs font-bold">{message}</span>
+                </div>
+            )}
+
+            {/* Modals */}
+            <ConfirmationModal
+                isOpen={showStatusConfirm}
+                onClose={() => setShowStatusConfirm(false)}
+                onConfirm={confirmStatusToggle}
+                title={tempStatusToggle ? "Open Restaurant?" : "Close Restaurant?"}
+                message={tempStatusToggle ? "Are you sure you want to open the restaurant for orders?" : "Caution: This will stop all incoming orders immediately. Are you sure?"}
+                confirmText={tempStatusToggle ? "Open Now" : "Close Now"}
+                variant={tempStatusToggle ? "primary" : "danger"}
+            />
+
+            <ConfirmationModal
+                isOpen={showSaveConfirm}
+                onClose={() => setShowSaveConfirm(false)}
+                onConfirm={performSave}
+                title="Save Changes"
+                message="Are you sure you want to update the restaurant operational parameters?"
+                confirmText="Yes, Save All"
+                variant="primary"
+                isLoading={saving}
+            />
+        </div>
+    );
+}

@@ -1,0 +1,301 @@
+import { useState, useEffect, useMemo } from 'react';
+import { db } from '../firebase';
+import {
+    collection,
+    onSnapshot,
+    query,
+    orderBy,
+    doc,
+    updateDoc,
+    where,
+    limit,
+    Timestamp
+} from 'firebase/firestore';
+import { useSearch } from '../context/SearchContext';
+import OrderStats from '../components/orders/OrderStats';
+import OrderFilters from '../components/orders/OrderFilters';
+import OrderListItem from '../components/orders/OrderListItem';
+import OrderCardMobile from '../components/orders/OrderCardMobile';
+import OrderDetailsModal from '../components/orders/OrderDetailsModal';
+import OrderSkeleton from '../components/orders/OrderSkeleton';
+import ConfirmationModal from '../components/ui/ConfirmationModal';
+
+export default function Orders() {
+    const [orders, setOrders] = useState<any[]>([]);
+    const [loading, setLoading] = useState(true);
+    const [selectedMethod, setSelectedMethod] = useState('All');
+    const [selectedStatus, setSelectedStatus] = useState('All');
+    const [selectedTimeRange, setSelectedTimeRange] = useState('Last 24 Hours');
+    const { searchQuery } = useSearch();
+    const [selectedOrder, setSelectedOrder] = useState<any | null>(null);
+
+    // Confirmation Modal State
+    const [confirmAction, setConfirmAction] = useState<{
+        isOpen: boolean;
+        orderId: string;
+        newStatus: string;
+    }>({
+        isOpen: false,
+        orderId: '',
+        newStatus: ''
+    });
+
+    useEffect(() => {
+        setLoading(true);
+        let startDate = new Date();
+
+        let q;
+
+        if (selectedTimeRange === 'Last 24 Hours') {
+            // Get orders from last 24 hours
+            startDate.setHours(startDate.getHours() - 24);
+            q = query(
+                collection(db, 'orders'),
+                where('createdAt', '>=', Timestamp.fromDate(startDate)),
+                orderBy('createdAt', 'desc'),
+                limit(100)
+            );
+        } else if (selectedTimeRange === 'Yesterday') {
+            startDate.setHours(0, 0, 0, 0);
+            startDate.setDate(startDate.getDate() - 1); // Start of yesterday
+            const endDate = new Date(startDate);
+            endDate.setHours(23, 59, 59, 999); // End of yesterday
+
+            q = query(
+                collection(db, 'orders'),
+                where('createdAt', '>=', Timestamp.fromDate(startDate)),
+                where('createdAt', '<=', Timestamp.fromDate(endDate)),
+                orderBy('createdAt', 'desc'),
+                limit(100)
+            );
+        } else if (selectedTimeRange === 'Last 7 Days') {
+            startDate.setDate(startDate.getDate() - 7);
+            q = query(
+                collection(db, 'orders'),
+                where('createdAt', '>=', Timestamp.fromDate(startDate)),
+                orderBy('createdAt', 'desc'),
+                limit(100)
+            );
+        } else if (selectedTimeRange === 'Last 30 Days') {
+            startDate.setDate(startDate.getDate() - 30);
+            q = query(
+                collection(db, 'orders'),
+                where('createdAt', '>=', Timestamp.fromDate(startDate)),
+                orderBy('createdAt', 'desc'),
+                limit(100)
+            );
+        } else if (selectedTimeRange === 'All Time') {
+            startDate = new Date(2000, 0, 1); // A very old date to fetch all
+            q = query(
+                collection(db, 'orders'),
+                where('createdAt', '>=', Timestamp.fromDate(startDate)),
+                orderBy('createdAt', 'desc'),
+                limit(100)
+            );
+        } else { // Default to 'Last 24 Hours'
+            startDate.setHours(startDate.getHours() - 24);
+            q = query(
+                collection(db, 'orders'),
+                where('createdAt', '>=', Timestamp.fromDate(startDate)),
+                orderBy('createdAt', 'desc'),
+                limit(100)
+            );
+        }
+
+        const unsubscribe = onSnapshot(q, (snapshot) => {
+            const ordersData = snapshot.docs.map(doc => ({
+                id: doc.id,
+                ...doc.data()
+            }));
+            setOrders(ordersData);
+            setLoading(false);
+        }, (err) => {
+            console.error("Firestore error:", err);
+            setLoading(false);
+        });
+
+        return () => unsubscribe();
+    }, [selectedTimeRange]);
+
+    const filteredOrders = useMemo(() => {
+        const query = searchQuery.toLowerCase().trim();
+        return orders.filter(order => {
+            const methodKey = order.deliveryMethod?.toLowerCase() || '';
+            const filterMethod = selectedMethod === 'Dine In' ? 'dine_in' : selectedMethod.toLowerCase();
+            const matchesMethod = selectedMethod === 'All' || methodKey === filterMethod;
+
+            // Handle case-insensitive status matching correctly including waiting_payment
+            const orderStatus = order.status?.toLowerCase() || '';
+            const filterStatus = selectedStatus?.toLowerCase() || '';
+            const matchesStatus = selectedStatus === 'All' || orderStatus === filterStatus;
+
+            if (!matchesMethod || !matchesStatus) return false;
+
+            if (!query) return true;
+
+            const orderId = order.id.toLowerCase();
+            const customerName = order.contactInfo?.fullName?.toLowerCase() || '';
+            const phoneNumber = order.contactInfo?.phoneNumber?.toLowerCase() || '';
+            const whatsappNumber = order.contactInfo?.whatsappNumber?.toLowerCase() || '';
+            const address = order.shippingAddress?.toLowerCase() || '';
+            const total = order.total?.toString() || '';
+
+            // Check items
+            const matchesItems = order.items?.some((item: any) =>
+                item.title?.toLowerCase().includes(query)
+            );
+
+            return orderId.includes(query) ||
+                customerName.includes(query) ||
+                phoneNumber.includes(query) ||
+                whatsappNumber.includes(query) ||
+                address.includes(query) ||
+                total.includes(query) ||
+                matchesItems;
+        });
+    }, [orders, selectedMethod, selectedStatus, searchQuery]);
+
+    const stats = useMemo(() => {
+        return orders.reduce((acc, order) => {
+            if (order.status === 'waiting_payment') acc.waitingPayment++;
+            if (order.status === 'pending' || order.status === 'verifying') acc.newOrders++;
+            if (order.status === 'cooking') acc.inKitchen++;
+            if (order.status === 'ready') acc.ready++;
+            if (order.status === 'returned') acc.returned++;
+
+            return acc;
+        }, { waitingPayment: 0, newOrders: 0, inKitchen: 0, ready: 0, returned: 0 });
+    }, [orders]);
+
+    const handleStatusChangeClick = (orderId: string, newStatus: string) => {
+        if (newStatus === 'cancelled') {
+            setConfirmAction({
+                isOpen: true,
+                orderId,
+                newStatus
+            });
+        } else {
+            updateOrderStatus(orderId, newStatus);
+        }
+    };
+
+    const updateOrderStatus = async (orderId: string, newStatus: string) => {
+        try {
+            const updateData: any = {
+                status: newStatus,
+                updatedAt: new Date()
+            };
+
+            // If a Kiosk order (waiting_payment) is moved to any active status, it means payment was received
+            const currentOrder = orders.find(o => o.id === orderId);
+            const activeStatuses = ['pending', 'cooking', 'ready', 'out_for_delivery', 'completed'];
+            if (currentOrder?.status === 'waiting_payment' && activeStatuses.includes(newStatus)) {
+                updateData.paymentStatus = 'paid';
+            }
+
+            await updateDoc(doc(db, 'orders', orderId), updateData);
+        } catch (err) {
+            console.error("Failed to update status:", err);
+            alert("Error updating order status.");
+        }
+    };
+
+    return (
+        <div className="flex flex-col gap-4 md:gap-8 pb-10 w-full max-w-full overflow-x-hidden animate-in fade-in slide-in-from-bottom-4 duration-700">
+            {/* Page Header - Compact & Responsive */}
+            <div className="px-1">
+                <h1 className="text-xl md:text-4xl lg:text-5xl font-black text-white tracking-tighter uppercase leading-none">Order Log</h1>
+                <p className="text-gray-500 text-[8px] md:text-sm italic font-black uppercase tracking-widest opacity-40 mt-1">Real-time Transaction Matrix</p>
+            </div>
+
+            {/* Stats Header */}
+            <div className="no-print">
+                <OrderStats {...stats} />
+            </div>
+
+            {/* Orders Table Container */}
+            <div className="lg:bg-surface lg:border lg:border-white/5 lg:rounded-3xl lg:shadow-2xl overflow-hidden flex flex-col no-print relative w-full min-w-0">
+                <div className="absolute top-0 left-0 w-1 h-full bg-primary opacity-5"></div>
+
+                <OrderFilters
+                    selectedMethod={selectedMethod}
+                    onMethodChange={setSelectedMethod}
+                    selectedStatus={selectedStatus}
+                    onStatusChange={setSelectedStatus}
+                    selectedTimeRange={selectedTimeRange}
+                    onTimeRangeChange={setSelectedTimeRange}
+                />
+
+                {/* Table Header (Desktop Only) */}
+                <div className="hidden lg:grid grid-cols-12 gap-4 px-8 py-5 bg-black/20 border-b border-white/5 text-[9px] font-black uppercase tracking-[0.2em] text-gray-500">
+                    <div className="lg:col-span-1">ID</div>
+                    <div className="lg:col-span-3">Entity Profile</div>
+                    <div className="lg:col-span-2">Protocol</div>
+                    <div className="lg:col-span-2">Timestamp</div>
+                    <div className="lg:col-span-2">Valuation</div>
+                    <div className="lg:col-span-2 text-right">Fulfillment</div>
+                </div>
+
+                {/* Table Body */}
+                <div className="lg:divide-y lg:divide-white/5 min-h-[400px] flex flex-col gap-4 lg:gap-0 p-3 lg:p-0">
+                    {loading ? (
+                        <OrderSkeleton />
+                    ) : filteredOrders.length === 0 ? (
+                        <div className="flex flex-col items-center justify-center py-20 opacity-30 grayscale">
+                            <span className="material-symbols-outlined text-5xl mb-3">assignment</span>
+                            <p className="text-[10px] font-black uppercase tracking-[0.2em]">Zero Transactions Found</p>
+                        </div>
+                    ) : (
+                        filteredOrders.map(order => (
+                            <div key={order.id} className="w-full">
+                                <div className="hidden lg:block">
+                                    <OrderListItem
+                                        order={order}
+                                        onStatusChange={handleStatusChangeClick}
+                                        onViewDetails={setSelectedOrder}
+                                    />
+                                </div>
+                                <div className="block lg:hidden">
+                                    <OrderCardMobile
+                                        order={order}
+                                        onStatusChange={handleStatusChangeClick}
+                                        onViewDetails={setSelectedOrder}
+                                    />
+                                </div>
+                            </div>
+                        ))
+                    )}
+                </div>
+
+                {/* Record Counter */}
+                <div className="px-4 md:px-8 py-4 md:py-5 border-t border-white/5 flex justify-between items-center bg-black/10">
+                    <p className="text-[10px] font-black uppercase tracking-widest text-gray-600 italic">
+                        Indexing <span className="text-primary">{filteredOrders.length}</span> active records
+                    </p>
+                </div>
+            </div>
+
+            {/* Details Modal */}
+            {selectedOrder && (
+                <OrderDetailsModal
+                    order={selectedOrder}
+                    onClose={() => setSelectedOrder(null)}
+                />
+            )}
+
+            {/* Cancel Confirmation */}
+            <ConfirmationModal
+                isOpen={confirmAction.isOpen}
+                onClose={() => setConfirmAction(prev => ({ ...prev, isOpen: false }))}
+                onConfirm={async () => {
+                    await updateOrderStatus(confirmAction.orderId, confirmAction.newStatus);
+                    setConfirmAction(prev => ({ ...prev, isOpen: false }));
+                }}
+                title="Cancel Order"
+                message="Are you sure you want to cancel this order? This action will notify the customer."
+                confirmText="Yes, Cancel"
+                variant="danger"
+            />
+        </div>
+    );
+}

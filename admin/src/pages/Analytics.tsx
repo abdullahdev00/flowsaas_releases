@@ -1,0 +1,537 @@
+import { useState, useEffect, useMemo } from 'react';
+import { collection, query, onSnapshot, orderBy, where, Timestamp, limit } from 'firebase/firestore';
+import { db } from '../firebase';
+
+export default function Analytics() {
+    const [orders, setOrders] = useState<any[]>([]);
+    const [products, setProducts] = useState<any[]>([]);
+    const [deals, setDeals] = useState<any[]>([]);
+    const [loading, setLoading] = useState(true);
+    const [selectedTimeRange, setSelectedTimeRange] = useState('Last 7 Days');
+
+    useEffect(() => {
+        setLoading(true);
+        let startDate = new Date();
+        let q;
+
+        if (selectedTimeRange === 'Last 24 Hours') {
+            startDate.setHours(startDate.getHours() - 24);
+            q = query(collection(db, 'orders'), where('createdAt', '>=', Timestamp.fromDate(startDate)), orderBy('createdAt', 'desc'));
+        } else if (selectedTimeRange === 'Yesterday') {
+            const startOfYesterday = new Date();
+            startOfYesterday.setDate(startOfYesterday.getDate() - 1);
+            startOfYesterday.setHours(0, 0, 0, 0);
+            const endOfYesterday = new Date(startOfYesterday);
+            endOfYesterday.setHours(23, 59, 59, 999);
+            q = query(collection(db, 'orders'), where('createdAt', '>=', Timestamp.fromDate(startOfYesterday)), where('createdAt', '<=', Timestamp.fromDate(endOfYesterday)), orderBy('createdAt', 'desc'));
+        } else if (selectedTimeRange === 'Last 7 Days') {
+            startDate.setDate(startDate.getDate() - 7);
+            q = query(collection(db, 'orders'), where('createdAt', '>=', Timestamp.fromDate(startDate)), orderBy('createdAt', 'desc'));
+        } else if (selectedTimeRange === 'Last 30 Days') {
+            startDate.setDate(startDate.getDate() - 30);
+            q = query(collection(db, 'orders'), where('createdAt', '>=', Timestamp.fromDate(startDate)), orderBy('createdAt', 'desc'));
+        } else if (selectedTimeRange === 'This Year') {
+            startDate = new Date(new Date().getFullYear(), 0, 1);
+            q = query(collection(db, 'orders'), where('createdAt', '>=', Timestamp.fromDate(startDate)), orderBy('createdAt', 'desc'));
+        } else { // All Time
+            q = query(collection(db, 'orders'), orderBy('createdAt', 'desc'), limit(1000));
+        }
+
+        const unsubscribeOrders = onSnapshot(q, (snapshot) => {
+            setOrders(snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() })));
+            setLoading(false);
+        });
+
+        const unsubscribeProducts = onSnapshot(collection(db, 'products'), (snapshot) => {
+            setProducts(snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() })));
+        });
+
+        const unsubscribeDeals = onSnapshot(collection(db, 'deals'), (snapshot) => {
+            setDeals(snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() })));
+        });
+
+        return () => {
+            unsubscribeOrders();
+            unsubscribeProducts();
+            unsubscribeDeals();
+        };
+    }, [selectedTimeRange]);
+
+    const stats = useMemo(() => {
+        const completedOrders = orders.filter(o => o.status === 'completed');
+        const totalRevenue = completedOrders.reduce((sum, o) => sum + (o.total || 0), 0);
+        const totalOrders = orders.length;
+        const avgOrderValue = totalOrders > 0 ? (totalRevenue / completedOrders.length || 0) : 0;
+
+        return {
+            revenue: totalRevenue.toLocaleString('en-US', { minimumFractionDigits: 2 }),
+            orders: totalOrders.toLocaleString(),
+            avgValue: avgOrderValue.toLocaleString('en-US', { minimumFractionDigits: 2 }),
+            satisfaction: "98%"
+        };
+    }, [orders]);
+
+    const itemsSummary = useMemo(() => {
+        const counts: any = {};
+        orders.forEach(order => {
+            order.items?.forEach((item: any) => {
+                const id = item.id;
+                if (!counts[id]) {
+                    const p = products.find(prod => prod.id === id);
+                    const d = deals.find(deal => deal.id === id);
+                    const master = p || d;
+
+                    counts[id] = {
+                        name: item.title || master?.title || 'Unknown',
+                        category: item.category || master?.category || 'General',
+                        price: item.price || master?.price || 0,
+                        sold: 0,
+                        revenue: 0,
+                        img: item.imageUrl || master?.imageUrl || ''
+                    };
+                }
+                counts[id].sold += (item.quantity || 1);
+                counts[id].revenue += (item.price || 0) * (item.quantity || 1);
+            });
+        });
+
+        return Object.values(counts).sort((a: any, b: any) => b.sold - a.sold);
+    }, [orders, products, deals]);
+
+    const categoryStats = useMemo(() => {
+        const cats: any = {};
+        let totalSold = 0;
+        orders.forEach(order => {
+            order.items?.forEach((item: any) => {
+                const cat = item.category || 'General';
+                cats[cat] = (cats[cat] || 0) + (item.quantity || 1);
+                totalSold += (item.quantity || 1);
+            });
+        });
+
+        return Object.entries(cats).map(([label, count]: [string, any]) => ({
+            label,
+            percent: totalSold > 0 ? Math.round((count / totalSold) * 100) : 0
+        })).sort((a, b) => b.percent - a.percent);
+    }, [orders]);
+
+    const revenueChartData = useMemo(() => {
+        if (loading) return [];
+
+        const now = new Date();
+        const dataPoints: any[] = [];
+
+        if (selectedTimeRange === 'Last 24 Hours') {
+            // Group by hour
+            for (let i = 23; i >= 0; i--) {
+                const date = new Date(now.getTime() - i * 60 * 60 * 1000);
+                const hourStr = date.getHours() + ':00';
+                const hourlyOrders = orders.filter(o => {
+                    const d = o.createdAt?.toDate();
+                    return d && d.getHours() === date.getHours() && d.getDate() === date.getDate();
+                });
+                const rev = hourlyOrders.reduce((sum, o) => sum + (o.status === 'completed' ? (o.total || 0) : 0), 0);
+                const count = hourlyOrders.length;
+                dataPoints.push({ label: hourStr, val1: count, val2: rev, isActive: i === 0 });
+            }
+        } else if (selectedTimeRange === 'Yesterday' || selectedTimeRange === 'Last 7 Days' || selectedTimeRange === 'Last 30 Days') {
+            // Group by day
+            const daysCount = selectedTimeRange === 'Yesterday' ? 1 : (selectedTimeRange === 'Last 7 Days' ? 7 : 30);
+            for (let i = daysCount - 1; i >= 0; i--) {
+                const date = new Date(now);
+                date.setDate(date.getDate() - i);
+                const dateStr = date.toLocaleDateString([], { day: 'numeric', month: 'short' });
+                const dailyOrders = orders.filter(o => {
+                    const d = o.createdAt?.toDate();
+                    return d && d.getDate() === date.getDate() && d.getMonth() === date.getMonth();
+                });
+                const rev = dailyOrders.reduce((sum, o) => sum + (o.status === 'completed' ? (o.total || 0) : 0), 0);
+                const count = dailyOrders.length;
+                dataPoints.push({ label: dateStr, val1: count, val2: rev, isActive: i === 0 });
+            }
+        } else {
+            // Group by month
+            const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+            for (let i = 11; i >= 0; i--) {
+                const date = new Date(now.getFullYear(), now.getMonth() - i, 1);
+                const monthStr = months[date.getMonth()];
+                const monthlyOrders = orders.filter(o => {
+                    const d = o.createdAt?.toDate();
+                    return d && d.getMonth() === date.getMonth() && d.getFullYear() === date.getFullYear();
+                });
+                const rev = monthlyOrders.reduce((sum, o) => sum + (o.status === 'completed' ? (o.total || 0) : 0), 0);
+                const count = monthlyOrders.length;
+                dataPoints.push({ label: monthStr, val1: count, val2: rev, isActive: i === 0 });
+            }
+        }
+
+        // Normalize values to percentages for the bars
+        const maxVal1 = Math.max(...dataPoints.map(d => d.val1), 1);
+        const maxVal2 = Math.max(...dataPoints.map(d => d.val2), 1);
+
+        return dataPoints.map(d => ({
+            ...d,
+            val1: (d.val1 / maxVal1) * 100,
+            val2: (d.val2 / maxVal2) * 100,
+            originalVal1: d.val1,
+            originalVal2: d.val2
+        }));
+    }, [orders, selectedTimeRange, loading]);
+
+    if (loading) {
+        return (
+            <div className="flex flex-col gap-8 w-full animate-pulse">
+                <div className="h-20 bg-surface rounded-2xl border border-white/5"></div>
+                <div className="grid grid-cols-4 gap-6">
+                    {[1, 2, 3, 4].map(i => <div key={i} className="h-32 bg-surface rounded-2xl border border-white/5"></div>)}
+                </div>
+                <div className="grid grid-cols-3 gap-6">
+                    <div className="col-span-2 h-96 bg-surface rounded-2xl border border-white/5"></div>
+                    <div className="h-96 bg-surface rounded-2xl border border-white/5"></div>
+                </div>
+            </div>
+        );
+    }
+
+    return (
+        <div className="flex flex-col gap-6 md:gap-8 pb-10 no-print animate-in fade-in slide-in-from-bottom-4 duration-700">
+            {/* Header section with responsive layout */}
+            <div className="flex flex-col lg:flex-row justify-between items-start lg:items-end gap-6">
+                <div className="space-y-1">
+                    <h1 className="text-2xl md:text-3xl font-black text-white tracking-tighter uppercase">Intelligence Matrix</h1>
+                    <p className="text-gray-500 text-xs md:text-sm italic font-medium">Quantifying operational excellence & growth trajectories</p>
+                </div>
+                <div className="flex flex-col sm:flex-row items-center gap-4 w-full lg:w-auto">
+                    <div className="relative w-full sm:w-48">
+                        <span className="absolute left-4 top-1/2 -translate-y-1/2 material-symbols-outlined text-primary text-lg z-10">calendar_today</span>
+                        <select
+                            value={selectedTimeRange}
+                            onChange={(e) => setSelectedTimeRange(e.target.value)}
+                            className="appearance-none w-full bg-black/40 border border-white/10 text-white text-[10px] md:text-xs font-black uppercase tracking-[0.2em] rounded-2xl pl-12 pr-10 py-3 focus:ring-1 focus:ring-primary/50 outline-none cursor-pointer transition-all shadow-xl"
+                        >
+                            {['Last 24 Hours', 'Yesterday', 'Last 7 Days', 'Last 30 Days', 'This Year', 'All Time'].map(range => (
+                                <option key={range} value={range} className="bg-[#121212]">{range}</option>
+                            ))}
+                        </select>
+                        <span className="absolute right-4 top-1/2 -translate-y-1/2 material-symbols-outlined text-gray-500 pointer-events-none text-lg opacity-50">expand_more</span>
+                    </div>
+                    <button
+                        onClick={() => window.print()}
+                        className="flex items-center justify-center gap-3 px-6 py-4 bg-primary text-black rounded-2xl text-xs font-black uppercase tracking-widest hover:scale-[1.02] active:scale-[0.98] transition-all shadow-xl shadow-primary/10 cursor-pointer w-full sm:w-auto"
+                    >
+                        <span className="material-symbols-outlined text-base font-black">ios_share</span>
+                        Generate Report
+                    </button>
+                </div>
+            </div>
+
+            {/* Hyper-responsive Stat Cards Grid */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 md:gap-6">
+                <StatCard
+                    label="Gross Proceeds"
+                    value={`Rs. ${stats.revenue}`}
+                    trend="+18.2%"
+                    trendUp={true}
+                    icon="payments"
+                    bgIcon="account_balance_wallet"
+                />
+                <StatCard
+                    label="Transaction Volume"
+                    value={stats.orders}
+                    trend="+5.4%"
+                    trendUp={true}
+                    icon="database"
+                    bgIcon="shopping_cart"
+                />
+                <StatCard
+                    label="Portfolio Average"
+                    value={`Rs. ${stats.avgValue}`}
+                    trend="+1.2%"
+                    trendUp={true}
+                    icon="analytics"
+                    bgIcon="monitoring"
+                />
+                <StatCard
+                    label="Guest Sentiment"
+                    value={stats.satisfaction}
+                    trend="+2.1%"
+                    trendUp={true}
+                    icon="verified"
+                    bgIcon="thumb_up"
+                />
+            </div>
+
+            {/* Performance Visualizations */}
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                {/* Revenue Momentum Chart */}
+                <div className="lg:col-span-2 bg-surface border border-white/5 rounded-[2rem] md:rounded-[2.5rem] p-6 md:p-10 flex flex-col shadow-2xl relative overflow-hidden">
+                    <div className="absolute top-0 right-0 size-64 bg-primary/5 blur-[100px] -mr-32 -mt-32"></div>
+
+                    <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-6 mb-12 relative z-10">
+                        <div className="space-y-1">
+                            <h3 className="text-xl font-black text-white uppercase tracking-tight">Revenue Dynamics</h3>
+                            <p className="text-[10px] md:text-xs text-gray-500 font-bold uppercase tracking-widest">Chronological performance distribution</p>
+                        </div>
+                        <div className="flex items-center gap-6 px-4 py-2 bg-black/20 rounded-xl border border-white/5">
+                            <div className="flex items-center gap-2">
+                                <span className="size-2 rounded-full bg-primary shadow-[0_0_10px_rgba(212,175,55,0.5)]"></span>
+                                <span className="text-[10px] font-black uppercase tracking-widest text-gray-400">Digital</span>
+                            </div>
+                            <div className="flex items-center gap-2">
+                                <span className="size-2 rounded-full bg-white/20"></span>
+                                <span className="text-[10px] font-black uppercase tracking-widest text-gray-400">Stationary</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div className="flex-1 flex items-end justify-between gap-2 md:gap-4 h-[250px] md:h-[350px] w-full px-1 relative z-10 overflow-x-auto no-scrollbar">
+                        <div className="min-w-full h-full flex items-end justify-between gap-1.5 md:gap-3 px-2">
+                            {revenueChartData.map((data, idx) => (
+                                <BarChartCol
+                                    key={data.label + idx}
+                                    label={data.label}
+                                    val1={data.val1}
+                                    val2={data.val2}
+                                    originalVal1={data.originalVal1}
+                                    originalVal2={data.originalVal2}
+                                    isActive={data.isActive}
+                                    delay={`${idx * 0.02}s`}
+                                />
+                            ))}
+                        </div>
+                    </div>
+                </div>
+
+                {/* Segment Allocation */}
+                <div className="bg-surface border border-white/5 rounded-[2rem] md:rounded-[2.5rem] p-6 md:p-10 flex flex-col shadow-2xl relative overflow-hidden">
+                    <div className="absolute bottom-0 left-0 size-64 bg-primary/5 blur-[100px] -ml-32 -mb-32"></div>
+
+                    <h3 className="text-xl font-black text-white uppercase tracking-tight mb-8 relative z-10">Category Saturation</h3>
+                    <div className="flex-1 flex flex-col justify-center gap-8 relative z-10">
+                        {categoryStats.length > 0 ? categoryStats.slice(0, 4).map((cat, idx) => (
+                            <CategoryProgress
+                                key={cat.label}
+                                label={cat.label}
+                                percent={cat.percent}
+                                color={idx === 0 ? 'primary' : 'secondary'}
+                            />
+                        )) : (
+                            <div className="flex flex-col items-center justify-center space-y-4 py-10 opacity-30 grayscale">
+                                <span className="material-symbols-outlined text-4xl">pie_chart</span>
+                                <p className="text-gray-500 text-[10px] font-black uppercase tracking-widest">No Sector Intelligence</p>
+                            </div>
+                        )}
+
+                        {categoryStats.length > 0 && (
+                            <div className="mt-6 p-5 rounded-2xl bg-black/40 border border-white/5 flex items-center justify-between group hover:border-primary/20 transition-all">
+                                <div>
+                                    <p className="text-[9px] uppercase text-gray-600 font-black tracking-[0.2em] mb-1">Dominant Class</p>
+                                    <p className="text-white font-black text-sm uppercase tracking-tight">{categoryStats[0].label}</p>
+                                </div>
+                                <div className="size-10 rounded-xl bg-primary shadow-lg shadow-primary/20 flex items-center justify-center text-black">
+                                    <span className="material-symbols-outlined text-xl font-black">trending_up</span>
+                                </div>
+                            </div>
+                        )}
+                    </div>
+                </div>
+            </div>
+
+            {/* High-Velocity Assets (Items) */}
+            <div className="lg:col-span-3 bg-surface border border-white/5 rounded-[2rem] md:rounded-[2.5rem] flex flex-col overflow-hidden shadow-2xl">
+                <div className="p-6 md:p-8 border-b border-white/5 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 bg-black/20">
+                    <div className="flex items-center gap-3">
+                        <div className="size-8 rounded-lg bg-primary/10 border border-primary/20 flex items-center justify-center">
+                            <span className="material-symbols-outlined text-primary text-sm font-black">inventory_2</span>
+                        </div>
+                        <h3 className="text-lg font-black text-white uppercase tracking-tight">Top Performance Assets</h3>
+                    </div>
+                    <a href="/menu" className="flex items-center gap-2 text-[9px] font-black text-primary hover:text-white uppercase tracking-[0.2em] transition-all group">
+                        Full Portfolio Analysis
+                        <span className="material-symbols-outlined text-xs group-hover:translate-x-1 transition-transform">arrow_forward</span>
+                    </a>
+                </div>
+
+                {/* Desktop Items Table */}
+                <div className="hidden md:block overflow-x-auto no-scrollbar">
+                    <table className="w-full text-left border-collapse">
+                        <thead>
+                            <tr className="text-gray-500 text-[9px] font-black uppercase tracking-[0.2em] border-b border-white/5 bg-black/10">
+                                <th className="p-6 pl-8">Asset Profile</th>
+                                <th className="p-6">Classification</th>
+                                <th className="p-6">Valuation</th>
+                                <th className="p-6">Velocity</th>
+                                <th className="p-6 text-right pr-8">Total Yield</th>
+                            </tr>
+                        </thead>
+                        <tbody className="divide-y divide-white/5">
+                            {itemsSummary.slice(0, 8).map((item: any) => (
+                                <TopItemRow
+                                    key={item.id || item.name}
+                                    name={item.name}
+                                    category={item.category}
+                                    price={item.price.toFixed(0)}
+                                    sold={item.sold.toString()}
+                                    revenue={item.revenue.toFixed(0)}
+                                    img={item.img}
+                                />
+                            ))}
+                            {itemsSummary.length === 0 && (
+                                <tr>
+                                    <td colSpan={5} className="p-20 text-center opacity-40">
+                                        <div className="flex flex-col items-center gap-4">
+                                            <span className="material-symbols-outlined text-4xl">inventory</span>
+                                            <p className="text-[10px] font-black uppercase tracking-[0.2em]">Zero Transaction Data</p>
+                                        </div>
+                                    </td>
+                                </tr>
+                            )}
+                        </tbody>
+                    </table>
+                </div>
+
+                {/* Mobile Items Cards */}
+                <div className="md:hidden divide-y divide-white/5">
+                    {itemsSummary.slice(0, 8).map((item: any) => (
+                        <div key={item.id || item.name} className="p-5 flex items-center gap-4 hover:bg-white/[0.02] transition-colors">
+                            <div className="size-14 rounded-[1.2rem] bg-black/40 border border-white/10 shrink-0 overflow-hidden">
+                                <img src={item.img} alt={item.name} className="size-full object-cover grayscale-[0.2] hover:grayscale-0 transition-all" />
+                            </div>
+                            <div className="flex-1 min-w-0">
+                                <p className="text-white font-black text-xs uppercase truncate tracking-tight">{item.name}</p>
+                                <p className="text-gray-600 text-[8px] font-black uppercase tracking-widest mt-0.5">{item.category}</p>
+                                <div className="flex items-center gap-3 mt-2">
+                                    <span className="text-primary font-black text-[10px]">Rs. {item.revenue.toFixed(0)}</span>
+                                    <span className="text-gray-500 font-bold text-[8px] uppercase tracking-widest px-1.5 py-0.5 bg-white/5 rounded-md border border-white/5">
+                                        {item.sold} Sold
+                                    </span>
+                                </div>
+                            </div>
+                        </div>
+                    ))}
+                </div>
+            </div>
+        </div>
+    );
+}
+
+function StatCard({ label, value, trend, trendUp, icon, bgIcon }: any) {
+    return (
+        <div className="bg-surface border border-white/5 p-6 md:p-8 rounded-[1.8rem] md:rounded-[2rem] relative overflow-hidden group hover:border-primary/40 transition-all duration-500 shadow-xl">
+            {/* Background Glow */}
+            <div className="absolute top-0 right-0 size-32 bg-primary/5 blur-3xl opacity-0 group-hover:opacity-100 transition-opacity"></div>
+
+            <div className="absolute -right-4 -top-4 opacity-[0.03] group-hover:opacity-[0.08] transition-all duration-700 transform group-hover:scale-110 group-hover:-rotate-12 translate-x-4 -translate-y-4">
+                <span className="material-symbols-outlined text-[10rem] text-primary">{bgIcon}</span>
+            </div>
+
+            <div className="flex flex-col h-full justify-between relative z-10">
+                <div className="space-y-4">
+                    <div className="size-12 rounded-2xl bg-white/5 border border-white/10 flex items-center justify-center text-primary group-hover:scale-110 group-hover:bg-primary/10 transition-all duration-500">
+                        <span className="material-symbols-outlined font-black">{icon}</span>
+                    </div>
+                    <div>
+                        <p className="text-gray-500 text-[9px] font-black uppercase tracking-[0.25em] mb-1.5">{label}</p>
+                        <h3 className="text-2xl md:text-3xl font-black text-white tracking-tight group-hover:text-primary transition-colors">{value}</h3>
+                    </div>
+                </div>
+
+                <div className="mt-6 pt-6 border-t border-white/5 flex items-center justify-between">
+                    <div className={`${trendUp ? 'text-green-500' : 'text-red-500'} flex items-center gap-1.5`}>
+                        <div className={`size-5 rounded-lg ${trendUp ? 'bg-green-500/10' : 'bg-red-500/10'} flex items-center justify-center`}>
+                            <span className="material-symbols-outlined text-xs font-black">{trendUp ? 'trending_up' : 'trending_down'}</span>
+                        </div>
+                        <span className="text-[10px] font-black uppercase tracking-widest">{trend}</span>
+                    </div>
+                    <span className="text-[9px] font-bold text-gray-700 uppercase tracking-widest">Base P1</span>
+                </div>
+            </div>
+        </div>
+    );
+}
+
+function BarChartCol({ label, val1, val2, originalVal1, originalVal2, isActive, delay }: any) {
+    return (
+        <div className="flex-1 h-full flex flex-col justify-end gap-3 group/bar cursor-pointer min-w-[30px] md:min-w-[40px]">
+            <div className="flex-1 bg-white/5 rounded-2xl relative w-full overflow-hidden flex flex-col justify-end">
+                {/* Secondary Bar (Volume) */}
+                <div
+                    className="absolute bottom-0 w-full bg-white/10 rounded-xl group-hover/bar:bg-white/20 transition-all duration-700 ease-out"
+                    style={{ height: `${val1}%`, transitionDelay: delay }}
+                ></div>
+                {/* Primary Bar (Revenue) */}
+                <div
+                    className={`relative w-full rounded-xl transition-all duration-1000 ease-out shadow-[0_0_20px_rgba(212,175,55,0.15)] ${isActive ? 'bg-primary opacity-100' : 'bg-primary opacity-40 group-hover/bar:opacity-80'
+                        }`}
+                    style={{ height: `${val2}%`, transitionDelay: delay }}
+                >
+                    <div className="w-full h-1 bg-white/40 opacity-20 absolute top-0"></div>
+                </div>
+
+                {/* Value Hover Tooltip */}
+                <div className="absolute top-2 left-1/2 -translate-x-1/2 opacity-0 group-hover/bar:opacity-100 transition-opacity pointer-events-none z-20">
+                    <div className="bg-black/90 border border-white/10 text-white text-[8px] font-black px-2 py-1 rounded shadow-2xl whitespace-nowrap">
+                        <div className="text-primary">Rs. {originalVal2.toLocaleString()}</div>
+                        <div className="text-gray-400">{originalVal1} Orders</div>
+                    </div>
+                </div>
+            </div>
+            <span className={`text-[8px] md:text-[9px] text-center font-black uppercase tracking-widest transition-colors ${isActive ? 'text-primary' : 'text-gray-600 group-hover/bar:text-gray-300'}`}>
+                {label}
+            </span>
+        </div>
+    );
+}
+
+function CategoryProgress({ label, percent, color }: any) {
+    const isPrimary = color === 'primary';
+
+    return (
+        <div className="group/prog">
+            <div className="flex justify-between items-end mb-3">
+                <span className="text-[10px] font-black text-gray-400 uppercase tracking-[0.2em] group-hover/prog:text-white transition-colors">{label}</span>
+                <span className={`text-xs font-black tracking-tighter ${isPrimary ? 'text-primary' : 'text-white/60'}`}>{percent}%</span>
+            </div>
+            <div className="w-full h-2.5 bg-black/40 border border-white/5 rounded-full overflow-hidden p-[2px]">
+                <div
+                    className={`h-full rounded-full transition-all duration-1000 ease-out ${isPrimary ? 'bg-primary shadow-[0_0_15px_rgba(212,175,55,0.4)]' : 'bg-white/20 group-hover/prog:bg-white/40'}`}
+                    style={{ width: `${percent}%` }}
+                >
+                    <div className="w-full h-full bg-gradient-to-r from-transparent to-white/20"></div>
+                </div>
+            </div>
+        </div>
+    );
+}
+
+function TopItemRow({ name, category, price, sold, revenue, img }: any) {
+    return (
+        <tr className="group hover:bg-white/[0.02] transition-colors border-b border-white/[0.02]">
+            <td className="p-6 pl-8">
+                <div className="flex items-center gap-5">
+                    <div className="size-12 rounded-[1.2rem] bg-black/40 border border-white/10 shrink-0 overflow-hidden relative group-hover:border-primary/30 transition-all">
+                        <img src={img} alt={name} className="size-full object-cover grayscale-[0.5] group-hover:grayscale-0 group-hover:scale-110 transition-all duration-500" />
+                        <div className="absolute inset-0 bg-primary/5 opacity-0 group-hover:opacity-100 transition-opacity"></div>
+                    </div>
+                    <p className="font-black text-white text-sm uppercase tracking-tight group-hover:text-primary transition-colors">{name}</p>
+                </div>
+            </td>
+            <td className="p-6">
+                <span className="px-3 py-1 bg-white/5 border border-white/10 rounded-lg text-[9px] text-gray-500 font-black uppercase tracking-widest">
+                    {category}
+                </span>
+            </td>
+            <td className="p-6 text-white/80 font-black text-xs font-mono">Rs. {price}</td>
+            <td className="p-6">
+                <div className="flex items-center gap-2">
+                    <span className="text-gray-500 font-black text-xs">{sold}</span>
+                    <div className="size-1.5 rounded-full bg-green-500/50 shadow-[0_0_6px_rgba(34,197,94,0.3)] animate-pulse"></div>
+                </div>
+            </td>
+            <td className="p-6 text-right pr-8">
+                <span className="text-primary font-black text-sm tracking-tight shadow-primary/10">Rs. {revenue}</span>
+            </td>
+        </tr>
+    );
+}
+

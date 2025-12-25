@@ -1,0 +1,17 @@
+export interface MockupConfig {
+    imageUrl: string;
+    qrSize: number;
+    qrX: number;
+    qrY: number;
+    baseDomain?: string;
+}
+
+export interface Table {
+    id: string;
+    number: string;
+    capacity: number;
+    status: 'available' | 'occupied' | 'reserved' | 'cleaning';
+    qrUrl: string;
+    isActive: boolean;
+    createdAt?: any;
+}

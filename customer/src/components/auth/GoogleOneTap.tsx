@@ -1,4 +1,4 @@
-import { useEffect, useImperativeHandle, forwardRef } from 'react';
+import React, { useEffect, useImperativeHandle, forwardRef } from 'react';
 import { doc, getDoc, setDoc, serverTimestamp } from 'firebase/firestore';
 import { GoogleAuthProvider, signInWithCredential } from 'firebase/auth';
 import { auth, db } from '../../lib/firebase';
@@ -21,6 +21,7 @@ export interface GoogleOneTapRef {
 
 const GoogleOneTap = forwardRef<GoogleOneTapRef, {}>((_, ref) => {
     const { user, loading } = useAuthStore();
+    const isInitialized = React.useRef(false);
 
     useImperativeHandle(ref, () => ({
         manualPrompt: () => {
@@ -29,8 +30,9 @@ const GoogleOneTap = forwardRef<GoogleOneTapRef, {}>((_, ref) => {
             // However, Google's API manages this internally to prevent spam.
             // We can try to re-prompt explicitly.
 
-            if (window.google?.accounts?.id) {
-                // HACK: Reset the state to allow re-prompting immediately
+            if (window.google?.accounts?.id && isInitialized.current) {
+                // Clear Google's internal state cookie to bypass exponential cooldown
+                // This allows the prompt to reappear after being dismissed if the user manually clicks login.
                 document.cookie = `g_state=;path=/;expires=Thu, 01 Jan 1970 00:00:01 GMT`;
 
                 window.google.accounts.id.prompt((notification: any) => {
@@ -44,7 +46,7 @@ const GoogleOneTap = forwardRef<GoogleOneTapRef, {}>((_, ref) => {
     }));
 
     useEffect(() => {
-        if (user || loading) return;
+        if (user || loading || isInitialized.current) return;
 
         const handleCredentialResponse = async (response: any) => {
             try {
@@ -72,27 +74,36 @@ const GoogleOneTap = forwardRef<GoogleOneTapRef, {}>((_, ref) => {
         };
 
         const initializeGoogleOneTap = () => {
-            if (!window.google) return;
+            if (!window.google || isInitialized.current) return;
 
-            window.google.accounts.id.initialize({
-                client_id: GOOGLE_CLIENT_ID,
-                callback: handleCredentialResponse,
-                auto_select: true,
-                cancel_on_tap_outside: true,
-                context: 'use', // Use simpler "Continue as..." terminology
-                use_fedcm_for_prompt: false // Revert to legacy UI to avoid double-confirmation steps if possible
-            });
+            try {
+                window.google.accounts.id.initialize({
+                    client_id: GOOGLE_CLIENT_ID,
+                    callback: handleCredentialResponse,
+                    auto_select: false,
+                    cancel_on_tap_outside: true,
+                    context: 'use',
+                    itp_support: true,
+                    use_fedcm_for_prompt: true
+                });
 
-            // Try to show it automatically first
-            window.google.accounts.id.prompt((notification: any) => {
-                if (notification.isNotDisplayed()) {
-                    console.log("One Tap not displayed", notification.getNotDisplayedReason());
-                }
-            });
+                isInitialized.current = true;
+
+                // Try to show it automatically first
+                window.google.accounts.id.prompt((notification: any) => {
+                    if (notification.isNotDisplayed()) {
+                        console.log("One Tap not displayed", notification.getNotDisplayedReason());
+                    }
+                });
+            } catch (err) {
+                console.error("One Tap init failed:", err);
+            }
         };
 
         const scriptId = 'google-one-tap-script';
-        if (!document.getElementById(scriptId)) {
+        const existingScript = document.getElementById(scriptId);
+
+        if (!existingScript) {
             const script = document.createElement('script');
             script.src = 'https://accounts.google.com/gsi/client';
             script.id = scriptId;
@@ -101,7 +112,12 @@ const GoogleOneTap = forwardRef<GoogleOneTapRef, {}>((_, ref) => {
             script.onload = initializeGoogleOneTap;
             document.body.appendChild(script);
         } else {
-            initializeGoogleOneTap();
+            // Script already exists, check if google object is ready
+            if (window.google) {
+                initializeGoogleOneTap();
+            } else {
+                existingScript.addEventListener('load', initializeGoogleOneTap);
+            }
         }
     }, [user, loading]);
 
