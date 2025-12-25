@@ -1,0 +1,193 @@
+
+
+interface OrderListItemProps {
+    order: any;
+    onStatusChange: (orderId: string, newStatus: string) => void;
+    onViewDetails: (order: any) => void;
+}
+
+export default function OrderListItem({ order, onStatusChange, onViewDetails }: OrderListItemProps) {
+    const { id, contactInfo, items, deliveryMethod, status, total, createdAt, source, processedBy } = order;
+
+    // Status UI helper
+    const getStatusStyles = (status: string) => {
+        switch (status.toLowerCase()) {
+            case 'waiting_payment':
+                return { border: 'border-blue-500/30', text: 'text-blue-400', accent: 'bg-blue-500 shadow-[0_0_10px_rgba(59,130,246,0.3)]' };
+            case 'pending':
+                return { border: 'border-red-500/30', text: 'text-red-400', accent: 'bg-red-500' };
+            case 'verifying':
+                return { border: 'border-yellow-500/30', text: 'text-yellow-400', accent: 'bg-yellow-500 shadow-[0_0_10px_rgba(234,179,8,0.3)]' };
+            case 'cooking':
+                return { border: 'border-orange-500/30', text: 'text-orange-400', accent: 'bg-orange-500' };
+            case 'ready':
+                return { border: 'border-green-500/30', text: 'text-green-400', accent: 'bg-green-500' };
+            case 'out_for_delivery':
+                return { border: 'border-blue-500/30', text: 'text-blue-400', accent: 'bg-blue-500' };
+            case 'completed':
+                return { border: 'border-white/10', text: 'text-gray-400', accent: '' };
+            case 'returned':
+                return { border: 'border-purple-500/30', text: 'text-purple-400', accent: 'bg-purple-500' };
+            default:
+                return { border: 'border-white/10', text: 'text-gray-400', accent: '' };
+        }
+    };
+
+    const styles = getStatusStyles(status);
+    const orderDate = createdAt?.seconds ? new Date(createdAt.seconds * 1000) : new Date();
+    const formattedTime = new Intl.DateTimeFormat('en-US', { hour: '2-digit', minute: '2-digit', hour12: true }).format(orderDate);
+
+    // Summary of items
+    const itemsSummary = items.map((i: any) => `${i.quantity}x ${i.title}`).join(', ');
+
+    return (
+        <div
+            onClick={() => onViewDetails(order)}
+            className={`group relative flex flex-col lg:grid lg:grid-cols-12 gap-2 lg:gap-4 px-3 lg:px-8 py-3 lg:py-6 hover:bg-white/[0.04] transition-all duration-300 cursor-pointer border-b border-white/[0.03] last:border-0 w-full min-w-0 overflow-hidden ${status === 'completed' ? 'opacity-40 hover:opacity-100' : ''}`}
+        >
+            {/* --- MOBILE/TABLET ONLY: Identity Header --- */}
+            <div className="lg:hidden flex items-center justify-between mb-0.5">
+                <span className={`font-mono font-black text-[10px] tracking-[0.2em] px-2 py-1 rounded-lg bg-white/5 border border-white/5 ${status === 'pending' ? 'text-primary border-primary/20 bg-primary/5' : 'text-gray-500'}`}>
+                    #{order.orderNumber || id.slice(-4).toUpperCase()}
+                </span>
+                <span className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-black/40 border ${styles.border} ${styles.text} text-[9px] font-black uppercase tracking-[0.15em]`}>
+                    <span className={`size-1.5 rounded-full ${status === 'completed' ? 'bg-gray-700' : (styles.accent ? styles.accent.replace('bg-', 'bg-') : 'bg-red-500')}`}></span>
+                    {status}
+                </span>
+            </div>
+
+            {/* 1. Primary Identity (Hidden on Mobile/Tablet Header already) */}
+            <div className="hidden lg:flex lg:col-span-1 items-center">
+                <span className={`font-mono font-black text-[13px] tracking-[0.2em] ${status === 'pending' ? 'text-primary' : 'text-gray-600'}`}>
+                    #{order.orderNumber || id.slice(-4).toUpperCase()}
+                </span>
+            </div>
+
+            {/* 2. Client Profile & Financials */}
+            <div className="lg:col-span-3 flex flex-col justify-center gap-1 min-w-0 w-full overflow-hidden">
+                <div className="flex items-center justify-between lg:justify-start gap-3">
+                    <h4 className="text-white font-black text-base lg:text-[15px] tracking-tight group-hover:text-primary transition-colors leading-tight truncate">
+                        {contactInfo?.fullName || 'Consolidated Client'}
+                    </h4>
+                    {/* Mobile/Tablet Only: Yield */}
+                    <span className="lg:hidden font-black text-white text-sm tracking-tighter shrink-0">
+                        Rs. {total.toFixed(0)}
+                    </span>
+                </div>
+                <div className="flex items-center gap-2 min-w-0">
+                    <p className="text-gray-500 text-[10px] lg:text-xs font-medium truncate uppercase tracking-widest bg-white/[0.02] px-2 py-0.5 rounded-lg border border-white/5 w-full">
+                        {itemsSummary}
+                    </p>
+                </div>
+            </div>
+
+            {/* 3. Operational Intelligence (Grid on Desktop, Row on Mobile/Tablet) */}
+            <div className="lg:col-span-4 flex items-center justify-between lg:contents bg-black/20 lg:bg-transparent p-2 md:p-3 lg:p-0 rounded-xl border border-white/5 lg:border-0 border-dashed w-full min-w-0 overflow-hidden">
+                {/* Logistics Protocol */}
+                <div className="lg:col-span-2 flex items-center gap-2">
+                    <div className={`size-8 lg:size-11 rounded-lg lg:rounded-2xl bg-black/60 lg:bg-black/40 flex items-center justify-center border border-white/10 group-hover:border-primary/20 transition-all ${deliveryMethod === 'delivery' ? 'text-blue-400' :
+                        deliveryMethod === 'dine_in' ? 'text-primary shadow-lg shadow-primary/10' :
+                            'text-purple-400'
+                        }`}>
+                        <span className="material-symbols-outlined text-base lg:text-xl">
+                            {deliveryMethod === 'delivery' ? 'two_wheeler' :
+                                deliveryMethod === 'dine_in' ? 'restaurant' :
+                                    'shopping_bag'}
+                        </span>
+                    </div>
+                    <div className="flex flex-col">
+                        <span className="text-[7px] lg:text-[9px] text-gray-700 font-black uppercase tracking-[0.2em] leading-none mb-1">
+                            {source === 'order-taker-pos' ? 'Staff Order' : 'Web Protocol'}
+                        </span>
+                        <span className="text-[10px] lg:text-xs text-gray-400 font-black uppercase tracking-widest leading-none">
+                            {processedBy?.name || (deliveryMethod === 'dine_in' ? 'Ground Ops' : deliveryMethod)}
+                        </span>
+                    </div>
+                </div>
+
+                {/* Registry Lifecycle */}
+                <div className="lg:col-span-2 flex flex-col items-end lg:items-start text-right lg:text-left">
+                    <span className="text-[7px] lg:text-[9px] text-gray-700 font-black uppercase tracking-[0.2em] leading-none mb-1">Registry Time</span>
+                    <div className="flex items-center gap-2 text-[10px] lg:text-xs text-gray-500 font-black tracking-widest uppercase leading-none">
+                        {formattedTime}
+                        {(status === 'pending' || status === 'verifying' || status === 'waiting_payment') && (
+                            <span className="relative flex h-2 w-2">
+                                <span className={`animate-ping absolute inline-flex h-full w-full rounded-full ${status === 'verifying' ? 'bg-yellow-400' : status === 'waiting_payment' ? 'bg-blue-400' : 'bg-red-400'} opacity-75`}></span>
+                                <span className={`relative inline-flex rounded-full h-2 w-2 ${status === 'verifying' ? 'bg-yellow-500 shadow-[0_0_8px_rgba(234,179,8,0.5)]' : status === 'waiting_payment' ? 'bg-blue-500 shadow-[0_0_8px_rgba(59,130,246,0.5)]' : 'bg-red-500'}`}></span>
+                            </span>
+                        )}
+                    </div>
+                </div>
+            </div>
+
+            {/* 4. Financial Yield (Desktop) */}
+            <div className="hidden lg:flex lg:col-span-2 items-center">
+                <div className="flex flex-col">
+                    <span className="text-[9px] text-gray-700 font-black uppercase tracking-widest leading-none mb-1">Valuation</span>
+                    <span className="font-black text-white text-base tracking-tighter group-hover:text-primary transition-colors">
+                        Rs. {total.toFixed(0)}
+                    </span>
+                </div>
+            </div>
+
+            {/* 5. Execution Workflow & vision */}
+            <div className="lg:col-span-2 flex items-center justify-between lg:justify-end gap-3 lg:gap-4 w-full min-w-0">
+                {status === 'waiting_payment' && (
+                    <button
+                        onClick={(e) => {
+                            e.stopPropagation();
+                            onStatusChange(id, 'pending');
+                        }}
+                        className="bg-blue-500 text-white text-[9px] font-black uppercase tracking-widest px-4 py-3 rounded-xl hover:bg-blue-600 cursor-pointer transition-all flex items-center gap-2 shadow-lg shadow-blue-500/20 active:scale-95 whitespace-nowrap"
+                    >
+                        Received
+                        <span className="material-symbols-outlined text-sm">payments</span>
+                    </button>
+                )}
+                <div className="flex-1 lg:flex-none">
+                    {status !== 'cancelled_redundant' ? (
+                        <div className="relative w-full lg:w-36" onClick={(e) => e.stopPropagation()}>
+                            <select
+                                value={status}
+                                onChange={(e) => onStatusChange(id, e.target.value)}
+                                className={`w-full bg-black/60 border ${styles.border} ${styles.text} text-[10px] font-black uppercase tracking-[0.15em] rounded-xl px-4 py-2.5 outline-none focus:ring-1 focus:ring-primary/50 cursor-pointer appearance-none transition-all shadow-inner`}
+                            >
+                                <option value="waiting_payment" className="bg-[#121212]">Waiting Payment</option>
+                                <option value="verifying" className="bg-[#121212]">Verifying</option>
+                                <option value="pending" className="bg-[#121212]">Pending</option>
+
+                                <option value="cooking" className="bg-[#121212]">Cooking</option>
+                                <option value="ready" className="bg-[#121212]">Ready</option>
+                                <option value="out_for_delivery" className="bg-[#121212]">Out for Delivery</option>
+                                <option value="completed" className="bg-[#121212]">Completed</option>
+                                <option value="returned" className="bg-[#121212]">Returned</option>
+                                <option value="cancelled" className="bg-[#121212]">Cancelled</option>
+                            </select>
+                            <span className="absolute right-3 top-1/2 -translate-y-1/2 material-symbols-outlined text-sm opacity-30 pointer-events-none">expand_more</span>
+                        </div>
+                    ) : (
+                        <span className={`hidden lg:inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white/5 border border-white/5 text-[9px] font-black uppercase tracking-[0.2em] shadow-sm ${status === 'completed' ? 'text-gray-500' : 'text-red-500'} w-full lg:w-auto justify-center`}>
+                            <span className={`size-1.5 rounded-full ${status === 'completed' ? 'bg-gray-700' : 'bg-red-500 shadow-[0_0_8px_rgba(239,68,68,0.5)]'}`}></span>
+                            {status}
+                        </span>
+                    )}
+                </div>
+
+                <button
+                    onClick={(e) => {
+                        e.stopPropagation();
+                        onViewDetails(order);
+                    }}
+                    className="size-11 flex items-center justify-center rounded-2xl bg-white/5 border border-white/10 text-gray-500 hover:text-primary hover:border-primary/40 transition-all cursor-pointer shadow-xl active:scale-95 group/btn"
+                >
+                    <span className="material-symbols-outlined text-xl group-hover/btn:scale-110 transition-transform">open_in_new</span>
+                </button>
+            </div>
+
+            {/* Signature Status Accent */}
+            {styles.accent && (
+                <div className={`absolute left-0 top-3 bottom-3 w-1 ${styles.accent} rounded-r-full shadow-[0_0_15px_${styles.accent}] opacity-30 group-hover:opacity-100 transition-all duration-500`}></div>
+            )}
+        </div>
+    );
+}

@@ -16,10 +16,10 @@ export default function Badge({
     const baseStyles = "inline-flex items-center px-3 py-1.5 rounded-full text-xs font-bold uppercase tracking-wider";
 
     const variants = {
-        primary: "bg-primary text-black shadow-lg",
-        glass: "bg-black/60 text-primary border border-primary/30 backdrop-blur-md shadow-lg",
-        outline: "bg-transparent border border-white/20 text-gray-300",
-        default: "bg-surface border border-white/10 text-gray-300"
+        primary: "bg-primary text-white shadow-sm",
+        glass: "bg-dark/80 text-primary border border-primary/20 backdrop-blur-md shadow-sm",
+        outline: "bg-transparent border border-dark/20 text-muted",
+        default: "bg-surface border border-dark/10 text-muted"
     };
 
     return (

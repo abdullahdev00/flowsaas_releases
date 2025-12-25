@@ -4,6 +4,13 @@ export interface Category {
     order: number; // For sorting
 }
 
+export interface Variant {
+    id: string;
+    label: string;
+    price: number;
+    isAvailable: boolean;
+}
+
 export interface MenuItem {
     id: string;
     title: string;
@@ -13,5 +20,6 @@ export interface MenuItem {
     category: string; // Foreign key to Category.id
     tags?: string[];
     isAvailable: boolean;
+    variants?: Variant[];
     createdAt?: any;
 }

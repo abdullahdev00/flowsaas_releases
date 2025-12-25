@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useCachedImage } from '../../hooks/useCachedImage';
 
 interface OptimizedImageProps extends React.ImgHTMLAttributes<HTMLImageElement> {
     src: string;
@@ -6,24 +7,33 @@ interface OptimizedImageProps extends React.ImgHTMLAttributes<HTMLImageElement> 
     className?: string;
 }
 
+// Global registry to track which images have ALREADY been loaded in this session.
+// This prevents the skeleton from showing again when navigating between pages.
+const loadedImages = new Set<string>();
+
 export default function OptimizedImage({ src, alt, className, ...props }: OptimizedImageProps) {
-    const [isLoaded, setIsLoaded] = useState(false);
+    // Check if image was previously loaded to avoid showing skeleton again
+    const [isLoaded, setIsLoaded] = useState(loadedImages.has(src));
     const [hasError, setHasError] = useState(false);
+    const { cachedUrl } = useCachedImage(src);
 
     return (
-        <div className={`relative overflow-hidden bg-white/5 ${className}`}>
+        <div className={`relative overflow-hidden bg-skeleton ${className}`}>
             {!isLoaded && !hasError && (
-                <div className="absolute inset-0 flex items-center justify-center animate-pulse">
-                    <span className="material-symbols-outlined text-gray-700 text-4xl">restaurant_menu</span>
+                <div className="absolute inset-0 flex items-center justify-center animate-skeleton-pulse">
+                    <span className="material-symbols-outlined text-white/10 text-4xl">restaurant_menu</span>
                 </div>
             )}
 
             <img
-                src={hasError ? '/placeholder-food.png' : src}
+                src={hasError ? '/placeholder-food.png' : (cachedUrl || src)}
                 alt={alt}
                 className={`w-full h-full object-cover transition-opacity duration-700 ease-in-out ${isLoaded ? 'opacity-100' : 'opacity-0'
                     }`}
-                onLoad={() => setIsLoaded(true)}
+                onLoad={() => {
+                    setIsLoaded(true);
+                    loadedImages.add(src);
+                }}
                 onError={() => {
                     setIsLoaded(true); // Stop loading state
                     setHasError(true);

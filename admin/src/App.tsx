@@ -1,35 +1,110 @@
-import { useState } from 'react'
-import reactLogo from './assets/react.svg'
-import viteLogo from '/vite.svg'
-import './App.css'
+import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
+import AdminLayout from './components/layout/AdminLayout';
+import Dashboard from './pages/Dashboard';
+import Orders from './pages/Orders';
+import Menu from './pages/Menu';
+import Customers from './pages/Customers';
+import Analytics from './pages/Analytics';
+import Settings from './pages/Settings';
+import Deals from './pages/Deals';
+import Coupons from './pages/Coupons';
+import OrderTaker from './pages/OrderTaker';
+import Tables from './pages/Tables';
+import { AuthProvider } from './context/AuthContext';
+import { SearchProvider } from './context/SearchContext';
+import ProtectedRoute from './components/auth/ProtectedRoute';
+import Login from './pages/Login';
+import Staff from './pages/Staff';
+import Kitchen from './pages/Kitchen';
+import Dispatch from './pages/Dispatch';
+import PickupDisplay from './pages/PickupDisplay';
+import DisplaySettings from './pages/DisplaySettings';
+import Inventory from './pages/Inventory';
+import Expenses from './pages/Expenses';
+import { useAuth } from './context/AuthContext';
+
+const HomeRedirect = () => {
+  const { role, permissions } = useAuth();
+  if (role === 'superadmin' || permissions.includes('dashboard')) {
+    return <Dashboard />;
+  }
+
+  const pageMap: any = {
+    'orders': '/orders',
+    'kitchen': '/kitchen',
+    'dispatch': '/dispatch',
+    'order-taker': '/order-taker',
+    'tables': '/tables',
+    'menu-managment': '/menu-managment',
+    'inventory': '/inventory',
+    'expenses': '/expenses',
+    'deals': '/deals',
+    'coupons': '/coupons',
+    'customers': '/customers',
+    'staff': '/staff',
+    'analytics': '/analytics',
+    'settings': '/settings',
+    'display-settings': '/display-settings'
+  };
+
+  const firstRoute = permissions.find(p => pageMap[p]);
+  if (firstRoute) {
+    return <Navigate to={pageMap[firstRoute]} replace />;
+  }
+
+  return <div className="p-10 text-center text-gray-500">Access Restricted</div>;
+};
+
+const RouteGuard = ({ children, permission }: { children: React.ReactNode, permission: string }) => {
+  const { role, permissions } = useAuth();
+
+  if (role === 'superadmin') return <>{children}</>;
+
+  if (permissions.includes(permission)) {
+    return <>{children}</>;
+  }
+
+  return <div className="p-10 text-center text-gray-500 font-bold uppercase tracking-widest bg-red-500/5 rounded-3xl border border-red-500/10">Access Restricted</div>;
+};
 
 function App() {
-  const [count, setCount] = useState(0)
-
   return (
-    <>
-      <div>
-        <a href="https://vite.dev" target="_blank">
-          <img src={viteLogo} className="logo" alt="Vite logo" />
-        </a>
-        <a href="https://react.dev" target="_blank">
-          <img src={reactLogo} className="logo react" alt="React logo" />
-        </a>
-      </div>
-      <h1>Vite + React</h1>
-      <div className="card">
-        <button onClick={() => setCount((count) => count + 1)}>
-          count is {count}
-        </button>
-        <p>
-          Edit <code>src/App.tsx</code> and save to test HMR
-        </p>
-      </div>
-      <p className="read-the-docs">
-        Click on the Vite and React logos to learn more
-      </p>
-    </>
-  )
+    <Router>
+      <AuthProvider>
+        <SearchProvider>
+          <Routes>
+            <Route path="/login" element={<Login />} />
+            <Route path="/*" element={
+              <ProtectedRoute>
+                <AdminLayout>
+                  <Routes>
+                    <Route path="/" element={<HomeRedirect />} />
+                    <Route path="/orders" element={<RouteGuard permission="orders"><Orders /></RouteGuard>} />
+                    <Route path="/kitchen" element={<RouteGuard permission="kitchen"><Kitchen /></RouteGuard>} />
+                    <Route path="/dispatch" element={<RouteGuard permission="dispatch"><Dispatch /></RouteGuard>} />
+                    <Route path="/menu-managment" element={<RouteGuard permission="menu-managment"><Menu /></RouteGuard>} />
+                    <Route path="/customers" element={<RouteGuard permission="customers"><Customers /></RouteGuard>} />
+                    <Route path="/analytics" element={<RouteGuard permission="analytics"><Analytics /></RouteGuard>} />
+                    <Route path="/deals" element={<RouteGuard permission="deals"><Deals /></RouteGuard>} />
+                    <Route path="/coupons" element={<RouteGuard permission="coupons"><Coupons /></RouteGuard>} />
+                    <Route path="/order-taker" element={<RouteGuard permission="order-taker"><OrderTaker /></RouteGuard>} />
+                    <Route path="/tables" element={<RouteGuard permission="tables"><Tables /></RouteGuard>} />
+                    <Route path="/inventory" element={<RouteGuard permission="inventory"><Inventory /></RouteGuard>} />
+                    <Route path="/expenses" element={<RouteGuard permission="expenses"><Expenses /></RouteGuard>} />
+                    <Route path="/staff" element={<RouteGuard permission="staff"><Staff /></RouteGuard>} />
+                    <Route path="/settings" element={<RouteGuard permission="settings"><Settings /></RouteGuard>} />
+                    <Route path="/display-settings" element={<RouteGuard permission="display-settings"><DisplaySettings /></RouteGuard>} />
+                  </Routes>
+                </AdminLayout>
+              </ProtectedRoute>
+            } />
+            <Route path="/pickup-status" element={<ProtectedRoute><PickupDisplay /></ProtectedRoute>} />
+            <Route path="/pickup-status/:configId" element={<ProtectedRoute><PickupDisplay /></ProtectedRoute>} />
+          </Routes>
+        </SearchProvider>
+      </AuthProvider>
+    </Router>
+  );
 }
 
-export default App
+export default App;

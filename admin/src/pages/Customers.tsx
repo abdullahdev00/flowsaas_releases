@@ -1,0 +1,470 @@
+import { useState, useEffect, useMemo } from 'react';
+import { collection, query, onSnapshot, orderBy } from 'firebase/firestore';
+import { db } from '../firebase';
+import { useSearch } from '../context/SearchContext';
+import CustomerDetailsModal from '../components/customers/CustomerDetailsModal';
+
+export default function Customers() {
+    const [users, setUsers] = useState<any[]>([]);
+    const [orders, setOrders] = useState<any[]>([]);
+    const [loading, setLoading] = useState(true);
+    const [activeTab, setActiveTab] = useState('All');
+    const [selectedCustomer, setSelectedCustomer] = useState<any>(null);
+    const { searchQuery } = useSearch();
+
+    useEffect(() => {
+        setLoading(true);
+
+        // Listen to users
+        const usersQuery = query(collection(db, 'users'), orderBy('createdAt', 'desc'));
+        const unsubscribeUsers = onSnapshot(usersQuery, (snapshot) => {
+            setUsers(snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() })));
+        });
+
+        // Listen to orders to calculate customer value
+        const ordersQuery = query(collection(db, 'orders'));
+        const unsubscribeOrders = onSnapshot(ordersQuery, (snapshot) => {
+            setOrders(snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() })));
+            setLoading(false);
+        });
+
+        return () => {
+            unsubscribeUsers();
+            unsubscribeOrders();
+        };
+    }, []);
+
+    const customerData = useMemo(() => {
+        return users.map(user => {
+            const userOrders = orders.filter(order => order.uid === user.id);
+            const totalSpent = userOrders.reduce((sum, order) => sum + (order.total || 0), 0);
+            const lastOrder = userOrders.length > 0
+                ? userOrders.sort((a, b) => (b.createdAt?.seconds || 0) - (a.createdAt?.seconds || 0))[0]
+                : null;
+
+            // Determine status
+            let status = 'Active';
+            let statusType = 'active';
+
+            if (totalSpent > 500 || userOrders.length > 10) {
+                status = 'VIP Member';
+                statusType = 'vip';
+            } else if (userOrders.length === 0) {
+                const now = new Date().getTime();
+                const joined = user.createdAt?.seconds ? user.createdAt.seconds * 1000 : now;
+                if (now - joined < 7 * 24 * 60 * 60 * 1000) {
+                    status = 'New Customer';
+                    statusType = 'new';
+                } else {
+                    status = 'Inactive';
+                    statusType = 'inactive';
+                }
+            }
+
+            return {
+                ...user,
+                totalOrders: userOrders.length,
+                totalSpent,
+                lastOrderDate: lastOrder?.createdAt,
+                status,
+                statusType
+            };
+        });
+    }, [users, orders]);
+
+    const filteredCustomers = useMemo(() => {
+        return customerData.filter(customer => {
+            const search = (searchQuery || '').toLowerCase();
+            const matchesSearch =
+                customer.displayName?.toLowerCase().includes(search) ||
+                customer.email?.toLowerCase().includes(search) ||
+                customer.phoneNumber?.includes(search) ||
+                customer.whatsappNumber?.includes(search);
+
+            const matchesTab =
+                activeTab === 'All' ||
+                (activeTab === 'VIP Members' && customer.statusType === 'vip') ||
+                (activeTab === 'Active Orders' && customer.totalOrders > 0);
+
+            return matchesSearch && matchesTab;
+        });
+    }, [customerData, searchQuery, activeTab]);
+
+    const stats = useMemo(() => {
+        const total = customerData.length;
+        const vips = customerData.filter(c => c.statusType === 'vip').length;
+        const recentSignups = customerData.filter(c => {
+            const now = new Date().getTime();
+            const joined = c.createdAt?.seconds ? c.createdAt.seconds * 1000 : now;
+            return (now - joined) < 7 * 24 * 60 * 60 * 1000;
+        }).length;
+        const avgLTV = total > 0
+            ? Math.round(customerData.reduce((sum, c) => sum + c.totalSpent, 0) / total)
+            : 0;
+
+        return { total, vips, recentSignups, avgLTV };
+    }, [customerData]);
+
+    const handleExport = () => {
+        const headers = ['Name', 'Email', 'Phone', 'Total Orders', 'Total Spent', 'Status', 'Joined Date'];
+        const csvData = filteredCustomers.map(c => [
+            c.displayName || 'Anonymous',
+            c.email || '',
+            c.phoneNumber || c.whatsappNumber || '',
+            c.totalOrders,
+            c.totalSpent.toFixed(2),
+            c.status,
+            c.createdAt?.seconds ? new Date(c.createdAt.seconds * 1000).toLocaleDateString() : ''
+        ]);
+
+        const csvContent = [headers, ...csvData].map(row => row.join(',')).join('\n');
+        const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+        const link = document.createElement('a');
+        const url = URL.createObjectURL(blob);
+        link.setAttribute('href', url);
+        link.setAttribute('download', `customers_${new Date().toLocaleDateString()}.csv`);
+        link.style.visibility = 'hidden';
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+    };
+
+    if (loading) {
+        return (
+            <div className="flex flex-col gap-8 w-full max-w-[1600px] mx-auto animate-pulse">
+                <div className="h-20 bg-surface rounded-2xl border border-white/5"></div>
+                <div className="grid grid-cols-4 gap-6">
+                    {[1, 2, 3, 4].map(i => <div key={i} className="h-32 bg-surface rounded-2xl border border-white/5"></div>)}
+                </div>
+                <div className="h-96 bg-surface rounded-2xl border border-white/5"></div>
+            </div>
+        );
+    }
+
+    return (
+        <div className="flex flex-col gap-6 md:gap-8 pb-10 no-print animate-in fade-in slide-in-from-bottom-4 duration-700">
+            {/* Page Header - Responsive */}
+            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
+                <div className="space-y-1">
+                    <h1 className="text-2xl md:text-3xl font-black text-white tracking-tighter uppercase">Client Directory</h1>
+                    <p className="text-gray-500 text-xs md:text-sm italic font-medium">Analyzing behavioral patterns and lifetime value metrics</p>
+                </div>
+                <div className="flex items-center gap-3 w-full lg:w-auto">
+                    <button
+                        onClick={handleExport}
+                        className="flex-1 lg:flex-none flex items-center justify-center gap-3 px-6 py-4 rounded-2xl bg-white/5 border border-white/10 text-white text-xs font-black uppercase tracking-widest hover:bg-white/10 hover:border-primary/30 hover:text-primary transition-all cursor-pointer group shadow-xl"
+                    >
+                        <span className="material-symbols-outlined text-base font-black group-hover:translate-y-1 transition-transform">cloud_download</span>
+                        Export Dataset
+                    </button>
+                </div>
+            </div>
+
+            {/* Hyper-Responsive Stats Grid */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 md:gap-6">
+                <CustomerStatCard
+                    icon="group"
+                    label="Total Userbase"
+                    value={stats.total.toLocaleString()}
+                    trend="Lifetime active identities"
+                    noTrend
+                />
+                <CustomerStatCard
+                    icon="stars"
+                    label="VIP Tier Members"
+                    value={stats.vips.toString()}
+                    trend="High-yield loyalists"
+                    noTrend
+                />
+                <CustomerStatCard
+                    icon="person_add"
+                    label="Recent Onboarding"
+                    value={stats.recentSignups.toString()}
+                    trend="7-day acquisition delta"
+                    noTrend
+                />
+                <CustomerStatCard
+                    icon="account_balance_wallet"
+                    label="Portfolio LTV"
+                    value={`Rs. ${stats.avgLTV}`}
+                    trend="Mean revenue per profile"
+                    isPrimaryValue
+                    noTrend
+                />
+            </div>
+
+            {/* Adaptive Context Bar */}
+            <div className="bg-surface border border-white/5 rounded-[1.8rem] md:rounded-[2rem] p-3 md:p-4 flex flex-col md:flex-row gap-4 md:gap-6 items-center justify-between shadow-2xl relative overflow-hidden">
+                <div className="grid grid-cols-[minmax(0,1fr)] w-full md:w-auto overflow-hidden">
+                    <div className="flex items-center gap-2 overflow-x-auto pb-2 md:pb-0 custom-scrollbar pt-1">
+                        {['All', 'VIP Members', 'Active Orders'].map(tab => (
+                            <button
+                                key={tab}
+                                onClick={() => setActiveTab(tab)}
+                                className={`px-5 py-3 rounded-xl border text-[10px] uppercase tracking-widest transition-all whitespace-nowrap cursor-pointer font-black ${activeTab === tab ? 'bg-primary text-black border-primary shadow-xl shadow-primary/20 scale-105' : 'border-white/5 bg-white/5 text-gray-500 hover:text-white hover:border-white/20'}`}
+                            >
+                                {tab === 'All' ? 'Complete Userbase' : tab}
+                            </button>
+                        ))}
+                    </div>
+                </div>
+                <div className="text-[10px] font-black uppercase tracking-[0.2em] text-gray-600 flex items-center gap-2 md:self-center self-end px-2">
+                    Indexing <span className="text-primary">{filteredCustomers.length}</span> verified profiles
+                </div>
+            </div>
+
+            {/* Multi-view Customer List */}
+            <div className="bg-surface border border-white/5 rounded-[2rem] md:rounded-[2.5rem] shadow-[0_0_100px_rgba(0,0,0,0.4)] overflow-hidden relative min-w-0">
+                <div className="absolute top-0 left-0 w-1 h-full bg-primary opacity-10"></div>
+
+                {/* Desktop High-Density View (md and above) */}
+                <div className="hidden md:block overflow-x-auto no-scrollbar">
+                    <table className="w-full text-left border-collapse">
+                        <thead>
+                            <tr className="bg-black/20 border-b border-white/5 text-[9px] font-black uppercase tracking-[0.2em] text-gray-500">
+                                <th className="px-8 py-6">Identity Profile</th>
+                                <th className="px-8 py-6">Communication</th>
+                                <th className="px-8 py-6">Engagement</th>
+                                <th className="px-8 py-6">Yield</th>
+                                <th className="px-8 py-6">Protocol Status</th>
+                                <th className="px-8 py-6 text-right">Admin</th>
+                            </tr>
+                        </thead>
+                        <tbody className="divide-y divide-white/[0.03]">
+                            {filteredCustomers.map(customer => (
+                                <CustomerRow
+                                    key={customer.id}
+                                    image={customer.photoURL}
+                                    initials={customer.displayName?.split(' ').map((n: string) => n[0]).join('').toUpperCase() || '??'}
+                                    name={customer.displayName || 'Anonymous'}
+                                    joinDate={`Est. ${customer.createdAt?.seconds ? new Date(customer.createdAt.seconds * 1000).toLocaleDateString() : 'Unknown'}`}
+                                    email={customer.email || 'N/A'}
+                                    phone={customer.phoneNumber || customer.whatsappNumber || 'N/A'}
+                                    orders={`${customer.totalOrders} Transactions`}
+                                    lastOrder={customer.lastOrderDate?.seconds ? `Sync: ${new Date(customer.lastOrderDate.seconds * 1000).toLocaleDateString()}` : 'No cycle data'}
+                                    spent={`${customer.totalSpent.toFixed(0)}`}
+                                    status={customer.status}
+                                    statusType={customer.statusType}
+                                    onView={() => setSelectedCustomer(customer)}
+                                />
+                            ))}
+                            {filteredCustomers.length === 0 && (
+                                <tr>
+                                    <td colSpan={6} className="px-8 py-32 text-center opacity-30 grayscale">
+                                        <div className="flex flex-col items-center gap-4">
+                                            <span className="material-symbols-outlined text-5xl">person_search</span>
+                                            <p className="text-[10px] font-black uppercase tracking-[0.2em]">Zero Identities Found</p>
+                                        </div>
+                                    </td>
+                                </tr>
+                            )}
+                        </tbody>
+                    </table>
+                </div>
+
+                {/* Mobile Identity Cards View (md below) */}
+                <div className="md:hidden divide-y divide-white/5 p-4 space-y-4">
+                    {filteredCustomers.length === 0 ? (
+                        <div className="px-8 py-20 text-center opacity-30 grayscale">
+                            <div className="flex flex-col items-center gap-4">
+                                <span className="material-symbols-outlined text-4xl">person_search</span>
+                                <p className="text-[10px] font-black uppercase tracking-[0.2em]">Zero Identities Found</p>
+                            </div>
+                        </div>
+                    ) : (
+                        filteredCustomers.map(customer => (
+                            <div
+                                key={customer.id}
+                                className="bg-black/20 border border-white/5 rounded-3xl p-5 space-y-5 active:bg-white/[0.02] transition-colors"
+                            >
+                                <div className="flex justify-between items-start">
+                                    <div className="flex items-center gap-4">
+                                        <div className="size-14 rounded-2xl bg-black/40 border border-white/10 shrink-0 overflow-hidden relative">
+                                            {customer.photoURL ? (
+                                                <img src={customer.photoURL} alt={customer.displayName} className="size-full object-cover" />
+                                            ) : (
+                                                <div className="size-full flex items-center justify-center font-black text-xs text-primary bg-primary/10">
+                                                    {(customer.displayName?.[0] || '?').toUpperCase()}
+                                                </div>
+                                            )}
+                                            {customer.statusType === 'vip' && (
+                                                <div className="absolute -top-1 -right-1 size-5 bg-primary rounded-full border-2 border-[#121212] flex items-center justify-center">
+                                                    <span className="material-symbols-outlined text-[10px] font-black text-black">star</span>
+                                                </div>
+                                            )}
+                                        </div>
+                                        <div className="min-w-0">
+                                            <p className="text-white font-black text-sm uppercase truncate tracking-tight">{customer.displayName || 'Anonymous Identity'}</p>
+                                            <p className="text-gray-600 text-[8px] font-black uppercase tracking-widest mt-1">Est. {customer.createdAt?.seconds ? new Date(customer.createdAt.seconds * 1000).toLocaleDateString() : 'Unspecified'}</p>
+                                        </div>
+                                    </div>
+                                    <button
+                                        onClick={() => setSelectedCustomer(customer)}
+                                        className="size-10 flex items-center justify-center rounded-2xl bg-white/5 border border-white/10 text-gray-500 active:text-primary transition-colors"
+                                    >
+                                        <span className="material-symbols-outlined text-lg">visibility</span>
+                                    </button>
+                                </div>
+
+                                <div className="grid grid-cols-1 gap-3">
+                                    <div className="flex items-center gap-3 px-3 py-2 bg-black/40 rounded-xl border border-white/5">
+                                        <span className="material-symbols-outlined text-xs text-gray-500">alternate_email</span>
+                                        <p className="text-[10px] text-gray-400 font-bold truncate tracking-tight">{customer.email || 'N/A'}</p>
+                                    </div>
+                                    <div className="flex items-center gap-3 px-3 py-2 bg-black/40 rounded-xl border border-white/5">
+                                        <span className="material-symbols-outlined text-xs text-gray-500">call</span>
+                                        <p className="text-[10px] text-gray-400 font-bold tracking-widest">{customer.phoneNumber || customer.whatsappNumber || 'N/A'}</p>
+                                    </div>
+                                </div>
+
+                                <div className="grid grid-cols-2 gap-3 pt-4 border-t border-white/5">
+                                    <div className="flex flex-col">
+                                        <p className="text-[7px] font-black text-gray-600 uppercase tracking-widest mb-1">Engagement</p>
+                                        <p className="text-white font-black text-xs italic">{customer.totalOrders} Cycles</p>
+                                        <p className="text-[7px] text-gray-600 font-bold uppercase mt-0.5">Yield: Rs. {customer.totalSpent.toFixed(0)}</p>
+                                    </div>
+                                    <div className="flex flex-col items-end">
+                                        <p className="text-[7px] font-black text-gray-600 uppercase tracking-widest mb-1">Protocol Status</p>
+                                        <span className={`px-2.5 py-1 rounded-lg text-[8px] font-black uppercase border shadow-sm ${customer.statusType === 'vip' ? 'bg-primary/10 text-primary border-primary/20' :
+                                            customer.statusType === 'active' ? 'bg-green-500/10 text-green-500 border-green-500/20' :
+                                                'bg-white/5 text-gray-500 border-white/5'
+                                            }`}>
+                                            {customer.status}
+                                        </span>
+                                    </div>
+                                </div>
+
+                                <div className="flex gap-2">
+                                    <button
+                                        onClick={() => setSelectedCustomer(customer)}
+                                        className="flex-1 py-3.5 bg-primary/10 border border-primary/20 rounded-2xl text-[9px] font-black text-primary uppercase tracking-widest"
+                                    >
+                                        Profile Intelligence
+                                    </button>
+                                    <button className="size-12 flex items-center justify-center bg-white/5 border border-white/10 rounded-2xl text-gray-500">
+                                        <span className="material-symbols-outlined text-lg">edit</span>
+                                    </button>
+                                </div>
+                            </div>
+                        ))
+                    )}
+                </div>
+            </div>
+
+            {/* Modals */}
+            {selectedCustomer && (
+                <CustomerDetailsModal
+                    customer={selectedCustomer}
+                    orders={orders}
+                    onClose={() => setSelectedCustomer(null)}
+                />
+            )}
+        </div>
+    );
+}
+
+function CustomerStatCard({ icon, label, value, trend, isPrimaryValue }: any) {
+    return (
+        <div className="bg-surface border border-white/5 p-6 md:p-8 rounded-[1.8rem] md:rounded-[2rem] relative overflow-hidden group hover:border-primary/20 transition-all duration-500 shadow-xl">
+            <div className="absolute -right-4 -top-4 opacity-[0.03] group-hover:opacity-[0.1] transition-all duration-700 transform group-hover:scale-110 group-hover:-rotate-12 translate-x-4 -translate-y-4">
+                <span className="material-symbols-outlined text-[10rem] text-primary">{icon}</span>
+            </div>
+
+            <div className="relative z-10 flex flex-col h-full justify-between">
+                <div className="space-y-4">
+                    <div className="size-12 rounded-2xl bg-white/5 border border-white/10 flex items-center justify-center text-primary group-hover:scale-110 group-hover:bg-primary/10 transition-all duration-500">
+                        <span className="material-symbols-outlined font-black">{icon}</span>
+                    </div>
+                    <div>
+                        <p className="text-gray-500 text-[9px] font-black uppercase tracking-[0.25em] mb-1.5">{label}</p>
+                        <h3 className={`text-3xl font-black tracking-tight group-hover:text-primary transition-colors ${isPrimaryValue ? 'text-primary' : 'text-white'}`}>{value}</h3>
+                    </div>
+                </div>
+
+                <p className="text-gray-700 text-[8px] font-black mt-6 p-2 rounded-lg bg-black/20 border border-white/5 uppercase tracking-widest inline-block w-fit">
+                    {trend}
+                </p>
+            </div>
+        </div>
+    );
+}
+
+function CustomerRow({
+    initials, image, name, joinDate, email, phone, orders, lastOrder, spent, status, statusType, onView
+}: any) {
+    const statusClasses: any = {
+        vip: 'bg-primary/10 text-primary border-primary/20',
+        active: 'bg-green-500/10 text-green-500 border-green-500/20',
+        new: 'bg-blue-500/10 text-blue-400 border-blue-500/20',
+        inactive: 'bg-gray-800 text-gray-500 border-gray-700'
+    };
+
+    return (
+        <tr
+            onClick={onView}
+            className="hover:bg-white/[0.02] transition-colors group cursor-pointer"
+        >
+            <td className="px-8 py-6">
+                <div className="flex items-center gap-4">
+                    <div className="size-11 rounded-xl bg-black/40 border border-white/10 shrink-0 overflow-hidden relative group-hover:border-primary/30 transition-all duration-300">
+                        {image ? (
+                            <img src={image} alt={name} className="size-full object-cover grayscale-[0.5] group-hover:grayscale-0 transition-all" />
+                        ) : (
+                            <div className={`size-full flex items-center justify-center font-black text-xs ${statusType === 'vip' ? 'text-primary' : 'text-gray-500'}`}>
+                                {initials}
+                            </div>
+                        )}
+                        <div className="absolute inset-0 bg-primary/5 opacity-0 group-hover:opacity-100 transition-opacity"></div>
+                    </div>
+                    <div className="min-w-0">
+                        <p className="text-white font-black text-sm uppercase tracking-tight group-hover:text-primary transition-colors truncate">{name}</p>
+                        <p className="text-gray-600 text-[9px] font-black uppercase tracking-widest mt-1">{joinDate}</p>
+                    </div>
+                </div>
+            </td>
+            <td className="px-8 py-6">
+                <div className="space-y-1.5">
+                    <div className="flex items-center gap-2 text-[10px] font-black text-gray-400 uppercase tracking-tight group-hover:text-white transition-colors">
+                        <span className="material-symbols-outlined text-xs text-gray-600">alternate_email</span>
+                        {email}
+                    </div>
+                    <div className="flex items-center gap-2 text-[9px] font-bold text-gray-600 uppercase tracking-widest">
+                        <span className="material-symbols-outlined text-xs text-gray-700">call</span>
+                        {phone}
+                    </div>
+                </div>
+            </td>
+            <td className="px-8 py-6">
+                <div className="space-y-1">
+                    <p className="text-gray-400 font-black text-xs uppercase tracking-tight">{orders}</p>
+                    <p className="text-[9px] font-black text-gray-600 uppercase tracking-widest">{lastOrder}</p>
+                </div>
+            </td>
+            <td className={`px-8 py-6 text-sm font-black whitespace-nowrap ${statusType === 'vip' ? 'text-primary' : 'text-white'}`}>
+                Rs. {spent}
+            </td>
+            <td className="px-8 py-6">
+                <span className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-lg text-[9px] font-black uppercase border tracking-widest shadow-sm ${statusClasses[statusType]}`}>
+                    <span className={`size-1.5 rounded-full ${statusType === 'vip' ? 'bg-primary shadow-[0_0_8px_rgba(212,175,55,0.5)]' : statusType === 'active' ? 'bg-green-500 shadow-[0_0_8px_rgba(34,197,94,0.5)]' : 'bg-gray-500'}`}></span>
+                    {status}
+                </span>
+            </td>
+            <td className="px-8 py-6 text-right">
+                <div className="flex justify-end gap-2 opacity-0 group-hover:opacity-100 transition-all duration-300 transform translate-x-2 group-hover:translate-x-0">
+                    <button
+                        onClick={(e) => { e.stopPropagation(); onView(); }}
+                        className="size-9 flex items-center justify-center bg-white/5 border border-white/10 rounded-xl text-gray-400 hover:text-white transition-all cursor-pointer"
+                    >
+                        <span className="material-symbols-outlined text-base">visibility</span>
+                    </button>
+                    <button
+                        onClick={(e) => { e.stopPropagation(); }}
+                        className="size-9 flex items-center justify-center bg-white/5 border border-white/10 rounded-xl text-gray-500 hover:text-primary transition-all cursor-pointer"
+                    >
+                        <span className="material-symbols-outlined text-base">edit</span>
+                    </button>
+                </div>
+            </td>
+        </tr>
+    );
+}

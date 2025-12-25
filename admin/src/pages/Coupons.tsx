@@ -1,0 +1,543 @@
+import { useState, useEffect, useMemo, type FormEvent } from 'react';
+import { db } from '../firebase';
+import {
+    collection,
+    onSnapshot,
+    deleteDoc,
+    doc,
+    updateDoc,
+    query,
+    orderBy,
+    serverTimestamp,
+    addDoc,
+    getDocs
+} from 'firebase/firestore';
+import { useSearch } from '../context/SearchContext';
+import ConfirmationModal from '../components/ui/ConfirmationModal';
+
+interface Coupon {
+    id: string;
+    code: string;
+    type: 'percentage' | 'fixed' | 'free_item';
+    value: number; // For percentage/fixed
+    freeItems?: {
+        id: string;
+        title: string;
+        imageUrl: string;
+        variantId?: string;
+        variantLabel?: string;
+    }[];
+    minOrderAmount: number;
+    usageLimit: number;
+    usedCount: number;
+    isActive: boolean;
+    expiryDate?: any;
+    createdAt: any;
+}
+
+export default function Coupons() {
+    const { searchQuery } = useSearch();
+    const [coupons, setCoupons] = useState<Coupon[]>([]);
+    const [loading, setLoading] = useState(true);
+    const [isModalOpen, setIsModalOpen] = useState(false);
+    const [editingCoupon, setEditingCoupon] = useState<Coupon | null>(null);
+
+    // Confirmation Modal States
+    const [confirmModal, setConfirmModal] = useState<{
+        isOpen: boolean;
+        type: 'delete' | 'toggle';
+        couponId: string;
+        currentStatus?: boolean;
+        title: string;
+        message: string;
+        btnText: string;
+        variant: 'danger' | 'primary';
+    }>({
+        isOpen: false,
+        type: 'delete',
+        couponId: '',
+        title: '',
+        message: '',
+        btnText: '',
+        variant: 'danger'
+    });
+    const [isActionLoading, setIsActionLoading] = useState(false);
+
+    useEffect(() => {
+        const q = query(collection(db, 'coupons'), orderBy('createdAt', 'desc'));
+
+        const unsubscribe = onSnapshot(q, (snapshot) => {
+            const data = snapshot.docs.map(doc => ({
+                id: doc.id,
+                ...doc.data()
+            })) as Coupon[];
+            setCoupons(data);
+            setLoading(false);
+        }, (err) => {
+            console.error("Firestore error:", err);
+            setLoading(false);
+        });
+
+        return () => unsubscribe();
+    }, []);
+
+    const filteredCoupons = useMemo(() => {
+        return coupons.filter(c =>
+            c.code.toLowerCase().includes(searchQuery.toLowerCase())
+        );
+    }, [coupons, searchQuery]);
+
+    const handleDelete = (id: string) => {
+        setConfirmModal({
+            isOpen: true,
+            type: 'delete',
+            couponId: id,
+            title: "Delete Coupon",
+            message: "Are you sure you want to delete this promo code? This cannot be undone.",
+            btnText: "Delete Now",
+            variant: 'danger'
+        });
+    };
+
+    const handleToggleActive = async (id: string, currentStatus: boolean) => {
+        setConfirmModal({
+            isOpen: true,
+            type: 'toggle',
+            couponId: id,
+            currentStatus: currentStatus,
+            title: currentStatus ? "Deactivate Coupon" : "Activate Coupon",
+            message: currentStatus
+                ? "Customers will no longer be able to use this code. Proceed?"
+                : "Customers will be able to use this code again. Proceed?",
+            btnText: currentStatus ? "Deactivate" : "Activate",
+            variant: 'primary'
+        });
+    };
+
+    const processConfirm = async () => {
+        setIsActionLoading(true);
+        try {
+            if (confirmModal.type === 'delete') {
+                await deleteDoc(doc(db, 'coupons', confirmModal.couponId));
+            } else {
+                await updateDoc(doc(db, 'coupons', confirmModal.couponId), {
+                    isActive: !confirmModal.currentStatus
+                });
+            }
+            setConfirmModal(prev => ({ ...prev, isOpen: false }));
+        } catch (err) {
+            console.error("Action error:", err);
+            alert("Failed to perform action.");
+        } finally {
+            setIsActionLoading(false);
+        }
+    };
+
+    return (
+        <div className="space-y-6 md:space-y-8 animate-in fade-in slide-in-from-bottom-4 duration-700">
+            {/* Header */}
+            <div className="flex flex-col md:flex-row md:items-end justify-between gap-6 mb-2">
+                <div className="space-y-1">
+                    <h1 className="text-2xl md:text-4xl font-black text-white uppercase tracking-tight">Promo & Coupons</h1>
+                    <p className="text-gray-500 text-xs md:text-sm italic">Manage discounts, promo codes, and free item offers.</p>
+                </div>
+                <button
+                    onClick={() => {
+                        setEditingCoupon(null);
+                        setIsModalOpen(true);
+                    }}
+                    className="flex items-center justify-center gap-2 bg-primary text-black px-6 py-3.5 md:py-4 rounded-2xl font-black text-xs md:text-sm uppercase tracking-widest shadow-xl shadow-primary/10 hover:shadow-primary/20 hover:scale-[1.02] active:scale-[0.98] transition-all cursor-pointer w-full md:w-auto"
+                >
+                    <span className="material-symbols-outlined font-black">add_circle</span>
+                    Create Campaign
+                </button>
+            </div>
+
+            {/* Coupons Grid */}
+            {loading ? (
+                <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6">
+                    {[...Array(3)].map((_, i) => (
+                        <div key={i} className="bg-surface h-56 rounded-[2rem] border border-white/5 animate-pulse"></div>
+                    ))}
+                </div>
+            ) : filteredCoupons.length === 0 ? (
+                <div className="flex flex-col items-center justify-center py-20 bg-surface rounded-[2.5rem] border border-white/5 space-y-4 shadow-2xl relative overflow-hidden">
+                    <div className="absolute top-0 left-0 w-1 h-full bg-primary opacity-20"></div>
+                    <div className="size-20 rounded-full bg-white/5 flex items-center justify-center text-gray-700">
+                        <span className="material-symbols-outlined text-4xl">confirmation_number</span>
+                    </div>
+                    <div className="text-center">
+                        <h3 className="text-xl font-black text-white uppercase tracking-tight">No Active Campaigns</h3>
+                        <p className="text-gray-500 text-sm max-w-xs mx-auto italic">Start a new discount offer to boost your sales velocity.</p>
+                    </div>
+                </div>
+            ) : (
+                <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6 pb-10">
+                    {filteredCoupons.map((coupon) => (
+                        <CouponCard
+                            key={coupon.id}
+                            coupon={coupon}
+                            onDelete={handleDelete}
+                            onEdit={(c) => { setEditingCoupon(c); setIsModalOpen(true); }}
+                            onToggle={handleToggleActive}
+                        />
+                    ))}
+                </div>
+            )}
+
+            {/* Coupon Modal */}
+            {isModalOpen && (
+                <CouponModal
+                    editingCoupon={editingCoupon}
+                    onClose={() => setIsModalOpen(false)}
+                />
+            )}
+
+            {/* Confirmation Modal */}
+            <ConfirmationModal
+                isOpen={confirmModal.isOpen}
+                onClose={() => setConfirmModal(prev => ({ ...prev, isOpen: false }))}
+                onConfirm={processConfirm}
+                title={confirmModal.title}
+                message={confirmModal.message}
+                confirmText={confirmModal.btnText}
+                isLoading={isActionLoading}
+                variant={confirmModal.variant}
+            />
+        </div>
+    );
+}
+
+function CouponCard({ coupon, onDelete, onEdit, onToggle }: { coupon: Coupon, onDelete: (id: string) => void, onEdit: (c: Coupon) => void, onToggle: (id: string, s: boolean) => void }) {
+    const isFreeItem = coupon.type === 'free_item';
+
+    return (
+        <div className={`group relative bg-surface border rounded-[2rem] p-6 transition-all duration-300 hover:border-primary/40 flex flex-col gap-5 overflow-hidden shadow-2xl ${!coupon.isActive ? 'border-white/5 opacity-70 grayscale' : 'border-white/10'}`}>
+            {/* Design accents */}
+            <div className={`absolute -top-10 -right-10 size-40 blur-[100px] opacity-10 pointer-events-none ${isFreeItem ? 'bg-orange-500' : 'bg-primary'}`}></div>
+
+            <div className="flex justify-between items-start z-10">
+                <div className="space-y-1.5">
+                    <div className="flex items-center gap-3">
+                        <h3 className="text-2xl font-black text-white tracking-[0.2em] uppercase font-mono">{coupon.code}</h3>
+                        {!coupon.isActive && <span className="text-[8px] bg-red-500/10 text-red-500 px-2 py-0.5 rounded-lg border border-red-500/20 font-black uppercase">PAUSED</span>}
+                    </div>
+                    <div className={`text-[10px] font-black uppercase tracking-widest px-3 py-1 rounded-full border border-white/5 inline-block ${isFreeItem ? 'text-orange-500 bg-orange-500/5' : 'text-primary bg-primary/5'}`}>
+                        {isFreeItem ? 'BOGO / GIFT Reward' : `${coupon.type === 'percentage' ? coupon.value + '%' : 'RS. ' + coupon.value} Discount`}
+                    </div>
+                </div>
+                <div className="flex items-center gap-2">
+                    <button onClick={() => onEdit(coupon)} className="size-8 rounded-xl bg-white/5 border border-white/5 hover:bg-white/10 hover:text-primary transition-all cursor-pointer flex items-center justify-center">
+                        <span className="material-symbols-outlined text-sm">edit</span>
+                    </button>
+                    <button onClick={() => onDelete(coupon.id)} className="size-8 rounded-xl bg-white/5 border border-white/5 hover:bg-red-500/10 hover:text-red-500 transition-all cursor-pointer flex items-center justify-center">
+                        <span className="material-symbols-outlined text-sm">delete</span>
+                    </button>
+                </div>
+            </div>
+
+            <div className="space-y-4 flex-1 z-10">
+                <div className="p-4 bg-black/40 rounded-2xl border border-white/5 relative overflow-hidden group/info">
+                    <div className="absolute top-0 left-0 w-1 h-full bg-white opacity-10 group-hover/info:opacity-30 transition-opacity"></div>
+                    <p className="text-xs text-gray-400 leading-relaxed font-medium italic">
+                        {isFreeItem
+                            ? `Unlock ${coupon.freeItems?.length || 1} exclusive item(s) for free on qualifying purchases!`
+                            : `Enjoy ${coupon.type === 'percentage' ? coupon.value + '%' : 'Rs. ' + coupon.value} reduction on orders above Rs. ${coupon.minOrderAmount}.`
+                        }
+                    </p>
+                </div>
+
+                {isFreeItem && coupon.freeItems && (
+                    <div className="flex flex-wrap gap-2.5 pt-1">
+                        {coupon.freeItems.map((item, idx) => (
+                            <div key={idx} title={item.title} className="size-10 rounded-xl border border-white/10 overflow-hidden bg-dark shadow-lg ring-2 ring-transparent hover:ring-primary/40 transition-all">
+                                <img src={item.imageUrl} alt={item.title} className="w-full h-full object-cover" />
+                            </div>
+                        ))}
+                    </div>
+                )}
+
+                <div className="grid grid-cols-2 gap-4 mt-2">
+                    <div className="bg-white/5 p-3 rounded-2xl border border-white/5">
+                        <span className="text-[8px] text-gray-600 font-black uppercase tracking-widest block mb-1">Total Redeemed</span>
+                        <div className="flex items-end gap-1.5">
+                            <span className="text-lg font-black text-white leading-none">{coupon.usedCount}</span>
+                            <span className="text-[10px] text-gray-500 font-black leading-none mb-0.5">/ {coupon.usageLimit}</span>
+                        </div>
+                    </div>
+                    <div className="bg-white/5 p-3 rounded-2xl border border-white/5">
+                        <span className="text-[8px] text-gray-600 font-black uppercase tracking-widest block mb-1">Status</span>
+                        <div className="flex items-center gap-1.5">
+                            <span className={`material-symbols-outlined text-sm ${coupon.isActive ? 'text-green-500' : 'text-red-500'}`}>
+                                {coupon.isActive ? 'check_circle' : 'pause_circle'}
+                            </span>
+                            <span className="text-[10px] font-black text-white uppercase tracking-widest">{coupon.isActive ? 'Active' : 'Offline'}</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div className="pt-5 border-t border-white/5 flex items-center justify-between z-10">
+                <div className="flex items-center gap-3 group/toggle">
+                    <div className="relative inline-flex items-center cursor-pointer">
+                        <input
+                            type="checkbox"
+                            className="sr-only peer"
+                            checked={coupon.isActive}
+                            onChange={() => onToggle(coupon.id, coupon.isActive)}
+                        />
+                        <div className="w-9 h-5 bg-white/5 rounded-full peer peer-checked:bg-primary/20 transition-all border border-white/10 peer-checked:border-primary/30 after:content-[''] after:absolute after:top-[4px] after:left-[4px] after:size-3 after:bg-gray-600 after:rounded-full after:transition-all peer-checked:after:translate-x-4 peer-checked:after:bg-primary"></div>
+                    </div>
+                    <span className={`text-[9px] font-black uppercase tracking-widest ${coupon.isActive ? 'text-primary' : 'text-gray-500 italic'}`}>
+                        {coupon.isActive ? 'Live Mode' : 'Campaign Paused'}
+                    </span>
+                </div>
+                <div className="flex items-center gap-2 px-3 py-1.5 bg-black/40 rounded-xl border border-white/5">
+                    <span className="material-symbols-outlined text-[14px] text-primary">schedule</span>
+                    <span className="text-[9px] font-black text-gray-400 uppercase tracking-widest">Permanent</span>
+                </div>
+            </div>
+        </div>
+    );
+}
+
+function CouponModal({ editingCoupon, onClose }: { editingCoupon: any, onClose: () => void }) {
+    const [loading, setLoading] = useState(false);
+    const [products, setProducts] = useState<any[]>([]);
+    const [formData, setFormData] = useState({
+        code: editingCoupon?.code || '',
+        type: editingCoupon?.type || 'percentage',
+        value: editingCoupon?.value || 0,
+        freeItems: editingCoupon?.freeItems || [],
+        minOrderAmount: editingCoupon?.minOrderAmount || 0,
+        usageLimit: editingCoupon?.usageLimit || 100,
+        isActive: editingCoupon ? editingCoupon.isActive : true
+    });
+    const [selectedProductForVariant, setSelectedProductForVariant] = useState<any>(null);
+
+    useEffect(() => {
+        const fetchProducts = async () => {
+            const querySnapshot = await getDocs(collection(db, 'products'));
+            setProducts(querySnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() })));
+        };
+        fetchProducts();
+    }, []);
+
+    const handleSubmit = async (e: FormEvent) => {
+        e.preventDefault();
+        setLoading(true);
+
+        try {
+            const data = {
+                ...formData,
+                code: formData.code.toUpperCase().replace(/\s/g, ''),
+                updatedAt: serverTimestamp()
+            };
+
+            if (editingCoupon) {
+                await updateDoc(doc(db, 'coupons', editingCoupon.id), data);
+            } else {
+                await addDoc(collection(db, 'coupons'), {
+                    ...data,
+                    usedCount: 0,
+                    createdAt: serverTimestamp()
+                });
+            }
+            onClose();
+        } catch (error) {
+            console.error(error);
+            alert("Error saving coupon.");
+        } finally {
+            setLoading(false);
+        }
+    };
+
+    return (
+        <div className="fixed inset-0 z-[150] flex items-center justify-center p-4">
+            <div className="absolute inset-0 bg-black/90 backdrop-blur-xl" onClick={onClose}></div>
+            <div className="relative bg-surface border border-white/10 w-full max-w-xl rounded-[2.5rem] p-6 md:p-10 shadow-[0_0_100px_rgba(0,0,0,0.8)] overflow-hidden animate-in zoom-in-95 duration-300">
+                {/* Modal Glow */}
+                <div className="absolute top-0 left-1/2 -translate-x-1/2 w-40 h-1 bg-primary blur-xl opacity-30"></div>
+
+                <h2 className="text-xl md:text-2xl font-black text-white uppercase tracking-tighter mb-8 bg-gradient-to-r from-primary to-white bg-clip-text text-transparent">
+                    {editingCoupon ? 'Modify Campaign Parameters' : 'Orchestrate New Campaign'}
+                </h2>
+
+                <form onSubmit={handleSubmit} className="space-y-6">
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+                        <div className="space-y-2.5">
+                            <label className="text-[10px] font-black text-gray-500 uppercase tracking-widest ml-1">Universal Promo Code</label>
+                            <input
+                                required
+                                className="w-full bg-black/40 border border-white/10 rounded-2xl py-4 px-5 text-white font-mono font-black text-lg focus:ring-2 focus:ring-primary/50 focus:border-primary/50 outline-none transition-all placeholder:text-gray-800"
+                                value={formData.code}
+                                onChange={e => setFormData({ ...formData, code: e.target.value })}
+                                placeholder="SUPERSAVE"
+                            />
+                        </div>
+                        <div className="space-y-2.5">
+                            <label className="text-[10px] font-black text-gray-500 uppercase tracking-widest ml-1">Selection Logic</label>
+                            <select
+                                className="w-full bg-black/40 border border-white/10 rounded-2xl py-4 px-5 text-white font-black text-xs uppercase tracking-widest focus:ring-2 focus:ring-primary/50 focus:border-primary/50 outline-none transition-all appearance-none cursor-pointer"
+                                value={formData.type}
+                                onChange={e => setFormData({ ...formData, type: e.target.value as any })}
+                            >
+                                <option value="percentage">Percentage Logic (%)</option>
+                                <option value="fixed">Fixed Deduction (RS)</option>
+                                <option value="free_item">Gift Incentives (BOGO)</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    {formData.type === 'free_item' ? (
+                        <div className="space-y-5 bg-black/40 p-5 md:p-6 rounded-[2rem] border border-white/5 shadow-inner">
+                            <div className="space-y-3">
+                                <label className="text-[10px] font-black text-gray-500 uppercase tracking-widest ml-1">Inject Free Inventory</label>
+                                <select
+                                    className="w-full bg-black/60 border border-white/10 rounded-2xl py-4 px-5 text-white text-xs font-black uppercase tracking-widest focus:ring-2 focus:ring-primary/50 outline-none transition-all appearance-none cursor-pointer"
+                                    onChange={e => {
+                                        const p = products.find(prod => prod.id === e.target.value);
+                                        if (p) {
+                                            if (p.variants && p.variants.length > 0) {
+                                                setSelectedProductForVariant(p);
+                                            } else {
+                                                const uniqueId = p.id;
+                                                if (!formData.freeItems.some((item: any) => (item.id + (item.variantId || '')) === uniqueId)) {
+                                                    setFormData({
+                                                        ...formData,
+                                                        freeItems: [...formData.freeItems, {
+                                                            id: p.id,
+                                                            title: p.title,
+                                                            imageUrl: p.imageUrl
+                                                        }]
+                                                    });
+                                                }
+                                            }
+                                        }
+                                        e.target.value = "";
+                                    }}
+                                >
+                                    <option value="">Search & Add Exclusive Reward...</option>
+                                    {products.map(p => <option key={p.id} value={p.id}>{p.title}</option>)}
+                                </select>
+                            </div>
+
+                            {selectedProductForVariant && (
+                                <div className="space-y-3 p-4 bg-primary/5 rounded-2xl border border-primary/20 animate-in slide-in-from-top-2">
+                                    <div className="flex justify-between items-center mb-1">
+                                        <label className="text-[10px] font-black text-primary uppercase tracking-widest ml-1">Select Variant for {selectedProductForVariant.title}</label>
+                                        <button onClick={() => setSelectedProductForVariant(null)} className="text-gray-500 hover:text-white transition-colors">
+                                            <span className="material-symbols-outlined text-sm font-black">close</span>
+                                        </button>
+                                    </div>
+                                    <select
+                                        className="w-full bg-black/60 border border-primary/30 rounded-2xl py-4 px-5 text-white text-xs font-black uppercase tracking-widest focus:ring-2 focus:ring-primary/50 outline-none transition-all appearance-none cursor-pointer"
+                                        onChange={e => {
+                                            const v = selectedProductForVariant.variants.find((varnt: any) => varnt.id === e.target.value);
+                                            if (v) {
+                                                const uniqueId = selectedProductForVariant.id + v.id;
+                                                if (!formData.freeItems.some((item: any) => (item.id + (item.variantId || '')) === uniqueId)) {
+                                                    setFormData({
+                                                        ...formData,
+                                                        freeItems: [...formData.freeItems, {
+                                                            id: selectedProductForVariant.id,
+                                                            title: selectedProductForVariant.title,
+                                                            imageUrl: selectedProductForVariant.imageUrl,
+                                                            variantId: v.id,
+                                                            variantLabel: v.label
+                                                        }]
+                                                    });
+                                                }
+                                            }
+                                            setSelectedProductForVariant(null);
+                                        }}
+                                    >
+                                        <option value="">Choose Variant...</option>
+                                        {selectedProductForVariant.variants.map((v: any) => (
+                                            <option key={v.id} value={v.id}>{v.label}</option>
+                                        ))}
+                                    </select>
+                                </div>
+                            )}
+
+                            <div className="space-y-2 max-h-40 overflow-y-auto no-scrollbar">
+                                {formData.freeItems.map((item: any, idx: number) => (
+                                    <div key={item.id} className="flex items-center justify-between bg-white/5 p-3 rounded-2xl border border-white/5 group hover:bg-white/10 transition-all">
+                                        <div className="flex items-center gap-3">
+                                            <div className="size-10 rounded-xl border border-white/10 overflow-hidden bg-black shadow-lg">
+                                                <img src={item.imageUrl} alt={item.title} className="w-full h-full object-cover" />
+                                            </div>
+                                            <div className="flex flex-col">
+                                                <span className="text-[11px] text-white font-black uppercase tracking-tighter leading-tight">{item.title}</span>
+                                                {item.variantLabel && <span className="text-[8px] text-primary font-black uppercase tracking-widest">{item.variantLabel}</span>}
+                                            </div>
+                                        </div>
+                                        <button
+                                            type="button"
+                                            onClick={() => setFormData({ ...formData, freeItems: formData.freeItems.filter((_: any, i: number) => i !== idx) })}
+                                            className="size-8 rounded-xl bg-black/40 text-gray-600 hover:text-red-500 transition-all cursor-pointer flex items-center justify-center border border-white/5 hover:border-red-500/30"
+                                        >
+                                            <span className="material-symbols-outlined text-sm">close</span>
+                                        </button>
+                                    </div>
+                                ))}
+                                {formData.freeItems.length === 0 && (
+                                    <div className="text-center py-6 border-2 border-dashed border-white/5 rounded-3xl">
+                                        <p className="text-[10px] text-gray-700 font-black tracking-[0.2em] uppercase italic">Inventory Empty</p>
+                                    </div>
+                                )}
+                            </div>
+                        </div>
+                    ) : (
+                        <div className="space-y-2.5">
+                            <label className="text-[10px] font-black text-gray-500 uppercase tracking-widest ml-1">Primary Deduction Value</label>
+                            <div className="relative">
+                                <span className="absolute left-5 top-1/2 -translate-y-1/2 text-primary font-black text-lg">
+                                    {formData.type === 'percentage' ? '%' : 'RS.'}
+                                </span>
+                                <input
+                                    required
+                                    type="number"
+                                    className="w-full bg-black/40 border border-white/10 rounded-2xl py-4 pl-12 pr-5 text-white font-black text-lg focus:ring-2 focus:ring-primary/50 outline-none transition-all"
+                                    value={formData.value}
+                                    onChange={e => setFormData({ ...formData, value: parseFloat(e.target.value) })}
+                                />
+                            </div>
+                        </div>
+                    )}
+
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+                        <div className="space-y-2.5">
+                            <label className="text-[10px] font-black text-gray-500 uppercase tracking-widest ml-1">Execution Threshold (RS)</label>
+                            <input
+                                required
+                                type="number"
+                                className="w-full bg-black/40 border border-white/10 rounded-2xl py-4 px-5 text-white font-black text-lg focus:ring-2 focus:ring-primary/50 outline-none transition-all"
+                                value={formData.minOrderAmount}
+                                onChange={e => setFormData({ ...formData, minOrderAmount: parseFloat(e.target.value) })}
+                            />
+                        </div>
+                        <div className="space-y-2.5">
+                            <label className="text-[10px] font-black text-gray-500 uppercase tracking-widest ml-1">Maximum Redemption Limit</label>
+                            <input
+                                required
+                                type="number"
+                                className="w-full bg-black/40 border border-white/10 rounded-2xl py-4 px-5 text-white font-black text-lg focus:ring-2 focus:ring-primary/50 outline-none transition-all"
+                                value={formData.usageLimit}
+                                onChange={e => setFormData({ ...formData, usageLimit: parseInt(e.target.value) })}
+                            />
+                        </div>
+                    </div>
+
+                    <div className="flex flex-col md:flex-row gap-4 pt-6">
+                        <button type="button" onClick={onClose} className="flex-1 py-4.5 rounded-[1.2rem] border border-white/10 text-gray-500 font-black hover:bg-white/5 transition-all uppercase tracking-[0.2em] text-[10px] order-2 md:order-1 outline-none">Abort Mission</button>
+                        <button type="submit" disabled={loading} className="flex-[1.5] py-4.5 bg-primary text-black font-black rounded-[1.2rem] shadow-[0_0_30px_rgba(212,175,55,0.2)] hover:shadow-[0_0_40px_rgba(212,175,55,0.3)] hover:scale-[1.02] active:scale-[0.98] transition-all uppercase tracking-[0.2em] text-[10px] flex items-center justify-center gap-3 order-1 md:order-2 outline-none">
+                            {loading ? <div className="size-4 border-2 border-black/30 border-t-black rounded-full animate-spin"></div> : <span className="material-symbols-outlined text-base font-black">bolt</span>}
+                            Initialize Campaign
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    );
+}

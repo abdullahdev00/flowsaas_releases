@@ -1,0 +1,410 @@
+import { useState, useEffect, type FormEvent } from 'react';
+import { db } from '../../firebase';
+import { collection, addDoc, updateDoc, doc, serverTimestamp, getDocs } from 'firebase/firestore';
+
+interface DealModalProps {
+    onClose: () => void;
+    editingDeal: any;
+}
+
+interface Variant {
+    id: string;
+    label: string;
+    price: number;
+    isAvailable: boolean;
+}
+
+interface Product {
+    id: string;
+    title: string;
+    price: number;
+    imageUrl: string;
+    variants?: Variant[];
+}
+
+export default function DealModal({ onClose, editingDeal }: DealModalProps) {
+    const [loading, setLoading] = useState(false);
+    const [products, setProducts] = useState<Product[]>([]);
+
+    const [formData, setFormData] = useState({
+        title: editingDeal?.title || '',
+        price: editingDeal?.price || 0,
+        originalPrice: editingDeal?.originalPrice || 0,
+        description: editingDeal?.description || '',
+        imageUrl: editingDeal?.imageUrl || '',
+        isActive: editingDeal ? editingDeal.isActive : true,
+        items: editingDeal?.items || [] as {
+            productId: string;
+            productTitle: string;
+            quantity: number;
+            price: number;
+            isFree?: boolean;
+            variantLabel?: string;
+            variantId?: string;
+        }[]
+    });
+
+    useEffect(() => {
+        const fetchProducts = async () => {
+            const querySnapshot = await getDocs(collection(db, 'products'));
+            const productsData = querySnapshot.docs.map(doc => ({
+                id: doc.id,
+                title: doc.data().title,
+                price: doc.data().price,
+                imageUrl: doc.data().imageUrl,
+                variants: doc.data().variants || []
+            })) as Product[];
+            setProducts(productsData);
+        };
+        fetchProducts();
+    }, []);
+
+    const calculateOriginalPrice = (items: any[]) => {
+        return items.reduce((total, item) => total + (item.price * item.quantity), 0);
+    };
+
+    const handleAddItem = (product: Product, variant?: Variant) => {
+        const itemKey = variant ? `${product.id}-${variant.id}` : product.id;
+        const existingItem = formData.items.find((i: any) =>
+            variant ? (i.productId === product.id && i.variantId === variant.id) : (i.productId === product.id && !i.variantId)
+        );
+
+        let newItems;
+        if (existingItem) {
+            newItems = formData.items.map((i: any) => {
+                const isMatch = variant
+                    ? (i.productId === product.id && i.variantId === variant.id)
+                    : (i.productId === product.id && !i.variantId);
+                return isMatch ? { ...i, quantity: i.quantity + 1 } : i;
+            });
+        } else {
+            newItems = [...formData.items, {
+                productId: product.id,
+                productTitle: product.title,
+                quantity: 1,
+                price: variant ? variant.price : product.price,
+                isFree: false,
+                variantLabel: variant?.label,
+                variantId: variant?.id
+            }];
+        }
+
+        const newOriginalPrice = calculateOriginalPrice(newItems);
+        setFormData({
+            ...formData,
+            items: newItems,
+            originalPrice: newOriginalPrice,
+            price: formData.price === 0 ? newOriginalPrice : formData.price
+        });
+    };
+
+    const handleRemoveItem = (productId: string, variantId?: string) => {
+        const newItems = formData.items.filter((i: any) =>
+            variantId ? !(i.productId === productId && i.variantId === variantId) : !(i.productId === productId && !i.variantId)
+        );
+        setFormData({
+            ...formData,
+            items: newItems,
+            originalPrice: calculateOriginalPrice(newItems)
+        });
+    };
+
+    const handleQuantityChange = (productId: string, quantity: number, variantId?: string) => {
+        if (quantity < 1) return;
+        const newItems = formData.items.map((i: any) => {
+            const isMatch = variantId
+                ? (i.productId === productId && i.variantId === variantId)
+                : (i.productId === productId && !i.variantId);
+            return isMatch ? { ...i, quantity } : i;
+        });
+        setFormData({
+            ...formData,
+            items: newItems,
+            originalPrice: calculateOriginalPrice(newItems)
+        });
+    };
+
+    const handleToggleFree = (productId: string, variantId?: string) => {
+        const newItems = formData.items.map((i: any) => {
+            const isMatch = variantId
+                ? (i.productId === productId && i.variantId === variantId)
+                : (i.productId === productId && !i.variantId);
+            return isMatch ? { ...i, isFree: !i.isFree } : i;
+        });
+        setFormData({
+            ...formData,
+            items: newItems,
+            originalPrice: calculateOriginalPrice(newItems)
+        });
+    };
+
+    const handleSubmit = async (e: FormEvent) => {
+        e.preventDefault();
+        if (formData.items.length === 0) {
+            alert("Please add at least one item to the deal.");
+            return;
+        }
+        setLoading(true);
+
+        try {
+            const dealData = {
+                ...formData,
+                updatedAt: serverTimestamp()
+            };
+
+            if (editingDeal) {
+                await updateDoc(doc(db, 'deals', editingDeal.id), dealData);
+            } else {
+                await addDoc(collection(db, 'deals'), {
+                    ...dealData,
+                    createdAt: serverTimestamp()
+                });
+            }
+
+            onClose();
+        } catch (error) {
+            console.error("Error saving deal:", error);
+            alert("Error saving deal.");
+        } finally {
+            setLoading(false);
+        }
+    };
+
+    return (
+        <div className="fixed inset-0 z-[100] flex items-center justify-center p-4">
+            <div className="absolute inset-0 bg-black/90 backdrop-blur-md" onClick={onClose}></div>
+            <div className="relative bg-surface border border-white/10 w-full max-w-5xl rounded-[2.5rem] p-8 shadow-2xl overflow-hidden flex flex-col max-h-[90vh]">
+                <div className="flex justify-between items-center mb-8">
+                    <h2 className="text-3xl font-black text-white uppercase tracking-tighter">
+                        {editingDeal ? 'Update Master Deal' : 'Compose New Deal'}
+                    </h2>
+                    <button onClick={onClose} className="p-2 rounded-full hover:bg-white/5 text-gray-400">
+                        <span className="material-symbols-outlined">close</span>
+                    </button>
+                </div>
+
+                <form onSubmit={handleSubmit} className="grid grid-cols-1 lg:grid-cols-12 gap-10 overflow-hidden">
+                    {/* Left Column: Product Selection & Current Items (7 cols) */}
+                    <div className="lg:col-span-7 flex flex-col gap-6 overflow-hidden">
+                        <div className="bg-surface-light rounded-3xl p-6 border border-white/5 flex flex-col overflow-hidden max-h-[400px]">
+                            <h3 className="text-xs font-black text-primary uppercase tracking-[0.2em] mb-4">Select Products</h3>
+                            <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 overflow-y-auto no-scrollbar pr-2">
+                                {products.map(product => (
+                                    <div key={product.id} className="flex flex-col gap-1">
+                                        <button
+                                            type="button"
+                                            onClick={() => {
+                                                if (product.variants && product.variants.length > 0) return;
+                                                handleAddItem(product);
+                                            }}
+                                            className={`p-3 bg-dark/50 border border-white/5 rounded-2xl transition-all flex flex-col items-center gap-2 group ${product.variants && product.variants.length > 0 ? 'cursor-default' : 'hover:border-primary/50 cursor-pointer'}`}
+                                        >
+                                            <div className="size-12 rounded-lg overflow-hidden border border-white/5">
+                                                <img src={product.imageUrl} alt={product.title} className="w-full h-full object-cover group-hover:scale-110 transition-transform" />
+                                            </div>
+                                            <div className="text-center">
+                                                <p className="text-[10px] font-bold text-white line-clamp-1">{product.title}</p>
+                                                <p className="text-[10px] text-primary font-bold">{product.price.toFixed(2)}</p>
+                                            </div>
+                                        </button>
+
+                                        {/* Variants Dropdown Selection */}
+                                        {product.variants && product.variants.length > 0 && (
+                                            <div className="px-1 space-y-1">
+                                                {product.variants.map(v => (
+                                                    <button
+                                                        key={v.id}
+                                                        type="button"
+                                                        onClick={() => handleAddItem(product, v)}
+                                                        className="w-full py-1.5 px-2 bg-primary/5 border border-primary/10 rounded-lg text-[8.5px] font-bold text-primary-light hover:bg-primary hover:text-black transition-all uppercase tracking-tighter text-center"
+                                                    >
+                                                        + {v.label}
+                                                    </button>
+                                                ))}
+                                            </div>
+                                        )}
+                                    </div>
+                                ))}
+                            </div>
+                        </div>
+
+                        <div className="bg-surface-light rounded-3xl p-6 border border-white/5 flex flex-col overflow-hidden flex-1 min-h-[250px]">
+                            <h3 className="text-xs font-black text-primary uppercase tracking-[0.2em] mb-4">Included Items</h3>
+                            <div className="space-y-2 overflow-y-auto no-scrollbar pr-2">
+                                {formData.items.length === 0 ? (
+                                    <div className="h-32 flex items-center justify-center text-gray-600 italic text-sm">
+                                        No items added yet. Click a product above.
+                                    </div>
+                                ) : (
+                                    formData.items.map((item: any) => {
+                                        const productImg = products.find(p => p.id === item.productId)?.imageUrl;
+                                        return (
+                                            <div key={item.variantId ? `${item.productId}-${item.variantId}` : item.productId} className="flex items-center gap-4 bg-dark/40 p-3 rounded-2xl border border-white/5 group hover:border-white/10 transition-colors">
+                                                <div className="size-10 rounded-lg overflow-hidden border border-white/5 bg-black/20 shrink-0">
+                                                    <img src={productImg} alt={item.productTitle} className="w-full h-full object-cover" />
+                                                </div>
+                                                <div className="flex-1 min-w-0">
+                                                    <div className="flex items-center gap-2">
+                                                        <p className="text-xs font-bold text-white truncate">{item.productTitle}</p>
+                                                        {item.variantLabel && (
+                                                            <span className="text-[8px] px-1.5 py-0.5 rounded-md bg-white/5 border border-white/10 text-gray-400 font-bold uppercase">{item.variantLabel}</span>
+                                                        )}
+                                                    </div>
+                                                    <p className="text-[10px] text-gray-500 font-mono tracking-wider flex items-center gap-2">
+                                                        {item.isFree ? (
+                                                            <span className="text-primary font-black uppercase text-[8px] bg-primary/10 px-1.5 py-0.5 rounded-sm">FREE ITEM</span>
+                                                        ) : (
+                                                            <span>{item.price.toFixed(2)} per unit</span>
+                                                        )}
+                                                    </p>
+                                                </div>
+                                                <div className="flex items-center gap-1.5 bg-black/40 p-1 rounded-xl border border-white/5">
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => handleToggleFree(item.productId, item.variantId)}
+                                                        className={`size-7 flex items-center justify-center rounded-lg transition-all ${item.isFree ? 'bg-primary text-black' : 'text-gray-500 hover:text-white hover:bg-white/5'}`}
+                                                        title={item.isFree ? "Mark as Paid" : "Mark as FREE GIFT"}
+                                                    >
+                                                        <span className="material-symbols-outlined text-[16px]">{item.isFree ? 'card_giftcard' : 'redeem'}</span>
+                                                    </button>
+                                                    <div className="w-px h-4 bg-white/10 mx-1"></div>
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => handleQuantityChange(item.productId, item.quantity - 1, item.variantId)}
+                                                        className="size-7 flex items-center justify-center text-gray-500 hover:text-white transition-colors hover:bg-white/5 rounded-lg"
+                                                    >
+                                                        <span className="material-symbols-outlined text-sm">remove</span>
+                                                    </button>
+                                                    <span className="text-xs font-mono font-black text-white w-6 text-center">{item.quantity}</span>
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => handleQuantityChange(item.productId, item.quantity + 1, item.variantId)}
+                                                        className="size-7 flex items-center justify-center text-gray-500 hover:text-white transition-colors hover:bg-white/5 rounded-lg"
+                                                    >
+                                                        <span className="material-symbols-outlined text-sm">add</span>
+                                                    </button>
+                                                </div>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => handleRemoveItem(item.productId, item.variantId)}
+                                                    className="size-9 flex items-center justify-center text-red-500/30 hover:text-red-500 hover:bg-red-500/5 rounded-xl transition-all"
+                                                >
+                                                    <span className="material-symbols-outlined text-lg">close</span>
+                                                </button>
+                                            </div>
+                                        );
+                                    })
+                                )}
+                            </div>
+                        </div>
+                    </div>
+
+                    {/* Right Column: Deal Details (5 cols) */}
+                    <div className="lg:col-span-5 space-y-6 overflow-y-auto no-scrollbar pb-6">
+                        <div className="space-y-2">
+                            <label className="text-[10px] font-bold text-gray-500 uppercase tracking-widest ml-1">Deal Thumbnail (URL)</label>
+                            <div className="aspect-video w-full rounded-3xl border border-white/5 overflow-hidden bg-black/40 relative mb-4">
+                                {formData.imageUrl ? (
+                                    <img src={formData.imageUrl} className="w-full h-full object-cover" alt="Deal Preview" />
+                                ) : (
+                                    <div className="absolute inset-0 flex flex-col items-center justify-center text-gray-700">
+                                        <span className="material-symbols-outlined text-4xl mb-2">image_search</span>
+                                        <span className="text-[10px] font-bold uppercase tracking-widest">Preview Area</span>
+                                    </div>
+                                )}
+                            </div>
+                            <input
+                                required
+                                className="w-full bg-surface-light border border-white/5 rounded-2xl py-4 px-5 text-white text-xs focus:ring-2 focus:ring-primary/20 outline-none transition-all"
+                                value={formData.imageUrl}
+                                onChange={e => setFormData({ ...formData, imageUrl: e.target.value })}
+                                placeholder="https://..."
+                            />
+                        </div>
+
+                        <div className="space-y-4">
+                            <div className="space-y-2">
+                                <label className="text-[10px] font-bold text-gray-500 uppercase tracking-widest ml-1">Deal Title</label>
+                                <input
+                                    required
+                                    className="w-full bg-surface-light border border-white/5 rounded-2xl py-4 px-5 text-white focus:ring-2 focus:ring-primary/20 outline-none transition-all"
+                                    value={formData.title}
+                                    onChange={e => setFormData({ ...formData, title: e.target.value })}
+                                    placeholder="e.g. Weekend Feast"
+                                />
+                            </div>
+
+                            <div className="space-y-2">
+                                <label className="text-[10px] font-bold text-gray-500 uppercase tracking-widest ml-1">Summary Description</label>
+                                <textarea
+                                    required
+                                    rows={3}
+                                    className="w-full bg-surface-light border border-white/5 rounded-2xl py-4 px-5 text-white focus:ring-2 focus:ring-primary/20 outline-none transition-all resize-none text-sm"
+                                    value={formData.description}
+                                    onChange={e => setFormData({ ...formData, description: e.target.value })}
+                                    placeholder="Briefly explain what's in the deal..."
+                                />
+                            </div>
+
+                            <div className="grid grid-cols-2 gap-4 bg-primary/5 p-6 rounded-3xl border border-primary/10">
+                                <div className="space-y-1">
+                                    <label className="text-[9px] font-black text-gray-500 uppercase tracking-widest">Total Value</label>
+                                    <p className="text-2xl font-mono font-black text-gray-400">{formData.originalPrice.toFixed(2)}</p>
+                                </div>
+                                <div className="space-y-1">
+                                    <label className="text-[9px] font-black text-primary uppercase tracking-widest">Deal Price</label>
+                                    <input
+                                        required
+                                        type="number"
+                                        step="0.01"
+                                        className="w-full bg-transparent border-b-2 border-primary/30 py-1 text-2xl font-mono font-black text-white focus:border-primary outline-none transition-all"
+                                        value={formData.price || ''}
+                                        onChange={e => {
+                                            const val = e.target.value;
+                                            setFormData({ ...formData, price: val === '' ? 0 : parseFloat(val) });
+                                        }}
+                                    />
+                                </div>
+                            </div>
+
+                            <div className="flex items-center gap-2 p-4 bg-surface-light rounded-2xl border border-white/5">
+                                <label className="inline-flex items-center cursor-pointer">
+                                    <input
+                                        className="sr-only peer"
+                                        type="checkbox"
+                                        checked={formData.isActive}
+                                        onChange={e => setFormData({ ...formData, isActive: e.target.checked })}
+                                    />
+                                    <div className="relative w-11 h-6 bg-gray-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:start-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-primary"></div>
+                                    <span className="ms-3 text-[10px] font-black text-gray-400 uppercase tracking-widest">Active Status</span>
+                                </label>
+                            </div>
+                        </div>
+
+                        <div className="flex gap-3 pt-4">
+                            <button
+                                type="button"
+                                onClick={onClose}
+                                className="flex-1 px-6 py-4 rounded-2xl bg-white/5 border border-white/5 text-gray-400 font-bold hover:text-white transition-all text-xs uppercase tracking-widest cursor-pointer"
+                            >
+                                Discard
+                            </button>
+                            <button
+                                type="submit"
+                                disabled={loading}
+                                className="flex-[2] py-4 bg-primary text-black font-black rounded-2xl shadow-xl shadow-primary/20 hover:scale-[1.02] active:scale-[0.98] transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+                            >
+                                {loading ? (
+                                    <div className="size-5 border-2 border-black/30 border-t-black rounded-full animate-spin"></div>
+                                ) : (
+                                    <span className="material-symbols-outlined text-lg">verified</span>
+                                )}
+                                <span className="uppercase tracking-widest text-sm">{editingDeal ? 'Update Master Deal' : 'Publish Master Deal'}</span>
+                            </button>
+                        </div>
+                    </div>
+                </form>
+            </div>
+        </div>
+    );
+}

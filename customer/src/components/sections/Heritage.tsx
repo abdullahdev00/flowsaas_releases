@@ -8,24 +8,24 @@ export default function Heritage() {
                 >
                     <div className="absolute inset-0 bg-black/20"></div>
                 </div>
-                <div className="p-8 lg:p-20 flex flex-col justify-center gap-8 bg-[#111]">
+                <div className="p-8 lg:p-20 flex flex-col justify-center gap-8 bg-surface">
                     <div className="flex items-center gap-3 text-primary font-bold uppercase tracking-wider text-xs">
                         <span className="w-12 h-[1px] bg-primary"></span>
                         Our Heritage
                     </div>
-                    <h2 className="text-3xl md:text-5xl font-black leading-tight text-white">
-                        Design Meets <br /><span className="text-gray-500">Flavor.</span>
+                    <h2 className="text-3xl md:text-5xl font-black leading-tight text-main">
+                        Design Meets <br /><span className="text-muted">Flavor.</span>
                     </h2>
                     <div className="space-y-6">
-                        <p className="text-gray-400 text-lg leading-relaxed">
+                        <p className="text-muted text-lg leading-relaxed">
                             Bistro Moderne wasn't built to be just another restaurant. We created a sanctuary of taste where the ambiance is as meticulously crafted as the cuisine.
                         </p>
-                        <p className="text-gray-400 text-lg leading-relaxed">
+                        <p className="text-muted text-lg leading-relaxed">
                             With a darker, more intimate atmosphere, we invite you to focus on what matters most: the company you keep and the food you enjoy.
                         </p>
                     </div>
                     <div className="pt-4">
-                        <a href="#" className="inline-flex items-center gap-3 font-bold text-white hover:text-primary transition-colors group">
+                        <a href="#" className="inline-flex items-center gap-3 font-bold text-main hover:text-primary transition-colors group">
                             Read our full story <span className="material-symbols-outlined text-sm group-hover:translate-x-1 transition-transform">arrow_forward</span>
                         </a>
                     </div>

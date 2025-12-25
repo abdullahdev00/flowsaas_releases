@@ -10,17 +10,30 @@ interface OrderItem {
     quantity: number;
     imageUrl: string;
     notes?: string;
+    isGift?: boolean;
 }
 
 export interface Order {
     id: string;
     items: OrderItem[];
     subtotal: number;
+    discount?: number;
+    appliedCoupon?: {
+        code: string;
+        type: string;
+        value: number;
+        freeItems?: {
+            id: string;
+            title: string;
+            imageUrl: string;
+        }[];
+    };
     deliveryFee: number;
     tax: number;
     total: number;
     status: string;
     deliveryMethod: string;
+    tableNumber?: string | null;
     createdAt: number; // Storing as timestamp for persistence
 }
 

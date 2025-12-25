@@ -119,59 +119,59 @@ export default function PersonalInfo() {
 
     return (
         <form onSubmit={handleSave} className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-10">
-            <div className="lg:col-span-2 flex items-center justify-between border-b border-white/10 pb-4 mb-4">
-                <h3 className="text-xl font-bold text-white flex items-center gap-2">
+            <div className="lg:col-span-2 flex items-center justify-between border-b border-dark/10 pb-4 mb-4">
+                <h3 className="text-xl font-bold text-main flex items-center gap-2">
                     <span className="material-symbols-outlined text-primary">badge</span>
                     Personal Information
                 </h3>
                 {message && message.type === 'error' && (
-                    <span className="text-sm font-medium text-red-500">
+                    <span className="text-sm font-medium text-danger">
                         {message.text}
                     </span>
                 )}
             </div>
 
             <div className="flex flex-col gap-2 lg:col-span-2">
-                <label className="text-gray-400 text-sm font-medium ml-1">Full Name</label>
+                <label className="text-muted text-sm font-medium ml-1">Full Name</label>
                 <div className="relative group">
                     <input
-                        className="w-full bg-surface border border-white/10 text-white rounded-xl h-14 px-4 focus:ring-2 focus:ring-primary/50 focus:border-primary focus:outline-none transition-all placeholder:text-gray-600"
+                        className="w-full bg-darker border border-dark/10 text-main rounded-xl h-14 px-4 focus:ring-2 focus:ring-primary/50 focus:border-primary focus:outline-none transition-all placeholder:text-muted"
                         type="text"
                         value={fullName}
                         onChange={(e) => setFullName(e.target.value)}
                         required
                         placeholder="e.g. Abdullah Hafiz"
                     />
-                    <span className="material-symbols-outlined absolute right-4 top-1/2 -translate-y-1/2 text-gray-500 pointer-events-none group-focus-within:text-primary transition-colors">person</span>
+                    <span className="material-symbols-outlined absolute right-4 top-1/2 -translate-y-1/2 text-muted pointer-events-none group-focus-within:text-primary transition-colors">person</span>
                 </div>
             </div>
 
             <div className="flex flex-col gap-2">
-                <label className="text-gray-400 text-sm font-medium ml-1">Email Address</label>
+                <label className="text-muted text-sm font-medium ml-1">Email Address</label>
                 <div className="relative group">
-                    <input className="w-full bg-[#050505] border border-white/5 text-gray-500 rounded-xl h-14 px-4 cursor-not-allowed focus:outline-none" readOnly type="email" value={user.email || ""} />
-                    <span className="material-symbols-outlined absolute right-4 top-1/2 -translate-y-1/2 text-gray-500/50 pointer-events-none">lock</span>
+                    <input className="w-full bg-dark/5 border border-dark/5 text-muted rounded-xl h-14 px-4 cursor-not-allowed focus:outline-none" readOnly type="email" value={user.email || ""} />
+                    <span className="material-symbols-outlined absolute right-4 top-1/2 -translate-y-1/2 text-muted/50 pointer-events-none">lock</span>
                 </div>
-                <p className="text-xs text-gray-500 ml-1">Contact support to change your email address.</p>
+                <p className="text-xs text-muted ml-1">Contact support to change your email address.</p>
             </div>
 
             <div className="flex flex-col gap-2">
-                <label className="text-gray-400 text-sm font-medium ml-1">Phone Number</label>
+                <label className="text-muted text-sm font-medium ml-1">Phone Number</label>
                 <div className="relative group">
                     <input
-                        className="w-full bg-surface border border-white/10 text-white rounded-xl h-14 px-4 focus:ring-2 focus:ring-primary/50 focus:border-primary focus:outline-none transition-all placeholder:text-gray-600"
+                        className="w-full bg-darker border border-dark/10 text-main rounded-xl h-14 px-4 focus:ring-2 focus:ring-primary/50 focus:border-primary focus:outline-none transition-all placeholder:text-muted"
                         type="tel"
                         value={phoneNumber}
                         onChange={(e) => setPhoneNumber(e.target.value)}
                         placeholder="03001234567"
                     />
-                    <span className="material-symbols-outlined absolute right-4 top-1/2 -translate-y-1/2 text-gray-500 pointer-events-none group-focus-within:text-primary transition-colors">call</span>
+                    <span className="material-symbols-outlined absolute right-4 top-1/2 -translate-y-1/2 text-muted pointer-events-none group-focus-within:text-primary transition-colors">call</span>
                 </div>
             </div>
 
             <div className="flex flex-col gap-2 lg:col-span-2">
                 <div className="flex items-center justify-between">
-                    <label className="text-gray-400 text-sm font-medium ml-1">WhatsApp Number</label>
+                    <label className="text-muted text-sm font-medium ml-1">WhatsApp Number</label>
                     <button
                         type="button"
                         onClick={() => setWhatsappNumber(phoneNumber)}
@@ -183,28 +183,28 @@ export default function PersonalInfo() {
                 </div>
                 <div className="relative group">
                     <input
-                        className="w-full bg-surface border border-white/10 text-white rounded-xl h-14 px-4 focus:ring-2 focus:ring-primary/50 focus:border-primary focus:outline-none transition-all placeholder:text-gray-600"
+                        className="w-full bg-darker border border-dark/10 text-main rounded-xl h-14 px-4 focus:ring-2 focus:ring-primary/50 focus:border-primary focus:outline-none transition-all placeholder:text-muted"
                         type="tel"
                         value={whatsappNumber}
                         onChange={(e) => setWhatsappNumber(e.target.value)}
                         placeholder="03001234567"
                     />
-                    <span className="material-symbols-outlined absolute right-4 top-1/2 -translate-y-1/2 text-gray-500 pointer-events-none group-focus-within:text-primary transition-colors filled">chat</span>
+                    <span className="material-symbols-outlined absolute right-4 top-1/2 -translate-y-1/2 text-muted pointer-events-none group-focus-within:text-primary transition-colors filled">chat</span>
                 </div>
-                <p className="text-xs text-gray-500 ml-1">We'll use this number to send order updates via WhatsApp.</p>
+                <p className="text-xs text-muted ml-1">We'll use this number to send order updates via WhatsApp.</p>
             </div>
 
             <div className="lg:col-span-2 flex justify-end mt-4">
                 <button
                     type="submit"
                     disabled={loading || !isFormValid}
-                    className={`font-bold py-3 px-8 rounded-xl transition-all shadow-lg disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2 cursor-pointer ${success
-                            ? 'bg-primary text-black shadow-primary/20 hover:bg-primary-light'
-                            : 'bg-primary hover:bg-primary-light text-black shadow-primary/20'
+                    className={`font-bold py-3 px-8 rounded-xl transition-all shadow-md disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2 cursor-pointer ${success
+                        ? 'bg-primary text-white shadow-primary/20 hover:bg-primary-light'
+                        : 'bg-primary hover:bg-primary-light text-white shadow-primary/20'
                         }`}
                 >
                     {loading ? (
-                        <span className="size-5 border-2 border-black/30 border-t-black rounded-full animate-spin"></span>
+                        <span className="size-5 border-2 border-white/30 border-t-white rounded-full animate-spin"></span>
                     ) : success ? (
                         <span className="material-symbols-outlined">check</span>
                     ) : (

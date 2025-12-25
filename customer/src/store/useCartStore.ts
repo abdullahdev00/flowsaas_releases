@@ -1,20 +1,40 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
-import type { MenuItem } from '../types/menu';
+import type { MenuItem, Variant } from '../types/menu';
 
 export interface CartItem extends MenuItem {
     quantity: number;
     notes?: string;
+    selectedVariant?: Variant;
+    dealItems?: {
+        productId: string;
+        productTitle: string;
+        quantity: number;
+        price: number;
+        isFree?: boolean;
+        variantLabel?: string;
+        variantId?: string;
+    }[];
 }
 
 interface CartStore {
     items: CartItem[];
-    addItem: (item: MenuItem, quantity?: number, notes?: string) => void;
-    removeItem: (itemId: string) => void;
-    updateQuantity: (itemId: string, quantity: number) => void;
-    updateNotes: (itemId: string, notes: string) => void;
+    kitchenInstructions: string;
+    appliedCoupon: any | null;
+    tableNumber: string | null;
+    addItem: (item: MenuItem, quantity?: number, variant?: Variant, notes?: string) => void;
+    removeItem: (cartItemId: string) => void;
+    updateQuantity: (cartItemId: string, quantity: number) => void;
+    updateNotes: (cartItemId: string, notes: string) => void;
+    setKitchenInstructions: (text: string) => void;
+    setTableNumber: (number: string | null) => void;
+    setIsCounterOrder: (active: boolean) => void;
+    isCounterOrder: boolean;
+    applyCoupon: (coupon: any) => void;
+    removeCoupon: () => void;
     clearCart: () => void;
     getTotalPrice: () => number;
+    getDiscountAmount: () => number;
     getTotalItems: () => number;
 }
 
@@ -22,45 +42,92 @@ export const useCartStore = create<CartStore>()(
     persist(
         (set, get) => ({
             items: [],
-            addItem: (item, quantity = 1, notes) => set((state) => {
-                const existingItem = state.items.find((i) => i.id === item.id);
+            kitchenInstructions: '',
+            appliedCoupon: null,
+            tableNumber: null,
+            isCounterOrder: false,
+            addItem: (item, quantity = 1, variant, notes) => set((state) => {
+                const cartItemId = variant ? `${item.id}-${variant.id}` : item.id;
+                const existingItem = state.items.find((i) => {
+                    const id = i.selectedVariant ? `${i.id}-${i.selectedVariant.id}` : i.id;
+                    return id === cartItemId;
+                });
+
                 if (existingItem) {
                     return {
-                        items: state.items.map((i) =>
-                            i.id === item.id
+                        items: state.items.map((i) => {
+                            const id = i.selectedVariant ? `${i.id}-${i.selectedVariant.id}` : i.id;
+                            return id === cartItemId
                                 ? { ...i, quantity: i.quantity + quantity, notes: notes || i.notes }
-                                : i
-                        ),
+                                : i;
+                        }),
                     };
                 }
-                return { items: [...state.items, { ...item, quantity, notes }] };
+
+                return {
+                    items: [...state.items, {
+                        ...item,
+                        quantity,
+                        notes,
+                        selectedVariant: variant,
+                        price: variant ? variant.price : item.price
+                    }]
+                };
             }),
-            removeItem: (itemId) => set((state) => ({
-                items: state.items.filter((i) => i.id !== itemId),
+            removeItem: (cartItemId) => set((state) => ({
+                items: state.items.filter((i) => {
+                    const id = i.selectedVariant ? `${i.id}-${i.selectedVariant.id}` : i.id;
+                    return id !== cartItemId;
+                }),
             })),
-            updateQuantity: (itemId, quantity) => set((state) => {
+            updateQuantity: (cartItemId, quantity) => set((state) => {
                 if (quantity <= 0) {
                     return {
-                        items: state.items.filter((i) => i.id !== itemId),
+                        items: state.items.filter((i) => {
+                            const id = i.selectedVariant ? `${i.id}-${i.selectedVariant.id}` : i.id;
+                            return id !== cartItemId;
+                        }),
                     };
                 }
                 return {
-                    items: state.items.map((i) =>
-                        i.id === itemId ? { ...i, quantity } : i
-                    ),
+                    items: state.items.map((i) => {
+                        const id = i.selectedVariant ? `${i.id}-${i.selectedVariant.id}` : i.id;
+                        return id === cartItemId ? { ...i, quantity } : i;
+                    }),
                 };
             }),
-            updateNotes: (itemId, notes) => set((state) => ({
-                items: state.items.map((i) =>
-                    i.id === itemId ? { ...i, notes } : i
-                ),
+            updateNotes: (cartItemId, notes) => set((state) => ({
+                items: state.items.map((i) => {
+                    const id = i.selectedVariant ? `${i.id}-${i.selectedVariant.id}` : i.id;
+                    return id === cartItemId ? { ...i, notes } : i;
+                }),
             })),
-            clearCart: () => set({ items: [] }),
+            setKitchenInstructions: (text: string) => set({ kitchenInstructions: text }),
+            setTableNumber: (number) => set({ tableNumber: number }),
+            setIsCounterOrder: (active) => set({ isCounterOrder: active }),
+            applyCoupon: (coupon) => set({ appliedCoupon: coupon }),
+            removeCoupon: () => set({ appliedCoupon: null }),
+            clearCart: () => set({ items: [], kitchenInstructions: '', appliedCoupon: null, tableNumber: null, isCounterOrder: false }),
             getTotalPrice: () => {
                 return get().items.reduce((total, item) => total + (item.price * item.quantity), 0);
             },
+            getDiscountAmount: () => {
+                const { items, appliedCoupon } = get();
+                if (!appliedCoupon) return 0;
+
+                const subtotal = items.reduce((total, item) => total + (item.price * item.quantity), 0);
+
+                if (appliedCoupon.type === 'percentage') {
+                    return (subtotal * appliedCoupon.value) / 100;
+                } else if (appliedCoupon.type === 'fixed') {
+                    return Math.min(appliedCoupon.value, subtotal);
+                }
+
+                return 0;
+            },
             getTotalItems: () => {
-                return get().items.reduce((total, item) => total + item.quantity, 0);
+                let count = get().items.reduce((total, item) => total + item.quantity, 0);
+                return count;
             }
         }),
         {
