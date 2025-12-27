@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
 import AdminLayout from './components/layout/AdminLayout';
 import Dashboard from './pages/Dashboard';
@@ -23,6 +24,7 @@ import Inventory from './pages/Inventory';
 import Expenses from './pages/Expenses';
 import { useAuth } from './context/AuthContext';
 import { ConfigProvider, useConfig } from './context/ConfigContext';
+import { usePWAStore } from './store/usePWAStore';
 
 const HomeRedirect = () => {
   const { role, permissions } = useAuth();
@@ -75,6 +77,28 @@ const RouteGuard = ({ children, permission, feature }: { children: React.ReactNo
 };
 
 function App() {
+  const setDeferredPrompt = usePWAStore((state) => state.setDeferredPrompt);
+  const clearPrompt = usePWAStore((state) => state.clearPrompt);
+
+  useEffect(() => {
+    const handler = (e: any) => {
+      e.preventDefault();
+      setDeferredPrompt(e);
+    };
+
+    const installedHandler = () => {
+      clearPrompt();
+    };
+
+    window.addEventListener('beforeinstallprompt', handler);
+    window.addEventListener('appinstalled', installedHandler);
+
+    return () => {
+      window.removeEventListener('beforeinstallprompt', handler);
+      window.removeEventListener('appinstalled', installedHandler);
+    };
+  }, [setDeferredPrompt, clearPrompt]);
+
   return (
     <Router>
       <AuthProvider>

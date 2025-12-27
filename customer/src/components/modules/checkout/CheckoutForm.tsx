@@ -175,62 +175,75 @@ export default function CheckoutForm({
                 </h3>
 
                 {showInputs ? (
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-                        <label className="flex flex-col gap-2 md:col-span-2 group">
-                            <span className="text-xs font-semibold text-primary uppercase tracking-wider pl-1">Full Name</span>
-                            <input
-                                name="fullName"
-                                value={formData.fullName}
-                                onChange={handleInputChange}
-                                className="w-full rounded-xl border border-main/10 bg-darker h-12 px-4 text-base focus:ring-1 focus:ring-primary focus:border-primary outline-none transition-all text-main placeholder:text-muted hover:border-primary/30"
-                                placeholder="Enter your full name"
-                                type="text"
-                            />
-                        </label>
-
-                        <label className="flex flex-col gap-2 group">
-                            <span className="text-xs font-semibold text-primary uppercase tracking-wider pl-1 font-sans">Phone Number</span>
-                            <input
-                                name="phoneNumber"
-                                value={formData.phoneNumber}
-                                onChange={handleInputChange}
-                                className="w-full rounded-xl border border-main/10 bg-darker h-12 px-4 text-base focus:ring-1 focus:ring-primary focus:border-primary outline-none transition-all text-main placeholder:text-muted hover:border-primary/30"
-                                placeholder="+92 3XX XXXXXXX"
-                                type="tel"
-                            />
-                        </label>
-
-                        <label className="flex flex-col gap-2 group">
-                            <span className="text-xs font-semibold text-primary uppercase tracking-wider pl-1 font-sans">WhatsApp Number</span>
-                            <div className="relative">
-                                <span className="absolute right-4 top-3 text-[#25D366] material-symbols-outlined">chat</span>
+                    <div className="flex flex-col gap-5">
+                        {profile && profile.addresses && profile.addresses.length > 0 && profile.displayName && profile.phoneNumber && (
+                            <div className="flex justify-end">
+                                <button
+                                    onClick={() => setSelectedAddressId(profile.addresses[0].id)}
+                                    className="text-primary text-xs font-bold uppercase hover:underline flex items-center gap-1 cursor-pointer group"
+                                >
+                                    <span className="material-symbols-outlined text-sm transition-transform group-hover:-translate-x-1">arrow_back</span>
+                                    Use Saved Address
+                                </button>
+                            </div>
+                        )}
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+                            <label className="flex flex-col gap-2 md:col-span-2 group">
+                                <span className="text-xs font-semibold text-primary uppercase tracking-wider pl-1">Full Name</span>
                                 <input
-                                    name="whatsappNumber"
-                                    value={formData.whatsappNumber}
+                                    name="fullName"
+                                    value={formData.fullName}
+                                    onChange={handleInputChange}
+                                    className="w-full rounded-xl border border-main/10 bg-darker h-12 px-4 text-base focus:ring-1 focus:ring-primary focus:border-primary outline-none transition-all text-main placeholder:text-muted hover:border-primary/30"
+                                    placeholder="Enter your full name"
+                                    type="text"
+                                />
+                            </label>
+
+                            <label className="flex flex-col gap-2 group">
+                                <span className="text-xs font-semibold text-primary uppercase tracking-wider pl-1 font-sans">Phone Number</span>
+                                <input
+                                    name="phoneNumber"
+                                    value={formData.phoneNumber}
                                     onChange={handleInputChange}
                                     className="w-full rounded-xl border border-main/10 bg-darker h-12 px-4 text-base focus:ring-1 focus:ring-primary focus:border-primary outline-none transition-all text-main placeholder:text-muted hover:border-primary/30"
                                     placeholder="+92 3XX XXXXXXX"
                                     type="tel"
                                 />
-                            </div>
-                        </label>
+                            </label>
 
-                        {deliveryMethod === 'delivery' && (
-                            <label className="flex flex-col gap-2 md:col-span-2 group">
-                                <span className="text-xs font-semibold text-primary uppercase tracking-wider pl-1 font-sans">Delivery Address</span>
+                            <label className="flex flex-col gap-2 group">
+                                <span className="text-xs font-semibold text-primary uppercase tracking-wider pl-1 font-sans">WhatsApp Number</span>
                                 <div className="relative">
-                                    <span className="absolute left-4 top-3 text-primary/70 material-symbols-outlined">location_on</span>
+                                    <span className="absolute right-4 top-3 text-[#25D366] material-symbols-outlined">chat</span>
                                     <input
-                                        name="address"
-                                        value={formData.address}
+                                        name="whatsappNumber"
+                                        value={formData.whatsappNumber}
                                         onChange={handleInputChange}
-                                        className="w-full rounded-xl border border-main/10 bg-darker h-12 pl-12 pr-4 text-base focus:ring-1 focus:ring-primary focus:border-primary outline-none transition-all text-main placeholder:text-muted hover:border-primary/30"
-                                        placeholder="Enter your street address, suite etc."
-                                        type="text"
+                                        className="w-full rounded-xl border border-main/10 bg-darker h-12 px-4 text-base focus:ring-1 focus:ring-primary focus:border-primary outline-none transition-all text-main placeholder:text-muted hover:border-primary/30"
+                                        placeholder="+92 3XX XXXXXXX"
+                                        type="tel"
                                     />
                                 </div>
                             </label>
-                        )}
+
+                            {deliveryMethod === 'delivery' && (
+                                <label className="flex flex-col gap-2 md:col-span-2 group">
+                                    <span className="text-xs font-semibold text-primary uppercase tracking-wider pl-1 font-sans">Delivery Address</span>
+                                    <div className="relative">
+                                        <span className="absolute left-4 top-3 text-primary/70 material-symbols-outlined">location_on</span>
+                                        <input
+                                            name="address"
+                                            value={formData.address}
+                                            onChange={handleInputChange}
+                                            className="w-full rounded-xl border border-main/10 bg-darker h-12 pl-12 pr-4 text-base focus:ring-1 focus:ring-primary focus:border-primary outline-none transition-all text-main placeholder:text-muted hover:border-primary/30"
+                                            placeholder="Enter your street address, suite etc."
+                                            type="text"
+                                        />
+                                    </div>
+                                </label>
+                            )}
+                        </div>
                     </div>
                 ) : (
                     <div className="flex flex-col gap-5">

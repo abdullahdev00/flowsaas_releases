@@ -157,17 +157,47 @@ export default function Menu() {
                 })}
             </div>
 
-            {/* Dietary Info CTA */}
-            <div className="w-full bg-surface border-t border-dark/5 py-20 relative overflow-hidden">
-                <div className="absolute top-0 right-0 w-[300px] h-[300px] bg-primary/5 rounded-full blur-[80px] pointer-events-none"></div>
-                <div className="absolute bottom-0 left-0 w-[300px] h-[300px] bg-primary/5 rounded-full blur-[80px] pointer-events-none"></div>
-                <div className="max-w-4xl mx-auto px-4 text-center relative z-10">
-                    <span className="text-primary font-bold uppercase tracking-widest text-xs mb-4 block">Dietary Information</span>
-                    <h2 className="text-3xl md:text-4xl font-bold text-main mb-6">Have allergies or special requirements?</h2>
-                    <p className="text-muted mb-10 max-w-2xl mx-auto text-lg leading-relaxed">Please inform our staff or leave a note with your online order. We strive to accommodate all dietary needs to ensure a safe dining experience.</p>
-                    <a className="inline-flex items-center justify-center px-8 py-4 rounded-full bg-dark/5 border border-dark/10 text-main font-bold hover:bg-primary hover:text-white hover:border-primary transition-all shadow-lg hover:shadow-primary/20 cursor-pointer" href="#">
-                        View Allergen Guide
-                    </a>
+            {/* Quality & Support Section */}
+            <div className="w-full bg-surface border-t border-dark/5 py-24 relative overflow-hidden">
+                <div className="absolute top-0 right-0 w-[400px] h-[400px] bg-primary/5 rounded-full blur-[100px] pointer-events-none"></div>
+                <div className="absolute bottom-0 left-0 w-[400px] h-[400px] bg-primary/5 rounded-full blur-[100px] pointer-events-none"></div>
+
+                <div className="max-w-5xl mx-auto px-6 relative z-10">
+                    <div className="grid grid-cols-1 lg:grid-cols-2 gap-16 items-center">
+                        <div className="flex flex-col gap-6 text-center lg:text-left">
+                            <span className="text-primary font-bold uppercase tracking-[0.3em] text-xs">Quality & Satisfaction</span>
+                            <h2 className="text-3xl md:text-5xl font-bold text-main leading-tight">Your Health and Taste, Our Top Priority</h2>
+                            <p className="text-muted text-lg leading-relaxed">
+                                At {settings?.restaurantName || 'Hafiz Sons'}, we use 100% Halal and fresh ingredients. If you have specific allergies, dietary requirements, or want to customize your meal, we are just a call away.
+                            </p>
+                            <div className="flex flex-wrap gap-4 justify-center lg:justify-start">
+                                {settings?.phone && (
+                                    <a
+                                        href={`tel:${settings.phone}`}
+                                        className="inline-flex items-center justify-center px-8 py-4 rounded-full bg-primary text-white font-bold hover:bg-primary-light transition-all shadow-xl shadow-primary/20 cursor-pointer gap-3 group"
+                                    >
+                                        <span className="material-symbols-outlined group-hover:rotate-12 transition-transform">call</span>
+                                        Order Assistance
+                                    </a>
+                                )}
+                            </div>
+                        </div>
+
+                        <div className="grid grid-cols-2 gap-4">
+                            {[
+                                { icon: 'verified', title: '100% Halal', desc: 'Certified sourcing' },
+                                { icon: 'eco', title: 'Always Fresh', desc: 'Daily ingredients' },
+                                { icon: 'skillet', title: 'Hygenic', desc: 'Standard kitchen' },
+                                { icon: 'support_agent', title: 'Support', desc: 'For all allergies' }
+                            ].map((item, idx) => (
+                                <div key={idx} className="bg-darker/50 border border-dark/5 p-6 rounded-[2rem] flex flex-col gap-3 hover:border-primary/30 transition-all group">
+                                    <span className="material-symbols-outlined text-primary text-3xl group-hover:scale-110 transition-transform">{item.icon}</span>
+                                    <h4 className="font-bold text-main text-sm">{item.title}</h4>
+                                    <p className="text-muted text-xs leading-relaxed">{item.desc}</p>
+                                </div>
+                            ))}
+                        </div>
+                    </div>
                 </div>
             </div>
         </div>

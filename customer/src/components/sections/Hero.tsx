@@ -62,11 +62,11 @@ export default function Hero() {
                         {RESTAURANT_CONFIG.hero.subtitle}
                     </p>
                     <div className="flex flex-col sm:flex-row gap-5 mt-4 w-full sm:w-auto">
-                        <button className="flex h-14 px-10 cursor-pointer items-center justify-center rounded-full bg-primary text-white text-base font-extrabold shadow-sm hover:bg-primary-light hover:scale-105 transition-all duration-300">
-                            Reserve a Table
-                        </button>
-                        <Link to="/menu" className="flex h-14 px-10 cursor-pointer items-center justify-center rounded-full bg-white/10 backdrop-blur-md border border-white/20 text-white text-base font-bold hover:bg-white/20 hover:border-primary/50 hover:text-primary transition-all duration-300">
-                            View Full Menu
+                        <Link to="/menu" className="flex h-14 px-10 cursor-pointer items-center justify-center rounded-full bg-primary text-white text-base font-extrabold shadow-sm hover:bg-primary-light hover:scale-105 transition-all duration-300">
+                            Order Online
+                        </Link>
+                        <Link to="/about" className="flex h-14 px-10 cursor-pointer items-center justify-center rounded-full bg-white/10 backdrop-blur-md border border-white/20 text-white text-base font-bold hover:bg-white/20 hover:border-primary/50 hover:text-primary transition-all duration-300">
+                            Our Story
                         </Link>
                     </div>
                 </div>
