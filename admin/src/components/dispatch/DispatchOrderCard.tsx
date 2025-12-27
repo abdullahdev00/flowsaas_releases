@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Timestamp } from 'firebase/firestore';
 import ConfirmationModal from '../ui/ConfirmationModal';
+import { DispatchOrderDetailsModal } from './DispatchOrderDetailsModal';
 
 interface DispatchOrder {
     id: string;
@@ -9,7 +10,8 @@ interface DispatchOrder {
     status: 'ready' | 'out_for_delivery';
     createdAt: any;
     tableNumber?: string;
-    deliveryMethod: 'dine_in' | 'takeaway' | 'delivery' | 'dine-in' | 'pickup';
+    deliveryMethod: 'dine_in' | 'takeaway' | 'delivery' | 'dine-in' | 'pickup' | 'kiosk';
+    shippingAddress?: string;
     contactInfo?: {
         fullName: string;
         phone: string;
@@ -43,6 +45,8 @@ export const DispatchOrderCard: React.FC<DispatchOrderCardProps> = ({
         title: '',
         message: ''
     });
+
+    const [isDetailModalOpen, setIsDetailModalOpen] = useState(false);
 
     const [isUpdating, setIsUpdating] = useState(false);
 
@@ -86,7 +90,7 @@ export const DispatchOrderCard: React.FC<DispatchOrderCardProps> = ({
             }
         } finally {
             setIsUpdating(false);
-            setConfirmModal(prev => ({ ...prev, isOpen: false }));
+            setConfirmModal((prev: any) => ({ ...prev, isOpen: false }));
         }
     };
 
@@ -95,7 +99,8 @@ export const DispatchOrderCard: React.FC<DispatchOrderCardProps> = ({
 
     return (
         <div
-            className={`bg-surface border rounded-3xl overflow-hidden flex flex-col transition-all duration-500 hover:shadow-2xl hover:shadow-primary/5 ${order.status === 'out_for_delivery' ? 'border-blue-500/40' : 'border-white/5'
+            onClick={() => setIsDetailModalOpen(true)}
+            className={`bg-surface border rounded-3xl overflow-hidden flex flex-col transition-all duration-500 hover:shadow-2xl hover:shadow-primary/5 cursor-pointer ${order.status === 'out_for_delivery' ? 'border-blue-500/40' : 'border-white/5'
                 } ${isDelayed ? 'ring-1 ring-danger/30' : ''}`}
         >
             {/* Order Header */}
@@ -107,7 +112,11 @@ export const DispatchOrderCard: React.FC<DispatchOrderCardProps> = ({
                         <span className="text-sm font-black text-white uppercase tracking-tighter">#{order.orderNumber || order.id.slice(-6).toUpperCase()}</span>
                     </div>
                     <div className="flex items-center gap-2">
-                        {order.deliveryMethod === 'dine-in' || order.deliveryMethod === 'dine_in' ? (
+                        {order.deliveryMethod === 'kiosk' ? (
+                            <div className="bg-orange-500/20 text-orange-400 text-[9px] font-black uppercase px-2 py-0.5 rounded-full border border-orange-500/20">
+                                Kiosk {order.tableNumber && `#${order.tableNumber}`}
+                            </div>
+                        ) : order.deliveryMethod === 'dine-in' || order.deliveryMethod === 'dine_in' ? (
                             <div className="bg-primary text-black text-[9px] font-black uppercase px-2 py-0.5 rounded-full">
                                 Table {order.tableNumber}
                             </div>
@@ -140,18 +149,18 @@ export const DispatchOrderCard: React.FC<DispatchOrderCardProps> = ({
                     </div>
                     <div className="flex flex-col">
                         <span className="text-xs font-black text-white uppercase tracking-wide">
-                            {order.contactInfo?.fullName || 'Walk-in Customer'}
+                            {order.contactInfo?.fullName || 'Guest Customer'}
                         </span>
                         <span className="text-[10px] text-gray-500 font-bold">
                             {order.contactInfo?.phone || 'N/A'}
                         </span>
                     </div>
                 </div>
-                {order.deliveryMethod === 'delivery' && order.contactInfo?.address && (
+                {(order.deliveryMethod === 'delivery') && (order.shippingAddress || order.contactInfo?.address) && (
                     <div className="flex items-start gap-3 mt-3 p-3 bg-black/40 rounded-xl border border-white/5">
                         <span className="material-symbols-outlined text-primary text-sm mt-0.5">location_on</span>
                         <span className="text-[10px] text-gray-400 font-medium leading-relaxed italic">
-                            {order.contactInfo.address}
+                            {order.shippingAddress || order.contactInfo?.address}
                         </span>
                     </div>
                 )}
@@ -186,7 +195,10 @@ export const DispatchOrderCard: React.FC<DispatchOrderCardProps> = ({
                     </span>
                 </div>
                 <button
-                    onClick={() => handlePaymentClick(order.paymentStatus === 'paid' ? 'unpaid' : 'paid')}
+                    onClick={(e) => {
+                        e.stopPropagation();
+                        handlePaymentClick(order.paymentStatus === 'paid' ? 'unpaid' : 'paid');
+                    }}
                     className="text-[9px] font-black uppercase tracking-tighter text-gray-400 hover:text-white transition-colors cursor-pointer"
                 >
                     {order.paymentStatus === 'paid' ? 'Mark as Unpaid' : 'Mark as Paid'}
@@ -198,14 +210,17 @@ export const DispatchOrderCard: React.FC<DispatchOrderCardProps> = ({
                 {order.deliveryMethod === 'delivery' ? (
                     order.status === 'ready' ? (
                         <button
-                            onClick={() => onUpdateStatus(order.id, 'out_for_delivery')}
+                            onClick={(e) => {
+                                e.stopPropagation();
+                                onUpdateStatus(order.id, 'out_for_delivery');
+                            }}
                             className="w-full py-4 bg-blue-600 hover:bg-blue-500 text-white font-black uppercase text-[10px] tracking-widest rounded-xl transition-all flex items-center justify-center gap-2 shadow-lg shadow-blue-600/20 cursor-pointer"
                         >
                             <span className="material-symbols-outlined text-base">local_shipping</span>
                             Dispatch for Delivery
                         </button>
                     ) : (
-                        <div className="grid grid-cols-2 gap-3">
+                        <div className="grid grid-cols-2 gap-3" onClick={(e) => e.stopPropagation()}>
                             <button
                                 onClick={() => onUpdateStatus(order.id, 'ready')}
                                 className="py-4 bg-white/5 hover:bg-white/10 text-gray-400 font-black uppercase text-[9px] tracking-widest rounded-xl transition-all cursor-pointer"
@@ -223,7 +238,10 @@ export const DispatchOrderCard: React.FC<DispatchOrderCardProps> = ({
                     )
                 ) : (
                     <button
-                        onClick={() => handleActionClick('completed', 'Finalize Order?', 'Ready to mark this order as completed?')}
+                        onClick={(e) => {
+                            e.stopPropagation();
+                            handleActionClick('completed', 'Finalize Order?', 'Ready to mark this order as completed?');
+                        }}
                         className="w-full py-4 bg-primary hover:bg-primary-light text-black font-black uppercase text-[10px] tracking-widest rounded-xl transition-all flex items-center justify-center gap-2 shadow-lg shadow-primary/20 cursor-pointer"
                     >
                         <span className="material-symbols-outlined text-base">check_circle</span>
@@ -234,7 +252,7 @@ export const DispatchOrderCard: React.FC<DispatchOrderCardProps> = ({
 
             <ConfirmationModal
                 isOpen={confirmModal.isOpen}
-                onClose={() => setConfirmModal(prev => ({ ...prev, isOpen: false }))}
+                onClose={() => setConfirmModal((prev: any) => ({ ...prev, isOpen: false }))}
                 onConfirm={handleConfirm}
                 title={confirmModal.title}
                 message={confirmModal.message}
@@ -242,6 +260,13 @@ export const DispatchOrderCard: React.FC<DispatchOrderCardProps> = ({
                 isLoading={isUpdating}
                 variant={confirmModal.newStatus === 'completed' ? 'primary' : 'warning'}
             />
+
+            {isDetailModalOpen && (
+                <DispatchOrderDetailsModal
+                    order={order}
+                    onClose={() => setIsDetailModalOpen(false)}
+                />
+            )}
         </div>
     );
 };

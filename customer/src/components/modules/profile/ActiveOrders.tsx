@@ -132,7 +132,7 @@ export default function ActiveOrders() {
                                                     {order.items.length > 1 && <span className="text-muted font-medium ml-1"> & {order.items.length - 1} more</span>}
                                                 </h4>
                                                 <p className="text-muted text-xs font-medium uppercase tracking-widest mt-1">
-                                                    ID: <span className="text-muted/80">#{order.id.slice(-6).toUpperCase()}</span> • {new Date(order.createdAt).toLocaleDateString([], { month: 'short', day: 'numeric' })} at {new Date(order.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                                                    ID: <span className="text-muted/80">#{order.orderNumber || order.id.slice(-6).toUpperCase()}</span> • {new Date(order.createdAt).toLocaleDateString([], { month: 'short', day: 'numeric' })} at {new Date(order.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                                                 </p>
                                             </div>
                                         </div>

@@ -5,7 +5,7 @@ interface OrderCardMobileProps {
 }
 
 export default function OrderCardMobile({ order, onStatusChange, onViewDetails }: OrderCardMobileProps) {
-    const { id, contactInfo, items, deliveryMethod, status, total, createdAt, source } = order;
+    const { id, items, deliveryMethod, status, total, createdAt, source } = order;
 
     const getStatusStyles = (status: string) => {
         switch (status.toLowerCase()) {
@@ -65,7 +65,7 @@ export default function OrderCardMobile({ order, onStatusChange, onViewDetails }
             <div className="flex justify-between items-start gap-3">
                 <div className="min-w-0">
                     <h4 className="text-white font-black text-base tracking-tight truncate mb-1">
-                        {contactInfo?.fullName || 'Walk-in Client'}
+                        {order.contactInfo?.fullName || 'Guest Customer'}
                     </h4>
                     <p className="text-gray-500 text-[10px] font-medium leading-tight line-clamp-2 italic">
                         {itemsSummary}

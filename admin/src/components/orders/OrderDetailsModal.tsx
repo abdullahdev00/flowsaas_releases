@@ -135,7 +135,7 @@ export default function OrderDetailsModal({ order: initialOrder, onClose }: Orde
                                 <div className="bg-white/[0.03] rounded-2xl p-4 border border-white/5 space-y-3">
                                     <div className="flex items-center gap-3">
                                         <span className="material-symbols-outlined text-gray-600 text-sm">person</span>
-                                        <span className="text-xs md:text-sm text-white font-black uppercase tracking-tight">{contactInfo?.fullName}</span>
+                                        <span className="text-xs md:text-sm text-white font-black uppercase tracking-tight">{contactInfo?.fullName || 'Guest Customer'}</span>
                                     </div>
                                     <div className="flex items-center gap-3">
                                         <span className="material-symbols-outlined text-gray-600 text-sm">call</span>
