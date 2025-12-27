@@ -3,7 +3,6 @@ export const RESTAURANT_CONFIG = {
     social: {
         facebook: 'https://facebook.com/hafizsons',
         instagram: 'https://instagram.com/hafizsons',
-        whatsapp: 'https://wa.me/923001234567',
         twitter: '#',
     },
     links: {
@@ -12,10 +11,10 @@ export const RESTAURANT_CONFIG = {
         termsOfService: '#',
     },
     navigation: [
-        { label: 'Our Menu', href: '/menu' },
-        { label: 'Reservations', href: '#' },
-        { label: 'Private Events', href: '#' },
-        { label: 'Gift Cards', href: '#' },
+        { label: 'View Menu', href: '/menu' },
+        { label: 'About Us', href: '/about' },
+        { label: 'Visit Us', href: 'https://maps.app.goo.gl/tXfLZ9MzDABLnLeC6' },
+        { label: 'Contact Us', href: '#' },
     ],
     hero: {
         backgroundImage: 'https://lh3.googleusercontent.com/aida-public/AB6AXuAtcQhPNwCDIw0LTrgmWiIOtCgC6PUg_CvSycF1b9fHRaCpydKAftKcIEjwBzUi1pd2ZXqzrpIXcqEGkopmlNwr3O6Iqo-qsJrwtx5EB5_cwwGJrH6qJNlKAIERDq15vvOUFegmb0BCviVt8_LJCWT86d7iaadSMwUArqB6V8L3MPrm8AQkPqyN9t52nlNjVaqFni51ozo1QQYbhOQgtsK7K9meddBTUqL2WAx-ub_ESHizMrh9_C3dlW0c0ZGANjmC_nX9IbRYK88',
@@ -49,5 +48,10 @@ export const RESTAURANT_CONFIG = {
             image: 'https://lh3.googleusercontent.com/aida-public/AB6AXuApk_g9vrpipNhEU554cVO-qgxE8LlIOmP_7nP2Iv20SD3jyRs0JPa2qX4sOPusZRPoElHY-C6827_PdV4fWQXqT4yP-nuxwHNcBPHCr0xhfgJIQsKBmqhXfBHUOM8I_ZUwBbpvGIBrB4Sm-WGI_ycQiboVDzWE9FzRVpN1AB5LON8tA1Qe206hXwzlo-M7EvTekA_pD2WGWrYcCBKTjPLpbIN5F704fnCbf255XEDls3HXuAt5Y5hEeTL_DRCbi_FhDK2cVZAFFz4',
             rating: 5
         }
-    ]
+    ],
+    developer: {
+        name: 'Abdullah Dev',
+        link: 'https://wa.me/923054288892', // Link to your portfolio or contact
+        label: 'Contact Developer'
+    }
 };
