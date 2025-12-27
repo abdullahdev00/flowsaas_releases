@@ -1,5 +1,6 @@
 import { Link, useLocation } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
+import { usePWAStore } from '../../store/usePWAStore';
 
 interface SidebarProps {
     isCollapsed: boolean;
@@ -12,6 +13,17 @@ export default function Sidebar({ isCollapsed, setIsCollapsed, isMobileOpen, set
     const location = useLocation();
 
     const { role, permissions } = useAuth();
+    const { deferredPrompt, isInstallable, clearPrompt } = usePWAStore();
+
+    const handleInstallClick = async () => {
+        if (!deferredPrompt) return;
+        deferredPrompt.prompt();
+        const { outcome } = await deferredPrompt.userChoice;
+        if (outcome === 'accepted') {
+            clearPrompt();
+        }
+    };
+
     const navItems = [
         { id: 'dashboard', label: 'Dashboard', path: '/', icon: 'dashboard' },
         { id: 'orders', label: 'Orders', path: '/orders', icon: 'receipt_long' },
@@ -95,6 +107,24 @@ export default function Sidebar({ isCollapsed, setIsCollapsed, isMobileOpen, set
                     );
                 })}
             </nav>
+
+            {/* PWA Install Button */}
+            {isInstallable && (
+                <div className="px-3 pb-2 shrink-0">
+                    <button
+                        onClick={handleInstallClick}
+                        className={`w-full flex items-center gap-4 p-3 rounded-xl transition-all group overflow-hidden bg-primary/10 text-primary border border-primary/20 hover:bg-primary hover:text-black cursor-pointer shadow-lg shadow-primary/5`}
+                        title={isCollapsed ? "Install App" : ''}
+                    >
+                        <span className="material-symbols-outlined text-2xl font-bold">download</span>
+                        {!isCollapsed && (
+                            <span className="font-bold text-sm tracking-widest uppercase transition-opacity duration-300">
+                                Download App
+                            </span>
+                        )}
+                    </button>
+                </div>
+            )}
 
             {/* Bottom Toggle Button */}
             <div className="p-4 border-t border-white/5 shrink-0">

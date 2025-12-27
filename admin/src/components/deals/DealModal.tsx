@@ -64,7 +64,6 @@ export default function DealModal({ onClose, editingDeal }: DealModalProps) {
     };
 
     const handleAddItem = (product: Product, variant?: Variant) => {
-        const itemKey = variant ? `${product.id}-${variant.id}` : product.id;
         const existingItem = formData.items.find((i: any) =>
             variant ? (i.productId === product.id && i.variantId === variant.id) : (i.productId === product.id && !i.variantId)
         );
