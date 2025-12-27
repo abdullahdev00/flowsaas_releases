@@ -1,0 +1,13 @@
+{
+  "projects": {},
+  "targets": {
+    "resturant-project-de4ec": {
+      "hosting": {
+        "admin-target": [
+          "hafizsons-admin"
+        ]
+      }
+    }
+  },
+  "etags": {}
+}

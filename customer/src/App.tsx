@@ -11,6 +11,7 @@ import ProductDetails from './pages/ProductDetails';
 import { useSettingsStore } from './store/useSettingsStore';
 import { usePWAStore } from './store/usePWAStore';
 import { useCartStore } from './store/useCartStore';
+import { ConfigProvider } from './context/ConfigContext';
 
 function AppContent() {
   const fetchSettings = useSettingsStore(state => state.fetchSettings);
@@ -73,7 +74,9 @@ function AppContent() {
 function App() {
   return (
     <Router>
-      <AppContent />
+      <ConfigProvider>
+        <AppContent />
+      </ConfigProvider>
     </Router>
   );
 }

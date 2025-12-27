@@ -138,7 +138,10 @@ export default function Settings() {
     // Modal states
     const [showSaveConfirm, setShowSaveConfirm] = useState(false);
     const [showStatusConfirm, setShowStatusConfirm] = useState(false);
+    const [showCounterResetConfirm, setShowCounterResetConfirm] = useState(false);
     const [tempStatusToggle, setTempStatusToggle] = useState(false);
+    const [currentCounter, setCurrentCounter] = useState<number>(0);
+    const [isResetting, setIsResetting] = useState(false);
 
     useEffect(() => {
         const fetchSettings = async () => {
@@ -157,8 +160,37 @@ export default function Settings() {
                 setLoading(false);
             }
         };
+
+        const fetchCounter = async () => {
+            try {
+                const counterSnap = await getDoc(doc(db, 'settings', 'counters'));
+                if (counterSnap.exists()) {
+                    setCurrentCounter(counterSnap.data().lastOrderNumber || 0);
+                }
+            } catch (err) {
+                console.error("Error fetching counter:", err);
+            }
+        };
+
         fetchSettings();
+        fetchCounter();
     }, []);
+
+    const resetCounter = async () => {
+        setIsResetting(true);
+        try {
+            await setDoc(doc(db, 'settings', 'counters'), { lastOrderNumber: 0 }, { merge: true });
+            setCurrentCounter(0);
+            setMessage('Order counter reset to 001!');
+            setTimeout(() => setMessage(''), 3000);
+        } catch (err) {
+            console.error("Error resetting counter:", err);
+            setMessage('Failed to reset counter.');
+        } finally {
+            setIsResetting(false);
+            setShowCounterResetConfirm(false);
+        }
+    };
 
     const performSave = async () => {
         setSaving(true);
@@ -611,6 +643,33 @@ export default function Settings() {
                 </div>
             </div>
 
+            {/* Order Numbering Control */}
+            <div className="bg-surface border border-white/5 rounded-[1.5rem] md:rounded-[2.5rem] p-5 md:p-8 shadow-2xl">
+                <div className="flex items-center gap-3 mb-6 pb-4 border-b border-white/5">
+                    <span className="material-symbols-outlined text-primary text-2xl">pin</span>
+                    <h2 className="text-lg md:text-xl font-black text-white uppercase tracking-tight">Order Numbering</h2>
+                </div>
+
+                <div className="flex flex-col md:flex-row items-center justify-between p-6 bg-black/20 rounded-2xl border border-white/5 gap-6">
+                    <div className="flex-1 space-y-2 text-center md:text-left">
+                        <h3 className="text-white font-black uppercase text-xs tracking-widest flex items-center justify-center md:justify-start gap-2">
+                            Daily Sequence Reset
+                        </h3>
+                        <p className="text-[10px] text-gray-400 font-medium uppercase tracking-wide">
+                            Current Order Count: <span className="text-primary font-black ml-1">{currentCounter}</span>. Resetting will start fresh from <span className="text-white font-black">001</span>.
+                        </p>
+                    </div>
+
+                    <button
+                        onClick={() => setShowCounterResetConfirm(true)}
+                        className="px-6 py-3 bg-red-500/10 hover:bg-red-500 text-red-500 hover:text-white border border-red-500/20 rounded-xl transition-all cursor-pointer text-[10px] font-black uppercase tracking-widest flex items-center gap-2 group"
+                    >
+                        <span className="material-symbols-outlined text-sm group-hover:rotate-180 transition-transform duration-500">refresh</span>
+                        Reset Counter to 001
+                    </button>
+                </div>
+            </div>
+
             {/* Operational Protocol */}
             <div className="bg-surface border border-white/5 rounded-[1.5rem] md:rounded-[2.5rem] p-5 md:p-8 shadow-2xl">
                 <div className="flex items-center gap-3 mb-6 pb-4 border-b border-white/5">
@@ -848,6 +907,17 @@ export default function Settings() {
                 confirmText="Yes, Save All"
                 variant="primary"
                 isLoading={saving}
+            />
+
+            <ConfirmationModal
+                isOpen={showCounterResetConfirm}
+                onClose={() => setShowCounterResetConfirm(false)}
+                onConfirm={resetCounter}
+                title="Reset Order Counter?"
+                message={`Are you sure you want to reset the order sequence? Next order will be #001. Current count is ${currentCounter}.`}
+                confirmText="Yes, Reset Now"
+                isLoading={isResetting}
+                variant="danger"
             />
         </div>
     );

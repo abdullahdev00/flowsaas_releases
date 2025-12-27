@@ -200,8 +200,7 @@ export default function Dashboard() {
                                     <th className="p-4 pl-6">ID</th>
                                     <th className="p-4">Customer / Method</th>
                                     <th className="p-4">Amount</th>
-                                    <th className="p-4">Status</th>
-                                    <th className="p-4 text-right pr-6">Action</th>
+                                    <th className="p-4 text-right pr-6">Status</th>
                                 </tr>
                             </thead>
                             <tbody className="text-sm divide-y divide-white/5">
@@ -209,11 +208,11 @@ export default function Dashboard() {
                                     <OrderRow
                                         key={order.id}
                                         id={`#${order.id.slice(-6).toUpperCase()}`}
-                                        customer={order.customerName || 'Guest'}
-                                        subtitle={order.deliveryMethod || 'Order'}
+                                        customer={order.contactInfo?.fullName || order.customerName || 'Guest Customer'}
+                                        subtitle={order.deliveryMethod === 'dine_in' ? 'Dine In' : order.deliveryMethod?.toUpperCase() || 'Web Order'}
                                         items={order.items?.map((i: any) => `${i.quantity}x ${i.title}`).join(', ') || 'No items'}
                                         amount={`Rs. ${(order.total || 0).toFixed(0)}`}
-                                        status={order.status.charAt(0).toUpperCase() + order.status.slice(1)}
+                                        status={order.status.replace('_', ' ')}
                                         statusColor={
                                             order.status === 'pending' ? 'primary' :
                                                 order.status === 'completed' ? 'green-500' :
@@ -226,7 +225,7 @@ export default function Dashboard() {
                                 ))}
                                 {liveOrders.length === 0 && (
                                     <tr>
-                                        <td colSpan={5} className="p-12 text-center text-gray-500 font-bold uppercase text-xs tracking-widest">No orders found.</td>
+                                        <td colSpan={4} className="p-12 text-center text-gray-500 font-bold uppercase text-xs tracking-widest">No orders found.</td>
                                     </tr>
                                 )}
                             </tbody>
@@ -340,26 +339,10 @@ function OrderRow({ id, customer, subtitle, items, amount, status, statusColor, 
                 </div>
             </td>
             <td className="p-4 text-white font-black text-xs md:text-sm tracking-tight">{amount}</td>
-            <td className="p-4">
+            <td className="p-4 text-right pr-6">
                 <span className={`inline-flex items-center px-2 py-0.5 rounded-lg text-[8px] md:text-[10px] font-black uppercase tracking-widest ${statusBg} ${statusText} border ${statusBorder}`}>
                     {status}
                 </span>
-            </td>
-            <td className="p-4 text-right pr-6">
-                {isNew ? (
-                    <div className="flex justify-end gap-2">
-                        <button className="p-1.5 bg-green-500/10 text-green-500 rounded-lg hover:bg-green-500 hover:text-black transition-all cursor-pointer">
-                            <span className="material-symbols-outlined text-sm font-black">check</span>
-                        </button>
-                        <button className="p-1.5 bg-red-500/10 text-red-500 rounded-lg hover:bg-red-500 hover:text-white transition-all cursor-pointer">
-                            <span className="material-symbols-outlined text-sm font-black">close</span>
-                        </button>
-                    </div>
-                ) : (
-                    <button className="p-2 hover:bg-white/10 rounded-xl text-gray-500 hover:text-white transition-colors cursor-pointer">
-                        <span className="material-symbols-outlined text-lg">more_vert</span>
-                    </button>
-                )}
             </td>
         </tr>
     );

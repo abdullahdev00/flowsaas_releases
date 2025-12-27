@@ -15,6 +15,7 @@ interface OrderItem {
 
 export interface Order {
     id: string;
+    orderNumber?: string;
     items: OrderItem[];
     subtotal: number;
     discount?: number;

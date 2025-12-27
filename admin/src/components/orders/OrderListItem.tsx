@@ -7,7 +7,7 @@ interface OrderListItemProps {
 }
 
 export default function OrderListItem({ order, onStatusChange, onViewDetails }: OrderListItemProps) {
-    const { id, contactInfo, items, deliveryMethod, status, total, createdAt, source, processedBy } = order;
+    const { id, items, deliveryMethod, status, total, createdAt, source, processedBy } = order;
 
     // Status UI helper
     const getStatusStyles = (status: string) => {
@@ -67,7 +67,7 @@ export default function OrderListItem({ order, onStatusChange, onViewDetails }: 
             <div className="lg:col-span-3 flex flex-col justify-center gap-1 min-w-0 w-full overflow-hidden">
                 <div className="flex items-center justify-between lg:justify-start gap-3">
                     <h4 className="text-white font-black text-base lg:text-[15px] tracking-tight group-hover:text-primary transition-colors leading-tight truncate">
-                        {contactInfo?.fullName || 'Consolidated Client'}
+                        {order.contactInfo?.fullName || 'Guest Customer'}
                     </h4>
                     {/* Mobile/Tablet Only: Yield */}
                     <span className="lg:hidden font-black text-white text-sm tracking-tighter shrink-0">
