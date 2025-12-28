@@ -15,7 +15,7 @@ export default function OrderFilters({
     selectedTimeRange,
     onTimeRangeChange
 }: OrderFiltersProps) {
-    const methods = ['All', 'Delivery', 'Pickup', 'Dine In'];
+    const methods = ['All', 'Delivery', 'Pickup', 'Dine In', 'Kiosk'];
     const statuses = ['All', 'waiting_payment', 'pending', 'cooking', 'ready', 'out_for_delivery', 'completed', 'returned', 'cancelled'];
     const timeRanges = ['Last 24 Hours', 'Yesterday', 'Last 7 Days', 'Last 30 Days', 'All Time'];
 

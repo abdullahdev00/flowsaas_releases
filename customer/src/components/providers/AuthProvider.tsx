@@ -1,27 +1,39 @@
 import { useEffect } from 'react';
 import { onAuthStateChanged } from 'firebase/auth';
-import { doc, getDoc } from 'firebase/firestore';
+import { doc, onSnapshot } from 'firebase/firestore';
 import { auth, db } from '../../lib/firebase';
 import { useAuthStore } from '../../store/useAuthStore';
 import { useUserProfileStore } from '../../store/useUserProfileStore';
 
 export default function AuthProvider({ children }: { children: React.ReactNode }) {
-    const { setUser, setLoading } = useAuthStore();
+    const { setUser, setLoading, setBlocked } = useAuthStore();
     const { setProfile, clearProfile } = useUserProfileStore();
 
     useEffect(() => {
-        const unsubscribe = onAuthStateChanged(auth, async (user) => {
+        let unsubscribeSnapshot: (() => void) | null = null;
+
+        const unsubscribeAuth = onAuthStateChanged(auth, async (user) => {
             setUser(user);
-            setLoading(false); // Unblock the UI immediately
+            setLoading(false);
 
             if (user) {
-                // Fetch user profile from Firestore in background
-                try {
-                    const userRef = doc(db, 'users', user.uid);
-                    const userSnap = await getDoc(userRef);
+                // Real-time listener for user profile
+                const userRef = doc(db, 'users', user.uid);
+                unsubscribeSnapshot = onSnapshot(userRef, async (snapshot) => {
+                    if (snapshot.exists()) {
+                        const data = snapshot.data();
 
-                    if (userSnap.exists()) {
-                        const data = userSnap.data();
+                        // Kick out if blocked
+                        if (data.isBlocked) {
+                            setBlocked(true);
+                            // Give some time for user to see the modal before kicking out
+                            setTimeout(async () => {
+                                await auth.signOut();
+                                window.location.href = '/';
+                            }, 5000);
+                            return;
+                        }
+
                         setProfile({
                             uid: user.uid,
                             displayName: data.displayName || user.displayName || '',
@@ -33,7 +45,7 @@ export default function AuthProvider({ children }: { children: React.ReactNode }
                             photoURL: data.photoURL || user.photoURL || undefined,
                         });
                     } else {
-                        // User doc doesn't exist, set basic profile from auth
+                        // Default profile if doc doesn't exist
                         setProfile({
                             uid: user.uid,
                             displayName: user.displayName || '',
@@ -45,16 +57,23 @@ export default function AuthProvider({ children }: { children: React.ReactNode }
                             photoURL: user.photoURL || undefined,
                         });
                     }
-                } catch (error) {
-                    console.error("Error fetching user profile:", error);
-                }
+                }, (error) => {
+                    console.error("Profile snapshot error:", error);
+                });
             } else {
+                if (unsubscribeSnapshot) {
+                    unsubscribeSnapshot();
+                    unsubscribeSnapshot = null;
+                }
                 clearProfile();
             }
         });
 
-        return () => unsubscribe();
-    }, [setUser, setLoading, setProfile, clearProfile]);
+        return () => {
+            unsubscribeAuth();
+            if (unsubscribeSnapshot) unsubscribeSnapshot();
+        };
+    }, [setUser, setLoading, setProfile, clearProfile, setBlocked]);
 
     return <>{children}</>;
 }

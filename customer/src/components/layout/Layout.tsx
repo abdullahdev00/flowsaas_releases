@@ -1,8 +1,13 @@
 import React from 'react';
 import Navbar from './Navbar';
 import Footer from './Footer';
+import { useAuthStore } from '../../store/useAuthStore';
+import { useSettingsStore } from '../../store/useSettingsStore';
 
 export default function Layout({ children }: { children: React.ReactNode }) {
+    const isBlocked = useAuthStore(state => state.isBlocked);
+    const settings = useSettingsStore(state => state.settings);
+
     return (
         <div className="relative flex min-h-screen w-full flex-col overflow-x-hidden bg-dark font-display text-body antialiased selection:bg-primary selection:text-white">
             <Navbar />
@@ -10,6 +15,42 @@ export default function Layout({ children }: { children: React.ReactNode }) {
                 {children}
             </main>
             <Footer />
+
+            {/* Blocked Account Modal */}
+            {isBlocked && (
+                <div className="fixed inset-0 z-[99999] flex items-center justify-center p-4">
+                    <div className="absolute inset-0 bg-black/95 backdrop-blur-xl animate-in fade-in duration-500" />
+
+                    <div className="relative bg-surface border border-white/5 rounded-[2.5rem] w-full max-w-md p-10 shadow-2xl animate-in zoom-in-95 duration-500 text-center">
+                        <div className="size-24 rounded-full bg-danger/10 flex items-center justify-center text-danger mx-auto mb-8 animate-pulse">
+                            <span className="material-symbols-outlined text-5xl">gavel</span>
+                        </div>
+
+                        <div className="space-y-4">
+                            <h2 className="text-3xl font-black text-white uppercase tracking-tighter">Account Suspended</h2>
+                            <p className="text-muted text-lg font-light leading-relaxed">
+                                SECURITY PROTOCOL: Your account has been suspended by administration.
+                                <br />
+                                <span className="text-xs mt-4 block text-danger/50 font-bold uppercase tracking-widest">Termination in progress...</span>
+                            </p>
+                        </div>
+
+                        <div className="mt-8 flex flex-col gap-4">
+                            <a
+                                href={`tel:${settings?.phone || ''}`}
+                                className="w-full py-4 bg-white/5 border border-white/10 rounded-2xl text-white font-black uppercase tracking-widest hover:bg-white/10 transition-all flex items-center justify-center gap-3 cursor-pointer"
+                            >
+                                <span className="material-symbols-outlined text-xl">call</span>
+                                Call Administration
+                            </a>
+
+                            <div className="mt-6 pt-6 border-t border-white/5">
+                                <div className="size-8 border-2 border-primary/20 border-t-primary rounded-full animate-spin mx-auto" />
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            )}
         </div>
     );
 }

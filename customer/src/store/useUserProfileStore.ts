@@ -18,6 +18,7 @@ interface UserProfile {
     addresses: Address[];
     favorites: string[]; // Array of Product IDs
     photoURL?: string;
+    isBlocked?: boolean;
 }
 
 interface UserProfileState {

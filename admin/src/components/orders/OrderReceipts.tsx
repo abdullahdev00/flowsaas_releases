@@ -1,3 +1,4 @@
+import React from 'react';
 
 interface OrderReceiptsProps {
     order: any;
@@ -20,10 +21,13 @@ export default function OrderReceipts({ order, settings, printType }: OrderRecei
         deliveryFee,
         tax,
         total,
-        createdAt
+        discount,
+        packagingCharges,
+        createdAt,
+        orderNumber
     } = order;
 
-    const orderDate = createdAt?.seconds ? new Date(createdAt.seconds * 1000) : new Date();
+    const orderDate = createdAt?.seconds ? new Date(createdAt.seconds * 1000) : new Date(createdAt);
     const formattedDate = new Intl.DateTimeFormat('en-US', {
         dateStyle: 'short',
         timeStyle: 'short'
@@ -54,7 +58,8 @@ export default function OrderReceipts({ order, settings, printType }: OrderRecei
                     </div>
 
                     <div className="text-[10px] mb-4 space-y-0.5">
-                        <p><span className="font-bold">Order ID:</span> {id.toUpperCase()}</p>
+                        <p><span className="font-bold">Order #:</span> {orderNumber || 'N/A'}</p>
+                        <p><span className="font-bold">Protocol ID:</span> {id.toUpperCase()}</p>
                         <p><span className="font-bold">Date:</span> {formattedDate}</p>
                         <p><span className="font-bold">Type:</span> {deliveryMethod === 'dine_in' ? 'DINE IN' : deliveryMethod.toUpperCase()}</p>
                         {deliveryMethod === 'dine_in' && order.tableNumber && (
@@ -81,15 +86,15 @@ export default function OrderReceipts({ order, settings, printType }: OrderRecei
                             </thead>
                             <tbody>
                                 {items.map((item: any, idx: number) => (
-                                    <>
-                                        <tr key={idx} className="border-b border-gray-200">
+                                    <React.Fragment key={idx}>
+                                        <tr className="border-b border-gray-200">
                                             <td className="py-1 pr-2">
                                                 <span className="font-bold">{item.title}</span>
                                                 {item.selectedVariant && <span className="text-[8px] block italic">- {item.selectedVariant.label}</span>}
                                                 {item.category === 'deals' && <span className="text-[7px] ml-1 uppercase">(Deal)</span>}
                                             </td>
                                             <td className="py-1 text-center">{item.quantity}</td>
-                                            <td className="py-1 text-right">{(item.price * item.quantity).toFixed(2)}</td>
+                                            <td className="py-1 text-right">{(item.price * item.quantity).toFixed(0)}</td>
                                         </tr>
                                         {/* Show Deal breakdown if available */}
                                         {item.category === 'deals' && item.items && item.items.map((sub: any, sIdx: number) => (
@@ -99,7 +104,7 @@ export default function OrderReceipts({ order, settings, printType }: OrderRecei
                                                 </td>
                                             </tr>
                                         ))}
-                                    </>
+                                    </React.Fragment>
                                 ))}
                             </tbody>
                         </table>
@@ -108,19 +113,35 @@ export default function OrderReceipts({ order, settings, printType }: OrderRecei
                     <div className="w-2/3 ml-auto text-[10px] space-y-0.5">
                         <div className="flex justify-between">
                             <span>Subtotal:</span>
-                            <span>{subtotal?.toFixed(2)}</span>
+                            <span>{subtotal?.toFixed(0)}</span>
                         </div>
-                        <div className="flex justify-between">
-                            <span>Delivery:</span>
-                            <span>{deliveryFee?.toFixed(2)}</span>
-                        </div>
-                        <div className="flex justify-between">
-                            <span>Tax:</span>
-                            <span>{tax?.toFixed(2)}</span>
-                        </div>
+                        {discount > 0 && (
+                            <div className="flex justify-between text-red-600">
+                                <span>Discount:</span>
+                                <span>-{discount?.toFixed(0)}</span>
+                            </div>
+                        )}
+                        {deliveryFee > 0 && (
+                            <div className="flex justify-between">
+                                <span>Delivery Fee:</span>
+                                <span>{deliveryFee?.toFixed(0)}</span>
+                            </div>
+                        )}
+                        {packagingCharges > 0 && (
+                            <div className="flex justify-between">
+                                <span>Packaging:</span>
+                                <span>{packagingCharges?.toFixed(0)}</span>
+                            </div>
+                        )}
+                        {tax > 0 && (
+                            <div className="flex justify-between">
+                                <span>Tax:</span>
+                                <span>{tax?.toFixed(0)}</span>
+                            </div>
+                        )}
                         <div className="flex justify-between border-t border-black pt-1 font-bold">
-                            <span>TOTAL:</span>
-                            <span className="text-sm">{total?.toFixed(2)}</span>
+                            <span className="text-xs uppercase">GRAND TOTAL:</span>
+                            <span className="text-sm">Rs. {total?.toFixed(0)}</span>
                         </div>
                     </div>
 
@@ -146,7 +167,7 @@ export default function OrderReceipts({ order, settings, printType }: OrderRecei
                     <div className="text-center mb-2">
                         <h1 className="text-2xl font-black m-0 border-b-2 border-black inline-block px-4">K.O.T</h1>
                         <p className="text-[10px] font-bold m-0 mt-1 uppercase">
-                            {deliveryMethod === 'dine_in' ? 'DINE IN' : deliveryMethod} - #{id.slice(-6).toUpperCase()}
+                            {deliveryMethod === 'dine_in' ? 'DINE IN' : deliveryMethod} - #{orderNumber || id.slice(-6).toUpperCase()}
                         </p>
                         {deliveryMethod === 'dine_in' && order.tableNumber && (
                             <p className="text-lg font-black bg-black text-white px-2 mt-1">TABLE: {order.tableNumber}</p>
@@ -164,8 +185,8 @@ export default function OrderReceipts({ order, settings, printType }: OrderRecei
                             </thead>
                             <tbody>
                                 {items.map((item: any, idx: number) => (
-                                    <>
-                                        <tr key={idx} className="border-b border-gray-300">
+                                    <React.Fragment key={idx}>
+                                        <tr className="border-b border-gray-300">
                                             <td className="py-2 text-xl font-black align-top">{item.quantity}</td>
                                             <td className="py-2 text-lg font-bold pl-2 leading-tight uppercase">
                                                 {item.title}
@@ -183,7 +204,7 @@ export default function OrderReceipts({ order, settings, printType }: OrderRecei
                                                 </td>
                                             </tr>
                                         ))}
-                                    </>
+                                    </React.Fragment>
                                 ))}
                             </tbody>
                         </table>

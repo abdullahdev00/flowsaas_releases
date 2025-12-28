@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useRef } from 'react';
 import { db } from '../firebase';
 import { useAuth } from '../context/AuthContext';
 import {
@@ -13,6 +13,8 @@ import {
 import { KitchenHeader } from '../components/kitchen/KitchenHeader';
 import { KitchenSidebar } from '../components/kitchen/KitchenSidebar';
 import { KitchenGrid } from '../components/kitchen/KitchenGrid';
+import OrderReceipts from '../components/orders/OrderReceipts';
+import { useThermalPrint } from '../hooks/useThermalPrint';
 
 export interface KitchenOrder {
     id: string;
@@ -30,6 +32,13 @@ export default function Kitchen() {
     const { user, role, categoryAccess } = useAuth();
     const [orders, setOrders] = useState<KitchenOrder[]>([]);
     const [loading, setLoading] = useState(true);
+    const [autoPrintEnabled, setAutoPrintEnabled] = useState(() => {
+        return localStorage.getItem('kitchen_auto_print') === 'true';
+    });
+    const { printOrder, lastOrder, activePrintType } = useThermalPrint();
+
+    // To prevent duplicate prints when status changes or re-renders
+    const printedOrderIds = useRef<Set<string>>(new Set());
 
     useEffect(() => {
         setLoading(true);
@@ -53,9 +62,23 @@ export default function Kitchen() {
 
             setOrders((prev: KitchenOrder[]) => {
                 // Play sound ONLY if new orders are added
-                if (ordersData.length > prev.length) {
+                if (prev.length > 0 && ordersData.length > prev.length) {
                     const audio = new Audio('https://assets.mixkit.co/active_storage/sfx/2869/2869-preview.mp3');
                     audio.play().catch(e => console.log('Audio playback blocked or failed:', e));
+
+                    // AUTO PRINT LOGIC
+                    if (autoPrintEnabled) {
+                        // Find orders that were NOT in the previous list
+                        const previousIds = new Set(prev.map(o => o.id));
+                        const newOrders = ordersData.filter(o => !previousIds.has(o.id));
+
+                        newOrders.forEach(order => {
+                            if (!printedOrderIds.current.has(order.id)) {
+                                printOrder(order, 'kot');
+                                printedOrderIds.current.add(order.id);
+                            }
+                        });
+                    }
                 }
                 return ordersData;
             });
@@ -243,6 +266,12 @@ export default function Kitchen() {
             <KitchenHeader
                 orderCount={orders.length}
                 pendingCount={orders.filter(o => o.status === 'pending').length}
+                autoPrint={autoPrintEnabled}
+                onToggleAutoPrint={() => {
+                    const newValue = !autoPrintEnabled;
+                    setAutoPrintEnabled(newValue);
+                    localStorage.setItem('kitchen_auto_print', String(newValue));
+                }}
             />
 
             <div className="grid grid-cols-1 lg:grid-cols-4 gap-8">
@@ -255,6 +284,9 @@ export default function Kitchen() {
                     onFinishAction={handleFinishAction}
                 />
             </div>
+
+            {/* Hidden Print Template */}
+            <OrderReceipts order={lastOrder} printType={activePrintType} />
         </div>
     );
 }

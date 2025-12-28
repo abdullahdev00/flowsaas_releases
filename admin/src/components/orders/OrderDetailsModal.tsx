@@ -3,6 +3,7 @@ import { db } from '../../firebase';
 import { doc, updateDoc, arrayUnion, serverTimestamp } from 'firebase/firestore';
 import { useAuth } from '../../context/AuthContext';
 import OrderReceipts from './OrderReceipts';
+import { useThermalPrint } from '../../hooks/useThermalPrint';
 
 interface OrderDetailsModalProps {
     order: any;
@@ -13,10 +14,7 @@ export default function OrderDetailsModal({ order: initialOrder, onClose }: Orde
     const { user } = useAuth();
     const [order, setOrder] = useState(initialOrder);
     if (!order) return null;
-
-    const [printType, setPrintType] = useState<'customer' | 'kot' | 'all'>('customer');
-
-    const [isPrinting, setIsPrinting] = useState(false);
+    const { printOrder, isPrinting, activePrintType } = useThermalPrint();
     const [isUpdatingPayment, setIsUpdatingPayment] = useState(false);
 
     const {
@@ -43,14 +41,7 @@ export default function OrderDetailsModal({ order: initialOrder, onClose }: Orde
     const orderDate = createdAt?.seconds ? new Date(createdAt.seconds * 1000) : new Date();
 
     const handlePrint = (type: 'customer' | 'kot' | 'all') => {
-        if (isPrinting) return;
-        setIsPrinting(true);
-        setPrintType(type);
-
-        setTimeout(() => {
-            window.print();
-            setIsPrinting(false);
-        }, 800);
+        printOrder(order, type);
     };
 
     const handleTogglePayment = async () => {
@@ -104,7 +95,7 @@ export default function OrderDetailsModal({ order: initialOrder, onClose }: Orde
             <div className="absolute inset-0 bg-black/80 backdrop-blur-sm no-print" onClick={onClose}></div>
 
             {/* Print Friendly Component */}
-            <OrderReceipts order={order} printType={printType} />
+            <OrderReceipts order={order} printType={activePrintType} />
 
             <div className="relative bg-[#1a1a1a] border border-white/10 w-full max-w-2xl rounded-2xl md:rounded-3xl overflow-hidden shadow-2xl animate-in zoom-in-95 duration-200 no-print flex flex-col max-h-[90vh]">
                 {/* Header */}

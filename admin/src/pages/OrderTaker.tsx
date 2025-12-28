@@ -22,6 +22,9 @@ import ProductMenu from '../components/ordertaker/ProductMenu';
 import CartSection from '../components/ordertaker/CartSection';
 import ActiveOrdersModal from '../components/ordertaker/ActiveOrdersModal';
 import VariantSelectionModal from '../components/ordertaker/VariantSelectionModal';
+import { PrintSettingsModal } from '../components/ordertaker/PrintSettingsModal';
+import OrderReceipts from '../components/orders/OrderReceipts';
+import { useThermalPrint } from '../hooks/useThermalPrint';
 
 // Types
 import type { MenuItem, Category, Customer, Table, CartItem, OrderType, Variant } from '../components/ordertaker/types';
@@ -50,6 +53,14 @@ export default function OrderTaker() {
     const [showActiveOrdersModal, setShowActiveOrdersModal] = useState(false);
     const [editingOrderId, setEditingOrderId] = useState<string | null>(null);
     const [variantSelectionItem, setVariantSelectionItem] = useState<MenuItem | null>(null);
+
+    // Print Settings State
+    const [printSettings, setPrintSettings] = useState<any>({
+        receipt: { dine_in: true, pickup: true, delivery: true, kiosk: true },
+        kot: { dine_in: false, pickup: false, delivery: false, kiosk: false }
+    });
+    const [showPrintSettings, setShowPrintSettings] = useState(false);
+    const { lastOrder: lastPlacedOrder, printOrder: handlePrint, activePrintType } = useThermalPrint();
 
     // Form for new customer if not selected
     const [formData, setFormData] = useState({
@@ -137,6 +148,23 @@ export default function OrderTaker() {
             }
         });
 
+        // Load Print Settings from localStorage
+        const savedSettings = localStorage.getItem('pos_print_settings');
+        if (savedSettings) {
+            try {
+                const parsed = JSON.parse(savedSettings);
+                // Schema validation: only apply if it matches the new nested structure
+                if (parsed.receipt && parsed.kot) {
+                    setPrintSettings(parsed);
+                } else {
+                    console.warn("Old print settings detected, resetting to defaults.");
+                    localStorage.removeItem('pos_print_settings');
+                }
+            } catch (e) {
+                console.error("Failed to parse print settings", e);
+            }
+        }
+
         const qActiveOrders = query(
             collection(db, 'orders'),
             orderBy('createdAt', 'desc')
@@ -151,6 +179,16 @@ export default function OrderTaker() {
                 );
             setActiveOrders(active);
         });
+
+        // Load Print Settings
+        const savedPrintSettings = localStorage.getItem('pos_print_settings');
+        if (savedPrintSettings) {
+            try {
+                setPrintSettings(JSON.parse(savedPrintSettings));
+            } catch (e) {
+                console.error("Failed to parse print settings", e);
+            }
+        }
 
         const handleClickOutside = (event: MouseEvent) => {
             if (searchRef.current && !searchRef.current.contains(event.target as Node)) {
@@ -182,9 +220,11 @@ export default function OrderTaker() {
     const filteredCustomers = useMemo(() => {
         if (!customerSearchQuery.trim()) return [];
         return allCustomers.filter(c =>
-            c.displayName?.toLowerCase().includes(customerSearchQuery.toLowerCase()) ||
-            c.phoneNumber?.includes(customerSearchQuery) ||
-            c.whatsappNumber?.includes(customerSearchQuery)
+            !c.isBlocked && (
+                c.displayName?.toLowerCase().includes(customerSearchQuery.toLowerCase()) ||
+                c.phoneNumber?.includes(customerSearchQuery) ||
+                c.whatsappNumber?.includes(customerSearchQuery)
+            )
         ).slice(0, 5);
     }, [allCustomers, customerSearchQuery]);
 
@@ -274,6 +314,12 @@ export default function OrderTaker() {
         setTableNumber('');
         setFormData({ fullName: '', phoneNumber: '', whatsappNumber: '', address: '' });
         setIsPaid(false);
+    };
+
+    const handleSavePrintSettings = (newSettings: any) => {
+        setPrintSettings(newSettings);
+        localStorage.setItem('pos_print_settings', JSON.stringify(newSettings));
+        setShowPrintSettings(false);
     };
 
     const handlePlaceOrder = async () => {
@@ -391,7 +437,28 @@ export default function OrderTaker() {
                     ],
                     createdAt: serverTimestamp()
                 };
-                await addDoc(collection(db, 'orders'), orderData);
+
+                const docRef = await addDoc(collection(db, 'orders'), orderData);
+
+                // Capture order number for printing
+                const printData = {
+                    ...baseOrderData,
+                    orderNumber: orderNumber,
+                    id: docRef.id,
+                    createdAt: new Date()
+                };
+
+                // AUTO PRINT BASED ON SETTINGS
+                const shouldPrintReceipt = printSettings.receipt[orderType as keyof typeof printSettings.receipt];
+                const shouldPrintKOT = printSettings.kot[orderType as keyof typeof printSettings.kot];
+
+                if (shouldPrintReceipt || shouldPrintKOT) {
+                    let type: 'customer' | 'kot' | 'all' = 'all';
+                    if (shouldPrintReceipt && !shouldPrintKOT) type = 'customer';
+                    if (!shouldPrintReceipt && shouldPrintKOT) type = 'kot';
+
+                    handlePrint(printData, type);
+                }
             }
 
             if (orderType === 'dine_in') {
@@ -488,8 +555,23 @@ export default function OrderTaker() {
                     isPaid={isPaid}
                     setIsPaid={setIsPaid}
                     isEditing={!!editingOrderId}
+                    onOpenPrintSettings={() => setShowPrintSettings(true)}
                 />
             </div>
+
+            {/* Unified Hidden Print Template */}
+            <OrderReceipts
+                order={lastPlacedOrder}
+                settings={settings}
+                printType={activePrintType}
+            />
+
+            <PrintSettingsModal
+                isOpen={showPrintSettings}
+                onClose={() => setShowPrintSettings(false)}
+                settings={printSettings}
+                onSave={handleSavePrintSettings}
+            />
 
             {showActiveOrdersModal && (
                 <ActiveOrdersModal

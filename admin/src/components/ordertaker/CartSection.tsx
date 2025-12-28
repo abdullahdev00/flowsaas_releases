@@ -20,6 +20,7 @@ interface CartSectionProps {
     isPaid: boolean;
     setIsPaid: (val: boolean) => void;
     isEditing?: boolean;
+    onOpenPrintSettings: () => void;
 }
 
 const CartSection: FC<CartSectionProps> = ({
@@ -40,7 +41,8 @@ const CartSection: FC<CartSectionProps> = ({
     orderSuccess,
     isPaid,
     setIsPaid,
-    isEditing
+    isEditing,
+    onOpenPrintSettings
 }) => {
     return (
         <div className="flex flex-col h-full">
@@ -52,11 +54,19 @@ const CartSection: FC<CartSectionProps> = ({
                         </span>
                         {isEditing ? 'Updating Order' : 'Active Order'}
                     </h3>
-                    {cart.length > 0 && (
-                        <button onClick={() => setCart([])} className="size-5 lg:size-6 rounded-full border border-red-500/20 text-red-500 hover:bg-red-500 hover:text-white transition-all flex items-center justify-center cursor-pointer">
-                            <span className="material-symbols-outlined text-[13px]">delete_sweep</span>
+                    <div className="flex items-center gap-1.5 lg:gap-2">
+                        {cart.length > 0 && (
+                            <button onClick={() => setCart([])} className="size-5 lg:size-6 rounded-full border border-red-500/20 text-red-500 hover:bg-red-500 hover:text-white transition-all flex items-center justify-center cursor-pointer">
+                                <span className="material-symbols-outlined text-[13px]">delete_sweep</span>
+                            </button>
+                        )}
+                        <button
+                            onClick={onOpenPrintSettings}
+                            className="size-5 lg:size-6 rounded-full border border-white/10 text-gray-500 hover:text-white hover:border-white/30 transition-all flex items-center justify-center cursor-pointer"
+                        >
+                            <span className="material-symbols-outlined text-[13px]">settings</span>
                         </button>
-                    )}
+                    </div>
                 </div>
 
                 {/* Order Type Badge */}

@@ -62,15 +62,17 @@ export default function Dashboard() {
         }).reduce((sum, o) => sum + (o.total || 0), 0);
 
         const salesTrend = yesterdaySales > 0 ? Math.round(((todaySales - yesterdaySales) / yesterdaySales) * 100) : 0;
+        const completedOrders = orders.filter(o => o.status === 'completed');
+        const avgOrder = completedOrders.length > 0 ? totalSales / completedOrders.length : 0;
 
         return {
-            totalSales: totalSales.toLocaleString('en-US', { minimumFractionDigits: 2 }),
+            totalSales: totalSales.toLocaleString('en-US', { minimumFractionDigits: 0 }),
             todaySalesTrend: salesTrend >= 0 ? `+${salesTrend}% from yesterday` : `${salesTrend}% from yesterday`,
             newOrders: newOrdersCount,
             pendingOrdersMsg: `${orders.filter(o => o.status === 'shipped' || o.status === 'preparing').length} in progress`,
             totalCustomers: users.length,
             newCustomersMsg: `${users.filter(u => (new Date().getTime() - (u.createdAt?.seconds * 1000 || 0)) < 86400000).length} new today`,
-            rating: "4.9",
+            avgOrder: `Rs. ${avgOrder.toFixed(0)}`,
         };
     }, [orders, users]);
 
@@ -172,13 +174,12 @@ export default function Dashboard() {
                     color="orange-500"
                 />
                 <StatCard
-                    icon="star"
-                    iconLabel="reviews"
-                    label="Store Rating"
-                    value={stats.rating}
-                    trend="Based on 124 reviews"
+                    icon="analytics"
+                    iconLabel="calculate"
+                    label="Avg Transaction"
+                    value={stats.avgOrder}
+                    trend="Per Completed Order"
                     color="primary"
-                    isRating
                 />
             </div>
 

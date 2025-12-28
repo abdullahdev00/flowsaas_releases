@@ -29,6 +29,7 @@ export interface Customer {
     phoneNumber: string;
     whatsappNumber: string;
     addresses?: any[];
+    isBlocked?: boolean;
 }
 
 export interface Table {

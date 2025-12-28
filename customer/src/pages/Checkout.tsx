@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
-import { collection, addDoc, serverTimestamp, doc, updateDoc, increment, query, where, getDocs, limit, runTransaction } from 'firebase/firestore';
-import { db } from '../lib/firebase';
+import { collection, addDoc, serverTimestamp, doc, updateDoc, increment, query, where, getDocs, getDoc, limit, runTransaction } from 'firebase/firestore';
+import { db, auth } from '../lib/firebase';
 import ProgressBar from '../components/modules/checkout/ProgressBar';
 import CheckoutForm from '../components/modules/checkout/CheckoutForm';
 import CheckoutSummary from '../components/modules/checkout/CheckoutSummary';
@@ -164,6 +164,18 @@ export default function Checkout() {
         setIsProcessing(true);
 
         try {
+            // Check if user is blocked (real-time check)
+            const userRef = doc(db, 'users', profile.uid);
+            const userSnap = await getDoc(userRef);
+            const userData = userSnap.exists() ? userSnap.data() : null;
+
+            if (userData?.isBlocked) {
+                await auth.signOut();
+                alert("SECURITY PROTOCOL: Your account has been suspended. Order could not be placed.");
+                window.location.href = '/';
+                return;
+            }
+
             // 1. Check if profile needs update
             const profileChanged =
                 formData.fullName !== profile.displayName ||
