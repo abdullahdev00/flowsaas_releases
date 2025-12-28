@@ -38,7 +38,10 @@ export default function CustomerDetailsModal({ customer, orders, onClose }: Cust
                                 {customer.displayName || 'Anonymous Identity'}
                             </h2>
                             <div className="flex items-center gap-2 mt-1">
-                                <span className={`text-[8px] px-2 py-0.5 rounded-lg border border-white/10 text-gray-400 uppercase font-black tracking-widest bg-white/5`}>
+                                <span className={`text-[8px] px-2 py-0.5 rounded-lg border uppercase font-black tracking-widest ${customer.statusType === 'blocked'
+                                        ? 'bg-red-500/10 border-red-500/20 text-red-500'
+                                        : 'bg-white/5 border-white/10 text-gray-400'
+                                    }`}>
                                     {customer.status}
                                 </span>
                                 <p className="text-gray-600 text-[8px] font-black uppercase tracking-widest hidden sm:block">ID: {customer.id.slice(-8)}</p>

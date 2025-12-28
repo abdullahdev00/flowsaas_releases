@@ -1,0 +1,61 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    
+    // Helper: Is the caller an authenticated Admin?
+    function isAdmin() {
+      return request.auth != null && (
+        exists(/databases/$(database)/documents/admins/$(request.auth.token.email)) ||
+        request.auth.token.admin == true
+      );
+    }
+
+    // Helper: Is the caller the owner of this data?
+    function isOwner(userId) {
+      return request.auth != null && request.auth.uid == userId;
+    }
+
+    // 1. GLOBAL ADMIN OVERRIDE
+    // Admins (Superadmin or Staff in 'admins' collection) get full access
+    match /{document=**} {
+      allow read, write: if isAdmin();
+    }
+
+    // 2. USERS COLLECTION
+    match /users/{userId} {
+      allow read: if isOwner(userId);
+      allow create: if isOwner(userId);
+      allow update: if isOwner(userId) 
+                    && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['isBlocked']);
+    }
+
+    // 3. ORDERS COLLECTION
+    match /orders/{orderId} {
+      // Customers can place orders
+      allow create: if request.auth != null && request.resource.data.uid == request.auth.uid;
+      // Customers can view their own order history
+      allow read: if request.auth != null && resource.data.uid == request.auth.uid;
+      // Status updates etc. are ONLY for Admins (handled by global override)
+    }
+
+    // 4. MENU & SETTINGS (Publicly Readable)
+    match /products/{docId} { allow read: if true; }
+    match /categories/{docId} { allow read: if true; }
+    match /settings/{docId} { allow read: if true; }
+    match /tables/{docId} { allow read: if true; }
+
+    // 5. COUPONS
+    match /coupons/{couponId} {
+      allow read: if request.auth != null;
+      // Allow customers to increment usedCount when applying a coupon
+      allow update: if request.auth != null 
+                    && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['usedCount']);
+    }
+    
+    // 6. ADMINS COLLECTION (Strictly Admin only)
+    match /admins/{email} {
+      allow read: if request.auth != null && request.auth.token.email == email;
+      // Modifications only via global isAdmin override
+    }
+  }
+}

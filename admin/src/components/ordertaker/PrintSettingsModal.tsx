@@ -1,0 +1,138 @@
+import React from 'react';
+
+export interface PrintSettings {
+    receipt: {
+        dine_in: boolean;
+        pickup: boolean;
+        delivery: boolean;
+        kiosk: boolean;
+    };
+    kot: {
+        dine_in: boolean;
+        pickup: boolean;
+        delivery: boolean;
+        kiosk: boolean;
+    };
+}
+
+interface PrintSettingsModalProps {
+    isOpen: boolean;
+    onClose: () => void;
+    settings: PrintSettings;
+    onSave: (settings: PrintSettings) => void;
+}
+
+export const PrintSettingsModal: React.FC<PrintSettingsModalProps> = ({
+    isOpen,
+    onClose,
+    settings,
+    onSave
+}) => {
+    const [localSettings, setLocalSettings] = React.useState<PrintSettings>(settings);
+
+    React.useEffect(() => {
+        setLocalSettings(settings);
+    }, [settings]);
+
+    if (!isOpen) return null;
+
+    const toggle = (category: 'receipt' | 'kot', key: keyof PrintSettings['receipt']) => {
+        setLocalSettings(prev => ({
+            ...prev,
+            [category]: {
+                ...prev[category],
+                [key]: !prev[category][key]
+            }
+        }));
+    };
+
+    const orderTypes = [
+        { key: 'dine_in', label: 'Dine In / Table', icon: 'restaurant' },
+        { key: 'pickup', label: 'Self Pickup', icon: 'takeout_dining' },
+        { key: 'delivery', label: 'Home Delivery', icon: 'delivery_dining' },
+        { key: 'kiosk', label: 'Self Kiosk', icon: 'touch_app' },
+    ];
+
+    return (
+        <div className="fixed inset-0 z-[200] flex items-center justify-center p-4">
+            <div className="absolute inset-0 bg-black/80 backdrop-blur-sm" onClick={onClose}></div>
+            <div className="relative bg-[#0A0A0A] border border-white/10 w-full max-w-md rounded-[2.5rem] overflow-hidden shadow-2xl animate-in zoom-in-95 duration-200">
+                <div className="p-8 pb-4 border-b border-white/5 flex justify-between items-center bg-surface">
+                    <div>
+                        <h3 className="text-xl font-black text-white uppercase tracking-tighter">Print Protocol</h3>
+                        <p className="text-[10px] text-gray-500 uppercase font-bold tracking-widest">Global Automation Rules</p>
+                    </div>
+                    <button onClick={onClose} className="size-10 flex items-center justify-center bg-white/5 rounded-full text-gray-400 hover:text-white transition-colors cursor-pointer">
+                        <span className="material-symbols-outlined text-xl">close</span>
+                    </button>
+                </div>
+
+                <div className="p-8 pt-6 space-y-8 max-h-[60vh] overflow-y-auto no-scrollbar">
+                    {/* Customer Receipt Section */}
+                    <div>
+                        <div className="flex items-center gap-2 mb-4">
+                            <span className="size-1.5 bg-primary rounded-full animate-pulse"></span>
+                            <p className="text-[11px] text-white font-black uppercase tracking-[0.2em]">Customer Bistro Slip</p>
+                        </div>
+                        <div className="grid grid-cols-1 gap-2">
+                            {orderTypes.map((item) => (
+                                <div key={`receipt-${item.key}`} className="flex items-center justify-between p-4 bg-white/[0.03] border border-white/5 rounded-2xl">
+                                    <div className="flex items-center gap-3">
+                                        <span className="material-symbols-outlined text-gray-500 text-lg">{item.icon}</span>
+                                        <span className="text-[10px] font-black text-gray-400 uppercase tracking-widest">{item.label}</span>
+                                    </div>
+                                    <label className="relative inline-flex items-center cursor-pointer">
+                                        <input
+                                            type="checkbox"
+                                            checked={localSettings.receipt?.[item.key as keyof PrintSettings['receipt']] || false}
+                                            onChange={() => toggle('receipt', item.key as keyof PrintSettings['receipt'])}
+                                            className="sr-only peer"
+                                        />
+                                        <div className="w-9 h-5 bg-white/5 rounded-full peer peer-checked:after:translate-x-full after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-gray-600 after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-primary peer-checked:after:bg-black border border-white/10"></div>
+                                    </label>
+                                </div>
+                            ))}
+                        </div>
+                    </div>
+
+                    {/* KOT Section */}
+                    <div>
+                        <div className="flex items-center gap-2 mb-4">
+                            <span className="size-1.5 bg-orange-500 rounded-full animate-pulse"></span>
+                            <p className="text-[11px] text-white font-black uppercase tracking-[0.2em]">Kitchen Order Ticket (K.O.T)</p>
+                        </div>
+                        <div className="grid grid-cols-1 gap-2">
+                            {orderTypes.map((item) => (
+                                <div key={`kot-${item.key}`} className="flex items-center justify-between p-4 bg-white/[0.03] border border-white/5 rounded-2xl">
+                                    <div className="flex items-center gap-3">
+                                        <span className="material-symbols-outlined text-gray-500 text-lg">{item.icon}</span>
+                                        <span className="text-[10px] font-black text-gray-400 uppercase tracking-widest">{item.label}</span>
+                                    </div>
+                                    <label className="relative inline-flex items-center cursor-pointer">
+                                        <input
+                                            type="checkbox"
+                                            checked={localSettings.kot?.[item.key as keyof PrintSettings['kot']] || false}
+                                            onChange={() => toggle('kot', item.key as keyof PrintSettings['kot'])}
+                                            className="sr-only peer"
+                                        />
+                                        <div className="w-9 h-5 bg-white/5 rounded-full peer peer-checked:after:translate-x-full after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-gray-600 after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-orange-500 peer-checked:after:bg-white border border-white/10"></div>
+                                    </label>
+                                </div>
+                            ))}
+                        </div>
+                    </div>
+                </div>
+
+                <div className="p-8 pt-2">
+                    <button
+                        onClick={() => onSave(localSettings)}
+                        className="w-full py-5 bg-primary text-black font-black uppercase text-xs tracking-[0.2em] rounded-3xl shadow-lg shadow-primary/20 hover:scale-[1.02] active:scale-95 transition-all cursor-pointer"
+                    >
+                        Save Configuration
+                    </button>
+                    <p className="text-[8px] text-gray-600 text-center mt-4 uppercase font-bold tracking-[0.2em]">Settings saved per terminal session</p>
+                </div>
+            </div>
+        </div>
+    );
+};

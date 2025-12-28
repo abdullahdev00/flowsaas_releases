@@ -1,3 +1,8 @@
+command to run the script:
+bash "hosting scripts/quick_deploy.sh"
+powershell "hosting scripts/quick_deploy.ps1"
+
+
 # 🚀 Step-by-Step Firebase Deployment Guide
 
 Follow these exact commands to deploy your Customer and Admin applications to Firebase.

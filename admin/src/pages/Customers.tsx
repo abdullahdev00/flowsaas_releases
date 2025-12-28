@@ -3,6 +3,7 @@ import { collection, query, onSnapshot, orderBy } from 'firebase/firestore';
 import { db } from '../firebase';
 import { useSearch } from '../context/SearchContext';
 import CustomerDetailsModal from '../components/customers/CustomerDetailsModal';
+import CustomerEditModal from '../components/customers/CustomerEditModal';
 
 export default function Customers() {
     const [users, setUsers] = useState<any[]>([]);
@@ -10,6 +11,7 @@ export default function Customers() {
     const [loading, setLoading] = useState(true);
     const [activeTab, setActiveTab] = useState('All');
     const [selectedCustomer, setSelectedCustomer] = useState<any>(null);
+    const [editingCustomer, setEditingCustomer] = useState<any>(null);
     const { searchQuery } = useSearch();
 
     useEffect(() => {
@@ -46,7 +48,10 @@ export default function Customers() {
             let status = 'Active';
             let statusType = 'active';
 
-            if (totalSpent > 500 || userOrders.length > 10) {
+            if (user.isBlocked) {
+                status = 'Blocked';
+                statusType = 'blocked';
+            } else if (totalSpent > 500 || userOrders.length > 10) {
                 status = 'VIP Member';
                 statusType = 'vip';
             } else if (userOrders.length === 0) {
@@ -246,6 +251,7 @@ export default function Customers() {
                                     status={customer.status}
                                     statusType={customer.statusType}
                                     onView={() => setSelectedCustomer(customer)}
+                                    onEdit={() => setEditingCustomer(customer)}
                                 />
                             ))}
                             {filteredCustomers.length === 0 && (
@@ -341,7 +347,10 @@ export default function Customers() {
                                     >
                                         Profile Intelligence
                                     </button>
-                                    <button className="size-12 flex items-center justify-center bg-white/5 border border-white/10 rounded-2xl text-gray-500">
+                                    <button
+                                        onClick={() => setEditingCustomer(customer)}
+                                        className="size-12 flex items-center justify-center bg-white/5 border border-white/10 rounded-2xl text-gray-500 active:text-primary transition-colors cursor-pointer"
+                                    >
                                         <span className="material-symbols-outlined text-lg">edit</span>
                                     </button>
                                 </div>
@@ -357,6 +366,13 @@ export default function Customers() {
                     customer={selectedCustomer}
                     orders={orders}
                     onClose={() => setSelectedCustomer(null)}
+                />
+            )}
+
+            {editingCustomer && (
+                <CustomerEditModal
+                    customer={editingCustomer}
+                    onClose={() => setEditingCustomer(null)}
                 />
             )}
         </div>
@@ -390,13 +406,14 @@ function CustomerStatCard({ icon, label, value, trend, isPrimaryValue }: any) {
 }
 
 function CustomerRow({
-    initials, image, name, joinDate, email, phone, orders, lastOrder, spent, status, statusType, onView
+    initials, image, name, joinDate, email, phone, orders, lastOrder, spent, status, statusType, onView, onEdit
 }: any) {
     const statusClasses: any = {
         vip: 'bg-primary/10 text-primary border-primary/20',
         active: 'bg-green-500/10 text-green-500 border-green-500/20',
         new: 'bg-blue-500/10 text-blue-400 border-blue-500/20',
-        inactive: 'bg-gray-800 text-gray-500 border-gray-700'
+        inactive: 'bg-gray-800 text-gray-500 border-gray-700',
+        blocked: 'bg-red-500/10 text-red-500 border-red-500/20'
     };
 
     return (
@@ -458,7 +475,7 @@ function CustomerRow({
                         <span className="material-symbols-outlined text-base">visibility</span>
                     </button>
                     <button
-                        onClick={(e) => { e.stopPropagation(); }}
+                        onClick={(e) => { e.stopPropagation(); onEdit(); }}
                         className="size-9 flex items-center justify-center bg-white/5 border border-white/10 rounded-xl text-gray-500 hover:text-primary transition-all cursor-pointer"
                     >
                         <span className="material-symbols-outlined text-base">edit</span>
