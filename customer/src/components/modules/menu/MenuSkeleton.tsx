@@ -13,45 +13,49 @@ export default function MenuSkeleton() {
 
             <div className="w-full max-w-[1400px] mx-auto px-4 md:px-10 lg:px-40 py-12 md:py-20 relative z-20 -mt-10">
 
-                {/* Filters Skeleton */}
-                <div className="flex flex-wrap justify-center gap-3 md:gap-4 mb-16 py-4">
-                    {[1, 2, 3, 4, 5].map((i) => (
-                        <div key={i} className="h-10 w-24 rounded-full shimmer"></div>
-                    ))}
+                {/* Filters Skeleton - Matching the actual MenuFilters design */}
+                <div className="sticky top-24 z-40 mb-16 -mx-4 md:mx-0">
+                    <div className="bg-surface/90 backdrop-blur-lg border-y md:border border-white/5 shadow-2xl py-4 px-6 md:rounded-full">
+                        <div className="flex flex-nowrap overflow-hidden gap-3 md:gap-4 justify-start items-center">
+                            {[1, 2, 3, 4, 5, 6].map((i) => (
+                                <div key={i} className="h-10 w-28 rounded-full shimmer opacity-20 shrink-0"></div>
+                            ))}
+                        </div>
+                    </div>
                 </div>
 
                 {/* Categories Skeleton */}
                 {[1, 2].map((section) => (
                     <div key={section} className="mb-24">
-                        {/* Section Header */}
-                        <div className="flex flex-col md:flex-row items-end justify-between mb-10 pb-6 gap-4 border-b border-white/5">
-                            <div className="space-y-2">
-                                <div className="h-8 w-48 rounded shimmer"></div>
-                                <div className="h-4 w-32 rounded shimmer"></div>
-                            </div>
-                            <div className="hidden md:block h-px flex-1 bg-white/5 mx-6 mb-2"></div>
+                        {/* Section Header - Matching actual SectionHeader design */}
+                        <div className="flex items-center gap-6 mb-12 border-b border-white/5 pb-8 overflow-hidden">
+                            <div className="h-10 md:h-16 w-64 md:w-96 rounded shimmer opacity-20 italic"></div>
+                            <div className="flex-1 h-px bg-gradient-to-r from-primary/20 via-white/5 to-transparent"></div>
+                            <div className="size-2 rounded-full bg-primary/20 hidden md:block"></div>
                         </div>
 
                         {/* Grid */}
                         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
                             {[1, 2, 3].map((item) => (
-                                <div key={item} className="bg-surface rounded-3xl overflow-hidden border border-white/5 h-[450px]">
+                                <div key={item} className="bg-surface rounded-3xl overflow-hidden border border-white/5 h-[480px] flex flex-col">
                                     {/* Image Placeholder */}
-                                    <div className="aspect-[4/3] relative shimmer">
-                                        <div className="absolute top-4 right-4 size-10 rounded-full bg-black/20"></div>
+                                    <div className="aspect-[4/3] relative shimmer opacity-10">
+                                        <div className="absolute top-4 right-4 size-10 rounded-full bg-white/5"></div>
+                                        <div className="absolute bottom-4 left-4 h-6 w-24 rounded-full bg-white/5"></div>
                                     </div>
 
                                     {/* Content Placeholder */}
-                                    <div className="p-6 flex flex-col h-full flex-1">
-                                        <div className="flex justify-between items-start mb-3">
-                                            <div className="h-6 w-32 rounded shimmer"></div>
-                                            <div className="h-6 w-12 rounded shimmer"></div>
+                                    <div className="p-6 flex flex-col flex-1">
+                                        <div className="flex justify-between items-start gap-4 mb-4">
+                                            <div className="h-7 w-3/4 rounded shimmer opacity-20"></div>
+                                            <div className="h-7 w-12 rounded shimmer opacity-20"></div>
                                         </div>
-                                        <div className="space-y-2 mb-6">
-                                            <div className="h-4 w-full rounded shimmer"></div>
-                                            <div className="h-4 w-2/3 rounded shimmer"></div>
+                                        <div className="space-y-3 mb-8 flex-1">
+                                            <div className="h-4 w-full rounded shimmer opacity-10"></div>
+                                            <div className="h-4 w-[90%] rounded shimmer opacity-10"></div>
+                                            <div className="h-4 w-[40%] rounded shimmer opacity-10"></div>
                                         </div>
-                                        <div className="mt-auto h-12 w-full rounded-xl shimmer"></div>
+                                        <div className="h-14 w-full rounded-full shimmer opacity-20"></div>
                                     </div>
                                 </div>
                             ))}

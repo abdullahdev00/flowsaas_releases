@@ -62,12 +62,17 @@ export default function OrderSummary() {
     const discount = getDiscountAmount();
 
     // Calculate values using settings
-    const taxRate = settings?.taxEnabled ? ((settings?.taxPercentage || 0) / 100) : 0;
     const discountedSubtotal = subtotal - discount;
-    const tax = Math.max(0, discountedSubtotal * taxRate);
+    const tax = Math.max(0, discountedSubtotal * (settings?.taxEnabled ? ((settings?.taxPercentage || 0) / 100) : 0));
+
+    // Service Charges & Packing Fees from settings
+    const serviceCharges = settings?.serviceChargeEnabled
+        ? (settings.serviceChargeAmount || (discountedSubtotal * (settings.serviceChargePercentage / 100)))
+        : 0;
+    const packingFee = settings?.packagingCharges || 0;
+
     const deliveryFee = (settings?.freeDeliveryMinOrder && subtotal >= settings.freeDeliveryMinOrder) ? 0 : (settings?.deliveryCharges || 0);
-    const packagingCharges = settings?.packagingCharges || 0;
-    const total = discountedSubtotal + tax + deliveryFee + packagingCharges;
+    const total = discountedSubtotal + tax + deliveryFee + serviceCharges + packingFee;
     const totalItems = items.reduce((acc: number, item: any) => acc + item.quantity, 0);
 
     const handleApplyPromo = async () => {
@@ -176,16 +181,24 @@ export default function OrderSummary() {
                         <span className="text-main font-bold">{tax.toFixed(2)}</span>
                     </div>
                 )}
+
                 <div className="flex justify-between items-center text-muted">
                     <span>Est. Delivery Fee</span>
                     <span className={deliveryFee === 0 ? "text-primary font-bold" : "text-main font-bold"}>
                         {deliveryFee === 0 ? 'Free' : deliveryFee.toFixed(2)}
                     </span>
                 </div>
-                {packagingCharges > 0 && (
+
+                {serviceCharges > 0 && (
                     <div className="flex justify-between items-center text-muted">
-                        <span>Packaging Charges</span>
-                        <span className="text-main font-bold">{packagingCharges.toFixed(2)}</span>
+                        <span>Service Charges</span>
+                        <span className="text-main font-bold">{serviceCharges.toFixed(2)}</span>
+                    </div>
+                )}
+                {packingFee > 0 && (
+                    <div className="flex justify-between items-center text-muted">
+                        <span>Packing Fee</span>
+                        <span className="text-main font-bold">{packingFee.toFixed(2)}</span>
                     </div>
                 )}
             </div>

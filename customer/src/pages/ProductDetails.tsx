@@ -32,7 +32,8 @@ export default function ProductDetails() {
     const [isAdded, setIsAdded] = useState(false);
     const addItem = useCartStore(state => state.addItem);
     const { profile, toggleFavorite } = useUserProfileStore();
-    const { settings } = useSettingsStore();
+    const { settings, isTableActive } = useSettingsStore();
+    const { tableNumber, isCounterOrder } = useCartStore();
 
     const [quantity, setQuantity] = useState(1);
     const [activeItem, setActiveItem] = useState<ExtendedItem | null>(null);
@@ -42,6 +43,10 @@ export default function ProductDetails() {
     const isFavorite = activeItem && profile?.favorites?.includes(activeItem.id);
     const isStoreClosed = settings?.isOpen === false;
     const isOutOfStock = activeItem ? (activeItem.isDeal ? !activeItem.isActive : activeItem.isAvailable === false) : false;
+
+    const isDineInOff = settings?.orderMethods?.dineIn === false;
+    const isCounterOff = settings?.orderMethods?.counter === false;
+    const isTableInvalid = tableNumber ? (isCounterOrder ? isCounterOff : (!isTableActive || isDineInOff)) : false;
 
     const handleToggleFavorite = () => {
         if (!activeItem) return;
@@ -83,7 +88,7 @@ export default function ProductDetails() {
     }, [activeItem]);
 
     const handleAddToCart = () => {
-        if (!activeItem || isOutOfStock || isAdded || isStoreClosed) return;
+        if (!activeItem || isOutOfStock || isAdded || isStoreClosed || isTableInvalid) return;
 
         // If it has variants but none selected (shouldn't happen with useEffect but for safety)
         if (activeItem.variants && activeItem.variants.length > 0 && !selectedVariant) {
@@ -387,63 +392,56 @@ export default function ProductDetails() {
                                 )}
                             </div>
 
-                            {/* Add to Cart */}
-                            <div className={`mt-auto bg-surface rounded-3xl p-6 border border-dark/10 shadow-2xl relative overflow-hidden ${(isOutOfStock || isStoreClosed) ? 'opacity-50 grayscale pointer-events-none' : ''}`}>
-                                <div className="absolute top-0 right-0 w-32 h-32 bg-primary/5 rounded-full blur-3xl pointer-events-none -mr-10 -mt-10"></div>
-                                <div className="relative z-10 flex flex-col sm:flex-row gap-4">
+                            {/* Add to Cart Area */}
+                            <div className={`mt-auto bg-surface rounded-[2.5rem] p-6 md:p-8 border border-dark/10 shadow-2xl relative overflow-hidden ${(isOutOfStock || isStoreClosed || isTableInvalid) ? 'opacity-50 grayscale pointer-events-none' : ''}`}>
+                                <div className="absolute top-0 right-0 w-48 h-48 bg-primary/5 rounded-full blur-3xl pointer-events-none -mr-20 -mt-20"></div>
+                                <div className="relative z-10 flex flex-col sm:flex-row gap-4 md:gap-6">
                                     {/* Quantity Selector */}
-                                    <div className="flex items-center bg-dark rounded-full border border-dark/10 h-14 w-full sm:w-auto px-1">
+                                    <div className="flex items-center justify-between bg-dark rounded-full border border-dark/10 h-20 w-full sm:w-56 px-4 shrink-0">
                                         <button
-                                            disabled={isOutOfStock}
+                                            disabled={isOutOfStock || isTableInvalid}
                                             onClick={() => setQuantity(Math.max(1, quantity - 1))}
-                                            className="w-12 h-full flex items-center justify-center text-muted hover:text-primary transition-colors active:scale-90 cursor-pointer disabled:cursor-not-allowed"
+                                            className="size-14 flex items-center justify-center text-muted hover:text-primary transition-colors active:scale-90 cursor-pointer disabled:cursor-not-allowed"
                                         >
-                                            <span className="material-symbols-outlined text-lg">remove</span>
+                                            <span className="material-symbols-outlined text-2xl font-black">remove</span>
                                         </button>
                                         <input
                                             type="number"
-                                            disabled={isOutOfStock}
+                                            disabled={isOutOfStock || isTableInvalid}
                                             value={quantity}
                                             onChange={(e) => setQuantity(Math.max(1, parseInt(e.target.value) || 1))}
-                                            className="w-12 bg-transparent border-none text-center text-main font-bold focus:ring-0 p-0 text-lg disabled:cursor-not-allowed"
+                                            className="w-16 bg-transparent border-none text-center text-main font-black focus:ring-0 p-0 text-2xl disabled:cursor-not-allowed"
                                         />
                                         <button
-                                            disabled={isOutOfStock}
+                                            disabled={isOutOfStock || isTableInvalid}
                                             onClick={() => setQuantity(quantity + 1)}
-                                            className="w-12 h-full flex items-center justify-center text-muted hover:text-primary transition-colors active:scale-90 cursor-pointer disabled:cursor-not-allowed"
+                                            className="size-14 flex items-center justify-center text-muted hover:text-primary transition-colors active:scale-90 cursor-pointer disabled:cursor-not-allowed"
                                         >
-                                            <span className="material-symbols-outlined text-lg">add</span>
+                                            <span className="material-symbols-outlined text-2xl font-black">add</span>
                                         </button>
                                     </div>
 
                                     {/* Add to Cart Button */}
                                     <button
-                                        disabled={isOutOfStock || isAdded || isStoreClosed}
+                                        disabled={isOutOfStock || isAdded || isStoreClosed || isTableInvalid}
                                         onClick={handleAddToCart}
-                                        className={`flex-1 h-14 font-black uppercase tracking-[0.15em] text-xs rounded-full flex items-center justify-center gap-3 transition-all duration-300 shadow-lg relative overflow-hidden ${isOutOfStock || isStoreClosed
+                                        className={`w-full sm:flex-1 h-20 font-black uppercase tracking-[0.2em] text-sm rounded-full flex items-center justify-center gap-4 transition-all duration-300 shadow-xl relative overflow-hidden ${isOutOfStock || isStoreClosed || isTableInvalid
                                             ? 'bg-dark/20 text-muted cursor-not-allowed shadow-none'
                                             : isAdded
-                                                ? 'bg-primary text-white scale-105 animate-pop shadow-primary/20'
+                                                ? 'bg-primary text-white scale-105 animate-pop shadow-primary/30'
                                                 : 'bg-gradient-to-r from-primary to-primary-light text-white shadow-primary/20 hover:shadow-primary/40 cursor-pointer active:scale-95'
                                             }`}
                                     >
-                                        {isStoreClosed ? 'Store Closed' : isOutOfStock ? 'Out of Stock' : isAdded ? (
-                                            <>
-                                                In your cart!
-                                                <span className="material-symbols-outlined text-xl animate-success-check">check_circle</span>
-                                            </>
-                                        ) : (
-                                            <>
-                                                Add to Order
-                                                <span className={`${isOutOfStock ? 'bg-dark/5' : 'bg-white/20'} rounded-full p-1`}>
-                                                    <span className="material-symbols-outlined text-xl block">
-                                                        shopping_cart
-                                                    </span>
-                                                </span>
-                                            </>
+                                        <span className="text-sm md:text-base">
+                                            {isStoreClosed ? 'Store Closed' : isOutOfStock ? 'Out of Stock' : isTableInvalid ? (isCounterOrder ? 'Counter OFF' : 'Table OFF') : isAdded ? 'Added to Cart!' : 'Add to Order'}
+                                        </span>
+                                        {!isAdded && !isStoreClosed && !isOutOfStock && !isTableInvalid && (
+                                            <div className="bg-white/20 rounded-full p-2 shrink-0">
+                                                <span className="material-symbols-outlined text-2xl block">shopping_cart</span>
+                                            </div>
                                         )}
-                                        {/* Shimmer effect for success */}
-                                        {isAdded && <div className="absolute inset-0 bg-gradient-to-r from-transparent via-white/20 to-transparent -translate-x-full animate-[shimmer_1.5s_infinite]"></div>}
+                                        {isAdded && <span className="material-symbols-outlined text-2xl animate-success-check shrink-0">check_circle</span>}
+                                        {isAdded && <div className="absolute inset-0 bg-gradient-to-r from-transparent via-white/25 to-transparent -translate-x-full animate-[shimmer_1.5s_infinite]"></div>}
                                     </button>
                                 </div>
                             </div>
@@ -452,14 +450,15 @@ export default function ProductDetails() {
 
                     {/* Perfect Pairings */}
                     {recommendations.length > 0 && (
-                        <div className="mt-24 pt-12 border-t border-white/10">
-                            <div className="flex items-end justify-between mb-8">
-                                <div>
+                        <div className="mt-20 md:mt-24 pt-12 border-t border-white/10">
+                            <div className="flex flex-col sm:flex-row sm:items-end justify-between mb-8 gap-4">
+                                <div className="max-w-xl">
                                     <h2 className="text-2xl md:text-3xl font-bold text-main mb-2">Perfect Pairings</h2>
-                                    <p className="text-muted text-sm">Complete your dining experience with these recommendations.</p>
+                                    <p className="text-muted text-sm leading-relaxed">Complete your dining experience with these recommendations.</p>
                                 </div>
-                                <Link to="/menu" className="text-primary hover:text-main text-sm font-bold flex items-center gap-1 transition-colors cursor-pointer">
-                                    View Full Menu <span className="material-symbols-outlined text-lg">arrow_forward</span>
+                                <Link to="/menu" className="inline-flex items-center gap-2 text-primary hover:text-white text-xs font-black uppercase tracking-widest transition-all cursor-pointer group whitespace-nowrap bg-primary/10 sm:bg-transparent px-4 py-2 sm:p-0 rounded-full border border-primary/20 sm:border-0 w-fit">
+                                    View Full Menu
+                                    <span className="material-symbols-outlined text-lg group-hover:translate-x-1 transition-transform">arrow_forward</span>
                                 </Link>
                             </div>
 
@@ -489,22 +488,6 @@ export default function ProductDetails() {
                             </div>
                         </div>
                     )}
-                </div>
-
-                {/* Dietary Information */}
-                <div className="w-full bg-darker border-t border-white/5 py-12 relative overflow-hidden">
-                    <div className="absolute top-0 right-0 w-[300px] h-[300px] bg-primary/5 rounded-full blur-[80px] pointer-events-none"></div>
-                    <div className="max-w-4xl mx-auto px-4 text-center relative z-10">
-                        <div className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-dark/5 border border-dark/10 text-primary text-sm font-bold mb-4">
-                            <span className="material-symbols-outlined text-lg">info</span> Dietary Information
-                        </div>
-                        <p className="text-muted mb-6 max-w-2xl mx-auto text-base leading-relaxed">
-                            Our kitchen handles nuts, gluten, and dairy. While we take every precaution to prevent cross-contamination, we cannot guarantee that any item is completely allergen-free.
-                        </p>
-                        <a href="#" className="text-main hover:text-primary underline decoration-dark/20 hover:decoration-primary underline-offset-4 transition-colors text-sm cursor-pointer">
-                            View Full Allergen Guide
-                        </a>
-                    </div>
                 </div>
             </main>
         </div>

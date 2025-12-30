@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect } from 'react';
 import { db } from '../firebase';
 import { collection, onSnapshot, query, where, doc } from 'firebase/firestore';
 import { useParams, useSearchParams } from 'react-router-dom';
@@ -70,7 +70,6 @@ const PickupDisplay: FC = () => {
     const [orders, setOrders] = useState<DisplayOrder[]>([]);
     const [loading, setLoading] = useState(true);
 
-    const prevReadyOrdersCount = useRef(0);
 
     // Fetch Config
     useEffect(() => {
@@ -113,12 +112,14 @@ const PickupDisplay: FC = () => {
 
             setOrders(allOrders);
 
-            const currentReadyCount = allOrders.filter(o => o.status === 'ready').length;
-            if (config.soundEnabled && currentReadyCount > prevReadyOrdersCount.current) {
+            // Detect NEW ready orders
+            const prevIds = new Set(orders.filter(o => o.status === 'ready').map(o => o.id));
+            const newReadyOrders = allOrders.filter(o => o.status === 'ready' && !prevIds.has(o.id));
+
+            if (config.soundEnabled && newReadyOrders.length > 0) {
                 const audio = new Audio('https://assets.mixkit.co/active_storage/sfx/2869/2869-preview.mp3');
                 audio.play().catch(e => console.log('Audio playback blocked:', e));
             }
-            prevReadyOrdersCount.current = currentReadyCount;
 
             setLoading(false);
         });

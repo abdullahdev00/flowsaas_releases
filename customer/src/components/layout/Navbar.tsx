@@ -6,6 +6,7 @@ import GoogleOneTap from '../auth/GoogleOneTap';
 import type { GoogleOneTapRef } from '../auth/GoogleOneTap';
 import { useSettingsStore } from '../../store/useSettingsStore';
 import { usePWAStore } from '../../store/usePWAStore';
+import QRScannerModal from '../modules/qr/QRScannerModal';
 
 export default function Navbar() {
     const [isScrolled, setIsScrolled] = useState(false);
@@ -20,6 +21,7 @@ export default function Navbar() {
     const setTableNumber = useCartStore(state => state.setTableNumber);
     const { settings, isTableActive } = useSettingsStore();
     const oneTapRef = useRef<GoogleOneTapRef>(null);
+    const [isScannerOpen, setIsScannerOpen] = useState(false);
 
     const isDineInOff = settings?.orderMethods?.dineIn === false;
     const isCounterOff = settings?.orderMethods?.counter === false;
@@ -28,6 +30,18 @@ export default function Navbar() {
     const deferredPrompt = usePWAStore(state => state.deferredPrompt);
     const isInstallable = usePWAStore(state => state.isInstallable);
     const clearPrompt = usePWAStore(state => state.clearPrompt);
+    const [isStandalone, setIsStandalone] = useState(false);
+    useEffect(() => {
+        const mq = window.matchMedia('(display-mode: standalone)');
+        const checkStandalone = () => {
+            const standalone = mq.matches || (window.navigator as any).standalone || document.referrer.includes('android-app://');
+            setIsStandalone(!!standalone);
+        };
+
+        checkStandalone();
+        mq.addEventListener('change', checkStandalone);
+        return () => mq.removeEventListener('change', checkStandalone);
+    }, []);
 
     const handleInstallClick = async () => {
         if (!deferredPrompt) return;
@@ -70,7 +84,9 @@ export default function Navbar() {
         return () => window.removeEventListener('scroll', handleScroll);
     }, []);
 
-    const handleLogin = () => {
+    const handleLogin = (e: React.MouseEvent) => {
+        e.preventDefault();
+        e.stopPropagation();
         if (oneTapRef.current) {
             oneTapRef.current.manualPrompt();
         }
@@ -140,6 +156,19 @@ export default function Navbar() {
                                 <span className="hidden md:inline text-xs font-black uppercase tracking-widest">Install App</span>
                             </button>
                         )}
+
+                        {/* QR Scanner - Moved before Cart for better visibility */}
+                        {isStandalone && (
+                            <button
+                                onClick={() => setIsScannerOpen(true)}
+                                className={`flex items-center justify-center size-10 rounded-full border transition-all shadow-sm cursor-pointer ${isScrolled ? 'bg-dark/5 border-dark/10 text-main hover:bg-primary hover:text-white' : 'bg-white/5 border-white/10 text-white hover:bg-white hover:text-black'}`}
+                                title="Scan Table QR"
+                            >
+                                <span className="material-symbols-outlined text-xl">qr_code_scanner</span>
+                            </button>
+                        )}
+
+                        <QRScannerModal isOpen={isScannerOpen} onClose={() => setIsScannerOpen(false)} />
 
                         <Link to="/cart" className="group flex cursor-pointer items-center justify-center overflow-hidden rounded-full h-10 px-3 md:px-6 bg-primary text-white text-sm font-bold shadow-primary/20 hover:scale-105 transition-all">
                             <span className="flex items-center gap-2">

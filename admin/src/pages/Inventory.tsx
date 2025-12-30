@@ -12,6 +12,7 @@ import {
     Timestamp
 } from 'firebase/firestore';
 import { useSearch } from '../context/SearchContext';
+import ConfirmationModal from '../components/ui/ConfirmationModal';
 
 interface InventoryItem {
     id: string;
@@ -25,22 +26,44 @@ interface InventoryItem {
 }
 
 export default function Inventory() {
-    const [items, setItems] = useState<InventoryItem[]>([]);
-    const [loading, setLoading] = useState(true);
+    const [items, setItems] = useState<InventoryItem[]>(() => {
+        const cached = localStorage.getItem('inventory_cache');
+        return cached ? JSON.parse(cached) : [];
+    });
+    const [loading, setLoading] = useState(!localStorage.getItem('inventory_cache'));
     const [isSaving, setIsSaving] = useState(false);
+    const [isDeleting, setIsDeleting] = useState(false);
     const { searchQuery } = useSearch();
     const [isModalOpen, setIsModalOpen] = useState(false);
     const [editingItem, setEditingItem] = useState<InventoryItem | null>(null);
     const [statusFilter, setStatusFilter] = useState('All');
 
+    // Helper to safely convert Firebase Timestamp to Date (handles serialized objects from cache)
+    const safeToDate = (timestamp: any): Date | null => {
+        if (!timestamp) return null;
+        if (typeof timestamp.toDate === 'function') return timestamp.toDate();
+        if (timestamp.seconds !== undefined) return new Date(timestamp.seconds * 1000);
+        return new Date(timestamp);
+    };
+
+    // Delete Confirmation State
+    const [confirmAction, setConfirmAction] = useState<{
+        isOpen: boolean;
+        itemId: string;
+    }>({
+        isOpen: false,
+        itemId: ''
+    });
+
     function getStatus(item: InventoryItem) {
         const badges: { label: string, color: string }[] = [];
 
         // Expiry Status
-        const isExpired = item.expiryDate && item.expiryDate.toDate() < new Date();
+        const expiryDate = safeToDate(item.expiryDate);
+        const isExpired = expiryDate && expiryDate < new Date();
         const alertThreshold = (item.alertDays || 7) * 24 * 60 * 60 * 1000;
-        const isExpiringSoon = item.expiryDate && !isExpired &&
-            item.expiryDate.toDate() < new Date(Date.now() + alertThreshold);
+        const isExpiringSoon = expiryDate && !isExpired &&
+            expiryDate < new Date(Date.now() + alertThreshold);
 
         if (isExpired) badges.push({ label: 'Expired', color: 'bg-red-500/20 text-red-500 border-red-500/20' });
         else if (isExpiringSoon) badges.push({ label: 'Expiring Soon', color: 'bg-orange-500/20 text-orange-500 border-orange-500/20' });
@@ -72,6 +95,7 @@ export default function Inventory() {
                 ...doc.data()
             })) as InventoryItem[];
             setItems(inventoryData);
+            localStorage.setItem('inventory_cache', JSON.stringify(inventoryData));
             setLoading(false);
         });
         return () => unsubscribe();
@@ -117,9 +141,17 @@ export default function Inventory() {
         }
     };
 
-    const handleDelete = async (id: string) => {
-        if (window.confirm("Are you sure you want to delete this item?")) {
-            await deleteDoc(doc(db, 'inventory', id));
+    const handleDelete = async () => {
+        if (!confirmAction.itemId) return;
+        setIsDeleting(true);
+        try {
+            await deleteDoc(doc(db, 'inventory', confirmAction.itemId));
+            setConfirmAction({ isOpen: false, itemId: '' });
+        } catch (error) {
+            console.error("Error deleting item:", error);
+            alert("Failed to delete item");
+        } finally {
+            setIsDeleting(false);
         }
     };
 
@@ -218,7 +250,7 @@ export default function Inventory() {
                                             <td className="p-6">
                                                 <div className="flex flex-col">
                                                     <span className={`text-[10px] font-bold uppercase tracking-widest ${item.expiryDate ? 'text-gray-400' : 'text-gray-600 italic'}`}>
-                                                        {item.expiryDate ? item.expiryDate.toDate().toLocaleDateString() : 'N/A'}
+                                                        {item.expiryDate ? safeToDate(item.expiryDate)?.toLocaleDateString() : 'N/A'}
                                                     </span>
                                                     {item.expiryDate && (
                                                         <span className="text-[8px] text-gray-600 font-bold uppercase tracking-widest">Alert: {item.alertDays} Days Prev</span>
@@ -245,7 +277,7 @@ export default function Inventory() {
                                                                 unit: item.unit,
                                                                 minStock: item.minStock,
                                                                 alertDays: item.alertDays || 7,
-                                                                expiryDate: item.expiryDate ? item.expiryDate.toDate().toISOString().split('T')[0] : ''
+                                                                expiryDate: item.expiryDate ? safeToDate(item.expiryDate)?.toISOString().split('T')[0] || '' : ''
                                                             });
                                                             setIsModalOpen(true);
                                                         }}
@@ -254,7 +286,7 @@ export default function Inventory() {
                                                         <span className="material-symbols-outlined text-lg">edit</span>
                                                     </button>
                                                     <button
-                                                        onClick={() => handleDelete(item.id)}
+                                                        onClick={() => setConfirmAction({ isOpen: true, itemId: item.id })}
                                                         className="size-9 rounded-full border border-white/5 hover:border-red-500/30 hover:bg-red-500/10 text-gray-500 hover:text-red-500 transition-all flex items-center justify-center cursor-pointer"
                                                     >
                                                         <span className="material-symbols-outlined text-lg">delete</span>
@@ -303,7 +335,7 @@ export default function Inventory() {
                                                         unit: item.unit,
                                                         minStock: item.minStock,
                                                         alertDays: item.alertDays || 7,
-                                                        expiryDate: item.expiryDate ? item.expiryDate.toDate().toISOString().split('T')[0] : ''
+                                                        expiryDate: item.expiryDate ? safeToDate(item.expiryDate)?.toISOString().split('T')[0] || '' : ''
                                                     });
                                                     setIsModalOpen(true);
                                                 }}
@@ -312,7 +344,7 @@ export default function Inventory() {
                                                 <span className="material-symbols-outlined text-base">edit</span>
                                             </button>
                                             <button
-                                                onClick={() => handleDelete(item.id)}
+                                                onClick={() => setConfirmAction({ isOpen: true, itemId: item.id })}
                                                 className="size-8 rounded-full border border-white/5 bg-white/5 text-gray-500 flex items-center justify-center"
                                             >
                                                 <span className="material-symbols-outlined text-base text-red-500/70">delete</span>
@@ -328,7 +360,7 @@ export default function Inventory() {
                                         </div>
                                         <div className="flex flex-col">
                                             <span className="text-[7px] text-gray-600 font-bold uppercase tracking-[0.2em] mb-1">Expiry Date</span>
-                                            <span className="text-white font-black text-xs">{item.expiryDate ? item.expiryDate.toDate().toLocaleDateString() : 'N/A'}</span>
+                                            <span className="text-white font-black text-xs">{item.expiryDate ? safeToDate(item.expiryDate)?.toLocaleDateString() : 'N/A'}</span>
                                             {item.expiryDate && <span className="text-[8px] text-gray-600 font-bold uppercase">Alert: {item.alertDays}d</span>}
                                         </div>
                                     </div>
@@ -444,6 +476,17 @@ export default function Inventory() {
                     </div>
                 </div>
             )}
+
+            <ConfirmationModal
+                isOpen={confirmAction.isOpen}
+                onClose={() => setConfirmAction({ isOpen: false, itemId: '' })}
+                onConfirm={handleDelete}
+                title="Delete Asset"
+                message="Are you sure you want to permanently delete this inventory item? This action cannot be undone."
+                confirmText="Delete Asset"
+                variant="danger"
+                isLoading={isDeleting}
+            />
         </div>
     );
 }

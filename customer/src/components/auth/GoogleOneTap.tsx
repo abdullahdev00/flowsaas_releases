@@ -1,6 +1,6 @@
 import React, { useEffect, useImperativeHandle, forwardRef } from 'react';
-import { doc, getDoc, setDoc, serverTimestamp } from 'firebase/firestore';
-import { GoogleAuthProvider, signInWithCredential } from 'firebase/auth';
+import { doc, getDoc, setDoc, serverTimestamp, collection, query, where, getDocs, limit, deleteDoc, writeBatch } from 'firebase/firestore';
+import { GoogleAuthProvider, signInWithCredential, signInWithRedirect, getRedirectResult } from 'firebase/auth';
 import { auth, db } from '../../lib/firebase';
 import { useAuthStore } from '../../store/useAuthStore';
 
@@ -23,50 +23,141 @@ const GoogleOneTap = forwardRef<GoogleOneTapRef, {}>((_, ref) => {
     const { user, loading } = useAuthStore();
     const isInitialized = React.useRef(false);
 
+    const syncUserToFirestore = async (user: any) => {
+        try {
+            const userRef = doc(db, 'users', user.uid);
+            const userSnap = await getDoc(userRef);
+
+            if (!userSnap.exists() && user.email) {
+                // PREVENT DUPLICATE ACCOUNTS: Search for existing profile by email (case-insensitive)
+                const emailNormalized = user.email.toLowerCase();
+                const usersRef = collection(db, 'users');
+                const emailQuery = query(usersRef, where('email', '==', emailNormalized), limit(1));
+                const emailSnap = await getDocs(emailQuery);
+
+                if (!emailSnap.empty) {
+                    const existingDoc = emailSnap.docs[0];
+                    const existingData = existingDoc.data();
+                    const oldUid = existingDoc.id;
+
+                    console.log(`Migrating data from old account (${oldUid}) to new account (${user.uid})`);
+
+                    // 1. Create new profile with combined data
+                    await setDoc(userRef, {
+                        ...existingData,
+                        uid: user.uid,
+                        email: emailNormalized,
+                        // Always prefer newest info from Google if available
+                        displayName: user.displayName || existingData.displayName,
+                        photoURL: user.photoURL || existingData.photoURL,
+                        updatedAt: serverTimestamp(),
+                    });
+
+                    // 2. Migrate Orders to new UID
+                    try {
+                        const ordersRef = collection(db, 'orders');
+                        const ordersQuery = query(ordersRef, where('uid', '==', oldUid));
+                        const ordersSnap = await getDocs(ordersQuery);
+
+                        if (!ordersSnap.empty) {
+                            const batch = writeBatch(db);
+                            ordersSnap.docs.forEach((orderDoc) => {
+                                batch.update(orderDoc.ref, { uid: user.uid });
+                            });
+                            await batch.commit();
+                            console.log(`Migrated ${ordersSnap.size} orders to new account.`);
+                        }
+                    } catch (err) {
+                        console.error("Critical: Failed to migrate orders during account sync:", err);
+                    }
+
+                    // 3. Delete old profile document
+                    await deleteDoc(existingDoc.ref);
+                } else {
+                    // Truly a new user
+                    await setDoc(userRef, {
+                        uid: user.uid,
+                        email: emailNormalized,
+                        displayName: user.displayName,
+                        photoURL: user.photoURL,
+                        phoneNumber: user.phoneNumber,
+                        createdAt: serverTimestamp(),
+                        favorites: [],
+                        addresses: []
+                    });
+                }
+            }
+        } catch (error) {
+            console.error("Error syncing user to Firestore:", error);
+        }
+    };
+
+    const handleGoogleRedirect = async () => {
+        try {
+            const provider = new GoogleAuthProvider();
+            // Force the account selection screen
+            provider.setCustomParameters({ prompt: 'select_account' });
+            await signInWithRedirect(auth, provider);
+        } catch (error) {
+            console.error("Redirect login failed:", error);
+        }
+    };
+
     useImperativeHandle(ref, () => ({
         manualPrompt: () => {
-            // To force the prompt to appear again after user cancel/close, 
-            // we sometimes need to reset the cooldown status.
-            // However, Google's API manages this internally to prevent spam.
-            // We can try to re-prompt explicitly.
+            if (window.google?.accounts?.id) {
+                // Clear cookies to reset exponential cooldown
+                const expireDate = "Thu, 01 Jan 1970 00:00:01 GMT";
+                document.cookie = `g_state=;path=/;expires=${expireDate}`;
+                document.cookie = `g_state=;path=/auth;expires=${expireDate}`;
 
-            if (window.google?.accounts?.id && isInitialized.current) {
-                // Clear Google's internal state cookie to bypass exponential cooldown
-                // This allows the prompt to reappear after being dismissed if the user manually clicks login.
-                document.cookie = `g_state=;path=/;expires=Thu, 01 Jan 1970 00:00:01 GMT`;
+                // Increase timeout to ensure the click event is fully processed by the browser
+                // this prevents Chrome from thinking the click was an "outside tap"
+                setTimeout(() => {
+                    try {
+                        window.google.accounts.id.prompt((notification: any) => {
+                            console.log("Manual prompt notification:", notification);
 
-                window.google.accounts.id.prompt((notification: any) => {
-                    console.log("Manual prompt notification:", notification);
-                    if (notification.isNotDisplayed()) {
-                        console.warn("Manual prompt failed:", notification.getNotDisplayedReason());
+                            // If One Tap is skipped, dismissed, or blocked, trigger the standard redirect
+                            if (notification.isNotDisplayed() || notification.isSkippedMoment() || notification.isDismissedMoment()) {
+                                const reason = notification.getNotDisplayedReason?.() || notification.getSkippedReason?.() || "unknown";
+                                console.warn(`One Tap auto-skipped (${reason}), falling back to redirect...`);
+                                handleGoogleRedirect();
+                            }
+                        });
+                    } catch (err) {
+                        console.error("Manual prompt error:", err);
+                        handleGoogleRedirect();
                     }
-                });
+                }, 150);
+            } else {
+                handleGoogleRedirect();
             }
         }
     }));
 
     useEffect(() => {
+        // Handle the result after returning from Google Redirect
+        const checkRedirectResult = async () => {
+            try {
+                const result = await getRedirectResult(auth);
+                if (result?.user) {
+                    await syncUserToFirestore(result.user);
+                }
+            } catch (error) {
+                console.error("Error getting redirect result:", error);
+            }
+        };
+        checkRedirectResult();
+
         if (user || loading || isInitialized.current) return;
 
         const handleCredentialResponse = async (response: any) => {
             try {
                 const credential = GoogleAuthProvider.credential(response.credential);
                 const result = await signInWithCredential(auth, credential);
-                const user = result.user;
-
-                // Sync user to Firestore
-                const userRef = doc(db, 'users', user.uid);
-                const userSnap = await getDoc(userRef);
-
-                if (!userSnap.exists()) {
-                    await setDoc(userRef, {
-                        uid: user.uid,
-                        email: user.email,
-                        displayName: user.displayName,
-                        photoURL: user.photoURL,
-                        phoneNumber: user.phoneNumber,
-                        createdAt: serverTimestamp(),
-                    });
+                if (result.user) {
+                    await syncUserToFirestore(result.user);
                 }
             } catch (error) {
                 console.error("Error signing in with Google One Tap", error);
@@ -84,7 +175,7 @@ const GoogleOneTap = forwardRef<GoogleOneTapRef, {}>((_, ref) => {
                     cancel_on_tap_outside: true,
                     context: 'use',
                     itp_support: true,
-                    use_fedcm_for_prompt: true
+                    use_fedcm_for_prompt: false
                 });
 
                 isInitialized.current = true;

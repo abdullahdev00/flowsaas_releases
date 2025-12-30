@@ -1,5 +1,20 @@
 {
   "projects": {},
-  "targets": {},
+  "targets": {
+    "foodlab-f677f": {
+      "hosting": {
+        "customer-app": [
+          "foodlab-f677f"
+        ]
+      }
+    },
+    "resturant-project-de4ec": {
+      "hosting": {
+        "customer-app": [
+          "resturant-project-de4ec"
+        ]
+      }
+    }
+  },
   "etags": {}
 }

@@ -9,7 +9,8 @@ import {
     updateDoc,
     where,
     limit,
-    Timestamp
+    Timestamp,
+    increment
 } from 'firebase/firestore';
 import { useSearch } from '../context/SearchContext';
 import OrderStats from '../components/orders/OrderStats';
@@ -40,6 +41,19 @@ export default function Orders() {
         newStatus: ''
     });
 
+    const [soundEnabled, setSoundEnabled] = useState(() => {
+        return localStorage.getItem('orders_sound_enabled') !== 'false'; // Default to true
+    });
+
+    const [limitCount, setLimitCount] = useState(20);
+    const [hasMore, setHasMore] = useState(true);
+
+    // Reset pagination when time range changes
+    useEffect(() => {
+        setLimitCount(20);
+        setHasMore(true);
+    }, [selectedTimeRange]);
+
     useEffect(() => {
         setLoading(true);
         let startDate = new Date();
@@ -47,13 +61,12 @@ export default function Orders() {
         let q;
 
         if (selectedTimeRange === 'Last 24 Hours') {
-            // Get orders from last 24 hours
+            // Get orders from last 24 hours - NO LIMIT as requested
             startDate.setHours(startDate.getHours() - 24);
             q = query(
                 collection(db, 'orders'),
                 where('createdAt', '>=', Timestamp.fromDate(startDate)),
-                orderBy('createdAt', 'desc'),
-                limit(100)
+                orderBy('createdAt', 'desc')
             );
         } else if (selectedTimeRange === 'Yesterday') {
             startDate.setHours(0, 0, 0, 0);
@@ -66,7 +79,7 @@ export default function Orders() {
                 where('createdAt', '>=', Timestamp.fromDate(startDate)),
                 where('createdAt', '<=', Timestamp.fromDate(endDate)),
                 orderBy('createdAt', 'desc'),
-                limit(100)
+                limit(limitCount)
             );
         } else if (selectedTimeRange === 'Last 7 Days') {
             startDate.setDate(startDate.getDate() - 7);
@@ -74,7 +87,7 @@ export default function Orders() {
                 collection(db, 'orders'),
                 where('createdAt', '>=', Timestamp.fromDate(startDate)),
                 orderBy('createdAt', 'desc'),
-                limit(100)
+                limit(limitCount)
             );
         } else if (selectedTimeRange === 'Last 30 Days') {
             startDate.setDate(startDate.getDate() - 30);
@@ -82,7 +95,7 @@ export default function Orders() {
                 collection(db, 'orders'),
                 where('createdAt', '>=', Timestamp.fromDate(startDate)),
                 orderBy('createdAt', 'desc'),
-                limit(100)
+                limit(limitCount)
             );
         } else if (selectedTimeRange === 'All Time') {
             startDate = new Date(2000, 0, 1); // A very old date to fetch all
@@ -90,15 +103,14 @@ export default function Orders() {
                 collection(db, 'orders'),
                 where('createdAt', '>=', Timestamp.fromDate(startDate)),
                 orderBy('createdAt', 'desc'),
-                limit(100)
+                limit(limitCount)
             );
         } else { // Default to 'Last 24 Hours'
             startDate.setHours(startDate.getHours() - 24);
             q = query(
                 collection(db, 'orders'),
                 where('createdAt', '>=', Timestamp.fromDate(startDate)),
-                orderBy('createdAt', 'desc'),
-                limit(100)
+                orderBy('createdAt', 'desc')
             );
         }
 
@@ -107,7 +119,34 @@ export default function Orders() {
                 id: doc.id,
                 ...doc.data()
             }));
-            setOrders(ordersData);
+
+            setOrders(prev => {
+                // Detect if any NEW order was added at the top
+                // We use the ID of the first (newest) item
+                const newestIdInPrev = prev[0]?.id;
+                const newestIdInNew = ordersData[0]?.id;
+
+                if (newestIdInNew && newestIdInNew !== newestIdInPrev && prev.length > 0) {
+                    // Check if this new order is actually not in the previous set at all
+                    const isTrulyNew = !prev.some(o => o.id === newestIdInNew);
+
+                    if (isTrulyNew) {
+                        // Play sound only if enabled
+                        if (localStorage.getItem('orders_sound_enabled') !== 'false') {
+                            const audio = new Audio('https://assets.mixkit.co/active_storage/sfx/2869/2869-preview.mp3');
+                            audio.play().catch(e => console.log('Audio playback blocked or failed:', e));
+                        }
+                    }
+                }
+                return ordersData;
+            });
+
+            // Only set hasMore if we are actually using a limit (everything except Last 24 Hours)
+            if (selectedTimeRange === 'Last 24 Hours') {
+                setHasMore(false);
+            } else {
+                setHasMore(snapshot.docs.length === limitCount);
+            }
             setLoading(false);
         }, (err) => {
             console.error("Firestore error:", err);
@@ -115,7 +154,13 @@ export default function Orders() {
         });
 
         return () => unsubscribe();
-    }, [selectedTimeRange]);
+    }, [selectedTimeRange, limitCount]);
+
+    const handleLoadMore = () => {
+        if (!loading && hasMore) {
+            setLimitCount(prev => prev + 20);
+        }
+    };
 
     const filteredOrders = useMemo(() => {
         const query = searchQuery.toLowerCase().trim();
@@ -133,22 +178,29 @@ export default function Orders() {
 
             if (!query) return true;
 
-            const orderId = order.id.toLowerCase();
+            const cleanQuery = query.startsWith('#') ? query.slice(1) : query;
+            const orderNum = order.orderNumber?.toString().toLowerCase() || '';
             const customerName = order.contactInfo?.fullName?.toLowerCase() || '';
             const phoneNumber = order.contactInfo?.phoneNumber?.toLowerCase() || '';
             const whatsappNumber = order.contactInfo?.whatsappNumber?.toLowerCase() || '';
             const address = order.shippingAddress?.toLowerCase() || '';
             const total = order.total?.toString() || '';
 
-            // Check items
+            // Order Number - prioritize this for short numeric queries
+            const matchesOrderNum = orderNum.includes(cleanQuery);
+
+            // Item search
             const matchesItems = order.items?.some((item: any) =>
                 item.title?.toLowerCase().includes(query)
             );
 
-            return orderId.includes(query) ||
+            // Phone search - be a bit stricter to avoid '030' matching everything
+            const matchesPhone = (phoneNumber.includes(cleanQuery) || whatsappNumber.includes(cleanQuery)) &&
+                (cleanQuery.length > 3 || phoneNumber === cleanQuery || whatsappNumber === cleanQuery);
+
+            return matchesOrderNum ||
                 customerName.includes(query) ||
-                phoneNumber.includes(query) ||
-                whatsappNumber.includes(query) ||
+                matchesPhone ||
                 address.includes(query) ||
                 total.includes(query) ||
                 matchesItems;
@@ -181,16 +233,30 @@ export default function Orders() {
 
     const updateOrderStatus = async (orderId: string, newStatus: string) => {
         try {
+            const currentOrder = orders.find(o => o.id === orderId);
+            if (!currentOrder) return;
+
             const updateData: any = {
                 status: newStatus,
                 updatedAt: new Date()
             };
 
             // If a Kiosk order (waiting_payment) is moved to any active status, it means payment was received
-            const currentOrder = orders.find(o => o.id === orderId);
             const activeStatuses = ['pending', 'cooking', 'ready', 'out_for_delivery', 'completed'];
-            if (currentOrder?.status === 'waiting_payment' && activeStatuses.includes(newStatus)) {
+            if (currentOrder.status === 'waiting_payment' && activeStatuses.includes(newStatus)) {
                 updateData.paymentStatus = 'paid';
+            }
+
+            // Stat tracking: If moved to completed, increment user's total spent
+            if (newStatus === 'completed' && currentOrder.status !== 'completed' && currentOrder.uid) {
+                try {
+                    const userRef = doc(db, 'users', currentOrder.uid);
+                    await updateDoc(userRef, {
+                        totalSpent: increment(currentOrder.total || 0)
+                    });
+                } catch (uErr) {
+                    console.error("Failed to update user spend stats:", uErr);
+                }
             }
 
             await updateDoc(doc(db, 'orders', orderId), updateData);
@@ -203,9 +269,32 @@ export default function Orders() {
     return (
         <div className="flex flex-col gap-4 md:gap-8 pb-10 w-full max-w-full overflow-x-hidden animate-in fade-in slide-in-from-bottom-4 duration-700">
             {/* Page Header - Compact & Responsive */}
-            <div className="px-1">
-                <h1 className="text-xl md:text-4xl lg:text-5xl font-black text-white tracking-tighter uppercase leading-none">Order Log</h1>
-                <p className="text-gray-500 text-[8px] md:text-sm italic font-black uppercase tracking-widest opacity-40 mt-1">Real-time Transaction Matrix</p>
+            <div className="px-1 flex items-end justify-between gap-4">
+                <div>
+                    <h1 className="text-xl md:text-4xl lg:text-5xl font-black text-white tracking-tighter uppercase leading-none">Order Log</h1>
+                    <p className="text-gray-500 text-[8px] md:text-sm italic font-black uppercase tracking-widest opacity-40 mt-1">Real-time Transaction Matrix</p>
+                </div>
+
+                {/* Sound Toggle */}
+                <button
+                    onClick={() => {
+                        const newValue = !soundEnabled;
+                        setSoundEnabled(newValue);
+                        localStorage.setItem('orders_sound_enabled', String(newValue));
+                        if (newValue) {
+                            const audio = new Audio('https://assets.mixkit.co/active_storage/sfx/2869/2869-preview.mp3');
+                            audio.play().catch(e => console.log('Audio playback blocked:', e));
+                        }
+                    }}
+                    className={`flex items-center gap-2 px-3 py-2 rounded-xl transition-all border ${soundEnabled ? 'bg-primary/10 border-primary/20 text-primary' : 'bg-red-500/10 border-red-500/20 text-red-500'}`}
+                >
+                    <span className="material-symbols-outlined text-xl">
+                        {soundEnabled ? 'volume_up' : 'volume_off'}
+                    </span>
+                    <span className="text-[10px] font-black uppercase hidden sm:inline">
+                        {soundEnabled ? 'Alerts On' : 'Muted'}
+                    </span>
+                </button>
             </div>
 
             {/* Stats Header */}
@@ -267,11 +356,21 @@ export default function Orders() {
                     )}
                 </div>
 
-                {/* Record Counter */}
-                <div className="px-4 md:px-8 py-4 md:py-5 border-t border-white/5 flex justify-between items-center bg-black/10">
+                {/* Record Counter & Pagination */}
+                <div className="px-4 md:px-8 py-4 md:py-6 border-t border-white/5 flex flex-col md:flex-row justify-between items-center gap-4 bg-black/10">
                     <p className="text-[10px] font-black uppercase tracking-widest text-gray-600 italic">
                         Indexing <span className="text-primary">{filteredOrders.length}</span> active records
                     </p>
+
+                    {hasMore && (
+                        <button
+                            onClick={handleLoadMore}
+                            disabled={loading}
+                            className="px-6 py-2 bg-white/5 hover:bg-white/10 border border-white/10 rounded-xl text-[10px] font-black uppercase tracking-widest text-white transition-all active:scale-95 disabled:opacity-50"
+                        >
+                            {loading ? 'Processing...' : 'Load More Records'}
+                        </button>
+                    )}
                 </div>
             </div>
 

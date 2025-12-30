@@ -13,6 +13,7 @@ export default function CustomerEditModal({ customer, onClose }: CustomerEditMod
         email: customer.email || '',
         phoneNumber: customer.phoneNumber || '',
         whatsappNumber: customer.whatsappNumber || '',
+        isVipManual: customer.isVipManual || false,
     });
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState<string | null>(null);
@@ -107,7 +108,6 @@ export default function CustomerEditModal({ customer, onClose }: CustomerEditMod
                                 placeholder="email@example.com"
                             />
                         </div>
-
                         <div className="grid grid-cols-2 gap-4">
                             <div className="space-y-2">
                                 <label className="text-[10px] font-black text-gray-500 uppercase tracking-widest px-1">Phone</label>
@@ -129,6 +129,28 @@ export default function CustomerEditModal({ customer, onClose }: CustomerEditMod
                                     placeholder="+92..."
                                 />
                             </div>
+                        </div>
+
+                        {/* Manual VIP Toggle */}
+                        <div className="flex items-center justify-between p-4 bg-white/[0.03] rounded-2xl border border-white/10 group hover:border-primary/30 transition-all">
+                            <div className="flex items-center gap-3">
+                                <div className={`size-10 rounded-xl flex items-center justify-center ${formData.isVipManual ? 'bg-primary/20 text-primary' : 'bg-white/5 text-gray-500'}`}>
+                                    <span className="material-symbols-outlined text-lg">diamond</span>
+                                </div>
+                                <div>
+                                    <p className="text-[10px] font-black text-white uppercase tracking-widest">VIP Force Protocol</p>
+                                    <p className="text-[8px] text-gray-500 font-bold uppercase mt-0.5">Manually elevate to VIP status</p>
+                                </div>
+                            </div>
+                            <label className="relative inline-flex items-center cursor-pointer">
+                                <input
+                                    type="checkbox"
+                                    checked={formData.isVipManual}
+                                    onChange={(e) => setFormData({ ...formData, isVipManual: e.target.checked })}
+                                    className="sr-only peer"
+                                />
+                                <div className="w-11 h-6 bg-gray-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-primary"></div>
+                            </label>
                         </div>
                     </div>
 
@@ -156,8 +178,8 @@ export default function CustomerEditModal({ customer, onClose }: CustomerEditMod
                             {customer.isBlocked ? 'Unblock Integrity' : 'Initiate Lockdown'}
                         </button>
                     </div>
-                </form>
-            </div>
-        </div>
+                </form >
+            </div >
+        </div >
     );
 }

@@ -3,8 +3,15 @@
   "targets": {
     "resturant-project-de4ec": {
       "hosting": {
-        "admin-target": [
+        "admin-app": [
           "hafizsons-admin"
+        ]
+      }
+    },
+    "foodlab-f677f": {
+      "hosting": {
+        "admin-app": [
+          "foodlab-f677f-admin"
         ]
       }
     }

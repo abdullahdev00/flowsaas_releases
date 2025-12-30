@@ -11,6 +11,7 @@ import {
     runTransaction
 } from 'firebase/firestore';
 import { useSearch } from '../context/SearchContext';
+import ConfirmationModal from '../components/ui/ConfirmationModal';
 
 interface Expense {
     id: string;
@@ -34,15 +35,36 @@ interface InventoryItem {
 }
 
 export default function Expenses() {
-    const [expenses, setExpenses] = useState<Expense[]>([]);
+    const [expenses, setExpenses] = useState<Expense[]>(() => {
+        const cached = localStorage.getItem('expenses_cache');
+        return cached ? JSON.parse(cached) : [];
+    });
     const [inventoryItems, setInventoryItems] = useState<InventoryItem[]>([]);
-    const [loading, setLoading] = useState(true);
+    const [loading, setLoading] = useState(!localStorage.getItem('expenses_cache'));
     const [isSaving, setIsSaving] = useState(false);
+    const [isDeleting, setIsDeleting] = useState(false);
     const { searchQuery } = useSearch();
     const [isModalOpen, setIsModalOpen] = useState(false);
     const [editingExpense, setEditingExpense] = useState<Expense | null>(null);
     const [categoryFilter, setCategoryFilter] = useState('All');
     const [timeRange, setTimeRange] = useState('This Month');
+
+    // Helper to safely convert Firebase Timestamp to Date (handles serialized objects from cache)
+    const safeToDate = (timestamp: any): Date | null => {
+        if (!timestamp) return null;
+        if (typeof timestamp.toDate === 'function') return timestamp.toDate();
+        if (timestamp.seconds !== undefined) return new Date(timestamp.seconds * 1000);
+        return new Date(timestamp);
+    };
+
+    // Delete Confirmation State
+    const [confirmAction, setConfirmAction] = useState<{
+        isOpen: boolean;
+        expenseId: string;
+    }>({
+        isOpen: false,
+        expenseId: ''
+    });
 
     const categories = ['Utilities', 'Rent', 'Salaries', 'Supplies', 'Marketing', 'Maintenance', 'Other'];
     const paymentMethods = ['Cash', 'Bank Transfer', 'Credit Card', 'Cheque'];
@@ -69,6 +91,7 @@ export default function Expenses() {
                 ...doc.data()
             })) as Expense[];
             setExpenses(expenseData);
+            localStorage.setItem('expenses_cache', JSON.stringify(expenseData));
             setLoading(false);
         });
 
@@ -90,19 +113,21 @@ export default function Expenses() {
 
     const filteredExpenses = useMemo(() => {
         return expenses.filter(expense => {
-            const expenseDate = expense.date.toDate();
+            const dateObj = safeToDate(expense.date);
+            if (!dateObj) return false;
+
             const now = new Date();
             let matchesTime = true;
 
             if (timeRange === 'Today') {
-                matchesTime = expenseDate.toDateString() === now.toDateString();
+                matchesTime = dateObj.toDateString() === now.toDateString();
             } else if (timeRange === 'This Week') {
                 const weekAgo = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
-                matchesTime = expenseDate >= weekAgo;
+                matchesTime = dateObj >= weekAgo;
             } else if (timeRange === 'This Month') {
-                matchesTime = expenseDate.getMonth() === now.getMonth() && expenseDate.getFullYear() === now.getFullYear();
+                matchesTime = dateObj.getMonth() === now.getMonth() && dateObj.getFullYear() === now.getFullYear();
             } else if (timeRange === 'This Year') {
-                matchesTime = expenseDate.getFullYear() === now.getFullYear();
+                matchesTime = dateObj.getFullYear() === now.getFullYear();
             }
 
             const matchesSearch = expense.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
@@ -180,9 +205,17 @@ export default function Expenses() {
         }
     };
 
-    const handleDelete = async (id: string) => {
-        if (window.confirm("Are you sure you want to delete this expense record?")) {
-            await deleteDoc(doc(db, 'expenses', id));
+    const handleDelete = async () => {
+        if (!confirmAction.expenseId) return;
+        setIsDeleting(true);
+        try {
+            await deleteDoc(doc(db, 'expenses', confirmAction.expenseId));
+            setConfirmAction({ isOpen: false, expenseId: '' });
+        } catch (error) {
+            console.error("Error deleting expense:", error);
+            alert("Failed to delete record: " + (error as any).message);
+        } finally {
+            setIsDeleting(false);
         }
     };
 
@@ -334,7 +367,7 @@ export default function Expenses() {
                                         </td>
                                         <td className="p-6">
                                             <span className="text-[10px] text-gray-400 font-bold uppercase tracking-widest">
-                                                {exp.date.toDate().toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })}
+                                                {safeToDate(exp.date)?.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })}
                                             </span>
                                         </td>
                                         <td className="p-6">
@@ -357,7 +390,7 @@ export default function Expenses() {
                                                                 title: exp.title,
                                                                 amount: exp.amount,
                                                                 category: exp.category,
-                                                                date: exp.date.toDate().toISOString().split('T')[0],
+                                                                date: safeToDate(exp.date)?.toISOString().split('T')[0] || '',
                                                                 description: exp.description,
                                                                 paymentMethod: exp.paymentMethod,
                                                                 reference: exp.reference || '',
@@ -373,7 +406,7 @@ export default function Expenses() {
                                                     </button>
                                                 )}
                                                 <button
-                                                    onClick={() => handleDelete(exp.id)}
+                                                    onClick={() => setConfirmAction({ isOpen: true, expenseId: exp.id })}
                                                     className="size-9 rounded-full border border-white/5 hover:border-red-500/30 hover:bg-red-500/10 text-gray-500 hover:text-red-500 transition-all flex items-center justify-center cursor-pointer"
                                                 >
                                                     <span className="material-symbols-outlined text-lg">delete</span>
@@ -407,7 +440,7 @@ export default function Expenses() {
                                         <div className="flex flex-col min-w-0">
                                             <span className="font-black text-white text-sm uppercase tracking-tight truncate">{exp.title}</span>
                                             <span className="text-[8px] text-gray-500 font-bold uppercase tracking-widest">
-                                                {exp.date.toDate().toLocaleDateString('en-GB', { day: '2-digit', month: 'short' })}
+                                                {safeToDate(exp.date)?.toLocaleDateString('en-GB', { day: '2-digit', month: 'short' })}
                                             </span>
                                         </div>
                                     </div>
@@ -420,7 +453,7 @@ export default function Expenses() {
                                                         title: exp.title,
                                                         amount: exp.amount,
                                                         category: exp.category,
-                                                        date: exp.date.toDate().toISOString().split('T')[0],
+                                                        date: safeToDate(exp.date)?.toISOString().split('T')[0] || '',
                                                         description: exp.description,
                                                         paymentMethod: exp.paymentMethod,
                                                         reference: exp.reference || '',
@@ -436,7 +469,7 @@ export default function Expenses() {
                                             </button>
                                         )}
                                         <button
-                                            onClick={() => handleDelete(exp.id)}
+                                            onClick={() => setConfirmAction({ isOpen: true, expenseId: exp.id })}
                                             className="size-8 rounded-full border border-white/5 bg-white/5 text-gray-500 flex items-center justify-center"
                                         >
                                             <span className="material-symbols-outlined text-base text-red-500/70">delete</span>
@@ -622,6 +655,17 @@ export default function Expenses() {
                     </div>
                 </div>
             )}
+
+            <ConfirmationModal
+                isOpen={confirmAction.isOpen}
+                onClose={() => setConfirmAction({ isOpen: false, expenseId: '' })}
+                onConfirm={handleDelete}
+                title="Delete Expense Record"
+                message="Are you sure you want to permanently delete this expense record? This action cannot be undone and may affect your financial reports."
+                confirmText="Delete Record"
+                variant="danger"
+                isLoading={isDeleting}
+            />
         </div>
     );
 }

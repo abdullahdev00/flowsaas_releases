@@ -1,6 +1,6 @@
 {
   "hosting": {
-    "target": "admin-target",
+    "target": "admin-app",
     "public": "dist",
     "ignore": [
       "firebase.json",

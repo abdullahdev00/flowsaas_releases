@@ -13,7 +13,7 @@ export default function Login() {
     const [loading, setLoading] = useState(false);
     const [rememberMe, setRememberMe] = useState(false);
     const [showPassword, setShowPassword] = useState(false);
-    const [restaurantName, setRestaurantName] = useState('Hafiz Sons');
+    const [restaurantName, setRestaurantName] = useState(import.meta.env.VITE_APP_TITLE || 'Management');
     const navigate = useNavigate();
 
     useEffect(() => {
@@ -21,7 +21,7 @@ export default function Login() {
             try {
                 const docSnap = await getDoc(doc(db, 'settings', 'restaurant'));
                 if (docSnap.exists()) {
-                    setRestaurantName(docSnap.data().restaurantName || 'Hafiz Sons');
+                    setRestaurantName(docSnap.data().restaurantName || import.meta.env.VITE_APP_TITLE || 'Management');
                 }
             } catch (err) {
                 console.error("Failed to fetch settings:", err);
@@ -60,6 +60,29 @@ export default function Login() {
             setRememberMe(true);
         }
     }, []);
+
+    const getFriendlyErrorMessage = (error: any) => {
+        const code = error?.code || '';
+
+        switch (code) {
+            case 'auth/invalid-email':
+                return 'Arre bhai, email ka format sahi nahi hai. Check karain.';
+            case 'auth/user-not-found':
+                return 'Is email se koi account nahi mila. Register kiya hai?';
+            case 'auth/wrong-password':
+                return 'Password ghalat hai ustad! Dubara try karain.';
+            case 'auth/too-many-requests':
+                return 'Bohat zyada galtiyan! Thoray dair baad try karain, security block hai.';
+            case 'auth/user-disabled':
+                return 'Aap ka account band (disabled) hai. Admin se rabta karain.';
+            case 'auth/invalid-credential':
+                return 'Email ya Password mein koi aik cheez ghalat hai. Check karain.';
+            case 'auth/network-request-failed':
+                return 'Internet ka masla lag raha hai. Apna connection check karain.';
+            default:
+                return error.message || 'Login nahi ho saka. Apne credentials check karain.';
+        }
+    };
 
     const handleLogin = async (e: React.FormEvent) => {
         e.preventDefault();
@@ -128,7 +151,7 @@ export default function Login() {
             navigate(redirectPath);
         } catch (err: any) {
             console.error(err);
-            setError(err.message || 'Failed to login. Please check your credentials.');
+            setError(getFriendlyErrorMessage(err));
         } finally {
             setLoading(false);
         }

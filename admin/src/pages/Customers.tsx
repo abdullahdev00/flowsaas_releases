@@ -1,45 +1,155 @@
 import { useState, useEffect, useMemo } from 'react';
-import { collection, query, onSnapshot, orderBy } from 'firebase/firestore';
+import { collection, query, onSnapshot, orderBy, doc, getDoc, deleteDoc, where } from 'firebase/firestore';
+import ConfirmationModal from '../components/ui/ConfirmationModal';
 import { db } from '../firebase';
 import { useSearch } from '../context/SearchContext';
 import CustomerDetailsModal from '../components/customers/CustomerDetailsModal';
 import CustomerEditModal from '../components/customers/CustomerEditModal';
+import { limit, startAfter, getDocs } from 'firebase/firestore';
+
+const CUSTOMERS_CACHE_KEY = 'admin_customers_cache';
+const ORDERS_CACHE_KEY = 'admin_orders_cache';
+const PAGE_SIZE = 50;
 
 export default function Customers() {
-    const [users, setUsers] = useState<any[]>([]);
-    const [orders, setOrders] = useState<any[]>([]);
-    const [loading, setLoading] = useState(true);
+    const [users, setUsers] = useState<any[]>(() => {
+        const cache = localStorage.getItem(CUSTOMERS_CACHE_KEY);
+        return cache ? JSON.parse(cache) : [];
+    });
+    const [orders, setOrders] = useState<any[]>(() => {
+        const cache = localStorage.getItem(ORDERS_CACHE_KEY);
+        return cache ? JSON.parse(cache) : [];
+    });
+    const [loading, setLoading] = useState(users.length === 0);
+    const [lastDoc, setLastDoc] = useState<any>(null);
+    const [hasMore, setHasMore] = useState(true);
     const [activeTab, setActiveTab] = useState('All');
     const [selectedCustomer, setSelectedCustomer] = useState<any>(null);
     const [editingCustomer, setEditingCustomer] = useState<any>(null);
+    const [restaurantSettings, setRestaurantSettings] = useState<any>(null);
+    const [confirmDelete, setConfirmDelete] = useState<{ isOpen: boolean; id: string; name: string }>({ isOpen: false, id: '', name: '' });
+    const [isDeleting, setIsDeleting] = useState(false);
     const { searchQuery } = useSearch();
 
     useEffect(() => {
-        setLoading(true);
+        // Initial Fetch for Users (Paginated)
+        const fetchInitialUsers = async () => {
+            const usersQuery = query(
+                collection(db, 'users'),
+                orderBy('createdAt', 'desc'),
+                limit(PAGE_SIZE)
+            );
 
-        // Listen to users
-        const usersQuery = query(collection(db, 'users'), orderBy('createdAt', 'desc'));
-        const unsubscribeUsers = onSnapshot(usersQuery, (snapshot) => {
-            setUsers(snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() })));
-        });
+            try {
+                const snapshot = await getDocs(usersQuery);
+                const userData = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+                setUsers(userData);
+                setLastDoc(snapshot.docs[snapshot.docs.length - 1]);
+                setHasMore(snapshot.docs.length === PAGE_SIZE);
+                localStorage.setItem(CUSTOMERS_CACHE_KEY, JSON.stringify(userData));
+            } catch (err) {
+                console.error("Error fetching users:", err);
+            } finally {
+                setLoading(false);
+            }
+        };
 
-        // Listen to orders to calculate customer value
-        const ordersQuery = query(collection(db, 'orders'));
+        // Listen to orders to calculate customer value (Latest 500 orders only for performance)
+        const ordersQuery = query(
+            collection(db, 'orders'),
+            orderBy('createdAt', 'desc'),
+            limit(500)
+        );
         const unsubscribeOrders = onSnapshot(ordersQuery, (snapshot) => {
-            setOrders(snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() })));
-            setLoading(false);
+            const orderData = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+            setOrders(orderData);
+            localStorage.setItem(ORDERS_CACHE_KEY, JSON.stringify(orderData));
         });
+
+        const fetchSettings = async () => {
+            try {
+                const settingsSnap = await getDoc(doc(db, 'settings', 'restaurant'));
+                if (settingsSnap.exists()) {
+                    setRestaurantSettings(settingsSnap.data());
+                }
+            } catch (err) {
+                console.error("Error fetching settings:", err);
+            }
+        };
+
+        fetchInitialUsers();
+        fetchSettings();
 
         return () => {
-            unsubscribeUsers();
             unsubscribeOrders();
         };
     }, []);
 
+    // NEW Search Logic (Firebase + Local)
+    useEffect(() => {
+        if (!searchQuery.trim()) return;
+
+        const searchFirebase = async () => {
+            const queryClean = searchQuery.trim().toLowerCase();
+            // Basic searching by name or phone (needs to match exact prefix for Firebase)
+            const usersRef = collection(db, 'users');
+
+            // Try searching by exact email or phone if it looks like one
+            let q;
+            if (queryClean.includes('@')) {
+                q = query(usersRef, where('email', '==', queryClean), limit(10));
+            } else if (queryClean.length >= 10) {
+                q = query(usersRef, where('phoneNumber', '==', queryClean), limit(10));
+            } else {
+                // Return if query is too short for Firebase search to be meaningful without full-text index
+                return;
+            }
+
+            const snap = await getDocs(q);
+            const foundUsers = snap.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+
+            if (foundUsers.length > 0) {
+                setUsers(prev => {
+                    const existingIds = new Set(prev.map(u => u.id));
+                    const uniqueNew = foundUsers.filter(u => !existingIds.has(u.id));
+                    return [...prev, ...uniqueNew];
+                });
+            }
+        };
+
+        const timer = setTimeout(searchFirebase, 500);
+        return () => clearTimeout(timer);
+    }, [searchQuery]);
+
+    const loadMore = async () => {
+        if (!lastDoc || !hasMore) return;
+
+        const nextQuery = query(
+            collection(db, 'users'),
+            orderBy('createdAt', 'desc'),
+            startAfter(lastDoc),
+            limit(PAGE_SIZE)
+        );
+
+        const snapshot = await getDocs(nextQuery);
+        const newUsers = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+
+        setUsers(prev => {
+            const combined = [...prev, ...newUsers];
+            localStorage.setItem(CUSTOMERS_CACHE_KEY, JSON.stringify(combined.slice(0, 100))); // Keep cache tidy
+            return combined;
+        });
+        setLastDoc(snapshot.docs[snapshot.docs.length - 1]);
+        setHasMore(snapshot.docs.length === PAGE_SIZE);
+    };
+
     const customerData = useMemo(() => {
         return users.map(user => {
+            // Use denormalized stats if available, fallback to counted orders
             const userOrders = orders.filter(order => order.uid === user.id);
-            const totalSpent = userOrders.reduce((sum, order) => sum + (order.total || 0), 0);
+            const totalSpent = user.totalSpent || userOrders.reduce((sum: number, order: any) => sum + (order.total || 0), 0);
+            const totalOrders = user.totalOrders || userOrders.length;
+
             const lastOrder = userOrders.length > 0
                 ? userOrders.sort((a, b) => (b.createdAt?.seconds || 0) - (a.createdAt?.seconds || 0))[0]
                 : null;
@@ -51,10 +161,16 @@ export default function Customers() {
             if (user.isBlocked) {
                 status = 'Blocked';
                 statusType = 'blocked';
-            } else if (totalSpent > 500 || userOrders.length > 10) {
+            } else if (
+                user.isVipManual === true ||
+                (restaurantSettings && (
+                    totalSpent >= (restaurantSettings.vipThresholdSpend || 5000) ||
+                    totalOrders >= (restaurantSettings.vipThresholdOrders || 10)
+                ))
+            ) {
                 status = 'VIP Member';
                 statusType = 'vip';
-            } else if (userOrders.length === 0) {
+            } else if (totalOrders === 0) {
                 const now = new Date().getTime();
                 const joined = user.createdAt?.seconds ? user.createdAt.seconds * 1000 : now;
                 if (now - joined < 7 * 24 * 60 * 60 * 1000) {
@@ -68,14 +184,14 @@ export default function Customers() {
 
             return {
                 ...user,
-                totalOrders: userOrders.length,
+                totalOrders,
                 totalSpent,
                 lastOrderDate: lastOrder?.createdAt,
                 status,
                 statusType
             };
         });
-    }, [users, orders]);
+    }, [users, orders, restaurantSettings]);
 
     const filteredCustomers = useMemo(() => {
         return customerData.filter(customer => {
@@ -252,8 +368,21 @@ export default function Customers() {
                                     statusType={customer.statusType}
                                     onView={() => setSelectedCustomer(customer)}
                                     onEdit={() => setEditingCustomer(customer)}
+                                    onDelete={() => setConfirmDelete({ isOpen: true, id: customer.id, name: customer.displayName || 'Anonymous Identity' })}
                                 />
                             ))}
+                            {hasMore && (
+                                <tr>
+                                    <td colSpan={6} className="px-8 py-8 text-center">
+                                        <button
+                                            onClick={loadMore}
+                                            className="px-6 py-2 bg-white/5 border border-white/10 rounded-xl text-[10px] font-black text-gray-400 uppercase tracking-widest hover:bg-white/10 transition-all cursor-pointer"
+                                        >
+                                            Load More Identities
+                                        </button>
+                                    </td>
+                                </tr>
+                            )}
                             {filteredCustomers.length === 0 && (
                                 <tr>
                                     <td colSpan={6} className="px-8 py-32 text-center opacity-30 grayscale">
@@ -364,7 +493,6 @@ export default function Customers() {
             {selectedCustomer && (
                 <CustomerDetailsModal
                     customer={selectedCustomer}
-                    orders={orders}
                     onClose={() => setSelectedCustomer(null)}
                 />
             )}
@@ -375,6 +503,27 @@ export default function Customers() {
                     onClose={() => setEditingCustomer(null)}
                 />
             )}
+
+            <ConfirmationModal
+                isOpen={confirmDelete.isOpen}
+                title="Delete Identity"
+                message={`Are you sure you want to permanently delete ${confirmDelete.name}? This action will wipe their profile data and cannot be undone.`}
+                confirmText="Delete Forever"
+                variant="danger"
+                isLoading={isDeleting}
+                onConfirm={async () => {
+                    setIsDeleting(true);
+                    try {
+                        await deleteDoc(doc(db, 'users', confirmDelete.id));
+                        setConfirmDelete({ isOpen: false, id: '', name: '' });
+                    } catch (err) {
+                        console.error("Error deleting customer:", err);
+                    } finally {
+                        setIsDeleting(false);
+                    }
+                }}
+                onClose={() => setConfirmDelete({ isOpen: false, id: '', name: '' })}
+            />
         </div>
     );
 }
@@ -406,7 +555,7 @@ function CustomerStatCard({ icon, label, value, trend, isPrimaryValue }: any) {
 }
 
 function CustomerRow({
-    initials, image, name, joinDate, email, phone, orders, lastOrder, spent, status, statusType, onView, onEdit
+    initials, image, name, joinDate, email, phone, orders, lastOrder, spent, status, statusType, onView, onEdit, onDelete
 }: any) {
     const statusClasses: any = {
         vip: 'bg-primary/10 text-primary border-primary/20',
@@ -479,6 +628,12 @@ function CustomerRow({
                         className="size-9 flex items-center justify-center bg-white/5 border border-white/10 rounded-xl text-gray-500 hover:text-primary transition-all cursor-pointer"
                     >
                         <span className="material-symbols-outlined text-base">edit</span>
+                    </button>
+                    <button
+                        onClick={(e) => { e.stopPropagation(); onDelete(); }}
+                        className="size-9 flex items-center justify-center bg-white/5 border border-white/10 rounded-xl text-gray-500 hover:text-red-500 transition-all cursor-pointer"
+                    >
+                        <span className="material-symbols-outlined text-base">delete</span>
                     </button>
                 </div>
             </td>

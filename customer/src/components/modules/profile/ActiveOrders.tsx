@@ -232,8 +232,20 @@ export default function ActiveOrders() {
                                                                     </div>
                                                                 </div>
                                                             )}
+                                                            {order.serviceCharges && order.serviceCharges > 0 ? (
+                                                                <div className="flex justify-between text-sm text-body">
+                                                                    <span>Service Charges</span>
+                                                                    <span className="text-main font-bold">{order.serviceCharges.toFixed(2)}</span>
+                                                                </div>
+                                                            ) : null}
+                                                            {order.packingFee && order.packingFee > 0 ? (
+                                                                <div className="flex justify-between text-sm text-body">
+                                                                    <span>Packing Fee</span>
+                                                                    <span className="text-main font-bold">{order.packingFee.toFixed(2)}</span>
+                                                                </div>
+                                                            ) : null}
                                                             <div className="flex justify-between text-sm text-body">
-                                                                <span>Tax (5%)</span>
+                                                                <span>Tax</span>
                                                                 <span className="text-main font-bold">{order.tax.toFixed(2)}</span>
                                                             </div>
                                                         </div>
@@ -261,15 +273,17 @@ export default function ActiveOrders() {
                                                                 </div>
                                                             </div>
 
-                                                            <div className="flex gap-4">
-                                                                <div className="size-10 rounded-full bg-primary/10 border border-primary/20 flex items-center justify-center shrink-0">
-                                                                    <span className="material-symbols-outlined text-primary text-xl">location_on</span>
+                                                            {order.deliveryMethod !== 'pickup' && (
+                                                                <div className="flex gap-4">
+                                                                    <div className="size-10 rounded-full bg-primary/10 border border-primary/20 flex items-center justify-center shrink-0">
+                                                                        <span className="material-symbols-outlined text-primary text-xl">location_on</span>
+                                                                    </div>
+                                                                    <div>
+                                                                        <p className="text-xs text-muted font-bold uppercase tracking-tighter">Address</p>
+                                                                        <p className="text-main text-sm leading-relaxed font-medium">{order.shippingAddress || 'No address provided'}</p>
+                                                                    </div>
                                                                 </div>
-                                                                <div>
-                                                                    <p className="text-xs text-muted font-bold uppercase tracking-tighter">Address</p>
-                                                                    <p className="text-main text-sm leading-relaxed font-medium">{(order as any).shippingAddress || 'No address provided'}</p>
-                                                                </div>
-                                                            </div>
+                                                            )}
 
                                                             {(order as any).instructions && (
                                                                 <div className="flex gap-4">

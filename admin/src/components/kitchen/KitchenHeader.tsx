@@ -5,13 +5,25 @@ interface KitchenHeaderProps {
     pendingCount: number;
     autoPrint: boolean;
     onToggleAutoPrint: () => void;
+    soundEnabled: boolean;
+    onToggleSound: () => void;
 }
+
+const testBeep = () => {
+    const audio = new Audio('https://assets.mixkit.co/active_storage/sfx/2869/2869-preview.mp3');
+    audio.play().catch(e => {
+        console.error('Manual audio play failed:', e);
+        alert('Browser is blocking sound. Please click anywhere on the page and try again.');
+    });
+};
 
 export const KitchenHeader: React.FC<KitchenHeaderProps> = ({
     orderCount,
     pendingCount,
     autoPrint,
-    onToggleAutoPrint
+    onToggleAutoPrint,
+    soundEnabled,
+    onToggleSound
 }) => {
     return (
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-6">
@@ -42,6 +54,32 @@ export const KitchenHeader: React.FC<KitchenHeaderProps> = ({
                         />
                         <div className="w-10 h-5 bg-white/10 rounded-full peer peer-checked:after:translate-x-full after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-gray-600 after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-primary peer-checked:after:bg-black border border-white/5"></div>
                     </label>
+                </div>
+
+                {/* Sound Controls Combined */}
+                <div className="bg-white/5 border border-white/10 p-2 md:p-3 rounded-2xl flex items-center gap-2 md:gap-4 hover:border-primary/20 transition-all group">
+                    <button
+                        onClick={onToggleSound}
+                        className={`flex items-center gap-2 p-2 rounded-xl transition-all ${soundEnabled ? 'bg-primary/10 text-primary' : 'bg-red-500/10 text-red-500'}`}
+                    >
+                        <span className="material-symbols-outlined text-xl">
+                            {soundEnabled ? 'volume_up' : 'volume_off'}
+                        </span>
+                        <span className="text-[10px] font-bold uppercase hidden sm:inline">
+                            {soundEnabled ? 'Sound On' : 'Muted'}
+                        </span>
+                    </button>
+
+                    <div className="w-[1px] h-8 bg-white/10"></div>
+
+                    <button
+                        onClick={testBeep}
+                        className="p-2 text-primary/60 hover:text-primary transition-colors flex flex-col items-center group/test"
+                        title="Test Sound"
+                    >
+                        <span className="material-symbols-outlined text-xl group-active/test:scale-90 transition-transform">play_circle</span>
+                        <span className="text-[7px] font-black uppercase tracking-tighter">Test</span>
+                    </button>
                 </div>
 
                 <div className="bg-surface border border-white/5 p-4 rounded-2xl flex flex-col items-center min-w-[120px]">

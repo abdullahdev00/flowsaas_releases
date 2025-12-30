@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { collection, addDoc, serverTimestamp, doc, updateDoc, increment, query, where, getDocs, getDoc, limit, runTransaction } from 'firebase/firestore';
+import { collection, addDoc, serverTimestamp, doc, updateDoc, setDoc, increment, query, where, getDocs, getDoc, limit, runTransaction } from 'firebase/firestore';
 import { db, auth } from '../lib/firebase';
 import ProgressBar from '../components/modules/checkout/ProgressBar';
 import CheckoutForm from '../components/modules/checkout/CheckoutForm';
@@ -205,7 +205,7 @@ export default function Checkout() {
                     }
                 }
 
-                await updateDoc(doc(db, 'users', profile.uid), updates);
+                await setDoc(doc(db, 'users', profile.uid), updates, { merge: true });
                 updateProfile(updates);
             }
 
@@ -221,7 +221,14 @@ export default function Checkout() {
             const taxRate = (settings?.taxPercentage || 0) / 100;
             const discountedSubtotal = subtotal - discount;
             const tax = settings?.taxEnabled ? Math.max(0, discountedSubtotal * taxRate) : 0;
-            const total = discountedSubtotal + deliveryFee + tax + (settings?.packagingCharges || 0);
+
+            // Service Charges & Packing Fees from settings
+            const serviceCharges = settings?.serviceChargeEnabled
+                ? (settings.serviceChargeAmount || (discountedSubtotal * (settings.serviceChargePercentage / 100)))
+                : 0;
+            const packingFee = settings?.packagingCharges || 0;
+
+            const total = discountedSubtotal + deliveryFee + tax + serviceCharges + packingFee;
 
             // Sanitize items and fields to avoid 'undefined' Firebase errors
             const orderItems = items.map(item => ({
@@ -292,7 +299,9 @@ export default function Checkout() {
                 } : null,
                 deliveryFee: deliveryFee || 0,
                 tax: tax || 0,
-                packagingCharges: (settings?.packagingCharges || 0),
+                serviceCharges: serviceCharges || 0,
+                packingFee: packingFee || 0,
+                packagingCharges: packingFee || 0, // Legacy fallback
                 total: total || 0,
                 deliveryMethod: isCounterOrder ? 'kiosk' : (deliveryMethod || 'pickup'),
                 tableNumber: isCounterOrder ? 'Counter' : (deliveryMethod === 'dine-in' ? (tableNumber || 'Unknown') : null),
@@ -315,28 +324,40 @@ export default function Checkout() {
                 createdAt: serverTimestamp()
             });
 
-            // 2.1 Update Coupon Usage
+            // 2.1 Update Coupon Usage & User Stats
+            const updateBatch = [];
             if (appliedCoupon) {
-                try {
-                    await updateDoc(doc(db, 'coupons', appliedCoupon.id), {
-                        usedCount: increment(1)
-                    });
-                } catch (couponErr) {
-                    console.error("Failed to update coupon usage:", couponErr);
-                }
+                updateBatch.push(updateDoc(doc(db, 'coupons', appliedCoupon.id), {
+                    usedCount: increment(1)
+                }));
+            }
+
+            // Increment total orders on user doc
+            updateBatch.push(updateDoc(doc(db, 'users', profile.uid), {
+                totalOrders: increment(1)
+            }));
+
+            try {
+                await Promise.all(updateBatch);
+            } catch (statsErr) {
+                console.error("Failed to update stats/coupons:", statsErr);
             }
 
             try {
                 // Update local order cache immediately
                 addOrder({
                     id: docRef.id,
+                    orderNumber,
                     items: orderItems as any,
                     subtotal,
                     deliveryFee,
                     tax,
+                    serviceCharges,
+                    packingFee,
                     total,
                     deliveryMethod,
                     tableNumber: deliveryMethod === 'dine-in' ? tableNumber : null,
+                    shippingAddress: isCounterOrder ? 'Self-Service Kiosk' : (deliveryMethod === 'dine-in' ? `Table ${tableNumber || '?'}` : (orderData.address || "")).toString(),
                     status: 'pending',
                     createdAt: Date.now()
                 });
