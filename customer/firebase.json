@@ -1,5 +1,6 @@
 {
   "hosting": {
+    "target": "customer-app",
     "public": "dist",
     "ignore": [
       "firebase.json",

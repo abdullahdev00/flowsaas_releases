@@ -25,8 +25,14 @@ export default function CheckoutSummary({ deliveryMethod, onPlaceOrder, isProces
     const taxRate = (settings?.taxPercentage || 0) / 100;
     const discountedSubtotal = subtotal - discount;
     const tax = settings?.taxEnabled ? Math.max(0, discountedSubtotal * taxRate) : 0;
-    const packagingCharges = settings?.packagingCharges || 0;
-    const total = discountedSubtotal + deliveryFee + tax + packagingCharges;
+
+    // Service Charges & Packing Fees from settings
+    const serviceCharges = settings?.serviceChargeEnabled
+        ? (settings.serviceChargeAmount || (discountedSubtotal * (settings.serviceChargePercentage / 100)))
+        : 0;
+    const packingFee = settings?.packagingCharges || 0;
+
+    const total = discountedSubtotal + deliveryFee + tax + serviceCharges + packingFee;
 
     if (items.length === 0) {
         return (
@@ -141,10 +147,17 @@ export default function CheckoutSummary({ deliveryMethod, onPlaceOrder, isProces
                     </div>
                 )}
 
-                {packagingCharges > 0 && (
+                {serviceCharges > 0 && (
                     <div className="flex justify-between">
-                        <span className="text-muted">Packaging Charges</span>
-                        <span className="font-bold text-main">{packagingCharges.toFixed(0)}</span>
+                        <span className="text-muted">Service Charges</span>
+                        <span className="font-bold text-main">{serviceCharges.toFixed(0)}</span>
+                    </div>
+                )}
+
+                {packingFee > 0 && (
+                    <div className="flex justify-between">
+                        <span className="text-muted">Packing Fee</span>
+                        <span className="font-bold text-main">{packingFee.toFixed(0)}</span>
                     </div>
                 )}
 

@@ -119,7 +119,7 @@ export default function PersonalInfo() {
 
     return (
         <form onSubmit={handleSave} className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-10">
-            <div className="lg:col-span-2 flex items-center justify-between border-b border-dark/10 pb-4 mb-4">
+            <div className="lg:col-span-2 flex flex-col sm:flex-row items-center justify-center sm:justify-between border-b border-dark/10 pb-4 mb-4 gap-2 text-center sm:text-left">
                 <h3 className="text-xl font-bold text-main flex items-center gap-2">
                     <span className="material-symbols-outlined text-primary">badge</span>
                     Personal Information

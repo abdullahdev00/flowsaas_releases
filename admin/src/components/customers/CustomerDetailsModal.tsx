@@ -1,15 +1,118 @@
 
+import { useState, useEffect } from 'react';
+import { collection, query, where, orderBy, limit, startAfter, getDocs, getCountFromServer } from 'firebase/firestore';
+import { db } from '../../firebase';
 
 interface CustomerDetailsModalProps {
     customer: any;
-    orders: any[];
     onClose: () => void;
 }
 
-export default function CustomerDetailsModal({ customer, orders, onClose }: CustomerDetailsModalProps) {
-    if (!customer) return null;
+const PAGE_SIZE = 10;
 
-    const userOrders = orders.filter(o => o.uid === customer.id).sort((a, b) => (b.createdAt?.seconds || 0) - (a.createdAt?.seconds || 0));
+export default function CustomerDetailsModal({ customer, onClose }: CustomerDetailsModalProps) {
+    const [userOrders, setUserOrders] = useState<any[]>([]);
+    const [loading, setLoading] = useState(true);
+    const [lastDoc, setLastDoc] = useState<any>(null);
+    const [hasMore, setHasMore] = useState(false);
+    const [totalCount, setTotalCount] = useState<number | null>(null);
+    const [isFallbackMode, setIsFallbackMode] = useState(false);
+
+    useEffect(() => {
+        if (!customer?.id) return;
+
+        const fetchInitialData = async () => {
+            setLoading(true);
+            try {
+                // 1. Fetch Total Count
+                const countQuery = query(collection(db, 'orders'), where('uid', '==', customer.id));
+                const countSnap = await getCountFromServer(countQuery);
+                setTotalCount(countSnap.data().count);
+
+                // 2. Fetch Orders with OrderBy
+                const q = query(
+                    collection(db, 'orders'),
+                    where('uid', '==', customer.id),
+                    orderBy('createdAt', 'desc'),
+                    limit(PAGE_SIZE)
+                );
+                const snapshot = await getDocs(q);
+                const docs = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+                setUserOrders(docs);
+                setLastDoc(snapshot.docs[snapshot.docs.length - 1]);
+                setHasMore(snapshot.docs.length === PAGE_SIZE);
+                setIsFallbackMode(false);
+            } catch (err) {
+                console.warn("Retrying with fallback query (No OrderBy)...", err);
+                setIsFallbackMode(true);
+                try {
+                    const qBasic = query(
+                        collection(db, 'orders'),
+                        where('uid', '==', customer.id),
+                        limit(PAGE_SIZE)
+                    );
+                    const snapshot = await getDocs(qBasic);
+                    const docs = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+                    setUserOrders(docs.sort((a: any, b: any) => (b.createdAt?.seconds || 0) - (a.createdAt?.seconds || 0)));
+                    setLastDoc(snapshot.docs[snapshot.docs.length - 1]);
+                    setHasMore(snapshot.docs.length === PAGE_SIZE);
+                } catch (fallbackErr) {
+                    console.error("Critical fetch error:", fallbackErr);
+                }
+            } finally {
+                setLoading(false);
+            }
+        };
+
+        fetchInitialData();
+    }, [customer?.id]);
+
+    const loadMore = async () => {
+        if (!lastDoc || !hasMore || loading) return;
+
+        setLoading(true);
+        try {
+            let q;
+            if (isFallbackMode) {
+                // In fallback mode, we don't use orderBy to avoid index requirement
+                q = query(
+                    collection(db, 'orders'),
+                    where('uid', '==', customer.id),
+                    startAfter(lastDoc),
+                    limit(PAGE_SIZE)
+                );
+            } else {
+                q = query(
+                    collection(db, 'orders'),
+                    where('uid', '==', customer.id),
+                    orderBy('createdAt', 'desc'),
+                    startAfter(lastDoc),
+                    limit(PAGE_SIZE)
+                );
+            }
+
+            const snapshot = await getDocs(q);
+            const newOrders = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+
+            setUserOrders(prev => {
+                const combined = [...prev, ...newOrders];
+                if (isFallbackMode) {
+                    return combined.sort((a: any, b: any) => (b.createdAt?.seconds || 0) - (a.createdAt?.seconds || 0));
+                }
+                return combined;
+            });
+
+            setLastDoc(snapshot.docs[snapshot.docs.length - 1]);
+            setHasMore(snapshot.docs.length === PAGE_SIZE);
+        } catch (err) {
+            console.error("Error loading more:", err);
+            setHasMore(false);
+        } finally {
+            setLoading(false);
+        }
+    };
+
+    if (!customer) return null;
 
     return (
         <div className="fixed inset-0 z-[150] flex items-center justify-center p-4">
@@ -29,7 +132,7 @@ export default function CustomerDetailsModal({ customer, orders, onClose }: Cust
                             )}
                             {customer.statusType === 'vip' && (
                                 <div className="absolute -top-1 -right-1 size-5 bg-primary rounded-full border-2 border-[#121212] flex items-center justify-center">
-                                    <span className="material-symbols-outlined text-[10px] font-black text-black">star</span>
+                                    <span className="material-symbols-outlined text-[10px] font-black text-black">diamond</span>
                                 </div>
                             )}
                         </div>
@@ -38,9 +141,9 @@ export default function CustomerDetailsModal({ customer, orders, onClose }: Cust
                                 {customer.displayName || 'Anonymous Identity'}
                             </h2>
                             <div className="flex items-center gap-2 mt-1">
-                                <span className={`text-[8px] px-2 py-0.5 rounded-lg border uppercase font-black tracking-widest ${customer.statusType === 'blocked'
-                                        ? 'bg-red-500/10 border-red-500/20 text-red-500'
-                                        : 'bg-white/5 border-white/10 text-gray-400'
+                                <span className={`text-[8px] px-2 py-0.5 rounded-lg border uppercase font-black tracking-widest ${customer.statusType === 'vip' ? 'bg-primary/10 border-primary/20 text-primary' :
+                                    customer.statusType === 'blocked' ? 'bg-red-500/10 border-red-500/20 text-red-500' :
+                                        'bg-white/5 border-white/10 text-gray-400'
                                     }`}>
                                     {customer.status}
                                 </span>
@@ -53,7 +156,7 @@ export default function CustomerDetailsModal({ customer, orders, onClose }: Cust
                     </button>
                 </div>
 
-                <div className="overflow-y-auto no-scrollbar p-5 sm:p-8">
+                <div className="overflow-y-auto no-scrollbar p-5 sm:p-8 flex-1">
                     <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
                         {/* Summary Column */}
                         <div className="space-y-6 sm:space-y-8">
@@ -120,19 +223,27 @@ export default function CustomerDetailsModal({ customer, orders, onClose }: Cust
                                         <span className="size-1.5 rounded-full bg-primary"></span>
                                         Lifecycle History
                                     </h3>
-                                    <span className="text-[9px] text-gray-600 font-black uppercase tracking-widest bg-white/5 px-2 py-1 rounded-md border border-white/5">{userOrders.length} Total Cycles</span>
+                                    <div className="flex items-center gap-2">
+                                        {loading && <div className="size-3 border-2 border-primary/20 border-t-primary rounded-full animate-spin"></div>}
+                                        <div className="flex flex-col items-end">
+                                            <span className="text-[9px] text-white font-black uppercase tracking-widest bg-primary/20 px-2 py-0.5 rounded-md border border-primary/20">
+                                                {totalCount !== null ? `${totalCount} Total Cycles Identified` : 'Analyzing Records...'}
+                                            </span>
+                                            <span className="text-[7px] text-gray-600 font-bold uppercase tracking-widest mt-0.5">In View: {userOrders.length}</span>
+                                        </div>
+                                    </div>
                                 </div>
 
                                 <div className="space-y-3">
                                     {userOrders.length > 0 ? (
                                         userOrders.map((order: any) => (
-                                            <div key={order.id} className="flex items-center justify-between bg-black/40 p-4 sm:p-5 rounded-2xl border border-white/5 hover:border-primary/20 transition-all group">
+                                            <div key={order.id} className="flex items-center justify-between bg-black/40 p-4 sm:p-5 rounded-2xl border border-white/5 hover:border-primary/20 transition-all group animate-in slide-in-from-top-2 duration-300">
                                                 <div className="flex items-center gap-4">
                                                     <div className={`size-10 sm:size-12 rounded-xl flex items-center justify-center font-black text-[10px] border ${order.status === 'completed' ? 'bg-green-500/10 text-green-500 border-green-500/20' :
                                                         order.status === 'pending' ? 'bg-amber-500/10 text-amber-500 border-amber-500/20' :
                                                             'bg-red-500/10 text-red-500 border-red-500/20'
                                                         }`}>
-                                                        #{order.id.slice(-4).toUpperCase()}
+                                                        #{order.orderNumber || order.id.slice(-3).toUpperCase()}
                                                     </div>
                                                     <div>
                                                         <p className="text-xs sm:text-sm text-white font-black uppercase tracking-tight">{new Date(order.createdAt?.seconds * 1000).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })}</p>
@@ -149,9 +260,28 @@ export default function CustomerDetailsModal({ customer, orders, onClose }: Cust
                                             </div>
                                         ))
                                     ) : (
-                                        <div className="py-16 text-center bg-black/20 rounded-[2.5rem] border border-white/5 border-dashed">
-                                            <span className="material-symbols-outlined text-5xl text-gray-800 mb-3">shopping_cart_off</span>
-                                            <p className="text-[10px] text-gray-600 font-black uppercase tracking-[0.2em]">Deployment history is null</p>
+                                        !loading && (
+                                            <div className="py-16 text-center bg-black/20 rounded-[2.5rem] border border-white/5 border-dashed">
+                                                <span className="material-symbols-outlined text-5xl text-gray-800 mb-3">shopping_cart_off</span>
+                                                <p className="text-[10px] text-gray-600 font-black uppercase tracking-[0.2em]">Deployment history is null</p>
+                                            </div>
+                                        )
+                                    )}
+
+                                    {hasMore && (
+                                        <div className="pt-6 pb-2 flex justify-center">
+                                            <button
+                                                onClick={loadMore}
+                                                disabled={loading}
+                                                className="w-full sm:w-auto px-8 py-3 bg-white/5 border border-white/10 rounded-2xl text-[10px] font-black text-gray-300 uppercase tracking-widest hover:bg-white/10 hover:border-primary/30 transition-all cursor-pointer flex items-center justify-center gap-3 disabled:opacity-50"
+                                            >
+                                                {loading ? (
+                                                    <div className="size-3 border-2 border-primary/20 border-t-primary rounded-full animate-spin"></div>
+                                                ) : (
+                                                    <span className="material-symbols-outlined text-base">history</span>
+                                                )}
+                                                Load Next 10 Cycles
+                                            </button>
                                         </div>
                                     )}
                                 </div>
@@ -162,8 +292,8 @@ export default function CustomerDetailsModal({ customer, orders, onClose }: Cust
 
                 {/* Footer */}
                 <div className="p-5 sm:p-8 bg-white/[0.02] border-t border-white/5 flex justify-end shrink-0">
-                    <button onClick={onClose} className="w-full sm:w-auto px-10 py-4 bg-primary text-black font-black uppercase tracking-widest rounded-full hover:scale-105 active:scale-95 transition-all text-xs cursor-pointer shadow-xl shadow-primary/20">
-                        Terminate Session
+                    <button onClick={onClose} className="w-full sm:w-auto px-10 py-4 bg-primary text-black font-black uppercase tracking-widest rounded-full hover:scale-105 active:scale-95 transition-all text-sm cursor-pointer shadow-xl shadow-primary/20">
+                        Close Profile
                     </button>
                 </div>
             </div>

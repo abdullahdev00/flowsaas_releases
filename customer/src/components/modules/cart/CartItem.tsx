@@ -58,7 +58,18 @@ export default function CartItem({ item }: CartItemProps) {
                         <button onClick={decrement} className="text-muted hover:text-primary hover:bg-dark/10 rounded-full w-6 h-6 flex items-center justify-center transition-colors cursor-pointer">
                             <span className="material-symbols-outlined text-sm">remove</span>
                         </button>
-                        <span className="text-main font-bold w-4 text-center">{item.quantity}</span>
+                        <input
+                            type="number"
+                            min="1"
+                            value={item.quantity}
+                            onChange={(e) => {
+                                const val = parseInt(e.target.value);
+                                if (!isNaN(val)) {
+                                    updateQuantity(cartItemId, Math.max(0, val));
+                                }
+                            }}
+                            className="bg-transparent text-main font-bold w-12 text-center focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                        />
                         <button onClick={increment} className="text-muted hover:text-primary hover:bg-dark/10 rounded-full w-6 h-6 flex items-center justify-center transition-colors cursor-pointer">
                             <span className="material-symbols-outlined text-sm">add</span>
                         </button>

@@ -4,13 +4,13 @@ import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager
 import { getStorage } from "firebase/storage";
 
 export const firebaseConfig = {
-    apiKey: "AIzaSyDPqN0tIX1TzuvjM3Cs4vqkNux571piZvI",
-    authDomain: "resturant-project-de4ec.firebaseapp.com",
-    projectId: "resturant-project-de4ec",
-    storageBucket: "resturant-project-de4ec.firebasestorage.app",
-    messagingSenderId: "1002266195214",
-    appId: "1:1002266195214:web:02f7a5452b0d7836fbd35f",
-    measurementId: "G-3YHDRPES09"
+    apiKey: import.meta.env.VITE_FIREBASE_API_KEY,
+    authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN,
+    projectId: import.meta.env.VITE_FIREBASE_PROJECT_ID,
+    storageBucket: import.meta.env.VITE_FIREBASE_STORAGE_BUCKET,
+    messagingSenderId: import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID,
+    appId: import.meta.env.VITE_FIREBASE_APP_ID,
+    measurementId: import.meta.env.VITE_FIREBASE_MEASUREMENT_ID
 };
 
 const app = initializeApp(firebaseConfig);

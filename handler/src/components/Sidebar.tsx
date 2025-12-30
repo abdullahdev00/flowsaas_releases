@@ -6,7 +6,6 @@ import {
     Rocket,
     Shield,
     HelpCircle,
-    Menu,
     Terminal,
     LogOut
 } from 'lucide-react';

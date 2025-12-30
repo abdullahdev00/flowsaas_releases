@@ -18,6 +18,7 @@ export interface Settings {
     taxPercentage: number;
     serviceChargeEnabled: boolean;
     serviceChargePercentage: number;
+    serviceChargeAmount?: number;
     deliveryCharges: number;
     packagingCharges: number;
     freeDeliveryMinOrder: number;

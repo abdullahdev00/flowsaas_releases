@@ -41,21 +41,39 @@ service cloud.firestore {
     // 4. MENU & SETTINGS (Publicly Readable)
     match /products/{docId} { allow read: if true; }
     match /categories/{docId} { allow read: if true; }
-    match /settings/{docId} { allow read: if true; }
+    match /deals/{docId} { allow read: if true; }
+    match /settings/{docId} { 
+      allow read: if true;
+      // Allow authenticated users to increment order counter
+      allow update: if docId == 'counters' 
+                    && request.auth != null 
+                    && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['lastOrderNumber']);
+    }
     match /tables/{docId} { allow read: if true; }
+    match /display_configs/{docId} { allow read: if true; }
 
     // 5. COUPONS
     match /coupons/{couponId} {
-      allow read: if request.auth != null;
+      allow read: if true; // Allow guests to see available coupons/promos
       // Allow customers to increment usedCount when applying a coupon
       allow update: if request.auth != null 
                     && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['usedCount']);
     }
     
-    // 6. ADMINS COLLECTION (Strictly Admin only)
+    // 6. PROMO SECURITY (Rate Limiting)
+    match /promo_security/{userId} {
+      allow read: if isOwner(userId);
+      allow write: if isOwner(userId);
+    }
+    
+    // 7. ADMINS COLLECTION (Strictly Admin only)
     match /admins/{email} {
       allow read: if request.auth != null && request.auth.token.email == email;
       // Modifications only via global isAdmin override
     }
+
+    // 8. INTERNAL MANAGEMENT (Strictly Admin only)
+    match /expenses/{docId} { allow read, write: if isAdmin(); }
+    match /inventory/{docId} { allow read, write: if isAdmin(); }
   }
 }

@@ -17,6 +17,7 @@ export default function SavedAddresses() {
     const [isAdding, setIsAdding] = useState(false);
 
     // Form states
+    const [editingAddress, setEditingAddress] = useState<Address | null>(null);
     const [newLabel, setNewLabel] = useState('Home');
     const [newAddress, setNewAddress] = useState('');
     const [actionLoading, setActionLoading] = useState(false);
@@ -25,28 +26,54 @@ export default function SavedAddresses() {
 
     const addresses = profile?.addresses || [];
 
-    const handleAddAddress = async (e: React.FormEvent) => {
+    const handleStartEdit = (addr: Address) => {
+        setEditingAddress(addr);
+        setNewLabel(addr.label);
+        setNewAddress(addr.address);
+        setIsAdding(true);
+    };
+
+    const handleCancelForm = () => {
+        setIsAdding(false);
+        setEditingAddress(null);
+        setNewAddress('');
+        setNewLabel('Home');
+    };
+
+    const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
         if (!user?.uid || !newAddress) return;
 
         setActionLoading(true);
-        const newAddrObj: Address = {
-            id: Date.now().toString(),
-            label: newLabel,
-            address: newAddress
-        };
 
         try {
             const userRef = doc(db, "users", user.uid);
-            await updateDoc(userRef, {
-                addresses: arrayUnion(newAddrObj)
-            });
-            updateProfile({ addresses: [...addresses, newAddrObj] });
-            setIsAdding(false);
-            setNewAddress('');
-            setNewLabel('Home');
+
+            if (editingAddress) {
+                // UPDATE Existing
+                const updatedAddresses = addresses.map(a =>
+                    a.id === editingAddress.id
+                        ? { ...a, label: newLabel, address: newAddress }
+                        : a
+                );
+                await updateDoc(userRef, { addresses: updatedAddresses });
+                updateProfile({ addresses: updatedAddresses });
+            } else {
+                // ADD New
+                const newAddrObj: Address = {
+                    id: Date.now().toString(),
+                    label: newLabel,
+                    address: newAddress
+                };
+                await updateDoc(userRef, {
+                    addresses: arrayUnion(newAddrObj)
+                });
+                updateProfile({ addresses: [...addresses, newAddrObj] });
+            }
+
+            handleCancelForm();
         } catch (error) {
-            console.error("Error adding address:", error);
+            console.error("Error saving address:", error);
         } finally {
             setActionLoading(false);
         }
@@ -109,15 +136,15 @@ export default function SavedAddresses() {
 
             {/* Empty State */}
             {!isAdding && addresses.length === 0 && (
-                <div className="bg-dark/5 border border-dashed border-dark/10 rounded-xl p-8 flex flex-col items-center justify-center text-center">
-                    <div className="size-16 rounded-full bg-dark/5 flex items-center justify-center mb-4">
-                        <span className="material-symbols-outlined text-3xl text-muted/50">location_off</span>
+                <div className="bg-darker/50 border border-dashed border-dark/10 rounded-[2.5rem] p-12 flex flex-col items-center justify-center text-center">
+                    <div className="size-20 rounded-full bg-dark/5 flex items-center justify-center mb-6">
+                        <span className="material-symbols-outlined text-4xl text-muted/30">location_off</span>
                     </div>
-                    <h4 className="text-main font-bold text-lg mb-2">No Addresses Saved</h4>
-                    <p className="text-muted text-sm max-w-xs mb-6">Add a delivery address to checkout faster and get your food delivered to your door.</p>
+                    <h4 className="text-main font-bold text-xl mb-3">No Addresses Saved</h4>
+                    <p className="text-muted text-base max-w-xs mb-8">Add a delivery address to checkout faster and get your food delivered to your door.</p>
                     <button
                         onClick={() => setIsAdding(true)}
-                        className="bg-primary text-white px-6 py-2 rounded-lg font-bold text-sm hover:bg-primary-light transition-colors shadow-sm"
+                        className="bg-primary text-white px-10 py-4 rounded-full font-black uppercase tracking-widest text-xs hover:bg-primary-light transition-all shadow-xl shadow-primary/20 cursor-pointer"
                     >
                         Add Address
                     </button>
@@ -125,45 +152,66 @@ export default function SavedAddresses() {
             )}
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                {addresses.map((addr) => (
-                    <div key={addr.id} className="bg-surface border border-dark/10 rounded-xl p-5 relative group transition-all hover:border-primary hover:bg-primary/5 shadow-sm">
-                        <div className="absolute top-4 right-4 flex gap-2">
+                {!isAdding && addresses.map((addr) => (
+                    <div key={addr.id} className="bg-surface border border-dark/10 rounded-[2rem] p-6 relative group transition-all hover:border-primary/40 hover:bg-primary/[0.02] shadow-sm">
+                        <div className="absolute top-6 right-6 flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                            <button
+                                onClick={() => handleStartEdit(addr)}
+                                className="text-muted hover:text-primary p-2 rounded-full hover:bg-primary/10 transition-colors cursor-pointer"
+                                title="Edit Address"
+                            >
+                                <span className="material-symbols-outlined text-[20px]">edit</span>
+                            </button>
                             <button
                                 onClick={() => confirmDelete(addr)}
-                                className="text-muted hover:text-danger p-1 rounded hover:bg-danger/10 transition-colors cursor-pointer"
+                                className="text-muted hover:text-danger p-2 rounded-full hover:bg-danger/10 transition-colors cursor-pointer"
+                                title="Delete Address"
                             >
-                                <span className="material-symbols-outlined text-[18px]">delete</span>
+                                <span className="material-symbols-outlined text-[20px]">delete</span>
                             </button>
                         </div>
-                        <div className="flex items-center gap-2 mb-3">
-                            <span className="material-symbols-outlined text-main font-bold">
-                                {addr.label === 'Home' ? 'home' : 'work'}
-                            </span>
-                            <span className="font-bold text-main">{addr.label}</span>
+                        <div className="flex items-center gap-3 mb-4">
+                            <div className="p-2.5 rounded-xl bg-primary/10 text-primary">
+                                <span className="material-symbols-outlined text-[20px] filled">
+                                    {addr.label === 'Home' ? 'home' : addr.label === 'Office' ? 'work' : 'location_on'}
+                                </span>
+                            </div>
+                            <span className="font-bold text-main text-lg">{addr.label}</span>
                         </div>
-                        <p className="text-body text-sm leading-relaxed">
+                        <p className="text-muted text-sm leading-relaxed pr-12">
                             {addr.address}
                         </p>
                     </div>
                 ))}
             </div>
 
-            {/* Add Address Form */}
+            {/* Add/Edit Address Form */}
             {isAdding && (
-                <div className="mt-4 bg-surface border border-primary/20 rounded-xl p-6 animate-in fade-in slide-in-from-top-4 shadow-sm">
-                    <h4 className="text-main font-bold mb-4">Add New Address</h4>
-                    <form onSubmit={handleAddAddress} className="flex flex-col gap-4">
-                        <div>
-                            <label className="text-muted text-xs uppercase font-bold tracking-wider mb-2 block">Label</label>
-                            <div className="flex gap-4">
+                <div className="mt-4 bg-surface border border-primary/20 rounded-[2.5rem] p-8 md:p-10 animate-in fade-in slide-in-from-top-4 shadow-2xl relative overflow-hidden">
+                    <div className="absolute top-0 right-0 p-8 opacity-5 pointer-events-none">
+                        <span className="material-symbols-outlined text-8xl text-primary">edit_location</span>
+                    </div>
+
+                    <h4 className="text-2xl font-black text-main mb-8 flex items-center gap-3">
+                        <span className="material-symbols-outlined text-primary">{editingAddress ? 'edit' : 'add_location_alt'}</span>
+                        {editingAddress ? 'Edit Address' : 'Add New Address'}
+                    </h4>
+
+                    <form onSubmit={handleSubmit} className="flex flex-col gap-8 relative z-10">
+                        <div className="space-y-4">
+                            <label className="text-main font-black uppercase italic tracking-widest text-xs ml-1 flex items-center gap-2">
+                                <span className="size-1.5 rounded-full bg-primary animate-pulse"></span>
+                                Select Label
+                            </label>
+                            <div className="flex flex-wrap gap-3">
                                 {['Home', 'Office', 'Other'].map(l => (
                                     <button
                                         key={l}
                                         type="button"
                                         onClick={() => setNewLabel(l)}
-                                        className={`px-4 py-2 rounded-lg text-sm font-bold border transition-all cursor-pointer ${newLabel === l
-                                            ? 'bg-primary text-white border-primary shadow-sm'
-                                            : 'bg-transparent text-muted border-dark/10 hover:border-primary/30'
+                                        className={`px-8 py-3 rounded-full text-xs font-black uppercase tracking-widest border transition-all cursor-pointer ${newLabel === l
+                                            ? 'bg-primary text-white border-primary shadow-lg shadow-primary/20 scale-105'
+                                            : 'bg-darker text-muted border-dark/10 hover:border-primary/40'
                                             }`}
                                     >
                                         {l}
@@ -171,30 +219,40 @@ export default function SavedAddresses() {
                                 ))}
                             </div>
                         </div>
-                        <div>
-                            <label className="text-muted text-xs uppercase font-bold tracking-wider mb-2 block">Full Address</label>
+
+                        <div className="space-y-4">
+                            <label className="text-main font-black uppercase italic tracking-widest text-xs ml-1 flex items-center gap-2">
+                                <span className="size-1.5 rounded-full bg-primary animate-pulse"></span>
+                                Full Delivery Address
+                            </label>
                             <textarea
                                 value={newAddress}
                                 onChange={(e) => setNewAddress(e.target.value)}
-                                className="w-full bg-darker border border-dark/10 rounded-lg p-3 text-main text-sm focus:outline-none focus:border-primary min-h-[80px] placeholder:text-muted"
-                                placeholder="Street, Area, City..."
+                                className="w-full bg-darker border border-dark/10 rounded-2xl p-5 text-main text-base focus:outline-none focus:ring-2 focus:ring-primary/50 focus:border-primary transition-all min-h-[120px] placeholder:text-muted/50"
+                                placeholder="e.g. House No. 123, Street 45, Gulberg, Lahore"
                                 required
                             />
                         </div>
-                        <div className="flex justify-end gap-3 mt-2">
+
+                        <div className="flex flex-col sm:flex-row justify-end gap-4 mt-4">
                             <button
                                 type="button"
-                                onClick={() => setIsAdding(false)}
-                                className="px-4 py-2 text-main text-sm font-bold hover:bg-dark/5 rounded-lg transition-colors cursor-pointer"
+                                onClick={handleCancelForm}
+                                className="order-2 sm:order-1 px-8 py-4 text-muted text-xs font-black uppercase tracking-widest hover:text-main transition-colors cursor-pointer"
                             >
                                 Cancel
                             </button>
                             <button
                                 type="submit"
                                 disabled={actionLoading}
-                                className="px-6 py-2 bg-primary text-white text-sm font-bold rounded-lg hover:bg-primary-light transition-colors disabled:opacity-50 shadow-sm cursor-pointer"
+                                className="order-1 sm:order-2 px-10 py-4 bg-primary text-white text-xs font-black uppercase tracking-widest rounded-full hover:bg-primary-light transition-all disabled:opacity-50 shadow-xl shadow-primary/20 cursor-pointer flex items-center justify-center gap-3"
                             >
-                                {actionLoading ? 'Saving...' : 'Save Address'}
+                                {actionLoading ? (
+                                    <span className="size-4 border-2 border-white/30 border-t-white rounded-full animate-spin"></span>
+                                ) : (
+                                    <span className="material-symbols-outlined text-[18px]">save</span>
+                                )}
+                                {actionLoading ? 'Saving...' : editingAddress ? 'Update Address' : 'Save Address'}
                             </button>
                         </div>
                     </form>

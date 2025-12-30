@@ -45,13 +45,13 @@ export default function Coupons() {
     // Confirmation Modal States
     const [confirmModal, setConfirmModal] = useState<{
         isOpen: boolean;
-        type: 'delete' | 'toggle';
+        type: 'delete' | 'toggle' | 'restart';
         couponId: string;
         currentStatus?: boolean;
         title: string;
         message: string;
         btnText: string;
-        variant: 'danger' | 'primary';
+        variant: 'danger' | 'primary' | 'warning';
     }>({
         isOpen: false,
         type: 'delete',
@@ -114,14 +114,30 @@ export default function Coupons() {
         });
     };
 
+    const handleRestart = (id: string) => {
+        setConfirmModal({
+            isOpen: true,
+            type: 'restart',
+            couponId: id,
+            title: "Restart Campaign",
+            message: "This will reset the redemption count back to 0. This campaign can then be reused by customers up to its limit. Proceed?",
+            btnText: "Restart Now",
+            variant: 'warning'
+        });
+    };
+
     const processConfirm = async () => {
         setIsActionLoading(true);
         try {
             if (confirmModal.type === 'delete') {
                 await deleteDoc(doc(db, 'coupons', confirmModal.couponId));
-            } else {
+            } else if (confirmModal.type === 'toggle') {
                 await updateDoc(doc(db, 'coupons', confirmModal.couponId), {
                     isActive: !confirmModal.currentStatus
+                });
+            } else if (confirmModal.type === 'restart') {
+                await updateDoc(doc(db, 'coupons', confirmModal.couponId), {
+                    usedCount: 0
                 });
             }
             setConfirmModal(prev => ({ ...prev, isOpen: false }));
@@ -180,6 +196,7 @@ export default function Coupons() {
                             onDelete={handleDelete}
                             onEdit={(c) => { setEditingCoupon(c); setIsModalOpen(true); }}
                             onToggle={handleToggleActive}
+                            onRestart={handleRestart}
                         />
                     ))}
                 </div>
@@ -208,7 +225,7 @@ export default function Coupons() {
     );
 }
 
-function CouponCard({ coupon, onDelete, onEdit, onToggle }: { coupon: Coupon, onDelete: (id: string) => void, onEdit: (c: Coupon) => void, onToggle: (id: string, s: boolean) => void }) {
+function CouponCard({ coupon, onDelete, onEdit, onToggle, onRestart }: { coupon: Coupon, onDelete: (id: string) => void, onEdit: (c: Coupon) => void, onToggle: (id: string, s: boolean) => void, onRestart: (id: string) => void }) {
     const isFreeItem = coupon.type === 'free_item';
 
     return (
@@ -227,6 +244,9 @@ function CouponCard({ coupon, onDelete, onEdit, onToggle }: { coupon: Coupon, on
                     </div>
                 </div>
                 <div className="flex items-center gap-2">
+                    <button onClick={() => onRestart(coupon.id)} title="Restart Campaign" className="size-8 rounded-xl bg-orange-500/5 border border-orange-500/10 hover:bg-orange-500/20 text-orange-500 transition-all cursor-pointer flex items-center justify-center">
+                        <span className="material-symbols-outlined text-sm">restart_alt</span>
+                    </button>
                     <button onClick={() => onEdit(coupon)} className="size-8 rounded-xl bg-white/5 border border-white/5 hover:bg-white/10 hover:text-primary transition-all cursor-pointer flex items-center justify-center">
                         <span className="material-symbols-outlined text-sm">edit</span>
                     </button>

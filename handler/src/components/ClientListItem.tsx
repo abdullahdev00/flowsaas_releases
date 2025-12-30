@@ -1,18 +1,20 @@
-import { Rocket, ShieldCheck, Database, MessageSquare, Globe, Settings, MoreVertical } from 'lucide-react';
+import { Rocket, ShieldCheck, Database, MessageSquare, Globe, Settings, MoreVertical, type LucideIcon } from 'lucide-react';
 import type { Client } from '../types';
 import { motion } from 'framer-motion';
 
 interface Props {
     client: Client;
     onDeploy: (id: string) => void;
+    onViewConfig: (client: Client) => void;
 }
 
-export default function ClientListItem({ client, onDeploy }: Props) {
+export default function ClientListItem({ client, onDeploy, onViewConfig }: Props) {
     const statusColors = {
         Active: 'bg-green-500/10 text-green-500 border-green-500/20',
         Deploying: 'bg-gold/10 text-gold border-gold/20 animate-pulse',
         Paused: 'bg-gray-500/10 text-gray-500 border-gray-500/20',
         Error: 'bg-red-500/10 text-red-500 border-red-500/20',
+        Idle: 'bg-blue-500/10 text-blue-500 border-blue-500/20',
     };
 
     return (
@@ -33,7 +35,7 @@ export default function ClientListItem({ client, onDeploy }: Props) {
                     <div className="space-y-1">
                         <div className="flex items-center gap-3">
                             <h3 className="text-xl font-black text-white tracking-tight uppercase">{client.name}</h3>
-                            <span className={`px-2 py-0.5 rounded-lg text-[8px] font-black uppercase tracking-widest border ${statusColors[client.status]}`}>
+                            <span className={`px-2 py-0.5 rounded-lg text-[8px] font-black uppercase tracking-widest border ${statusColors[client.status as keyof typeof statusColors]}`}>
                                 {client.status}
                             </span>
                         </div>
@@ -76,11 +78,14 @@ export default function ClientListItem({ client, onDeploy }: Props) {
                         Push Build
                     </button>
 
-                    <button className="size-11 rounded-2xl bg-white/5 border border-white/10 flex items-center justify-center text-gray-400 hover:text-white hover:bg-white/10 transition-all">
+                    <button
+                        onClick={() => onViewConfig(client)}
+                        className="size-11 rounded-2xl bg-white/5 border border-white/10 flex items-center justify-center text-gray-400 hover:text-white hover:bg-white/10 transition-all cursor-pointer"
+                    >
                         <Settings size={18} />
                     </button>
 
-                    <button className="size-11 rounded-2xl bg-white/5 border border-white/10 flex items-center justify-center text-gray-400 hover:text-white hover:bg-white/10 transition-all">
+                    <button className="size-11 rounded-2xl bg-white/5 border border-white/10 flex items-center justify-center text-gray-400 hover:text-white hover:bg-white/10 transition-all cursor-pointer">
                         <MoreVertical size={18} />
                     </button>
                 </div>
@@ -89,7 +94,7 @@ export default function ClientListItem({ client, onDeploy }: Props) {
     );
 }
 
-function FeatureIcon({ active, icon: Icon, label }: { active: boolean, icon: any, label: string }) {
+function FeatureIcon({ active, icon: Icon, label }: { active: boolean, icon: LucideIcon, label: string }) {
     return (
         <div className="flex flex-col items-center gap-2 group/icon">
             <div className={`size-10 rounded-xl flex items-center justify-center transition-all ${active ? 'bg-gold/10 text-gold border border-gold/20 shadow-[0_0_15px_rgba(212,175,55,0.05)]' : 'bg-white/[0.02] text-gray-800 border border-white/5 opacity-50'}`}>

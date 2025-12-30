@@ -34,6 +34,9 @@ export interface Order {
     total: number;
     status: string;
     deliveryMethod: string;
+    shippingAddress?: string;
+    serviceCharges?: number;
+    packingFee?: number;
     tableNumber?: string | null;
     createdAt: number; // Storing as timestamp for persistence
 }

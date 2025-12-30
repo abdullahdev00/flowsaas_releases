@@ -37,9 +37,6 @@ export default function ProfileHeader() {
                 <div className="flex flex-col gap-2 text-center md:text-left flex-1 justify-center">
                     <div className="flex flex-col md:flex-row md:items-center gap-2 md:gap-4">
                         <h2 className="text-main text-2xl font-bold">{user.displayName || "Valued Customer"}</h2>
-                        <span className="inline-flex items-center justify-center bg-primary/10 text-primary border border-primary/20 rounded-full px-3 py-1 text-xs font-bold uppercase tracking-wider w-fit mx-auto md:mx-0">
-                            <span className="material-symbols-outlined text-[14px] mr-1">star</span> Premium
-                        </span>
                     </div>
                     <p className="text-muted">Member since {new Date(user.metadata.creationTime || Date.now()).toLocaleDateString()}</p>
                 </div>

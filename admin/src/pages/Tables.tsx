@@ -23,8 +23,11 @@ import DomainConfig from '../components/tables/DomainConfig';
 import QRDesignModal from '../components/tables/QRDesignModal';
 
 export default function Tables() {
-    const [tables, setTables] = useState<Table[]>([]);
-    const [loading, setLoading] = useState(true);
+    const [tables, setTables] = useState<Table[]>(() => {
+        const cached = localStorage.getItem('tables_cache');
+        return cached ? JSON.parse(cached) : [];
+    });
+    const [loading, setLoading] = useState(!localStorage.getItem('tables_cache'));
     const [isModalOpen, setIsModalOpen] = useState(false);
     const [editingTable, setEditingTable] = useState<Table | null>(null);
 
@@ -50,8 +53,18 @@ export default function Tables() {
         url: ''
     });
 
-    const [mockupConfig, setMockupConfig] = useState<MockupConfig | null>(null);
-    const [baseDomain, setBaseDomain] = useState(window.location.origin);
+    const [mockupConfig, setMockupConfig] = useState<MockupConfig | null>(() => {
+        const cached = localStorage.getItem('qr_mockup_cache');
+        return cached ? JSON.parse(cached) : null;
+    });
+    const [baseDomain, setBaseDomain] = useState(() => {
+        const cached = localStorage.getItem('qr_mockup_cache');
+        if (cached) {
+            const parsed = JSON.parse(cached);
+            return parsed.baseDomain || '';
+        }
+        return '';
+    });
     const [isDesignModalOpen, setIsDesignModalOpen] = useState(false);
     const [isDownloading, setIsDownloading] = useState<string | null>(null);
     const [isProcessing, setIsProcessing] = useState(false);
@@ -64,6 +77,7 @@ export default function Tables() {
                 ...doc.data()
             })) as Table[];
             setTables(tableData);
+            localStorage.setItem('tables_cache', JSON.stringify(tableData));
             setLoading(false);
         });
 
@@ -74,6 +88,7 @@ export default function Tables() {
                 if (docSnap.exists()) {
                     const data = docSnap.data();
                     setMockupConfig(data as any);
+                    localStorage.setItem('qr_mockup_cache', JSON.stringify(data));
                     if (data.baseDomain) setBaseDomain(data.baseDomain);
                 }
             } catch (err) {

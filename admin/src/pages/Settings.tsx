@@ -65,6 +65,10 @@ interface RestaurantSettings {
     };
     promoAttemptsLimit: number;
 
+    // VIP Protocol
+    vipThresholdSpend: number;
+    vipThresholdOrders: number;
+
     updatedAt?: any;
 }
 
@@ -117,7 +121,9 @@ const INITIAL_SETTINGS: RestaurantSettings = {
         counter: true,
         staff: false
     },
-    promoAttemptsLimit: 5
+    promoAttemptsLimit: 5,
+    vipThresholdSpend: 5000,
+    vipThresholdOrders: 10
 };
 
 const SETTINGS_LS_KEY = 'restaurant_settings_cache';
@@ -641,6 +647,52 @@ export default function Settings() {
                         </div>
                     </div>
                 </div>
+            </div>            {/* VIP Protocol */}
+            <div className="bg-surface border border-white/5 rounded-[1.5rem] md:rounded-[2.5rem] p-5 md:p-8 shadow-2xl">
+                <div className="flex items-center gap-3 mb-6 pb-4 border-b border-white/5">
+                    <span className="material-symbols-outlined text-primary text-2xl">diamond</span>
+                    <h2 className="text-lg md:text-xl font-black text-white uppercase tracking-tight">VIP Protocol</h2>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                    <div className="p-6 bg-black/20 rounded-2xl border border-white/5 space-y-4">
+                        <div className="flex items-center gap-3 mb-1">
+                            <span className="material-symbols-outlined text-primary text-sm">payments</span>
+                            <h3 className="text-white font-black uppercase text-xs tracking-widest">Spending Threshold</h3>
+                        </div>
+                        <p className="text-[10px] text-gray-400 font-medium uppercase tracking-wide leading-relaxed">
+                            Customers who spend more than this amount (Rs.) will be automatically tagged as <span className="text-primary font-black">VIP Members</span>.
+                        </p>
+                        <div className="pt-2">
+                            <input
+                                type="number"
+                                value={settings.vipThresholdSpend}
+                                onChange={(e) => setSettings({ ...settings, vipThresholdSpend: parseFloat(e.target.value) || 0 })}
+                                className="w-full bg-black/40 border border-white/10 rounded-xl p-4 text-white font-bold text-lg focus:border-primary outline-none transition-all"
+                                placeholder="e.g. 5000"
+                            />
+                        </div>
+                    </div>
+
+                    <div className="p-6 bg-black/20 rounded-2xl border border-white/5 space-y-4">
+                        <div className="flex items-center gap-3 mb-1">
+                            <span className="material-symbols-outlined text-primary text-sm">reorder</span>
+                            <h3 className="text-white font-black uppercase text-xs tracking-widest">Order Frequency</h3>
+                        </div>
+                        <p className="text-[10px] text-gray-400 font-medium uppercase tracking-wide leading-relaxed">
+                            Customers with more than this number of cycles (completed orders) will be considered <span className="text-primary font-black">VIP</span>.
+                        </p>
+                        <div className="pt-2">
+                            <input
+                                type="number"
+                                value={settings.vipThresholdOrders}
+                                onChange={(e) => setSettings({ ...settings, vipThresholdOrders: parseInt(e.target.value) || 0 })}
+                                className="w-full bg-black/40 border border-white/10 rounded-xl p-4 text-white font-bold text-lg focus:border-primary outline-none transition-all"
+                                placeholder="e.g. 10"
+                            />
+                        </div>
+                    </div>
+                </div>
             </div>
 
             {/* Order Numbering Control */}
@@ -879,13 +931,15 @@ export default function Settings() {
             </div>
 
             {/* Success Message Mobile */}
-            {message && (
-                <div className={`fixed bottom-6 left-4 right-4 md:left-1/2 md:right-auto md:-translate-x-1/2 flex items-center justify-center gap-3 px-6 py-4 rounded-2xl border backdrop-blur-xl animate-in fade-in slide-in-from-bottom-4 z-[100] ${message.includes('success') || message.includes('applied') || message.includes('OPEN') || message.includes('CLOSED') ? 'bg-green-500/10 border-green-500/20 text-green-500' : 'bg-red-500/10 border-red-500/20 text-red-500'
-                    }`}>
-                    <span className="material-symbols-outlined text-sm">{message.includes('success') || message.includes('applied') || message.includes('OPEN') || message.includes('CLOSED') ? 'check_circle' : 'error'}</span>
-                    <span className="text-xs font-bold">{message}</span>
-                </div>
-            )}
+            {
+                message && (
+                    <div className={`fixed bottom-6 left-4 right-4 md:left-1/2 md:right-auto md:-translate-x-1/2 flex items-center justify-center gap-3 px-6 py-4 rounded-2xl border backdrop-blur-xl animate-in fade-in slide-in-from-bottom-4 z-[100] ${message.includes('success') || message.includes('applied') || message.includes('OPEN') || message.includes('CLOSED') ? 'bg-green-500/10 border-green-500/20 text-green-500' : 'bg-red-500/10 border-red-500/20 text-red-500'
+                        }`}>
+                        <span className="material-symbols-outlined text-sm">{message.includes('success') || message.includes('applied') || message.includes('OPEN') || message.includes('CLOSED') ? 'check_circle' : 'error'}</span>
+                        <span className="text-xs font-bold">{message}</span>
+                    </div>
+                )
+            }
 
             {/* Modals */}
             <ConfirmationModal
@@ -919,6 +973,6 @@ export default function Settings() {
                 isLoading={isResetting}
                 variant="danger"
             />
-        </div>
+        </div >
     );
 }

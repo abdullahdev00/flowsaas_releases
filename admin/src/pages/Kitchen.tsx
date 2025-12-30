@@ -35,6 +35,9 @@ export default function Kitchen() {
     const [autoPrintEnabled, setAutoPrintEnabled] = useState(() => {
         return localStorage.getItem('kitchen_auto_print') === 'true';
     });
+    const [soundEnabled, setSoundEnabled] = useState(() => {
+        return localStorage.getItem('kitchen_sound_enabled') !== 'false'; // Default to true
+    });
     const { printOrder, lastOrder, activePrintType } = useThermalPrint();
 
     // To prevent duplicate prints when status changes or re-renders
@@ -61,17 +64,19 @@ export default function Kitchen() {
             });
 
             setOrders((prev: KitchenOrder[]) => {
-                // Play sound ONLY if new orders are added
-                if (prev.length > 0 && ordersData.length > prev.length) {
-                    const audio = new Audio('https://assets.mixkit.co/active_storage/sfx/2869/2869-preview.mp3');
-                    audio.play().catch(e => console.log('Audio playback blocked or failed:', e));
+                // Detect if any NEW order was added (that wasn't in previous list)
+                const previousIds = new Set(prev.map(o => o.id));
+                const newOrders = ordersData.filter(o => !previousIds.has(o.id));
+
+                if (newOrders.length > 0) {
+                    // Play sound only if enabled
+                    if (soundEnabled) {
+                        const audio = new Audio('https://assets.mixkit.co/active_storage/sfx/2869/2869-preview.mp3');
+                        audio.play().catch(e => console.log('Audio playback blocked or failed:', e));
+                    }
 
                     // AUTO PRINT LOGIC
                     if (autoPrintEnabled) {
-                        // Find orders that were NOT in the previous list
-                        const previousIds = new Set(prev.map(o => o.id));
-                        const newOrders = ordersData.filter(o => !previousIds.has(o.id));
-
                         newOrders.forEach(order => {
                             if (!printedOrderIds.current.has(order.id)) {
                                 printOrder(order, 'kot');
@@ -271,6 +276,12 @@ export default function Kitchen() {
                     const newValue = !autoPrintEnabled;
                     setAutoPrintEnabled(newValue);
                     localStorage.setItem('kitchen_auto_print', String(newValue));
+                }}
+                soundEnabled={soundEnabled}
+                onToggleSound={() => {
+                    const newValue = !soundEnabled;
+                    setSoundEnabled(newValue);
+                    localStorage.setItem('kitchen_sound_enabled', String(newValue));
                 }}
             />
 

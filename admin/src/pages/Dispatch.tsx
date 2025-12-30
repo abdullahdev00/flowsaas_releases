@@ -18,6 +18,9 @@ export default function Dispatch() {
     const { user, role, permissions, deliveryMethodAccess } = useAuth();
     const [orders, setOrders] = useState<any[]>([]);
     const [loading, setLoading] = useState(true);
+    const [soundEnabled, setSoundEnabled] = useState(() => {
+        return localStorage.getItem('dispatch_sound_enabled') !== 'false'; // Default to true
+    });
 
     useEffect(() => {
         // Fetch orders that are 'ready' or 'out_for_delivery'
@@ -40,11 +43,15 @@ export default function Dispatch() {
             });
 
             setOrders((prev) => {
-                // Play sound ONLY if new orders are added to the list
-                // This usually happens when an order status changes from 'cooking' to 'ready'
-                if (prev.length > 0 && ordersData.length > prev.length) {
-                    const audio = new Audio('https://assets.mixkit.co/active_storage/sfx/2869/2869-preview.mp3');
-                    audio.play().catch(e => console.log('Audio playback blocked or failed:', e));
+                // Detect if any NEW order was added (that wasn't in previous list)
+                const previousIds = new Set(prev.map(o => o.id));
+                const hasNewOrders = ordersData.some(o => !previousIds.has(o.id));
+
+                if (hasNewOrders) {
+                    if (soundEnabled) {
+                        const audio = new Audio('https://assets.mixkit.co/active_storage/sfx/2869/2869-preview.mp3');
+                        audio.play().catch(e => console.log('Audio playback blocked or failed:', e));
+                    }
                 }
                 return ordersData;
             });
@@ -145,6 +152,12 @@ export default function Dispatch() {
             <DispatchHeader
                 readyCount={stats.ready}
                 outForDeliveryCount={stats.outForDelivery}
+                soundEnabled={soundEnabled}
+                onToggleSound={() => {
+                    const newValue = !soundEnabled;
+                    setSoundEnabled(newValue);
+                    localStorage.setItem('dispatch_sound_enabled', String(newValue));
+                }}
             />
 
             {loading ? (
