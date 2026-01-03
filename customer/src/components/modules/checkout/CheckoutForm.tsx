@@ -147,11 +147,11 @@ export default function CheckoutForm({
                             <span className="material-symbols-outlined">{deliveryMethod === 'dine-in' ? 'chair_alt' : 'schedule'}</span>
                         </div>
                         <div>
-                            <p className="text-base font-semibold text-main tracking-wide">
-                                {deliveryMethod === 'delivery' ? 'Estimated Delivery: 35-45 min' :
-                                    isCounterOrder ? 'Self-Service Counter Kiosk' :
-                                        deliveryMethod === 'pickup' ? 'Ready for Pickup: 20-30 min' :
-                                            `Dining at Table ${tableNumber}`}
+                            <p className="text-base font-semibold text-main tracking-wide whitespace-nowrap">
+                                {deliveryMethod === 'delivery' ? 'As soon as possible' :
+                                    isCounterOrder ? 'Counter Kiosk' :
+                                        deliveryMethod === 'pickup' ? 'As soon as possible' :
+                                            `Table ${tableNumber}`}
                             </p>
                             <p className="text-sm text-muted mt-1">
                                 {deliveryMethod === 'delivery'
