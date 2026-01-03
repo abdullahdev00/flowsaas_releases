@@ -34,36 +34,29 @@ fi
 
 # 2. Extract Project Info
 projectId=$(grep "VITE_FIREBASE_PROJECT_ID=" "$envFile" | cut -d'=' -f2 | tr -d '\r')
+adminSiteId=$(grep "VITE_FIREBASE_ADMIN_SITE_ID=" "$envFile" | cut -d'=' -f2 | tr -d '\r')
+
 echo -e "${GREEN}📦 Firebase Project:${NC} $projectId"
-echo -e "${GREEN}� Active Client:${NC} $CLIENT_PATH"
+echo -e "${GREEN}📦 Admin Site ID:${NC} $adminSiteId"
+echo -e "${GREEN}📍 Active Client:${NC} $CLIENT_PATH"
 
-# 3. Hosting Setup (Smart Detection)
-echo -e "\n${CYAN}🌐 HOSTING CONFIGURATION${NC}"
-echo -e "${PURPLE}Tip: Ek project mein do sites (Customer & Admin) lazmi hain.${NC}"
+# 3. Deployment Mode Selection
+echo -e "\n${CYAN}🎯 SELECT DEPLOYMENT MODE${NC}"
+echo -e "1) ${YELLOW}Customer App Only${NC}"
+echo -e "2) ${YELLOW}Admin App Only${NC}"
+echo -e "3) ${YELLOW}Both (Full Suite)${NC}"
+read -p "$(echo -e ${CYAN}"🔹 Choice [1-3, Default: 3]: "${NC})" deployChoice
+deployChoice=${deployChoice:-3}
 
-# Guess Site IDs
-suggestedAdmin="${projectId}-admin"
+DEPLOY_CUSTOMER=false
+DEPLOY_ADMIN=false
 
-read -p "$(echo -e ${CYAN}"🔹 Enter Customer Site ID [Default: $projectId]: "${NC})" mainSite
-mainSite=${mainSite:-$projectId}
-mainSite=$(echo $mainSite | sed -e 's/https:\/\///' -e 's/.web.app//' -e 's/.firebaseapp.com//')
-
-read -p "$(echo -e ${CYAN}"🔹 Enter Admin Site ID [Suggested: $suggestedAdmin]: "${NC})" adminSite
-# If user wants admin but hits enter, we use suggestion. If they want to SKIP, they should know.
-# Let's change logic: ask if they want to deploy admin.
-read -p "$(echo -e ${CYAN}"❓ Do you want to deploy ADMIN app? (y/n) [Default: n]: "${NC})" deployAdmin
-deployAdmin=${deployAdmin:-n}
-
-if [[ "$deployAdmin" == "y" || "$deployAdmin" == "Y" ]]; then
-    if [ -z "$adminSite" ]; then
-        adminSite=$suggestedAdmin
-    fi
-    adminSite=$(echo $adminSite | sed -e 's/https:\/\///' -e 's/.web.app//' -e 's/.firebaseapp.com//')
-    echo -e "${GREEN}✅ Admin will be deployed to:${NC} $adminSite.web.app"
-else
-    adminSite=""
-    echo -e "${PURPLE}ℹ️ Skipping Admin deployment.${NC}"
-fi
+case $deployChoice in
+    1) DEPLOY_CUSTOMER=true ;;
+    2) DEPLOY_ADMIN=true ;;
+    3) DEPLOY_CUSTOMER=true; DEPLOY_ADMIN=true ;;
+    *) echo -e "${RED}Invalid choice. Exiting.${NC}"; exit 1 ;;
+esac
 
 # 4. Synchronization Phase
 echo -e "\n${YELLOW}🔄 PHASE 1: SYNCHRONIZATION${NC}"
@@ -72,36 +65,44 @@ cp -f "$envFile" "admin/.env" && echo -e "  - Admin .env synced"
 cp -f "$envFile" "customer/.env" && echo -e "  - Customer .env synced"
 
 # Sync Customer Branding
-[ -f "$CLIENT_PATH/index.css" ] && cp "$CLIENT_PATH/index.css" "customer/src/index.css" && echo -e "  - Styles (CSS) synced"
-[ -f "$CLIENT_PATH/restaurant.ts" ] && cp "$CLIENT_PATH/restaurant.ts" "customer/src/config/restaurant.ts" && echo -e "  - Config (TS) synced"
+if [[ "$DEPLOY_CUSTOMER" == true ]]; then
+    [ -f "$CLIENT_PATH/index.css" ] && cp "$CLIENT_PATH/index.css" "customer/src/index.css" && echo -e "  - Styles (CSS) synced"
+    [ -f "$CLIENT_PATH/restaurant.ts" ] && cp "$CLIENT_PATH/restaurant.ts" "customer/src/config/restaurant.ts" && echo -e "  - Config (TS) synced"
+fi
 
 # Sync Public Assets
 if [ -d "$CLIENT_PATH/public" ]; then
-    cp -r "$CLIENT_PATH/public/." "customer/public/"
-    cp -r "$CLIENT_PATH/public/." "admin/public/"
+    [[ "$DEPLOY_CUSTOMER" == true ]] && cp -r "$CLIENT_PATH/public/." "customer/public/"
+    [[ "$DEPLOY_ADMIN" == true ]] && cp -r "$CLIENT_PATH/public/." "admin/public/"
     echo -e "  - Public Assets (Logos/Icons) synced"
 fi
 
 # 5. Mapping Phase
 echo -e "\n${YELLOW}🎯 PHASE 2: TARGET MAPPING${NC}"
-cd customer
-firebase target:clear hosting customer-app --project "$projectId" > /dev/null 2>&1
-firebase target:apply hosting customer-app "$mainSite" --project "$projectId"
-cd ..
+if [[ "$DEPLOY_CUSTOMER" == true ]]; then
+    echo -e "  - Mapping Customer App to: $projectId"
+    cd customer
+    firebase target:clear hosting customer-app --project "$projectId" > /dev/null 2>&1
+    firebase target:apply hosting customer-app "$projectId" --project "$projectId"
+    cd ..
+fi
 
-if [ -n "$adminSite" ]; then
+if [[ "$DEPLOY_ADMIN" == true ]]; then
+    echo -e "  - Mapping Admin App to: $adminSiteId"
     cd admin
     firebase target:clear hosting admin-app --project "$projectId" > /dev/null 2>&1
-    firebase target:apply hosting admin-app "$adminSite" --project "$projectId"
+    firebase target:apply hosting admin-app "$adminSiteId" --project "$projectId"
     cd ..
 fi
 
 # 6. Build Phase
 echo -e "\n${YELLOW}🛠 PHASE 3: BUILDING APPLICATIONS${NC}"
-echo -e "${CYAN}Building Customer App...${NC}"
-cd customer && pnpm install --quiet && pnpm build && cd ..
+if [[ "$DEPLOY_CUSTOMER" == true ]]; then
+    echo -e "${CYAN}Building Customer App...${NC}"
+    cd customer && pnpm install --quiet && pnpm build && cd ..
+fi
 
-if [ -n "$adminSite" ]; then
+if [[ "$DEPLOY_ADMIN" == true ]]; then
     echo -e "${CYAN}Building Admin App...${NC}"
     cd admin && pnpm install --quiet && pnpm build && cd ..
 fi
@@ -109,39 +110,36 @@ fi
 # 7. Deployment Phase
 echo -e "\n${YELLOW}🚀 PHASE 4: LIVE DEPLOYMENT${NC}"
 
-# Always deploy Rules & Indexes first
-echo -e "${CYAN}Deploying Firestore Rules & Indexes...${NC}"
-cd admin
-firebase deploy --only firestore:rules,firestore:indexes --project "$projectId"
-cd ..
+# Always deploy Rules & Indexes if Admin is involved (or just to be safe)
+if [[ "$DEPLOY_ADMIN" == true ]]; then
+    echo -e "${CYAN}Deploying Firestore Rules & Indexes...${NC}"
+    cd admin
+    firebase deploy --only firestore:rules,firestore:indexes --project "$projectId"
+    cd ..
+fi
 
 # Deploy Hosting
 echo -e "${CYAN}Deploying Hosting Sites...${NC}"
-if [ -n "$adminSite" ]; then
-    # Deploy Customer
-    echo -e "${PURPLE}  - Uploading Customer App...${NC}"
-    cd customer
-    firebase deploy --only hosting:customer-app --project "$projectId"
-    cd ..
-    
-    # Deploy Admin
-    echo -e "${PURPLE}  - Uploading Admin App...${NC}"
-    cd admin
-    firebase deploy --only hosting:admin-app --project "$projectId"
-    cd ..
-else
-    # Deploy only customer
+
+if [[ "$DEPLOY_CUSTOMER" == true ]]; then
     echo -e "${PURPLE}  - Uploading Customer App...${NC}"
     cd customer
     firebase deploy --only hosting:customer-app --project "$projectId"
     cd ..
 fi
 
+if [[ "$DEPLOY_ADMIN" == true ]]; then
+    echo -e "${PURPLE}  - Uploading Admin App...${NC}"
+    cd admin
+    firebase deploy --only hosting:admin-app --project "$projectId"
+    cd ..
+fi
+
 echo -e "\n${GREEN}==============================================${NC}"
 echo -e "${GREEN}   ✨ ALHUMDULLILAH! DEPLOYMENT COMPLETE    ${NC}"
 echo -e "${GREEN}==============================================${NC}"
-echo -e "Customer: https://$mainSite.web.app"
-[ -n "$adminSite" ] && echo -e "Admin:    https://$adminSite.web.app"
+[[ "$DEPLOY_CUSTOMER" == true ]] && echo -e "Customer: https://$projectId.web.app"
+[[ "$DEPLOY_ADMIN" == true ]] && echo -e "Admin:    https://$adminSiteId.web.app"
 echo -e "${CYAN}----------------------------------------------${NC}"
 
 read -p "Press Enter to finish..."

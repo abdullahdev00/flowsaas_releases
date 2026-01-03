@@ -22,6 +22,7 @@ interface CartStore {
     kitchenInstructions: string;
     appliedCoupon: any | null;
     tableNumber: string | null;
+    tableTimestamp: number | null;
     addItem: (item: MenuItem, quantity?: number, variant?: Variant, notes?: string) => void;
     removeItem: (cartItemId: string) => void;
     updateQuantity: (cartItemId: string, quantity: number) => void;
@@ -45,6 +46,7 @@ export const useCartStore = create<CartStore>()(
             kitchenInstructions: '',
             appliedCoupon: null,
             tableNumber: null,
+            tableTimestamp: null,
             isCounterOrder: false,
             addItem: (item, quantity = 1, variant, notes) => set((state) => {
                 const cartItemId = variant ? `${item.id}-${variant.id}` : item.id;
@@ -103,11 +105,21 @@ export const useCartStore = create<CartStore>()(
                 }),
             })),
             setKitchenInstructions: (text: string) => set({ kitchenInstructions: text }),
-            setTableNumber: (number) => set({ tableNumber: number }),
+            setTableNumber: (number) => set({
+                tableNumber: number,
+                tableTimestamp: number ? Date.now() : null
+            }),
             setIsCounterOrder: (active) => set({ isCounterOrder: active }),
             applyCoupon: (coupon) => set({ appliedCoupon: coupon }),
             removeCoupon: () => set({ appliedCoupon: null }),
-            clearCart: () => set({ items: [], kitchenInstructions: '', appliedCoupon: null, tableNumber: null, isCounterOrder: false }),
+            clearCart: () => set({
+                items: [],
+                kitchenInstructions: '',
+                appliedCoupon: null,
+                tableNumber: null,
+                tableTimestamp: null,
+                isCounterOrder: false
+            }),
             getTotalPrice: () => {
                 return get().items.reduce((total, item) => total + (item.price * item.quantity), 0);
             },

@@ -4,9 +4,10 @@ interface ActiveOrdersModalProps {
     orders: any[];
     onClose: () => void;
     onEdit: (order: any) => void;
+    onPrint: (order: any) => void;
 }
 
-const ActiveOrdersModal: FC<ActiveOrdersModalProps> = ({ orders, onClose, onEdit }) => {
+const ActiveOrdersModal: FC<ActiveOrdersModalProps> = ({ orders, onClose, onEdit, onPrint }) => {
     return (
         <div
             className="fixed inset-0 z-[200] flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm cursor-default"
@@ -37,7 +38,9 @@ const ActiveOrdersModal: FC<ActiveOrdersModalProps> = ({ orders, onClose, onEdit
                             <div key={order.id} className="bg-white/5 border border-white/10 rounded-2xl p-4 flex items-center justify-between group hover:bg-white/[0.08] transition-all">
                                 <div className="space-y-1">
                                     <div className="flex items-center gap-2">
-                                        <span className="text-xs font-black text-white uppercase tracking-tighter">#{order.id.slice(-6).toUpperCase()}</span>
+                                        <span className="text-xs font-black text-white uppercase tracking-tighter">
+                                            #{order.orderNumber ? order.orderNumber.toString().padStart(3, '0') : order.id.slice(-6).toUpperCase()}
+                                        </span>
                                         <span className={`text-[8px] px-2 py-0.5 rounded-lg border border-white/10 text-primary uppercase font-black tracking-widest bg-primary/5`}>
                                             {order.deliveryMethod}
                                         </span>
@@ -54,12 +57,21 @@ const ActiveOrdersModal: FC<ActiveOrdersModalProps> = ({ orders, onClose, onEdit
                                         {order.items?.length || 0} Items • {order.createdAt?.seconds ? new Date(order.createdAt.seconds * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : 'Just now'}
                                     </p>
                                 </div>
-                                <button
-                                    onClick={() => onEdit(order)}
-                                    className="px-4 py-2 bg-primary text-black rounded-xl font-black uppercase text-[10px] tracking-widest hover:scale-105 active:scale-95 transition-all shadow-lg shadow-primary/20"
-                                >
-                                    Edit Order
-                                </button>
+                                <div className="flex items-center gap-2">
+                                    <button
+                                        onClick={() => onPrint(order)}
+                                        className="size-9 rounded-xl bg-white/5 border border-white/10 flex items-center justify-center text-gray-400 hover:text-white hover:bg-white/10 transition-all cursor-pointer"
+                                        title="Print Receipt"
+                                    >
+                                        <span className="material-symbols-outlined text-lg">print</span>
+                                    </button>
+                                    <button
+                                        onClick={() => onEdit(order)}
+                                        className="px-4 py-2 bg-primary text-black rounded-xl font-black uppercase text-[10px] tracking-widest hover:scale-105 active:scale-95 transition-all shadow-lg shadow-primary/20 cursor-pointer"
+                                    >
+                                        Edit Order
+                                    </button>
+                                </div>
                             </div>
                         ))
                     )}

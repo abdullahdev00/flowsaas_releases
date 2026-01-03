@@ -2,12 +2,19 @@ import { useNavigate } from 'react-router-dom';
 import { signOut } from 'firebase/auth';
 import { auth } from '../../../lib/firebase';
 import { useAuthStore } from '../../../store/useAuthStore';
+import { useState } from 'react';
+import ConfirmationModal from '../../ui/ConfirmationModal';
 
 export default function ProfileHeader() {
     const { user } = useAuthStore();
     const navigate = useNavigate();
+    const [isLogoutModalOpen, setIsLogoutModalOpen] = useState(false);
 
-    const handleLogout = async () => {
+    const handleLogoutClick = () => {
+        setIsLogoutModalOpen(true);
+    };
+
+    const confirmLogout = async () => {
         try {
             await signOut(auth);
             // Disable auto-selection for One Tap to ensure the user stays logged out
@@ -17,6 +24,8 @@ export default function ProfileHeader() {
             navigate('/');
         } catch (error) {
             console.error("Error signing out: ", error);
+        } finally {
+            setIsLogoutModalOpen(false);
         }
     };
 
@@ -42,13 +51,25 @@ export default function ProfileHeader() {
                 </div>
                 <div className="flex flex-wrap items-center gap-3 shrink-0 h-fit self-center md:self-start justify-center md:justify-end">
                     <button
-                        onClick={handleLogout}
-                        className="bg-transparent hover:bg-danger/5 text-danger border border-danger/20 hover:border-danger/40 px-4 py-2 rounded-lg text-sm font-medium transition-colors flex items-center gap-2 cursor-pointer"
+                        onClick={handleLogoutClick}
+                        className="bg-transparent hover:bg-danger/5 text-danger border border-danger/20 hover:border-danger/40 px-5 py-2.5 rounded-full text-sm font-black uppercase tracking-widest transition-all transition-colors flex items-center gap-2 cursor-pointer"
                     >
                         <span className="material-symbols-outlined text-[18px]">logout</span> Logout
                     </button>
                 </div>
             </div>
+
+            <ConfirmationModal
+                isOpen={isLogoutModalOpen}
+                onClose={() => setIsLogoutModalOpen(false)}
+                onConfirm={confirmLogout}
+                title="Log Out?"
+                message="Are you sure you want to log out of your account? You will need to sign in again to access your profile."
+                confirmText="Log Out"
+                cancelText="Stay"
+                variant="danger"
+                icon="logout"
+            />
         </section>
     );
 }

@@ -1,6 +1,6 @@
 import React, { useEffect, useImperativeHandle, forwardRef } from 'react';
 import { doc, getDoc, setDoc, serverTimestamp, collection, query, where, getDocs, limit, deleteDoc, writeBatch } from 'firebase/firestore';
-import { GoogleAuthProvider, signInWithCredential, signInWithRedirect, getRedirectResult } from 'firebase/auth';
+import { GoogleAuthProvider, signInWithCredential, signInWithPopup } from 'firebase/auth';
 import { auth, db } from '../../lib/firebase';
 import { useAuthStore } from '../../store/useAuthStore';
 
@@ -20,7 +20,7 @@ export interface GoogleOneTapRef {
 }
 
 const GoogleOneTap = forwardRef<GoogleOneTapRef, {}>((_, ref) => {
-    const { user, loading } = useAuthStore();
+    const { user, loading, setLoading } = useAuthStore();
     const isInitialized = React.useRef(false);
 
     const syncUserToFirestore = async (user: any) => {
@@ -92,14 +92,24 @@ const GoogleOneTap = forwardRef<GoogleOneTapRef, {}>((_, ref) => {
         }
     };
 
-    const handleGoogleRedirect = async () => {
+    const isProcessing = React.useRef(false);
+
+    const handleGooglePopup = async () => {
+        if (isProcessing.current) return;
+        isProcessing.current = true;
+        setLoading(true); // Show loading in UI
         try {
             const provider = new GoogleAuthProvider();
-            // Force the account selection screen
             provider.setCustomParameters({ prompt: 'select_account' });
-            await signInWithRedirect(auth, provider);
+            const result = await signInWithPopup(auth, provider);
+            if (result.user) {
+                await syncUserToFirestore(result.user);
+            }
         } catch (error) {
-            console.error("Redirect login failed:", error);
+            console.error("Popup login failed:", error);
+        } finally {
+            isProcessing.current = false;
+            setLoading(false); // Hide loading in UI
         }
     };
 
@@ -111,48 +121,52 @@ const GoogleOneTap = forwardRef<GoogleOneTapRef, {}>((_, ref) => {
                 document.cookie = `g_state=;path=/;expires=${expireDate}`;
                 document.cookie = `g_state=;path=/auth;expires=${expireDate}`;
 
-                // Increase timeout to ensure the click event is fully processed by the browser
-                // this prevents Chrome from thinking the click was an "outside tap"
                 setTimeout(() => {
                     try {
                         window.google.accounts.id.prompt((notification: any) => {
-                            console.log("Manual prompt notification:", notification);
+                            console.log("One Tap Notification:", notification.getMomentType());
 
-                            // If One Tap is skipped, dismissed, or blocked, trigger the standard redirect
-                            if (notification.isNotDisplayed() || notification.isSkippedMoment() || notification.isDismissedMoment()) {
-                                const reason = notification.getNotDisplayedReason?.() || notification.getSkippedReason?.() || "unknown";
-                                console.warn(`One Tap auto-skipped (${reason}), falling back to redirect...`);
-                                handleGoogleRedirect();
+                            // 1. If One Tap is BLOCKED or suppressed (Not Displayed)
+                            if (notification.isNotDisplayed()) {
+                                const reason = notification.getNotDisplayedReason?.() || "unknown";
+                                console.warn(`One Tap blocked/suppressed (${reason}), falling back to popup...`);
+                                handleGooglePopup();
+                                return;
+                            }
+
+                            // 2. If it was SKIPPED by the library (e.g. cooldown) - fallback to popup
+                            if (notification.isSkippedMoment()) {
+                                const reason = notification.getSkippedReason?.() || "unknown";
+                                // Special case: if user already chose an account in the UI, don't show popup
+                                if (reason !== 'account_selection_chosen') {
+                                    console.warn(`One Tap skipped (${reason}), falling back to popup...`);
+                                    handleGooglePopup();
+                                }
+                                return;
+                            }
+
+                            // 3. If user MANUALLY DISMISSED it (isDismissedMoment)
+                            if (notification.isDismissedMoment()) {
+                                console.log("User manually closed One Tap. Doing nothing.");
+                                return; // AS PER PLAN: Do nothing if user closes it themselves
                             }
                         });
                     } catch (err) {
                         console.error("Manual prompt error:", err);
-                        handleGoogleRedirect();
+                        handleGooglePopup();
                     }
                 }, 150);
             } else {
-                handleGoogleRedirect();
+                handleGooglePopup();
             }
         }
     }));
 
     useEffect(() => {
-        // Handle the result after returning from Google Redirect
-        const checkRedirectResult = async () => {
-            try {
-                const result = await getRedirectResult(auth);
-                if (result?.user) {
-                    await syncUserToFirestore(result.user);
-                }
-            } catch (error) {
-                console.error("Error getting redirect result:", error);
-            }
-        };
-        checkRedirectResult();
-
         if (user || loading || isInitialized.current) return;
 
         const handleCredentialResponse = async (response: any) => {
+            setLoading(true); // Show loading in UI
             try {
                 const credential = GoogleAuthProvider.credential(response.credential);
                 const result = await signInWithCredential(auth, credential);
@@ -161,6 +175,8 @@ const GoogleOneTap = forwardRef<GoogleOneTapRef, {}>((_, ref) => {
                 }
             } catch (error) {
                 console.error("Error signing in with Google One Tap", error);
+            } finally {
+                setLoading(false); // Hide loading in UI
             }
         };
 

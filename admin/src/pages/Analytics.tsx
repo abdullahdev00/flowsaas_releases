@@ -8,6 +8,7 @@ export default function Analytics() {
     const [deals, setDeals] = useState<any[]>([]);
     const [loading, setLoading] = useState(true);
     const [selectedTimeRange, setSelectedTimeRange] = useState('Last 7 Days');
+    const [showFullPortfolio, setShowFullPortfolio] = useState(false);
 
     useEffect(() => {
         setLoading(true);
@@ -75,14 +76,17 @@ export default function Analytics() {
         const counts: any = {};
         orders.forEach(order => {
             order.items?.forEach((item: any) => {
-                const id = item.id;
-                if (!counts[id]) {
-                    const p = products.find(prod => prod.id === id);
-                    const d = deals.find(deal => deal.id === id);
+                const variantId = item.selectedVariant?.id || '';
+                const key = variantId ? `${item.id}-${variantId}` : item.id;
+
+                if (!counts[key]) {
+                    const p = products.find(prod => prod.id === item.id);
+                    const d = deals.find(deal => deal.id === item.id);
                     const master = p || d;
 
-                    counts[id] = {
+                    counts[key] = {
                         name: item.title || master?.title || 'Unknown',
+                        variantLabel: item.selectedVariant?.label || '',
                         category: item.category || master?.category || 'General',
                         price: item.price || master?.price || 0,
                         sold: 0,
@@ -90,8 +94,8 @@ export default function Analytics() {
                         img: item.imageUrl || master?.imageUrl || ''
                     };
                 }
-                counts[id].sold += (item.quantity || 1);
-                counts[id].revenue += (item.price || 0) * (item.quantity || 1);
+                counts[key].sold += (item.quantity || 1);
+                counts[key].revenue += (item.price || 0) * (item.quantity || 1);
             });
         });
 
@@ -344,12 +348,19 @@ export default function Analytics() {
                         <div className="size-8 rounded-lg bg-primary/10 border border-primary/20 flex items-center justify-center">
                             <span className="material-symbols-outlined text-primary text-sm font-black">inventory_2</span>
                         </div>
-                        <h3 className="text-lg font-black text-white uppercase tracking-tight">Top Performance Assets</h3>
+                        <h3 className="text-lg font-black text-white uppercase tracking-tight">
+                            {showFullPortfolio ? `Full Asset Portfolio (${itemsSummary.length})` : 'Top Performance Assets'}
+                        </h3>
                     </div>
-                    <a href="/menu" className="flex items-center gap-2 text-[9px] font-black text-primary hover:text-white uppercase tracking-[0.2em] transition-all group">
-                        Full Portfolio Analysis
-                        <span className="material-symbols-outlined text-xs group-hover:translate-x-1 transition-transform">arrow_forward</span>
-                    </a>
+                    <button
+                        onClick={() => setShowFullPortfolio(!showFullPortfolio)}
+                        className="flex items-center gap-2 text-[9px] font-black text-primary hover:text-white uppercase tracking-[0.2em] transition-all group cursor-pointer"
+                    >
+                        {showFullPortfolio ? 'Collapse Portfolio' : 'Full Portfolio Analysis'}
+                        <span className={`material-symbols-outlined text-xs group-hover:translate-x-1 transition-transform ${showFullPortfolio ? 'rotate-90' : ''}`}>
+                            {showFullPortfolio ? 'expand_less' : 'arrow_forward'}
+                        </span>
+                    </button>
                 </div>
 
                 {/* Desktop Items Table */}
@@ -365,10 +376,11 @@ export default function Analytics() {
                             </tr>
                         </thead>
                         <tbody className="divide-y divide-white/5">
-                            {itemsSummary.slice(0, 8).map((item: any) => (
+                            {itemsSummary.slice(0, showFullPortfolio ? undefined : 8).map((item: any) => (
                                 <TopItemRow
                                     key={item.id || item.name}
                                     name={item.name}
+                                    variantLabel={item.variantLabel}
                                     category={item.category}
                                     price={item.price.toFixed(0)}
                                     sold={item.sold.toString()}
@@ -392,13 +404,16 @@ export default function Analytics() {
 
                 {/* Mobile Items Cards */}
                 <div className="md:hidden divide-y divide-white/5">
-                    {itemsSummary.slice(0, 8).map((item: any) => (
+                    {itemsSummary.slice(0, showFullPortfolio ? undefined : 8).map((item: any) => (
                         <div key={item.id || item.name} className="p-5 flex items-center gap-4 hover:bg-white/[0.02] transition-colors">
                             <div className="size-14 rounded-[1.2rem] bg-black/40 border border-white/10 shrink-0 overflow-hidden">
                                 <img src={item.img} alt={item.name} className="size-full object-cover grayscale-[0.2] hover:grayscale-0 transition-all" />
                             </div>
                             <div className="flex-1 min-w-0">
-                                <p className="text-white font-black text-xs uppercase truncate tracking-tight">{item.name}</p>
+                                <p className="text-white font-black text-xs uppercase truncate tracking-tight">
+                                    {item.name}
+                                    {item.variantLabel && <span className="text-primary ml-1.5 opacity-80">[{item.variantLabel}]</span>}
+                                </p>
                                 <p className="text-gray-600 text-[8px] font-black uppercase tracking-widest mt-0.5">{item.category}</p>
                                 <div className="flex items-center gap-3 mt-2">
                                     <span className="text-primary font-black text-[10px]">Rs. {item.revenue.toFixed(0)}</span>
@@ -504,7 +519,7 @@ function CategoryProgress({ label, percent, color }: any) {
     );
 }
 
-function TopItemRow({ name, category, price, sold, revenue, img }: any) {
+function TopItemRow({ name, variantLabel, category, price, sold, revenue, img }: any) {
     return (
         <tr className="group hover:bg-white/[0.02] transition-colors border-b border-white/[0.02]">
             <td className="p-6 pl-8">
@@ -513,7 +528,12 @@ function TopItemRow({ name, category, price, sold, revenue, img }: any) {
                         <img src={img} alt={name} className="size-full object-cover grayscale-[0.5] group-hover:grayscale-0 group-hover:scale-110 transition-all duration-500" />
                         <div className="absolute inset-0 bg-primary/5 opacity-0 group-hover:opacity-100 transition-opacity"></div>
                     </div>
-                    <p className="font-black text-white text-sm uppercase tracking-tight group-hover:text-primary transition-colors">{name}</p>
+                    <div className="flex flex-col">
+                        <p className="font-black text-white text-sm uppercase tracking-tight group-hover:text-primary transition-colors">{name}</p>
+                        {variantLabel && (
+                            <p className="text-[10px] font-bold text-primary/70 uppercase tracking-widest mt-0.5">{variantLabel}</p>
+                        )}
+                    </div>
                 </div>
             </td>
             <td className="p-6">

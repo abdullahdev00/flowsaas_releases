@@ -48,7 +48,7 @@ export default function OrderListItem({ order, onStatusChange, onViewDetails }: 
             {/* --- MOBILE/TABLET ONLY: Identity Header --- */}
             <div className="lg:hidden flex items-center justify-between mb-0.5">
                 <span className={`font-mono font-black text-[10px] tracking-[0.2em] px-2 py-1 rounded-lg bg-white/5 border border-white/5 ${status === 'pending' ? 'text-primary border-primary/20 bg-primary/5' : 'text-gray-500'}`}>
-                    #{order.orderNumber || id.slice(-4).toUpperCase()}
+                    #{order.orderNumber ? order.orderNumber.toString().padStart(3, '0') : id.slice(-4).toUpperCase()}
                 </span>
                 <span className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-black/40 border ${styles.border} ${styles.text} text-[9px] font-black uppercase tracking-[0.15em]`}>
                     <span className={`size-1.5 rounded-full ${status === 'completed' ? 'bg-gray-700' : (styles.accent ? styles.accent.replace('bg-', 'bg-') : 'bg-red-500')}`}></span>
@@ -59,7 +59,7 @@ export default function OrderListItem({ order, onStatusChange, onViewDetails }: 
             {/* 1. Primary Identity (Hidden on Mobile/Tablet Header already) */}
             <div className="hidden lg:flex lg:col-span-1 items-center">
                 <span className={`font-mono font-black text-[13px] tracking-[0.2em] ${status === 'pending' ? 'text-primary' : 'text-gray-600'}`}>
-                    #{order.orderNumber || id.slice(-4).toUpperCase()}
+                    #{order.orderNumber ? order.orderNumber.toString().padStart(3, '0') : id.slice(-4).toUpperCase()}
                 </span>
             </div>
 

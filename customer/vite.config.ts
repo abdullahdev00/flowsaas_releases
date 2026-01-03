@@ -46,6 +46,21 @@ export default defineConfig(({ mode }) => {
         }
       })
     ],
+    build: {
+      rollupOptions: {
+        output: {
+          manualChunks: {
+            'vendor-firebase': ['firebase/app', 'firebase/firestore', 'firebase/auth', 'firebase/storage', 'firebase/analytics'],
+            'vendor-react': ['react', 'react-dom', 'react-router-dom'],
+            'vendor-utils': ['zustand', '@tanstack/react-query', 'html5-qrcode']
+          }
+        }
+      },
+      chunkSizeWarningLimit: 1000,
+      minify: 'esbuild',
+      cssMinify: true,
+      sourcemap: false
+    }
   }
 })
 

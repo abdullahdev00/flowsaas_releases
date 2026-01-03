@@ -51,7 +51,7 @@ export const KitchenOrderCard: React.FC<KitchenOrderCardProps> = ({
                 <div className="flex flex-col">
                     <div className="flex items-center gap-2 mb-1">
                         <span className="text-[10px] font-black text-gray-500 uppercase tracking-widest">Ticket</span>
-                        <span className="text-sm font-black text-white uppercase tracking-tighter">#{order.orderNumber || order.id.slice(-6).toUpperCase()}</span>
+                        <span className="text-sm font-black text-white uppercase tracking-tighter">#{order.orderNumber ? order.orderNumber.toString().padStart(3, '0') : order.id.slice(-6).toUpperCase()}</span>
                     </div>
                     <div className="flex items-center gap-2">
                         {order.deliveryMethod === 'dine_in' ? (

@@ -1,14 +1,18 @@
 import { useEffect } from 'react';
 import { BrowserRouter as Router, Routes, Route, useLocation } from 'react-router-dom';
+import { Suspense, lazy } from 'react';
 import Layout from './components/layout/Layout';
-import Home from './pages/Home';
-import Menu from './pages/Menu';
-import About from './pages/About';
-import Cart from './pages/Cart';
-import Checkout from './pages/Checkout';
-import Profile from './pages/Profile';
-import ProductDetails from './pages/ProductDetails';
-import NotFound from './pages/NotFound';
+
+// Lazy load pages
+const Home = lazy(() => import('./pages/Home'));
+const Menu = lazy(() => import('./pages/Menu'));
+const About = lazy(() => import('./pages/About'));
+const Cart = lazy(() => import('./pages/Cart'));
+const Checkout = lazy(() => import('./pages/Checkout'));
+const Profile = lazy(() => import('./pages/Profile'));
+const ProductDetails = lazy(() => import('./pages/ProductDetails'));
+const OrderSuccessPage = lazy(() => import('./pages/OrderSuccessPage'));
+const NotFound = lazy(() => import('./pages/NotFound'));
 import { useSettingsStore } from './store/useSettingsStore';
 import { usePWAStore } from './store/usePWAStore';
 import { useCartStore } from './store/useCartStore';
@@ -71,16 +75,26 @@ function AppContent() {
     <>
       <ScrollToTop />
       <Layout>
-        <Routes>
-          <Route path="/" element={<Home />} />
-          <Route path="/menu" element={<Menu />} />
-          <Route path="/menu/:productSlug" element={<ProductDetails />} />
-          <Route path="/about" element={<About />} />
-          <Route path="/cart" element={<Cart />} />
-          <Route path="/checkout" element={<Checkout />} />
-          <Route path="/profile" element={<Profile />} />
-          <Route path="*" element={<NotFound />} />
-        </Routes>
+        <Suspense fallback={
+          <div className="min-h-[60vh] flex items-center justify-center">
+            <div className="flex flex-col items-center gap-4">
+              <div className="size-12 border-4 border-primary/20 border-t-primary rounded-full animate-spin"></div>
+              <p className="text-muted text-xs font-black uppercase tracking-widest animate-pulse">Loading...</p>
+            </div>
+          </div>
+        }>
+          <Routes>
+            <Route path="/" element={<Home />} />
+            <Route path="/menu" element={<Menu />} />
+            <Route path="/menu/:productSlug" element={<ProductDetails />} />
+            <Route path="/about" element={<About />} />
+            <Route path="/cart" element={<Cart />} />
+            <Route path="/checkout" element={<Checkout />} />
+            <Route path="/profile" element={<Profile />} />
+            <Route path="/order-success/:orderId" element={<OrderSuccessPage />} />
+            <Route path="*" element={<NotFound />} />
+          </Routes>
+        </Suspense>
       </Layout>
     </>
   );

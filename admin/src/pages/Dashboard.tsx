@@ -208,7 +208,7 @@ export default function Dashboard() {
                                 {liveOrders.map(order => (
                                     <OrderRow
                                         key={order.id}
-                                        id={`#${order.id.slice(-6).toUpperCase()}`}
+                                        id={order.orderNumber ? `#${order.orderNumber.toString().padStart(3, '0')}` : `#${order.id.slice(-6).toUpperCase()}`}
                                         customer={order.contactInfo?.fullName || order.customerName || 'Guest Customer'}
                                         subtitle={order.deliveryMethod === 'dine_in' ? 'Dine In' : order.deliveryMethod?.toUpperCase() || 'Web Order'}
                                         items={order.items?.map((i: any) => `${i.quantity}x ${i.title}`).join(', ') || 'No items'}

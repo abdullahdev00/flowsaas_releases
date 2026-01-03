@@ -4,6 +4,7 @@ import { doc, updateDoc, arrayUnion, serverTimestamp } from 'firebase/firestore'
 import { useAuth } from '../../context/AuthContext';
 import OrderReceipts from './OrderReceipts';
 import { useThermalPrint } from '../../hooks/useThermalPrint';
+import { useConfig } from '../../context/ConfigContext';
 
 interface OrderDetailsModalProps {
     order: any;
@@ -12,9 +13,10 @@ interface OrderDetailsModalProps {
 
 export default function OrderDetailsModal({ order: initialOrder, onClose }: OrderDetailsModalProps) {
     const { user } = useAuth();
+    const { settings } = useConfig();
     const [order, setOrder] = useState(initialOrder);
     if (!order) return null;
-    const { printOrder, isPrinting, activePrintType } = useThermalPrint();
+    const { printOrder, activePrintType, isPrinting } = useThermalPrint();
     const [isUpdatingPayment, setIsUpdatingPayment] = useState(false);
 
     const {
@@ -35,7 +37,8 @@ export default function OrderDetailsModal({ order: initialOrder, onClose }: Orde
         total,
         createdAt,
         timeline,
-        paymentStatus
+        paymentStatus,
+        packagingCharges
     } = order;
 
     const orderDate = createdAt?.seconds ? new Date(createdAt.seconds * 1000) : new Date();
@@ -95,14 +98,14 @@ export default function OrderDetailsModal({ order: initialOrder, onClose }: Orde
             <div className="absolute inset-0 bg-black/80 backdrop-blur-sm no-print" onClick={onClose}></div>
 
             {/* Print Friendly Component */}
-            <OrderReceipts order={order} printType={activePrintType} />
+            <OrderReceipts order={order} settings={settings} printType={activePrintType} />
 
             <div className="relative bg-[#1a1a1a] border border-white/10 w-full max-w-2xl rounded-2xl md:rounded-3xl overflow-hidden shadow-2xl animate-in zoom-in-95 duration-200 no-print flex flex-col max-h-[90vh]">
                 {/* Header */}
                 <div className="p-5 md:p-6 border-b border-white/5 flex justify-between items-center bg-surface shrink-0">
                     <div>
                         <h2 className="text-lg md:text-xl font-black text-white flex items-center gap-2 uppercase tracking-tighter">
-                            Order #{order.orderNumber || id.slice(-6).toUpperCase()}
+                            Order #{order.orderNumber ? order.orderNumber.toString().padStart(3, '0') : id.slice(-6).toUpperCase()}
                             <span className={`text-[9px] px-2 py-0.5 rounded-lg border border-white/10 text-gray-400 uppercase font-black tracking-widest bg-black/20`}>
                                 {status}
                             </span>
@@ -347,9 +350,15 @@ export default function OrderDetailsModal({ order: initialOrder, onClose }: Orde
                                         <span>{deliveryFee?.toFixed(0)}</span>
                                     </div>
                                     <div className="flex justify-between text-[10px] text-gray-500 uppercase font-black tracking-widest">
-                                        <span>Taxation (5%)</span>
+                                        <span>Taxation</span>
                                         <span>{tax?.toFixed(0)}</span>
                                     </div>
+                                    {packagingCharges > 0 && (
+                                        <div className="flex justify-between text-[10px] text-gray-500 uppercase font-black tracking-widest">
+                                            <span>Packaging Allocation</span>
+                                            <span>{packagingCharges?.toFixed(0)}</span>
+                                        </div>
+                                    )}
                                 </div>
                                 <div className="flex justify-between items-center pt-4 border-t border-primary/20">
                                     <span className="text-primary font-black uppercase tracking-widest text-xs">Total Valuation</span>
