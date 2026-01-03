@@ -12,6 +12,7 @@ import {
 } from 'firebase/firestore';
 import { KitchenHeader } from '../components/kitchen/KitchenHeader';
 import { KitchenSidebar } from '../components/kitchen/KitchenSidebar';
+import { useConfig } from '../context/ConfigContext';
 import { KitchenGrid } from '../components/kitchen/KitchenGrid';
 import OrderReceipts from '../components/orders/OrderReceipts';
 import { useThermalPrint } from '../hooks/useThermalPrint';
@@ -30,6 +31,7 @@ export interface KitchenOrder {
 
 export default function Kitchen() {
     const { user, role, categoryAccess } = useAuth();
+    const { settings } = useConfig();
     const [orders, setOrders] = useState<KitchenOrder[]>([]);
     const [loading, setLoading] = useState(true);
     const [autoPrintEnabled, setAutoPrintEnabled] = useState(() => {
@@ -297,7 +299,7 @@ export default function Kitchen() {
             </div>
 
             {/* Hidden Print Template */}
-            <OrderReceipts order={lastOrder} printType={activePrintType} />
+            <OrderReceipts order={lastOrder} settings={settings} printType={activePrintType} />
         </div>
     );
 }

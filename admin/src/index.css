@@ -81,57 +81,67 @@
 }
 
 @media print {
-    /* Set basic print canvas */
-    html, body, #root, [class*="min-h-screen"], .print-reset {
-        height: auto !important;
-        min-height: 0 !important;
-        margin: 0 !important;
-        padding: 0 !important;
-        overflow: visible !important;
-        background: white !important;
+    /* Standardized Thermal Page Rules */
+    @page {
+        size: 80mm auto;
+        margin: 0mm;
     }
 
-    /* Aggressively hide everything with no-print */
-    .no-print, .no-print * {
-        display: none !important;
-        height: 0 !important;
-        margin: 0 !important;
-        padding: 0 !important;
-        overflow: hidden !important;
-    }
-
-    /* Global visibility reset - everything invisible but receipt */
+    /* Step 1: Hide the entire visual surface safely */
     body {
         visibility: hidden !important;
+        background: white !important;
+        margin: 0 !important;
+        padding: 0 !important;
+        height: auto !important;
+        width: 80mm !important;
+        overflow: visible !important;
     }
 
-    /* Position the receipt at the very top and make only it visible */
+    /* Step 2: Snap the receipt to the very top/left of the FIRST page */
     .receipt-container {
         visibility: visible !important;
         display: block !important;
-        position: absolute !important;
-        left: 0 !important;
+        position: fixed !important; /* Fixed ensures it snaps to current viewport/page */
         top: 0 !important;
+        left: 0 !important;
         width: 80mm !important;
-        margin: 0 !important;
         padding: 4mm !important;
+        margin: 0 !important;
         background: white !important;
-        z-index: 9999 !important;
+        color: black !important;
+        z-index: 99999 !important;
+        font-family: 'Courier New', Courier, monospace !important;
+        font-size: 10pt !important;
+        line-height: 1.2 !important;
     }
 
+    /* Force all children to be visible */
     .receipt-container * {
         visibility: visible !important;
     }
 
-    /* Table resets for thermal printing */
-    .receipt-container table {
-        width: 100% !important;
-        border-spacing: 0 !important;
+    /* Step 3: Prevent blank pages from hidden #root content */
+    #root {
+        position: absolute !important;
+        top: 0 !important;
+        left: 0 !important;
+        height: 0 !important;
+        overflow: hidden !important;
     }
 
-    @page {
-        size: 80mm auto;
-        margin: 0;
+    /* Table & Font Corrections */
+    .receipt-container table {
+        width: 100% !important;
+        border-collapse: collapse !important;
+    }
+
+    /* High contrast for thermal heads */
+    * {
+        -webkit-print-color-adjust: exact !important;
+        print-color-adjust: exact !important;
+        text-shadow: none !important;
+        box-shadow: none !important;
     }
 }
 

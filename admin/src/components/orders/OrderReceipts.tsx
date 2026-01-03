@@ -34,10 +34,9 @@ export default function OrderReceipts({ order, settings, printType }: OrderRecei
     }).format(orderDate);
 
     const restaurantInfo = settings || {
-        restaurantName: 'HAFIS SONS',
-        address: '123 Restaurant Street, City',
-        phone: '+1 234 567 890',
-        email: 'hello@hafizsons.com'
+        restaurantName: 'HAFIZ SONS',
+        address: 'Main Boulevard, G-Block, Phase 5 DHA',
+        phone: '0300-1234567',
     };
 
     const showCustomer = printType === 'customer' || printType === 'all';
@@ -45,62 +44,68 @@ export default function OrderReceipts({ order, settings, printType }: OrderRecei
 
     return (
         <div className="print-only receipt-container bg-white text-black font-mono">
-            {/* 1. DELIVERY / CUSTOMER RECEIPT */}
+            {/* 1. CUSTOMER RECEIPT */}
             {showCustomer && (
-                <div className={`mb-10 ${showKot ? 'border-b border-dashed border-black pb-8' : ''}`}>
-                    <div className="text-center mb-4">
-                        <h1 className="text-xl font-black uppercase m-0">{restaurantInfo.restaurantName}</h1>
-                        <p className="text-[10px] m-0">{restaurantInfo.address}</p>
-                        <p className="text-[10px] m-0">Tel: {restaurantInfo.phone}</p>
-                        <div className="border-t border-b border-black my-2 py-0.5">
-                            <h2 className="text-sm font-bold uppercase m-0">Customer Receipt</h2>
+                <div className={`${showKot ? 'mb-12 border-b-2 border-dashed border-black pb-12' : ''}`}>
+                    <div className="text-center mb-6">
+                        <h1 className="text-2xl font-black uppercase m-0 leading-tight">{restaurantInfo.restaurantName}</h1>
+                        <p className="text-[12px] m-0 font-bold">{restaurantInfo.address}</p>
+                        <p className="text-[12px] m-0 font-bold">Tel: {restaurantInfo.phone}</p>
+                        <div className="border-t-2 border-b-2 border-black my-4 py-1">
+                            <h2 className="text-base font-black uppercase m-0 tracking-widest text-center">SALE RECEIPT</h2>
                         </div>
                     </div>
 
-                    <div className="text-[10px] mb-4 space-y-0.5">
-                        <p><span className="font-bold">Order #:</span> {orderNumber || 'N/A'}</p>
-                        <p><span className="font-bold">Protocol ID:</span> {id.toUpperCase()}</p>
-                        <p><span className="font-bold">Date:</span> {formattedDate}</p>
-                        <p><span className="font-bold">Type:</span> {deliveryMethod === 'dine_in' ? 'DINE IN' : deliveryMethod.toUpperCase()}</p>
-                        {deliveryMethod === 'dine_in' && order.tableNumber && (
-                            <p className="text-sm font-black mt-2 border-2 border-black p-1 text-center">TABLE NO: {order.tableNumber}</p>
-                        )}
+                    <div className="text-[11px] mb-6 space-y-1 font-bold">
+                        <div className="flex justify-between uppercase">
+                            <span>Order No:</span>
+                            <span className="text-sm font-black">#{orderNumber ? orderNumber.toString().padStart(3, '0') : '000'}</span>
+                        </div>
+                        <div className="flex justify-between">
+                            <span>Date:</span>
+                            <span>{formattedDate}</span>
+                        </div>
+                        <div className="flex justify-between text-xs font-black uppercase border-y border-black py-1">
+                            <span>Type:</span>
+                            <span>
+                                {deliveryMethod?.replace('_', ' ')}
+                                {deliveryMethod === 'dine_in' && order.tableNumber ? ` (${order.tableNumber})` : ''}
+                            </span>
+                        </div>
                     </div>
 
-                    <div className="border-t border-black pt-2 mb-4">
-                        <p className="text-[10px] font-bold m-0">{contactInfo?.fullName}</p>
-                        <p className="text-[10px] m-0">{contactInfo?.phoneNumber}</p>
+                    <div className="mb-4 text-[11px] border-b border-black pb-4">
+                        <p className="font-black uppercase">{contactInfo?.fullName}</p>
+                        <p className="font-bold">{contactInfo?.phoneNumber}</p>
                         {deliveryMethod === 'delivery' && (
-                            <p className="text-[10px] m-0 italic mt-1">{shippingAddress}</p>
+                            <p className="mt-1 font-bold uppercase leading-tight">{shippingAddress}</p>
                         )}
                     </div>
 
-                    <div className="mb-4">
-                        <table className="w-full text-left text-[10px] border-collapse">
+                    <div className="mb-6">
+                        <table className="w-full text-left text-[11px] border-collapse">
                             <thead>
-                                <tr className="border-b border-black">
-                                    <th className="py-1">Item</th>
-                                    <th className="py-1 text-center">Qty</th>
-                                    <th className="py-1 text-right">Price</th>
+                                <tr className="border-b-2 border-black">
+                                    <th className="py-2 font-black uppercase">Item</th>
+                                    <th className="py-2 text-center font-black">Qty</th>
+                                    <th className="py-2 text-right font-black">Total</th>
                                 </tr>
                             </thead>
                             <tbody>
                                 {items.map((item: any, idx: number) => (
                                     <React.Fragment key={idx}>
-                                        <tr className="border-b border-gray-200">
-                                            <td className="py-1 pr-2">
-                                                <span className="font-bold">{item.title}</span>
-                                                {item.selectedVariant && <span className="text-[8px] block italic">- {item.selectedVariant.label}</span>}
-                                                {item.category === 'deals' && <span className="text-[7px] ml-1 uppercase">(Deal)</span>}
+                                        <tr className="border-b border-black">
+                                            <td className="py-2 pr-2 align-top">
+                                                <span className="font-black uppercase leading-tight block">{item.title}</span>
+                                                {item.selectedVariant && <span className="text-[10px] block font-bold">- SIZE: {item.selectedVariant.label}</span>}
                                             </td>
-                                            <td className="py-1 text-center">{item.quantity}</td>
-                                            <td className="py-1 text-right">{(item.price * item.quantity).toFixed(0)}</td>
+                                            <td className="py-2 text-center align-top font-bold text-sm">{item.quantity}</td>
+                                            <td className="py-2 text-right align-top font-bold">{(item.price * item.quantity).toFixed(0)}</td>
                                         </tr>
-                                        {/* Show Deal breakdown if available */}
                                         {item.category === 'deals' && item.items && item.items.map((sub: any, sIdx: number) => (
-                                            <tr key={`sub-${sIdx}`} className="bg-gray-50/50">
-                                                <td colSpan={3} className="py-0.5 pl-4 text-[8px] text-gray-600">
-                                                    - {sub.productTitle} x{sub.quantity} {sub.isFree ? '(Free)' : ''}
+                                            <tr key={`sub-${sIdx}`} className="bg-white">
+                                                <td colSpan={3} className="py-1 pl-4 text-[10px] font-bold uppercase italic">
+                                                    + {sub.productTitle} (x{sub.quantity})
                                                 </td>
                                             </tr>
                                         ))}
@@ -110,97 +115,98 @@ export default function OrderReceipts({ order, settings, printType }: OrderRecei
                         </table>
                     </div>
 
-                    <div className="w-2/3 ml-auto text-[10px] space-y-0.5">
+                    <div className="w-full text-[11px] space-y-1 font-bold">
                         <div className="flex justify-between">
-                            <span>Subtotal:</span>
+                            <span>SUBTOTAL:</span>
                             <span>{subtotal?.toFixed(0)}</span>
                         </div>
                         {discount > 0 && (
-                            <div className="flex justify-between text-red-600">
-                                <span>Discount:</span>
+                            <div className="flex justify-between">
+                                <span className="uppercase">Discount:</span>
                                 <span>-{discount?.toFixed(0)}</span>
                             </div>
                         )}
                         {deliveryFee > 0 && (
                             <div className="flex justify-between">
-                                <span>Delivery Fee:</span>
+                                <span className="uppercase">DELIVERY FEE:</span>
                                 <span>{deliveryFee?.toFixed(0)}</span>
                             </div>
                         )}
                         {packagingCharges > 0 && (
                             <div className="flex justify-between">
-                                <span>Packaging:</span>
+                                <span className="uppercase">PACKAGING:</span>
                                 <span>{packagingCharges?.toFixed(0)}</span>
                             </div>
                         )}
                         {tax > 0 && (
                             <div className="flex justify-between">
-                                <span>Tax:</span>
+                                <span className="uppercase">TAX:</span>
                                 <span>{tax?.toFixed(0)}</span>
                             </div>
                         )}
-                        <div className="flex justify-between border-t border-black pt-1 font-bold">
-                            <span className="text-xs uppercase">GRAND TOTAL:</span>
-                            <span className="text-sm">Rs. {total?.toFixed(0)}</span>
+                        <div className="flex justify-between border-t-2 border-black pt-2 !mt-4 font-black">
+                            <span className="text-base uppercase tracking-tighter">NET PAYABLE:</span>
+                            <span className="text-lg">Rs. {total?.toFixed(0)}</span>
                         </div>
                     </div>
 
                     {deliveryInstructions && (
-                        <div className="mt-4 border border-black p-1">
-                            <p className="text-[8px] font-bold uppercase">Note:</p>
-                            <p className="text-[10px] italic">{deliveryInstructions}</p>
+                        <div className="mt-4 border-2 border-black p-2 bg-black text-white">
+                            <p className="text-[10px] font-black uppercase">Customer Note:</p>
+                            <p className="text-[12px] font-bold uppercase leading-tight">{deliveryInstructions}</p>
                         </div>
                     )}
 
-                    <div className="text-center mt-6">
-                        <p className="text-[8px]">Thank you for your visit!</p>
+                    <div className="text-center mt-12 mb-4">
+                        <p className="text-[10px] font-black">*** THANK YOU FOR VISITING ***</p>
+                        <p className="text-[8px] font-bold uppercase mt-1">Order Ref: {id.toUpperCase()}</p>
                     </div>
                 </div>
             )}
 
             {/* SPACER IF BOTH */}
-            {showCustomer && showKot && <div style={{ height: '30px' }} className="page-break"></div>}
+            {showCustomer && showKot && <div className="page-break h-10"></div>}
 
             {/* 2. KOT (KITCHEN ORDER TICKET) */}
             {showKot && (
-                <div className="p-2 border-2 border-black">
-                    <div className="text-center mb-2">
-                        <h1 className="text-2xl font-black m-0 border-b-2 border-black inline-block px-4">K.O.T</h1>
-                        <p className="text-[10px] font-bold m-0 mt-1 uppercase">
-                            {deliveryMethod === 'dine_in' ? 'DINE IN' : deliveryMethod} - #{orderNumber || id.slice(-6).toUpperCase()}
-                        </p>
-                        {deliveryMethod === 'dine_in' && order.tableNumber && (
-                            <p className="text-lg font-black bg-black text-white px-2 mt-1">TABLE: {order.tableNumber}</p>
-                        )}
-                        <p className="text-[8px]">{formattedDate}</p>
+                <div className="p-2 pt-4">
+                    <div className="text-center mb-4 border-b-4 border-black pb-4">
+                        <h1 className="text-4xl font-black m-0 mb-2 leading-none">K.O.T</h1>
+                        <div className="flex justify-between items-center bg-black text-white px-2 py-1 mt-2">
+                            <span className="text-sm font-black uppercase">
+                                {deliveryMethod?.replace('_', ' ')}
+                                {deliveryMethod === 'dine_in' && order.tableNumber ? ` (T${order.tableNumber})` : ''}
+                            </span>
+                            <span className="text-xl font-black">#{orderNumber ? orderNumber.toString().padStart(3, '0') : id.slice(-6).toUpperCase()}</span>
+                        </div>
+                        <p className="text-[10px] font-bold mt-2 uppercase">{formattedDate}</p>
                     </div>
 
-                    <div className="border-t border-black pt-2 mb-2">
+                    <div className="mb-6">
                         <table className="w-full text-left">
                             <thead>
-                                <tr className="border-b border-black">
-                                    <th className="py-1 text-sm font-black">QTY</th>
-                                    <th className="py-1 text-sm font-black pl-2">ITEM</th>
+                                <tr className="border-b-4 border-black">
+                                    <th className="py-2 text-xl font-black uppercase pr-4">QTY</th>
+                                    <th className="py-2 text-xl font-black uppercase">ITEM</th>
                                 </tr>
                             </thead>
                             <tbody>
                                 {items.map((item: any, idx: number) => (
                                     <React.Fragment key={idx}>
-                                        <tr className="border-b border-gray-300">
-                                            <td className="py-2 text-xl font-black align-top">{item.quantity}</td>
-                                            <td className="py-2 text-lg font-bold pl-2 leading-tight uppercase">
+                                        <tr className="border-b-2 border-black">
+                                            <td className="py-3 text-4xl font-black align-top leading-none">{item.quantity}</td>
+                                            <td className="py-3 text-2xl font-black pl-2 leading-none uppercase">
                                                 {item.title}
-                                                {item.selectedVariant && <span className="block text-sm font-black underline uppercase">Size: {item.selectedVariant.label}</span>}
-                                                {item.category === 'deals' && <span className="block text-[8px] font-black underline">*** BUNDLE DEAL ***</span>}
-                                                {item.variation && <span className="block text-xs font-normal">({item.variation})</span>}
+                                                {item.selectedVariant && <span className="block text-sm font-black border-2 border-black inline-block px-1 mt-1 lowercase italic">! SIZE: {item.selectedVariant.label}</span>}
+                                                {item.variation && <span className="block text-sm font-bold mt-1">({item.variation})</span>}
                                             </td>
                                         </tr>
                                         {/* Show Deal breakdown for KOT */}
                                         {item.category === 'deals' && item.items && item.items.map((sub: any, sIdx: number) => (
-                                            <tr key={`kot-sub-${sIdx}`} className="border-b border-gray-100">
+                                            <tr key={`kot-sub-${sIdx}`} className="border-b border-black">
                                                 <td></td>
-                                                <td className="py-1 pl-4 text-xs font-bold uppercase italic">
-                                                    - {sub.productTitle} [QTY: {sub.quantity * item.quantity}]
+                                                <td className="py-2 pl-4 text-base font-black uppercase italic">
+                                                    &gt;&gt; {sub.productTitle} (QTY: {sub.quantity * item.quantity})
                                                 </td>
                                             </tr>
                                         ))}
@@ -211,16 +217,17 @@ export default function OrderReceipts({ order, settings, printType }: OrderRecei
                     </div>
 
                     {(kitchenInstructions || order.instructions) && (
-                        <div className="bg-black text-white p-2 mt-2">
-                            <h3 className="text-[8px] font-black uppercase mb-0.5">Instruction:</h3>
-                            <p className="text-sm font-bold uppercase leading-tight">
+                        <div className="border-4 border-black p-4 mt-4 bg-black text-white animate-pulse">
+                            <h3 className="text-xs font-black uppercase mb-1 underline">KITCHEN INSTRUCTIONS:</h3>
+                            <p className="text-2xl font-black uppercase leading-none">
                                 {kitchenInstructions || order.instructions}
                             </p>
                         </div>
                     )}
 
-                    <div className="mt-4 text-center">
-                        <p className="text-[8px] uppercase font-bold">--- Kitchen Copy ---</p>
+                    <div className="mt-8 text-center border-t-2 border-black pt-4">
+                        <p className="text-sm font-black uppercase tracking-widest">--- FOR KITCHEN USE ONLY ---</p>
+                        <p className="text-[10px] font-bold mt-2">Protocol ID: {id.toUpperCase()}</p>
                     </div>
                 </div>
             )}

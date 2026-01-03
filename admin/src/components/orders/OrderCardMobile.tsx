@@ -48,7 +48,7 @@ export default function OrderCardMobile({ order, onStatusChange, onViewDetails }
             <div className="flex justify-between items-center">
                 <div className="flex items-center gap-2">
                     <span className="text-[10px] font-mono font-black text-gray-500 bg-white/5 px-2 py-0.5 rounded-lg border border-white/5 tracking-wider">
-                        #{order.orderNumber || id.slice(-4).toUpperCase()}
+                        #{order.orderNumber ? order.orderNumber.toString().padStart(3, '0') : id.slice(-4).toUpperCase()}
                     </span>
                     <div className={`px-2 py-0.5 rounded-lg ${styles.bg} border ${styles.border} flex items-center gap-1.5`}>
                         <div className={`size-1.5 rounded-full ${styles.dot} ${status !== 'completed' && 'animate-pulse'}`}></div>

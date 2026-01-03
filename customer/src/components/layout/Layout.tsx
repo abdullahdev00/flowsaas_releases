@@ -3,10 +3,38 @@ import Navbar from './Navbar';
 import Footer from './Footer';
 import { useAuthStore } from '../../store/useAuthStore';
 import { useSettingsStore } from '../../store/useSettingsStore';
+import QRFloatingButton from '../modules/qr/QRFloatingButton';
+import { useCartStore } from '../../store/useCartStore';
+import { useEffect } from 'react';
 
 export default function Layout({ children }: { children: React.ReactNode }) {
     const isBlocked = useAuthStore(state => state.isBlocked);
     const settings = useSettingsStore(state => state.settings);
+    const tableNumber = useCartStore(state => state.tableNumber);
+    const tableTimestamp = useCartStore(state => state.tableTimestamp);
+    const setTableNumber = useCartStore(state => state.setTableNumber);
+
+    // Auto-expire table mode after 30 minutes
+    useEffect(() => {
+        if (!tableNumber || !tableTimestamp) return;
+
+        const checkExpiration = () => {
+            const now = Date.now();
+            const diffInMinutes = (now - tableTimestamp) / (1000 * 60);
+
+            if (diffInMinutes >= 1) {
+                console.log('Dine-in session expired. Clearing table...');
+                setTableNumber(null);
+            }
+        };
+
+        // Check on mount
+        checkExpiration();
+
+        // Check every minute
+        const interval = setInterval(checkExpiration, 60000);
+        return () => clearInterval(interval);
+    }, [tableNumber, tableTimestamp, setTableNumber]);
 
     return (
         <div className="relative flex min-h-screen w-full flex-col overflow-x-hidden bg-dark font-display text-body antialiased selection:bg-primary selection:text-white">
@@ -15,6 +43,7 @@ export default function Layout({ children }: { children: React.ReactNode }) {
                 {children}
             </main>
             <Footer />
+            <QRFloatingButton />
 
             {/* Blocked Account Modal */}
             {isBlocked && (

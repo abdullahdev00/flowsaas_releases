@@ -10,7 +10,8 @@ import {
     where,
     limit,
     Timestamp,
-    increment
+    increment,
+    getDocs
 } from 'firebase/firestore';
 import { useSearch } from '../context/SearchContext';
 import OrderStats from '../components/orders/OrderStats';
@@ -35,10 +36,12 @@ export default function Orders() {
         isOpen: boolean;
         orderId: string;
         newStatus: string;
+        isLoading: boolean;
     }>({
         isOpen: false,
         orderId: '',
-        newStatus: ''
+        newStatus: '',
+        isLoading: false
     });
 
     const [soundEnabled, setSoundEnabled] = useState(() => {
@@ -224,7 +227,8 @@ export default function Orders() {
             setConfirmAction({
                 isOpen: true,
                 orderId,
-                newStatus
+                newStatus,
+                isLoading: false
             });
         } else {
             updateOrderStatus(orderId, newStatus);
@@ -260,6 +264,40 @@ export default function Orders() {
             }
 
             await updateDoc(doc(db, 'orders', orderId), updateData);
+
+            // TABLE STATUS LOGIC
+            if (currentOrder.deliveryMethod === 'dine_in' && currentOrder.tableNumber) {
+                const closedStatuses = ['completed', 'cancelled', 'rejected', 'returned'];
+
+                if (closedStatuses.includes(newStatus)) {
+                    // Check if other active orders exist for this table
+                    const activeOrdersQuery = query(
+                        collection(db, 'orders'),
+                        where('deliveryMethod', '==', 'dine_in'),
+                        where('tableNumber', '==', currentOrder.tableNumber),
+                        where('status', 'in', ['pending', 'verifying', 'cooking', 'ready', 'waiting_payment'])
+                    );
+                    const activeOrdersSnapshot = await getDocs(activeOrdersQuery);
+
+                    // Filter out the current order from the check
+                    const otherActiveOrders = activeOrdersSnapshot.docs.filter(d => d.id !== orderId);
+
+                    if (otherActiveOrders.length === 0) {
+                        const tableQuery = query(collection(db, 'tables'), where('number', '==', currentOrder.tableNumber));
+                        const tableSnapshot = await getDocs(tableQuery);
+                        if (!tableSnapshot.empty) {
+                            await updateDoc(doc(db, 'tables', tableSnapshot.docs[0].id), { status: 'available' });
+                        }
+                    }
+                } else if (activeStatuses.includes(newStatus)) {
+                    // If moving back to an active status, ensure table is occupied
+                    const tableQuery = query(collection(db, 'tables'), where('number', '==', currentOrder.tableNumber));
+                    const tableSnapshot = await getDocs(tableQuery);
+                    if (!tableSnapshot.empty) {
+                        await updateDoc(doc(db, 'tables', tableSnapshot.docs[0].id), { status: 'occupied' });
+                    }
+                }
+            }
         } catch (err) {
             console.error("Failed to update status:", err);
             alert("Error updating order status.");
@@ -386,13 +424,15 @@ export default function Orders() {
             <ConfirmationModal
                 isOpen={confirmAction.isOpen}
                 onClose={() => setConfirmAction(prev => ({ ...prev, isOpen: false }))}
+                isLoading={confirmAction.isLoading}
                 onConfirm={async () => {
+                    setConfirmAction(prev => ({ ...prev, isLoading: true }));
                     await updateOrderStatus(confirmAction.orderId, confirmAction.newStatus);
-                    setConfirmAction(prev => ({ ...prev, isOpen: false }));
+                    setConfirmAction(prev => ({ ...prev, isOpen: false, isLoading: false }));
                 }}
                 title="Cancel Order"
                 message="Are you sure you want to cancel this order? This action will notify the customer."
-                confirmText="Yes, Cancel"
+                confirmText="Confirm Cancellation"
                 variant="danger"
             />
         </div>

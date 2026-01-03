@@ -20,6 +20,17 @@ interface ConfigContextType {
         logoUrl: string;
         restaurantName: string;
     };
+    settings: {
+        restaurantName?: string;
+        address?: string;
+        phone?: string;
+        taxEnabled?: boolean;
+        taxPercentage?: number;
+        packagingCharges?: number;
+        deliveryCharges?: number;
+        freeDeliveryMinOrder?: number;
+        minimumOrderAmount?: number;
+    } | null;
     loading: boolean;
 }
 
@@ -43,28 +54,38 @@ export function ConfigProvider({ children }: { children: React.ReactNode }) {
         logoUrl: '',
         restaurantName: 'Hafiz Sons',
     });
+    const [settings, setSettings] = useState<any>(null);
     const [loading, setLoading] = useState(true);
 
     useEffect(() => {
-        // Listen to global app features config in Firestore
-        // Path: settings/config
-        const unsub = onSnapshot(doc(db, 'settings', 'config'), (doc) => {
+        // Listen to global app features config
+        const unsubConfig = onSnapshot(doc(db, 'settings', 'config'), (doc) => {
             if (doc.exists()) {
                 const data = doc.data();
                 if (data.features) setFeatures({ ...DEFAULT_FEATURES, ...data.features });
                 if (data.branding) setBranding(prev => ({ ...prev, ...data.branding }));
             }
+        });
+
+        // Listen to restaurant specific settings
+        const unsubSettings = onSnapshot(doc(db, 'settings', 'restaurant'), (doc) => {
+            if (doc.exists()) {
+                setSettings(doc.data());
+            }
             setLoading(false);
         }, (error) => {
-            console.error("Config fetch error:", error);
+            console.error("Settings fetch error:", error);
             setLoading(false);
         });
 
-        return () => unsub();
+        return () => {
+            unsubConfig();
+            unsubSettings();
+        };
     }, []);
 
     return (
-        <ConfigContext.Provider value={{ features, branding, loading }}>
+        <ConfigContext.Provider value={{ features, branding, settings, loading }}>
             {children}
         </ConfigContext.Provider>
     );

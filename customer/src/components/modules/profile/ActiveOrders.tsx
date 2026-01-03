@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { Link } from 'react-router-dom';
 import { useAuthStore } from '../../../store/useAuthStore';
 import { useOrderStore } from '../../../store/useOrderStore';
 
@@ -152,6 +153,16 @@ export default function ActiveOrders() {
                                                 </span>
                                                 {order.status.replace('_', ' ')}
                                             </div>
+
+                                            <Link
+                                                to={`/order-success/${order.id}`}
+                                                onClick={(e) => e.stopPropagation()}
+                                                className="size-10 rounded-xl bg-primary/10 border border-primary/20 text-primary flex items-center justify-center hover:bg-primary hover:text-white transition-all shadow-sm group/btn"
+                                                title="View Success Screen"
+                                            >
+                                                <span className="material-symbols-outlined text-xl font-bold">receipt_long</span>
+                                            </Link>
+
                                             <span className={`material-symbols-outlined text-muted/60 transition-transform duration-300 hidden md:block ${isExpanded ? 'rotate-180 text-primary' : ''}`}>
                                                 expand_more
                                             </span>

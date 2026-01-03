@@ -6,7 +6,7 @@ import GoogleOneTap from '../auth/GoogleOneTap';
 import type { GoogleOneTapRef } from '../auth/GoogleOneTap';
 import { useSettingsStore } from '../../store/useSettingsStore';
 import { usePWAStore } from '../../store/usePWAStore';
-import QRScannerModal from '../modules/qr/QRScannerModal';
+import ConfirmationModal from '../ui/ConfirmationModal';
 
 export default function Navbar() {
     const [isScrolled, setIsScrolled] = useState(false);
@@ -21,7 +21,7 @@ export default function Navbar() {
     const setTableNumber = useCartStore(state => state.setTableNumber);
     const { settings, isTableActive } = useSettingsStore();
     const oneTapRef = useRef<GoogleOneTapRef>(null);
-    const [isScannerOpen, setIsScannerOpen] = useState(false);
+    const [isClearTableModalOpen, setIsClearTableModalOpen] = useState(false);
 
     const isDineInOff = settings?.orderMethods?.dineIn === false;
     const isCounterOff = settings?.orderMethods?.counter === false;
@@ -30,18 +30,6 @@ export default function Navbar() {
     const deferredPrompt = usePWAStore(state => state.deferredPrompt);
     const isInstallable = usePWAStore(state => state.isInstallable);
     const clearPrompt = usePWAStore(state => state.clearPrompt);
-    const [isStandalone, setIsStandalone] = useState(false);
-    useEffect(() => {
-        const mq = window.matchMedia('(display-mode: standalone)');
-        const checkStandalone = () => {
-            const standalone = mq.matches || (window.navigator as any).standalone || document.referrer.includes('android-app://');
-            setIsStandalone(!!standalone);
-        };
-
-        checkStandalone();
-        mq.addEventListener('change', checkStandalone);
-        return () => mq.removeEventListener('change', checkStandalone);
-    }, []);
 
     const handleInstallClick = async () => {
         if (!deferredPrompt) return;
@@ -52,12 +40,16 @@ export default function Navbar() {
         }
     };
 
+
     const handleClearTable = (e: React.MouseEvent) => {
         e.preventDefault();
         e.stopPropagation();
-        if (confirm("Are you sure you want to exit Dine-in mode?")) {
-            setTableNumber(null);
-        }
+        setIsClearTableModalOpen(true);
+    };
+
+    const confirmClearTable = () => {
+        setTableNumber(null);
+        setIsClearTableModalOpen(false);
     };
 
     useEffect(() => {
@@ -107,86 +99,102 @@ export default function Navbar() {
                 <GoogleOneTap ref={oneTapRef} />
                 <div className={`px-4 md:px-10 lg:px-40 flex items-center justify-between transition-all duration-500 ${isScrolled ? 'py-3 md:py-4' : 'py-5 md:py-6'
                     }`}>
-                    <Link to="/" className={`flex items-center gap-3 ${showSolidNav ? 'text-main' : 'text-white'}`}>
-                        <img src="/pwa-192x192.png" alt="Logo" className="size-10 rounded-full object-cover shrink-0 border-0 ring-0 shadow-none outline-none p-0 m-0" />
-                        <div className="flex flex-col justify-center">
-                            <div className="flex items-center gap-3">
+                    {/* Left: Logo & Table */}
+                    <div className="flex items-center gap-2 md:gap-4 flex-1 min-w-0">
+                        <Link to="/" className={`flex items-center gap-3 shrink-0 ${showSolidNav ? 'text-main' : 'text-white'}`}>
+                            <img src="/pwa-192x192.png" alt="Logo" className="size-10 rounded-full object-cover shrink-0 border-0 ring-0 shadow-none outline-none p-0 m-0" />
+                            <div className="flex flex-col justify-center">
                                 <h2 className={`text-lg md:text-xl font-black leading-none tracking-widest uppercase hidden md:block ${showSolidNav ? 'text-main' : 'text-white'}`}>
                                     {settings?.restaurantName || 'Hafiz Sons'}
                                 </h2>
-                                {tableNumber && (
-                                    <div className={`flex items-center gap-1 border px-2 py-1 rounded-full group/table transition-all ${isTableInvalid ? 'bg-danger/10 border-danger/20 text-danger' : isCounterOrder ? 'bg-indigo-500/10 border-indigo-500/20 text-indigo-400' : 'bg-primary/10 border-primary/20 text-primary hover:border-primary/40'}`}>
-                                        <span className={`material-symbols-outlined text-[10px] font-bold ${isTableInvalid ? 'text-danger' : isCounterOrder ? 'text-indigo-400' : 'text-primary'}`}>
-                                            {isTableInvalid ? 'block' : isCounterOrder ? 'payments' : 'chair_alt'}
-                                        </span>
-                                        <span className={`text-[10px] font-black uppercase tracking-tighter leading-none ${isTableInvalid ? 'text-danger' : isCounterOrder ? 'text-indigo-400' : 'text-primary'}`}>
-                                            {isCounterOrder ? 'Counter Kiosk' : `Table ${tableNumber}`} {isTableInvalid && (isCounterOff || isDineInOff ? '(OFF)' : '(INACTIVE)')}
-                                        </span>
-                                        <button
-                                            onClick={handleClearTable}
-                                            className={`hidden group-hover/table:flex items-center justify-center size-3.5 ml-0.5 rounded-full transition-all ${isTableInvalid ? 'bg-danger text-white' : isCounterOrder ? 'bg-indigo-500 text-white' : 'bg-primary text-white'}`}
-                                        >
-                                            <span className="material-symbols-outlined text-[10px] font-bold">close</span>
-                                        </button>
+                                {settings && !settings.isOpen && (
+                                    <div className="mt-1 hidden md:flex items-center gap-1.5">
+                                        <div className="size-1 rounded-full bg-danger animate-pulse"></div>
+                                        <span className="text-[9px] font-black uppercase tracking-[0.2em] text-danger/80">Closed</span>
                                     </div>
                                 )}
                             </div>
-                            {settings && !settings.isOpen && (
-                                <div className="mt-1 hidden md:flex items-center gap-1.5">
-                                    <div className="size-1 rounded-full bg-danger animate-pulse"></div>
-                                    <span className="text-[9px] font-black uppercase tracking-[0.2em] text-danger/80">Closed</span>
-                                </div>
-                            )}
-                        </div>
-                    </Link>
+                        </Link>
 
-                    <nav className="hidden md:flex items-center gap-8">
-                        <Link to="/" className={`text-sm font-bold transition-colors tracking-wide ${isActive('/') ? 'text-primary' : (showSolidNav ? 'text-muted hover:text-primary' : 'text-white/80 hover:text-primary')}`}>Home</Link>
-                        <Link to="/menu" className={`text-sm font-bold transition-colors tracking-wide ${isActive('/menu') ? 'text-primary' : (showSolidNav ? 'text-muted hover:text-primary' : 'text-white/80 hover:text-primary')}`}>Menu</Link>
-                        <Link to="/about" className={`text-sm font-bold transition-colors tracking-wide ${isActive('/about') ? 'text-primary' : (showSolidNav ? 'text-muted hover:text-primary' : 'text-white/80 hover:text-primary')}`}>About Us</Link>
+                        {tableNumber && (
+                            <div
+                                onClick={handleClearTable}
+                                className={`flex items-center gap-1 border px-2 py-1 rounded-full group/table transition-all cursor-pointer shrink-0 ${isTableInvalid ? 'bg-danger/10 border-danger/20 text-danger' : isCounterOrder ? 'bg-indigo-500/10 border-indigo-500/20 text-indigo-400' : 'bg-primary/10 border-primary/20 text-primary hover:border-primary/40'}`}
+                            >
+                                <span className={`material-symbols-outlined text-[10px] font-bold ${isTableInvalid ? 'text-danger' : isCounterOrder ? 'text-indigo-400' : 'text-primary'}`}>
+                                    {isTableInvalid ? 'block' : isCounterOrder ? 'payments' : 'chair_alt'}
+                                </span>
+                                <span className={`text-[10px] font-black uppercase tracking-tighter leading-none ${isTableInvalid ? 'text-danger' : isCounterOrder ? 'text-indigo-400' : 'text-primary'}`}>
+                                    {isCounterOrder ? (
+                                        <>
+                                            <span className="hidden sm:inline">Counter </span>
+                                            Kiosk
+                                        </>
+                                    ) : (
+                                        <>
+                                            <span className="hidden sm:inline">Table </span>
+                                            {tableNumber}
+                                        </>
+                                    )}
+                                    {isTableInvalid && (isCounterOff || isDineInOff ? ' (OFF)' : ' (INACTIVE)')}
+                                </span>
+                                <div
+                                    className={`hidden group-hover/table:flex items-center justify-center size-3.5 ml-0.5 rounded-full transition-all ${isTableInvalid ? 'bg-danger text-white' : isCounterOrder ? 'bg-indigo-500 text-white' : 'bg-primary text-white'}`}
+                                >
+                                    <span className="material-symbols-outlined text-[10px] font-bold">close</span>
+                                </div>
+                            </div>
+                        )}
+                    </div>
+
+                    {/* Middle: Navigation Links */}
+                    <nav className="hidden lg:flex items-center justify-center gap-8 px-4 flex-none">
+                        <Link to="/" className={`text-[11px] font-black uppercase tracking-[0.2em] transition-all hover:scale-105 ${isActive('/') ? 'text-primary' : (showSolidNav ? 'text-muted hover:text-primary' : 'text-white/80 hover:text-primary')}`}>Home</Link>
+                        <Link to="/menu" className={`text-[11px] font-black uppercase tracking-[0.2em] transition-all hover:scale-105 ${isActive('/menu') ? 'text-primary' : (showSolidNav ? 'text-muted hover:text-primary' : 'text-white/80 hover:text-primary')}`}>Menu</Link>
+                        <Link to="/about" className={`text-[11px] font-black uppercase tracking-[0.2em] transition-all hover:scale-105 ${isActive('/about') ? 'text-primary' : (showSolidNav ? 'text-muted hover:text-primary' : 'text-white/80 hover:text-primary')}`}>About Us</Link>
                     </nav>
 
-                    <div className="flex items-center gap-3">
+                    {/* Right: Actions */}
+                    <div className="flex items-center justify-end gap-3 flex-1">
                         {isInstallable && (
                             <button
                                 onClick={handleInstallClick}
                                 className={`flex items-center justify-center h-10 px-3 md:px-5 rounded-full border transition-all shadow-sm cursor-pointer group gap-2 ${isScrolled ? 'bg-primary/10 border-primary/20 text-primary hover:bg-primary hover:text-white' : 'bg-white/10 border-white/20 text-white hover:bg-white hover:text-black'}`}
                             >
                                 <span className="material-symbols-outlined text-xl md:text-lg">download</span>
-                                <span className="hidden md:inline text-xs font-black uppercase tracking-widest">Install App</span>
+                                <span className="hidden md:inline text-[10px] font-black uppercase tracking-widest leading-none">Install App</span>
                             </button>
                         )}
 
-                        {/* QR Scanner - Moved before Cart for better visibility */}
-                        {isStandalone && (
-                            <button
-                                onClick={() => setIsScannerOpen(true)}
-                                className={`flex items-center justify-center size-10 rounded-full border transition-all shadow-sm cursor-pointer ${isScrolled ? 'bg-dark/5 border-dark/10 text-main hover:bg-primary hover:text-white' : 'bg-white/5 border-white/10 text-white hover:bg-white hover:text-black'}`}
-                                title="Scan Table QR"
-                            >
-                                <span className="material-symbols-outlined text-xl">qr_code_scanner</span>
-                            </button>
-                        )}
+                        <ConfirmationModal
+                            isOpen={isClearTableModalOpen}
+                            onClose={() => setIsClearTableModalOpen(false)}
+                            onConfirm={confirmClearTable}
+                            title="Exit Dine-in Mode?"
+                            message="Are you sure you want to clear the table number and exit dine-in mode?"
+                            confirmText="Exit Mode"
+                            cancelText="Stay"
+                            icon="chair_alt"
+                        />
 
-                        <QRScannerModal isOpen={isScannerOpen} onClose={() => setIsScannerOpen(false)} />
-
-                        <Link to="/cart" className="group flex cursor-pointer items-center justify-center overflow-hidden rounded-full h-10 px-3 md:px-6 bg-primary text-white text-sm font-bold shadow-primary/20 hover:scale-105 transition-all">
+                        <Link to="/cart" className="group flex cursor-pointer items-center justify-center overflow-hidden rounded-full h-10 px-3 md:px-6 bg-primary text-white text-sm font-black shadow-primary/20 hover:scale-105 transition-all">
                             <span className="flex items-center gap-2">
-                                <span className="material-symbols-outlined text-xl md:text-lg">shopping_cart</span>
-
+                                <span className="material-symbols-outlined text-xl md:text-lg font-bold">shopping_cart</span>
                                 {totalItems > 0 ? (
                                     <>
-                                        <span className="hidden md:inline">Cart ({totalItems})</span>
-                                        <span className="md:hidden text-xs bg-white text-primary px-1.5 rounded-full">{totalItems}</span>
+                                        <span className="hidden md:inline uppercase tracking-widest text-[11px]">Cart ({totalItems})</span>
+                                        <span className="md:hidden text-xs bg-white text-primary px-1.5 rounded-full font-black">{totalItems}</span>
                                     </>
                                 ) : (
-                                    <span className="hidden md:inline">Cart</span>
+                                    <span className="hidden md:inline uppercase tracking-widest text-[11px]">Cart</span>
                                 )}
                             </span>
                         </Link>
 
                         {loading ? (
-                            <div className={`size-10 rounded-full animate-pulse ${isScrolled ? 'bg-dark/5 border border-dark/10' : 'bg-white/5 border border-white/10'}`} />
+                            <div className={`size-10 rounded-full flex items-center justify-center border transition-all ${isScrolled ? 'bg-dark/5 border-dark/10' : 'bg-white/5 border-white/10'}`}>
+                                <div className={`size-5 border-2 border-current/30 border-t-current rounded-full animate-spin ${isScrolled ? 'text-primary' : 'text-white'}`} />
+                            </div>
                         ) : user ? (
                             <Link to="/profile" className={`flex items-center justify-center size-10 rounded-full border transition-all shadow-sm overflow-hidden ${isScrolled ? 'bg-dark/5 border-dark/10 text-main hover:bg-primary hover:text-white' : 'bg-white/5 border-white/10 text-white hover:bg-white hover:text-black'}`}>
                                 {user.photoURL ? (
@@ -205,7 +213,7 @@ export default function Navbar() {
                         )}
 
                         <button
-                            className={`md:hidden p-2 transition-colors z-50 relative ${isScrolled ? 'text-main hover:text-primary' : 'text-white hover:text-primary'}`}
+                            className={`lg:hidden p-2 transition-colors z-50 relative ${isScrolled ? 'text-main hover:text-primary' : 'text-white hover:text-primary'}`}
                             onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
                         >
                             <span className="material-symbols-outlined">{isMobileMenuOpen ? 'close' : 'menu'}</span>

@@ -103,10 +103,31 @@ const CartSection: FC<CartSectionProps> = ({
                                     </h5>
                                     <p className="text-primary font-black text-[7px] lg:text-[10px]">Rs. {item.price.toFixed(0)}</p>
                                 </div>
-                                <div className="flex items-center bg-black/40 p-0.5 rounded border border-white/5">
-                                    <button onClick={() => updateQuantity(cartItemKey, -1)} className="size-3.5 lg:size-6 rounded flex items-center justify-center text-gray-500 hover:text-white transition-colors text-[10px] cursor-pointer">-</button>
-                                    <span className="text-[7.5px] lg:text-[9px] font-black text-white w-3.5 lg:w-8 text-center">{item.quantity}</span>
-                                    <button onClick={() => addToCart(item, item.selectedVariant)} className="size-3.5 lg:size-6 rounded flex items-center justify-center text-gray-500 hover:text-white transition-colors text-[10px] cursor-pointer">+</button>
+                                <div className="flex items-center bg-black/40 p-1 lg:p-1.5 rounded-lg border border-white/5 gap-1 lg:gap-2">
+                                    <button
+                                        onClick={() => updateQuantity(cartItemKey, -1)}
+                                        className="size-5 lg:size-8 rounded-lg flex items-center justify-center text-gray-500 hover:text-white hover:bg-white/5 transition-all text-xs lg:text-lg cursor-pointer font-black"
+                                    >
+                                        -
+                                    </button>
+                                    <input
+                                        type="number"
+                                        value={item.quantity}
+                                        onChange={(e) => {
+                                            const val = parseInt(e.target.value);
+                                            if (!isNaN(val)) {
+                                                updateQuantity(cartItemKey, val - item.quantity);
+                                            }
+                                        }}
+                                        className="text-[10px] lg:text-sm font-black text-white w-6 lg:w-12 text-center bg-transparent border-none outline-none focus:ring-1 focus:ring-primary/20 rounded font-mono [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                                        min="1"
+                                    />
+                                    <button
+                                        onClick={() => addToCart(item, item.selectedVariant)}
+                                        className="size-5 lg:size-8 rounded-lg flex items-center justify-center text-gray-500 hover:text-white hover:bg-white/5 transition-all text-xs lg:text-lg cursor-pointer font-black"
+                                    >
+                                        +
+                                    </button>
                                 </div>
                             </div>
                         );
@@ -167,7 +188,7 @@ const CartSection: FC<CartSectionProps> = ({
                 <button
                     onClick={handlePlaceOrder}
                     disabled={cart.length === 0 || isPlacing}
-                    className={`w-full py-4 lg:py-7 rounded-xl lg:rounded-[2rem] font-black uppercase tracking-[0.2em] text-[10px] lg:text-sm transition-all flex items-center justify-center gap-2 relative overflow-hidden group/btn ${orderSuccess
+                    className={`w-full py-3 lg:py-5 rounded-xl lg:rounded-2xl font-black uppercase tracking-[0.2em] text-[10px] lg:text-sm transition-all flex items-center justify-center gap-2 relative overflow-hidden group/btn ${orderSuccess
                         ? 'bg-green-500 text-white'
                         : 'bg-primary text-black hover:scale-[1.02] shadow-[0_10px_30px_rgba(212,175,55,0.2)] active:scale-95'
                         } disabled:opacity-30 cursor-pointer`}
@@ -175,12 +196,11 @@ const CartSection: FC<CartSectionProps> = ({
                     {isPlacing ? (
                         <div className="size-4 lg:size-6 border-3 border-black/30 border-t-black rounded-full animate-spin"></div>
                     ) : orderSuccess ? (
-                        "ORDER COMPLETED SUCCESSFULLY"
+                        "ORDER PLACED"
                     ) : (
-                        isEditing ? "SAVE UPDATED ORDER" : "COMPLETE & PRINT RECEIPT"
+                        isEditing ? "SAVE UPDATED ORDER" : "PLACE & PRINT"
                     )}
                 </button>
-                <p className="text-[5px] lg:text-[6px] text-gray-600 font-bold uppercase text-center tracking-[0.2em] opacity-30">POS-V2.1</p>
             </div>
         </div>
     );

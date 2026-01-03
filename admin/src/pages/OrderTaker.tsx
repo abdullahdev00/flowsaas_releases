@@ -73,6 +73,7 @@ export default function OrderTaker() {
     const searchRef = useRef<HTMLDivElement>(null);
     const [activeTab, setActiveTab] = useState<'menu' | 'cart'>('menu');
     const [isFullScreen, setIsFullScreen] = useState(false);
+    const [isDetailsHidden, setIsDetailsHidden] = useState(false);
 
     // Lock scroll when full screen
     useEffect(() => {
@@ -322,6 +323,20 @@ export default function OrderTaker() {
         setShowPrintSettings(false);
     };
 
+    const handleManualPrint = (order: any) => {
+        const type = order.deliveryMethod || order.orderType || 'dine_in';
+        const shouldPrintReceipt = printSettings.receipt[type as keyof typeof printSettings.receipt];
+        const shouldPrintKOT = printSettings.kot[type as keyof typeof printSettings.kot];
+
+        let pType: 'customer' | 'kot' | 'all' = 'all';
+        if (shouldPrintReceipt && !shouldPrintKOT) pType = 'customer';
+        else if (!shouldPrintReceipt && shouldPrintKOT) pType = 'kot';
+        else if (shouldPrintReceipt && shouldPrintKOT) pType = 'all';
+        else pType = 'customer'; // Default to customer if both off but clicked manually
+
+        handlePrint(order, pType);
+    };
+
     const handlePlaceOrder = async () => {
         if (cart.length === 0) return;
 
@@ -375,6 +390,8 @@ export default function OrderTaker() {
                 subtotal,
                 tax,
                 deliveryFee,
+                packagingCharges: packagingCharges || 0,
+                discount: 0,
                 total,
                 paymentStatus: isPaid ? 'paid' : 'unpaid',
                 paymentMethod: 'cash',
@@ -440,34 +457,32 @@ export default function OrderTaker() {
 
                 const docRef = await addDoc(collection(db, 'orders'), orderData);
 
-                // Capture order number for printing
-                const printData = {
-                    ...baseOrderData,
-                    orderNumber: orderNumber,
-                    id: docRef.id,
-                    createdAt: new Date()
-                };
-
-                // AUTO PRINT BASED ON SETTINGS
+                // 2. TRIGGER NON-BLOCKING OPERATIONS
                 const shouldPrintReceipt = printSettings.receipt[orderType as keyof typeof printSettings.receipt];
                 const shouldPrintKOT = printSettings.kot[orderType as keyof typeof printSettings.kot];
 
                 if (shouldPrintReceipt || shouldPrintKOT) {
+                    const printData = {
+                        ...baseOrderData,
+                        orderNumber: orderNumber,
+                        id: docRef.id,
+                        createdAt: new Date()
+                    };
                     let type: 'customer' | 'kot' | 'all' = 'all';
                     if (shouldPrintReceipt && !shouldPrintKOT) type = 'customer';
                     if (!shouldPrintReceipt && shouldPrintKOT) type = 'kot';
-
                     handlePrint(printData, type);
                 }
-            }
 
-            if (orderType === 'dine_in') {
-                const tableToUpdate = tables.find(t => t.number === tableNumber);
-                if (tableToUpdate) {
-                    await updateDoc(doc(db, 'tables', tableToUpdate.id), { status: 'occupied' });
+                if (orderType === 'dine_in') {
+                    const tableToUpdate = tables.find(t => t.number === tableNumber);
+                    if (tableToUpdate) {
+                        updateDoc(doc(db, 'tables', tableToUpdate.id), { status: 'occupied' }).catch(console.error);
+                    }
                 }
             }
 
+            // 3. IMMEDIATE UI CLEANUP
             setCart([]);
             setEditingOrderId(null);
             setOrderSuccess(true);
@@ -475,9 +490,11 @@ export default function OrderTaker() {
             setSelectedCustomer(null);
             setFormData({ fullName: '', phoneNumber: '', whatsappNumber: '', address: '' });
             setIsPaid(false);
+            setIsPlacing(false);
             setTimeout(() => setOrderSuccess(false), 3000);
             setActiveTab('menu');
         } catch (err) {
+            setIsPlacing(false);
             console.error(err);
             alert("Failed to place order.");
         } finally {
@@ -523,6 +540,8 @@ export default function OrderTaker() {
                     onCancelEdit={handleCancelEdit}
                     isFullScreen={isFullScreen}
                     setIsFullScreen={setIsFullScreen}
+                    isDetailsHidden={isDetailsHidden}
+                    setIsDetailsHidden={setIsDetailsHidden}
                 />
 
                 <ProductMenu
@@ -578,6 +597,7 @@ export default function OrderTaker() {
                     orders={activeOrders}
                     onClose={() => setShowActiveOrdersModal(false)}
                     onEdit={handleEditOrder}
+                    onPrint={handleManualPrint}
                 />
             )}
 
