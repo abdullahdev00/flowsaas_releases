@@ -25,6 +25,7 @@ import VariantSelectionModal from '../components/ordertaker/VariantSelectionModa
 import { PrintSettingsModal } from '../components/ordertaker/PrintSettingsModal';
 import OrderReceipts from '../components/orders/OrderReceipts';
 import { useThermalPrint } from '../hooks/useThermalPrint';
+import { updateAnalyticsVault } from '../utils/analytics_vault';
 
 // Types
 import type { MenuItem, Category, Customer, Table, CartItem, OrderType, Variant } from '../components/ordertaker/types';
@@ -456,6 +457,9 @@ export default function OrderTaker() {
                 };
 
                 const docRef = await addDoc(collection(db, 'orders'), orderData);
+
+                // Update Analytics Vault
+                await updateAnalyticsVault(orderData, null, orderData.status);
 
                 // 2. TRIGGER NON-BLOCKING OPERATIONS
                 const shouldPrintReceipt = printSettings.receipt[orderType as keyof typeof printSettings.receipt];

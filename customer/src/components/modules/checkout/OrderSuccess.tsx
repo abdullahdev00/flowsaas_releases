@@ -1,4 +1,5 @@
 import { Link } from 'react-router-dom';
+import { useConfig } from '../../../context/ConfigContext';
 
 interface OrderSuccessProps {
     orderId: string;
@@ -9,6 +10,7 @@ interface OrderSuccessProps {
 }
 
 export default function OrderSuccess({ orderId, orderNumber, deliveryMethod, tableNumber, isCounterOrder }: OrderSuccessProps) {
+    const { branding } = useConfig();
     return (
         <div className="w-full flex flex-col items-center justify-center py-12 animate-in fade-in zoom-in duration-500">
             <div className="relative mb-8">
@@ -97,7 +99,7 @@ export default function OrderSuccess({ orderId, orderNumber, deliveryMethod, tab
             </div>
 
             <p className="mt-12 text-[10px] font-bold text-muted uppercase tracking-widest opacity-40">
-                Hafiz Sons • Est. 1994 • Culinary Excellence
+                {branding.restaurantName} • Culinary Excellence
             </p>
         </div>
     );

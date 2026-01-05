@@ -41,6 +41,7 @@ export default function Sidebar({ isCollapsed, setIsCollapsed, isMobileOpen, set
         { id: 'analytics', label: 'Analytics', path: '/analytics', icon: 'monitoring' },
         { id: 'settings', label: 'Settings', path: '/settings', icon: 'settings' },
         { id: 'display-settings', label: 'TV Display', path: '/display-settings', icon: 'tv' },
+        { id: 'analytics', label: 'DB Health', path: '/health', icon: 'health_and_safety' },
     ];
 
     const filteredNavItems = navItems.filter(item => {
