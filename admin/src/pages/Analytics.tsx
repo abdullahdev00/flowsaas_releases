@@ -1,45 +1,68 @@
 import { useState, useEffect, useMemo } from 'react';
-import { collection, query, onSnapshot, orderBy, where, Timestamp, limit } from 'firebase/firestore';
+import { collection, query, onSnapshot, orderBy, where, Timestamp } from 'firebase/firestore';
 import { db } from '../firebase';
+
 
 export default function Analytics() {
     const [orders, setOrders] = useState<any[]>([]);
+    const [snapshots, setSnapshots] = useState<any[]>([]); // New: Daily snapshots from vault
     const [products, setProducts] = useState<any[]>([]);
     const [deals, setDeals] = useState<any[]>([]);
     const [loading, setLoading] = useState(true);
     const [selectedTimeRange, setSelectedTimeRange] = useState('Last 7 Days');
     const [showFullPortfolio, setShowFullPortfolio] = useState(false);
 
+
     useEffect(() => {
         setLoading(true);
-        let startDate = new Date();
-        let q;
+        const now = new Date();
+        const startOfToday = new Date(now);
+        startOfToday.setHours(0, 0, 0, 0);
 
-        if (selectedTimeRange === 'Last 24 Hours') {
-            startDate.setHours(startDate.getHours() - 24);
-            q = query(collection(db, 'orders'), where('createdAt', '>=', Timestamp.fromDate(startDate)), orderBy('createdAt', 'desc'));
-        } else if (selectedTimeRange === 'Yesterday') {
-            const startOfYesterday = new Date();
-            startOfYesterday.setDate(startOfYesterday.getDate() - 1);
-            startOfYesterday.setHours(0, 0, 0, 0);
-            const endOfYesterday = new Date(startOfYesterday);
-            endOfYesterday.setHours(23, 59, 59, 999);
-            q = query(collection(db, 'orders'), where('createdAt', '>=', Timestamp.fromDate(startOfYesterday)), where('createdAt', '<=', Timestamp.fromDate(endOfYesterday)), orderBy('createdAt', 'desc'));
+        // ALWAYS fetch Raw Orders for Today
+        const qToday = query(
+            collection(db, 'orders'),
+            where('createdAt', '>=', Timestamp.fromDate(startOfToday)),
+            orderBy('createdAt', 'desc')
+        );
+
+        const unsubscribeOrders = onSnapshot(qToday, (snapshot) => {
+            setOrders(snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() })));
+            if (selectedTimeRange === 'Last 24 Hours' || selectedTimeRange === 'Today') {
+                setLoading(false);
+            }
+        });
+
+        // Fetch Snapshots for Historical Data
+        let startDate = new Date();
+        if (selectedTimeRange === 'Yesterday') {
+            startDate.setDate(startDate.getDate() - 1);
+            startDate.setHours(0, 0, 0, 0);
         } else if (selectedTimeRange === 'Last 7 Days') {
             startDate.setDate(startDate.getDate() - 7);
-            q = query(collection(db, 'orders'), where('createdAt', '>=', Timestamp.fromDate(startDate)), orderBy('createdAt', 'desc'));
         } else if (selectedTimeRange === 'Last 30 Days') {
             startDate.setDate(startDate.getDate() - 30);
-            q = query(collection(db, 'orders'), where('createdAt', '>=', Timestamp.fromDate(startDate)), orderBy('createdAt', 'desc'));
         } else if (selectedTimeRange === 'This Year') {
-            startDate = new Date(new Date().getFullYear(), 0, 1);
-            q = query(collection(db, 'orders'), where('createdAt', '>=', Timestamp.fromDate(startDate)), orderBy('createdAt', 'desc'));
-        } else { // All Time
-            q = query(collection(db, 'orders'), orderBy('createdAt', 'desc'), limit(1000));
+            startDate = new Date(now.getFullYear(), 0, 1);
+        } else if (selectedTimeRange === 'All Time') {
+            startDate = new Date(2020, 0, 1); // Older date
         }
 
-        const unsubscribeOrders = onSnapshot(q, (snapshot) => {
-            setOrders(snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() })));
+        // Format dates for snapshot IDs (YYYY-MM-DD)
+        const dateToId = (d: Date) => {
+            return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+        };
+
+        const todayId = dateToId(now);
+        const qSnapshots = query(
+            collection(db, 'analytics_vault'),
+            where('metadata.date', '>=', dateToId(startDate)),
+            where('metadata.date', '<', todayId),
+            orderBy('metadata.date', 'desc')
+        );
+
+        const unsubscribeSnapshots = onSnapshot(qSnapshots, (snapshot) => {
+            setSnapshots(snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() })));
             setLoading(false);
         });
 
@@ -53,28 +76,44 @@ export default function Analytics() {
 
         return () => {
             unsubscribeOrders();
+            unsubscribeSnapshots();
             unsubscribeProducts();
             unsubscribeDeals();
         };
     }, [selectedTimeRange]);
 
+
     const stats = useMemo(() => {
+        // Raw data from today
         const completedOrders = orders.filter(o => o.status === 'completed');
-        const totalRevenue = completedOrders.reduce((sum, o) => sum + (o.total || 0), 0);
-        const totalOrders = orders.length;
-        const avgOrderValue = totalOrders > 0 ? (totalRevenue / completedOrders.length || 0) : 0;
+        const todayRevenue = completedOrders.reduce((sum, o) => sum + (o.total || 0), 0);
+        const todayOrders = orders.length;
+
+        // Snapshot data from before today
+        const histRevenue = snapshots.reduce((sum, s) => sum + (Number(s.totals?.revenue) || 0), 0);
+        const histOrders = snapshots.reduce((sum, s) => sum + (Number(s.totals?.orderCount) || 0), 0);
+        const histCompletedCount = snapshots.reduce((sum, s) => sum + (Number(s.breakdowns?.status?.completed) || 0), 0);
+
+        const totalRevenue = todayRevenue + histRevenue;
+        const totalOrdersCount = todayOrders + histOrders;
+        const totalCompletedCount = completedOrders.length + histCompletedCount;
+
+        const avgOrderValue = totalCompletedCount > 0 ? (totalRevenue / totalCompletedCount) : 0;
 
         return {
-            revenue: totalRevenue.toLocaleString('en-US', { minimumFractionDigits: 2 }),
-            orders: totalOrders.toLocaleString(),
-            avgValue: avgOrderValue.toLocaleString('en-US', { minimumFractionDigits: 2 }),
+            revenue: totalRevenue.toLocaleString('en-US', { minimumFractionDigits: 0 }),
+            orders: totalOrdersCount.toLocaleString(),
+            avgValue: avgOrderValue.toLocaleString('en-US', { minimumFractionDigits: 0 }),
             satisfaction: "98%"
         };
-    }, [orders]);
+    }, [orders, snapshots]);
 
     const itemsSummary = useMemo(() => {
-        const counts: any = {};
+        const counts: Record<string, any> = {};
+
+        // 1. Process Raw Orders (Today)
         orders.forEach(order => {
+            if (order.status !== 'completed') return;
             order.items?.forEach((item: any) => {
                 const variantId = item.selectedVariant?.id || '';
                 const key = variantId ? `${item.id}-${variantId}` : item.id;
@@ -99,34 +138,71 @@ export default function Analytics() {
             });
         });
 
-        return Object.values(counts).sort((a: any, b: any) => b.sold - a.sold);
-    }, [orders, products, deals]);
+        // 2. Process Snapshots (Historical)
+        snapshots.forEach(snapshot => {
+            const items = snapshot.insights?.items || {};
+            Object.entries(items).forEach(([itemId, data]: [string, any]) => {
+                if (!counts[itemId]) {
+                    const p = products.find(prod => prod.id === itemId.split('-')[0]); // Handle variant IDs in key
+                    const d = deals.find(deal => deal.id === itemId.split('-')[0]);
+                    const master = p || d;
 
-    const categoryStats = useMemo(() => {
-        const cats: any = {};
-        let totalSold = 0;
-        orders.forEach(order => {
-            order.items?.forEach((item: any) => {
-                const cat = item.category || 'General';
-                cats[cat] = (cats[cat] || 0) + (item.quantity || 1);
-                totalSold += (item.quantity || 1);
+                    counts[itemId] = {
+                        name: data.name || master?.title || 'Unknown',
+                        variantLabel: '', // Name already contains variant label if stored in vault
+                        category: master?.category || 'General',
+                        price: master?.price || 0,
+                        sold: 0,
+                        revenue: 0,
+                        img: master?.imageUrl || ''
+                    };
+                }
+                counts[itemId].sold += (data.qty || 0);
+                counts[itemId].revenue += (data.revenue || 0);
             });
         });
 
-        return Object.entries(cats).map(([label, count]: [string, any]) => ({
+        return Object.values(counts).sort((a: any, b: any) => b.sold - a.sold);
+    }, [orders, snapshots, products, deals]);
+
+    const categoryStats = useMemo(() => {
+        const cats: Record<string, number> = {};
+        let totalRevenue = 0;
+
+        // Today
+        orders.forEach(order => {
+            if (order.status !== 'completed') return;
+            order.items?.forEach((item: any) => {
+                const cat = item.category || 'General';
+                const rev = (item.price || 0) * (item.quantity || 1);
+                cats[cat] = (cats[cat] || 0) + rev;
+                totalRevenue += rev;
+            });
+        });
+
+        // Historical
+        snapshots.forEach(snapshot => {
+            const categories = snapshot.insights?.categories || {};
+            Object.entries(categories).forEach(([catId, revenue]) => {
+                const rev = Number(revenue) || 0;
+                cats[catId] = (cats[catId] || 0) + rev;
+                totalRevenue += rev;
+            });
+        });
+
+        return Object.entries(cats).map(([label, rev]) => ({
             label,
-            percent: totalSold > 0 ? Math.round((count / totalSold) * 100) : 0
+            percent: totalRevenue > 0 ? Math.round((rev / totalRevenue) * 100) : 0
         })).sort((a, b) => b.percent - a.percent);
-    }, [orders]);
+    }, [orders, snapshots]);
 
     const revenueChartData = useMemo(() => {
         if (loading) return [];
 
         const now = new Date();
-        const dataPoints: any[] = [];
+        const dataPoints: { label: string, val1: number, val2: number, isActive: boolean, originalVal1: number, originalVal2: number }[] = [];
 
         if (selectedTimeRange === 'Last 24 Hours') {
-            // Group by hour
             for (let i = 23; i >= 0; i--) {
                 const date = new Date(now.getTime() - i * 60 * 60 * 1000);
                 const hourStr = date.getHours() + ':00';
@@ -136,51 +212,45 @@ export default function Analytics() {
                 });
                 const rev = hourlyOrders.reduce((sum, o) => sum + (o.status === 'completed' ? (o.total || 0) : 0), 0);
                 const count = hourlyOrders.length;
-                dataPoints.push({ label: hourStr, val1: count, val2: rev, isActive: i === 0 });
+                dataPoints.push({ label: hourStr, val1: count, val2: rev, isActive: i === 0, originalVal1: count, originalVal2: rev });
             }
-        } else if (selectedTimeRange === 'Yesterday' || selectedTimeRange === 'Last 7 Days' || selectedTimeRange === 'Last 30 Days') {
-            // Group by day
-            const daysCount = selectedTimeRange === 'Yesterday' ? 1 : (selectedTimeRange === 'Last 7 Days' ? 7 : 30);
+        } else {
+            const daysCount = selectedTimeRange === 'Yesterday' ? 2 : (selectedTimeRange === 'Last 7 Days' ? 7 : (selectedTimeRange === 'Last 30 Days' ? 30 : 90));
+
             for (let i = daysCount - 1; i >= 0; i--) {
                 const date = new Date(now);
                 date.setDate(date.getDate() - i);
                 const dateStr = date.toLocaleDateString([], { day: 'numeric', month: 'short' });
-                const dailyOrders = orders.filter(o => {
-                    const d = o.createdAt?.toDate();
-                    return d && d.getDate() === date.getDate() && d.getMonth() === date.getMonth();
-                });
-                const rev = dailyOrders.reduce((sum, o) => sum + (o.status === 'completed' ? (o.total || 0) : 0), 0);
-                const count = dailyOrders.length;
-                dataPoints.push({ label: dateStr, val1: count, val2: rev, isActive: i === 0 });
-            }
-        } else {
-            // Group by month
-            const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-            for (let i = 11; i >= 0; i--) {
-                const date = new Date(now.getFullYear(), now.getMonth() - i, 1);
-                const monthStr = months[date.getMonth()];
-                const monthlyOrders = orders.filter(o => {
-                    const d = o.createdAt?.toDate();
-                    return d && d.getMonth() === date.getMonth() && d.getFullYear() === date.getFullYear();
-                });
-                const rev = monthlyOrders.reduce((sum, o) => sum + (o.status === 'completed' ? (o.total || 0) : 0), 0);
-                const count = monthlyOrders.length;
-                dataPoints.push({ label: monthStr, val1: count, val2: rev, isActive: i === 0 });
+                const dateId = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+
+                let rev = 0;
+                let count = 0;
+
+                if (i === 0) {
+                    const completedOrders = orders.filter(o => o.status === 'completed');
+                    rev = completedOrders.reduce((sum, o) => sum + (o.total || 0), 0);
+                    count = orders.length;
+                } else {
+                    const snap = snapshots.find(s => s.id === dateId);
+                    if (snap) {
+                        rev = snap.totals?.revenue || 0;
+                        count = snap.totals?.orderCount || 0;
+                    }
+                }
+
+                dataPoints.push({ label: dateStr, val1: count, val2: rev, isActive: i === 0, originalVal1: count, originalVal2: rev });
             }
         }
 
-        // Normalize values to percentages for the bars
         const maxVal1 = Math.max(...dataPoints.map(d => d.val1), 1);
         const maxVal2 = Math.max(...dataPoints.map(d => d.val2), 1);
 
         return dataPoints.map(d => ({
             ...d,
             val1: (d.val1 / maxVal1) * 100,
-            val2: (d.val2 / maxVal2) * 100,
-            originalVal1: d.val1,
-            originalVal2: d.val2
+            val2: (d.val2 / maxVal2) * 100
         }));
-    }, [orders, selectedTimeRange, loading]);
+    }, [orders, snapshots, selectedTimeRange, loading]);
 
     if (loading) {
         return (
@@ -219,6 +289,8 @@ export default function Analytics() {
                         </select>
                         <span className="absolute right-4 top-1/2 -translate-y-1/2 material-symbols-outlined text-gray-500 pointer-events-none text-lg opacity-50">expand_more</span>
                     </div>
+
+
                     <button
                         onClick={() => window.print()}
                         className="flex items-center justify-center gap-3 px-6 py-4 bg-primary text-black rounded-2xl text-xs font-black uppercase tracking-widest hover:scale-[1.02] active:scale-[0.98] transition-all shadow-xl shadow-primary/10 cursor-pointer w-full sm:w-auto"

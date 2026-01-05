@@ -11,6 +11,7 @@ interface Features {
     orderTaker: boolean;
     kitchenDisplay: boolean;
     dispatchPanel: boolean;
+    directPrinting: boolean;
 }
 
 interface ConfigContextType {
@@ -45,6 +46,7 @@ const DEFAULT_FEATURES: Features = {
     orderTaker: true,
     kitchenDisplay: true,
     dispatchPanel: true,
+    directPrinting: true,
 };
 
 export function ConfigProvider({ children }: { children: React.ReactNode }) {

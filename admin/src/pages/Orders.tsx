@@ -21,6 +21,7 @@ import OrderCardMobile from '../components/orders/OrderCardMobile';
 import OrderDetailsModal from '../components/orders/OrderDetailsModal';
 import OrderSkeleton from '../components/orders/OrderSkeleton';
 import ConfirmationModal from '../components/ui/ConfirmationModal';
+import { updateAnalyticsVault } from '../utils/analytics_vault';
 
 export default function Orders() {
     const [orders, setOrders] = useState<any[]>([]);
@@ -262,6 +263,9 @@ export default function Orders() {
                     console.error("Failed to update user spend stats:", uErr);
                 }
             }
+
+            // Update Analytics Vault
+            await updateAnalyticsVault(currentOrder, currentOrder.status, newStatus);
 
             await updateDoc(doc(db, 'orders', orderId), updateData);
 

@@ -43,7 +43,9 @@ service cloud.firestore {
     match /categories/{docId} { allow read: if true; }
     match /deals/{docId} { allow read: if true; }
     match /settings/{docId} { 
-      allow read: if true;
+      // Only allow public read for non-security docs
+      allow read: if docId != 'security';
+      
       // Allow authenticated users to increment order counter
       allow update: if docId == 'counters' 
                     && request.auth != null 

@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { db } from '../firebase';
 import { doc, getDoc, setDoc, serverTimestamp } from 'firebase/firestore';
 import ConfirmationModal from '../components/ui/ConfirmationModal';
+import { hashSecurityPin } from '../utils/security';
 
 interface DaySchedule {
     isOpen: boolean;
@@ -148,6 +149,7 @@ export default function Settings() {
     const [tempStatusToggle, setTempStatusToggle] = useState(false);
     const [currentCounter, setCurrentCounter] = useState<number>(0);
     const [isResetting, setIsResetting] = useState(false);
+    const [maintenancePin, setMaintenancePin] = useState('HS-92');
 
     useEffect(() => {
         const fetchSettings = async () => {
@@ -157,7 +159,6 @@ export default function Settings() {
                 if (docSnap.exists()) {
                     const fetchedData = docSnap.data() as RestaurantSettings;
                     setSettings(prev => ({ ...prev, ...fetchedData }));
-                    // Update cache
                     localStorage.setItem(SETTINGS_LS_KEY, JSON.stringify(fetchedData));
                 }
             } catch (err) {
@@ -178,8 +179,23 @@ export default function Settings() {
             }
         };
 
+        const fetchSecurity = async () => {
+            try {
+                const secSnap = await getDoc(doc(db, 'settings', 'security'));
+                if (secSnap.exists()) {
+                    // We don't set the maintenancePin state to the hash, 
+                    // because we don't want to show the hash in the UI.
+                    // We just keep it as the default or empty for the user to change.
+                    setMaintenancePin('');
+                }
+            } catch (err) {
+                console.error("Error fetching security:", err);
+            }
+        };
+
         fetchSettings();
         fetchCounter();
+        fetchSecurity();
     }, []);
 
     const resetCounter = async () => {
@@ -208,6 +224,16 @@ export default function Settings() {
                 updatedAt: serverTimestamp()
             };
             await setDoc(doc(db, 'settings', 'restaurant'), dataToSave);
+
+            // Save PIN to private document - HASHED
+            if (maintenancePin) {
+                const hashedPin = await hashSecurityPin(maintenancePin);
+                await setDoc(doc(db, 'settings', 'security'), {
+                    pin: hashedPin,
+                    updatedAt: serverTimestamp(),
+                    isHashed: true
+                });
+            }
 
             // Sync local storage
             localStorage.setItem(SETTINGS_LS_KEY, JSON.stringify(dataToSave));
@@ -838,6 +864,26 @@ export default function Settings() {
                             </p>
                         </div>
                     </div>
+                    {/* Maintenance Protocol */}
+                    <div className="p-6 bg-red-500/5 rounded-2xl border border-red-500/10 space-y-4">
+                        <h3 className="text-red-500 font-black uppercase text-xs tracking-widest flex items-center gap-2 mb-2">
+                            <span className="material-symbols-outlined text-sm">engineering</span>
+                            Database Maintenance Access
+                        </h3>
+                        <p className="text-[10px] text-gray-500 font-medium uppercase tracking-wide leading-relaxed">
+                            This PIN is required to authorize destructive operations. Stored in a PRIVATE document.
+                        </p>
+                        <div className="space-y-2">
+                            <label className="text-[9px] font-black text-gray-500 uppercase tracking-widest pl-1">Master Authorization PIN</label>
+                            <input
+                                type="password"
+                                value={maintenancePin}
+                                onChange={(e) => setMaintenancePin(e.target.value)}
+                                className="w-full bg-black/40 border border-white/10 rounded-xl p-4 text-white font-black text-lg focus:border-red-500 outline-none transition-all tracking-[0.3em]"
+                                placeholder="ENTER NEW PIN"
+                            />
+                        </div>
+                    </div>
                 </div>
             </div>
 
@@ -973,6 +1019,6 @@ export default function Settings() {
                 isLoading={isResetting}
                 variant="danger"
             />
-        </div >
+        </div>
     );
 }

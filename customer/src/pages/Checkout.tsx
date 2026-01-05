@@ -9,6 +9,7 @@ import { useUserProfileStore } from '../store/useUserProfileStore';
 import { useCartStore } from '../store/useCartStore';
 import { useOrderStore } from '../store/useOrderStore';
 import { useSettingsStore } from '../store/useSettingsStore';
+import { updateAnalyticsVault } from '../utils/analytics_vault';
 
 export type DeliveryMethod = 'delivery' | 'pickup' | 'dine-in' | 'kiosk';
 
@@ -323,6 +324,27 @@ export default function Checkout() {
                 paymentTiming: timing || 'after',
                 createdAt: serverTimestamp()
             });
+
+            // Update Analytics Vault for new order
+            const analyticsOrder = {
+                items: orderItems,
+                total,
+                subtotal,
+                tax,
+                deliveryFee,
+                packagingCharges: packingFee,
+                paymentMethod: 'cash', // Default
+                deliveryMethod: isCounterOrder ? 'kiosk' : deliveryMethod
+            };
+
+            // Determine initial status exactly as it was set in the addDoc call
+            const initialStatus = isCounterOrder ? (settings?.orderVerification?.counter === false ? 'pending' : 'waiting_payment') : (
+                (deliveryMethod === 'delivery' && settings?.orderVerification?.delivery) ||
+                (deliveryMethod === 'pickup' && settings?.orderVerification?.pickup) ||
+                (deliveryMethod === 'dine-in' && settings?.orderVerification?.dineIn)
+            ) ? 'verifying' : 'pending';
+
+            await updateAnalyticsVault(analyticsOrder, null, initialStatus);
 
             // 2.1 Update Coupon Usage & User Stats
             const updateBatch = [];

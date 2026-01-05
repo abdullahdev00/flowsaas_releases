@@ -1,0 +1,152 @@
+import { collection, getDocs, Timestamp, query, orderBy, setDoc, doc, where } from 'firebase/firestore';
+import { db } from '../firebase';
+
+/**
+ * Syncs specific dates or all historical data to the analytics vault.
+ * @param dateIds Optional array of date strings (YYYY-MM-DD) to sync. If omitted, syncs ALL historical data.
+ */
+export const syncVaultDates = async (
+    dateIds?: string[],
+    progressCallback?: (stats: { processed: number, total: number, date: string }) => void
+) => {
+    try {
+        console.log("Starting vault sync...");
+
+        // 1. Determine which orders to fetch
+        const ordersRef = collection(db, 'orders');
+        let q;
+
+        if (dateIds && dateIds.length > 0) {
+            // Fetch orders only for specific dates
+            // Note: dateIds might be large, so we might need to chunk or just fetch within range
+            // For simplicity and safety, if dates are provided, we fetch orders with createdAt within those days
+            const startStr = dateIds.sort()[0];
+            const endStr = dateIds.sort()[dateIds.length - 1];
+
+            const startDate = new Date(startStr);
+            startDate.setHours(0, 0, 0, 0);
+            const endDate = new Date(endStr);
+            endDate.setHours(23, 59, 59, 999);
+
+            q = query(
+                ordersRef,
+                where('createdAt', '>=', Timestamp.fromDate(startDate)),
+                where('createdAt', '<=', Timestamp.fromDate(endDate)),
+                orderBy('createdAt', 'asc')
+            );
+        } else {
+            // Full Backfill
+            q = query(ordersRef, orderBy('createdAt', 'asc'));
+        }
+
+        const querySnapshot = await getDocs(q);
+        const allOrders = querySnapshot.docs;
+
+        if (allOrders.length === 0) return true;
+
+        // 2. Group and aggregate orders by date
+        const dailyAggregates: Record<string, any> = {};
+
+        allOrders.forEach(docSnap => {
+            const data = docSnap.data();
+            const createdAt = data.createdAt;
+            if (!createdAt) return;
+
+            const date = createdAt instanceof Timestamp ? createdAt.toDate() : new Date(createdAt);
+            const dateId = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+
+            // If we are syncing specific dates, skip others in the range
+            if (dateIds && !dateIds.includes(dateId)) return;
+
+            if (!dailyAggregates[dateId]) {
+                dailyAggregates[dateId] = {
+                    metadata: { date: dateId, lastUpdated: Timestamp.now(), isVerified: false },
+                    totals: { revenue: 0, orderCount: 0, discount: 0, tax: 0, netRevenue: 0 },
+                    breakdowns: {
+                        status: {},
+                        payment: {},
+                        method: {}
+                    },
+                    insights: {
+                        items: {},
+                        categories: {}
+                    }
+                };
+            }
+
+            const agg = dailyAggregates[dateId];
+            const status = data.status || 'pending';
+            const method = data.deliveryMethod || 'dine_in';
+            const payment = data.paymentMethod || 'cash';
+
+            agg.totals.orderCount++;
+            if (status === 'completed') {
+                agg.totals.revenue += (data.total || 0);
+                agg.totals.discount += (data.discount || 0);
+                agg.totals.tax += (data.tax || 0);
+                agg.totals.netRevenue += (data.subtotal || 0);
+            }
+
+            agg.breakdowns.status[status] = (agg.breakdowns.status[status] || 0) + 1;
+            agg.breakdowns.method[method] = (agg.breakdowns.method[method] || 0) + 1;
+            agg.breakdowns.payment[payment] = (agg.breakdowns.payment[payment] || 0) + 1;
+
+            if (status === 'completed' && data.items) {
+                data.items.forEach((item: any) => {
+                    const variantId = item.variantId || 'base';
+                    const itemKey = `${item.id}-${variantId}`;
+                    const variantLabel = item.variantLabel ? ` (${item.variantLabel})` : '';
+                    const displayName = `${item.name}${variantLabel}`;
+
+                    if (!agg.insights.items[itemKey]) {
+                        agg.insights.items[itemKey] = {
+                            name: displayName,
+                            category: item.category || 'Uncategorized',
+                            count: 0,
+                            revenue: 0,
+                            price: item.price
+                        };
+                    }
+                    agg.insights.items[itemKey].count += (item.quantity || 1);
+                    agg.insights.items[itemKey].revenue += (item.price * (item.quantity || 1));
+
+                    const catName = item.category || 'Uncategorized';
+                    if (!agg.insights.categories[catName]) {
+                        agg.insights.categories[catName] = { count: 0, revenue: 0 };
+                    }
+                    agg.insights.categories[catName].count += (item.quantity || 1);
+                    agg.insights.categories[catName].revenue += (item.price * (item.quantity || 1));
+                });
+            }
+        });
+
+        const targetDates = Object.keys(dailyAggregates).sort();
+        const totalDates = targetDates.length;
+
+        // 3. Save to Firestore
+        for (let i = 0; i < totalDates; i++) {
+            const dateId = targetDates[i];
+            const agg = dailyAggregates[dateId];
+
+            if (progressCallback) {
+                progressCallback({ processed: i + 1, total: totalDates, date: dateId });
+            }
+
+            const vaultRef = doc(db, 'analytics_vault', dateId);
+            await setDoc(vaultRef, agg);
+        }
+
+        console.log("Sync completed.");
+        return true;
+    } catch (err) {
+        console.error("Sync failed:", err);
+        throw err;
+    }
+};
+
+/**
+ * Deprecated: Kept for compatibility. Use syncVaultDates instead.
+ */
+export const backfillAnalyticsVault = async (progressCallback?: any) => {
+    return syncVaultDates(undefined, progressCallback);
+};

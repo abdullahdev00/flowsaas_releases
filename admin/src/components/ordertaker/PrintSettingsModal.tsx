@@ -1,4 +1,6 @@
 import React from 'react';
+import { useConfig } from '../../context/ConfigContext';
+import { connectPrinter } from '../../utils/printer';
 
 export interface PrintSettings {
     receipt: {
@@ -28,7 +30,16 @@ export const PrintSettingsModal: React.FC<PrintSettingsModalProps> = ({
     settings,
     onSave
 }) => {
+    const { features } = useConfig();
     const [localSettings, setLocalSettings] = React.useState<PrintSettings>(settings);
+    const [printerConnected, setPrinterConnected] = React.useState(false);
+
+    const handleConnectPrinter = async () => {
+        const port = await connectPrinter();
+        if (port) {
+            setPrinterConnected(true);
+        }
+    };
 
     React.useEffect(() => {
         setLocalSettings(settings);
@@ -121,6 +132,26 @@ export const PrintSettingsModal: React.FC<PrintSettingsModalProps> = ({
                             ))}
                         </div>
                     </div>
+
+                    {features.directPrinting && (
+                        <div className="pt-4 border-t border-white/5">
+                            <div className="flex items-center gap-2 mb-4">
+                                <span className={`size-1.5 ${printerConnected ? 'bg-green-500' : 'bg-red-500'} rounded-full animate-pulse`}></span>
+                                <p className="text-[11px] text-white font-black uppercase tracking-[0.2em]">Hardware Connection</p>
+                            </div>
+                            <button
+                                onClick={handleConnectPrinter}
+                                className={`w-full py-4 border-2 ${printerConnected ? 'border-green-500/50 bg-green-500/10 text-green-500' : 'border-white/10 bg-white/5 text-gray-400'} rounded-2xl flex items-center justify-center gap-3 hover:bg-white/10 transition-all cursor-pointer`}
+                            >
+                                <span className="material-symbols-outlined text-lg">
+                                    {printerConnected ? 'check_circle' : 'usb'}
+                                </span>
+                                <span className="text-[10px] font-black uppercase tracking-widest">
+                                    {printerConnected ? 'Thermal Printer Connected' : 'Connect Thermal Printer (Serial/USB)'}
+                                </span>
+                            </button>
+                        </div>
+                    )}
                 </div>
 
                 <div className="p-8 pt-2">

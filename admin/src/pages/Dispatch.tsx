@@ -13,6 +13,7 @@ import {
 import { useAuth } from '../context/AuthContext';
 import { DispatchHeader } from '../components/dispatch/DispatchHeader';
 import { DispatchGrid } from '../components/dispatch/DispatchGrid';
+import { updateAnalyticsVault } from '../utils/analytics_vault';
 
 export default function Dispatch() {
     const { user, role, permissions, deliveryMethodAccess } = useAuth();
@@ -103,6 +104,12 @@ export default function Dispatch() {
 
             if (newStatus === 'out_for_delivery') updateData.dispatchedBy = staffInfo;
             if (newStatus === 'completed') updateData.completedBy = staffInfo;
+
+            // Update Analytics Vault
+            const currentOrder = orders.find(o => o.id === orderId);
+            if (currentOrder) {
+                await updateAnalyticsVault(currentOrder, currentOrder.status, newStatus);
+            }
 
             await updateDoc(doc(db, 'orders', orderId), updateData);
         } catch (error) {

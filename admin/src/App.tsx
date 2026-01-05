@@ -25,6 +25,9 @@ import Expenses from './pages/Expenses';
 import { useAuth } from './context/AuthContext';
 import { ConfigProvider, useConfig } from './context/ConfigContext';
 import { usePWAStore } from './store/usePWAStore';
+import DatabaseHealth from './pages/DatabaseHealth';
+import NotFound from './pages/NotFound';
+import OfflineOverlay from './components/common/OfflineOverlay';
 
 const HomeRedirect = () => {
   const { role, permissions } = useAuth();
@@ -104,6 +107,7 @@ function App() {
       <AuthProvider>
         <ConfigProvider>
           <SearchProvider>
+            <OfflineOverlay />
             <Routes>
               <Route path="/login" element={<Login />} />
               <Route path="/*" element={
@@ -126,12 +130,15 @@ function App() {
                       <Route path="/staff" element={<RouteGuard permission="staff"><Staff /></RouteGuard>} />
                       <Route path="/settings" element={<RouteGuard permission="settings"><Settings /></RouteGuard>} />
                       <Route path="/display-settings" element={<RouteGuard permission="display-settings"><DisplaySettings /></RouteGuard>} />
+                      <Route path="/health" element={<RouteGuard permission="settings"><DatabaseHealth /></RouteGuard>} />
+                      <Route path="*" element={<NotFound />} />
                     </Routes>
                   </AdminLayout>
                 </ProtectedRoute>
               } />
               <Route path="/pickup-status" element={<ProtectedRoute><PickupDisplay /></ProtectedRoute>} />
               <Route path="/pickup-status/:configId" element={<ProtectedRoute><PickupDisplay /></ProtectedRoute>} />
+              <Route path="*" element={<NotFound />} />
             </Routes>
           </SearchProvider>
         </ConfigProvider>

@@ -99,23 +99,21 @@ fi
 echo -e "\n${YELLOW}🛠 PHASE 3: BUILDING APPLICATIONS${NC}"
 if [[ "$DEPLOY_CUSTOMER" == true ]]; then
     echo -e "${CYAN}Building Customer App...${NC}"
-    cd customer && pnpm install --quiet && pnpm build && cd ..
+    (cd customer && pnpm install --quiet && pnpm build) || { echo -e "${RED}❌ Customer Build Failed!${NC}"; exit 1; }
 fi
 
 if [[ "$DEPLOY_ADMIN" == true ]]; then
     echo -e "${CYAN}Building Admin App...${NC}"
-    cd admin && pnpm install --quiet && pnpm build && cd ..
+    (cd admin && pnpm install --quiet && pnpm build) || { echo -e "${RED}❌ Admin Build Failed!${NC}"; exit 1; }
 fi
 
 # 7. Deployment Phase
 echo -e "\n${YELLOW}🚀 PHASE 4: LIVE DEPLOYMENT${NC}"
 
-# Always deploy Rules & Indexes if Admin is involved (or just to be safe)
+# Always deploy Rules & Indexes if Admin is involved
 if [[ "$DEPLOY_ADMIN" == true ]]; then
     echo -e "${CYAN}Deploying Firestore Rules & Indexes...${NC}"
-    cd admin
-    firebase deploy --only firestore:rules,firestore:indexes --project "$projectId"
-    cd ..
+    (cd admin && firebase deploy --only firestore:rules,firestore:indexes --project "$projectId")
 fi
 
 # Deploy Hosting
@@ -123,16 +121,12 @@ echo -e "${CYAN}Deploying Hosting Sites...${NC}"
 
 if [[ "$DEPLOY_CUSTOMER" == true ]]; then
     echo -e "${PURPLE}  - Uploading Customer App...${NC}"
-    cd customer
-    firebase deploy --only hosting:customer-app --project "$projectId"
-    cd ..
+    (cd customer && firebase deploy --only hosting:customer-app --project "$projectId")
 fi
 
 if [[ "$DEPLOY_ADMIN" == true ]]; then
     echo -e "${PURPLE}  - Uploading Admin App...${NC}"
-    cd admin
-    firebase deploy --only hosting:admin-app --project "$projectId"
-    cd ..
+    (cd admin && firebase deploy --only hosting:admin-app --project "$projectId")
 fi
 
 echo -e "\n${GREEN}==============================================${NC}"
