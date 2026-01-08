@@ -1,4 +1,14 @@
 import type { FC } from 'react';
+import {
+    Edit,
+    ShoppingCart,
+    Trash2,
+    Settings,
+    Utensils,
+    ShoppingBag,
+    Bike,
+    ScrollText
+} from 'lucide-react';
 import type { CartItem, OrderType } from './types';
 
 interface CartSectionProps {
@@ -50,29 +60,39 @@ const CartSection: FC<CartSectionProps> = ({
                 <div className="flex items-center justify-between mb-1.5">
                     <h3 className="text-white font-black uppercase tracking-widest flex items-center gap-1.5 text-[8.5px] lg:text-sm">
                         <span className="p-1 rounded-lg bg-primary/10 text-primary">
-                            <span className="material-symbols-outlined block text-[13px] lg:text-base">{isEditing ? 'edit_square' : 'shopping_cart'}</span>
+                            {isEditing ? (
+                                <Edit className="block w-[13px] h-[13px] lg:w-4 lg:h-4" />
+                            ) : (
+                                <ShoppingCart className="block w-[13px] h-[13px] lg:w-4 lg:h-4" />
+                            )}
                         </span>
                         {isEditing ? 'Updating Order' : 'Active Order'}
                     </h3>
                     <div className="flex items-center gap-1.5 lg:gap-2">
                         {cart.length > 0 && (
                             <button onClick={() => setCart([])} className="size-5 lg:size-6 rounded-full border border-red-500/20 text-red-500 hover:bg-red-500 hover:text-white transition-all flex items-center justify-center cursor-pointer">
-                                <span className="material-symbols-outlined text-[13px]">delete_sweep</span>
+                                <Trash2 className="w-[13px] h-[13px]" />
                             </button>
                         )}
                         <button
                             onClick={onOpenPrintSettings}
                             className="size-5 lg:size-6 rounded-full border border-white/10 text-gray-500 hover:text-white hover:border-white/30 transition-all flex items-center justify-center cursor-pointer"
                         >
-                            <span className="material-symbols-outlined text-[13px]">settings</span>
+                            <Settings className="w-[13px] h-[13px]" />
                         </button>
                     </div>
                 </div>
 
                 {/* Order Type Badge */}
                 <div className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-lg bg-primary/5 border border-primary/20">
-                    <span className="material-symbols-outlined text-[9px] text-primary">
-                        {orderType === 'dine_in' ? 'restaurant' : orderType === 'pickup' ? 'takeout_dining' : 'delivery_dining'}
+                    <span className="text-primary">
+                        {orderType === 'dine_in' ? (
+                            <Utensils className="w-2.5 h-2.5" />
+                        ) : orderType === 'pickup' ? (
+                            <ShoppingBag className="w-2.5 h-2.5" />
+                        ) : (
+                            <Bike className="w-2.5 h-2.5" />
+                        )}
                     </span>
                     <span className="text-[7px] font-black text-primary uppercase tracking-widest">{orderType.replace('_', ' ')}</span>
                     {orderType === 'dine_in' && tableNumber && (
@@ -84,7 +104,7 @@ const CartSection: FC<CartSectionProps> = ({
             <div className="flex-1 overflow-y-auto p-2 lg:p-6 space-y-1.5 lg:space-y-4 custom-scrollbar text-white">
                 {cart.length === 0 ? (
                     <div className="h-full min-h-[150px] lg:min-h-[250px] flex flex-col items-center justify-center text-gray-600 space-y-2 opacity-40">
-                        <span className="material-symbols-outlined text-2xl lg:text-5xl text-white">receipt_long</span>
+                        <ScrollText className="w-8 h-8 lg:w-12 lg:h-12 text-white" />
                         <div className="text-center px-4">
                             <p className="text-[6px] lg:text-[8px] font-black uppercase tracking-[0.2em] text-white">Ready to take order</p>
                         </div>

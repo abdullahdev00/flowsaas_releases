@@ -1,3 +1,18 @@
+import {
+    CheckCircle2,
+    CookingPot,
+    BellRing,
+    Bike,
+    CheckCheck,
+    BadgeCheck,
+    Utensils,
+    ShoppingBag,
+    Share2,
+    ChevronDown,
+    ExternalLink,
+    Eye
+} from 'lucide-react';
+
 interface OrderCardMobileProps {
     order: any;
     onStatusChange: (orderId: string, newStatus: string) => void;
@@ -35,6 +50,29 @@ export default function OrderCardMobile({ order, onStatusChange, onViewDetails }
     const formattedTime = new Intl.DateTimeFormat('en-US', { hour: '2-digit', minute: '2-digit', hour12: true }).format(orderDate);
 
     const itemsSummary = items.map((i: any) => `${i.quantity}x ${i.title}`).join(', ');
+
+    const getNextStatus = (currentStatus: string, deliveryMethod: string) => {
+        switch (currentStatus.toLowerCase()) {
+            case 'waiting_payment':
+            case 'verifying':
+                return { status: 'pending', label: 'Accept', Icon: CheckCircle2, color: 'bg-primary text-black' };
+            case 'pending':
+                return { status: 'cooking', label: 'Cook', Icon: CookingPot, color: 'bg-orange-500 text-white' };
+            case 'cooking':
+                return { status: 'ready', label: 'Ready', Icon: BellRing, color: 'bg-green-500 text-white' };
+            case 'ready':
+                if (deliveryMethod === 'delivery') {
+                    return { status: 'out_for_delivery', label: 'Dispatch', Icon: Bike, color: 'bg-blue-500 text-white' };
+                }
+                return { status: 'completed', label: 'Done', Icon: CheckCheck, color: 'bg-gray-600 text-white' };
+            case 'out_for_delivery':
+                return { status: 'completed', label: 'Delivered', Icon: BadgeCheck, color: 'bg-primary text-black' };
+            default:
+                return null;
+        }
+    };
+
+    const nextAction = getNextStatus(status, deliveryMethod);
 
     return (
         <div
@@ -83,10 +121,8 @@ export default function OrderCardMobile({ order, onStatusChange, onViewDetails }
             <div className="grid grid-cols-2 gap-2 mt-1">
                 <div className="bg-black/20 border border-white/5 rounded-xl p-2 flex items-center gap-2">
                     <div className="size-7 rounded-lg bg-white/5 flex items-center justify-center text-gray-400">
-                        <span className="material-symbols-outlined text-base">
-                            {deliveryMethod === 'delivery' ? 'two_wheeler' :
-                                deliveryMethod === 'dine_in' ? 'restaurant' : 'shopping_bag'}
-                        </span>
+                        {deliveryMethod === 'delivery' ? <Bike className="w-5 h-5" /> :
+                            deliveryMethod === 'dine_in' ? <Utensils className="w-5 h-5" /> : <ShoppingBag className="w-5 h-5" />}
                     </div>
                     <div className="flex flex-col min-w-0">
                         <span className="text-[7px] text-gray-600 font-black uppercase tracking-wider leading-none mb-0.5">Logistic</span>
@@ -97,7 +133,7 @@ export default function OrderCardMobile({ order, onStatusChange, onViewDetails }
                 </div>
                 <div className="bg-black/20 border border-white/5 rounded-xl p-2 flex items-center gap-2">
                     <div className="size-7 rounded-lg bg-white/5 flex items-center justify-center text-gray-400">
-                        <span className="material-symbols-outlined text-base">hub</span>
+                        <Share2 className="w-5 h-5" />
                     </div>
                     <div className="flex flex-col min-w-0">
                         <span className="text-[7px] text-gray-600 font-black uppercase tracking-wider leading-none mb-0.5">Channel</span>
@@ -117,48 +153,49 @@ export default function OrderCardMobile({ order, onStatusChange, onViewDetails }
                             onChange={(e) => onStatusChange(id, e.target.value)}
                             className={`w-full bg-black/40 border ${styles.border} ${styles.text} text-[10px] font-black uppercase tracking-widest rounded-xl px-4 py-3 outline-none focus:ring-1 focus:ring-primary/50 cursor-pointer appearance-none transition-all`}
                         >
-                            <option value="waiting_payment">Waiting Payment</option>
-                            <option value="verifying">Verifying</option>
-                            <option value="pending">Pending</option>
-                            <option value="cooking">Cooking</option>
-                            <option value="ready">Ready</option>
-                            <option value="out_for_delivery">Delivery</option>
-                            <option value="completed">Complete</option>
-                            <option value="returned">Return</option>
-                            <option value="cancelled">Cancel</option>
+                            <option value="waiting_payment" className="bg-[#121212]">Waiting Payment</option>
+                            <option value="verifying" className="bg-[#121212]">Verifying</option>
+                            <option value="pending" className="bg-[#121212]">Pending</option>
+                            <option value="cooking" className="bg-[#121212]">Cooking</option>
+                            <option value="ready" className="bg-[#121212]">Ready</option>
+                            <option value="out_for_delivery" className="bg-[#121212]">Delivery</option>
+                            <option value="completed" className="bg-[#121212]">Complete</option>
+                            <option value="returned" className="bg-[#121212]">Return</option>
+                            <option value="cancelled" className="bg-[#121212]">Cancel</option>
                         </select>
-                        <span className="absolute right-3 top-1/2 -translate-y-1/2 material-symbols-outlined text-sm opacity-30 pointer-events-none">expand_more</span>
+                        <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 text-sm opacity-30 pointer-events-none w-4 h-4" />
                     </div>
-                    <button
-                        onClick={() => onViewDetails(order)}
-                        className="size-11 flex items-center justify-center rounded-xl bg-primary text-black hover:bg-primary-light transition-all cursor-pointer shadow-lg shadow-primary/10 shrink-0"
-                    >
-                        <span className="material-symbols-outlined text-xl">visibility</span>
-                    </button>
+                    {nextAction ? (
+                        <button
+                            onClick={(e) => {
+                                e.stopPropagation();
+                                onStatusChange(id, nextAction.status);
+                            }}
+                            className={`flex-1 ${nextAction.color} py-3 rounded-xl flex items-center justify-center gap-2 shadow-lg shadow-black/20 active:scale-95 transition-all font-black uppercase tracking-widest text-[10px] cursor-pointer`}
+                        >
+                            <nextAction.Icon className="w-5 h-5" />
+                            {nextAction.label}
+                        </button>
+                    ) : (
+                        <button
+                            onClick={() => onViewDetails(order)}
+                            className="size-11 flex items-center justify-center rounded-xl bg-primary text-black hover:bg-primary-light transition-all cursor-pointer shadow-lg shadow-primary/10 shrink-0"
+                        >
+                            <Eye className="w-6 h-6" />
+                        </button>
+                    )}
                 </div>
             ) : (
                 <button
                     onClick={() => onViewDetails(order)}
                     className="w-full flex items-center justify-center gap-2 py-3 rounded-xl bg-white/5 border border-white/10 text-gray-400 font-black uppercase text-[10px] tracking-widest hover:bg-white/10 transition-all cursor-pointer"
                 >
-                    <span className="material-symbols-outlined text-sm">open_in_new</span>
+                    <ExternalLink className="w-4 h-4" />
                     Order Executed Details
                 </button>
             )}
 
-            {/* QUICK ACTION: Received */}
-            {status === 'waiting_payment' && (
-                <button
-                    onClick={(e) => {
-                        e.stopPropagation();
-                        onStatusChange(id, 'pending');
-                    }}
-                    className="w-full bg-blue-500 text-white text-[10px] font-black uppercase tracking-widest py-4 rounded-xl flex items-center justify-center gap-2 shadow-lg shadow-blue-500/20 active:scale-95 cursor-pointer transition-all mt-1"
-                >
-                    Received
-                    <span className="material-symbols-outlined text-base">payments</span>
-                </button>
-            )}
+            {/* Handled by dynamic nextAction button */}
         </div>
     );
 }

@@ -1,5 +1,6 @@
 import { Link } from 'react-router-dom';
 import { useConfig } from '../../../context/ConfigContext';
+import { Check, MessageCircle, Armchair, Banknote, Store, Truck } from 'lucide-react';
 
 interface OrderSuccessProps {
     orderId: string;
@@ -16,11 +17,11 @@ export default function OrderSuccess({ orderId, orderNumber, deliveryMethod, tab
             <div className="relative mb-8">
                 <div className="size-24 bg-primary/20 rounded-full flex items-center justify-center animate-pulse">
                     <div className="size-16 bg-primary rounded-full flex items-center justify-center shadow-lg shadow-primary/40">
-                        <span className="material-symbols-outlined text-white text-4xl font-bold">check</span>
+                        <Check size={40} className="text-white font-bold" />
                     </div>
                 </div>
                 <div className="absolute top-0 right-[-10px] size-6 bg-[#25D366] rounded-full border-4 border-dark flex items-center justify-center animate-bounce">
-                    <span className="material-symbols-outlined text-[10px] text-white font-bold">chat</span>
+                    <MessageCircle size={10} className="text-white fill-white" />
                 </div>
             </div>
 
@@ -55,11 +56,9 @@ export default function OrderSuccess({ orderId, orderNumber, deliveryMethod, tab
                     <div className="flex justify-between items-center">
                         <span className="text-[10px] font-black text-muted uppercase tracking-[0.2em]">Protocol</span>
                         <div className="flex items-center gap-1.5 bg-primary/10 px-2.5 py-1 rounded-full border border-primary/20">
-                            <span className="material-symbols-outlined text-primary text-[14px]">
-                                {deliveryMethod === 'dine-in' ? 'chair_alt' :
-                                    deliveryMethod === 'kiosk' ? 'payments' :
-                                        deliveryMethod === 'pickup' ? 'storefront' : 'local_shipping'}
-                            </span>
+                            {deliveryMethod === 'dine-in' ? <Armchair size={14} /> :
+                                deliveryMethod === 'kiosk' ? <Banknote size={14} /> :
+                                    deliveryMethod === 'pickup' ? <Store size={14} /> : <Truck size={14} />}
                             <span className="text-[10px] font-black text-primary uppercase tracking-widest">
                                 {deliveryMethod === 'kiosk' ? 'Counter Kiosk' : deliveryMethod}
                             </span>
@@ -69,7 +68,7 @@ export default function OrderSuccess({ orderId, orderNumber, deliveryMethod, tab
                         <div className="flex justify-between items-center border-t border-dark/5 pt-3">
                             <span className="text-[10px] font-black text-blue-400 uppercase tracking-[0.2em]">Next Step</span>
                             <div className="flex items-center gap-1.5 bg-blue-500/10 px-2.5 py-1 rounded-full border border-blue-500/20">
-                                <span className="material-symbols-outlined text-blue-400 text-[14px]">payments</span>
+                                <Banknote size={14} className="text-blue-400" />
                                 <span className="text-[10px] font-black text-blue-400 uppercase tracking-widest">Pay at Counter</span>
                             </div>
                         </div>

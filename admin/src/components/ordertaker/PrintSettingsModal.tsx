@@ -1,6 +1,7 @@
 import React from 'react';
 import { useConfig } from '../../context/ConfigContext';
 import { connectPrinter } from '../../utils/printer';
+import { X, Utensils, ShoppingBag, Bike, Smartphone, CheckCircle2, Usb } from 'lucide-react';
 
 export interface PrintSettings {
     receipt: {
@@ -58,10 +59,10 @@ export const PrintSettingsModal: React.FC<PrintSettingsModalProps> = ({
     };
 
     const orderTypes = [
-        { key: 'dine_in', label: 'Dine In / Table', icon: 'restaurant' },
-        { key: 'pickup', label: 'Self Pickup', icon: 'takeout_dining' },
-        { key: 'delivery', label: 'Home Delivery', icon: 'delivery_dining' },
-        { key: 'kiosk', label: 'Self Kiosk', icon: 'touch_app' },
+        { key: 'dine_in', label: 'Dine In / Table', Icon: Utensils },
+        { key: 'pickup', label: 'Self Pickup', Icon: ShoppingBag },
+        { key: 'delivery', label: 'Home Delivery', Icon: Bike },
+        { key: 'kiosk', label: 'Self Kiosk', Icon: Smartphone },
     ];
 
     return (
@@ -74,7 +75,7 @@ export const PrintSettingsModal: React.FC<PrintSettingsModalProps> = ({
                         <p className="text-[10px] text-gray-500 uppercase font-bold tracking-widest">Global Automation Rules</p>
                     </div>
                     <button onClick={onClose} className="size-10 flex items-center justify-center bg-white/5 rounded-full text-gray-400 hover:text-white transition-colors cursor-pointer">
-                        <span className="material-symbols-outlined text-xl">close</span>
+                        <X className="w-5 h-5" />
                     </button>
                 </div>
 
@@ -89,7 +90,7 @@ export const PrintSettingsModal: React.FC<PrintSettingsModalProps> = ({
                             {orderTypes.map((item) => (
                                 <div key={`receipt-${item.key}`} className="flex items-center justify-between p-4 bg-white/[0.03] border border-white/5 rounded-2xl">
                                     <div className="flex items-center gap-3">
-                                        <span className="material-symbols-outlined text-gray-500 text-lg">{item.icon}</span>
+                                        <item.Icon className="text-gray-500 w-[18px] h-[18px]" />
                                         <span className="text-[10px] font-black text-gray-400 uppercase tracking-widest">{item.label}</span>
                                     </div>
                                     <label className="relative inline-flex items-center cursor-pointer">
@@ -116,7 +117,7 @@ export const PrintSettingsModal: React.FC<PrintSettingsModalProps> = ({
                             {orderTypes.map((item) => (
                                 <div key={`kot-${item.key}`} className="flex items-center justify-between p-4 bg-white/[0.03] border border-white/5 rounded-2xl">
                                     <div className="flex items-center gap-3">
-                                        <span className="material-symbols-outlined text-gray-500 text-lg">{item.icon}</span>
+                                        <item.Icon className="text-gray-500 w-[18px] h-[18px]" />
                                         <span className="text-[10px] font-black text-gray-400 uppercase tracking-widest">{item.label}</span>
                                     </div>
                                     <label className="relative inline-flex items-center cursor-pointer">
@@ -143,9 +144,11 @@ export const PrintSettingsModal: React.FC<PrintSettingsModalProps> = ({
                                 onClick={handleConnectPrinter}
                                 className={`w-full py-4 border-2 ${printerConnected ? 'border-green-500/50 bg-green-500/10 text-green-500' : 'border-white/10 bg-white/5 text-gray-400'} rounded-2xl flex items-center justify-center gap-3 hover:bg-white/10 transition-all cursor-pointer`}
                             >
-                                <span className="material-symbols-outlined text-lg">
-                                    {printerConnected ? 'check_circle' : 'usb'}
-                                </span>
+                                {printerConnected ? (
+                                    <CheckCircle2 className="w-[18px] h-[18px]" />
+                                ) : (
+                                    <Usb className="w-[18px] h-[18px]" />
+                                )}
                                 <span className="text-[10px] font-black uppercase tracking-widest">
                                     {printerConnected ? 'Thermal Printer Connected' : 'Connect Thermal Printer (Serial/USB)'}
                                 </span>

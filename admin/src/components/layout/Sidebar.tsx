@@ -1,6 +1,12 @@
 import { Link, useLocation } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { usePWAStore } from '../../store/usePWAStore';
+import {
+    LayoutDashboard, Receipt, ChefHat, Truck, Store, Armchair,
+    UtensilsCrossed, Package2, Wallet, Tag, Ticket, Users,
+    UserCog, LineChart, Settings, Tv, Database, ShieldCheck,
+    X, Download, ChevronRight
+} from 'lucide-react';
 
 interface SidebarProps {
     isCollapsed: boolean;
@@ -25,23 +31,23 @@ export default function Sidebar({ isCollapsed, setIsCollapsed, isMobileOpen, set
     };
 
     const navItems = [
-        { id: 'dashboard', label: 'Dashboard', path: '/', icon: 'dashboard' },
-        { id: 'orders', label: 'Orders', path: '/orders', icon: 'receipt_long' },
-        { id: 'kitchen', label: 'Kitchen', path: '/kitchen', icon: 'kitchen' },
-        { id: 'dispatch', label: 'Dispatch', path: '/dispatch', icon: 'local_shipping' },
-        { id: 'order-taker', label: 'Order Taker', path: '/order-taker', icon: 'point_of_sale' },
-        { id: 'tables', label: 'Tables', path: '/tables', icon: 'table_restaurant' },
-        { id: 'menu', label: 'Menu Management', path: '/menu-managment', icon: 'lunch_dining' },
-        { id: 'inventory', label: 'Inventory', path: '/inventory', icon: 'inventory_2' },
-        { id: 'expenses', label: 'Expenses', path: '/expenses', icon: 'payments' },
-        { id: 'deals', label: 'Deals', path: '/deals', icon: 'sell' },
-        { id: 'coupons', label: 'Coupons', path: '/coupons', icon: 'confirmation_number' },
-        { id: 'customers', label: 'Customers', path: '/customers', icon: 'people' },
-        { id: 'staff', label: 'Staff', path: '/staff', icon: 'badge' },
-        { id: 'analytics', label: 'Analytics', path: '/analytics', icon: 'monitoring' },
-        { id: 'settings', label: 'Settings', path: '/settings', icon: 'settings' },
-        { id: 'display-settings', label: 'TV Display', path: '/display-settings', icon: 'tv' },
-        { id: 'analytics', label: 'DB Health', path: '/health', icon: 'health_and_safety' },
+        { id: 'dashboard', label: 'Dashboard', path: '/', icon: <LayoutDashboard size={24} /> },
+        { id: 'orders', label: 'Orders', path: '/orders', icon: <Receipt size={24} /> },
+        { id: 'kitchen', label: 'Kitchen', path: '/kitchen', icon: <ChefHat size={24} /> },
+        { id: 'dispatch', label: 'Dispatch', path: '/dispatch', icon: <Truck size={24} /> },
+        { id: 'order-taker', label: 'Order Taker', path: '/order-taker', icon: <Store size={24} /> },
+        { id: 'tables', label: 'Tables', path: '/tables', icon: <Armchair size={24} /> },
+        { id: 'menu', label: 'Menu Management', path: '/menu-managment', icon: <UtensilsCrossed size={24} /> },
+        { id: 'inventory', label: 'Inventory', path: '/inventory', icon: <Package2 size={24} /> },
+        { id: 'expenses', label: 'Expenses', path: '/expenses', icon: <Wallet size={24} /> },
+        { id: 'deals', label: 'Deals', path: '/deals', icon: <Tag size={24} /> },
+        { id: 'coupons', label: 'Coupons', path: '/coupons', icon: <Ticket size={24} /> },
+        { id: 'customers', label: 'Customers', path: '/customers', icon: <Users size={24} /> },
+        { id: 'staff', label: 'Staff', path: '/staff', icon: <UserCog size={24} /> },
+        { id: 'analytics', label: 'Analytics', path: '/analytics', icon: <LineChart size={24} /> },
+        { id: 'settings', label: 'Settings', path: '/settings', icon: <Settings size={24} /> },
+        { id: 'display-settings', label: 'TV Display', path: '/display-settings', icon: <Tv size={24} /> },
+        { id: 'analytics', label: 'DB Health', path: '/health', icon: <Database size={24} /> },
     ];
 
     const filteredNavItems = navItems.filter(item => {
@@ -58,7 +64,7 @@ export default function Sidebar({ isCollapsed, setIsCollapsed, isMobileOpen, set
             <div className="h-20 flex items-center px-5 border-b border-white/5 overflow-hidden justify-between shrink-0">
                 <div className="flex items-center">
                     <div className="min-w-[40px] size-10 flex items-center justify-center text-primary bg-white/5 rounded-xl border border-white/10 shadow-[0_0_15px_rgba(212,175,55,0.1)]">
-                        <span className="material-symbols-outlined text-2xl font-bold">admin_panel_settings</span>
+                        <ShieldCheck className="text-2xl font-bold" size={24} />
                     </div>
                     {!isCollapsed && (
                         <div className="ml-3 transition-opacity duration-300 whitespace-nowrap">
@@ -71,7 +77,7 @@ export default function Sidebar({ isCollapsed, setIsCollapsed, isMobileOpen, set
                     onClick={() => setIsMobileOpen(false)}
                     className="lg:hidden p-2 text-gray-500 hover:text-white cursor-pointer"
                 >
-                    <span className="material-symbols-outlined">close</span>
+                    <X size={24} />
                 </button>
             </div>
 
@@ -92,7 +98,7 @@ export default function Sidebar({ isCollapsed, setIsCollapsed, isMobileOpen, set
                                 }`}
                             title={isCollapsed ? item.label : ''}
                         >
-                            <span className={`material-symbols-outlined text-2xl transition-colors ${isActive ? 'font-bold' : 'group-hover:text-primary'
+                            <span className={`text-2xl transition-colors ${isActive ? 'font-bold' : 'group-hover:text-primary'
                                 }`}>
                                 {item.icon}
                             </span>
@@ -117,7 +123,7 @@ export default function Sidebar({ isCollapsed, setIsCollapsed, isMobileOpen, set
                         className={`w-full flex items-center gap-4 p-3 rounded-xl transition-all group overflow-hidden bg-primary/10 text-primary border border-primary/20 hover:bg-primary hover:text-black cursor-pointer shadow-lg shadow-primary/5`}
                         title={isCollapsed ? "Install App" : ''}
                     >
-                        <span className="material-symbols-outlined text-2xl font-bold">download</span>
+                        <Download className="text-2xl font-bold" size={24} />
                         {!isCollapsed && (
                             <span className="font-bold text-sm tracking-widest uppercase transition-opacity duration-300">
                                 Download App
@@ -133,9 +139,7 @@ export default function Sidebar({ isCollapsed, setIsCollapsed, isMobileOpen, set
                     onClick={() => setIsCollapsed(!isCollapsed)}
                     className="w-full flex items-center justify-center p-2 rounded-xl bg-white/5 text-gray-400 hover:text-primary hover:bg-white/10 transition-all cursor-pointer"
                 >
-                    <span className={`material-symbols-outlined transition-transform duration-300 ${!isCollapsed ? 'rotate-180' : ''}`}>
-                        chevron_right
-                    </span>
+                    <ChevronRight className={`transition-transform duration-300 ${!isCollapsed ? 'rotate-180' : ''}`} size={24} />
                 </button>
             </div>
         </aside>

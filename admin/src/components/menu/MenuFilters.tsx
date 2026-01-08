@@ -1,4 +1,6 @@
 
+import { LayoutGrid, PlusSquare, PlusCircle, Edit2, Trash2 } from 'lucide-react';
+
 interface MenuFiltersProps {
     categories: any[];
     selectedCategory: string;
@@ -31,7 +33,7 @@ export default function MenuFilters({
                             label="All"
                             active={selectedCategory === 'all'}
                             onClick={() => onCategoryChange('all')}
-                            icon="grid_view"
+                            icon={<LayoutGrid className="w-5 h-5" />}
                         />
 
                         <div className="h-6 w-px bg-white/10 mx-1 shrink-0" />
@@ -56,7 +58,7 @@ export default function MenuFilters({
                     onClick={onAddCategory}
                     className="flex-1 lg:flex-none flex items-center justify-center gap-2 px-4 py-3.5 bg-white/5 border border-white/10 rounded-xl text-gray-500 hover:text-white hover:bg-white/10 transition-all cursor-pointer"
                 >
-                    <span className="material-symbols-outlined text-lg">add_box</span>
+                    <PlusSquare className="w-5 h-5" />
                     <span className="text-[10px] font-black uppercase tracking-widest whitespace-nowrap">New Category</span>
                 </button>
 
@@ -64,7 +66,7 @@ export default function MenuFilters({
                     onClick={onAddNew}
                     className="flex-1 flex items-center justify-center gap-2 px-4 py-3.5 bg-primary text-black rounded-xl shadow-lg shadow-primary/10 hover:bg-white active:scale-95 transition-all cursor-pointer"
                 >
-                    <span className="material-symbols-outlined text-xl font-bold">add_circle</span>
+                    <PlusCircle className="w-5 h-5" />
                     <span className="text-[10px] font-black uppercase tracking-widest whitespace-nowrap">Add Menu Item</span>
                 </button>
             </div>
@@ -82,7 +84,7 @@ function FilterButton({ label, active, onClick, icon, onEdit, onDelete }: any) {
                 onClick={onClick}
                 className="flex items-center gap-2 px-3 sm:px-4 py-2 sm:py-2.5 outline-none cursor-pointer"
             >
-                {icon && <span className="material-symbols-outlined text-lg">{icon}</span>}
+                {icon}
                 <span className={`text-[10px] sm:text-xs font-black uppercase tracking-widest whitespace-nowrap ${active ? 'text-black' : 'group-hover/pill:text-white'}`}>
                     {label}
                 </span>
@@ -97,13 +99,13 @@ function FilterButton({ label, active, onClick, icon, onEdit, onDelete }: any) {
                         onClick={(e) => { e.stopPropagation(); onEdit(); }}
                         className={`p-1 transition-colors cursor-pointer ${active ? 'text-black/60 hover:text-black' : 'text-gray-500 hover:text-primary'}`}
                     >
-                        <span className="material-symbols-outlined text-[16px] font-black">edit</span>
+                        <Edit2 className="w-4 h-4" />
                     </button>
                     <button
                         onClick={(e) => { e.stopPropagation(); onDelete(); }}
                         className={`p-1 transition-colors cursor-pointer ${active ? 'text-black/60 hover:text-black' : 'text-gray-500 hover:text-red-500'}`}
                     >
-                        <span className="material-symbols-outlined text-[16px] font-black">delete</span>
+                        <Trash2 className="w-4 h-4" />
                     </button>
                 </div>
             )}

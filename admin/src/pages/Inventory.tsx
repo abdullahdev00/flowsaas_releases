@@ -13,6 +13,7 @@ import {
 } from 'firebase/firestore';
 import { useSearch } from '../context/SearchContext';
 import ConfirmationModal from '../components/ui/ConfirmationModal';
+import { ChevronDown, PlusSquare, Package2, Layers, Edit2, Trash2, X } from 'lucide-react';
 
 interface InventoryItem {
     id: string;
@@ -187,13 +188,13 @@ export default function Inventory() {
                                 <option key={status} value={status} className="bg-[#121212]">{status}</option>
                             ))}
                         </select>
-                        <span className="absolute right-4 top-1/2 -translate-y-1/2 material-symbols-outlined text-gray-500 pointer-events-none text-lg opacity-50">expand_more</span>
+                        <ChevronDown className="absolute right-4 top-1/2 -translate-y-1/2 text-gray-500 pointer-events-none w-5 h-5 opacity-50" />
                     </div>
                     <button
                         onClick={() => { resetForm(); setIsModalOpen(true); }}
                         className="px-6 py-4 bg-primary text-black rounded-full text-xs font-black uppercase tracking-widest hover:scale-[1.02] active:scale-[0.98] transition-all shadow-xl shadow-primary/10 cursor-pointer flex items-center gap-2 w-full sm:w-auto justify-center"
                     >
-                        <span className="material-symbols-outlined text-base">add_box</span>
+                        <PlusSquare className="w-5 h-5" />
                         Register Asset
                     </button>
                 </div>
@@ -221,7 +222,7 @@ export default function Inventory() {
                             ) : filteredItems.length === 0 ? (
                                 <tr>
                                     <td colSpan={5} className="p-20 text-center opacity-30 grayscale flex flex-col items-center">
-                                        <span className="material-symbols-outlined text-5xl mb-3">inventory_2</span>
+                                        <Package2 className="w-16 h-16 mb-3" />
                                         <p className="text-[10px] font-black uppercase tracking-[0.2em]">Asset Database Empty</p>
                                     </td>
                                 </tr>
@@ -233,7 +234,7 @@ export default function Inventory() {
                                             <td className="p-6 pl-10">
                                                 <div className="flex items-center gap-4">
                                                     <div className="size-10 rounded-xl bg-white/5 border border-white/10 flex items-center justify-center text-primary group-hover:bg-primary/10 transition-all">
-                                                        <span className="material-symbols-outlined text-xl">layers</span>
+                                                        <Layers className="w-5 h-5" />
                                                     </div>
                                                     <div className="flex flex-col">
                                                         <span className="font-black text-white text-sm uppercase tracking-tight group-hover:text-primary transition-colors">{item.name}</span>
@@ -283,13 +284,13 @@ export default function Inventory() {
                                                         }}
                                                         className="size-9 rounded-full border border-white/5 hover:border-primary/30 hover:bg-primary/10 text-gray-500 hover:text-primary transition-all flex items-center justify-center cursor-pointer"
                                                     >
-                                                        <span className="material-symbols-outlined text-lg">edit</span>
+                                                        <Edit2 className="w-5 h-5" />
                                                     </button>
                                                     <button
                                                         onClick={() => setConfirmAction({ isOpen: true, itemId: item.id })}
                                                         className="size-9 rounded-full border border-white/5 hover:border-red-500/30 hover:bg-red-500/10 text-gray-500 hover:text-red-500 transition-all flex items-center justify-center cursor-pointer"
                                                     >
-                                                        <span className="material-symbols-outlined text-lg">delete</span>
+                                                        <Trash2 className="w-5 h-5" />
                                                     </button>
                                                 </div>
                                             </td>
@@ -307,7 +308,7 @@ export default function Inventory() {
                         <div className="p-10 text-center text-gray-600 font-black uppercase tracking-widest animate-pulse">Synchronizing Data...</div>
                     ) : filteredItems.length === 0 ? (
                         <div className="p-10 text-center opacity-30 grayscale flex flex-col items-center">
-                            <span className="material-symbols-outlined text-5xl mb-3">inventory_2</span>
+                            <Package2 className="w-16 h-16 mb-3" />
                             <p className="text-[10px] font-black uppercase tracking-[0.2em]">Asset Database Empty</p>
                         </div>
                     ) : (
@@ -318,7 +319,7 @@ export default function Inventory() {
                                     <div className="flex items-start justify-between">
                                         <div className="flex items-center gap-3">
                                             <div className="size-10 rounded-xl bg-white/5 border border-white/10 flex items-center justify-center text-primary shrink-0">
-                                                <span className="material-symbols-outlined text-xl">layers</span>
+                                                <Layers className="w-5 h-5" />
                                             </div>
                                             <div className="flex flex-col min-w-0">
                                                 <span className="font-black text-white text-sm uppercase tracking-tight truncate">{item.name}</span>
@@ -341,13 +342,13 @@ export default function Inventory() {
                                                 }}
                                                 className="size-8 rounded-full border border-white/5 bg-white/5 text-gray-500 flex items-center justify-center"
                                             >
-                                                <span className="material-symbols-outlined text-base">edit</span>
+                                                <Edit2 className="w-4 h-4" />
                                             </button>
                                             <button
                                                 onClick={() => setConfirmAction({ isOpen: true, itemId: item.id })}
                                                 className="size-8 rounded-full border border-white/5 bg-white/5 text-gray-500 flex items-center justify-center"
                                             >
-                                                <span className="material-symbols-outlined text-base text-red-500/70">delete</span>
+                                                <Trash2 className="w-4 h-4 text-red-500/70" />
                                             </button>
                                         </div>
                                     </div>
@@ -389,7 +390,7 @@ export default function Inventory() {
                                 {editingItem ? 'Modify Asset' : 'Register New Asset'}
                             </h2>
                             <button onClick={() => !isSaving && setIsModalOpen(false)} className="size-10 rounded-full flex items-center justify-center text-gray-500 hover:text-white hover:bg-white/5 transition-all cursor-pointer">
-                                <span className="material-symbols-outlined">close</span>
+                                <X className="w-5 h-5" />
                             </button>
                         </div>
                         <form onSubmit={handleSubmit} className="p-5 sm:p-8 space-y-4 sm:space-y-6 max-h-[70vh] overflow-y-auto no-scrollbar">

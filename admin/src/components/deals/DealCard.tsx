@@ -6,6 +6,8 @@ interface DealCardProps {
     onToggle: (id: string, isActive: boolean) => void;
 }
 
+import { Gift, Trash2, Edit2 } from 'lucide-react';
+
 export default function DealCard({ deal, onDelete, onEdit, onToggle }: DealCardProps) {
     const { title, price, originalPrice, description, imageUrl, isActive, items } = deal;
 
@@ -26,7 +28,7 @@ export default function DealCard({ deal, onDelete, onEdit, onToggle }: DealCardP
                 )}
                 {hasFreebies && (
                     <span className="px-3 py-1 rounded-full bg-green-500/90 text-white text-[10px] font-black uppercase tracking-wider flex items-center gap-1">
-                        <span className="material-symbols-outlined text-[12px]">redeem</span>
+                        <Gift className="w-3 h-3" />
                         Gift
                     </span>
                 )}
@@ -36,7 +38,7 @@ export default function DealCard({ deal, onDelete, onEdit, onToggle }: DealCardP
                     onClick={() => onDelete(deal.id)}
                     className="size-8 rounded-full bg-black/60 backdrop-blur-md border border-white/10 text-gray-400 hover:text-red-500 hover:border-red-500/50 flex items-center justify-center transition-colors cursor-pointer"
                 >
-                    <span className="material-symbols-outlined text-sm">delete</span>
+                    <Trash2 className="w-4 h-4" />
                 </button>
             </div>
 
@@ -87,7 +89,7 @@ export default function DealCard({ deal, onDelete, onEdit, onToggle }: DealCardP
                         onClick={() => onEdit(deal)}
                         className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-white/10 bg-white/5 hover:bg-white/10 hover:border-primary/50 text-xs font-bold text-white transition-all cursor-pointer"
                     >
-                        <span className="material-symbols-outlined text-sm text-primary">edit</span>
+                        <Edit2 className="w-4 h-4 text-primary" />
                         Edit Deal
                     </button>
                 </div>

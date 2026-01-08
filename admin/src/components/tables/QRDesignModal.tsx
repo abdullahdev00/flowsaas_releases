@@ -1,6 +1,7 @@
 import { useState, useRef } from 'react';
 import { QRCodeSVG } from 'qrcode.react';
 import type { MockupConfig } from './types';
+import { Image as ImageIcon, Maximize2, Camera } from 'lucide-react';
 
 interface QRDesignModalProps {
     onClose: () => void;
@@ -121,7 +122,7 @@ export default function QRDesignModal({ onClose, config, onSave }: QRDesignModal
                             </div>
                         ) : (
                             <div className="h-full flex flex-col items-center justify-center gap-6 text-gray-700">
-                                <span className="material-symbols-outlined text-9xl animate-pulse">landscape</span>
+                                <ImageIcon className="text-9xl animate-pulse" size={128} strokeWidth={1} />
                                 <div className="text-center">
                                     <p className="text-xl font-black text-white uppercase tracking-[0.2em] mb-2">Editor Ready</p>
                                     <p className="text-sm font-medium text-gray-500">Upload high-res design to start branding</p>
@@ -131,7 +132,7 @@ export default function QRDesignModal({ onClose, config, onSave }: QRDesignModal
 
                         <div className="fixed lg:absolute top-8 left-8 flex items-center gap-4 bg-black/60 backdrop-blur-2xl p-4 rounded-2xl border border-white/10 shadow-2xl z-10">
                             <div className="size-10 rounded-xl bg-primary/20 flex items-center justify-center border border-primary/30">
-                                <span className="material-symbols-outlined text-primary text-xl">zoom_out_map</span>
+                                <Maximize2 className="text-primary" size={20} />
                             </div>
                             <div>
                                 <p className="text-[10px] font-black text-white uppercase tracking-widest">Real-Size Canvas</p>
@@ -159,7 +160,7 @@ export default function QRDesignModal({ onClose, config, onSave }: QRDesignModal
                                     className="w-full h-24 bg-black border-2 border-dashed border-white/10 rounded-3xl flex flex-col items-center justify-center cursor-pointer hover:border-primary/50 hover:bg-primary/5 transition-all group"
                                 >
                                     <div className="flex items-center gap-3">
-                                        <span className="material-symbols-outlined text-primary group-hover:scale-110 transition-transform">add_a_photo</span>
+                                        <Camera className="text-primary group-hover:scale-110 transition-transform" size={24} />
                                         <span className="text-sm font-bold text-gray-300 group-hover:text-white">
                                             {mockup ? 'Change Design' : 'Select File'}
                                         </span>

@@ -13,6 +13,7 @@ import {
     increment,
     getDocs
 } from 'firebase/firestore';
+import { Volume2, VolumeX, ClipboardList } from 'lucide-react';
 import { useSearch } from '../context/SearchContext';
 import OrderStats from '../components/orders/OrderStats';
 import OrderFilters from '../components/orders/OrderFilters';
@@ -237,17 +238,32 @@ export default function Orders() {
     };
 
     const updateOrderStatus = async (orderId: string, newStatus: string) => {
+        const previousOrders = [...orders]; // Create backup for rollback
+
         try {
-            const currentOrder = orders.find(o => o.id === orderId);
-            if (!currentOrder) return;
+            const orderIndex = orders.findIndex(o => o.id === orderId);
+            if (orderIndex === -1) return;
+            const currentOrder = orders[orderIndex];
 
             const updateData: any = {
                 status: newStatus,
                 updatedAt: new Date()
             };
 
-            // If a Kiosk order (waiting_payment) is moved to any active status, it means payment was received
+            // 1. OPTIMISTIC UPDATE: Update UI immediately
             const activeStatuses = ['pending', 'cooking', 'ready', 'out_for_delivery', 'completed'];
+            setOrders(prev => prev.map(o => {
+                if (o.id === orderId) {
+                    const updated = { ...o, status: newStatus };
+                    if (o.status === 'waiting_payment' && activeStatuses.includes(newStatus)) {
+                        updated.paymentStatus = 'paid';
+                    }
+                    return updated;
+                }
+                return o;
+            }));
+
+            // 2. Perform Firebase Operations
             if (currentOrder.status === 'waiting_payment' && activeStatuses.includes(newStatus)) {
                 updateData.paymentStatus = 'paid';
             }
@@ -267,6 +283,7 @@ export default function Orders() {
             // Update Analytics Vault
             await updateAnalyticsVault(currentOrder, currentOrder.status, newStatus);
 
+            // The main order update
             await updateDoc(doc(db, 'orders', orderId), updateData);
 
             // TABLE STATUS LOGIC
@@ -302,9 +319,11 @@ export default function Orders() {
                     }
                 }
             }
-        } catch (err) {
+        } catch (err: any) {
             console.error("Failed to update status:", err);
-            alert("Error updating order status.");
+            // ROLLBACK: Revert to previous state on failure
+            setOrders(previousOrders);
+            alert("Action Failed: " + err.message + ". Reverting changes...");
         }
     };
 
@@ -330,9 +349,7 @@ export default function Orders() {
                     }}
                     className={`flex items-center gap-2 px-3 py-2 rounded-xl transition-all border ${soundEnabled ? 'bg-primary/10 border-primary/20 text-primary' : 'bg-red-500/10 border-red-500/20 text-red-500'}`}
                 >
-                    <span className="material-symbols-outlined text-xl">
-                        {soundEnabled ? 'volume_up' : 'volume_off'}
-                    </span>
+                    {soundEnabled ? <Volume2 className="w-5 h-5 md:w-6 md:h-6" /> : <VolumeX className="w-5 h-5 md:w-6 md:h-6" />}
                     <span className="text-[10px] font-black uppercase hidden sm:inline">
                         {soundEnabled ? 'Alerts On' : 'Muted'}
                     </span>
@@ -373,7 +390,7 @@ export default function Orders() {
                         <OrderSkeleton />
                     ) : filteredOrders.length === 0 ? (
                         <div className="flex flex-col items-center justify-center py-20 opacity-30 grayscale">
-                            <span className="material-symbols-outlined text-5xl mb-3">assignment</span>
+                            <ClipboardList className="w-12 h-12 mb-3" />
                             <p className="text-[10px] font-black uppercase tracking-[0.2em]">Zero Transactions Found</p>
                         </div>
                     ) : (

@@ -1,5 +1,25 @@
 import { useState } from 'react';
 import { db } from '../../firebase';
+import {
+    X,
+    User,
+    Phone,
+    MessageCircle,
+    Utensils,
+    ShoppingBag,
+    Bike,
+    MapPin,
+    Ticket,
+    Gift,
+    CookingPot,
+    CheckCircle2,
+    Truck,
+    CheckCheck,
+    XCircle,
+    Clock,
+    History,
+    Receipt
+} from 'lucide-react';
 import { doc, updateDoc, arrayUnion, serverTimestamp } from 'firebase/firestore';
 import { useAuth } from '../../context/AuthContext';
 import OrderReceipts from './OrderReceipts';
@@ -113,7 +133,7 @@ export default function OrderDetailsModal({ order: initialOrder, onClose }: Orde
                         <p className="text-gray-500 text-[10px] md:text-xs mt-1 font-medium">{new Intl.DateTimeFormat('en-US', { dateStyle: 'medium', timeStyle: 'short' }).format(orderDate)}</p>
                     </div>
                     <button onClick={onClose} className="size-10 flex items-center justify-center hover:bg-white/5 rounded-full text-gray-500 transition-colors cursor-pointer">
-                        <span className="material-symbols-outlined text-xl">close</span>
+                        <X className="w-5 h-5" />
                     </button>
                 </div>
 
@@ -128,15 +148,15 @@ export default function OrderDetailsModal({ order: initialOrder, onClose }: Orde
                                 </h3>
                                 <div className="bg-white/[0.03] rounded-2xl p-4 border border-white/5 space-y-3">
                                     <div className="flex items-center gap-3">
-                                        <span className="material-symbols-outlined text-gray-600 text-sm">person</span>
+                                        <User className="text-gray-600 w-4 h-4" />
                                         <span className="text-xs md:text-sm text-white font-black uppercase tracking-tight">{contactInfo?.fullName || 'Guest Customer'}</span>
                                     </div>
                                     <div className="flex items-center gap-3">
-                                        <span className="material-symbols-outlined text-gray-600 text-sm">call</span>
+                                        <Phone className="text-gray-600 w-4 h-4" />
                                         <span className="text-xs md:text-sm text-gray-400 font-bold tracking-widest">{contactInfo?.phoneNumber || 'N/A'}</span>
                                     </div>
                                     <div className="flex items-center gap-3">
-                                        <span className="material-symbols-outlined text-gray-600 text-sm">chat</span>
+                                        <MessageCircle className="text-gray-600 w-4 h-4" />
                                         <span className="text-xs md:text-sm text-gray-400 font-bold tracking-widest">{contactInfo?.whatsappNumber || 'N/A'}</span>
                                     </div>
                                 </div>
@@ -149,24 +169,22 @@ export default function OrderDetailsModal({ order: initialOrder, onClose }: Orde
                                 </h3>
                                 <div className="bg-white/[0.03] rounded-2xl p-4 border border-white/5 space-y-3">
                                     <div className="flex items-center gap-3">
-                                        <span className="material-symbols-outlined text-gray-600 text-sm">
-                                            {deliveryMethod === 'delivery' ? 'two_wheeler' :
-                                                deliveryMethod === 'dine_in' ? 'restaurant' :
-                                                    'shopping_bag'}
-                                        </span>
+                                        {deliveryMethod === 'delivery' ? <Bike className="text-gray-600 w-4 h-4" /> :
+                                            deliveryMethod === 'dine_in' ? <Utensils className="text-gray-600 w-4 h-4" /> :
+                                                <ShoppingBag className="text-gray-600 w-4 h-4" />}
                                         <span className="text-xs md:text-sm text-white font-black uppercase tracking-widest">
                                             {deliveryMethod === 'dine_in' ? 'Dine In' : deliveryMethod}
                                         </span>
                                     </div>
                                     {deliveryMethod === 'delivery' && (
                                         <div className="flex items-start gap-3">
-                                            <span className="material-symbols-outlined text-gray-600 text-sm mt-0.5">location_on</span>
+                                            <MapPin className="text-gray-600 w-4 h-4 mt-0.5" />
                                             <span className="text-xs md:text-sm text-gray-400 font-medium leading-relaxed uppercase tracking-tight">{shippingAddress}</span>
                                         </div>
                                     )}
                                     {deliveryMethod === 'dine_in' && order.tableNumber && (
                                         <div className="flex items-start gap-3">
-                                            <span className="material-symbols-outlined text-primary text-sm mt-0.5">table_restaurant</span>
+                                            <Utensils className="text-primary w-4 h-4 mt-0.5" />
                                             <span className="text-xs md:text-sm text-primary font-black tracking-widest uppercase italic">Table: {order.tableNumber}</span>
                                         </div>
                                     )}
@@ -189,7 +207,7 @@ export default function OrderDetailsModal({ order: initialOrder, onClose }: Orde
                                     <div className="bg-green-500/5 rounded-2xl p-4 border border-green-500/10 space-y-3">
                                         <div className="flex items-center justify-between">
                                             <div className="flex items-center gap-3">
-                                                <span className="material-symbols-outlined text-green-500 text-sm">confirmation_number</span>
+                                                <Ticket className="text-green-500 w-4 h-4" />
                                                 <span className="text-xs md:text-sm text-white font-black uppercase tracking-widest">{appliedCoupon.code}</span>
                                             </div>
                                             {discount > 0 && <span className="text-xs md:text-sm text-green-500 font-black">-Rs. {discount.toFixed(0)}</span>}
@@ -220,7 +238,7 @@ export default function OrderDetailsModal({ order: initialOrder, onClose }: Orde
                                     </h3>
                                     <div className="bg-orange-500/5 rounded-2xl p-4 border border-orange-500/10">
                                         <div className="flex items-start gap-3">
-                                            <span className="material-symbols-outlined text-orange-400 text-sm mt-0.5">restaurant</span>
+                                            <Utensils className="text-orange-400 w-4 h-4 mt-0.5" />
                                             <p className="text-xs text-amber-200/40 italic leading-relaxed uppercase tracking-tight font-medium">"{kitchenInstructions || instructions}"</p>
                                         </div>
                                     </div>
@@ -242,14 +260,12 @@ export default function OrderDetailsModal({ order: initialOrder, onClose }: Orde
                                                 <div key={tIdx} className={`p-4 flex items-start gap-4 ${!isFinal ? 'border-b border-white/[0.03]' : ''}`}>
                                                     <div className="flex flex-col items-center mt-1">
                                                         <div className={`size-6 rounded-lg border border-white/10 flex items-center justify-center bg-black/40 text-blue-400 shadow-sm shadow-blue-500/10`}>
-                                                            <span className="material-symbols-outlined text-sm">
-                                                                {entry.status === 'cooking' ? 'cooking' :
-                                                                    entry.status === 'ready' ? 'check_circle' :
-                                                                        entry.status === 'out_for_delivery' ? 'local_shipping' :
-                                                                            entry.status === 'completed' ? 'done_all' :
-                                                                                entry.status === 'cancelled' ? 'cancel' :
-                                                                                    entry.status === 'pending' ? 'schedule' : 'history'}
-                                                            </span>
+                                                            {entry.status === 'cooking' ? <CookingPot className="w-3.5 h-3.5" /> :
+                                                                entry.status === 'ready' ? <CheckCircle2 className="w-3.5 h-3.5" /> :
+                                                                    entry.status === 'out_for_delivery' ? <Truck className="w-3.5 h-3.5" /> :
+                                                                        entry.status === 'completed' ? <CheckCheck className="w-3.5 h-3.5" /> :
+                                                                            entry.status === 'cancelled' ? <XCircle className="w-3.5 h-3.5" /> :
+                                                                                entry.status === 'pending' ? <Clock className="w-3.5 h-3.5" /> : <History className="w-3.5 h-3.5" />}
                                                         </div>
                                                     </div>
                                                     <div className="flex-1 min-w-0">
@@ -288,7 +304,7 @@ export default function OrderDetailsModal({ order: initialOrder, onClose }: Orde
                                                 <div className="flex items-center gap-3">
                                                     <div className={`size-8 rounded-lg flex items-center justify-center font-black text-xs shrink-0 ${item.isGift ? 'bg-primary text-black' : 'bg-black text-primary border border-primary/20'}`}>
                                                         {item.isGift ? (
-                                                            <span className="material-symbols-outlined text-base">card_giftcard</span>
+                                                            <Gift className="w-4 h-4" />
                                                         ) : item.quantity}
                                                     </div>
                                                     <div className="min-w-0">
@@ -402,7 +418,7 @@ export default function OrderDetailsModal({ order: initialOrder, onClose }: Orde
                             onClick={() => handlePrint('customer')}
                             className={`flex-1 md:flex-none flex items-center justify-center gap-2 px-5 py-3 bg-white/5 border border-white/10 text-white rounded-xl font-black uppercase tracking-widest hover:bg-white/10 transition-all text-[10px] cursor-pointer ${isPrinting ? 'opacity-50' : ''}`}
                         >
-                            <span className="material-symbols-outlined text-base">receipt</span>
+                            <Receipt className="w-4 h-4" />
                             Bistro SLIP
                         </button>
                         <button
@@ -410,7 +426,7 @@ export default function OrderDetailsModal({ order: initialOrder, onClose }: Orde
                             onClick={() => handlePrint('kot')}
                             className={`flex-1 md:flex-none flex items-center justify-center gap-2 px-5 py-3 bg-orange-500 text-white rounded-xl font-black uppercase tracking-widest hover:bg-orange-600 transition-all text-[10px] cursor-pointer shadow-xl ${isPrinting ? 'opacity-50' : ''}`}
                         >
-                            <span className="material-symbols-outlined text-base">restaurant</span>
+                            <Utensils className="w-4 h-4" />
                             K.O.T
                         </button>
                         <button onClick={onClose} className="hidden md:block px-6 py-3 bg-white/5 border border-white/10 rounded-xl text-gray-500 font-black uppercase tracking-widest text-[10px] hover:bg-white/10 transition-all cursor-pointer">

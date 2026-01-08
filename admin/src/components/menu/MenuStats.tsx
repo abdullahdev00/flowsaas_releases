@@ -1,4 +1,5 @@
 
+import { Utensils, Layers, CircleOff } from 'lucide-react';
 
 interface MenuStatsProps {
     total: number;
@@ -14,9 +15,9 @@ export default function MenuStats({ total, categories, soldOut }: MenuStatsProps
                 <p className="text-gray-500 text-[10px] md:text-sm">Organize and manage your restaurant's culinary offerings.</p>
             </div>
             <div className="grid grid-cols-3 gap-2 md:gap-4 w-full">
-                <SummaryCard count={total.toString()} label="Total" icon="restaurant" />
-                <SummaryCard count={categories.toString()} label="Cats" color="primary" icon="category" />
-                <SummaryCard count={soldOut.toString()} label="Off" color="danger" icon="block" />
+                <SummaryCard count={total.toString()} label="Total" icon={<Utensils className="w-4 h-4 md:w-5 md:h-5" />} />
+                <SummaryCard count={categories.toString()} label="Cats" color="primary" icon={<Layers className="w-4 h-4 md:w-5 md:h-5" />} />
+                <SummaryCard count={soldOut.toString()} label="Off" color="danger" icon={<CircleOff className="w-4 h-4 md:w-5 md:h-5" />} />
             </div>
         </div>
     );
@@ -29,7 +30,7 @@ function SummaryCard({ count, label, color, icon }: any) {
     return (
         <div className="bg-surface px-1.5 sm:px-4 md:px-6 py-2.5 md:py-4 rounded-xl md:rounded-2xl border border-white/5 flex flex-col sm:flex-row items-center justify-center sm:justify-start gap-1 sm:gap-3 md:gap-4 min-w-0 group hover:border-white/10 transition-all">
             <div className={`size-7 sm:size-9 md:size-10 rounded-lg md:rounded-xl ${bgClass} flex items-center justify-center shrink-0 ${textClass}`}>
-                <span className="material-symbols-outlined text-base sm:text-xl font-bold">{icon}</span>
+                {icon}
             </div>
             <div className="text-center sm:text-left min-w-0">
                 <div className={`text-xs sm:text-2xl font-black tracking-tight ${textClass} truncate`}>{count}</div>

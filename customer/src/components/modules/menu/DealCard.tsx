@@ -4,6 +4,7 @@ import { useCartStore } from '../../../store/useCartStore';
 import { useSettingsStore } from '../../../store/useSettingsStore';
 import type { DealItem } from '../../../types/deals';
 import OptimizedImage from '../../ui/OptimizedImage';
+import { Gift, X, Ban, CheckCircle, Zap } from 'lucide-react';
 
 interface DealCardProps {
     deal: DealItem;
@@ -59,7 +60,7 @@ export default function DealCard({ deal }: DealCardProps) {
                 )}
                 {hasGift && (
                     <div className="px-4 py-1.5 rounded-full bg-green-500 text-white text-[10px] font-black uppercase tracking-[0.15em] flex items-center gap-1.5 shadow-lg shadow-green-500/20">
-                        <span className="material-symbols-outlined text-sm">redeem</span>
+                        <Gift size={14} />
                         Gift Included
                     </div>
                 )}
@@ -124,21 +125,21 @@ export default function DealCard({ deal }: DealCardProps) {
                             }`}
                     >
                         {isStoreClosed ? (
-                            <>Closed <span className="material-symbols-outlined text-lg">close</span></>
+                            <>Closed <X size={18} /></>
                         ) : isInvalidMethod ? (
                             <span className="text-danger flex items-center gap-2">
                                 {isCounterOrder ? 'Kiosk Off' : (isDineInOff ? 'Dine-in Off' : 'Table Inactive')}
-                                <span className="material-symbols-outlined text-lg">block</span>
+                                <Ban size={18} />
                             </span>
                         ) : isAdded ? (
                             <>
                                 Grabbed!
-                                <span className="material-symbols-outlined text-lg animate-success-check">check_circle</span>
+                                <CheckCircle size={18} className="animate-success-check" />
                             </>
                         ) : (
                             <>
                                 Grab Deal
-                                <span className="material-symbols-outlined text-lg">bolt</span>
+                                <Zap size={18} />
                             </>
                         )}
                         {/* Shimmer effect for success */}

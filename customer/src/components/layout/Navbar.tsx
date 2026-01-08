@@ -7,6 +7,7 @@ import type { GoogleOneTapRef } from '../auth/GoogleOneTap';
 import { useSettingsStore } from '../../store/useSettingsStore';
 import { usePWAStore } from '../../store/usePWAStore';
 import ConfirmationModal from '../ui/ConfirmationModal';
+import { Download, ShoppingCart, User, LogIn, Menu, X, Armchair, CreditCard, Ban } from 'lucide-react';
 
 export default function Navbar() {
     const [isScrolled, setIsScrolled] = useState(false);
@@ -121,9 +122,9 @@ export default function Navbar() {
                                 onClick={handleClearTable}
                                 className={`flex items-center gap-1 border px-2 py-1 rounded-full group/table transition-all cursor-pointer shrink-0 ${isTableInvalid ? 'bg-danger/10 border-danger/20 text-danger' : isCounterOrder ? 'bg-indigo-500/10 border-indigo-500/20 text-indigo-400' : 'bg-primary/10 border-primary/20 text-primary hover:border-primary/40'}`}
                             >
-                                <span className={`material-symbols-outlined text-[10px] font-bold ${isTableInvalid ? 'text-danger' : isCounterOrder ? 'text-indigo-400' : 'text-primary'}`}>
-                                    {isTableInvalid ? 'block' : isCounterOrder ? 'payments' : 'chair_alt'}
-                                </span>
+                                <div className={`text-[10px] font-bold ${isTableInvalid ? 'text-danger' : isCounterOrder ? 'text-indigo-400' : 'text-primary'}`}>
+                                    {isTableInvalid ? <Ban size={14} /> : isCounterOrder ? <CreditCard size={14} /> : <Armchair size={14} />}
+                                </div>
                                 <span className={`text-[10px] font-black uppercase tracking-tighter leading-none ${isTableInvalid ? 'text-danger' : isCounterOrder ? 'text-indigo-400' : 'text-primary'}`}>
                                     {isCounterOrder ? (
                                         <>
@@ -141,7 +142,7 @@ export default function Navbar() {
                                 <div
                                     className={`hidden group-hover/table:flex items-center justify-center size-3.5 ml-0.5 rounded-full transition-all ${isTableInvalid ? 'bg-danger text-white' : isCounterOrder ? 'bg-indigo-500 text-white' : 'bg-primary text-white'}`}
                                 >
-                                    <span className="material-symbols-outlined text-[10px] font-bold">close</span>
+                                    <X size={10} />
                                 </div>
                             </div>
                         )}
@@ -161,7 +162,7 @@ export default function Navbar() {
                                 onClick={handleInstallClick}
                                 className={`flex items-center justify-center h-10 px-3 md:px-5 rounded-full border transition-all shadow-sm cursor-pointer group gap-2 ${isScrolled ? 'bg-primary/10 border-primary/20 text-primary hover:bg-primary hover:text-white' : 'bg-white/10 border-white/20 text-white hover:bg-white hover:text-black'}`}
                             >
-                                <span className="material-symbols-outlined text-xl md:text-lg">download</span>
+                                <Download className="size-5 md:size-[18px]" />
                                 <span className="hidden md:inline text-[10px] font-black uppercase tracking-widest leading-none">Install App</span>
                             </button>
                         )}
@@ -174,12 +175,12 @@ export default function Navbar() {
                             message="Are you sure you want to clear the table number and exit dine-in mode?"
                             confirmText="Exit Mode"
                             cancelText="Stay"
-                            icon="chair_alt"
+                            icon={Armchair}
                         />
 
                         <Link to="/cart" className="group flex cursor-pointer items-center justify-center overflow-hidden rounded-full h-10 px-3 md:px-6 bg-primary text-white text-sm font-black shadow-primary/20 hover:scale-105 transition-all">
                             <span className="flex items-center gap-2">
-                                <span className="material-symbols-outlined text-xl md:text-lg font-bold">shopping_cart</span>
+                                <ShoppingCart className="size-5 md:size-[18px]" />
                                 {totalItems > 0 ? (
                                     <>
                                         <span className="hidden md:inline uppercase tracking-widest text-[11px]">Cart ({totalItems})</span>
@@ -200,7 +201,7 @@ export default function Navbar() {
                                 {user.photoURL ? (
                                     <img src={user.photoURL} alt={user.displayName || "User"} className="w-full h-full object-cover" />
                                 ) : (
-                                    <span className="material-symbols-outlined text-xl">person</span>
+                                    <User className="size-5" />
                                 )}
                             </Link>
                         ) : (
@@ -208,7 +209,7 @@ export default function Navbar() {
                                 onClick={handleLogin}
                                 className={`flex items-center justify-center size-10 rounded-full border transition-all shadow-sm cursor-pointer ${isScrolled ? 'bg-dark/5 border-dark/10 text-main hover:bg-primary hover:text-white' : 'bg-white/5 border-white/10 text-white hover:bg-white hover:text-black'}`}
                             >
-                                <span className="material-symbols-outlined text-xl">login</span>
+                                <LogIn className="size-5" />
                             </button>
                         )}
 
@@ -216,7 +217,7 @@ export default function Navbar() {
                             className={`lg:hidden p-2 transition-colors z-50 relative ${isScrolled ? 'text-main hover:text-primary' : 'text-white hover:text-primary'}`}
                             onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
                         >
-                            <span className="material-symbols-outlined">{isMobileMenuOpen ? 'close' : 'menu'}</span>
+                            {isMobileMenuOpen ? <X className="size-6" /> : <Menu className="size-6" />}
                         </button>
                     </div>
                 </div>

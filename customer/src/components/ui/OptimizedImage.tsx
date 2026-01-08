@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useCachedImage } from '../../hooks/useCachedImage';
+import { UtensilsCrossed } from 'lucide-react';
 
 interface OptimizedImageProps extends React.ImgHTMLAttributes<HTMLImageElement> {
     src: string;
@@ -21,7 +22,7 @@ export default function OptimizedImage({ src, alt, className, ...props }: Optimi
         <div className={`relative overflow-hidden bg-skeleton ${className}`}>
             {!isLoaded && !hasError && (
                 <div className="absolute inset-0 flex items-center justify-center animate-skeleton-pulse">
-                    <span className="material-symbols-outlined text-white/10 text-4xl">restaurant_menu</span>
+                    <UtensilsCrossed className="text-white/10" size={36} />
                 </div>
             )}
 

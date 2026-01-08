@@ -1,5 +1,6 @@
 import { RESTAURANT_CONFIG } from '../../../config/restaurant';
 import { useCachedImage } from '../../../hooks/useCachedImage';
+import { Leaf, UtensilsCrossed } from 'lucide-react';
 
 export default function OurStory() {
     const { cachedUrl: img1 } = useCachedImage(RESTAURANT_CONFIG.about.storyImages[0]);
@@ -31,7 +32,7 @@ export default function OurStory() {
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-6 pt-4">
                             <div className="flex items-start gap-4 p-4 rounded-xl border border-dark/10 bg-dark/5 hover:border-primary/30 transition-all shadow-sm">
                                 <div className="p-2.5 rounded-full bg-primary/10 text-primary shrink-0">
-                                    <span className="material-symbols-outlined">eco</span>
+                                    <Leaf size={24} />
                                 </div>
                                 <div>
                                     <h4 className="font-bold text-main mb-1">Fresh Ingredients</h4>
@@ -40,7 +41,7 @@ export default function OurStory() {
                             </div>
                             <div className="flex items-start gap-4 p-4 rounded-xl border border-dark/10 bg-dark/5 hover:border-primary/30 transition-all shadow-sm">
                                 <div className="p-2.5 rounded-full bg-primary/10 text-primary shrink-0">
-                                    <span className="material-symbols-outlined">restaurant_menu</span>
+                                    <UtensilsCrossed size={24} />
                                 </div>
                                 <div>
                                     <h4 className="font-bold text-main mb-1">Authentic Recipes</h4>

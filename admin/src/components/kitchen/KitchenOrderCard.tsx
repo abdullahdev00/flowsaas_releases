@@ -19,13 +19,15 @@ interface KitchenOrderCardProps {
     onUpdateStatus: (orderId: string, newStatus: string) => Promise<void>;
     onToggleItemReady: (orderId: string, itemIdx: number) => Promise<void>;
     onFinishAction: (orderId: string) => Promise<void>;
+    isPrinted?: boolean;
 }
 
 export const KitchenOrderCard: React.FC<KitchenOrderCardProps> = ({
     order,
     onUpdateStatus,
     onToggleItemReady,
-    onFinishAction
+    onFinishAction,
+    isPrinted = false
 }) => {
     const getTimeElapsed = (timestamp: any) => {
         if (!timestamp) return '0m';
@@ -61,6 +63,12 @@ export const KitchenOrderCard: React.FC<KitchenOrderCardProps> = ({
                         ) : (
                             <div className="bg-white/10 text-gray-400 text-[9px] font-black uppercase px-2 py-0.5 rounded-full">
                                 {order.deliveryMethod}
+                            </div>
+                        )}
+                        {isPrinted && (
+                            <div className="bg-green-500/10 text-green-500 text-[8px] font-black uppercase px-2 py-0.5 rounded-full flex items-center gap-1 border border-green-500/20">
+                                <span className="material-symbols-outlined text-[10px]">print</span>
+                                KOT Printed
                             </div>
                         )}
                     </div>

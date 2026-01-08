@@ -1,4 +1,5 @@
 import type { FC } from 'react';
+import { UtensilsCrossed, SearchX, ArrowRight } from 'lucide-react';
 
 interface MenuEmptyStateProps {
     categoryLabel?: string;
@@ -12,11 +13,9 @@ const MenuEmptyState: FC<MenuEmptyStateProps> = ({ categoryLabel, onReset }) => 
                 <div className="absolute inset-0 bg-primary/20 blur-[60px] rounded-full scale-150 animate-pulse"></div>
                 <div className="relative size-32 md:size-40 bg-surface border border-white/5 rounded-[2.5rem] flex items-center justify-center shadow-2xl overflow-hidden group">
                     <div className="absolute inset-0 bg-gradient-to-tr from-primary/10 via-transparent to-transparent opacity-0 group-hover:opacity-100 transition-opacity"></div>
-                    <span className="material-symbols-outlined text-6xl md:text-7xl text-primary/40 select-none group-hover:scale-110 transition-transform duration-500">
-                        restaurant_menu
-                    </span>
+                    <UtensilsCrossed size={72} className="text-primary/40 select-none group-hover:scale-110 transition-transform duration-500" />
                     <div className="absolute -bottom-2 -right-2 size-12 bg-dark border border-white/5 rounded-2xl flex items-center justify-center">
-                        <span className="material-symbols-outlined text-red-500 text-xl animate-bounce">search_off</span>
+                        <SearchX className="text-red-500 animate-bounce" size={20} />
                     </div>
                 </div>
             </div>
@@ -35,7 +34,7 @@ const MenuEmptyState: FC<MenuEmptyStateProps> = ({ categoryLabel, onReset }) => 
                         className="inline-flex items-center gap-3 px-8 py-4 bg-primary text-white rounded-full font-black text-xs uppercase tracking-[0.2em] shadow-lg shadow-primary/20 hover:bg-primary-light hover:shadow-primary/40 transition-all active:scale-95 cursor-pointer group"
                     >
                         Explore All Menu
-                        <span className="material-symbols-outlined text-lg group-hover:translate-x-1 transition-transform">arrow_right_alt</span>
+                        <ArrowRight size={18} className="group-hover:translate-x-1 transition-transform" />
                     </button>
                 )}
             </div>

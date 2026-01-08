@@ -6,6 +6,7 @@ import { useSearch } from '../context/SearchContext';
 import CustomerDetailsModal from '../components/customers/CustomerDetailsModal';
 import CustomerEditModal from '../components/customers/CustomerEditModal';
 import { limit, startAfter, getDocs } from 'firebase/firestore';
+import { Download, Users, Crown, UserPlus, Wallet, UserX, Star, Eye, AtSign, Phone, Edit2, Trash2 } from 'lucide-react';
 
 const CUSTOMERS_CACHE_KEY = 'admin_customers_cache';
 const ORDERS_CACHE_KEY = 'admin_orders_cache';
@@ -275,7 +276,7 @@ export default function Customers() {
                         onClick={handleExport}
                         className="flex-1 lg:flex-none flex items-center justify-center gap-3 px-6 py-4 rounded-2xl bg-white/5 border border-white/10 text-white text-xs font-black uppercase tracking-widest hover:bg-white/10 hover:border-primary/30 hover:text-primary transition-all cursor-pointer group shadow-xl"
                     >
-                        <span className="material-symbols-outlined text-base font-black group-hover:translate-y-1 transition-transform">cloud_download</span>
+                        <Download className="w-5 h-5 group-hover:translate-y-1 transition-transform" />
                         Export Dataset
                     </button>
                 </div>
@@ -284,28 +285,32 @@ export default function Customers() {
             {/* Hyper-Responsive Stats Grid */}
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 md:gap-6">
                 <CustomerStatCard
-                    icon="group"
+                    icon={<Users className="w-8 h-8 md:w-10 md:h-10 text-primary" />}
+                    iconSmall={<Users className="w-5 h-5 font-black" />}
                     label="Total Userbase"
                     value={stats.total.toLocaleString()}
                     trend="Lifetime active identities"
                     noTrend
                 />
                 <CustomerStatCard
-                    icon="stars"
+                    icon={<Crown className="w-8 h-8 md:w-10 md:h-10 text-primary" />}
+                    iconSmall={<Crown className="w-5 h-5 font-black" />}
                     label="VIP Tier Members"
                     value={stats.vips.toString()}
                     trend="High-yield loyalists"
                     noTrend
                 />
                 <CustomerStatCard
-                    icon="person_add"
+                    icon={<UserPlus className="w-8 h-8 md:w-10 md:h-10 text-primary" />}
+                    iconSmall={<UserPlus className="w-5 h-5 font-black" />}
                     label="Recent Onboarding"
                     value={stats.recentSignups.toString()}
                     trend="7-day acquisition delta"
                     noTrend
                 />
                 <CustomerStatCard
-                    icon="account_balance_wallet"
+                    icon={<Wallet className="w-8 h-8 md:w-10 md:h-10 text-primary" />}
+                    iconSmall={<Wallet className="w-5 h-5 font-black" />}
                     label="Portfolio LTV"
                     value={`Rs. ${stats.avgLTV}`}
                     trend="Mean revenue per profile"
@@ -387,7 +392,7 @@ export default function Customers() {
                                 <tr>
                                     <td colSpan={6} className="px-8 py-32 text-center opacity-30 grayscale">
                                         <div className="flex flex-col items-center gap-4">
-                                            <span className="material-symbols-outlined text-5xl">person_search</span>
+                                            <UserX className="w-12 h-12 text-gray-500" />
                                             <p className="text-[10px] font-black uppercase tracking-[0.2em]">Zero Identities Found</p>
                                         </div>
                                     </td>
@@ -402,7 +407,7 @@ export default function Customers() {
                     {filteredCustomers.length === 0 ? (
                         <div className="px-8 py-20 text-center opacity-30 grayscale">
                             <div className="flex flex-col items-center gap-4">
-                                <span className="material-symbols-outlined text-4xl">person_search</span>
+                                <UserX className="w-10 h-10 text-gray-500" />
                                 <p className="text-[10px] font-black uppercase tracking-[0.2em]">Zero Identities Found</p>
                             </div>
                         </div>
@@ -424,7 +429,7 @@ export default function Customers() {
                                             )}
                                             {customer.statusType === 'vip' && (
                                                 <div className="absolute -top-1 -right-1 size-5 bg-primary rounded-full border-2 border-[#121212] flex items-center justify-center">
-                                                    <span className="material-symbols-outlined text-[10px] font-black text-black">star</span>
+                                                    <Star className="w-3 h-3 text-black fill-current" />
                                                 </div>
                                             )}
                                         </div>
@@ -437,17 +442,17 @@ export default function Customers() {
                                         onClick={() => setSelectedCustomer(customer)}
                                         className="size-10 flex items-center justify-center rounded-2xl bg-white/5 border border-white/10 text-gray-500 active:text-primary transition-colors"
                                     >
-                                        <span className="material-symbols-outlined text-lg">visibility</span>
+                                        <Eye className="w-5 h-5" />
                                     </button>
                                 </div>
 
                                 <div className="grid grid-cols-1 gap-3">
                                     <div className="flex items-center gap-3 px-3 py-2 bg-black/40 rounded-xl border border-white/5">
-                                        <span className="material-symbols-outlined text-xs text-gray-500">alternate_email</span>
+                                        <AtSign className="w-3 h-3 text-gray-500" />
                                         <p className="text-[10px] text-gray-400 font-bold truncate tracking-tight">{customer.email || 'N/A'}</p>
                                     </div>
                                     <div className="flex items-center gap-3 px-3 py-2 bg-black/40 rounded-xl border border-white/5">
-                                        <span className="material-symbols-outlined text-xs text-gray-500">call</span>
+                                        <Phone className="w-3 h-3 text-gray-500" />
                                         <p className="text-[10px] text-gray-400 font-bold tracking-widest">{customer.phoneNumber || customer.whatsappNumber || 'N/A'}</p>
                                     </div>
                                 </div>
@@ -480,7 +485,7 @@ export default function Customers() {
                                         onClick={() => setEditingCustomer(customer)}
                                         className="size-12 flex items-center justify-center bg-white/5 border border-white/10 rounded-2xl text-gray-500 active:text-primary transition-colors cursor-pointer"
                                     >
-                                        <span className="material-symbols-outlined text-lg">edit</span>
+                                        <Edit2 className="w-5 h-5" />
                                     </button>
                                 </div>
                             </div>
@@ -528,17 +533,17 @@ export default function Customers() {
     );
 }
 
-function CustomerStatCard({ icon, label, value, trend, isPrimaryValue }: any) {
+function CustomerStatCard({ icon, iconSmall, label, value, trend, isPrimaryValue }: any) {
     return (
         <div className="bg-surface border border-white/5 p-6 md:p-8 rounded-[1.8rem] md:rounded-[2rem] relative overflow-hidden group hover:border-primary/20 transition-all duration-500 shadow-xl">
             <div className="absolute -right-4 -top-4 opacity-[0.03] group-hover:opacity-[0.1] transition-all duration-700 transform group-hover:scale-110 group-hover:-rotate-12 translate-x-4 -translate-y-4">
-                <span className="material-symbols-outlined text-[10rem] text-primary">{icon}</span>
+                {icon}
             </div>
 
             <div className="relative z-10 flex flex-col h-full justify-between">
                 <div className="space-y-4">
                     <div className="size-12 rounded-2xl bg-white/5 border border-white/10 flex items-center justify-center text-primary group-hover:scale-110 group-hover:bg-primary/10 transition-all duration-500">
-                        <span className="material-symbols-outlined font-black">{icon}</span>
+                        {iconSmall}
                     </div>
                     <div>
                         <p className="text-gray-500 text-[9px] font-black uppercase tracking-[0.25em] mb-1.5">{label}</p>
@@ -591,11 +596,11 @@ function CustomerRow({
             <td className="px-8 py-6">
                 <div className="space-y-1.5">
                     <div className="flex items-center gap-2 text-[10px] font-black text-gray-400 uppercase tracking-tight group-hover:text-white transition-colors">
-                        <span className="material-symbols-outlined text-xs text-gray-600">alternate_email</span>
+                        <AtSign className="w-3 h-3 text-gray-600" />
                         {email}
                     </div>
                     <div className="flex items-center gap-2 text-[9px] font-bold text-gray-600 uppercase tracking-widest">
-                        <span className="material-symbols-outlined text-xs text-gray-700">call</span>
+                        <Phone className="w-3 h-3 text-gray-700" />
                         {phone}
                     </div>
                 </div>
@@ -621,19 +626,19 @@ function CustomerRow({
                         onClick={(e) => { e.stopPropagation(); onView(); }}
                         className="size-9 flex items-center justify-center bg-white/5 border border-white/10 rounded-xl text-gray-400 hover:text-white transition-all cursor-pointer"
                     >
-                        <span className="material-symbols-outlined text-base">visibility</span>
+                        <Eye className="w-5 h-5" />
                     </button>
                     <button
                         onClick={(e) => { e.stopPropagation(); onEdit(); }}
                         className="size-9 flex items-center justify-center bg-white/5 border border-white/10 rounded-xl text-gray-500 hover:text-primary transition-all cursor-pointer"
                     >
-                        <span className="material-symbols-outlined text-base">edit</span>
+                        <Edit2 className="w-5 h-5" />
                     </button>
                     <button
                         onClick={(e) => { e.stopPropagation(); onDelete(); }}
                         className="size-9 flex items-center justify-center bg-white/5 border border-white/10 rounded-xl text-gray-500 hover:text-red-500 transition-all cursor-pointer"
                     >
-                        <span className="material-symbols-outlined text-base">delete</span>
+                        <Trash2 className="w-5 h-5" />
                     </button>
                 </div>
             </td>

@@ -4,6 +4,7 @@ import { useMenu } from '../hooks/useMenu';
 import { useDeals } from '../hooks/useDeals';
 import { useCategories } from '../hooks/useCategories';
 import { useCartStore } from '../store/useCartStore';
+import { AlertCircle } from 'lucide-react';
 import MenuHero from '../components/modules/menu/MenuHero';
 import MenuFilters from '../components/modules/menu/MenuFilters';
 import MenuItemCard from '../components/modules/menu/MenuItemCard';
@@ -63,7 +64,7 @@ export default function Menu() {
         return (
             <div className="min-h-screen bg-dark w-full flex items-center justify-center text-center p-4">
                 <div className="max-w-md">
-                    <span className="material-symbols-outlined text-red-500 text-6xl mb-4">error</span>
+                    <AlertCircle className="text-red-500 mb-4 mx-auto" size={60} />
                     <h2 className="text-2xl font-bold text-main mb-2">Failed to load menu</h2>
                     <p className="text-muted mb-6">{error.message}</p>
                     <button onClick={() => window.location.reload()} className="bg-primary text-white px-8 py-3 rounded-xl font-bold hover:bg-primary-light transition-all shadow-lg shadow-primary/20 cursor-pointer">

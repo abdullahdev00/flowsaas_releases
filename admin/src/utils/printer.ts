@@ -66,6 +66,10 @@ export const openCashDrawer = async (port: any) => {
 // Global state to keep track of the selected printer port
 let activePrinterPort: any | null = null;
 
+export const isPrinterActive = (): boolean => {
+    return activePrinterPort !== null && activePrinterPort.writable !== undefined;
+};
+
 export const getOrConnectPrinter = async (): Promise<any | null> => {
     if (activePrinterPort && activePrinterPort.writable) {
         return activePrinterPort;

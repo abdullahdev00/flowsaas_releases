@@ -3,6 +3,7 @@ import { useMenu } from '../../../hooks/useMenu';
 import { useUserProfileStore } from '../../../store/useUserProfileStore';
 import { useCartStore } from '../../../store/useCartStore';
 import OptimizedImage from '../../ui/OptimizedImage';
+import { Heart, Ban, ShoppingCart } from 'lucide-react';
 
 export default function FavoriteProducts() {
     const { data: menuItems = [] } = useMenu();
@@ -17,7 +18,7 @@ export default function FavoriteProducts() {
             <div className="flex justify-between items-end mb-6 border-b border-dark/10 pb-4">
                 <div>
                     <h3 className="text-xl font-bold text-main flex items-center gap-2">
-                        <span className="material-symbols-outlined text-primary">favorite</span>
+                        <Heart className="text-primary fill-current" />
                         Favorite Products
                     </h3>
                     <p className="text-sm text-muted mt-1">Quickly reorder your favorite dishes.</p>
@@ -33,7 +34,7 @@ export default function FavoriteProducts() {
             {products.length === 0 ? (
                 <div className="bg-dark/5 border border-dashed border-dark/10 rounded-xl p-12 flex flex-col items-center justify-center text-center">
                     <div className="size-20 rounded-full bg-dark/5 flex items-center justify-center mb-4">
-                        <span className="material-symbols-outlined text-4xl text-muted/50">favorite_border</span>
+                        <Heart className="size-10 text-muted/50" />
                     </div>
                     <h4 className="text-main font-bold text-lg mb-2">No Favorites Yet</h4>
                     <p className="text-muted text-sm max-w-md mb-6">
@@ -71,7 +72,7 @@ export default function FavoriteProducts() {
                                         }}
                                         className="absolute top-3 right-3 bg-primary p-1.5 rounded-full text-white hover:bg-primary-light transition-colors cursor-pointer z-10 shadow-sm"
                                     >
-                                        <span className="material-symbols-outlined text-[18px] fill-current">favorite</span>
+                                        <Heart size={18} className="text-white fill-current" />
                                     </button>
                                 </Link>
                                 <div className="p-4 flex flex-col flex-1">
@@ -88,9 +89,7 @@ export default function FavoriteProducts() {
                                             : 'bg-dark/5 hover:bg-primary hover:text-white text-main cursor-pointer'
                                             }`}
                                     >
-                                        <span className="material-symbols-outlined text-[16px]">
-                                            {isOutOfStock ? 'block' : 'shopping_cart'}
-                                        </span>
+                                        {isOutOfStock ? <Ban size={16} /> : <ShoppingCart size={16} />}
                                         {isOutOfStock ? 'Out of Stock' : 'Add to Cart'}
                                     </button>
                                 </div>
@@ -98,7 +97,8 @@ export default function FavoriteProducts() {
                         );
                     })}
                 </div>
-            )}
-        </div>
+            )
+            }
+        </div >
     );
 }

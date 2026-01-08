@@ -1,4 +1,5 @@
 import Button from '../../ui/Button';
+import { Mail } from 'lucide-react';
 
 export default function Newsletter() {
     return (
@@ -6,7 +7,7 @@ export default function Newsletter() {
             <div className="absolute inset-0 bg-[radial-gradient(circle_at_top,_var(--tw-gradient-stops))] from-primary/5 via-transparent to-transparent"></div>
             <div className="px-6 md:px-12 max-w-[700px] w-full text-center flex flex-col gap-8 relative z-10">
                 <div className="flex flex-col gap-3">
-                    <span className="material-symbols-outlined text-4xl text-primary mb-2">mail</span>
+                    <Mail size={36} className="text-primary mb-2" />
                     <h2 className="text-main text-3xl font-bold leading-tight">Join Our Community</h2>
                     <p className="text-muted text-base font-light">Subscribe to receive updates, special offers, and seasonal menu announcements directly to your inbox.</p>
                 </div>

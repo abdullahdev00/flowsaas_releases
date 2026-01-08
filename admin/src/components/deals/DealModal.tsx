@@ -1,6 +1,7 @@
 import { useState, useEffect, type FormEvent } from 'react';
 import { db } from '../../firebase';
 import { collection, addDoc, updateDoc, doc, serverTimestamp, getDocs } from 'firebase/firestore';
+import { X, Gift, Minus, Plus, Image, CheckCircle2, DollarSign } from 'lucide-react';
 
 interface DealModalProps {
     onClose: () => void;
@@ -178,7 +179,7 @@ export default function DealModal({ onClose, editingDeal }: DealModalProps) {
                         {editingDeal ? 'Update Master Deal' : 'Compose New Deal'}
                     </h2>
                     <button onClick={onClose} className="p-2 rounded-full hover:bg-white/5 text-gray-400">
-                        <span className="material-symbols-outlined">close</span>
+                        <X className="w-6 h-6" />
                     </button>
                 </div>
 
@@ -264,7 +265,7 @@ export default function DealModal({ onClose, editingDeal }: DealModalProps) {
                                                         className={`size-7 flex items-center justify-center rounded-lg transition-all ${item.isFree ? 'bg-primary text-black' : 'text-gray-500 hover:text-white hover:bg-white/5'}`}
                                                         title={item.isFree ? "Mark as Paid" : "Mark as FREE GIFT"}
                                                     >
-                                                        <span className="material-symbols-outlined text-[16px]">{item.isFree ? 'card_giftcard' : 'redeem'}</span>
+                                                        <span className="">{item.isFree ? <Gift size={16} /> : <DollarSign size={16} />}</span>
                                                     </button>
                                                     <div className="w-px h-4 bg-white/10 mx-1"></div>
                                                     <button
@@ -272,7 +273,7 @@ export default function DealModal({ onClose, editingDeal }: DealModalProps) {
                                                         onClick={() => handleQuantityChange(item.productId, item.quantity - 1, item.variantId)}
                                                         className="size-7 flex items-center justify-center text-gray-500 hover:text-white transition-colors hover:bg-white/5 rounded-lg"
                                                     >
-                                                        <span className="material-symbols-outlined text-sm">remove</span>
+                                                        <Minus className="w-4 h-4" />
                                                     </button>
                                                     <span className="text-xs font-mono font-black text-white w-6 text-center">{item.quantity}</span>
                                                     <button
@@ -280,7 +281,7 @@ export default function DealModal({ onClose, editingDeal }: DealModalProps) {
                                                         onClick={() => handleQuantityChange(item.productId, item.quantity + 1, item.variantId)}
                                                         className="size-7 flex items-center justify-center text-gray-500 hover:text-white transition-colors hover:bg-white/5 rounded-lg"
                                                     >
-                                                        <span className="material-symbols-outlined text-sm">add</span>
+                                                        <Plus className="w-4 h-4" />
                                                     </button>
                                                 </div>
                                                 <button
@@ -288,7 +289,7 @@ export default function DealModal({ onClose, editingDeal }: DealModalProps) {
                                                     onClick={() => handleRemoveItem(item.productId, item.variantId)}
                                                     className="size-9 flex items-center justify-center text-red-500/30 hover:text-red-500 hover:bg-red-500/5 rounded-xl transition-all"
                                                 >
-                                                    <span className="material-symbols-outlined text-lg">close</span>
+                                                    <X className="w-5 h-5" />
                                                 </button>
                                             </div>
                                         );
@@ -307,7 +308,7 @@ export default function DealModal({ onClose, editingDeal }: DealModalProps) {
                                     <img src={formData.imageUrl} className="w-full h-full object-cover" alt="Deal Preview" />
                                 ) : (
                                     <div className="absolute inset-0 flex flex-col items-center justify-center text-gray-700">
-                                        <span className="material-symbols-outlined text-4xl mb-2">image_search</span>
+                                        <Image className="w-10 h-10 mb-2 opacity-50" />
                                         <span className="text-[10px] font-bold uppercase tracking-widest">Preview Area</span>
                                     </div>
                                 )}
@@ -396,7 +397,7 @@ export default function DealModal({ onClose, editingDeal }: DealModalProps) {
                                 {loading ? (
                                     <div className="size-5 border-2 border-black/30 border-t-black rounded-full animate-spin"></div>
                                 ) : (
-                                    <span className="material-symbols-outlined text-lg">verified</span>
+                                    <CheckCircle2 className="w-5 h-5" />
                                 )}
                                 <span className="uppercase tracking-widest text-sm">{editingDeal ? 'Update Master Deal' : 'Publish Master Deal'}</span>
                             </button>

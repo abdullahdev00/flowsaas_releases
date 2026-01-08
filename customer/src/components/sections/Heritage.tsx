@@ -1,3 +1,5 @@
+import { ArrowRight } from 'lucide-react';
+
 export default function Heritage() {
     return (
         <div className="w-full max-w-[1400px] mx-auto px-4 md:px-10 lg:px-40 py-24">
@@ -26,7 +28,7 @@ export default function Heritage() {
                     </div>
                     <div className="pt-4">
                         <a href="#" className="inline-flex items-center gap-3 font-bold text-main hover:text-primary transition-colors group">
-                            Read our full story <span className="material-symbols-outlined text-sm group-hover:translate-x-1 transition-transform">arrow_forward</span>
+                            Read our full story <ArrowRight size={16} className="group-hover:translate-x-1 transition-transform" />
                         </a>
                     </div>
                 </div>

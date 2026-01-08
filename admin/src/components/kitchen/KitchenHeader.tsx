@@ -7,6 +7,8 @@ interface KitchenHeaderProps {
     onToggleAutoPrint: () => void;
     soundEnabled: boolean;
     onToggleSound: () => void;
+    onConnectPrinter?: () => void;
+    isPrinterConnected?: boolean;
 }
 
 const testBeep = () => {
@@ -23,7 +25,9 @@ export const KitchenHeader: React.FC<KitchenHeaderProps> = ({
     autoPrint,
     onToggleAutoPrint,
     soundEnabled,
-    onToggleSound
+    onToggleSound,
+    onConnectPrinter,
+    isPrinterConnected = false
 }) => {
     return (
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-6">
@@ -80,6 +84,27 @@ export const KitchenHeader: React.FC<KitchenHeaderProps> = ({
                         <span className="material-symbols-outlined text-xl group-active/test:scale-90 transition-transform">play_circle</span>
                         <span className="text-[7px] font-black uppercase tracking-tighter">Test</span>
                     </button>
+                </div>
+
+                {/* Printer Connection */}
+                <div className="bg-white/5 border border-white/10 p-2 md:p-4 rounded-2xl flex items-center gap-4 hover:border-primary/20 transition-all group">
+                    <div className="flex flex-col">
+                        <span className="text-[8px] font-black uppercase tracking-widest text-primary leading-none mb-1 text-center">Hardware</span>
+                        <button
+                            onClick={onConnectPrinter}
+                            className={`flex items-center gap-2 px-3 py-1.5 rounded-xl border transition-all ${isPrinterConnected
+                                ? 'bg-green-500/10 border-green-500/20 text-green-500'
+                                : 'bg-primary/10 border-primary/20 text-primary hover:bg-primary/20'
+                                }`}
+                        >
+                            <span className="material-symbols-outlined text-base">
+                                {isPrinterConnected ? 'print_connect' : 'print'}
+                            </span>
+                            <span className="text-[10px] font-black uppercase tracking-tighter">
+                                {isPrinterConnected ? 'Printer Ready' : 'Setup Printer'}
+                            </span>
+                        </button>
+                    </div>
                 </div>
 
                 <div className="bg-surface border border-white/5 p-4 rounded-2xl flex flex-col items-center min-w-[120px]">

@@ -5,6 +5,7 @@ import { collection, query, where, getDocs, doc, getDoc, setDoc, serverTimestamp
 import { useCartStore } from '../../../store/useCartStore';
 import { useAuthStore } from '../../../store/useAuthStore';
 import { useSettingsStore } from '../../../store/useSettingsStore';
+import { Ticket, X, Lock, ArrowLeft, Gift } from 'lucide-react';
 
 export default function OrderSummary() {
     const { items, getTotalPrice, getDiscountAmount, appliedCoupon, applyCoupon, removeCoupon } = useCartStore();
@@ -207,7 +208,7 @@ export default function OrderSummary() {
                 <div className="mb-8 p-4 bg-primary/10 border border-primary/20 rounded-2xl flex items-center justify-between group animate-in slide-in-from-top-1 shadow-sm">
                     <div className="flex items-center gap-3">
                         <div className="size-8 rounded-full bg-primary text-white flex items-center justify-center shadow-sm">
-                            <span className="material-symbols-outlined text-[18px] font-black">confirmation_number</span>
+                            <Ticket size={18} className="font-black" />
                         </div>
                         <div>
                             <p className="text-[10px] font-black text-primary uppercase tracking-widest">{appliedCoupon.code}</p>
@@ -222,7 +223,7 @@ export default function OrderSummary() {
                         onClick={removeCoupon}
                         className="p-2 text-muted hover:text-danger transition-colors cursor-pointer"
                     >
-                        <span className="material-symbols-outlined text-lg">close</span>
+                        <X size={18} />
                     </button>
                 </div>
             ) : (
@@ -246,7 +247,7 @@ export default function OrderSummary() {
                             {isValidating ? (
                                 <div className="size-3 border-2 border-white/30 border-t-white rounded-full animate-spin"></div>
                             ) : remainingAttempts === 0 ? (
-                                <span className="material-symbols-outlined text-sm">lock</span>
+                                <Lock size={16} />
                             ) : 'APPLY'}
                         </button>
                     </div>
@@ -260,7 +261,7 @@ export default function OrderSummary() {
                         )}
                         {remainingAttempts !== null && remainingAttempts < (settings?.promoAttemptsLimit || 5) && !appliedCoupon && !promoError && (
                             <span className="text-[9px] font-bold text-primary uppercase tracking-widest animate-pulse">
-                                {remainingAttempts} {remainingAttempts === 1 ? 'attempt' : 'attempts'} left
+                                <Gift size={12} /> {remainingAttempts} {remainingAttempts === 1 ? 'attempt' : 'attempts'} left
                             </span>
                         )}
                     </div>
@@ -305,12 +306,12 @@ export default function OrderSummary() {
             </Link>
 
             <div className="flex items-center justify-center gap-2 mb-6">
-                <span className="material-symbols-outlined text-muted text-sm">lock</span>
+                <Lock size={16} className="text-muted" />
                 <span className="text-xs text-muted font-medium">Secure 256-bit SSL Encrypted Checkout</span>
             </div>
 
             <Link to="/menu" className="block w-full text-center text-muted hover:text-primary text-sm font-bold uppercase tracking-widest transition-colors py-2 border border-transparent hover:border-dark/5 rounded-full">
-                <span className="material-symbols-outlined align-middle text-lg mr-1">arrow_back</span> Continue Shopping
+                <ArrowLeft size={18} className="align-middle mr-1 inline" /> Continue Shopping
             </Link>
         </div>
     );

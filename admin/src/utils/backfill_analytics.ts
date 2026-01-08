@@ -93,10 +93,10 @@ export const syncVaultDates = async (
 
             if (status === 'completed' && data.items) {
                 data.items.forEach((item: any) => {
-                    const variantId = item.variantId || 'base';
-                    const itemKey = `${item.id}-${variantId}`;
-                    const variantLabel = item.variantLabel ? ` (${item.variantLabel})` : '';
-                    const displayName = `${item.name}${variantLabel}`;
+                    const variantId = item.selectedVariant?.id || '';
+                    const itemKey = variantId ? `${item.id}-${variantId}` : item.id;
+                    const variantLabel = item.selectedVariant?.label ? ` (${item.selectedVariant.label})` : '';
+                    const displayName = `${item.title || 'Unknown'}${variantLabel}`;
 
                     if (!agg.insights.items[itemKey]) {
                         agg.insights.items[itemKey] = {
@@ -108,7 +108,7 @@ export const syncVaultDates = async (
                         };
                     }
                     agg.insights.items[itemKey].count += (item.quantity || 1);
-                    agg.insights.items[itemKey].revenue += (item.price * (item.quantity || 1));
+                    agg.insights.items[itemKey].revenue += ((item.price || 0) * (item.quantity || 1));
 
                     const catName = item.category || 'Uncategorized';
                     if (!agg.insights.categories[catName]) {

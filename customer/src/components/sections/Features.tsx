@@ -1,3 +1,5 @@
+import { Utensils, ShieldCheck, Rocket } from 'lucide-react';
+
 export default function Features() {
     return (
         <div className="w-full bg-dark border-y border-white/5 py-20 md:py-28 relative overflow-hidden">
@@ -20,9 +22,9 @@ export default function Features() {
                     </div>
 
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-5 flex-[1.4] w-full relative z-10">
-                        <FeatureCard icon="restaurant" title="Curated Menu" desc="Browse our chef-curated menu of seasonal favorites." />
-                        <FeatureCard icon="verified_user" title="Secure & Fast" desc="Encrypted checkout with Apple Pay and Google Pay." />
-                        <FeatureCard icon="rocket_launch" title="Premium Delivery" desc="Hot, fresh, and delivered with care right to your doorstep in premium packaging." className="sm:col-span-2" />
+                        <FeatureCard icon={<Utensils size={24} />} title="Curated Menu" desc="Browse our chef-curated menu of seasonal favorites." />
+                        <FeatureCard icon={<ShieldCheck size={24} />} title="Secure & Fast" desc="Encrypted checkout with Apple Pay and Google Pay." />
+                        <FeatureCard icon={<Rocket size={24} />} title="Premium Delivery" desc="Hot, fresh, and delivered with care right to your doorstep in premium packaging." className="sm:col-span-2" />
                     </div>
                 </div>
             </div>
@@ -30,11 +32,11 @@ export default function Features() {
     );
 }
 
-function FeatureCard({ icon, title, desc, className = "" }: { icon: string, title: string, desc: string, className?: string }) {
+function FeatureCard({ icon, title, desc, className = "" }: { icon: React.ReactNode, title: string, desc: string, className?: string }) {
     return (
         <div className={`flex flex-col gap-4 rounded-xl bg-darker p-8 border border-dark/5 hover:border-primary/20 transition-all hover:bg-surface-light group ${className}`}>
             <div className="size-12 rounded-lg bg-primary/10 text-primary flex items-center justify-center border border-primary/20 group-hover:scale-110 transition-transform">
-                <span className="material-symbols-outlined">{icon}</span>
+                {icon}
             </div>
             <div>
                 <h3 className="text-lg font-bold text-main mb-2">{title}</h3>

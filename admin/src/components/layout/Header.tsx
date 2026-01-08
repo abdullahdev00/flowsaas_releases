@@ -4,6 +4,7 @@ import { useSearch } from '../../context/SearchContext';
 import { useLocation } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import ConfirmationModal from '../ui/ConfirmationModal';
+import { Menu, Search, LogOut } from 'lucide-react';
 
 interface HeaderProps {
     onMenuClick: () => void;
@@ -37,12 +38,12 @@ export default function Header({ onMenuClick }: HeaderProps) {
                     onClick={onMenuClick}
                     className="lg:hidden p-2 -ml-2 text-gray-400 hover:text-white transition-colors cursor-pointer"
                 >
-                    <span className="material-symbols-outlined text-2xl font-bold">menu</span>
+                    <Menu className="text-2xl font-bold" size={24} />
                 </button>
 
                 {/* Search Bar - Optimized for all screens */}
                 <div className="flex flex-1 min-w-0 sm:min-w-[200px] md:min-w-[400px] max-w-2xl relative group">
-                    <span className="absolute left-3 md:left-4 top-1/2 -translate-y-1/2 material-symbols-outlined text-gray-500 group-focus-within:text-primary transition-colors text-lg md:text-xl">search</span>
+                    <Search className="absolute left-3 md:left-4 top-1/2 -translate-y-1/2 text-gray-500 group-focus-within:text-primary transition-colors text-lg md:text-xl" size={20} />
                     <input
                         className="w-full bg-white/5 border border-white/5 rounded-xl md:rounded-2xl py-2 md:py-2.5 pl-10 md:pl-12 pr-3 md:pr-4 text-[10px] md:text-sm text-white placeholder-gray-600 focus:ring-1 focus:ring-primary focus:border-primary/50 outline-none transition-all group-hover:bg-white/10"
                         placeholder={getPlaceholder()}
@@ -67,7 +68,7 @@ export default function Header({ onMenuClick }: HeaderProps) {
                     </div>
                     <div className="md:hidden">
                         <button onClick={() => setIsLogoutModalOpen(true)} className="p-2 text-primary hover:text-white transition-colors cursor-pointer">
-                            <span className="material-symbols-outlined text-xl">logout</span>
+                            <LogOut className="text-xl" size={20} />
                         </button>
                     </div>
                 </div>

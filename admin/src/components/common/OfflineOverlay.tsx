@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { WifiOff, RefreshCw } from 'lucide-react';
 
 export default function OfflineOverlay() {
     const [isOffline, setIsOffline] = useState(!window.navigator.onLine);
@@ -40,9 +41,7 @@ export default function OfflineOverlay() {
 
                 <div className="relative">
                     <div className="size-20 bg-red-500/10 rounded-full flex items-center justify-center mx-auto mb-6 border border-red-500/20">
-                        <span className="material-symbols-outlined text-4xl text-red-500 animate-pulse">
-                            wifi_off
-                        </span>
+                        <WifiOff className="text-4xl text-red-500 animate-pulse" size={36} />
                     </div>
 
                     <h3 className="text-xl font-black text-white uppercase tracking-tighter">Connection Lost</h3>
@@ -61,7 +60,7 @@ export default function OfflineOverlay() {
                     {isChecking ? (
                         <div className="size-4 border-2 border-black/20 border-t-black rounded-full animate-spin"></div>
                     ) : (
-                        <span className="material-symbols-outlined text-lg group-hover:rotate-180 transition-transform duration-500">sync</span>
+                        <RefreshCw className="text-lg group-hover:rotate-180 transition-transform duration-500" size={18} />
                     )}
                     {isChecking ? 'Verifying Signal...' : 'Reconnect Signal'}
                 </button>

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { Info, TriangleAlert, Armchair, Trash2, LogOut, X, type LucideIcon } from 'lucide-react';
 
 interface ConfirmationModalProps {
     isOpen: boolean;
@@ -11,8 +12,17 @@ interface ConfirmationModalProps {
     cancelText?: string;
     isLoading?: boolean;
     variant?: 'primary' | 'danger';
-    icon?: string;
+    icon?: string | LucideIcon;
 }
+
+const ICON_MAP: Record<string, LucideIcon> = {
+    'info': Info,
+    'warning': TriangleAlert,
+    'chair_alt': Armchair,
+    'delete': Trash2,
+    'logout': LogOut,
+    'close': X
+};
 
 export default function ConfirmationModal({
     isOpen,
@@ -47,17 +57,26 @@ export default function ConfirmationModal({
             iconBg: 'bg-primary/10',
             iconText: 'text-primary',
             confirmBtn: 'bg-primary hover:bg-primary-light text-black',
-            defaultIcon: 'info'
+            defaultIcon: Info
         },
         danger: {
             iconBg: 'bg-danger/10',
             iconText: 'text-danger',
             confirmBtn: 'bg-danger hover:bg-danger/80 text-white',
-            defaultIcon: 'warning'
+            defaultIcon: TriangleAlert
         }
     };
 
     const currentVariant = variantStyles[variant];
+
+    let IconComponent = currentVariant.defaultIcon;
+    if (icon) {
+        if (typeof icon === 'string') {
+            IconComponent = ICON_MAP[icon] || currentVariant.defaultIcon;
+        } else {
+            IconComponent = icon;
+        }
+    }
 
     return createPortal(
         <div className="fixed inset-0 z-[100] flex items-center justify-center p-4">
@@ -72,7 +91,7 @@ export default function ConfirmationModal({
                 <div className="flex flex-col items-center text-center gap-6">
                     {/* Icon - Straightened as requested */}
                     <div className={`size-16 rounded-3xl ${currentVariant.iconBg} flex items-center justify-center ${currentVariant.iconText} mb-2`}>
-                        <span className="material-symbols-outlined text-3xl font-bold">{icon || currentVariant.defaultIcon}</span>
+                        <IconComponent className="size-8" />
                     </div>
 
                     <div className="space-y-2">

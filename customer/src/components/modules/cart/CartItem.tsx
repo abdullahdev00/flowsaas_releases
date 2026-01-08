@@ -1,6 +1,7 @@
 import { useCartStore } from '../../../store/useCartStore';
 import type { CartItem as CartItemType } from '../../../store/useCartStore';
 import OptimizedImage from '../../ui/OptimizedImage';
+import { Sparkles, Minus, Plus, Trash2 } from 'lucide-react';
 
 interface CartItemProps {
     item: CartItemType;
@@ -48,7 +49,7 @@ export default function CartItem({ item }: CartItemProps) {
 
                     {item.tags?.includes('Bestseller') && (
                         <div className="flex items-center gap-2 text-xs text-primary bg-primary/10 w-fit px-2 py-1 rounded-full border border-primary/20 mt-1">
-                            <span className="material-symbols-outlined text-sm">star</span> Chef's Choice
+                            <Sparkles size={14} /> Chef's Choice
                         </div>
                     )}
                 </div>
@@ -56,7 +57,7 @@ export default function CartItem({ item }: CartItemProps) {
                 <div className="flex items-center justify-between sm:gap-12 w-full sm:w-auto">
                     <div className="flex items-center gap-4 bg-dark rounded-full px-4 py-2 border border-dark/10 shadow-inner">
                         <button onClick={decrement} className="text-muted hover:text-primary hover:bg-dark/10 rounded-full w-6 h-6 flex items-center justify-center transition-colors cursor-pointer">
-                            <span className="material-symbols-outlined text-sm">remove</span>
+                            <Minus size={14} />
                         </button>
                         <input
                             type="number"
@@ -71,7 +72,7 @@ export default function CartItem({ item }: CartItemProps) {
                             className="bg-transparent text-main font-bold w-12 text-center focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
                         />
                         <button onClick={increment} className="text-muted hover:text-primary hover:bg-dark/10 rounded-full w-6 h-6 flex items-center justify-center transition-colors cursor-pointer">
-                            <span className="material-symbols-outlined text-sm">add</span>
+                            <Plus size={14} />
                         </button>
                     </div>
 
@@ -80,7 +81,7 @@ export default function CartItem({ item }: CartItemProps) {
                             <span className="text-primary font-black font-mono text-lg leading-none">{item.price.toFixed(2)}</span>
                         </div>
                         <button onClick={remove} className="text-muted hover:text-danger transition-colors p-2 rounded-full hover:bg-danger/10 cursor-pointer">
-                            <span className="material-symbols-outlined">delete</span>
+                            <Trash2 size={20} />
                         </button>
                     </div>
                 </div>

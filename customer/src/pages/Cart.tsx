@@ -3,6 +3,7 @@ import CartItem from '../components/modules/cart/CartItem';
 import OrderSummary from '../components/modules/cart/OrderSummary';
 import SuggestedDeals from '../components/modules/cart/SuggestedDeals';
 import { useCartStore } from '../store/useCartStore';
+import { Armchair, Banknote, ShoppingCart } from 'lucide-react';
 
 export default function Cart() {
     const { items, kitchenInstructions, setKitchenInstructions, tableNumber, isCounterOrder } = useCartStore();
@@ -18,8 +19,8 @@ export default function Cart() {
                     </h1>
                     {tableNumber && (
                         <div className={`flex items-center gap-2 border w-fit px-3 py-1 rounded-full animate-bounce mt-2 ${isCounterOrder ? 'bg-indigo-500/10 border-indigo-500/20' : 'bg-primary/10 border-primary/20'}`}>
-                            <span className={`material-symbols-outlined text-sm ${isCounterOrder ? 'text-indigo-400' : 'text-primary'}`}>
-                                {isCounterOrder ? 'payments' : 'chair_alt'}
+                            <span className={isCounterOrder ? 'text-indigo-400' : 'text-primary'}>
+                                {isCounterOrder ? <Banknote size={16} /> : <Armchair size={16} />}
                             </span>
                             <span className={`text-xs font-black uppercase tracking-widest ${isCounterOrder ? 'text-indigo-400' : 'text-primary'}`}>
                                 {isCounterOrder ? 'Self-Service Kiosk' : `Dine-in: Table ${tableNumber}`}
@@ -33,7 +34,7 @@ export default function Cart() {
             <div className="w-full max-w-[1400px] mx-auto px-4 md:px-10 lg:px-40 pb-24 relative z-10">
                 {items.length === 0 ? (
                     <div className="text-center py-20 bg-surface rounded-3xl border border-dashed border-dark/10">
-                        <span className="material-symbols-outlined text-6xl text-muted mb-4">shopping_cart_off</span>
+                        <ShoppingCart size={60} className="text-muted mb-4" />
                         <h2 className="text-2xl font-bold text-main mb-2">Your Cart is Empty</h2>
                         <p className="text-muted mb-8">Looks like you haven't added any delicious items yet.</p>
                         <Link to="/menu" className="inline-flex items-center gap-2 bg-primary text-white px-8 py-3 rounded-full font-bold hover:bg-primary-light transition-colors">

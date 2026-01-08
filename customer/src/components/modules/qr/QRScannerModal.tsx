@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { Html5Qrcode } from 'html5-qrcode';
 import { useCartStore } from '../../../store/useCartStore';
 import { useNavigate } from 'react-router-dom';
+import { X, Loader2, CameraOff, Lightbulb, Scan } from 'lucide-react';
 
 interface QRScannerModalProps {
     isOpen: boolean;
@@ -154,7 +155,7 @@ export default function QRScannerModal({ isOpen, onClose }: QRScannerModalProps)
                         onClick={onClose}
                         className="size-10 sm:size-12 rounded-full bg-white/5 border border-white/10 flex items-center justify-center text-muted hover:text-main hover:bg-white/10 transition-all cursor-pointer group"
                     >
-                        <span className="material-symbols-outlined group-hover:rotate-90 transition-transform">close</span>
+                        <X className="group-hover:rotate-90 transition-transform" />
                     </button>
                 </div>
 
@@ -167,7 +168,7 @@ export default function QRScannerModal({ isOpen, onClose }: QRScannerModalProps)
                         {/* Loading State */}
                         {!isScanning && !error && (
                             <div className="absolute inset-0 bg-darker flex flex-col items-center justify-center animate-pulse">
-                                <span className="material-symbols-outlined text-primary text-5xl animate-spin">progress_activity</span>
+                                <Loader2 className="text-primary animate-spin" size={48} />
                                 <p className="text-muted text-[10px] sm:text-xs mt-4 font-black tracking-widest uppercase">Initializing Camera...</p>
                             </div>
                         )}
@@ -190,7 +191,7 @@ export default function QRScannerModal({ isOpen, onClose }: QRScannerModalProps)
 
                         {error && (
                             <div className="absolute inset-0 bg-darker/80 flex flex-col items-center justify-center p-8 text-center animate-in fade-in">
-                                <span className="material-symbols-outlined text-red-500 text-6xl mb-4">videocam_off</span>
+                                <CameraOff size={60} className="text-red-500 mb-4" />
                                 <p className="text-main font-bold text-lg mb-2">{error}</p>
                                 <button
                                     onClick={startScanner}
@@ -212,11 +213,11 @@ export default function QRScannerModal({ isOpen, onClose }: QRScannerModalProps)
 
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                             <div className="flex items-start gap-3 p-4 rounded-2xl bg-white/5 border border-white/10">
-                                <span className="material-symbols-outlined text-primary text-lg">lightbulb</span>
+                                <Lightbulb className="text-primary" size={18} />
                                 <p className="text-[11px] text-muted leading-relaxed">Ensure the area is well lit for better results.</p>
                             </div>
                             <div className="flex items-start gap-3 p-4 rounded-2xl bg-white/5 border border-white/10">
-                                <span className="material-symbols-outlined text-primary text-lg">center_focus_strong</span>
+                                <Scan className="text-primary" size={18} />
                                 <p className="text-[11px] text-muted leading-relaxed">Center the QR code inside the frame.</p>
                             </div>
                         </div>

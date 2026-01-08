@@ -6,6 +6,7 @@ import { useSearch } from '../context/SearchContext';
 import { hashSecurityPin } from '../utils/security';
 import { db } from '../firebase';
 import { doc, getDoc } from 'firebase/firestore';
+import { Repeat, ChevronDown, RotateCw, AlertTriangle, Rocket, Layers, RefreshCw, BadgeCheck, Terminal } from 'lucide-react';
 
 export default function DatabaseHealth() {
     const [summaries, setSummaries] = useState<DailyRetentionSummary[]>([]);
@@ -183,7 +184,7 @@ export default function DatabaseHealth() {
 
                 <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-4 w-full xl:w-auto">
                     <div className="relative group w-full sm:w-48">
-                        <span className="absolute left-4 top-1/2 -translate-y-1/2 material-symbols-outlined text-primary text-lg z-10 pointer-events-none">event_repeat</span>
+                        <Repeat className="absolute left-4 top-1/2 -translate-y-1/2 text-primary text-lg z-10 pointer-events-none" size={18} />
                         <select
                             value={threshold}
                             onChange={(e) => setThreshold(Number(e.target.value))}
@@ -195,7 +196,7 @@ export default function DatabaseHealth() {
                             <option value={30}>Older than 30 Days</option>
                             <option value={90}>Older than 90 Days</option>
                         </select>
-                        <span className="absolute right-4 top-1/2 -translate-y-1/2 material-symbols-outlined text-gray-500 pointer-events-none text-lg opacity-50">expand_more</span>
+                        <ChevronDown className="absolute right-4 top-1/2 -translate-y-1/2 text-gray-500 pointer-events-none text-lg opacity-50" size={18} />
                     </div>
 
                     <div className="flex items-center gap-3">
@@ -211,7 +212,7 @@ export default function DatabaseHealth() {
                                 onClick={handleSyncConflicts}
                                 className="flex-1 sm:flex-none flex items-center justify-center gap-3 px-6 py-4 bg-yellow-500 text-black rounded-2xl text-[10px] font-black uppercase tracking-widest hover:bg-yellow-400 transition-all cursor-pointer whitespace-nowrap shadow-xl shadow-yellow-500/10"
                             >
-                                <span className="material-symbols-outlined text-sm">sync_problem</span>
+                                <AlertTriangle className="text-sm" size={16} />
                                 Fix Sync Conflicts
                             </button>
                         )}
@@ -222,7 +223,7 @@ export default function DatabaseHealth() {
                                 disabled={isPurgingAll || isSyncing !== null}
                                 className="flex-1 sm:flex-none bg-red-500 text-white px-6 py-4 rounded-2xl text-[10px] font-black uppercase tracking-widest flex items-center justify-center gap-3 hover:bg-red-600 transition-all shadow-xl shadow-red-500/20 disabled:opacity-50 cursor-pointer"
                             >
-                                <span className="material-symbols-outlined text-sm">rocket_launch</span>
+                                <Rocket className="text-sm" size={16} />
                                 Optimize All
                             </button>
                         )}
@@ -258,14 +259,14 @@ export default function DatabaseHealth() {
             <div className="bg-surface border border-white/5 rounded-[2.5rem] overflow-hidden shadow-2xl relative">
                 <div className="p-8 border-b border-white/5 bg-white/[0.02] flex justify-between items-center">
                     <div className="flex items-center gap-3">
-                        <span className="material-symbols-outlined text-primary text-xl">layers</span>
+                        <Layers className="text-primary text-xl" size={24} />
                         <h2 className="text-xl font-black text-white uppercase tracking-tighter">Optimization Matrix</h2>
                     </div>
                     <button
                         onClick={loadStats}
                         className="p-3 hover:bg-white/5 rounded-full transition-all cursor-pointer group"
                     >
-                        <span className="material-symbols-outlined text-gray-500 group-hover:text-primary group-hover:rotate-180 transition-all duration-500">refresh</span>
+                        <RefreshCw className="text-gray-500 group-hover:text-primary group-hover:rotate-180 transition-all duration-500" size={24} />
                     </button>
                 </div>
 
@@ -296,7 +297,7 @@ export default function DatabaseHealth() {
                                     <td className="px-8 py-6 text-center">
                                         {s.isSynced ? (
                                             <span className="flex items-center justify-center gap-2 text-green-500 text-[9px] font-black uppercase tracking-widest bg-green-500/5 px-3 py-1 rounded-lg">
-                                                <span className="material-symbols-outlined text-[12px]">verified</span> Verified
+                                                <BadgeCheck className="text-[12px]" size={14} /> Verified
                                             </span>
                                         ) : (
                                             <button
@@ -305,7 +306,7 @@ export default function DatabaseHealth() {
                                                 className="flex items-center justify-center gap-2 text-yellow-500 text-[9px] font-black uppercase tracking-widest bg-yellow-500/5 px-3 py-1 rounded-lg hover:bg-yellow-500/10 border border-yellow-500/20 transition-all cursor-pointer disabled:opacity-30"
                                             >
                                                 {isSyncing === s.date ? 'Syncing...' : 'Fix Sync'}
-                                                <span className="material-symbols-outlined text-[12px] animate-spin-slow">sync</span>
+                                                <RotateCw className="text-[12px] animate-spin-slow" size={14} />
                                             </button>
                                         )}
                                     </td>
@@ -350,7 +351,7 @@ export default function DatabaseHealth() {
                                 <span className="font-mono text-white text-base font-black tracking-tight">{s.date}</span>
                                 {s.isSynced ? (
                                     <span className="flex items-center gap-1.5 text-green-500 text-[8px] font-extrabold uppercase tracking-widest bg-green-500/5 px-2 py-1 rounded-md">
-                                        <span className="material-symbols-outlined text-[10px]">verified</span> Verified
+                                        <BadgeCheck className="text-[10px]" size={12} /> Verified
                                     </span>
                                 ) : (
                                     <button
@@ -413,7 +414,7 @@ export default function DatabaseHealth() {
                     <div className="bg-surface border border-white/10 p-10 rounded-[3rem] max-w-sm w-full shadow-3xl animate-in zoom-in-95 duration-300">
                         <div className="flex flex-col items-center text-center gap-6">
                             <div className="size-16 rounded-full bg-red-500/10 border border-red-500/20 flex items-center justify-center">
-                                <span className="material-symbols-outlined text-red-500 text-3xl">terminal</span>
+                                <Terminal className="text-red-500 text-3xl" size={32} />
                             </div>
                             <div className="space-y-1">
                                 <h3 className="text-xl font-black text-white uppercase tracking-tighter">Auth Required</h3>

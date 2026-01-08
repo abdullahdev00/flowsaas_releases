@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { doc, updateDoc } from 'firebase/firestore';
 import { db } from '../../firebase';
+import { Link, Info } from 'lucide-react';
 
 interface UrlEditModalProps {
     isOpen: boolean;
@@ -39,7 +40,7 @@ export default function UrlEditModal({ isOpen, tableId, url, onClose }: UrlEditM
             <div className="relative bg-[#1a1a1a] border border-white/10 w-full max-w-md rounded-2xl p-6 shadow-2xl animate-in zoom-in-95 duration-200">
                 <div className="flex items-center gap-3 mb-5">
                     <div className="size-9 rounded-xl bg-primary/10 flex items-center justify-center border border-primary/20">
-                        <span className="material-symbols-outlined text-primary text-xl">link</span>
+                        <Link className="text-primary" size={20} />
                     </div>
                     <div>
                         <h3 className="text-base font-black text-white uppercase tracking-tight leading-none mb-1">Edit Target URL</h3>
@@ -58,7 +59,7 @@ export default function UrlEditModal({ isOpen, tableId, url, onClose }: UrlEditM
                     </div>
 
                     <div className="flex gap-2 p-3 bg-primary/5 rounded-xl border border-primary/10">
-                        <span className="material-symbols-outlined text-primary text-base">info</span>
+                        <Info className="text-primary" size={16} />
                         <p className="text-[9px] text-primary/70 font-medium leading-tight">
                             Changing this URL will immediately update the live QR code destination.
                         </p>

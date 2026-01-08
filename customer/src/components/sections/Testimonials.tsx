@@ -1,5 +1,6 @@
 import { RESTAURANT_CONFIG } from '../../config/restaurant';
 import { useCachedImage } from '../../hooks/useCachedImage';
+import { Star } from 'lucide-react';
 
 function TestimonialCard({ testimonial }: { testimonial: typeof RESTAURANT_CONFIG.testimonials[0] }) {
     const { cachedUrl: avatar } = useCachedImage(testimonial.image);
@@ -8,7 +9,7 @@ function TestimonialCard({ testimonial }: { testimonial: typeof RESTAURANT_CONFI
         <div className="max-w-3xl mx-auto flex flex-col items-center gap-8">
             <div className="flex gap-1.5 text-primary">
                 {Array.from({ length: testimonial.rating }).map((_, i) => (
-                    <span key={i} className="material-symbols-outlined fill-current text-2xl">star</span>
+                    <Star key={i} className="fill-current" size={24} />
                 ))}
             </div>
             <h3 className="text-2xl md:text-4xl font-serif italic leading-snug text-body">

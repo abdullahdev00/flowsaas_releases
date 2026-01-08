@@ -1,6 +1,11 @@
 import { useState, useEffect, useMemo } from 'react';
 import { collection, query, onSnapshot, orderBy } from 'firebase/firestore';
 import { db } from '../firebase';
+import {
+    Calendar, Wallet, DollarSign, Receipt, ShoppingBag, Users, User,
+    Calculator, LineChart, Star, TrendingUp,
+    Utensils
+} from 'lucide-react';
 
 export default function Dashboard() {
     const [orders, setOrders] = useState<any[]>([]);
@@ -141,7 +146,7 @@ export default function Dashboard() {
                 </div>
                 <div className="flex items-center gap-3 w-full md:w-auto">
                     <div className="flex-1 md:flex-none flex items-center gap-2 px-4 py-3 bg-surface border border-white/5 rounded-2xl text-[10px] md:text-xs font-black text-white uppercase tracking-widest">
-                        <span className="material-symbols-outlined text-primary text-xl">calendar_today</span>
+                        <Calendar className="text-primary text-xl" size={20} />
                         {new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}
                     </div>
                 </div>
@@ -150,32 +155,32 @@ export default function Dashboard() {
             {/* Stats Grid */}
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 md:gap-6">
                 <StatCard
-                    icon="payments"
-                    iconLabel="attach_money"
+                    icon={<Wallet size={48} />}
+                    iconLabel={<DollarSign size={16} />}
                     label="Revenue"
                     value={stats.totalSales}
                     trend={stats.todaySalesTrend}
                     color="primary"
                 />
                 <StatCard
-                    icon="shopping_bag"
-                    iconLabel="receipt_long"
+                    icon={<ShoppingBag size={48} />}
+                    iconLabel={<Receipt size={16} />}
                     label="Unprocessed"
                     value={stats.newOrders.toString()}
                     trend={stats.pendingOrdersMsg}
                     color="blue-500"
                 />
                 <StatCard
-                    icon="group"
-                    iconLabel="person"
+                    icon={<Users size={48} />}
+                    iconLabel={<User size={16} />}
                     label="Customers"
                     value={stats.totalCustomers.toString()}
                     trend={stats.newCustomersMsg}
                     color="orange-500"
                 />
                 <StatCard
-                    icon="analytics"
-                    iconLabel="calculate"
+                    icon={<LineChart size={48} />}
+                    iconLabel={<Calculator size={16} />}
                     label="Avg Transaction"
                     value={stats.avgOrder}
                     trend="Per Completed Order"
@@ -240,10 +245,10 @@ export default function Dashboard() {
                     <div className="bg-surface rounded-[1.5rem] md:rounded-[2rem] border border-white/5 p-5 md:p-6">
                         <h3 className="text-sm md:text-base font-black text-white uppercase tracking-tight mb-4">Quick Shortcuts</h3>
                         <div className="grid grid-cols-2 gap-3 md:gap-4">
-                            <a href="/menu" className="no-underline"><ActionButton icon="restaurant_menu" label="Menu" /></a>
-                            <a href="/orders" className="no-underline"><ActionButton icon="receipt_long" label="Orders" /></a>
-                            <a href="/customers" className="no-underline"><ActionButton icon="group" label="Users" /></a>
-                            <a href="/analytics" className="no-underline"><ActionButton icon="analytics" label="Reports" /></a>
+                            <a href="/menu" className="no-underline"><ActionButton icon={<Utensils size={24} />} label="Menu" /></a>
+                            <a href="/orders" className="no-underline"><ActionButton icon={<Receipt size={24} />} label="Orders" /></a>
+                            <a href="/customers" className="no-underline"><ActionButton icon={<Users size={24} />} label="Users" /></a>
+                            <a href="/analytics" className="no-underline"><ActionButton icon={<LineChart size={24} />} label="Reports" /></a>
                         </div>
                     </div>
 
@@ -299,20 +304,20 @@ function StatCard({ icon, iconLabel, label, value, trend, color, isRating }: any
     return (
         <div className="bg-surface border border-white/5 p-5 md:p-6 rounded-[1.5rem] md:rounded-2xl relative overflow-hidden group hover:border-primary/30 transition-all">
             <div className="absolute top-0 right-0 p-4 opacity-5 group-hover:opacity-10 transition-opacity">
-                <span className={`material-symbols-outlined text-5xl md:text-6xl ${colorClass}`}>{icon}</span>
+                <span className={`text-5xl md:text-6xl ${colorClass}`}>{icon}</span>
             </div>
             <div className="flex flex-col gap-3 md:gap-4 relative z-10">
                 <div className="flex items-center gap-2">
                     <div className={`size-7 md:size-8 rounded-lg md:rounded-full ${bgColorClass} flex items-center justify-center ${colorClass}`}>
-                        <span className="material-symbols-outlined text-base md:text-lg font-bold">{iconLabel}</span>
+                        <span className="text-base md:text-lg font-bold">{iconLabel}</span>
                     </div>
                     <span className="text-gray-500 text-[10px] md:text-xs font-black uppercase tracking-widest">{label}</span>
                 </div>
                 <div>
                     <h3 className="text-xl md:text-2xl lg:text-3xl font-black text-white tracking-tight">{value}</h3>
                     <p className={`text-[9px] md:text-[10px] ${isRating ? 'text-primary' : 'text-green-400'} flex items-center gap-1 mt-1 font-black uppercase tracking-wider`}>
-                        <span className={`material-symbols-outlined text-xs md:text-sm ${isRating ? 'filled' : ''}`}>
-                            {isRating ? 'star' : 'trending_up'}
+                        <span className={`text-xs md:text-sm ${isRating ? 'filled' : ''}`}>
+                            {isRating ? <Star size={12} /> : <TrendingUp size={12} />}
                         </span>
                         {trend}
                     </p>
@@ -352,7 +357,7 @@ function OrderRow({ id, customer, subtitle, items, amount, status, statusColor, 
 function ActionButton({ icon, label }: any) {
     return (
         <button className="flex flex-col items-center justify-center gap-2 p-3 md:p-4 rounded-[1.2rem] bg-white/[0.03] border border-white/5 hover:bg-primary hover:text-black hover:border-primary transition-all group cursor-pointer w-full">
-            <span className="material-symbols-outlined text-xl md:text-2xl text-primary group-hover:text-black transition-colors">{icon}</span>
+            <span className="text-xl md:text-2xl text-primary group-hover:text-black transition-colors">{icon}</span>
             <span className="text-[8px] md:text-[10px] font-black uppercase tracking-widest group-hover:text-black transition-colors">{label}</span>
         </button>
     );
@@ -380,7 +385,7 @@ function TrendingCard({ title, orders, image }: any) {
                 <h4 className="text-white font-black text-[10px] md:text-xs uppercase tracking-tight truncate">{title}</h4>
                 <p className="text-primary text-[9px] md:text-[10px] font-black mt-0.5 uppercase tracking-widest">{orders}</p>
             </div>
-            <span className="material-symbols-outlined text-gray-700 group-hover:text-primary transition-colors text-lg">trending_up</span>
+            <TrendingUp className="text-gray-700 group-hover:text-primary transition-colors text-lg" size={24} />
         </div>
     );
 }

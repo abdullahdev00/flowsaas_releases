@@ -21,6 +21,7 @@ import TableFormModal from '../components/tables/TableFormModal';
 import UrlEditModal from '../components/tables/UrlEditModal';
 import DomainConfig from '../components/tables/DomainConfig';
 import QRDesignModal from '../components/tables/QRDesignModal';
+import { LayoutGrid, QrCode, Image as ImageIcon, Copy, Paintbrush, Plus, Loader2 } from 'lucide-react';
 
 export default function Tables() {
     const [tables, setTables] = useState<Table[]>(() => {
@@ -418,7 +419,7 @@ export default function Tables() {
             <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
                 <div className="flex items-center gap-3">
                     <div className="size-12 rounded-2xl bg-primary flex items-center justify-center shadow-lg shadow-primary/20">
-                        <span className="material-symbols-outlined text-black text-2xl">grid_view</span>
+                        <LayoutGrid className="text-black" size={24} />
                     </div>
                     <div>
                         <h1 className="text-xl font-black text-white tracking-tight uppercase leading-none">Table Management</h1>
@@ -439,9 +440,9 @@ export default function Tables() {
                         className="flex items-center gap-2 bg-surface h-10 px-4 rounded-xl border border-white/5 hover:border-primary/20 transition-all cursor-pointer group disabled:opacity-50"
                     >
                         {isDownloading === 'general-menu' ? (
-                            <div className="size-3.5 border-2 border-primary/30 border-t-primary rounded-full animate-spin" />
+                            <Loader2 className="text-primary animate-spin" size={18} />
                         ) : (
-                            <span className="material-symbols-outlined text-primary text-lg">qr_code_2</span>
+                            <QrCode className="text-primary" size={18} />
                         )}
                         <span className="text-[10px] font-black text-white uppercase tracking-widest">Menu QR</span>
                     </button>
@@ -454,9 +455,9 @@ export default function Tables() {
                             title="Download Raw QR"
                         >
                             {isDownloading === 'counter-qr' ? (
-                                <div className="size-3.5 border-2 border-indigo-400/30 border-t-indigo-400 rounded-full animate-spin" />
+                                <Loader2 className="text-indigo-400 animate-spin" size={18} />
                             ) : (
-                                <span className="material-symbols-outlined text-indigo-400 text-lg">qr_code</span>
+                                <QrCode className="text-indigo-400" size={18} />
                             )}
                             <span className="text-[10px] font-black text-white uppercase tracking-widest">Kiosk QR</span>
                         </button>
@@ -467,9 +468,9 @@ export default function Tables() {
                             title="Download Branded Card"
                         >
                             {isDownloading === 'counter-branded' ? (
-                                <div className="size-3.5 border-2 border-indigo-400/30 border-t-indigo-400 rounded-full animate-spin" />
+                                <Loader2 className="text-indigo-400 animate-spin" size={18} />
                             ) : (
-                                <span className="material-symbols-outlined text-lg font-bold">photo_library</span>
+                                <ImageIcon className="text-indigo-400" size={18} />
                             )}
                         </button>
                         <button
@@ -477,7 +478,7 @@ export default function Tables() {
                             className="flex items-center justify-center size-10 hover:bg-white/5 transition-all cursor-pointer text-indigo-400"
                             title="Copy Link"
                         >
-                            <span className="material-symbols-outlined text-lg">content_copy</span>
+                            <Copy className="text-indigo-400" size={18} />
                         </button>
                     </div>
 
@@ -485,7 +486,7 @@ export default function Tables() {
                         onClick={() => setIsDesignModalOpen(true)}
                         className="flex items-center gap-2 bg-surface h-10 px-4 rounded-xl border border-white/5 hover:border-primary/20 transition-all cursor-pointer group"
                     >
-                        <span className="material-symbols-outlined text-primary text-lg">brush</span>
+                        <Paintbrush className="text-primary" size={18} />
                         <span className="text-[10px] font-black text-white uppercase tracking-widest">Mockup</span>
                     </button>
 
@@ -496,7 +497,7 @@ export default function Tables() {
                         }}
                         className="flex items-center gap-2 bg-primary h-10 px-6 rounded-xl hover:scale-105 transition-all text-black cursor-pointer shadow-lg shadow-primary/10"
                     >
-                        <span className="material-symbols-outlined text-lg font-bold">add</span>
+                        <Plus className="text-black" size={18} strokeWidth={3} />
                         <span className="text-[10px] font-black uppercase tracking-widest">Add Table</span>
                     </button>
                 </div>

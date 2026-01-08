@@ -3,6 +3,7 @@ import { useUserProfileStore } from '../../../store/useUserProfileStore';
 import { useCartStore } from '../../../store/useCartStore';
 import { useSettingsStore } from '../../../store/useSettingsStore';
 import type { DeliveryMethod } from '../../../pages/Checkout';
+import { Truck, Banknote, Armchair, Clock, ArrowLeft, MessageCircle, MapPin, CheckCircle, MapPinPlus } from 'lucide-react';
 
 interface CheckoutFormProps {
     deliveryMethod: DeliveryMethod;
@@ -52,7 +53,7 @@ export default function CheckoutForm({
             {/* Delivery Method */}
             <section className="flex flex-col gap-6 bg-surface p-8 rounded-2xl border border-dark/10 shadow-lg">
                 <h3 className="text-xl font-bold text-main flex items-center gap-3 border-b border-dark/5 pb-4">
-                    <span className="material-symbols-outlined text-primary">local_shipping</span>
+                    <Truck className="text-primary" />
                     Order Method
                 </h3>
                 <div className="flex h-14 w-full items-center justify-center rounded-xl bg-dark shadow-inner p-1.5 border border-dark/5 gap-1.5">
@@ -115,7 +116,7 @@ export default function CheckoutForm({
                             className={`flex h-full grow items-center justify-center font-bold text-[10px] md:text-xs tracking-tight uppercase transition-all duration-300 rounded-lg bg-indigo-500 text-white shadow-md cursor-default relative`}
                         >
                             <span className="flex items-center gap-1.5">
-                                <span className="material-symbols-outlined text-sm">payments</span>
+                                <Banknote size={16} />
                                 Counter Kiosk
                             </span>
                             {settings?.orderMethods?.counter === false && (
@@ -144,7 +145,7 @@ export default function CheckoutForm({
                 <div className="mt-1">
                     <div className={`flex items-start gap-4 p-5 rounded-xl border ${deliveryMethod === 'dine-in' ? 'bg-primary/5 border-primary/30' : 'bg-darker border-primary/20'}`}>
                         <div className={`p-2.5 rounded-full border ${deliveryMethod === 'dine-in' ? 'bg-primary/20 text-primary border-primary/30' : 'bg-primary/10 text-primary border-primary/20'}`}>
-                            <span className="material-symbols-outlined">{deliveryMethod === 'dine-in' ? 'chair_alt' : 'schedule'}</span>
+                            {deliveryMethod === 'dine-in' ? <Armchair size={24} /> : <Clock size={24} />}
                         </div>
                         <div>
                             <p className="text-base font-semibold text-main tracking-wide whitespace-nowrap">
@@ -170,7 +171,7 @@ export default function CheckoutForm({
             {/* Contact & Address Details */}
             <section className="flex flex-col gap-6 bg-surface p-8 rounded-2xl border border-dark/10 shadow-lg">
                 <h3 className="text-xl font-bold text-main flex items-center gap-3 border-b border-dark/5 pb-4">
-                    <span className="material-symbols-outlined text-primary">person</span>
+                    <div className="text-primary"><Truck size={24} /></div>
                     Order Details
                 </h3>
 
@@ -182,7 +183,7 @@ export default function CheckoutForm({
                                     onClick={() => setSelectedAddressId(profile.addresses[0].id)}
                                     className="text-primary text-xs font-bold uppercase hover:underline flex items-center gap-1 cursor-pointer group"
                                 >
-                                    <span className="material-symbols-outlined text-sm transition-transform group-hover:-translate-x-1">arrow_back</span>
+                                    <ArrowLeft size={16} className="transition-transform group-hover:-translate-x-1" />
                                     Use Saved Address
                                 </button>
                             </div>
@@ -215,7 +216,7 @@ export default function CheckoutForm({
                             <label className="flex flex-col gap-2 group">
                                 <span className="text-xs font-semibold text-primary uppercase tracking-wider pl-1 font-sans">WhatsApp Number</span>
                                 <div className="relative">
-                                    <span className="absolute right-4 top-3 text-[#25D366] material-symbols-outlined">chat</span>
+                                    <MessageCircle className="absolute right-4 top-3 text-[#25D366]" />
                                     <input
                                         name="whatsappNumber"
                                         value={formData.whatsappNumber}
@@ -231,7 +232,7 @@ export default function CheckoutForm({
                                 <label className="flex flex-col gap-2 md:col-span-2 group">
                                     <span className="text-xs font-semibold text-primary uppercase tracking-wider pl-1 font-sans">Delivery Address</span>
                                     <div className="relative">
-                                        <span className="absolute left-4 top-3 text-primary/70 material-symbols-outlined">location_on</span>
+                                        <MapPin className="absolute left-4 top-3 text-primary/70" />
                                         <input
                                             name="address"
                                             value={formData.address}
@@ -272,7 +273,7 @@ export default function CheckoutForm({
                                 <p className="text-xs text-primary uppercase font-bold tracking-widest mb-1">WhatsApp</p>
                                 <div className="flex items-center gap-2">
                                     <p className="text-main font-medium">{profile?.whatsappNumber || 'Not set'}</p>
-                                    <span className="material-symbols-outlined text-[#25D366] text-sm">chat</span>
+                                    <MessageCircle size={16} className="text-[#25D366]" />
                                 </div>
                             </div>
                         </div>
@@ -290,7 +291,7 @@ export default function CheckoutForm({
                                             <div className="flex justify-between items-start mb-2">
                                                 <span className="text-xs font-bold text-primary uppercase">{addr.label}</span>
                                                 {selectedAddressId === addr.id && (
-                                                    <span className="material-symbols-outlined text-primary text-sm">check_circle</span>
+                                                    <CheckCircle size={16} className="text-primary" />
                                                 )}
                                             </div>
                                             <p className="text-sm text-body line-clamp-2">{addr.address}</p>
@@ -304,7 +305,7 @@ export default function CheckoutForm({
                                             }}
                                             className="p-4 rounded-xl border border-dashed border-dark/20 bg-transparent hover:border-primary/50 hover:bg-primary/5 transition-all flex flex-col items-center justify-center gap-2 group cursor-pointer"
                                         >
-                                            <span className="material-symbols-outlined text-muted group-hover:text-primary">add_location_alt</span>
+                                            <MapPinPlus className="text-muted group-hover:text-primary" />
                                             <span className="text-xs font-bold text-muted group-hover:text-primary tracking-widest uppercase">Add New One</span>
                                         </button>
                                     )}
