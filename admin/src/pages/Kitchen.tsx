@@ -16,6 +16,7 @@ import { useConfig } from '../context/ConfigContext';
 import { KitchenGrid } from '../components/kitchen/KitchenGrid';
 import OrderReceipts from '../components/orders/OrderReceipts';
 import { useThermalPrint } from '../hooks/useThermalPrint';
+import { getOrConnectPrinter, isPrinterActive } from '../utils/printer';
 
 export interface KitchenOrder {
     id: string;
@@ -40,10 +41,35 @@ export default function Kitchen() {
     const [soundEnabled, setSoundEnabled] = useState(() => {
         return localStorage.getItem('kitchen_sound_enabled') !== 'false'; // Default to true
     });
+    const [isPrinterConnected, setIsPrinterConnected] = useState(false);
     const { printOrder, lastOrder, activePrintType } = useThermalPrint();
 
-    // To prevent duplicate prints when status changes or re-renders
-    const printedOrderIds = useRef<Set<string>>(new Set());
+    // Persisted tracking of printed orders to survive refreshes
+    const [printedOrders, setPrintedOrders] = useState<Record<string, boolean>>(() => {
+        const saved = localStorage.getItem('kitchen_printed_orders');
+        return saved ? JSON.parse(saved) : {};
+    });
+
+    // Immediate tracking to prevent race conditions during snapshot updates
+    const processedIds = useRef<Set<string>>(new Set());
+
+    // Initialize processedIds from state once
+    useEffect(() => {
+        Object.keys(printedOrders).forEach(id => processedIds.current.add(id));
+    }, []);
+
+    // Check printer status periodically
+    useEffect(() => {
+        const interval = setInterval(() => {
+            setIsPrinterConnected(isPrinterActive());
+        }, 2000);
+        return () => clearInterval(interval);
+    }, []);
+
+    const handleConnectPrinter = async () => {
+        const port = await getOrConnectPrinter();
+        setIsPrinterConnected(!!port);
+    };
 
     useEffect(() => {
         setLoading(true);
@@ -53,42 +79,77 @@ export default function Kitchen() {
         );
 
         const unsubscribe = onSnapshot(q, (snapshot) => {
-            let ordersData = snapshot.docs.map(doc => ({
+            const ordersData = snapshot.docs.map(doc => ({
                 id: doc.id,
                 ...doc.data()
             })) as KitchenOrder[];
 
-            // In-memory sort to bypass index requirements
+            // In-memory sort
             ordersData.sort((a, b) => {
                 const timeA = a.createdAt?.seconds || 0;
                 const timeB = b.createdAt?.seconds || 0;
                 return timeA - timeB;
             });
 
-            setOrders((prev: KitchenOrder[]) => {
-                // Detect if any NEW order was added (that wasn't in previous list)
-                const previousIds = new Set(prev.map(o => o.id));
-                const newOrders = ordersData.filter(o => !previousIds.has(o.id));
+            // 1. Detect and Handle New Arrivals
+            const currentIds = new Set(ordersData.map(o => o.id));
+            const newOrdersToProcess = ordersData.filter(o => !processedIds.current.has(o.id));
 
-                if (newOrders.length > 0) {
-                    // Play sound only if enabled
-                    if (soundEnabled) {
-                        const audio = new Audio('https://assets.mixkit.co/active_storage/sfx/2869/2869-preview.mp3');
-                        audio.play().catch(e => console.log('Audio playback blocked or failed:', e));
-                    }
+            if (newOrdersToProcess.length > 0) {
+                // Mark as processed IMMEDIATELY to prevent double-processing from fast snapshots
+                newOrdersToProcess.forEach(o => processedIds.current.add(o.id));
 
-                    // AUTO PRINT LOGIC
-                    if (autoPrintEnabled) {
-                        newOrders.forEach(order => {
-                            if (!printedOrderIds.current.has(order.id)) {
-                                printOrder(order, 'kot');
-                                printedOrderIds.current.add(order.id);
-                            }
-                        });
-                    }
+                // Side Effects: Sound & Print
+                if (soundEnabled) {
+                    const audio = new Audio('https://assets.mixkit.co/active_storage/sfx/2869/2869-preview.mp3');
+                    audio.play().catch(e => console.log('Audio playback blocked or failed:', e));
                 }
-                return ordersData;
-            });
+
+                if (autoPrintEnabled) {
+                    newOrdersToProcess.forEach(order => {
+                        printOrder(order, 'kot');
+                    });
+                }
+
+                // Update state & persistence
+                setPrintedOrders(prev => {
+                    const next = { ...prev };
+                    newOrdersToProcess.forEach(o => {
+                        next[o.id] = autoPrintEnabled;
+                    });
+
+                    // Cleanup: Remove orders that left the kitchen
+                    Object.keys(next).forEach(id => {
+                        if (!currentIds.has(id)) {
+                            delete next[id];
+                            processedIds.current.delete(id);
+                        }
+                    });
+
+                    localStorage.setItem('kitchen_printed_orders', JSON.stringify(next));
+                    return next;
+                });
+            } else {
+                // Regular cleanup even if no new orders (e.g. an order was cancelled)
+                setPrintedOrders(prev => {
+                    let changed = false;
+                    const next = { ...prev };
+                    Object.keys(next).forEach(id => {
+                        if (!currentIds.has(id)) {
+                            delete next[id];
+                            processedIds.current.delete(id);
+                            changed = true;
+                        }
+                    });
+                    if (changed) {
+                        localStorage.setItem('kitchen_printed_orders', JSON.stringify(next));
+                        return next;
+                    }
+                    return prev;
+                });
+            }
+
+            setOrders(ordersData);
             setLoading(false);
         }, (err) => {
             console.error("Kitchen listener error:", err);
@@ -285,6 +346,8 @@ export default function Kitchen() {
                     setSoundEnabled(newValue);
                     localStorage.setItem('kitchen_sound_enabled', String(newValue));
                 }}
+                onConnectPrinter={handleConnectPrinter}
+                isPrinterConnected={isPrinterConnected}
             />
 
             <div className="grid grid-cols-1 lg:grid-cols-4 gap-8">
@@ -295,6 +358,7 @@ export default function Kitchen() {
                     onUpdateStatus={updateStatus}
                     onToggleItemReady={toggleItemReady}
                     onFinishAction={handleFinishAction}
+                    printedOrders={printedOrders}
                 />
             </div>
 

@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom';
 import { useSettingsStore } from '../../store/useSettingsStore';
 import { RESTAURANT_CONFIG } from '../../config/restaurant';
+import { Phone, MapPin, ArrowRight } from 'lucide-react';
 
 export default function Footer() {
     const { settings } = useSettingsStore();
@@ -80,7 +81,7 @@ export default function Footer() {
                             </a>
                             {settings?.phone && (
                                 <a href={`tel:${settings.phone}`} className="size-10 rounded-xl bg-dark/5 flex items-center justify-center text-main hover:bg-primary hover:text-white transition-all shadow-sm cursor-pointer" title="Call Us">
-                                    <span className="material-symbols-outlined text-lg">call</span>
+                                    <Phone size={18} />
                                 </a>
                             )}
                         </div>
@@ -128,11 +129,11 @@ export default function Footer() {
                         <h4 className="font-black text-main text-lg uppercase tracking-wider">Visit Us</h4>
                         <div className="flex flex-col gap-4 text-sm text-muted font-medium">
                             <div className="flex gap-3">
-                                <span className="material-symbols-outlined text-primary text-xl">location_on</span>
+                                <MapPin className="text-primary" size={20} />
                                 <p className="leading-relaxed">{settings?.address || '123 Culinary Avenue\nMetro City, ST 90210'}</p>
                             </div>
                             <p className="mt-2"><a href={RESTAURANT_CONFIG.links.directions} target="_blank" rel="noopener noreferrer" className="text-primary hover:text-primary-light font-bold flex items-center gap-2 underline underline-offset-4 cursor-pointer">
-                                Get Directions <span className="material-symbols-outlined text-sm">arrow_forward</span>
+                                Get Directions <ArrowRight size={14} />
                             </a></p>
                         </div>
                     </div>

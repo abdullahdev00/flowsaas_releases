@@ -1,4 +1,5 @@
 import type { FC } from 'react';
+import { History, X, PackageOpen, Printer } from 'lucide-react';
 
 interface ActiveOrdersModalProps {
     orders: any[];
@@ -19,18 +20,18 @@ const ActiveOrdersModal: FC<ActiveOrdersModalProps> = ({ orders, onClose, onEdit
             >
                 <div className="p-6 border-b border-white/5 flex justify-between items-center bg-surface">
                     <h2 className="text-xl font-black text-white uppercase tracking-tighter flex items-center gap-2">
-                        <span className="material-symbols-outlined text-primary">history</span>
+                        <History className="text-primary w-6 h-6" />
                         Active Orders
                     </h2>
                     <button onClick={onClose} className="size-10 rounded-full hover:bg-white/5 flex items-center justify-center text-gray-500 transition-colors cursor-pointer">
-                        <span className="material-symbols-outlined">close</span>
+                        <X className="w-5 h-5" />
                     </button>
                 </div>
 
                 <div className="flex-1 overflow-y-auto p-4 space-y-3 custom-scrollbar">
                     {orders.length === 0 ? (
                         <div className="py-20 text-center opacity-20">
-                            <span className="material-symbols-outlined text-6xl mb-2">inventory_2</span>
+                            <PackageOpen className="w-16 h-16 mx-auto mb-2" />
                             <p className="font-black uppercase tracking-widest text-xs">No active orders</p>
                         </div>
                     ) : (
@@ -63,7 +64,7 @@ const ActiveOrdersModal: FC<ActiveOrdersModalProps> = ({ orders, onClose, onEdit
                                         className="size-9 rounded-xl bg-white/5 border border-white/10 flex items-center justify-center text-gray-400 hover:text-white hover:bg-white/10 transition-all cursor-pointer"
                                         title="Print Receipt"
                                     >
-                                        <span className="material-symbols-outlined text-lg">print</span>
+                                        <Printer className="w-4 h-4" />
                                     </button>
                                     <button
                                         onClick={() => onEdit(order)}

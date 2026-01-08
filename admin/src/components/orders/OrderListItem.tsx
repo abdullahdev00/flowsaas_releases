@@ -1,4 +1,16 @@
 
+import {
+    CheckCircle2,
+    CookingPot,
+    BellRing,
+    Bike,
+    CheckCheck,
+    BadgeCheck,
+    Utensils,
+    ShoppingBag,
+    ChevronDown,
+    ExternalLink
+} from 'lucide-react';
 
 interface OrderListItemProps {
     order: any;
@@ -39,6 +51,29 @@ export default function OrderListItem({ order, onStatusChange, onViewDetails }: 
 
     // Summary of items
     const itemsSummary = items.map((i: any) => `${i.quantity}x ${i.title}`).join(', ');
+
+    const getNextStatus = (currentStatus: string, deliveryMethod: string) => {
+        switch (currentStatus.toLowerCase()) {
+            case 'waiting_payment':
+            case 'verifying':
+                return { status: 'pending', label: 'Accept', Icon: CheckCircle2, color: 'bg-primary text-black' };
+            case 'pending':
+                return { status: 'cooking', label: 'Cook', Icon: CookingPot, color: 'bg-orange-500 text-white' };
+            case 'cooking':
+                return { status: 'ready', label: 'Ready', Icon: BellRing, color: 'bg-green-500 text-white' };
+            case 'ready':
+                if (deliveryMethod === 'delivery') {
+                    return { status: 'out_for_delivery', label: 'Dispatch', Icon: Bike, color: 'bg-blue-500 text-white' };
+                }
+                return { status: 'completed', label: 'Done', Icon: CheckCheck, color: 'bg-gray-600 text-white' };
+            case 'out_for_delivery':
+                return { status: 'completed', label: 'Delivered', Icon: BadgeCheck, color: 'bg-primary text-black' };
+            default:
+                return null;
+        }
+    };
+
+    const nextAction = getNextStatus(status, deliveryMethod);
 
     return (
         <div
@@ -89,11 +124,9 @@ export default function OrderListItem({ order, onStatusChange, onViewDetails }: 
                         deliveryMethod === 'dine_in' ? 'text-primary shadow-lg shadow-primary/10' :
                             'text-purple-400'
                         }`}>
-                        <span className="material-symbols-outlined text-base lg:text-xl">
-                            {deliveryMethod === 'delivery' ? 'two_wheeler' :
-                                deliveryMethod === 'dine_in' ? 'restaurant' :
-                                    'shopping_bag'}
-                        </span>
+                        {deliveryMethod === 'delivery' ? <Bike className="w-4 h-4 lg:w-5 lg:h-5" /> :
+                            deliveryMethod === 'dine_in' ? <Utensils className="w-4 h-4 lg:w-5 lg:h-5" /> :
+                                <ShoppingBag className="w-4 h-4 lg:w-5 lg:h-5" />}
                     </div>
                     <div className="flex flex-col">
                         <span className="text-[7px] lg:text-[9px] text-gray-700 font-black uppercase tracking-[0.2em] leading-none mb-1">
@@ -132,18 +165,7 @@ export default function OrderListItem({ order, onStatusChange, onViewDetails }: 
 
             {/* 5. Execution Workflow & vision */}
             <div className="lg:col-span-2 flex items-center justify-between lg:justify-end gap-3 lg:gap-4 w-full min-w-0">
-                {status === 'waiting_payment' && (
-                    <button
-                        onClick={(e) => {
-                            e.stopPropagation();
-                            onStatusChange(id, 'pending');
-                        }}
-                        className="bg-blue-500 text-white text-[9px] font-black uppercase tracking-widest px-4 py-3 rounded-xl hover:bg-blue-600 cursor-pointer transition-all flex items-center gap-2 shadow-lg shadow-blue-500/20 active:scale-95 whitespace-nowrap"
-                    >
-                        Received
-                        <span className="material-symbols-outlined text-sm">payments</span>
-                    </button>
-                )}
+                {/* The "Received" button logic is now handled by generalized Next Action button if applicable */}
                 <div className="flex-1 lg:flex-none">
                     {status !== 'cancelled_redundant' ? (
                         <div className="relative w-full lg:w-36" onClick={(e) => e.stopPropagation()}>
@@ -163,7 +185,7 @@ export default function OrderListItem({ order, onStatusChange, onViewDetails }: 
                                 <option value="returned" className="bg-[#121212]">Returned</option>
                                 <option value="cancelled" className="bg-[#121212]">Cancelled</option>
                             </select>
-                            <span className="absolute right-3 top-1/2 -translate-y-1/2 material-symbols-outlined text-sm opacity-30 pointer-events-none">expand_more</span>
+                            <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 text-sm opacity-30 pointer-events-none w-4 h-4" />
                         </div>
                     ) : (
                         <span className={`hidden lg:inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white/5 border border-white/5 text-[9px] font-black uppercase tracking-[0.2em] shadow-sm ${status === 'completed' ? 'text-gray-500' : 'text-red-500'} w-full lg:w-auto justify-center`}>
@@ -173,15 +195,31 @@ export default function OrderListItem({ order, onStatusChange, onViewDetails }: 
                     )}
                 </div>
 
-                <button
-                    onClick={(e) => {
-                        e.stopPropagation();
-                        onViewDetails(order);
-                    }}
-                    className="size-11 flex items-center justify-center rounded-2xl bg-white/5 border border-white/10 text-gray-500 hover:text-primary hover:border-primary/40 transition-all cursor-pointer shadow-xl active:scale-95 group/btn"
-                >
-                    <span className="material-symbols-outlined text-xl group-hover/btn:scale-110 transition-transform">open_in_new</span>
-                </button>
+                {nextAction && (
+                    <button
+                        onClick={(e) => {
+                            e.stopPropagation();
+                            onStatusChange(id, nextAction.status);
+                        }}
+                        className={`${nextAction.color} px-4 lg:px-6 py-2.5 rounded-xl flex items-center justify-center gap-2 lg:gap-3 transition-all hover:scale-105 active:scale-95 cursor-pointer shadow-xl shadow-black/20 group/next`}
+                    >
+                        <nextAction.Icon className="w-4 h-4 lg:w-5 lg:h-5" />
+                        <span className="text-[10px] lg:text-xs font-black uppercase tracking-widest">{nextAction.label}</span>
+                    </button>
+                )}
+
+                {/* Detail Button (Fallback) */}
+                {!nextAction && (
+                    <button
+                        onClick={(e) => {
+                            e.stopPropagation();
+                            onViewDetails(order);
+                        }}
+                        className="size-11 flex items-center justify-center rounded-2xl bg-white/5 border border-white/10 text-gray-500 hover:text-primary hover:border-primary/40 transition-all cursor-pointer shadow-xl active:scale-95 group/btn"
+                    >
+                        <ExternalLink className="w-5 h-5 group-hover/btn:scale-110 transition-transform" />
+                    </button>
+                )}
             </div>
 
             {/* Signature Status Accent */}

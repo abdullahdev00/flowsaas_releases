@@ -8,6 +8,7 @@ import { useSettingsStore } from '../store/useSettingsStore';
 import OptimizedImage from '../components/ui/OptimizedImage';
 import type { MenuItem, Variant } from '../types/menu';
 import type { DealItem } from '../types/deals';
+import { SearchX, Heart, Tag, Package2, Ruler, Check, CookingPot, Minus, Plus, ShoppingCart, CheckCircle, ArrowRight } from 'lucide-react';
 
 // Extended type to handle optional fields that might be in the DB but not in the core type yet
 interface ExtendedItem extends Partial<MenuItem>, Partial<DealItem> {
@@ -146,7 +147,7 @@ export default function ProductDetails() {
         return (
             <div className="min-h-screen bg-dark w-full flex items-center justify-center text-center p-4">
                 <div className="max-w-md">
-                    <span className="material-symbols-outlined text-muted text-6xl mb-4">search_off</span>
+                    <SearchX size={60} className="text-muted mb-4 mx-auto" />
                     <h2 className="text-2xl font-bold text-main mb-2">Product Not Found</h2>
                     <p className="text-muted mb-6">We couldn't find the dish you're looking for.</p>
                     <Link to="/menu" className="bg-primary text-white px-6 py-2 rounded-full font-bold hover:bg-primary-light transition-colors">
@@ -192,9 +193,7 @@ export default function ProductDetails() {
                                         className={`size-12 backdrop-blur-md rounded-full flex items-center justify-center transition-all border border-dark/10 shadow-lg cursor-pointer ${isFavorite ? 'bg-primary text-white hover:bg-primary-light' : 'bg-white/40 text-main hover:bg-primary hover:text-white hover:border-primary'}`}
                                         onClick={handleToggleFavorite}
                                     >
-                                        <span className={`material-symbols-outlined ${isFavorite ? 'fill-current' : ''}`}>
-                                            {isFavorite ? 'favorite' : 'favorite_border'}
-                                        </span>
+                                        <Heart className={isFavorite ? 'fill-current' : ''} />
                                     </button>
                                 </div>
                             </div>
@@ -234,7 +233,7 @@ export default function ProductDetails() {
                                     <div className="flex flex-wrap gap-3 mb-6">
                                         {activeItem.tags.map((tag, i) => (
                                             <span key={i} className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-dark/10 bg-dark/5 text-xs font-bold text-body uppercase tracking-wider hover:bg-primary/20 hover:text-primary transition-colors cursor-default">
-                                                <span className="material-symbols-outlined text-sm">label</span> {tag}
+                                                <Tag size={14} /> {tag}
                                             </span>
                                         ))}
                                     </div>
@@ -248,7 +247,7 @@ export default function ProductDetails() {
                                 {activeItem.isDeal && activeItem.items && (
                                     <div className="bg-primary/5 rounded-3xl p-6 border border-primary/10">
                                         <h3 className="text-main font-black text-sm uppercase tracking-[0.2em] mb-6 flex items-center gap-3">
-                                            <span className="material-symbols-outlined text-primary">inventory_2</span>
+                                            <Package2 className="text-primary" />
                                             Included in this Bundle
                                         </h3>
                                         <div className="grid grid-cols-1 gap-4">
@@ -301,7 +300,7 @@ export default function ProductDetails() {
                                 {!activeItem.isDeal && activeItem.variants && activeItem.variants.length > 0 && (
                                     <div className="animate-in fade-in slide-in-from-bottom-4 duration-500">
                                         <h3 className="text-main font-bold text-lg mb-4 flex items-center gap-2 italic uppercase">
-                                            <span className="material-symbols-outlined text-primary">straighten</span> Select Size / Type
+                                            <Ruler className="text-primary" /> Select Size / Type
                                         </h3>
                                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                                             {activeItem.variants.map((variant) => (
@@ -339,7 +338,7 @@ export default function ProductDetails() {
                                                             : 'border-white/20'
                                                             }`}>
                                                             {selectedVariant?.id === variant.id && (
-                                                                <span className="material-symbols-outlined text-[10px] text-black font-bold">check</span>
+                                                                <Check size={10} className="text-black font-bold" />
                                                             )}
                                                         </div>
                                                     </div>
@@ -353,7 +352,7 @@ export default function ProductDetails() {
                                 {!activeItem.isDeal && activeItem.ingredients && activeItem.ingredients.length > 0 && (
                                     <div>
                                         <h3 className="text-main font-bold text-lg mb-4 flex items-center gap-2">
-                                            <span className="material-symbols-outlined text-primary">skillet</span> Ingredients
+                                            <CookingPot className="text-primary" /> Ingredients
                                         </h3>
                                         <ul className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-3 text-sm text-body">
                                             {activeItem.ingredients.map((ingredient, i) => (
@@ -403,7 +402,7 @@ export default function ProductDetails() {
                                             onClick={() => setQuantity(Math.max(1, quantity - 1))}
                                             className="size-14 flex items-center justify-center text-muted hover:text-primary transition-colors active:scale-90 cursor-pointer disabled:cursor-not-allowed"
                                         >
-                                            <span className="material-symbols-outlined text-2xl font-black">remove</span>
+                                            <Minus className="text-2xl font-black" />
                                         </button>
                                         <input
                                             type="number"
@@ -417,7 +416,7 @@ export default function ProductDetails() {
                                             onClick={() => setQuantity(quantity + 1)}
                                             className="size-14 flex items-center justify-center text-muted hover:text-primary transition-colors active:scale-90 cursor-pointer disabled:cursor-not-allowed"
                                         >
-                                            <span className="material-symbols-outlined text-2xl font-black">add</span>
+                                            <Plus className="text-2xl font-black" />
                                         </button>
                                     </div>
 
@@ -437,10 +436,10 @@ export default function ProductDetails() {
                                         </span>
                                         {!isAdded && !isStoreClosed && !isOutOfStock && !isTableInvalid && (
                                             <div className="bg-white/20 rounded-full p-2 shrink-0">
-                                                <span className="material-symbols-outlined text-2xl block">shopping_cart</span>
+                                                <ShoppingCart className="text-2xl block" />
                                             </div>
                                         )}
-                                        {isAdded && <span className="material-symbols-outlined text-2xl animate-success-check shrink-0">check_circle</span>}
+                                        {isAdded && <CheckCircle className="text-2xl animate-success-check shrink-0" />}
                                         {isAdded && <div className="absolute inset-0 bg-gradient-to-r from-transparent via-white/25 to-transparent -translate-x-full animate-[shimmer_1.5s_infinite]"></div>}
                                     </button>
                                 </div>
@@ -458,7 +457,7 @@ export default function ProductDetails() {
                                 </div>
                                 <Link to="/menu" className="inline-flex items-center gap-2 text-primary hover:text-white text-xs font-black uppercase tracking-widest transition-all cursor-pointer group whitespace-nowrap bg-primary/10 sm:bg-transparent px-4 py-2 sm:p-0 rounded-full border border-primary/20 sm:border-0 w-fit">
                                     View Full Menu
-                                    <span className="material-symbols-outlined text-lg group-hover:translate-x-1 transition-transform">arrow_forward</span>
+                                    <ArrowRight size={18} className="group-hover:translate-x-1 transition-transform" />
                                 </Link>
                             </div>
 

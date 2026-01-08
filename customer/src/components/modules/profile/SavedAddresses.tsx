@@ -4,6 +4,7 @@ import { db } from '../../../lib/firebase';
 import { useAuthStore } from '../../../store/useAuthStore';
 import ConfirmationModal from '../../ui/ConfirmationModal';
 import { useUserProfileStore } from '../../../store/useUserProfileStore';
+import { MapPin, Plus, MapPinOff, Edit, Trash2, Home, Briefcase, MapPinPlus, Save } from 'lucide-react';
 
 interface Address {
     id: string;
@@ -119,7 +120,7 @@ export default function SavedAddresses() {
             <div className="flex justify-between items-end mb-6 border-b border-dark/10 pb-4">
                 <div>
                     <h3 className="text-xl font-bold text-main flex items-center gap-2">
-                        <span className="material-symbols-outlined text-primary">home_pin</span>
+                        <MapPin className="text-primary" />
                         Saved Addresses
                     </h3>
                     <p className="text-sm text-muted mt-1">Manage delivery locations (Max 2).</p>
@@ -129,7 +130,7 @@ export default function SavedAddresses() {
                         onClick={() => setIsAdding(true)}
                         className="text-primary text-sm font-bold hover:text-primary-light transition-colors flex items-center gap-1 cursor-pointer"
                     >
-                        <span className="material-symbols-outlined text-[18px]">add</span> Add New
+                        <Plus size={18} /> Add New
                     </button>
                 )}
             </div>
@@ -138,7 +139,7 @@ export default function SavedAddresses() {
             {!isAdding && addresses.length === 0 && (
                 <div className="bg-darker/50 border border-dashed border-dark/10 rounded-[2.5rem] p-12 flex flex-col items-center justify-center text-center">
                     <div className="size-20 rounded-full bg-dark/5 flex items-center justify-center mb-6">
-                        <span className="material-symbols-outlined text-4xl text-muted/30">location_off</span>
+                        <MapPinOff className="size-10 text-muted/30" />
                     </div>
                     <h4 className="text-main font-bold text-xl mb-3">No Addresses Saved</h4>
                     <p className="text-muted text-base max-w-xs mb-8">Add a delivery address to checkout faster and get your food delivered to your door.</p>
@@ -160,21 +161,19 @@ export default function SavedAddresses() {
                                 className="text-muted hover:text-primary p-2 rounded-full hover:bg-primary/10 transition-colors cursor-pointer"
                                 title="Edit Address"
                             >
-                                <span className="material-symbols-outlined text-[20px]">edit</span>
+                                <Edit size={20} />
                             </button>
                             <button
                                 onClick={() => confirmDelete(addr)}
                                 className="text-muted hover:text-danger p-2 rounded-full hover:bg-danger/10 transition-colors cursor-pointer"
                                 title="Delete Address"
                             >
-                                <span className="material-symbols-outlined text-[20px]">delete</span>
+                                <Trash2 size={20} />
                             </button>
                         </div>
                         <div className="flex items-center gap-3 mb-4">
                             <div className="p-2.5 rounded-xl bg-primary/10 text-primary">
-                                <span className="material-symbols-outlined text-[20px] filled">
-                                    {addr.label === 'Home' ? 'home' : addr.label === 'Office' ? 'work' : 'location_on'}
-                                </span>
+                                {addr.label === 'Home' ? <Home size={20} className="fill-current" /> : addr.label === 'Office' ? <Briefcase size={20} className="fill-current" /> : <MapPin size={20} className="fill-current" />}
                             </div>
                             <span className="font-bold text-main text-lg">{addr.label}</span>
                         </div>
@@ -189,11 +188,11 @@ export default function SavedAddresses() {
             {isAdding && (
                 <div className="mt-4 bg-surface border border-primary/20 rounded-[2.5rem] p-8 md:p-10 animate-in fade-in slide-in-from-top-4 shadow-2xl relative overflow-hidden">
                     <div className="absolute top-0 right-0 p-8 opacity-5 pointer-events-none">
-                        <span className="material-symbols-outlined text-8xl text-primary">edit_location</span>
+                        <Edit className="size-24 text-primary" />
                     </div>
 
                     <h4 className="text-2xl font-black text-main mb-8 flex items-center gap-3">
-                        <span className="material-symbols-outlined text-primary">{editingAddress ? 'edit' : 'add_location_alt'}</span>
+                        {editingAddress ? <Edit className="text-primary" /> : <MapPinPlus className="text-primary" />}
                         {editingAddress ? 'Edit Address' : 'Add New Address'}
                     </h4>
 
@@ -250,7 +249,7 @@ export default function SavedAddresses() {
                                 {actionLoading ? (
                                     <span className="size-4 border-2 border-white/30 border-t-white rounded-full animate-spin"></span>
                                 ) : (
-                                    <span className="material-symbols-outlined text-[18px]">save</span>
+                                    <Save size={18} />
                                 )}
                                 {actionLoading ? 'Saving...' : editingAddress ? 'Update Address' : 'Save Address'}
                             </button>

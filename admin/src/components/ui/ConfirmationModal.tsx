@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { TriangleAlert, Info, HelpCircle } from 'lucide-react';
 
 interface ConfirmationModalProps {
     isOpen: boolean;
@@ -45,19 +46,19 @@ export default function ConfirmationModal({
             bg: 'bg-red-500/10',
             text: 'text-red-500',
             btn: 'bg-red-500 hover:bg-red-600',
-            icon: 'warning'
+            icon: <TriangleAlert className="text-2xl" size={24} />
         },
         warning: {
             bg: 'bg-amber-500/10',
             text: 'text-amber-500',
             btn: 'bg-amber-500 hover:bg-amber-600',
-            icon: 'info'
+            icon: <Info className="text-2xl" size={24} />
         },
         primary: {
             bg: 'bg-primary/10',
             text: 'text-primary',
             btn: 'bg-primary text-black hover:bg-primary-light',
-            icon: 'help'
+            icon: <HelpCircle className="text-2xl" size={24} />
         }
     };
 
@@ -75,7 +76,7 @@ export default function ConfirmationModal({
             <div className="relative bg-[#1a1a1a] border border-white/10 rounded-2xl w-full max-w-sm p-6 shadow-2xl animate-in zoom-in-95 duration-200">
                 <div className="flex flex-col items-center text-center gap-4">
                     <div className={`size-12 rounded-full ${style.bg} flex items-center justify-center ${style.text} mb-2`}>
-                        <span className="material-symbols-outlined text-2xl">{style.icon}</span>
+                        {style.icon}
                     </div>
 
                     <div className="space-y-2">

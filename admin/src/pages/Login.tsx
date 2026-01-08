@@ -4,6 +4,7 @@ import { auth, db } from '../firebase';
 import { doc, getDoc } from 'firebase/firestore';
 import { useNavigate } from 'react-router-dom';
 import { localVault } from '../utils/encryption';
+import { ShieldCheck, AlertCircle, CheckCircle, Mail, Lock, Eye, EyeOff } from 'lucide-react';
 
 export default function Login() {
     const [email, setEmail] = useState('');
@@ -168,7 +169,7 @@ export default function Login() {
                     {/* Header */}
                     <div className="text-center mb-10">
                         <div className="size-16 bg-primary rounded-2xl mx-auto flex items-center justify-center shadow-[0_0_30px_rgba(212,175,55,0.3)] mb-6">
-                            <span className="material-symbols-outlined text-black text-3xl font-bold">admin_panel_settings</span>
+                            <ShieldCheck className="text-black text-3xl font-bold" size={32} />
                         </div>
                         <h1 className="text-3xl font-black text-white uppercase tracking-widest mb-2">Login</h1>
                         <p className="text-primary font-bold text-xs uppercase tracking-[0.2em]">Authorized Access Only</p>
@@ -176,14 +177,14 @@ export default function Login() {
 
                     {error && (
                         <div className="bg-red-500/10 border border-red-500/20 text-red-400 text-xs font-bold p-4 rounded-xl mb-6 flex items-center gap-3 animate-in fade-in slide-in-from-top-2">
-                            <span className="material-symbols-outlined text-sm">error</span>
+                            <AlertCircle className="text-sm" size={16} />
                             {error}
                         </div>
                     )}
 
                     {success && (
                         <div className="bg-green-500/10 border border-green-500/20 text-green-400 text-xs font-bold p-4 rounded-xl mb-6 flex items-center gap-3 animate-in fade-in slide-in-from-top-2">
-                            <span className="material-symbols-outlined text-sm">check_circle</span>
+                            <CheckCircle className="text-sm" size={16} />
                             {success}
                         </div>
                     )}
@@ -192,7 +193,7 @@ export default function Login() {
                         <div className="space-y-2">
                             <label className="text-[10px] font-bold text-gray-500 uppercase tracking-widest ml-1">Email Address</label>
                             <div className="relative group">
-                                <span className="absolute left-4 top-1/2 -translate-y-1/2 material-symbols-outlined text-gray-500 group-focus-within:text-primary transition-colors">mail</span>
+                                <Mail className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-500 group-focus-within:text-primary transition-colors" size={20} />
                                 <input
                                     type="email"
                                     required
@@ -211,7 +212,7 @@ export default function Login() {
                         <div className="space-y-2">
                             <label className="text-[10px] font-bold text-gray-500 uppercase tracking-widest ml-1">Password</label>
                             <div className="relative group">
-                                <span className="absolute left-4 top-1/2 -translate-y-1/2 material-symbols-outlined text-gray-500 group-focus-within:text-primary transition-colors">lock</span>
+                                <Lock className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-500 group-focus-within:text-primary transition-colors" size={20} />
                                 <input
                                     type={showPassword ? 'text' : 'password'}
                                     required
@@ -228,9 +229,7 @@ export default function Login() {
                                     onClick={() => setShowPassword(!showPassword)}
                                     className="absolute right-4 top-1/2 -translate-y-1/2 text-gray-500 hover:text-primary transition-colors cursor-pointer flex items-center justify-center p-1"
                                 >
-                                    <span className="material-symbols-outlined text-xl">
-                                        {showPassword ? 'visibility' : 'visibility_off'}
-                                    </span>
+                                    {showPassword ? <Eye size={20} /> : <EyeOff size={20} />}
                                 </button>
                             </div>
                         </div>

@@ -1,5 +1,6 @@
 import { RESTAURANT_CONFIG } from '../../../config/restaurant';
 import { useCachedImage } from '../../../hooks/useCachedImage';
+import { ChevronDown } from 'lucide-react';
 
 export default function AboutHero() {
     const { cachedUrl: bgImage } = useCachedImage(RESTAURANT_CONFIG.about.heroImage);
@@ -21,7 +22,7 @@ export default function AboutHero() {
                             {RESTAURANT_CONFIG.about.subtitle}
                         </p>
                         <div className="pt-4">
-                            <span className="material-symbols-outlined text-white/50 animate-bounce">keyboard_arrow_down</span>
+                            <ChevronDown className="text-white/50 animate-bounce" size={24} />
                         </div>
                     </div>
                 </div>

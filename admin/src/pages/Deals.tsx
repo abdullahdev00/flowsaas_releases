@@ -11,6 +11,8 @@ import {
 } from 'firebase/firestore';
 import { useSearch } from '../context/SearchContext';
 
+import { Plus, Tag } from 'lucide-react';
+
 import DealCard from '../components/deals/DealCard';
 import DealModal from '../components/deals/DealModal';
 import ConfirmationModal from '../components/ui/ConfirmationModal';
@@ -156,7 +158,7 @@ export default function Deals() {
                     }}
                     className="flex items-center gap-2 bg-primary text-black px-6 py-3 rounded-xl font-black text-sm uppercase tracking-widest shadow-lg shadow-primary/20 hover:scale-105 transition-all cursor-pointer"
                 >
-                    <span className="material-symbols-outlined font-bold">add</span>
+                    <Plus className="mr-2" size={18} strokeWidth={3} />
                     Create New Deal
                 </button>
             </div>
@@ -171,7 +173,7 @@ export default function Deals() {
             ) : filteredDeals.length === 0 ? (
                 <div className="flex flex-col items-center justify-center py-24 bg-surface rounded-3xl border border-white/5 space-y-4 shadow-xl">
                     <div className="size-20 rounded-full bg-white/5 flex items-center justify-center">
-                        <span className="material-symbols-outlined text-4xl text-gray-700">sell</span>
+                        <Tag className="w-10 h-10 text-gray-700" />
                     </div>
                     <div className="text-center">
                         <h3 className="text-xl font-bold text-white">No deals found</h3>

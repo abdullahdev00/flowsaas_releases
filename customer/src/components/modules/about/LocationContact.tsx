@@ -1,6 +1,7 @@
 import { useSettingsStore } from '../../../store/useSettingsStore';
 import { RESTAURANT_CONFIG } from '../../../config/restaurant';
 import { useCachedImage } from '../../../hooks/useCachedImage';
+import { MapPin, Map, ArrowRight, Clock, Phone } from 'lucide-react';
 
 export default function LocationContact() {
     const { settings } = useSettingsStore();
@@ -71,13 +72,13 @@ export default function LocationContact() {
                         >
                             <div className="absolute inset-0 bg-black/10 flex items-center justify-center group-hover:bg-black/20 transition-all">
                                 <div className="size-12 rounded-full bg-white/10 backdrop-blur-sm flex items-center justify-center border border-white/20">
-                                    <span className="material-symbols-outlined text-3xl text-primary drop-shadow-md">location_on</span>
+                                    <MapPin size={30} className="text-primary drop-shadow-md" />
                                 </div>
                             </div>
                         </div>
                         <div className="p-8 flex flex-col gap-6 flex-1">
                             <div className="flex items-center gap-3">
-                                <span className="material-symbols-outlined text-primary">map</span>
+                                <Map className="text-primary" />
                                 <h3 className="text-xl font-bold text-main">Our Location</h3>
                             </div>
                             <address className="not-italic text-muted leading-relaxed text-base border-l-2 border-primary/20 pl-4 font-medium whitespace-pre-line">
@@ -90,7 +91,7 @@ export default function LocationContact() {
                                     target="_blank"
                                     rel="noopener noreferrer"
                                 >
-                                    Get Directions <span className="material-symbols-outlined text-sm group-hover/link:translate-x-1 transition-transform">arrow_forward</span>
+                                    Get Directions <ArrowRight size={14} className="group-hover/link:translate-x-1 transition-transform" />
                                 </a>
                             </div>
                         </div>
@@ -100,7 +101,7 @@ export default function LocationContact() {
                     <div className="flex flex-col rounded-[1.5rem] bg-darker border border-dark/10 p-8 group hover:border-primary/50 transition-all duration-300 hover:shadow-lg relative overflow-hidden">
                         <div className="absolute top-0 right-0 w-24 h-24 bg-primary/5 rounded-full blur-2xl -translate-y-1/2 translate-x-1/2"></div>
                         <div className="flex items-center gap-3 mb-8 relative z-10">
-                            <span className="material-symbols-outlined text-primary">schedule</span>
+                            <Clock className="text-primary" />
                             <h3 className="text-xl font-bold text-main">Opening Hours</h3>
                         </div>
                         <ul className="flex flex-col gap-5 text-muted relative z-10 w-full font-medium">
@@ -124,7 +125,7 @@ export default function LocationContact() {
                     <div className="flex flex-col rounded-[1.5rem] bg-darker border border-dark/10 p-8 group hover:border-primary/50 transition-all duration-300 hover:shadow-lg relative overflow-hidden">
                         <div className="absolute bottom-0 left-0 w-32 h-32 bg-primary/5 rounded-full blur-2xl translate-y-1/2 -translate-x-1/2"></div>
                         <div className="flex items-center gap-3 mb-8 relative z-10">
-                            <span className="material-symbols-outlined text-primary">call</span>
+                            <Phone className="text-primary" />
                             <h3 className="text-xl font-bold text-main">Contact Us</h3>
                         </div>
                         <div className="flex flex-col gap-8 relative z-10">

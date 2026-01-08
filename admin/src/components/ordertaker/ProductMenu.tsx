@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import type { FC } from 'react';
+import { LayoutGrid, List } from 'lucide-react';
 import type { Category, MenuItem } from './types';
 import PosItemCard from '../ui/ordertaker/PosItemCard';
 
@@ -67,13 +68,13 @@ const ProductMenu: FC<ProductMenuProps> = ({
                         onClick={() => setViewMode('grid')}
                         className={`p-1 lg:p-1.5 rounded-md transition-all cursor-pointer ${viewMode === 'grid' ? 'bg-primary text-black' : 'text-gray-500 hover:text-white'}`}
                     >
-                        <span className="material-symbols-outlined block text-sm lg:text-lg">grid_view</span>
+                        <LayoutGrid className="w-4 h-4 lg:w-[18px] lg:h-[18px]" />
                     </button>
                     <button
                         onClick={() => setViewMode('list')}
                         className={`p-1 lg:p-1.5 rounded-md transition-all cursor-pointer ${viewMode === 'list' ? 'bg-primary text-black' : 'text-gray-500 hover:text-white'}`}
                     >
-                        <span className="material-symbols-outlined block text-sm lg:text-lg">view_list</span>
+                        <List className="w-4 h-4 lg:w-[18px] lg:h-[18px]" />
                     </button>
                 </div>
             </div>

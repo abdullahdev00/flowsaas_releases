@@ -4,6 +4,7 @@ import { auth } from '../../../lib/firebase';
 import { useAuthStore } from '../../../store/useAuthStore';
 import { useState } from 'react';
 import ConfirmationModal from '../../ui/ConfirmationModal';
+import { ShieldCheck, LogOut } from 'lucide-react';
 
 export default function ProfileHeader() {
     const { user } = useAuthStore();
@@ -34,7 +35,7 @@ export default function ProfileHeader() {
     return (
         <section className="bg-surface p-6 md:p-8 rounded-2xl border border-dark/10 mb-8 relative overflow-hidden group shadow-sm">
             <div className="absolute top-0 right-0 p-4 opacity-5 group-hover:opacity-10 transition-opacity">
-                <span className="material-symbols-outlined text-9xl text-primary">verified_user</span>
+                <ShieldCheck className="size-24 text-primary" />
             </div>
             <div className="flex flex-col md:flex-row gap-6 items-center md:items-start relative z-10">
                 <div
@@ -54,7 +55,7 @@ export default function ProfileHeader() {
                         onClick={handleLogoutClick}
                         className="bg-transparent hover:bg-danger/5 text-danger border border-danger/20 hover:border-danger/40 px-5 py-2.5 rounded-full text-sm font-black uppercase tracking-widest transition-all transition-colors flex items-center gap-2 cursor-pointer"
                     >
-                        <span className="material-symbols-outlined text-[18px]">logout</span> Logout
+                        <LogOut size={18} /> Logout
                     </button>
                 </div>
             </div>

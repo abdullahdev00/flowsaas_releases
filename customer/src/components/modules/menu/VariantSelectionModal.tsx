@@ -1,6 +1,7 @@
 import type { FC } from 'react';
 import type { MenuItem, Variant } from '../../../types/menu';
 import { useCartStore } from '../../../store/useCartStore';
+import { X } from 'lucide-react';
 
 interface VariantSelectionModalProps {
     item: MenuItem;
@@ -26,7 +27,7 @@ const VariantSelectionModal: FC<VariantSelectionModalProps> = ({ item, onClose, 
                         <p className="text-[10px] text-primary font-black uppercase tracking-widest mt-1 opacity-70">{item.title}</p>
                     </div>
                     <button onClick={onClose} className="size-10 rounded-full hover:bg-white/5 flex items-center justify-center text-muted transition-colors cursor-pointer border border-white/5">
-                        <span className="material-symbols-outlined text-lg">close</span>
+                        <X size={18} />
                     </button>
                 </div>
 

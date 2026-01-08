@@ -1,4 +1,20 @@
 import type { FC, RefObject } from 'react';
+import {
+    Utensils,
+    ShoppingBag,
+    Bike,
+    Edit,
+    X,
+    History,
+    UserPlus,
+    UserX,
+    Maximize,
+    Minimize,
+    Search,
+    PlusCircle,
+    MapPin,
+    ChevronDown
+} from 'lucide-react';
 import type { OrderType, Table, Customer } from './types';
 
 interface PosHeaderProps {
@@ -62,9 +78,9 @@ const PosHeader: FC<PosHeaderProps> = ({
             <div className="flex flex-col sm:flex-row sm:items-center gap-2 lg:gap-8 overflow-hidden">
                 <div className="flex bg-black/40 p-1 rounded-xl border border-white/5 overflow-x-auto no-scrollbar min-w-0 flex-shrink">
                     {[
-                        { id: 'dine_in', label: 'Dine-In', icon: 'restaurant' },
-                        { id: 'pickup', label: 'Pickup', icon: 'takeout_dining' },
-                        { id: 'delivery', label: 'Delivery', icon: 'delivery_dining' }
+                        { id: 'dine_in', label: 'Dine-In', icon: Utensils },
+                        { id: 'pickup', label: 'Pickup', icon: ShoppingBag },
+                        { id: 'delivery', label: 'Delivery', icon: Bike }
                     ].map(type => (
                         <button
                             key={type.id}
@@ -75,7 +91,7 @@ const PosHeader: FC<PosHeaderProps> = ({
                                 : 'text-gray-500 hover:text-white'
                                 } ${isEditing ? 'opacity-50 cursor-not-allowed' : ''}`}
                         >
-                            <span className="material-symbols-outlined text-[14px] lg:text-lg">{type.icon}</span>
+                            <type.icon className="w-3.5 h-3.5 lg:w-[18px] lg:h-[18px]" />
                             {type.label}
                         </button>
                     ))}
@@ -83,13 +99,13 @@ const PosHeader: FC<PosHeaderProps> = ({
 
                 {isEditing ? (
                     <div className="flex items-center gap-3 bg-primary/10 border border-primary/20 px-5 py-3 rounded-xl">
-                        <span className="material-symbols-outlined text-primary text-base animate-pulse">edit</span>
+                        <Edit className="w-4 h-4 text-primary animate-pulse" />
                         <span className="text-xs font-black text-primary uppercase tracking-widest">Editing Mode Active</span>
                         <button
                             onClick={onCancelEdit}
                             className="bg-red-500/10 hover:bg-red-500/20 text-red-500 p-1.5 rounded-lg transition-all"
                         >
-                            <span className="material-symbols-outlined text-base">close</span>
+                            <X className="w-4 h-4" />
                         </button>
                     </div>
                 ) : (
@@ -98,7 +114,7 @@ const PosHeader: FC<PosHeaderProps> = ({
                             onClick={onShowActiveOrders}
                             className="relative flex items-center gap-2.5 px-4 lg:px-5 py-3 lg:py-3.5 bg-white/5 border border-white/10 rounded-xl text-gray-400 hover:text-white transition-all cursor-pointer group"
                         >
-                            <span className="material-symbols-outlined text-base group-hover:rotate-12 transition-transform">history</span>
+                            <History className="w-4 h-4 group-hover:rotate-12 transition-transform" />
                             <span className="text-[11px] font-black uppercase tracking-widest">Active</span>
                             {activeOrdersCount > 0 && (
                                 <span className="absolute -top-1 -right-1 size-5 bg-primary text-black font-black text-[10px] flex items-center justify-center rounded-full animate-bounce shadow-lg shadow-primary/20">
@@ -116,12 +132,6 @@ const PosHeader: FC<PosHeaderProps> = ({
                                         disabled={isEditing}
                                         onChange={(e) => setTableNumber(e.target.value)}
                                         className={`w-full sm:w-32 lg:w-40 bg-[#1a1a1a] border border-white/10 rounded-xl py-2.5 lg:py-3.5 pl-4 pr-10 text-white font-black focus:border-primary focus:ring-1 focus:ring-primary/20 outline-none text-[12px] lg:text-sm cursor-pointer appearance-none transition-all shadow-xl ${isEditing ? 'opacity-50 cursor-not-allowed' : ''}`}
-                                        style={{
-                                            backgroundImage: 'url("data:image/svg+xml,%3Csvg xmlns=\'http://www.w3.org/2000/svg\' fill=\'none\' viewBox=\'0 0 24 24\' stroke=\'%23D4AF37\'%3E%3Cpath stroke-linecap=\'round\' stroke-linejoin=\'round\' stroke-width=\'3\' d=\'M19 9l-7 7-7-7\' /%3E%3C/svg%3E")',
-                                            backgroundRepeat: 'no-repeat',
-                                            backgroundPosition: 'right 0.75rem center',
-                                            backgroundSize: '1rem'
-                                        }}
                                     >
                                         <option value="" className="bg-[#1a1a1a]">TABLE</option>
                                         {tables.map(t => (
@@ -134,6 +144,7 @@ const PosHeader: FC<PosHeaderProps> = ({
                                             </option>
                                         ))}
                                     </select>
+                                    <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 text-primary opacity-50 pointer-events-none w-4 h-4" />
                                 </div>
                             </div>
                         )}
@@ -151,7 +162,7 @@ const PosHeader: FC<PosHeaderProps> = ({
                             : 'text-gray-400 hover:text-white hover:bg-white/5'
                             }`}
                     >
-                        <span className="material-symbols-outlined text-base lg:text-lg">{isDetailsHidden ? 'person_add' : 'person_off'}</span>
+                        {isDetailsHidden ? <UserPlus className="w-4 h-4 lg:w-[18px] lg:h-[18px]" /> : <UserX className="w-4 h-4 lg:w-[18px] lg:h-[18px]" />}
                     </button>
 
                     <button
@@ -162,7 +173,7 @@ const PosHeader: FC<PosHeaderProps> = ({
                             : 'text-gray-400 hover:text-white hover:bg-white/5'
                             }`}
                     >
-                        <span className="material-symbols-outlined text-base lg:text-lg">{isFullScreen ? 'fullscreen_exit' : 'fullscreen'}</span>
+                        {isFullScreen ? <Minimize className="w-4 h-4 lg:w-[18px] lg:h-[18px]" /> : <Maximize className="w-4 h-4 lg:w-[18px] lg:h-[18px]" />}
                     </button>
                 </div>
             </div>
@@ -172,7 +183,7 @@ const PosHeader: FC<PosHeaderProps> = ({
                     {/* Customer Selection */}
                     <div className="relative" ref={searchRef}>
                         <div className="relative">
-                            <span className="absolute left-3 top-1/2 -translate-y-1/2 material-symbols-outlined text-gray-500 text-base">person_search</span>
+                            <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-500 w-4 h-4" />
                             <input
                                 type="text"
                                 value={selectedCustomer ? selectedCustomer.displayName : customerSearchQuery}
@@ -187,9 +198,9 @@ const PosHeader: FC<PosHeaderProps> = ({
                             {selectedCustomer && (
                                 <button
                                     onClick={() => setSelectedCustomer(null)}
-                                    className="absolute right-3 top-1/2 -translate-y-1/2 material-symbols-outlined text-gray-400 hover:text-red-500 text-base cursor-pointer"
+                                    className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-red-500 cursor-pointer"
                                 >
-                                    close
+                                    <X className="w-4 h-4" />
                                 </button>
                             )}
                         </div>
@@ -214,7 +225,7 @@ const PosHeader: FC<PosHeaderProps> = ({
                                             <p className="text-white font-bold text-[10px] lg:text-xs">{c.displayName || 'Anonymous'}</p>
                                             <p className="text-[9px] text-gray-500">{c.phoneNumber}</p>
                                         </div>
-                                        <span className="material-symbols-outlined text-primary text-base">add_circle</span>
+                                        <PlusCircle className="text-primary w-4 h-4" />
                                     </button>
                                 ))}
                             </div>
@@ -243,7 +254,7 @@ const PosHeader: FC<PosHeaderProps> = ({
 
                         {orderType === 'delivery' && (
                             <div className="relative group">
-                                <span className="absolute left-3 top-1/2 -translate-y-1/2 material-symbols-outlined text-gray-500 text-lg group-focus-within:text-primary transition-colors">location_on</span>
+                                <MapPin className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-500 w-[18px] h-[18px] group-focus-within:text-primary transition-colors" />
                                 <input
                                     type="text"
                                     placeholder="Full Delivery Address"

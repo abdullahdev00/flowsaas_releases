@@ -1,4 +1,5 @@
 import { Link } from 'react-router-dom';
+import { ArrowRight } from 'lucide-react';
 import MenuItemCard from '../modules/menu/MenuItemCard';
 import { useMenu } from '../../hooks/useMenu';
 import { useCartStore } from '../../store/useCartStore';
@@ -57,7 +58,7 @@ export default function MenuPreview() {
 
             <div className="flex justify-center mt-12">
                 <Link to="/menu" className="text-sm font-bold uppercase tracking-widest text-main border-b border-primary pb-1 hover:text-primary transition-colors flex items-center gap-2">
-                    View Full Menu <span className="material-symbols-outlined text-lg">arrow_forward</span>
+                    View Full Menu <ArrowRight size={18} />
                 </Link>
             </div>
         </div>

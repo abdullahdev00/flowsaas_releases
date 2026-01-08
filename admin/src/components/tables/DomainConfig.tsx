@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { doc, setDoc } from 'firebase/firestore';
 import { db } from '../../firebase';
 import type { MockupConfig } from './types';
+import { Globe, Loader2, Save } from 'lucide-react';
 
 interface DomainConfigProps {
     baseDomain: string;
@@ -26,7 +27,7 @@ export default function DomainConfig({ baseDomain, setBaseDomain, mockupConfig }
     return (
         <div className="flex items-center gap-2 bg-surface h-10 pl-4 pr-1 rounded-xl border border-white/5">
             <div className="flex items-center gap-2">
-                <span className="material-symbols-outlined text-gray-500 text-base">language</span>
+                <Globe className="text-gray-500" size={16} />
                 <input
                     type="text"
                     value={baseDomain}
@@ -40,8 +41,8 @@ export default function DomainConfig({ baseDomain, setBaseDomain, mockupConfig }
                 disabled={isSaving}
                 className="flex items-center gap-1 bg-primary/10 hover:bg-primary/20 text-primary h-8 px-3 rounded-lg transition-all border border-primary/20 cursor-pointer disabled:opacity-50"
             >
-                <span className={`material-symbols-outlined text-sm ${isSaving ? 'animate-spin' : ''}`}>
-                    {isSaving ? 'sync' : 'save'}
+                <span className={`text-sm ${isSaving ? 'animate-spin' : ''}`}>
+                    {isSaving ? <Loader2 size={14} /> : <Save size={14} />}
                 </span>
                 <span className="text-[9px] font-black uppercase tracking-widest whitespace-nowrap">
                     {isSaving ? '...' : 'Fix'}

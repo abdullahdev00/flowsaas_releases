@@ -1,5 +1,6 @@
 import { usePWAStore } from '../../store/usePWAStore';
 import { useConfig } from '../../context/ConfigContext';
+import { Smartphone, Download, Share, Laptop, CheckCircle } from 'lucide-react';
 
 export default function DownloadApp() {
     const { branding } = useConfig();
@@ -26,7 +27,7 @@ export default function DownloadApp() {
             <div className="relative z-10 grid grid-cols-1 lg:grid-cols-2 gap-12 items-center">
                 <div className="flex flex-col gap-6">
                     <div className="flex items-center gap-2 bg-primary/10 border border-primary/20 w-fit px-3 py-1 rounded-full">
-                        <span className="material-symbols-outlined text-primary text-sm">install_mobile</span>
+                        <Smartphone size={16} className="text-primary" />
                         <span className="text-[10px] font-black text-primary uppercase tracking-widest">Mobile Experience</span>
                     </div>
 
@@ -45,7 +46,7 @@ export default function DownloadApp() {
                                 onClick={handleInstall}
                                 className="h-16 px-8 bg-primary hover:bg-primary-light text-white rounded-2xl font-black uppercase tracking-widest flex items-center gap-3 shadow-lg shadow-primary/20 transition-all hover:-translate-y-1 active:scale-95 group"
                             >
-                                <span className="material-symbols-outlined text-2xl group-hover:animate-bounce">download</span>
+                                <Download className="group-hover:animate-bounce" size={24} />
                                 Install Now
                             </button>
                         ) : (
@@ -53,14 +54,14 @@ export default function DownloadApp() {
                                 <p className="text-sm font-bold text-primary/80 uppercase tracking-tighter">Already Installed or Browser not supported?</p>
                                 <div className="flex gap-4">
                                     <div className="flex items-center gap-2 bg-dark border border-white/5 p-4 rounded-2xl">
-                                        <span className="material-symbols-outlined text-primary text-3xl">add_to_home_screen</span>
+                                        <Share className="text-primary" size={30} />
                                         <div className="flex flex-col">
                                             <span className="text-xs font-bold text-white leading-none">iOS Install</span>
                                             <span className="text-[10px] text-muted">Tap Share &gt; Add to Home Screen</span>
                                         </div>
                                     </div>
                                     <div className="flex items-center gap-2 bg-dark border border-white/5 p-4 rounded-2xl">
-                                        <span className="material-symbols-outlined text-primary text-3xl">devices_fold</span>
+                                        <Laptop className="text-primary" size={30} />
                                         <div className="flex flex-col">
                                             <span className="text-xs font-bold text-white leading-none">Desktop</span>
                                             <span className="text-[10px] text-muted">Click the Install icon in Address Bar</span>
@@ -106,7 +107,7 @@ export default function DownloadApp() {
                         {/* Secondary floating element */}
                         <div className="absolute -bottom-6 -left-10 bg-surface border border-primary/20 p-4 rounded-2xl shadow-xl z-20 animate-bounce cursor-default max-w-[150px]">
                             <div className="flex items-center gap-2">
-                                <span className="material-symbols-outlined text-green-500">check_circle</span>
+                                <CheckCircle className="text-green-500" size={24} />
                                 <span className="text-[10px] font-black text-main uppercase">Verified PWA</span>
                             </div>
                         </div>

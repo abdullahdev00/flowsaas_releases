@@ -10,6 +10,7 @@ import {
     orderBy
 } from 'firebase/firestore';
 import { useSearch } from '../context/SearchContext';
+import { AlertCircle, UtensilsCrossed } from 'lucide-react';
 
 import MenuStats from '../components/menu/MenuStats';
 import MenuFilters from '../components/menu/MenuFilters';
@@ -203,7 +204,7 @@ export default function Menu() {
         return (
             <div className="flex-1 flex items-center justify-center">
                 <div className="text-center p-8 bg-red-500/10 border border-red-500/20 rounded-2xl max-w-md">
-                    <span className="material-symbols-outlined text-red-500 text-5xl mb-4">error</span>
+                    <AlertCircle className="w-12 h-12 text-red-500 mb-4 mx-auto" />
                     <h2 className="text-xl font-bold text-white mb-2">Error Loading Menu</h2>
                     <p className="text-gray-400">{error}</p>
                 </div>
@@ -242,7 +243,7 @@ export default function Menu() {
             ) : filteredItems.length === 0 ? (
                 <div className="flex flex-col items-center justify-center py-24 bg-surface rounded-3xl border border-white/5 space-y-4 shadow-xl">
                     <div className="size-20 rounded-full bg-white/5 flex items-center justify-center">
-                        <span className="material-symbols-outlined text-4xl text-gray-700">restaurant_menu</span>
+                        <UtensilsCrossed className="w-10 h-10 text-gray-700" />
                     </div>
                     <div className="text-center">
                         <h3 className="text-xl font-bold text-white">No items found</h3>

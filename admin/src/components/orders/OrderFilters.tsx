@@ -1,3 +1,5 @@
+import { Calendar, Layers, ChevronDown } from 'lucide-react';
+
 interface OrderFiltersProps {
     selectedMethod: string;
     onMethodChange: (method: string) => void;
@@ -41,7 +43,7 @@ export default function OrderFilters({
             <div className="grid grid-cols-1 sm:grid-cols-2 items-center gap-2 w-full xl:w-auto">
                 {/* Time Range Filter */}
                 <div className="relative w-full sm:w-48">
-                    <span className="absolute left-3 md:left-4 top-1/2 -translate-y-1/2 material-symbols-outlined text-primary text-base md:text-lg z-10">calendar_today</span>
+                    <Calendar className="absolute left-3 md:left-4 top-1/2 -translate-y-1/2 text-primary w-4 h-4 md:w-5 md:h-5 z-10" />
                     <select
                         value={selectedTimeRange}
                         onChange={(e) => onTimeRangeChange(e.target.value)}
@@ -51,12 +53,12 @@ export default function OrderFilters({
                             <option key={range} value={range} className="bg-[#121212]">{range}</option>
                         ))}
                     </select>
-                    <span className="absolute right-3 md:right-4 top-1/2 -translate-y-1/2 material-symbols-outlined text-gray-500 pointer-events-none text-base md:text-lg opacity-50">expand_more</span>
+                    <ChevronDown className="absolute right-3 md:right-4 top-1/2 -translate-y-1/2 text-gray-500 pointer-events-none w-4 h-4 md:w-5 md:h-5 opacity-50" />
                 </div>
 
                 {/* Status Filter */}
                 <div className="relative w-full sm:w-48">
-                    <span className="absolute left-3 md:left-4 top-1/2 -translate-y-1/2 material-symbols-outlined text-primary text-base md:text-lg z-10">layers</span>
+                    <Layers className="absolute left-3 md:left-4 top-1/2 -translate-y-1/2 text-primary w-4 h-4 md:w-5 md:h-5 z-10" />
                     <select
                         value={selectedStatus}
                         onChange={(e) => onStatusChange(e.target.value)}
@@ -68,7 +70,7 @@ export default function OrderFilters({
                             </option>
                         ))}
                     </select>
-                    <span className="absolute right-3 md:right-4 top-1/2 -translate-y-1/2 material-symbols-outlined text-gray-500 pointer-events-none text-base md:text-lg opacity-50">expand_more</span>
+                    <ChevronDown className="absolute right-3 md:right-4 top-1/2 -translate-y-1/2 text-gray-500 pointer-events-none w-4 h-4 md:w-5 md:h-5 opacity-50" />
                 </div>
             </div>
         </div>

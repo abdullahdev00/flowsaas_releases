@@ -1,4 +1,5 @@
 
+import { Trash2, Edit2 } from 'lucide-react';
 
 interface MenuItemCardProps {
     item: any;
@@ -22,7 +23,7 @@ export default function MenuItemCard({ item, categoryLabel, onDelete, onEdit, on
                     onClick={() => onDelete(item.id)}
                     className="size-7 md:size-8 rounded-xl bg-black/40 backdrop-blur-md border border-white/10 text-gray-500 hover:text-red-500 hover:bg-black/80 flex items-center justify-center transition-all cursor-pointer opacity-100 md:opacity-0 md:group-hover:opacity-100 transform md:translate-y-2 md:group-hover:translate-y-0 pointer-events-auto"
                 >
-                    <span className="material-symbols-outlined text-sm md:text-base">delete</span>
+                    <Trash2 className="w-4 h-4" />
                 </button>
             </div>
 
@@ -80,7 +81,7 @@ export default function MenuItemCard({ item, categoryLabel, onDelete, onEdit, on
                         onClick={() => onEdit(item)}
                         className="flex items-center gap-1.5 px-3 py-1.5 md:px-4 md:py-2 rounded-xl bg-white/5 border border-white/10 text-white active:bg-white/10 hover:border-primary/50 transition-all text-[8px] md:text-[9px] font-black uppercase tracking-widest cursor-pointer"
                     >
-                        <span className="material-symbols-outlined text-[14px] md:text-base">edit</span>
+                        <Edit2 className="w-4 h-4 md:w-5 md:h-5" />
                         Edit
                     </button>
                 </div>

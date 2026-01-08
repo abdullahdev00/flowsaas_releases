@@ -1,4 +1,5 @@
 import type { FC } from 'react';
+import { X, Plus } from 'lucide-react';
 import type { MenuItem, Variant } from './types';
 
 interface VariantSelectionModalProps {
@@ -28,7 +29,7 @@ const VariantSelectionModal: FC<VariantSelectionModalProps> = ({ item, onClose, 
                         <p className="text-[10px] text-primary font-black uppercase tracking-widest">{item.title}</p>
                     </div>
                     <button onClick={onClose} className="size-10 rounded-full hover:bg-white/5 flex items-center justify-center text-gray-500 transition-colors cursor-pointer">
-                        <span className="material-symbols-outlined">close</span>
+                        <X className="w-5 h-5" />
                     </button>
                 </div>
 
@@ -56,7 +57,7 @@ const VariantSelectionModal: FC<VariantSelectionModalProps> = ({ item, onClose, 
                                     {!variant.isAvailable && <span className="text-[7px] font-black text-red-500 uppercase mt-1 tracking-tighter">Temporarily Unavailable</span>}
                                 </div>
                                 <div className={`size-10 rounded-xl flex items-center justify-center transition-all bg-white/5 group-hover:bg-primary group-hover:text-black group-active:scale-90`}>
-                                    <span className="material-symbols-outlined text-lg">add</span>
+                                    <Plus className="w-5 h-5" />
                                 </div>
                             </button>
                         );

@@ -3,6 +3,7 @@ import { useParams, Link } from 'react-router-dom';
 import { doc, getDoc } from 'firebase/firestore';
 import { db } from '../lib/firebase';
 import OrderSuccess from '../components/modules/checkout/OrderSuccess';
+import { AlertCircle } from 'lucide-react';
 
 export default function OrderSuccessPage() {
     const { orderId } = useParams<{ orderId: string }>();
@@ -47,7 +48,7 @@ export default function OrderSuccessPage() {
     if (error || !order) {
         return (
             <div className="min-h-[60vh] flex flex-col items-center justify-center text-center p-4">
-                <span className="material-symbols-outlined text-danger text-6xl mb-4">error</span>
+                <AlertCircle className="text-danger mb-4" size={60} />
                 <h1 className="text-2xl font-black text-white mb-2">{error || "Something went wrong"}</h1>
                 <p className="text-muted mb-8">We couldn't retrieve the details for this order.</p>
                 <Link to="/" className="px-8 py-3 bg-primary text-white rounded-full font-black uppercase text-xs tracking-widest">Back to Home</Link>

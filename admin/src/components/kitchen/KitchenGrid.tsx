@@ -18,13 +18,15 @@ interface KitchenGridProps {
     onUpdateStatus: (orderId: string, newStatus: string) => Promise<void>;
     onToggleItemReady: (orderId: string, itemIdx: number) => Promise<void>;
     onFinishAction: (orderId: string) => Promise<void>;
+    printedOrders?: Record<string, boolean>;
 }
 
 export const KitchenGrid: React.FC<KitchenGridProps> = ({
     orders,
     onUpdateStatus,
     onToggleItemReady,
-    onFinishAction
+    onFinishAction,
+    printedOrders = {}
 }) => {
     return (
         <div className="lg:col-span-3">
@@ -36,6 +38,7 @@ export const KitchenGrid: React.FC<KitchenGridProps> = ({
                         onUpdateStatus={onUpdateStatus}
                         onToggleItemReady={onToggleItemReady}
                         onFinishAction={onFinishAction}
+                        isPrinted={!!printedOrders[order.id]}
                     />
                 ))}
 

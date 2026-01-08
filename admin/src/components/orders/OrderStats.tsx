@@ -1,3 +1,5 @@
+import { Wallet, AlertCircle, CookingPot, CheckCircle2, RotateCcw } from 'lucide-react';
+
 interface OrderStatsProps {
     waitingPayment: number;
     newOrders: number;
@@ -10,35 +12,35 @@ export default function OrderStats({ waitingPayment, newOrders, inKitchen, ready
     return (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 md:gap-6 w-full max-w-full">
             <OrderStatCard
-                icon="payments"
+                icon={<Wallet className="w-5 h-5 md:w-6 md:h-6" />}
                 count={waitingPayment.toString()}
                 label="Waiting Payment"
                 badge="At Counter"
                 color="indigo"
             />
             <OrderStatCard
-                icon="notification_important"
+                icon={<AlertCircle className="w-5 h-5 md:w-6 md:h-6" />}
                 count={newOrders.toString()}
                 label="New Orders"
                 badge="Action Needed"
                 color="red"
             />
             <OrderStatCard
-                icon="skillet"
+                icon={<CookingPot className="w-5 h-5 md:w-6 md:h-6" />}
                 count={inKitchen.toString()}
                 label="In Kitchen"
                 badge="Cooking"
                 color="orange"
             />
             <OrderStatCard
-                icon="check_circle"
+                icon={<CheckCircle2 className="w-5 h-5 md:w-6 md:h-6" />}
                 count={ready.toString()}
                 label="Ready"
                 badge="Pickup"
                 color="green"
             />
             <OrderStatCard
-                icon="assignment_return"
+                icon={<RotateCcw className="w-5 h-5 md:w-6 md:h-6" />}
                 count={returned.toString()}
                 label="Returned"
                 badge="Returns"
@@ -98,7 +100,7 @@ function OrderStatCard({ icon, count, label, badge, color }: any) {
         <div className="bg-surface p-2.5 md:p-6 rounded-xl md:rounded-3xl border border-white/5 relative overflow-hidden group hover:border-primary/30 transition-all flex flex-col justify-between min-h-[100px] md:min-h-[160px] min-w-0 w-full">
             <div className="flex justify-between items-start">
                 <div className={`p-1.5 md:p-3 ${styles.bg} rounded-lg md:rounded-xl ${styles.text} border ${styles.border}`}>
-                    <span className="material-symbols-outlined text-xs md:text-xl filled">{icon}</span>
+                    {icon}
                 </div>
                 <span className={`text-[7px] md:text-[10px] font-black uppercase tracking-widest ${styles.tagText} ${styles.tagBg} px-1.5 py-0.5 rounded-lg`}>
                     {badge}

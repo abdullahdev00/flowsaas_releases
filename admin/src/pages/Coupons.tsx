@@ -14,6 +14,7 @@ import {
 } from 'firebase/firestore';
 import { useSearch } from '../context/SearchContext';
 import ConfirmationModal from '../components/ui/ConfirmationModal';
+import { Plus, Ticket, RotateCcw, Edit2, Trash2, CheckCircle2, PauseCircle, Clock, X, Zap } from 'lucide-react';
 
 interface Coupon {
     id: string;
@@ -164,7 +165,7 @@ export default function Coupons() {
                     }}
                     className="flex items-center justify-center gap-2 bg-primary text-black px-6 py-3.5 md:py-4 rounded-2xl font-black text-xs md:text-sm uppercase tracking-widest shadow-xl shadow-primary/10 hover:shadow-primary/20 hover:scale-[1.02] active:scale-[0.98] transition-all cursor-pointer w-full md:w-auto"
                 >
-                    <span className="material-symbols-outlined font-black">add_circle</span>
+                    <Plus className="mr-2" size={18} strokeWidth={3} />
                     Create Campaign
                 </button>
             </div>
@@ -180,7 +181,7 @@ export default function Coupons() {
                 <div className="flex flex-col items-center justify-center py-20 bg-surface rounded-[2.5rem] border border-white/5 space-y-4 shadow-2xl relative overflow-hidden">
                     <div className="absolute top-0 left-0 w-1 h-full bg-primary opacity-20"></div>
                     <div className="size-20 rounded-full bg-white/5 flex items-center justify-center text-gray-700">
-                        <span className="material-symbols-outlined text-4xl">confirmation_number</span>
+                        <Ticket size={40} strokeWidth={1.5} />
                     </div>
                     <div className="text-center">
                         <h3 className="text-xl font-black text-white uppercase tracking-tight">No Active Campaigns</h3>
@@ -245,13 +246,13 @@ function CouponCard({ coupon, onDelete, onEdit, onToggle, onRestart }: { coupon:
                 </div>
                 <div className="flex items-center gap-2">
                     <button onClick={() => onRestart(coupon.id)} title="Restart Campaign" className="size-8 rounded-xl bg-orange-500/5 border border-orange-500/10 hover:bg-orange-500/20 text-orange-500 transition-all cursor-pointer flex items-center justify-center">
-                        <span className="material-symbols-outlined text-sm">restart_alt</span>
+                        <RotateCcw size={14} />
                     </button>
                     <button onClick={() => onEdit(coupon)} className="size-8 rounded-xl bg-white/5 border border-white/5 hover:bg-white/10 hover:text-primary transition-all cursor-pointer flex items-center justify-center">
-                        <span className="material-symbols-outlined text-sm">edit</span>
+                        <Edit2 size={14} />
                     </button>
                     <button onClick={() => onDelete(coupon.id)} className="size-8 rounded-xl bg-white/5 border border-white/5 hover:bg-red-500/10 hover:text-red-500 transition-all cursor-pointer flex items-center justify-center">
-                        <span className="material-symbols-outlined text-sm">delete</span>
+                        <Trash2 size={14} />
                     </button>
                 </div>
             </div>
@@ -288,8 +289,8 @@ function CouponCard({ coupon, onDelete, onEdit, onToggle, onRestart }: { coupon:
                     <div className="bg-white/5 p-3 rounded-2xl border border-white/5">
                         <span className="text-[8px] text-gray-600 font-black uppercase tracking-widest block mb-1">Status</span>
                         <div className="flex items-center gap-1.5">
-                            <span className={`material-symbols-outlined text-sm ${coupon.isActive ? 'text-green-500' : 'text-red-500'}`}>
-                                {coupon.isActive ? 'check_circle' : 'pause_circle'}
+                            <span className={`text-sm ${coupon.isActive ? 'text-green-500' : 'text-red-500'}`}>
+                                {coupon.isActive ? <CheckCircle2 size={16} /> : <PauseCircle size={16} />}
                             </span>
                             <span className="text-[10px] font-black text-white uppercase tracking-widest">{coupon.isActive ? 'Active' : 'Offline'}</span>
                         </div>
@@ -313,7 +314,7 @@ function CouponCard({ coupon, onDelete, onEdit, onToggle, onRestart }: { coupon:
                     </span>
                 </div>
                 <div className="flex items-center gap-2 px-3 py-1.5 bg-black/40 rounded-xl border border-white/5">
-                    <span className="material-symbols-outlined text-[14px] text-primary">schedule</span>
+                    <Clock size={14} className="text-primary" />
                     <span className="text-[9px] font-black text-gray-400 uppercase tracking-widest">Permanent</span>
                 </div>
             </div>
@@ -447,7 +448,7 @@ function CouponModal({ editingCoupon, onClose }: { editingCoupon: any, onClose: 
                                     <div className="flex justify-between items-center mb-1">
                                         <label className="text-[10px] font-black text-primary uppercase tracking-widest ml-1">Select Variant for {selectedProductForVariant.title}</label>
                                         <button onClick={() => setSelectedProductForVariant(null)} className="text-gray-500 hover:text-white transition-colors">
-                                            <span className="material-symbols-outlined text-sm font-black">close</span>
+                                            <X size={14} />
                                         </button>
                                     </div>
                                     <select
@@ -497,7 +498,7 @@ function CouponModal({ editingCoupon, onClose }: { editingCoupon: any, onClose: 
                                             onClick={() => setFormData({ ...formData, freeItems: formData.freeItems.filter((_: any, i: number) => i !== idx) })}
                                             className="size-8 rounded-xl bg-black/40 text-gray-600 hover:text-red-500 transition-all cursor-pointer flex items-center justify-center border border-white/5 hover:border-red-500/30"
                                         >
-                                            <span className="material-symbols-outlined text-sm">close</span>
+                                            <X size={14} />
                                         </button>
                                     </div>
                                 ))}
@@ -552,7 +553,7 @@ function CouponModal({ editingCoupon, onClose }: { editingCoupon: any, onClose: 
                     <div className="flex flex-col md:flex-row gap-4 pt-6">
                         <button type="button" onClick={onClose} className="flex-1 py-4.5 rounded-[1.2rem] border border-white/10 text-gray-500 font-black hover:bg-white/5 transition-all uppercase tracking-[0.2em] text-[10px] order-2 md:order-1 outline-none">Abort Mission</button>
                         <button type="submit" disabled={loading} className="flex-[1.5] py-4.5 bg-primary text-black font-black rounded-[1.2rem] shadow-[0_0_30px_rgba(212,175,55,0.2)] hover:shadow-[0_0_40px_rgba(212,175,55,0.3)] hover:scale-[1.02] active:scale-[0.98] transition-all uppercase tracking-[0.2em] text-[10px] flex items-center justify-center gap-3 order-1 md:order-2 outline-none">
-                            {loading ? <div className="size-4 border-2 border-black/30 border-t-black rounded-full animate-spin"></div> : <span className="material-symbols-outlined text-base font-black">bolt</span>}
+                            {loading ? <div className="size-4 border-2 border-black/30 border-t-black rounded-full animate-spin"></div> : <Zap size={16} strokeWidth={3} />}
                             Initialize Campaign
                         </button>
                     </div>

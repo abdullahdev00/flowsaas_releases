@@ -4,6 +4,7 @@ import { doc, updateDoc } from 'firebase/firestore';
 import { auth, db } from '../../../lib/firebase';
 import { useAuthStore } from '../../../store/useAuthStore';
 import { useUserProfileStore } from '../../../store/useUserProfileStore';
+import { IdCard, User, Lock, Phone, Copy, MessageCircle, Check, Save } from 'lucide-react';
 
 export default function PersonalInfo() {
     const { user } = useAuthStore();
@@ -121,7 +122,7 @@ export default function PersonalInfo() {
         <form onSubmit={handleSave} className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-10">
             <div className="lg:col-span-2 flex flex-col sm:flex-row items-center justify-center sm:justify-between border-b border-dark/10 pb-4 mb-4 gap-2 text-center sm:text-left">
                 <h3 className="text-xl font-bold text-main flex items-center gap-2">
-                    <span className="material-symbols-outlined text-primary">badge</span>
+                    <IdCard className="text-primary" />
                     Personal Information
                 </h3>
                 {message && message.type === 'error' && (
@@ -142,7 +143,9 @@ export default function PersonalInfo() {
                         required
                         placeholder="e.g. Abdullah Hafiz"
                     />
-                    <span className="material-symbols-outlined absolute right-4 top-1/2 -translate-y-1/2 text-muted pointer-events-none group-focus-within:text-primary transition-colors">person</span>
+                    <div className="absolute right-4 top-1/2 -translate-y-1/2 text-muted pointer-events-none group-focus-within:text-primary transition-colors">
+                        <User />
+                    </div>
                 </div>
             </div>
 
@@ -150,7 +153,9 @@ export default function PersonalInfo() {
                 <label className="text-muted text-sm font-medium ml-1">Email Address</label>
                 <div className="relative group">
                     <input className="w-full bg-dark/5 border border-dark/5 text-muted rounded-xl h-14 px-4 cursor-not-allowed focus:outline-none" readOnly type="email" value={user.email || ""} />
-                    <span className="material-symbols-outlined absolute right-4 top-1/2 -translate-y-1/2 text-muted/50 pointer-events-none">lock</span>
+                    <div className="absolute right-4 top-1/2 -translate-y-1/2 text-muted/50 pointer-events-none">
+                        <Lock />
+                    </div>
                 </div>
                 <p className="text-xs text-muted ml-1">Contact support to change your email address.</p>
             </div>
@@ -165,7 +170,9 @@ export default function PersonalInfo() {
                         onChange={(e) => setPhoneNumber(e.target.value)}
                         placeholder="03001234567"
                     />
-                    <span className="material-symbols-outlined absolute right-4 top-1/2 -translate-y-1/2 text-muted pointer-events-none group-focus-within:text-primary transition-colors">call</span>
+                    <div className="absolute right-4 top-1/2 -translate-y-1/2 text-muted pointer-events-none group-focus-within:text-primary transition-colors">
+                        <Phone />
+                    </div>
                 </div>
             </div>
 
@@ -177,7 +184,7 @@ export default function PersonalInfo() {
                         onClick={() => setWhatsappNumber(phoneNumber)}
                         className="text-xs text-primary hover:text-primary-light font-medium flex items-center gap-1 transition-colors cursor-pointer"
                     >
-                        <span className="material-symbols-outlined text-[14px]">content_copy</span>
+                        <Copy size={14} />
                         Same as Phone
                     </button>
                 </div>
@@ -189,7 +196,9 @@ export default function PersonalInfo() {
                         onChange={(e) => setWhatsappNumber(e.target.value)}
                         placeholder="03001234567"
                     />
-                    <span className="material-symbols-outlined absolute right-4 top-1/2 -translate-y-1/2 text-muted pointer-events-none group-focus-within:text-primary transition-colors filled">chat</span>
+                    <div className="absolute right-4 top-1/2 -translate-y-1/2 text-muted pointer-events-none group-focus-within:text-primary transition-colors">
+                        <MessageCircle className="fill-current" />
+                    </div>
                 </div>
                 <p className="text-xs text-muted ml-1">We'll use this number to send order updates via WhatsApp.</p>
             </div>
@@ -206,9 +215,9 @@ export default function PersonalInfo() {
                     {loading ? (
                         <span className="size-5 border-2 border-white/30 border-t-white rounded-full animate-spin"></span>
                     ) : success ? (
-                        <span className="material-symbols-outlined">check</span>
+                        <Check />
                     ) : (
-                        <span className="material-symbols-outlined">save</span>
+                        <Save />
                     )}
                     {success ? 'Saved' : 'Save Changes'}
                 </button>

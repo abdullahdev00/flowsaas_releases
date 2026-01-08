@@ -3,6 +3,7 @@ import { QRCodeSVG } from 'qrcode.react';
 import { doc, updateDoc } from 'firebase/firestore';
 import { db } from '../../firebase';
 import type { Table } from './types';
+import { Eye, EyeOff, Edit2, Trash2, Loader2, Download, Ticket, Check, Copy, FileSignature } from 'lucide-react';
 
 interface TableCardProps {
     table: Table;
@@ -78,13 +79,13 @@ export default function TableCard({
 
                 <div className="flex gap-0.5">
                     <button onClick={() => onToggleActive(table)} className={`p-1.5 rounded-lg transition-all cursor-pointer ${table.isActive ? 'text-primary bg-primary/5' : 'text-gray-500 hover:bg-white/5'}`}>
-                        <span className="material-symbols-outlined text-[18px] leading-none">{table.isActive ? 'visibility' : 'visibility_off'}</span>
+                        {table.isActive ? <Eye size={18} /> : <EyeOff size={18} />}
                     </button>
                     <button onClick={() => onEdit(table)} className="p-1.5 text-gray-500 hover:text-white hover:bg-white/5 rounded-lg cursor-pointer">
-                        <span className="material-symbols-outlined text-[18px] leading-none">edit</span>
+                        <Edit2 size={18} />
                     </button>
                     <button onClick={() => onDelete(table)} className="p-1.5 text-gray-500 hover:text-red-500 hover:bg-red-500/5 rounded-lg transition-all cursor-pointer">
-                        <span className="material-symbols-outlined text-[18px] leading-none">delete</span>
+                        <Trash2 size={18} />
                     </button>
                 </div>
             </div>
@@ -103,8 +104,8 @@ export default function TableCard({
                         disabled={isDownloading !== null}
                         className="flex items-center justify-center gap-1.5 h-9 bg-white/5 border border-white/5 rounded-lg hover:bg-white/10 transition-all cursor-pointer disabled:opacity-50"
                     >
-                        <span className={`material-symbols-outlined text-sm text-gray-400 ${isDownloading === table.id + '-raw' ? 'animate-spin' : ''}`}>
-                            {isDownloading === table.id + '-raw' ? 'sync' : 'download'}
+                        <span className={`text-sm text-gray-400 ${isDownloading === table.id + '-raw' ? 'animate-spin' : ''}`}>
+                            {isDownloading === table.id + '-raw' ? <Loader2 size={14} /> : <Download size={14} />}
                         </span>
                         <span className="text-[8px] font-black uppercase tracking-widest text-gray-500">Image</span>
                     </button>
@@ -113,8 +114,8 @@ export default function TableCard({
                         disabled={isDownloading !== null}
                         className="flex items-center justify-center gap-1.5 h-9 bg-primary/5 border border-primary/10 rounded-lg hover:bg-primary/10 transition-all cursor-pointer disabled:opacity-50"
                     >
-                        <span className={`material-symbols-outlined text-sm text-primary ${isDownloading === table.id + '-branded' ? 'animate-spin' : ''}`}>
-                            {isDownloading === table.id + '-branded' ? 'sync' : 'local_activity'}
+                        <span className={`text-sm text-primary ${isDownloading === table.id + '-branded' ? 'animate-spin' : ''}`}>
+                            {isDownloading === table.id + '-branded' ? <Loader2 size={14} /> : <Ticket size={14} />}
                         </span>
                         <span className="text-[8px] font-black uppercase tracking-widest text-primary/70">Card</span>
                     </button>
@@ -140,12 +141,10 @@ export default function TableCard({
                     <span className="text-[8px] font-black text-gray-600 uppercase tracking-widest">Protocol URL</span>
                     <div className="flex gap-1">
                         <button onClick={handleCopy} className="text-gray-600 hover:text-primary cursor-pointer transition-all">
-                            <span className="material-symbols-outlined text-[14px]">
-                                {copied ? 'check' : 'content_copy'}
-                            </span>
+                            {copied ? <Check size={14} /> : <Copy size={14} />}
                         </button>
                         <button onClick={() => onEditUrl(table)} className="text-gray-600 hover:text-primary cursor-pointer">
-                            <span className="material-symbols-outlined text-[14px]">edit_note</span>
+                            <FileSignature size={14} />
                         </button>
                     </div>
                 </div>

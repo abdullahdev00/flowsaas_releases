@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import type { FC } from 'react';
+import { Check, Plus, PenLine } from 'lucide-react';
 import type { MenuItem } from '../../ordertaker/types';
 
 interface PosItemCardProps {
@@ -42,9 +43,13 @@ const PosItemCard: FC<PosItemCardProps> = ({ item, addToCart, viewMode }) => {
                     ? 'bg-green-500/10 border border-green-500/20 text-green-500'
                     : 'bg-primary/10 border border-primary/20 text-primary group-hover:bg-primary group-hover:text-black'
                     }`}>
-                    <span className="material-symbols-outlined text-lg">
-                        {isAdded ? 'check' : (item.variants && item.variants.length > 0 ? 'stylus' : 'add')}
-                    </span>
+                    {isAdded ? (
+                        <Check className="w-5 h-5" />
+                    ) : (item.variants && item.variants.length > 0 ? (
+                        <PenLine className="w-5 h-5" />
+                    ) : (
+                        <Plus className="w-5 h-5" />
+                    ))}
                 </div>
             </button>
         );
@@ -75,9 +80,13 @@ const PosItemCard: FC<PosItemCardProps> = ({ item, addToCart, viewMode }) => {
                     ? 'bg-green-500/80 border-green-500/20 text-white'
                     : 'bg-black/60 border-white/10 text-primary lg:opacity-0 group-hover:opacity-100'
                     }`}>
-                    <span className="material-symbols-outlined text-[10px] lg:text-base font-bold">
-                        {isAdded ? 'check' : (item.variants && item.variants.length > 0 ? 'stylus' : 'add')}
-                    </span>
+                    {isAdded ? (
+                        <Check className="w-2.5 h-2.5 lg:w-4 lg:h-4 stroke-[3]" />
+                    ) : (item.variants && item.variants.length > 0 ? (
+                        <PenLine className="w-2.5 h-2.5 lg:w-4 lg:h-4 stroke-[3]" />
+                    ) : (
+                        <Plus className="w-2.5 h-2.5 lg:w-4 lg:h-4 stroke-[3]" />
+                    ))}
                 </div>
             </div>
         </button>

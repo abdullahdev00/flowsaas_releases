@@ -1,6 +1,11 @@
 import { useState, useEffect, useMemo } from 'react';
 import { collection, query, onSnapshot, orderBy, where, Timestamp } from 'firebase/firestore';
 import { db } from '../firebase';
+import {
+    Calendar, ChevronDown, Wallet, Database, ShoppingCart,
+    LineChart, Activity, ShieldCheck, ThumbsUp, TrendingUp,
+    TrendingDown, PieChart, Package, ArrowRight, ChevronUp, Package2
+} from 'lucide-react';
 
 
 export default function Analytics() {
@@ -9,7 +14,7 @@ export default function Analytics() {
     const [products, setProducts] = useState<any[]>([]);
     const [deals, setDeals] = useState<any[]>([]);
     const [loading, setLoading] = useState(true);
-    const [selectedTimeRange, setSelectedTimeRange] = useState('Last 7 Days');
+    const [selectedTimeRange, setSelectedTimeRange] = useState('Last 1 Day');
     const [showFullPortfolio, setShowFullPortfolio] = useState(false);
 
 
@@ -123,8 +128,9 @@ export default function Analytics() {
                     const d = deals.find(deal => deal.id === item.id);
                     const master = p || d;
 
+                    const displayName = item.title || master?.title || 'Unknown';
                     counts[key] = {
-                        name: item.title || master?.title || 'Unknown',
+                        name: (displayName && !displayName.toLowerCase().includes('undefined')) ? displayName : (master?.title || 'Unknown'),
                         variantLabel: item.selectedVariant?.label || '',
                         category: item.category || master?.category || 'General',
                         price: item.price || master?.price || 0,
@@ -142,13 +148,15 @@ export default function Analytics() {
         snapshots.forEach(snapshot => {
             const items = snapshot.insights?.items || {};
             Object.entries(items).forEach(([itemId, data]: [string, any]) => {
-                if (!counts[itemId]) {
-                    const p = products.find(prod => prod.id === itemId.split('-')[0]); // Handle variant IDs in key
-                    const d = deals.find(deal => deal.id === itemId.split('-')[0]);
+                const cleanId = itemId.includes('-base') ? itemId.replace('-base', '') : itemId;
+
+                if (!counts[cleanId]) {
+                    const p = products.find(prod => prod.id === cleanId.split('-')[0]);
+                    const d = deals.find(deal => deal.id === cleanId.split('-')[0]);
                     const master = p || d;
 
-                    counts[itemId] = {
-                        name: data.name || master?.title || 'Unknown',
+                    counts[cleanId] = {
+                        name: (data.name && !data.name.toLowerCase().includes('undefined')) ? data.name : (master?.title || 'Unknown'),
                         variantLabel: '', // Name already contains variant label if stored in vault
                         category: master?.category || 'General',
                         price: master?.price || 0,
@@ -157,8 +165,8 @@ export default function Analytics() {
                         img: master?.imageUrl || ''
                     };
                 }
-                counts[itemId].sold += (data.qty || 0);
-                counts[itemId].revenue += (data.revenue || 0);
+                counts[cleanId].sold += (data.qty || 0);
+                counts[cleanId].revenue += (data.revenue || 0);
             });
         });
 
@@ -277,7 +285,7 @@ export default function Analytics() {
                 </div>
                 <div className="flex flex-col sm:flex-row items-center gap-4 w-full lg:w-auto">
                     <div className="relative w-full sm:w-48">
-                        <span className="absolute left-4 top-1/2 -translate-y-1/2 material-symbols-outlined text-primary text-lg z-10">calendar_today</span>
+                        <Calendar className="absolute left-4 top-1/2 -translate-y-1/2 text-primary text-lg z-10" size={18} />
                         <select
                             value={selectedTimeRange}
                             onChange={(e) => setSelectedTimeRange(e.target.value)}
@@ -287,17 +295,10 @@ export default function Analytics() {
                                 <option key={range} value={range} className="bg-[#121212]">{range}</option>
                             ))}
                         </select>
-                        <span className="absolute right-4 top-1/2 -translate-y-1/2 material-symbols-outlined text-gray-500 pointer-events-none text-lg opacity-50">expand_more</span>
+                        <ChevronDown className="absolute right-4 top-1/2 -translate-y-1/2 text-gray-500 pointer-events-none text-lg opacity-50" size={18} />
                     </div>
 
 
-                    <button
-                        onClick={() => window.print()}
-                        className="flex items-center justify-center gap-3 px-6 py-4 bg-primary text-black rounded-2xl text-xs font-black uppercase tracking-widest hover:scale-[1.02] active:scale-[0.98] transition-all shadow-xl shadow-primary/10 cursor-pointer w-full sm:w-auto"
-                    >
-                        <span className="material-symbols-outlined text-base font-black">ios_share</span>
-                        Generate Report
-                    </button>
                 </div>
             </div>
 
@@ -308,32 +309,32 @@ export default function Analytics() {
                     value={`Rs. ${stats.revenue}`}
                     trend="+18.2%"
                     trendUp={true}
-                    icon="payments"
-                    bgIcon="account_balance_wallet"
+                    icon={<Wallet size={24} />}
+                    bgIcon={<Wallet size={120} />}
                 />
                 <StatCard
                     label="Transaction Volume"
                     value={stats.orders}
                     trend="+5.4%"
                     trendUp={true}
-                    icon="database"
-                    bgIcon="shopping_cart"
+                    icon={<Database size={24} />}
+                    bgIcon={<ShoppingCart size={120} />}
                 />
                 <StatCard
                     label="Portfolio Average"
                     value={`Rs. ${stats.avgValue}`}
                     trend="+1.2%"
                     trendUp={true}
-                    icon="analytics"
-                    bgIcon="monitoring"
+                    icon={<LineChart size={24} />}
+                    bgIcon={<Activity size={120} />}
                 />
                 <StatCard
                     label="Guest Sentiment"
                     value={stats.satisfaction}
                     trend="+2.1%"
                     trendUp={true}
-                    icon="verified"
-                    bgIcon="thumb_up"
+                    icon={<ShieldCheck size={24} />}
+                    bgIcon={<ThumbsUp size={120} />}
                 />
             </div>
 
@@ -393,7 +394,7 @@ export default function Analytics() {
                             />
                         )) : (
                             <div className="flex flex-col items-center justify-center space-y-4 py-10 opacity-30 grayscale">
-                                <span className="material-symbols-outlined text-4xl">pie_chart</span>
+                                <PieChart className="text-4xl" size={48} />
                                 <p className="text-gray-500 text-[10px] font-black uppercase tracking-widest">No Sector Intelligence</p>
                             </div>
                         )}
@@ -405,7 +406,7 @@ export default function Analytics() {
                                     <p className="text-white font-black text-sm uppercase tracking-tight">{categoryStats[0].label}</p>
                                 </div>
                                 <div className="size-10 rounded-xl bg-primary shadow-lg shadow-primary/20 flex items-center justify-center text-black">
-                                    <span className="material-symbols-outlined text-xl font-black">trending_up</span>
+                                    <TrendingUp className="text-xl font-black" size={24} />
                                 </div>
                             </div>
                         )}
@@ -418,7 +419,7 @@ export default function Analytics() {
                 <div className="p-6 md:p-8 border-b border-white/5 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 bg-black/20">
                     <div className="flex items-center gap-3">
                         <div className="size-8 rounded-lg bg-primary/10 border border-primary/20 flex items-center justify-center">
-                            <span className="material-symbols-outlined text-primary text-sm font-black">inventory_2</span>
+                            <Package2 className="text-primary text-sm font-black" size={16} />
                         </div>
                         <h3 className="text-lg font-black text-white uppercase tracking-tight">
                             {showFullPortfolio ? `Full Asset Portfolio (${itemsSummary.length})` : 'Top Performance Assets'}
@@ -429,8 +430,8 @@ export default function Analytics() {
                         className="flex items-center gap-2 text-[9px] font-black text-primary hover:text-white uppercase tracking-[0.2em] transition-all group cursor-pointer"
                     >
                         {showFullPortfolio ? 'Collapse Portfolio' : 'Full Portfolio Analysis'}
-                        <span className={`material-symbols-outlined text-xs group-hover:translate-x-1 transition-transform ${showFullPortfolio ? 'rotate-90' : ''}`}>
-                            {showFullPortfolio ? 'expand_less' : 'arrow_forward'}
+                        <span className={`text-xs group-hover:translate-x-1 transition-transform ${showFullPortfolio ? 'rotate-90' : ''}`}>
+                            {showFullPortfolio ? <ChevronUp size={16} /> : <ArrowRight size={16} />}
                         </span>
                     </button>
                 </div>
@@ -464,7 +465,7 @@ export default function Analytics() {
                                 <tr>
                                     <td colSpan={5} className="p-20 text-center opacity-40">
                                         <div className="flex flex-col items-center gap-4">
-                                            <span className="material-symbols-outlined text-4xl">inventory</span>
+                                            <Package className="text-4xl" size={48} />
                                             <p className="text-[10px] font-black uppercase tracking-[0.2em]">Zero Transaction Data</p>
                                         </div>
                                     </td>
@@ -509,13 +510,13 @@ function StatCard({ label, value, trend, trendUp, icon, bgIcon }: any) {
             <div className="absolute top-0 right-0 size-32 bg-primary/5 blur-3xl opacity-0 group-hover:opacity-100 transition-opacity"></div>
 
             <div className="absolute -right-4 -top-4 opacity-[0.03] group-hover:opacity-[0.08] transition-all duration-700 transform group-hover:scale-110 group-hover:-rotate-12 translate-x-4 -translate-y-4">
-                <span className="material-symbols-outlined text-[10rem] text-primary">{bgIcon}</span>
+                <span className="text-[10rem] text-primary">{bgIcon}</span>
             </div>
 
             <div className="flex flex-col h-full justify-between relative z-10">
                 <div className="space-y-4">
                     <div className="size-12 rounded-2xl bg-white/5 border border-white/10 flex items-center justify-center text-primary group-hover:scale-110 group-hover:bg-primary/10 transition-all duration-500">
-                        <span className="material-symbols-outlined font-black">{icon}</span>
+                        <span className="font-black">{icon}</span>
                     </div>
                     <div>
                         <p className="text-gray-500 text-[9px] font-black uppercase tracking-[0.25em] mb-1.5">{label}</p>
@@ -526,7 +527,7 @@ function StatCard({ label, value, trend, trendUp, icon, bgIcon }: any) {
                 <div className="mt-6 pt-6 border-t border-white/5 flex items-center justify-between">
                     <div className={`${trendUp ? 'text-green-500' : 'text-red-500'} flex items-center gap-1.5`}>
                         <div className={`size-5 rounded-lg ${trendUp ? 'bg-green-500/10' : 'bg-red-500/10'} flex items-center justify-center`}>
-                            <span className="material-symbols-outlined text-xs font-black">{trendUp ? 'trending_up' : 'trending_down'}</span>
+                            <span className="text-xs font-black">{trendUp ? <TrendingUp size={14} /> : <TrendingDown size={14} />}</span>
                         </div>
                         <span className="text-[10px] font-black uppercase tracking-widest">{trend}</span>
                     </div>

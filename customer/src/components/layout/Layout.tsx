@@ -1,4 +1,5 @@
 import React from 'react';
+import { Gavel, Phone } from 'lucide-react';
 import Navbar from './Navbar';
 import Footer from './Footer';
 import { useAuthStore } from '../../store/useAuthStore';
@@ -52,7 +53,7 @@ export default function Layout({ children }: { children: React.ReactNode }) {
 
                     <div className="relative bg-surface border border-white/5 rounded-[2.5rem] w-full max-w-md p-10 shadow-2xl animate-in zoom-in-95 duration-500 text-center">
                         <div className="size-24 rounded-full bg-danger/10 flex items-center justify-center text-danger mx-auto mb-8 animate-pulse">
-                            <span className="material-symbols-outlined text-5xl">gavel</span>
+                            <Gavel size={20} />
                         </div>
 
                         <div className="space-y-4">
@@ -69,7 +70,7 @@ export default function Layout({ children }: { children: React.ReactNode }) {
                                 href={`tel:${settings?.phone || ''}`}
                                 className="w-full py-4 bg-white/5 border border-white/10 rounded-2xl text-white font-black uppercase tracking-widest hover:bg-white/10 transition-all flex items-center justify-center gap-3 cursor-pointer"
                             >
-                                <span className="material-symbols-outlined text-xl">call</span>
+                                <Phone size={20} />
                                 Call Administration
                             </a>
 

@@ -3,6 +3,7 @@ import { useCartStore } from '../../../store/useCartStore';
 import { useSettingsStore } from '../../../store/useSettingsStore';
 import OptimizedImage from '../../ui/OptimizedImage';
 import type { DeliveryMethod } from '../../../pages/Checkout';
+import { ShoppingCart, Gift, Wallet, ArrowRight } from 'lucide-react';
 
 interface CheckoutSummaryProps {
     deliveryMethod: DeliveryMethod;
@@ -37,7 +38,7 @@ export default function CheckoutSummary({ deliveryMethod, onPlaceOrder, isProces
     if (items.length === 0) {
         return (
             <div className="sticky top-28 flex flex-col gap-6 bg-surface p-8 rounded-2xl border border-dark/10 shadow-lg items-center justify-center py-12">
-                <span className="material-symbols-outlined text-muted text-6xl mb-4">shopping_cart_off</span>
+                <ShoppingCart size={60} className="text-muted mb-4" />
                 <p className="text-muted font-bold tracking-widest uppercase text-sm">Cart is empty</p>
                 <button
                     onClick={() => navigate('/menu')}
@@ -127,7 +128,7 @@ export default function CheckoutSummary({ deliveryMethod, onPlaceOrder, isProces
                     <div className="flex flex-col gap-2 bg-green-400/5 p-3 rounded-lg border border-green-400/10">
                         <div className="flex justify-between items-center text-green-400 text-[10px] font-black uppercase tracking-widest border-b border-green-400/10 pb-1.5 mb-1">
                             <span>Free Gifts Included ({appliedCoupon.freeItems.length})</span>
-                            <span className="material-symbols-outlined text-xs">card_giftcard</span>
+                            <Gift size={12} />
                         </div>
                         <div className="space-y-1">
                             {appliedCoupon.freeItems.map((gift: any, idx: number) => (
@@ -175,7 +176,7 @@ export default function CheckoutSummary({ deliveryMethod, onPlaceOrder, isProces
                     if (timing === 'before') {
                         return (
                             <div className="flex items-start gap-3 p-3 bg-primary/10 rounded-xl border border-primary/20 mt-2">
-                                <span className="material-symbols-outlined text-primary text-sm mt-0.5">account_balance_wallet</span>
+                                <Wallet size={16} className="text-primary mt-0.5" />
                                 <div className="flex flex-col gap-0.5">
                                     <p className="text-[10px] font-black uppercase text-primary tracking-widest leading-tight">Advance Payment Required</p>
                                     <p className="text-[9px] text-muted leading-tight">For {deliveryMethod}, you need to pay before placing the order.</p>
@@ -204,7 +205,7 @@ export default function CheckoutSummary({ deliveryMethod, onPlaceOrder, isProces
                                 deliveryMethod === 'pickup' ? settings?.paymentTiming?.pickup :
                                     settings?.paymentTiming?.dineIn) === 'before' ? 'Pay & Place Order' : 'Place Order'}
                         </span>
-                        <span className="material-symbols-outlined group-hover:translate-x-1 transition-transform">arrow_forward</span>
+                        <ArrowRight className="group-hover:translate-x-1 transition-transform" />
                     </>
                 )}
             </button>

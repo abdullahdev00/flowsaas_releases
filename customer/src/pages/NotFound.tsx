@@ -1,4 +1,5 @@
 import { Link } from 'react-router-dom';
+import { UtensilsCrossed } from 'lucide-react';
 
 export default function NotFound() {
     return (
@@ -9,9 +10,7 @@ export default function NotFound() {
                         404
                     </h1>
                     <div className="absolute inset-0 flex items-center justify-center">
-                        <span className="material-symbols-outlined text- primary text-7xl drop-shadow-lg">
-                            restaurant_menu
-                        </span>
+                        <UtensilsCrossed size={72} className="text-primary drop-shadow-lg" />
                     </div>
                 </div>
 

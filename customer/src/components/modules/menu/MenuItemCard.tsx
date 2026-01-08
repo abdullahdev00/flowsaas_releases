@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
+import { Heart, Ban, X, CheckCircle, List, ShoppingCart } from 'lucide-react';
 import OptimizedImage from '../../ui/OptimizedImage';
 import { useUserProfileStore } from '../../../store/useUserProfileStore';
 import { useSettingsStore } from '../../../store/useSettingsStore';
@@ -88,9 +89,7 @@ export default function MenuItemCard({ id, title, price, description, image, bad
                                 className={`size-10 backdrop-blur-md rounded-full flex items-center justify-center transition-colors border border-dark/10 cursor-pointer ${isFavorite ? 'bg-primary text-white hover:bg-primary-light' : 'bg-white/40 text-main hover:bg-primary hover:text-white'}`}
                                 onClick={handleToggleFavorite}
                             >
-                                <span className={`material-symbols-outlined text-lg ${isFavorite ? 'fill-current' : ''}`}>
-                                    {isFavorite ? 'favorite' : 'favorite_border'}
-                                </span>
+                                <Heart size={18} className={`${isFavorite ? 'fill-current' : ''}`} />
                             </button>
                         </div>
 
@@ -129,28 +128,26 @@ export default function MenuItemCard({ id, title, price, description, image, bad
                                 onClick={handleAdd}
                             >
                                 {isStoreClosed ? (
-                                    <>Store Closed <span className="material-symbols-outlined text-lg">close</span></>
+                                    <>Store Closed <X size={18} /></>
                                 ) : isInvalidMethod ? (
                                     <span className="text-danger flex items-center gap-2">
                                         {isCounterOrder ? 'Kiosk Off' : (isDineInOff ? 'Dine-in Off' : 'Table Inactive')}
-                                        <span className="material-symbols-outlined text-lg">block</span>
+                                        <Ban size={18} />
                                     </span>
                                 ) : isAvailable ? (
                                     isAdded ? (
                                         <>
-                                            <span className="material-symbols-outlined text-xl animate-success-check">check_circle</span>
+                                            <CheckCircle size={20} className="animate-success-check" />
                                             <span className="tracking-[0.2em]">In your cart!</span>
                                         </>
                                     ) : (
                                         <>
                                             {hasVariants ? 'Select Options' : 'Add to Order'}
-                                            <span className="material-symbols-outlined text-lg">
-                                                {hasVariants ? 'list' : 'add_shopping_cart'}
-                                            </span>
+                                            {hasVariants ? <List size={18} /> : <ShoppingCart size={18} />}
                                         </>
                                     )
                                 ) : (
-                                    <>Out of Stock <span className="material-symbols-outlined text-lg">block</span></>
+                                    <>Out of Stock <Ban size={18} /></>
                                 )}
 
                                 {/* Shimmer effect for success */}

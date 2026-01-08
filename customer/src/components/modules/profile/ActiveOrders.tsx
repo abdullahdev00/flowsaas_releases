@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuthStore } from '../../../store/useAuthStore';
 import { useOrderStore } from '../../../store/useOrderStore';
+import { ShoppingBag, RefreshCw, AlertCircle, ScrollText, Gift, ChevronDown, Truck, Store, MapPin, FileText } from 'lucide-react';
 
 export default function ActiveOrders() {
     const { user } = useAuthStore();
@@ -60,7 +61,7 @@ export default function ActiveOrders() {
             <div className="flex justify-between items-end mb-6 border-b border-dark/10 pb-4">
                 <div>
                     <h3 className="text-xl font-bold text-main flex items-center gap-2">
-                        <span className="material-symbols-outlined text-primary">shopping_bag</span>
+                        <ShoppingBag className="text-primary" />
                         Active Orders
                     </h3>
                     <div className="flex items-center gap-2 mt-1">
@@ -77,15 +78,14 @@ export default function ActiveOrders() {
                     disabled={isRefreshing}
                     className="p-2 rounded-lg bg-dark/5 border border-dark/10 text-muted hover:text-primary hover:border-primary transition-all disabled:opacity-50 cursor-pointer group"
                 >
-                    <span className={`material-symbols-outlined text-xl ${isRefreshing ? 'animate-spin' : 'group-hover:rotate-180 transition-transform duration-500'}`}>
-                        refresh
-                    </span>
+
+                    <RefreshCw size={20} className={`${isRefreshing ? 'animate-spin' : 'group-hover:rotate-180 transition-transform duration-500'}`} />
                 </button>
             </div>
 
             {error && (
                 <div className="p-4 bg-red-500/10 border border-red-500/20 rounded-xl mb-4 flex items-center gap-3 text-red-500 text-sm">
-                    <span className="material-symbols-outlined">error</span>
+                    <AlertCircle />
                     {error}
                 </div>
             )}
@@ -93,7 +93,7 @@ export default function ActiveOrders() {
             {orders.length === 0 ? (
                 <div className="bg-surface border border-dashed border-dark/20 rounded-2xl p-8 flex flex-col items-center justify-center text-center">
                     <div className="size-12 rounded-full bg-dark/5 flex items-center justify-center mb-3">
-                        <span className="material-symbols-outlined text-2xl text-muted/50">receipt_long</span>
+                        <ScrollText className="size-6 text-muted/50" />
                     </div>
                     <p className="text-muted text-sm font-medium">No active orders at the moment.</p>
                     <p className="text-muted/60 text-xs mt-1">When you place an order, it will appear here.</p>
@@ -160,12 +160,10 @@ export default function ActiveOrders() {
                                                 className="size-10 rounded-xl bg-primary/10 border border-primary/20 text-primary flex items-center justify-center hover:bg-primary hover:text-white transition-all shadow-sm group/btn"
                                                 title="View Success Screen"
                                             >
-                                                <span className="material-symbols-outlined text-xl font-bold">receipt_long</span>
+                                                <ScrollText size={20} className="font-bold" />
                                             </Link>
 
-                                            <span className={`material-symbols-outlined text-muted/60 transition-transform duration-300 hidden md:block ${isExpanded ? 'rotate-180 text-primary' : ''}`}>
-                                                expand_more
-                                            </span>
+                                            <ChevronDown className={`text-muted/60 transition-transform duration-300 hidden md:block ${isExpanded ? 'rotate-180 text-primary' : ''}`} />
                                         </div>
                                     </div>
                                 </div>
@@ -188,7 +186,7 @@ export default function ActiveOrders() {
                                                                     <div className="flex items-center gap-3">
                                                                         <div className={`size-8 rounded-lg flex items-center justify-center font-bold text-xs relative ${item.isGift ? 'bg-primary text-white shadow-sm' : 'bg-darker text-primary'}`}>
                                                                             {item.isGift ? (
-                                                                                <span className="material-symbols-outlined text-[16px] font-black">card_giftcard</span>
+                                                                                <Gift size={16} />
                                                                             ) : item.quantity}
                                                                         </div>
                                                                         <div>
@@ -230,7 +228,7 @@ export default function ActiveOrders() {
                                                             {order.appliedCoupon?.freeItems && order.appliedCoupon.freeItems.length > 0 && (
                                                                 <div className="flex flex-col gap-2 text-[11px] text-success font-bold bg-success/5 p-2 rounded-lg border border-success/10 mb-2">
                                                                     <span className="flex items-center gap-2 border-b border-success/10 pb-1">
-                                                                        <span className="material-symbols-outlined text-xs">card_giftcard</span>
+                                                                        <Gift size={12} />
                                                                         Free Gifts Included
                                                                     </span>
                                                                     <div className="space-y-1">
@@ -274,9 +272,7 @@ export default function ActiveOrders() {
                                                         <div className="space-y-4">
                                                             <div className="flex gap-4">
                                                                 <div className="size-10 rounded-full bg-primary/10 border border-primary/20 flex items-center justify-center shrink-0">
-                                                                    <span className="material-symbols-outlined text-primary text-xl">
-                                                                        {order.deliveryMethod === 'delivery' ? 'local_shipping' : 'storefront'}
-                                                                    </span>
+                                                                    {order.deliveryMethod === 'delivery' ? <Truck className="text-primary text-xl" /> : <Store className="text-primary text-xl" />}
                                                                 </div>
                                                                 <div>
                                                                     <p className="text-xs text-muted font-bold uppercase tracking-tighter">Method</p>
@@ -287,7 +283,7 @@ export default function ActiveOrders() {
                                                             {order.deliveryMethod !== 'pickup' && (
                                                                 <div className="flex gap-4">
                                                                     <div className="size-10 rounded-full bg-primary/10 border border-primary/20 flex items-center justify-center shrink-0">
-                                                                        <span className="material-symbols-outlined text-primary text-xl">location_on</span>
+                                                                        <MapPin className="text-primary text-xl" />
                                                                     </div>
                                                                     <div>
                                                                         <p className="text-xs text-muted font-bold uppercase tracking-tighter">Address</p>
@@ -299,7 +295,7 @@ export default function ActiveOrders() {
                                                             {(order as any).instructions && (
                                                                 <div className="flex gap-4">
                                                                     <div className="size-10 rounded-full bg-primary/10 border border-primary/20 flex items-center justify-center shrink-0">
-                                                                        <span className="material-symbols-outlined text-primary text-xl">description</span>
+                                                                        <FileText className="text-primary text-xl" />
                                                                     </div>
                                                                     <div>
                                                                         <p className="text-xs text-muted font-bold uppercase tracking-tighter">Instructions</p>
@@ -316,7 +312,7 @@ export default function ActiveOrders() {
                                                             className="text-muted hover:text-primary transition-colors text-xs font-bold uppercase tracking-widest flex items-center gap-2 cursor-pointer"
                                                         >
                                                             Close Details
-                                                            <span className="material-symbols-outlined text-sm rotate-180">expand_more</span>
+                                                            <ChevronDown size={14} className="rotate-180" />
                                                         </button>
                                                     </div>
                                                 </div>
@@ -327,7 +323,7 @@ export default function ActiveOrders() {
                             </div>
                         );
                     })}
-                </div>
+                </div >
             )
             }
         </div >

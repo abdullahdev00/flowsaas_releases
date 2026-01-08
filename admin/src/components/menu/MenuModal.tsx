@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { db } from '../../firebase';
 import { collection, addDoc, updateDoc, doc, serverTimestamp } from 'firebase/firestore';
+import { X, Image, List, Plus, CheckCircle2, XCircle, Trash2 } from 'lucide-react';
 
 interface Variant {
     id: string;
@@ -92,7 +93,7 @@ export default function MenuModal({ onClose, editingItem, categories }: MenuModa
                         {editingItem ? 'Edit Menu Item' : 'Add New Item'}
                     </h2>
                     <button onClick={onClose} className="size-8 rounded-full bg-white/5 flex items-center justify-center text-gray-500 hover:text-white transition-all cursor-pointer">
-                        <span className="material-symbols-outlined text-xl">close</span>
+                        <X className="w-5 h-5" />
                     </button>
                 </div>
 
@@ -107,7 +108,7 @@ export default function MenuModal({ onClose, editingItem, categories }: MenuModa
                                     }} />
                                 ) : (
                                     <div className="absolute inset-0 flex flex-col items-center justify-center text-gray-700 gap-2">
-                                        <span className="material-symbols-outlined text-4xl">image</span>
+                                        <Image className="w-10 h-10" />
                                         <span className="text-[10px] font-bold uppercase">No Image</span>
                                     </div>
                                 )}
@@ -199,7 +200,7 @@ export default function MenuModal({ onClose, editingItem, categories }: MenuModa
                     <div className="space-y-4 pt-6 border-t border-white/5">
                         <div className="flex justify-between items-center">
                             <h3 className="text-sm font-black text-white uppercase tracking-widest flex items-center gap-2">
-                                <span className="material-symbols-outlined text-primary text-lg">format_list_bulleted</span>
+                                <List className="w-5 h-5 text-primary" />
                                 Item Variants
                             </h3>
                             <button
@@ -207,7 +208,7 @@ export default function MenuModal({ onClose, editingItem, categories }: MenuModa
                                 onClick={addVariant}
                                 className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-primary/10 border border-primary/20 text-primary text-[10px] font-bold uppercase tracking-wider hover:bg-primary hover:text-black transition-all cursor-pointer"
                             >
-                                <span className="material-symbols-outlined text-sm">add</span>
+                                <Plus className="w-4 h-4" />
                                 Add Variant
                             </button>
                         </div>
@@ -227,7 +228,7 @@ export default function MenuModal({ onClose, editingItem, categories }: MenuModa
                                                 className={`size-8 rounded-lg border flex items-center justify-center transition-all cursor-pointer ${v.isAvailable ? 'bg-green-500/10 border-green-500/20 text-green-500' : 'bg-red-500/10 border-red-500/20 text-red-500'}`}
                                                 title={v.isAvailable ? 'Available' : 'Unavailable'}
                                             >
-                                                <span className="material-symbols-outlined text-sm">{v.isAvailable ? 'check_circle' : 'cancel'}</span>
+                                                {v.isAvailable ? <CheckCircle2 className="w-4 h-4" /> : <XCircle className="w-4 h-4" />}
                                             </button>
                                         </div>
                                         <div className="sm:col-span-5">
@@ -263,7 +264,7 @@ export default function MenuModal({ onClose, editingItem, categories }: MenuModa
                                                 onClick={() => removeVariant(v.id)}
                                                 className="size-8 rounded-lg bg-red-500/10 border border-red-500/20 text-red-500 hover:bg-red-500 hover:text-white transition-all flex items-center justify-center cursor-pointer"
                                             >
-                                                <span className="material-symbols-outlined text-sm">delete</span>
+                                                <Trash2 className="w-4 h-4" />
                                             </button>
                                         </div>
                                     </div>

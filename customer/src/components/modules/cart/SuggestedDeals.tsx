@@ -4,6 +4,7 @@ import { useCartStore } from '../../../store/useCartStore';
 import { useSettingsStore } from '../../../store/useSettingsStore';
 import type { DealItem } from '../../../types/deals';
 import OptimizedImage from '../../ui/OptimizedImage';
+import { Sparkles, Plus } from 'lucide-react';
 
 export default function SuggestedDeals() {
     const { data: deals = [] } = useDeals();
@@ -21,7 +22,7 @@ export default function SuggestedDeals() {
             <div className="absolute top-0 right-0 w-32 h-32 bg-primary/10 rounded-full blur-3xl"></div>
 
             <div className="flex items-center gap-3 mb-6">
-                <span className="material-symbols-outlined text-primary text-2xl animate-bounce">magic_button</span>
+                <Sparkles className="text-primary animate-bounce" size={24} />
                 <h3 className="text-xl font-bold text-main tracking-tight">Upgrade to a Master Bundle?</h3>
             </div>
 
@@ -62,7 +63,7 @@ export default function SuggestedDeals() {
                                 }}
                                 className={`p-2 rounded-lg transition-all shadow-lg ${isStoreClosed ? 'bg-dark/10 text-muted cursor-not-allowed shadow-none' : 'bg-primary/20 text-primary hover:bg-primary hover:text-white cursor-pointer shadow-primary/10'}`}
                             >
-                                <span className="material-symbols-outlined text-xl">add</span>
+                                <Plus size={20} />
                             </button>
                         </Link>
                     )
