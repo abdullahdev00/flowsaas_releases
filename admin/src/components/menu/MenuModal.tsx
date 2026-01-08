@@ -1,7 +1,8 @@
-import { useState, type FormEvent } from 'react';
+import { useState, useRef, type FormEvent } from 'react';
 import { db } from '../../firebase';
 import { collection, addDoc, updateDoc, doc, serverTimestamp } from 'firebase/firestore';
 import { X, Image, List, Plus, CheckCircle2, XCircle, Trash2 } from 'lucide-react';
+import { uploadToCloudinary } from '../../utils/cloudinary';
 
 interface Variant {
     id: string;
@@ -56,6 +57,26 @@ export default function MenuModal({ onClose, editingItem, categories }: MenuModa
         }));
     };
 
+    const [isUploading, setIsUploading] = useState(false);
+    const fileInputRef = useRef<HTMLInputElement>(null);
+
+    const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+
+        setIsUploading(true);
+
+        try {
+            const optimizedUrl = await uploadToCloudinary(file);
+            setFormData(prev => ({ ...prev, imageUrl: optimizedUrl }));
+        } catch (error: any) {
+            alert(`Upload failed: ${error.message}`);
+        } finally {
+            setIsUploading(false);
+            if (fileInputRef.current) fileInputRef.current.value = '';
+        }
+    };
+
     const handleSubmit = async (e: FormEvent) => {
         e.preventDefault();
         setLoading(true);
@@ -100,27 +121,52 @@ export default function MenuModal({ onClose, editingItem, categories }: MenuModa
                 <form onSubmit={handleSubmit} className="space-y-8">
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
                         <div className="space-y-4">
-                            <label className="text-[10px] font-bold text-gray-500 uppercase tracking-widest ml-1">Item Image Preview</label>
-                            <div className="aspect-video md:aspect-square w-full rounded-xl sm:rounded-2xl border border-white/10 overflow-hidden relative bg-black/50">
-                                {formData.imageUrl ? (
-                                    <img src={formData.imageUrl} className="w-full h-full object-cover" alt="Preview" onError={(e) => {
-                                        (e.target as HTMLImageElement).src = 'https://placehold.co/600x600/121212/D4AF37?text=Invalid+URL';
-                                    }} />
+                            <label className="text-[10px] font-bold text-gray-500 uppercase tracking-widest ml-1">Product Media</label>
+
+                            <input
+                                type="file"
+                                ref={fileInputRef}
+                                onChange={handleFileUpload}
+                                accept="image/*"
+                                className="hidden"
+                            />
+
+                            <div
+                                onClick={() => !isUploading && fileInputRef.current?.click()}
+                                className={`aspect-video md:aspect-square w-full rounded-xl sm:rounded-2xl border border-white/10 overflow-hidden relative bg-black/50 group cursor-pointer hover:border-primary/50 transition-all flex items-center justify-center ${isUploading ? 'cursor-wait opacity-70' : ''}`}
+                            >
+                                {isUploading ? (
+                                    <div className="flex flex-col items-center gap-3">
+                                        <div className="size-10 border-2 border-primary border-t-transparent rounded-full animate-spin"></div>
+                                        <p className="text-[10px] font-black text-primary uppercase tracking-[0.2em]">Optimizing...</p>
+                                    </div>
+                                ) : formData.imageUrl ? (
+                                    <>
+                                        <img src={formData.imageUrl} className="w-full h-full object-cover group-hover:opacity-40 transition-opacity" alt="Preview" />
+                                        <div className="absolute inset-0 flex flex-col items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity bg-black/20">
+                                            <Plus className="w-8 h-8 text-primary mb-2" />
+                                            <span className="text-[10px] font-bold uppercase text-white">Change Image</span>
+                                        </div>
+                                    </>
                                 ) : (
-                                    <div className="absolute inset-0 flex flex-col items-center justify-center text-gray-700 gap-2">
-                                        <Image className="w-10 h-10" />
-                                        <span className="text-[10px] font-bold uppercase">No Image</span>
+                                    <div className="absolute inset-0 flex flex-col items-center justify-center text-gray-500 gap-4 group-hover:text-primary transition-colors">
+                                        <div className="size-16 rounded-full bg-white/5 flex items-center justify-center border border-white/10 group-hover:border-primary/20">
+                                            <Image className="w-8 h-8" />
+                                        </div>
+                                        <div className="text-center">
+                                            <p className="text-[11px] font-black uppercase tracking-widest">Select Image</p>
+                                            <p className="text-[9px] text-gray-600 mt-1 uppercase italic">Browse or Drag & Drop</p>
+                                        </div>
                                     </div>
                                 )}
                             </div>
                             <div className="space-y-2">
-                                <label className="text-[10px] font-bold text-gray-400 uppercase tracking-widest ml-1">Image URL</label>
+                                <label className="text-[10px] font-bold text-gray-400 uppercase tracking-widest ml-1">Image URL (Optional)</label>
                                 <input
-                                    required
                                     className="w-full bg-dark border border-white/10 rounded-xl py-2.5 sm:py-3 px-4 text-white text-[11px] sm:text-xs focus:ring-1 focus:ring-primary outline-none"
                                     value={formData.imageUrl}
                                     onChange={e => setFormData({ ...formData, imageUrl: e.target.value })}
-                                    placeholder="Paste image link here..."
+                                    placeholder="Upload above or paste link..."
                                 />
                             </div>
                         </div>
