@@ -24,7 +24,7 @@ export const generateThermalReceiptData = async (
         <Printer type="epson" width={42}>
             {/* Header */}
             <Text align="center" size={{ width: 2, height: 2 }} bold>
-                {isKOT ? 'KITCHEN ORDER' : restaurantName}
+                {isKOT ? '*** K.O.T ***' : restaurantName}
             </Text>
 
             {!isKOT && settings?.address && (
@@ -38,66 +38,108 @@ export const generateThermalReceiptData = async (
 
             {/* Order Info */}
             <Row
-                left={`Order: #${order.orderNumber || '000'}`}
-                right={new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                left={`ID: #${order.orderNumber || order.id.slice(-6).toUpperCase()}`}
+                right={new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: true })}
             />
             <Row
-                left={`Type: ${order.deliveryMethod?.toUpperCase()}`}
-                right={order.tableNumber ? `Table: ${order.tableNumber}` : ''}
+                left={`TYPE: ${order.deliveryMethod?.toUpperCase()}`}
+                right={order.tableNumber ? `TABLE: ${order.tableNumber}` : ''}
             />
+
+            {/* Customer Details for Delivery/Customer Slip */}
             {order.contactInfo?.fullName && (
-                <Text>Customer: {order.contactInfo.fullName}</Text>
+                <Text bold={isKOT}>NAME: {order.contactInfo.fullName.toUpperCase()}</Text>
+            )}
+
+            {!isKOT && order.contactInfo?.phoneNumber && (
+                <Text>PHONE: {order.contactInfo.phoneNumber}</Text>
+            )}
+
+            {/* Address ONLY for Delivery and NOT for KOT to save space, but KOT might need it for rider tagging */}
+            {!isKOT && order.deliveryMethod === 'delivery' && order.shippingAddress && (
+                <Text>ADDR: {order.shippingAddress}</Text>
             )}
 
             <Line />
 
             {/* Items */}
-            <Text bold>ITEMS QTY / PRICE</Text>
+            <Text bold size={isKOT ? { width: 1, height: 2 } : undefined}>
+                ITEMS & QTY
+            </Text>
             <Line />
 
             {order.items.map((item: any, idx: number) => (
                 <div key={idx}>
                     <Row
-                        left={item.title}
-                        right={`${item.quantity} x ${item.price}`}
+                        left={`${item.quantity} x ${item.title.toUpperCase()}`}
+                        right={isKOT ? '' : (item.price * item.quantity).toFixed(0)}
                     />
+
+                    {/* Variant Details */}
                     {item.selectedVariant && (
-                        <Text>- {item.selectedVariant.label || item.selectedVariant.name}</Text>
+                        <Text>  {'>'} {item.selectedVariant.label || item.selectedVariant.name}</Text>
                     )}
+
+                    {/* Deal Contents Breakdown - CRITICAL for Kitchen */}
+                    {item.category === 'deals' && item.items && (
+                        <div className="pl-4">
+                            {item.items.map((sub: any, sIdx: number) => (
+                                <Text key={sIdx}>  - {sub.quantity}x {sub.productTitle} {sub.variantLabel ? `(${sub.variantLabel})` : ''}</Text>
+                            ))}
+                        </div>
+                    )}
+
+                    {/* Cooking/Special Notes */}
                     {item.notes && (
-                        <Text>Note: {item.notes}</Text>
+                        <Text bold>  NOTE: {item.notes}</Text>
                     )}
+
+                    <Br />
                 </div>
             ))}
 
             <Line />
 
+            {/* Kitchen Instructions for the whole order */}
+            {(order.kitchenInstructions || order.instructions) && (
+                <>
+                    <Text bold>KITCHEN MSG:</Text>
+                    <Text>{order.kitchenInstructions || order.instructions}</Text>
+                    <Line />
+                </>
+            )}
+
             {/* Totals - Only for customer receipt */}
             {!isKOT && (
                 <>
-                    <Row left="Subtotal" right={`Rs. ${order.subtotal}`} />
-                    {order.tax > 0 && <Row left={`Tax (${settings?.taxPercentage}%)`} right={`Rs. ${order.tax}`} />}
-                    {order.deliveryFee > 0 && <Row left="Delivery" right={`Rs. ${order.deliveryFee}`} />}
-                    {order.packagingCharges > 0 && <Row left="Packaging" right={`Rs. ${order.packagingCharges}`} />}
+                    <Row left="SUBTOTAL" right={`Rs. ${order.subtotal?.toFixed(0)}`} />
+                    {order.discount > 0 && <Row left="DISCOUNT" right={`-Rs. ${order.discount?.toFixed(0)}`} />}
+                    {order.tax > 0 && <Row left={`TAX (${settings?.taxPercentage}%)`} right={`Rs. ${order.tax?.toFixed(0)}`} />}
+                    {order.deliveryFee > 0 && <Row left="DELIVERY" right={`Rs. ${order.deliveryFee?.toFixed(0)}`} />}
+                    {order.packagingCharges > 0 && <Row left="PACKAGING" right={`Rs. ${order.packagingCharges?.toFixed(0)}`} />}
                     <Line />
-                    <Row
-                        left="TOTAL"
-                        right={`Rs. ${order.total}`}
-                    />
+                    <Text align="right" size={{ width: 1, height: 1 }} bold>
+                        TOTAL: Rs. {order.total?.toFixed(0)}
+                    </Text>
                     <Line />
+
+                    {/* Payment Status */}
                     <Br />
-                    <Text align="center">Thank you for your visit!</Text>
+                    <Text align="center" bold>
+                        PAYMENT: {(order.paymentStatus === 'paid') ? 'PAID / ONLINE' : 'CASH ON DELIVERY'}
+                    </Text>
                     <Br />
+
+                    <Text align="center">Thank you! Visit again.</Text>
                     <QRCode align="center" content={`order-${order.id}`} />
+                    <Br />
                 </>
             )}
 
             {/* Footer for KOT */}
             {isKOT && (
                 <>
-                    <Br />
-                    <Text align="center" bold size={{ width: 1, height: 2 }}>*** KOT ***</Text>
-                    <Br />
+                    <Text align="center" bold size={{ width: 1, height: 2 }}>* END OF KOT *</Text>
                 </>
             )}
 
