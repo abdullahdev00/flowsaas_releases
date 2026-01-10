@@ -76,7 +76,7 @@ export const useSettingsStore = create<SettingsStore>()(
 
                 // By default, we want fresh data on every page load/refresh
                 // We only skip if force is false AND we have very recent data (less than 10 seconds)
-                const STALE_THRESHOLD = 10000; // 10 seconds for ultra-fresh data
+                const STALE_THRESHOLD = 30 * 60 * 1000; // 30 minutes
 
                 if (!force && lastFetched && (now - lastFetched < STALE_THRESHOLD)) {
                     return;
