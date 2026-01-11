@@ -10,7 +10,10 @@ import {
     query,
     orderBy,
     arrayUnion,
-    runTransaction
+    runTransaction,
+    where,
+    limit,
+    getDocs
 } from 'firebase/firestore';
 import { useSearch } from '../context/SearchContext';
 import { useAuth } from '../context/AuthContext';
@@ -36,6 +39,9 @@ export default function OrderTaker() {
     const [menuItems, setMenuItems] = useState<MenuItem[]>([]);
     const [categories, setCategories] = useState<Category[]>([]);
     const [allCustomers, setAllCustomers] = useState<Customer[]>([]);
+    const [isCustomerLoading, setIsCustomerLoading] = useState(false);
+    const [searchCache, setSearchCache] = useState<Record<string, Customer[]>>({});
+    const [hasSearched, setHasSearched] = useState(false);
     const [tables, setTables] = useState<Table[]>([]);
     const [selectedCategory, setSelectedCategory] = useState('all');
     const [settings, setSettings] = useState<any>(null);
@@ -91,7 +97,6 @@ export default function OrderTaker() {
     useEffect(() => {
         const qProducts = query(collection(db, 'products'), orderBy('category', 'asc'));
         const qCategories = query(collection(db, 'categories'), orderBy('order', 'asc'));
-        const qCustomers = query(collection(db, 'users'), orderBy('displayName', 'asc'));
         const qDeals = query(collection(db, 'deals'), orderBy('createdAt', 'desc'));
         const qTables = query(collection(db, 'tables'), orderBy('number', 'asc'));
 
@@ -128,13 +133,8 @@ export default function OrderTaker() {
             setCategories(cats);
         });
 
-        const unsubCustomers = onSnapshot(qCustomers, (snapshot) => {
-            const customers = snapshot.docs.map(doc => ({
-                id: doc.id,
-                ...doc.data()
-            })) as Customer[];
-            setAllCustomers(customers);
-        });
+        // Removed bulk customers snapshot for better performance and lower bill
+        // Search is now powered by handleSearchCustomers on-demand
 
         const unsubTables = onSnapshot(qTables, (snapshot) => {
             const tableItems = snapshot.docs.map(doc => ({
@@ -203,7 +203,6 @@ export default function OrderTaker() {
             unsubProducts();
             unsubDeals();
             unsubCategories();
-            unsubCustomers();
             unsubTables();
             unsubSettings();
             unsubActiveOrders();
@@ -219,16 +218,129 @@ export default function OrderTaker() {
         });
     }, [menuItems, selectedCategory, searchQuery]);
 
-    const filteredCustomers = useMemo(() => {
-        if (!customerSearchQuery.trim()) return [];
-        return allCustomers.filter(c =>
-            !c.isBlocked && (
-                c.displayName?.toLowerCase().includes(customerSearchQuery.toLowerCase()) ||
-                c.phoneNumber?.includes(customerSearchQuery) ||
-                c.whatsappNumber?.includes(customerSearchQuery)
-            )
-        ).slice(0, 5);
-    }, [allCustomers, customerSearchQuery]);
+    const handleSearchCustomers = async (queryStr: string) => {
+        const normalizedQuery = queryStr.trim();
+        if (!normalizedQuery) {
+            setAllCustomers([]);
+            setHasSearched(false);
+            return;
+        }
+
+        // Check Cache first to save reads
+        if (searchCache[normalizedQuery]) {
+            setAllCustomers(searchCache[normalizedQuery]);
+            setShowCustomerSearch(true);
+            setHasSearched(true);
+            return;
+        }
+
+        setIsCustomerLoading(true);
+        setHasSearched(false);
+        try {
+            const isNumeric = /^\+?[\d\s-]+$/.test(normalizedQuery);
+            let results: Customer[] = [];
+
+            if (isNumeric) {
+                // Professional Phone Normalization
+                let clean = normalizedQuery.replace(/[\s-+]/g, '');
+                if (clean.startsWith('92')) clean = clean.slice(2);
+                if (clean.startsWith('0')) clean = clean.slice(1);
+
+                const variations = [
+                    '0' + clean,
+                    '+92' + clean,
+                    '92' + clean,
+                    clean
+                ];
+
+                const q = query(
+                    collection(db, 'users'),
+                    where('phoneNumber', 'in', variations),
+                    limit(5)
+                );
+                const snapshot = await getDocs(q);
+                results = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Customer));
+
+                // Partial Search Fallback: Try main formats (03..., +92...) if exact match fails
+                if (results.length === 0 && clean.length >= 3) {
+                    const prefix0 = '0' + clean;
+                    const q0 = query(
+                        collection(db, 'users'),
+                        where('phoneNumber', '>=', prefix0),
+                        where('phoneNumber', '<=', prefix0 + '\uf8ff'),
+                        limit(5)
+                    );
+                    const snap0 = await getDocs(q0);
+                    results = snap0.docs.map(doc => ({ id: doc.id, ...doc.data() } as Customer));
+
+                    if (results.length === 0) {
+                        const prefix92 = '+92' + clean;
+                        const q92 = query(
+                            collection(db, 'users'),
+                            where('phoneNumber', '>=', prefix92),
+                            where('phoneNumber', '<=', prefix92 + '\uf8ff'),
+                            limit(5)
+                        );
+                        const snap92 = await getDocs(q92);
+                        results = snap92.docs.map(doc => ({ id: doc.id, ...doc.data() } as Customer));
+                    }
+
+                    // Deep Fallback: Check whatsappNumber field too
+                    if (results.length === 0) {
+                        const qWA = query(
+                            collection(db, 'users'),
+                            where('whatsappNumber', '>=', '0' + clean),
+                            where('whatsappNumber', '<=', '0' + clean + '\uf8ff'),
+                            limit(5)
+                        );
+                        const snapWA = await getDocs(qWA);
+                        results = snapWA.docs.map(doc => ({ id: doc.id, ...doc.data() } as Customer));
+                    }
+                }
+            } else {
+                if (normalizedQuery.length < 3) {
+                    setIsCustomerLoading(false);
+                    return;
+                }
+
+                // Firestore is case-sensitive. We try capitalized first
+                const capitalized = normalizedQuery.charAt(0).toUpperCase() + normalizedQuery.slice(1).toLowerCase();
+                const q = query(
+                    collection(db, 'users'),
+                    where('displayName', '>=', capitalized),
+                    where('displayName', '<=', capitalized + '\uf8ff'),
+                    orderBy('displayName'),
+                    limit(5)
+                );
+                const snapshot = await getDocs(q);
+                results = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Customer));
+
+                // Fallback for names: try exactly as typed
+                if (results.length === 0) {
+                    const q2 = query(
+                        collection(db, 'users'),
+                        where('displayName', '>=', normalizedQuery),
+                        where('displayName', '<=', normalizedQuery + '\uf8ff'),
+                        orderBy('displayName'),
+                        limit(5)
+                    );
+                    const snap2 = await getDocs(q2);
+                    results = snap2.docs.map(doc => ({ id: doc.id, ...doc.data() } as Customer));
+                }
+            }
+
+            setAllCustomers(results);
+            setSearchCache(prev => ({ ...prev, [normalizedQuery]: results }));
+            setShowCustomerSearch(true);
+            setHasSearched(true);
+        } catch (error) {
+            console.error("Customer search error:", error);
+        } finally {
+            setIsCustomerLoading(false);
+        }
+    };
+
+    const filteredCustomers = allCustomers; // Already filtered by server-side query
 
     const addToCart = (item: MenuItem, variant?: Variant) => {
         if (!variant && item.variants && item.variants.length > 0) {
@@ -532,6 +644,10 @@ export default function OrderTaker() {
                     setSelectedCustomer={setSelectedCustomer}
                     customerSearchQuery={customerSearchQuery}
                     setCustomerSearchQuery={setCustomerSearchQuery}
+                    onSearchCustomers={handleSearchCustomers}
+                    isCustomerLoading={isCustomerLoading}
+                    hasSearched={hasSearched}
+                    setHasSearched={setHasSearched}
                     showCustomerSearch={showCustomerSearch}
                     setShowCustomerSearch={setShowCustomerSearch}
                     filteredCustomers={filteredCustomers}

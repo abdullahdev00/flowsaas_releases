@@ -1,4 +1,4 @@
-import type { FC, RefObject } from 'react';
+import { useState, type FC, type RefObject, type KeyboardEvent } from 'react';
 import {
     Utensils,
     ShoppingBag,
@@ -13,7 +13,8 @@ import {
     Search,
     PlusCircle,
     MapPin,
-    ChevronDown
+    ChevronDown,
+    Loader2
 } from 'lucide-react';
 import type { OrderType, Table, Customer } from './types';
 
@@ -27,6 +28,10 @@ interface PosHeaderProps {
     setSelectedCustomer: (customer: Customer | null) => void;
     customerSearchQuery: string;
     setCustomerSearchQuery: (query: string) => void;
+    onSearchCustomers: (query: string) => void;
+    isCustomerLoading: boolean;
+    hasSearched: boolean;
+    setHasSearched: (val: boolean) => void;
     showCustomerSearch: boolean;
     setShowCustomerSearch: (show: boolean) => void;
     filteredCustomers: Customer[];
@@ -58,6 +63,10 @@ const PosHeader: FC<PosHeaderProps> = ({
     setSelectedCustomer,
     customerSearchQuery,
     setCustomerSearchQuery,
+    onSearchCustomers,
+    isCustomerLoading,
+    hasSearched,
+    setHasSearched,
     showCustomerSearch,
     setShowCustomerSearch,
     filteredCustomers,
@@ -73,9 +82,85 @@ const PosHeader: FC<PosHeaderProps> = ({
     isDetailsHidden,
     setIsDetailsHidden
 }) => {
+    const [focusedIndex, setFocusedIndex] = useState(-1);
+
+    const handleSelectCustomer = (customer: Customer) => {
+        setSelectedCustomer(customer);
+        setShowCustomerSearch(false);
+        setCustomerSearchQuery('');
+        setFocusedIndex(-1);
+
+        // Sync formData with selected customer but keep it editable
+        setFormData((prev: any) => ({
+            ...prev,
+            fullName: customer.displayName || '',
+            phoneNumber: customer.phoneNumber || '',
+            whatsappNumber: customer.whatsappNumber || '',
+            address: (customer.addresses && customer.addresses.length > 0)
+                ? (customer.addresses[0].address || customer.addresses[0])
+                : prev.address
+        }));
+    };
+
+    const handleKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
+        if (e.key === 'ArrowDown') {
+            e.preventDefault();
+            setFocusedIndex(prev => Math.min(prev + 1, filteredCustomers.length - 1));
+        } else if (e.key === 'ArrowUp') {
+            e.preventDefault();
+            setFocusedIndex(prev => Math.max(prev - 1, 0));
+        } else if (e.key === 'Enter') {
+            e.preventDefault();
+            if (focusedIndex >= 0 && filteredCustomers[focusedIndex]) {
+                handleSelectCustomer(filteredCustomers[focusedIndex]);
+            } else {
+                onSearchCustomers(customerSearchQuery);
+            }
+        } else if (e.key === 'Escape') {
+            setShowCustomerSearch(false);
+            setFocusedIndex(-1);
+        } else if ((e.key === 'Backspace' || e.key === 'Delete') && selectedCustomer) {
+            // If a customer is selected and user presses Backspace/Delete, clear it
+            setSelectedCustomer(null);
+            setCustomerSearchQuery('');
+            // Reset form data as well
+            setFormData((prev: any) => ({
+                ...prev,
+                fullName: '',
+                phoneNumber: '',
+                whatsappNumber: '',
+                address: ''
+            }));
+        }
+    };
+
+    const handleInputChange = (val: string) => {
+        setCustomerSearchQuery(val);
+        setFocusedIndex(-1);
+        setHasSearched(false);
+
+        const cleanVal = val.trim();
+        if (!cleanVal) {
+            setShowCustomerSearch(false);
+            return;
+        }
+
+        const isNumeric = /^\+?[\d\s-]+$/.test(cleanVal);
+        if (isNumeric) {
+            // Auto search for complete numbers
+            let clean = cleanVal.replace(/[\s-+]/g, '');
+            if (clean.startsWith('92')) clean = '0' + clean.slice(2);
+            if (clean.length === 11) {
+                onSearchCustomers(clean);
+            }
+        } else if (cleanVal.length >= 4) {
+            // Auto search for names after 4 chars
+            onSearchCustomers(cleanVal);
+        }
+    };
     return (
-        <div className="flex flex-col gap-2.5 lg:gap-5 bg-[#121212] p-3 lg:p-7 rounded-2xl lg:rounded-3xl border border-white/5 overflow-hidden">
-            <div className="flex flex-col sm:flex-row sm:items-center gap-2 lg:gap-8 overflow-hidden">
+        <div className="flex flex-col gap-2.5 lg:gap-5 bg-[#121212] p-3 lg:p-7 rounded-2xl lg:rounded-3xl border border-white/5">
+            <div className="flex flex-col sm:flex-row sm:items-center gap-2 lg:gap-8">
                 <div className="flex bg-black/40 p-1 rounded-xl border border-white/5 overflow-x-auto no-scrollbar min-w-0 flex-shrink">
                     {[
                         { id: 'dine_in', label: 'Dine-In', icon: Utensils },
@@ -182,75 +267,103 @@ const PosHeader: FC<PosHeaderProps> = ({
                 <div className="flex flex-col gap-2.5 lg:gap-4 animate-in fade-in slide-in-from-top-2 duration-300">
                     {/* Customer Selection */}
                     <div className="relative" ref={searchRef}>
-                        <div className="relative">
-                            <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-500 w-4 h-4" />
+                        <div className="relative flex items-center">
+                            <div className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-500 w-4 h-4 z-10">
+                                {isCustomerLoading ? <Loader2 className="animate-spin text-primary" size={16} /> : <Search size={16} />}
+                            </div>
                             <input
                                 type="text"
                                 value={selectedCustomer ? selectedCustomer.displayName : customerSearchQuery}
-                                onChange={(e) => {
-                                    setCustomerSearchQuery(e.target.value);
-                                    setShowCustomerSearch(true);
-                                    if (selectedCustomer) setSelectedCustomer(null);
-                                }}
-                                placeholder="Customer Lookup..."
-                                className="w-full bg-black/40 border border-white/10 rounded-2xl py-3.5 lg:py-4.5 pl-10 pr-10 text-[10px] lg:text-sm text-white placeholder-gray-600 focus:border-primary outline-none transition-all"
+                                onChange={(e) => handleInputChange(e.target.value)}
+                                onKeyDown={handleKeyDown}
+                                onFocus={() => customerSearchQuery && setShowCustomerSearch(true)}
+                                placeholder="Lookup Name (3+ chars) or Phone (03...)"
+                                className="w-full bg-black/40 border border-white/10 rounded-2xl py-3.5 lg:py-4.5 pl-10 pr-20 text-[10px] lg:text-sm text-white placeholder-gray-600 focus:border-primary outline-none transition-all"
                             />
-                            {selectedCustomer && (
+                            <div className="absolute right-2 flex items-center gap-1">
+                                {customerSearchQuery && (
+                                    <button
+                                        onClick={() => {
+                                            setCustomerSearchQuery('');
+                                            setSelectedCustomer(null);
+                                            setShowCustomerSearch(false);
+                                        }}
+                                        className="p-2 text-gray-500 hover:text-red-500 cursor-pointer"
+                                    >
+                                        <X size={16} />
+                                    </button>
+                                )}
                                 <button
-                                    onClick={() => setSelectedCustomer(null)}
-                                    className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-red-500 cursor-pointer"
+                                    onClick={() => onSearchCustomers(customerSearchQuery)}
+                                    className="p-2 bg-primary/10 hover:bg-primary/20 text-primary rounded-xl transition-all cursor-pointer"
+                                    title="Start Search"
                                 >
-                                    <X className="w-4 h-4" />
+                                    <Search size={16} />
                                 </button>
-                            )}
+                            </div>
                         </div>
 
                         {showCustomerSearch && filteredCustomers.length > 0 && (
                             <div className="absolute top-full left-0 right-0 mt-2 bg-[#1A1A1A] border border-white/10 rounded-2xl shadow-2xl p-1 z-[100] overflow-hidden">
-                                {filteredCustomers.map(c => (
+                                {filteredCustomers.map((c, index) => (
                                     <button
                                         key={c.id}
-                                        onClick={() => {
-                                            setSelectedCustomer(c);
-                                            setShowCustomerSearch(false);
-                                            setCustomerSearchQuery('');
-                                            // If it's a delivery order and customer has an address, pre-fill it
-                                            if (orderType === 'delivery' && c.addresses && c.addresses.length > 0) {
-                                                setFormData((prev: any) => ({ ...prev, address: c.addresses![0].address || c.addresses![0] }));
-                                            }
-                                        }}
-                                        className="w-full flex items-center justify-between p-2.5 rounded-xl hover:bg-white/5 transition-colors text-left cursor-pointer"
+                                        onMouseEnter={() => setFocusedIndex(index)}
+                                        onClick={() => handleSelectCustomer(c)}
+                                        className={`w-full flex items-center justify-between p-2.5 rounded-xl transition-colors text-left cursor-pointer ${focusedIndex === index ? 'bg-primary/20 border border-primary/20' : 'hover:bg-white/5 border border-transparent'}`}
                                     >
                                         <div>
                                             <p className="text-white font-bold text-[10px] lg:text-xs">{c.displayName || 'Anonymous'}</p>
                                             <p className="text-[9px] text-gray-500">{c.phoneNumber}</p>
                                         </div>
-                                        <PlusCircle className="text-primary w-4 h-4" />
+                                        <div className="flex items-center gap-2">
+                                            {focusedIndex === index && <span className="text-[8px] font-black text-primary uppercase animate-pulse">Press Enter</span>}
+                                            <PlusCircle className="text-primary w-4 h-4" />
+                                        </div>
                                     </button>
                                 ))}
+                            </div>
+                        )}
+
+                        {showCustomerSearch && hasSearched && filteredCustomers.length === 0 && !isCustomerLoading && (
+                            <div className="absolute top-full left-0 right-0 mt-2 bg-[#1A1A1A] border border-white/10 rounded-2xl shadow-2xl p-6 z-[100] flex flex-col items-center gap-3 animate-in fade-in zoom-in-95 duration-200">
+                                <div className="size-12 bg-white/5 rounded-full flex items-center justify-center text-gray-600">
+                                    <UserX size={24} />
+                                </div>
+                                <div className="text-center">
+                                    <p className="text-white font-bold text-xs">No Customer Found</p>
+                                    <p className="text-[10px] text-gray-500 mt-1">Try a different name or complete number</p>
+                                </div>
+                                <button
+                                    onClick={() => {
+                                        setHasSearched(false);
+                                        setShowCustomerSearch(false);
+                                    }}
+                                    className="text-[9px] font-black text-primary uppercase tracking-widest hover:underline"
+                                >
+                                    Dismiss
+                                </button>
                             </div>
                         )}
                     </div>
 
                     <div className="flex flex-col gap-2.5">
-                        {!selectedCustomer && (
-                            <div className="flex flex-col sm:flex-row gap-2.5">
-                                <input
-                                    type="text"
-                                    placeholder="Full Name"
-                                    value={formData.fullName}
-                                    onChange={(e) => setFormData({ ...formData, fullName: e.target.value })}
-                                    className="w-full sm:w-1/2 bg-black/40 border border-white/10 rounded-2xl px-4 py-3.5 lg:py-4.5 text-[10px] lg:text-sm text-white focus:border-primary outline-none transition-all"
-                                />
-                                <input
-                                    type="text"
-                                    placeholder="Phone Number"
-                                    value={formData.phoneNumber}
-                                    onChange={(e) => setFormData({ ...formData, phoneNumber: e.target.value })}
-                                    className="w-full sm:w-1/2 bg-black/40 border border-white/10 rounded-2xl px-4 py-3.5 lg:py-4.5 text-[10px] lg:text-sm text-white focus:border-primary outline-none transition-all"
-                                />
-                            </div>
-                        )}
+                        <div className="flex flex-col sm:flex-row gap-2.5">
+                            <input
+                                type="text"
+                                placeholder="Full Name"
+                                value={formData.fullName}
+                                onChange={(e) => setFormData({ ...formData, fullName: e.target.value })}
+                                className="w-full sm:w-1/2 bg-black/40 border border-white/10 rounded-2xl px-4 py-3.5 lg:py-4.5 text-[10px] lg:text-sm text-white focus:border-primary outline-none transition-all"
+                            />
+                            <input
+                                type="text"
+                                placeholder="Phone Number"
+                                value={formData.phoneNumber}
+                                onChange={(e) => setFormData({ ...formData, phoneNumber: e.target.value })}
+                                className="w-full sm:w-1/2 bg-black/40 border border-white/10 rounded-2xl px-4 py-3.5 lg:py-4.5 text-[10px] lg:text-sm text-white focus:border-primary outline-none transition-all"
+                            />
+                        </div>
 
                         {orderType === 'delivery' && (
                             <div className="relative group">

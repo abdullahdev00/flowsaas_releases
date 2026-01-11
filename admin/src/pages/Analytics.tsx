@@ -3,7 +3,7 @@ import { collection, query, onSnapshot, orderBy, where, Timestamp } from 'fireba
 import { db } from '../firebase';
 import {
     Calendar, ChevronDown, Wallet, Database, ShoppingCart,
-    LineChart, Activity, ShieldCheck, ThumbsUp, TrendingUp,
+    LineChart, Activity, ShieldCheck, TrendingUp,
     TrendingDown, PieChart, Package, ArrowRight, ChevronUp, Package2
 } from 'lucide-react';
 
@@ -14,7 +14,7 @@ export default function Analytics() {
     const [products, setProducts] = useState<any[]>([]);
     const [deals, setDeals] = useState<any[]>([]);
     const [loading, setLoading] = useState(true);
-    const [selectedTimeRange, setSelectedTimeRange] = useState('Last 1 Day');
+    const [selectedTimeRange, setSelectedTimeRange] = useState('Last 24 Hours');
     const [showFullPortfolio, setShowFullPortfolio] = useState(false);
 
 
@@ -24,10 +24,14 @@ export default function Analytics() {
         const startOfToday = new Date(now);
         startOfToday.setHours(0, 0, 0, 0);
 
-        // ALWAYS fetch Raw Orders for Today
+        // ALWAYS fetch Raw Orders for Today (or last 24h if selected)
+        const fetchStartTime = selectedTimeRange === 'Last 24 Hours'
+            ? new Date(now.getTime() - 24 * 60 * 60 * 1000)
+            : startOfToday;
+
         const qToday = query(
             collection(db, 'orders'),
-            where('createdAt', '>=', Timestamp.fromDate(startOfToday)),
+            where('createdAt', '>=', Timestamp.fromDate(fetchStartTime)),
             orderBy('createdAt', 'desc')
         );
 
@@ -105,11 +109,13 @@ export default function Analytics() {
 
         const avgOrderValue = totalCompletedCount > 0 ? (totalRevenue / totalCompletedCount) : 0;
 
+        const successRate = totalOrdersCount > 0 ? Math.round((totalCompletedCount / totalOrdersCount) * 100) : 0;
+
         return {
             revenue: totalRevenue.toLocaleString('en-US', { minimumFractionDigits: 0 }),
             orders: totalOrdersCount.toLocaleString(),
             avgValue: avgOrderValue.toLocaleString('en-US', { minimumFractionDigits: 0 }),
-            satisfaction: "98%"
+            successRate: `${successRate}%`
         };
     }, [orders, snapshots]);
 
@@ -280,8 +286,8 @@ export default function Analytics() {
             {/* Header section with responsive layout */}
             <div className="flex flex-col lg:flex-row justify-between items-start lg:items-end gap-6">
                 <div className="space-y-1">
-                    <h1 className="text-2xl md:text-3xl font-black text-white tracking-tighter uppercase">Intelligence Matrix</h1>
-                    <p className="text-gray-500 text-xs md:text-sm italic font-medium">Quantifying operational excellence & growth trajectories</p>
+                    <h1 className="text-2xl md:text-3xl font-black text-white tracking-tighter uppercase">Sales Analytics</h1>
+                    <p className="text-gray-500 text-xs md:text-sm italic font-medium">Monitoring your business growth and performance</p>
                 </div>
                 <div className="flex flex-col sm:flex-row items-center gap-4 w-full lg:w-auto">
                     <div className="relative w-full sm:w-48">
@@ -305,7 +311,7 @@ export default function Analytics() {
             {/* Hyper-responsive Stat Cards Grid */}
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 md:gap-6">
                 <StatCard
-                    label="Gross Proceeds"
+                    label="Total Revenue"
                     value={`Rs. ${stats.revenue}`}
                     trend="+18.2%"
                     trendUp={true}
@@ -313,7 +319,7 @@ export default function Analytics() {
                     bgIcon={<Wallet size={120} />}
                 />
                 <StatCard
-                    label="Transaction Volume"
+                    label="Total Orders"
                     value={stats.orders}
                     trend="+5.4%"
                     trendUp={true}
@@ -321,7 +327,7 @@ export default function Analytics() {
                     bgIcon={<ShoppingCart size={120} />}
                 />
                 <StatCard
-                    label="Portfolio Average"
+                    label="Avg. Order Value"
                     value={`Rs. ${stats.avgValue}`}
                     trend="+1.2%"
                     trendUp={true}
@@ -329,12 +335,12 @@ export default function Analytics() {
                     bgIcon={<Activity size={120} />}
                 />
                 <StatCard
-                    label="Guest Sentiment"
-                    value={stats.satisfaction}
-                    trend="+2.1%"
+                    label="Order Success Rate"
+                    value={stats.successRate}
+                    trend="+0.4%"
                     trendUp={true}
-                    icon={<ShieldCheck size={24} />}
-                    bgIcon={<ThumbsUp size={120} />}
+                    icon={<Activity size={24} />}
+                    bgIcon={<ShieldCheck size={120} />}
                 />
             </div>
 
@@ -352,16 +358,16 @@ export default function Analytics() {
                         <div className="flex items-center gap-6 px-4 py-2 bg-black/20 rounded-xl border border-white/5">
                             <div className="flex items-center gap-2">
                                 <span className="size-2 rounded-full bg-primary shadow-[0_0_10px_rgba(212,175,55,0.5)]"></span>
-                                <span className="text-[10px] font-black uppercase tracking-widest text-gray-400">Digital</span>
+                                <span className="text-[10px] font-black uppercase tracking-widest text-gray-400">Revenue</span>
                             </div>
                             <div className="flex items-center gap-2">
                                 <span className="size-2 rounded-full bg-white/20"></span>
-                                <span className="text-[10px] font-black uppercase tracking-widest text-gray-400">Stationary</span>
+                                <span className="text-[10px] font-black uppercase tracking-widest text-gray-400">Orders</span>
                             </div>
                         </div>
                     </div>
 
-                    <div className="flex-1 flex items-end justify-between gap-2 md:gap-4 h-[250px] md:h-[350px] w-full px-1 relative z-10 overflow-x-auto no-scrollbar">
+                    <div className="flex-1 flex items-end justify-between gap-2 md:gap-4 h-[250px] md:h-[350px] w-full px-1 relative z-10 overflow-x-auto no-scrollbar pb-2 pt-10">
                         <div className="min-w-full h-full flex items-end justify-between gap-1.5 md:gap-3 px-2">
                             {revenueChartData.map((data, idx) => (
                                 <BarChartCol
@@ -539,9 +545,26 @@ function StatCard({ label, value, trend, trendUp, icon, bgIcon }: any) {
 }
 
 function BarChartCol({ label, val1, val2, originalVal1, originalVal2, isActive, delay }: any) {
+    const [isHovered, setIsHovered] = useState(false);
+
     return (
-        <div className="flex-1 h-full flex flex-col justify-end gap-3 group/bar cursor-pointer min-w-[30px] md:min-w-[40px]">
-            <div className="flex-1 bg-white/5 rounded-2xl relative w-full overflow-hidden flex flex-col justify-end">
+        <div
+            className="flex-1 h-full flex flex-col justify-end gap-3 group/bar cursor-pointer min-w-[30px] md:min-w-[40px] relative"
+            onMouseEnter={() => setIsHovered(true)}
+            onMouseLeave={() => setIsHovered(false)}
+            onClick={() => setIsHovered(!isHovered)}
+        >
+            {/* Value Hover Tooltip - Now outside the clipping container */}
+            <div className={`absolute bottom-[calc(100%-40px)] left-1/2 -translate-x-1/2 transition-all duration-300 pointer-events-none z-30 ${isHovered ? 'opacity-100 -translate-y-2' : 'opacity-0 translate-y-2'}`}>
+                <div className="bg-black/95 backdrop-blur-md border border-white/20 text-white px-3 py-2 rounded-xl shadow-[0_10px_30px_rgba(0,0,0,0.5)] whitespace-nowrap flex flex-col items-center gap-0.5">
+                    <div className="text-primary font-black text-[10px] md:text-xs">Rs. {originalVal2.toLocaleString()}</div>
+                    <div className="text-gray-400 font-bold text-[8px] md:text-[9px] uppercase tracking-widest">{originalVal1} Orders</div>
+                    {/* Tooltip Arrow */}
+                    <div className="absolute top-full left-1/2 -translate-x-1/2 border-8 border-transparent border-t-black/95"></div>
+                </div>
+            </div>
+
+            <div className="flex-1 bg-white/5 rounded-2xl relative w-full flex flex-col justify-end overflow-hidden">
                 {/* Secondary Bar (Volume) */}
                 <div
                     className="absolute bottom-0 w-full bg-white/10 rounded-xl group-hover/bar:bg-white/20 transition-all duration-700 ease-out"
@@ -549,22 +572,14 @@ function BarChartCol({ label, val1, val2, originalVal1, originalVal2, isActive, 
                 ></div>
                 {/* Primary Bar (Revenue) */}
                 <div
-                    className={`relative w-full rounded-xl transition-all duration-1000 ease-out shadow-[0_0_20px_rgba(212,175,55,0.15)] ${isActive ? 'bg-primary opacity-100' : 'bg-primary opacity-40 group-hover/bar:opacity-80'
+                    className={`relative w-full rounded-xl transition-all duration-1000 ease-out shadow-[0_0_20px_rgba(212,175,55,0.15)] ${isActive || isHovered ? 'bg-primary opacity-100' : 'bg-primary opacity-40 group-hover/bar:opacity-80'
                         }`}
                     style={{ height: `${val2}%`, transitionDelay: delay }}
                 >
                     <div className="w-full h-1 bg-white/40 opacity-20 absolute top-0"></div>
                 </div>
-
-                {/* Value Hover Tooltip */}
-                <div className="absolute top-2 left-1/2 -translate-x-1/2 opacity-0 group-hover/bar:opacity-100 transition-opacity pointer-events-none z-20">
-                    <div className="bg-black/90 border border-white/10 text-white text-[8px] font-black px-2 py-1 rounded shadow-2xl whitespace-nowrap">
-                        <div className="text-primary">Rs. {originalVal2.toLocaleString()}</div>
-                        <div className="text-gray-400">{originalVal1} Orders</div>
-                    </div>
-                </div>
             </div>
-            <span className={`text-[8px] md:text-[9px] text-center font-black uppercase tracking-widest transition-colors ${isActive ? 'text-primary' : 'text-gray-600 group-hover/bar:text-gray-300'}`}>
+            <span className={`text-[8px] md:text-[9px] text-center font-black uppercase tracking-widest transition-colors ${isActive || isHovered ? 'text-primary' : 'text-gray-600 group-hover/bar:text-gray-300'}`}>
                 {label}
             </span>
         </div>

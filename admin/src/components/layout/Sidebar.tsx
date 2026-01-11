@@ -2,7 +2,7 @@ import { Link, useLocation } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { usePWAStore } from '../../store/usePWAStore';
 import {
-    LayoutDashboard, Receipt, ChefHat, Truck, Store, Armchair,
+    LayoutDashboard, ScrollText, ChefHat, Truck, MonitorSmartphone, Armchair,
     UtensilsCrossed, Package2, Wallet, Tag, Ticket, Users,
     UserCog, LineChart, Settings, Tv, Database, ShieldCheck,
     X, Download, ChevronRight
@@ -32,10 +32,10 @@ export default function Sidebar({ isCollapsed, setIsCollapsed, isMobileOpen, set
 
     const navItems = [
         { id: 'dashboard', label: 'Dashboard', path: '/', icon: <LayoutDashboard size={24} /> },
-        { id: 'orders', label: 'Orders', path: '/orders', icon: <Receipt size={24} /> },
+        { id: 'orders', label: 'Orders', path: '/orders', icon: <ScrollText size={24} /> },
         { id: 'kitchen', label: 'Kitchen', path: '/kitchen', icon: <ChefHat size={24} /> },
         { id: 'dispatch', label: 'Dispatch', path: '/dispatch', icon: <Truck size={24} /> },
-        { id: 'order-taker', label: 'Order Taker', path: '/order-taker', icon: <Store size={24} /> },
+        { id: 'order-taker', label: 'Order Taker', path: '/order-taker', icon: <MonitorSmartphone size={24} /> },
         { id: 'tables', label: 'Tables', path: '/tables', icon: <Armchair size={24} /> },
         { id: 'menu', label: 'Menu Management', path: '/menu-managment', icon: <UtensilsCrossed size={24} /> },
         { id: 'inventory', label: 'Inventory', path: '/inventory', icon: <Package2 size={24} /> },
