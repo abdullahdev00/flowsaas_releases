@@ -138,7 +138,7 @@ export default function CustomerDetailsModal({ customer, onClose }: CustomerDeta
                         </div>
                         <div className="min-w-0">
                             <h2 className="text-lg sm:text-2xl font-black text-white flex items-center gap-2 uppercase tracking-tighter truncate">
-                                {customer.displayName || 'Anonymous Identity'}
+                                {customer.displayName || 'Anonymous Customer'}
                             </h2>
                             <div className="flex items-center gap-2 mt-1">
                                 <span className={`text-[8px] px-2 py-0.5 rounded-lg border uppercase font-black tracking-widest ${customer.statusType === 'vip' ? 'bg-primary/10 border-primary/20 text-primary' :
@@ -167,24 +167,33 @@ export default function CustomerDetailsModal({ customer, onClose }: CustomerDeta
                                 </h3>
                                 <div className="bg-white/5 rounded-[2rem] p-5 border border-white/5 space-y-5">
                                     <div className="flex flex-col gap-1.5">
-                                        <p className="text-[8px] text-gray-600 uppercase font-black tracking-widest">Digital Address</p>
+                                        <p className="text-[8px] text-gray-600 uppercase font-black tracking-widest">Email Address</p>
                                         <div className="flex items-center gap-3 text-xs sm:text-sm text-white font-bold truncate">
                                             <span className="material-symbols-outlined text-sm text-gray-500">alternate_email</span>
-                                            {customer.email || 'NOT_REGISTERED'}
+                                            {customer.email || 'Not Provided / No Email'}
                                         </div>
                                     </div>
                                     <div className="flex flex-col gap-1.5">
-                                        <p className="text-[8px] text-gray-600 uppercase font-black tracking-widest">Dialing Code</p>
+                                        <p className="text-[8px] text-gray-600 uppercase font-black tracking-widest">Phone Number</p>
                                         <div className="flex items-center gap-3 text-xs sm:text-sm text-white font-black tracking-widest">
                                             <span className="material-symbols-outlined text-sm text-gray-500">call</span>
-                                            {customer.phoneNumber || customer.whatsappNumber || 'OFFLINE'}
+                                            {customer.phoneNumber || 'N/A'}
                                         </div>
                                     </div>
+                                    {customer.whatsappNumber && (
+                                        <div className="flex flex-col gap-1.5">
+                                            <p className="text-[8px] text-gray-600 uppercase font-black tracking-widest">WhatsApp Number</p>
+                                            <div className="flex items-center gap-3 text-xs sm:text-sm text-white font-black tracking-widest">
+                                                <span className="material-symbols-outlined text-sm text-gray-500">forum</span>
+                                                {customer.whatsappNumber}
+                                            </div>
+                                        </div>
+                                    )}
                                     <div className="flex flex-col gap-1.5">
-                                        <p className="text-[8px] text-gray-600 uppercase font-black tracking-widest">Onboarding Date</p>
+                                        <p className="text-[8px] text-gray-600 uppercase font-black tracking-widest">Joined Date</p>
                                         <div className="flex items-center gap-3 text-xs sm:text-sm text-white font-bold">
                                             <span className="material-symbols-outlined text-sm text-gray-500">calendar_today</span>
-                                            {customer.createdAt?.seconds ? new Date(customer.createdAt.seconds * 1000).toLocaleDateString() : 'UNKNOWN'}
+                                            {customer.createdAt?.seconds ? new Date(customer.createdAt.seconds * 1000).toLocaleDateString() : 'Date Not Available'}
                                         </div>
                                     </div>
                                 </div>
@@ -193,7 +202,7 @@ export default function CustomerDetailsModal({ customer, onClose }: CustomerDeta
                             <section>
                                 <h3 className="text-[10px] font-black text-gray-500 uppercase tracking-[0.2em] mb-4 flex items-center gap-2">
                                     <span className="size-1.5 rounded-full bg-gray-500"></span>
-                                    Logistics Base
+                                    Saved Addresses
                                 </h3>
                                 <div className="space-y-3">
                                     {customer.addresses?.length > 0 ? (
@@ -208,7 +217,7 @@ export default function CustomerDetailsModal({ customer, onClose }: CustomerDeta
                                         ))
                                     ) : (
                                         <div className="p-4 bg-white/5 rounded-2xl border border-white/5 border-dashed text-center">
-                                            <p className="text-[10px] text-gray-600 font-bold uppercase tracking-widest">No verified locations</p>
+                                            <p className="text-[10px] text-gray-600 font-bold uppercase tracking-widest">No addresses saved</p>
                                         </div>
                                     )}
                                 </div>
@@ -221,15 +230,15 @@ export default function CustomerDetailsModal({ customer, onClose }: CustomerDeta
                                 <div className="flex justify-between items-center mb-4">
                                     <h3 className="text-[10px] font-black text-primary uppercase tracking-[0.2em] flex items-center gap-2">
                                         <span className="size-1.5 rounded-full bg-primary"></span>
-                                        Lifecycle History
+                                        Order History
                                     </h3>
                                     <div className="flex items-center gap-2">
                                         {loading && <div className="size-3 border-2 border-primary/20 border-t-primary rounded-full animate-spin"></div>}
                                         <div className="flex flex-col items-end">
                                             <span className="text-[9px] text-white font-black uppercase tracking-widest bg-primary/20 px-2 py-0.5 rounded-md border border-primary/20">
-                                                {totalCount !== null ? `${totalCount} Total Cycles Identified` : 'Analyzing Records...'}
+                                                {totalCount !== null ? `${totalCount} Total Orders` : 'Counting Orders...'}
                                             </span>
-                                            <span className="text-[7px] text-gray-600 font-bold uppercase tracking-widest mt-0.5">In View: {userOrders.length}</span>
+                                            <span className="text-[7px] text-gray-600 font-bold uppercase tracking-widest mt-0.5">Showing: {userOrders.length}</span>
                                         </div>
                                     </div>
                                 </div>
@@ -247,7 +256,7 @@ export default function CustomerDetailsModal({ customer, onClose }: CustomerDeta
                                                     </div>
                                                     <div>
                                                         <p className="text-xs sm:text-sm text-white font-black uppercase tracking-tight">{new Date(order.createdAt?.seconds * 1000).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })}</p>
-                                                        <p className="text-[8px] sm:text-[9px] text-gray-600 uppercase font-black tracking-widest mt-0.5">{order.items?.length || 0} Assets • {order.deliveryMethod}</p>
+                                                        <p className="text-[8px] sm:text-[9px] text-gray-600 uppercase font-black tracking-widest mt-0.5">{order.items?.length || 0} Items • {order.deliveryMethod}</p>
                                                     </div>
                                                 </div>
                                                 <div className="text-right">
@@ -263,7 +272,7 @@ export default function CustomerDetailsModal({ customer, onClose }: CustomerDeta
                                         !loading && (
                                             <div className="py-16 text-center bg-black/20 rounded-[2.5rem] border border-white/5 border-dashed">
                                                 <span className="material-symbols-outlined text-5xl text-gray-800 mb-3">shopping_cart_off</span>
-                                                <p className="text-[10px] text-gray-600 font-black uppercase tracking-[0.2em]">Deployment history is null</p>
+                                                <p className="text-[10px] text-gray-600 font-black uppercase tracking-[0.2em]">No order history found</p>
                                             </div>
                                         )
                                     )}
@@ -280,7 +289,7 @@ export default function CustomerDetailsModal({ customer, onClose }: CustomerDeta
                                                 ) : (
                                                     <span className="material-symbols-outlined text-base">history</span>
                                                 )}
-                                                Load Next 10 Cycles
+                                                Load More Orders
                                             </button>
                                         </div>
                                     )}

@@ -69,8 +69,8 @@ export default function CustomerEditModal({ customer, onClose }: CustomerEditMod
                 {/* Header */}
                 <div className="p-6 border-b border-white/5 flex justify-between items-center bg-white/[0.02]">
                     <div>
-                        <h2 className="text-xl font-black text-white uppercase tracking-tighter">Edit Identity</h2>
-                        <p className="text-gray-500 text-[10px] font-black uppercase tracking-widest mt-1">Profile Modification Protocol</p>
+                        <h2 className="text-xl font-black text-white uppercase tracking-tighter">Edit Customer</h2>
+                        <p className="text-gray-500 text-[10px] font-black uppercase tracking-widest mt-1">Update customer details and status</p>
                     </div>
                     <button onClick={onClose} className="size-10 rounded-full flex items-center justify-center text-gray-500 hover:text-white hover:bg-white/5 transition-all cursor-pointer">
                         <span className="material-symbols-outlined">close</span>
@@ -138,8 +138,8 @@ export default function CustomerEditModal({ customer, onClose }: CustomerEditMod
                                     <span className="material-symbols-outlined text-lg">diamond</span>
                                 </div>
                                 <div>
-                                    <p className="text-[10px] font-black text-white uppercase tracking-widest">VIP Force Protocol</p>
-                                    <p className="text-[8px] text-gray-500 font-bold uppercase mt-0.5">Manually elevate to VIP status</p>
+                                    <p className="text-[10px] font-black text-white uppercase tracking-widest">VIP Status</p>
+                                    <p className="text-[8px] text-gray-500 font-bold uppercase mt-0.5">Mark this customer as VIP manually</p>
                                 </div>
                             </div>
                             <label className="relative inline-flex items-center cursor-pointer">
@@ -160,7 +160,7 @@ export default function CustomerEditModal({ customer, onClose }: CustomerEditMod
                             disabled={loading}
                             className="w-full py-4 bg-primary text-black font-black uppercase tracking-widest rounded-2xl hover:scale-[1.02] active:scale-[0.98] transition-all disabled:opacity-50 disabled:cursor-not-allowed shadow-xl shadow-primary/20 cursor-pointer"
                         >
-                            {loading ? 'Processing...' : 'Apply Modifications'}
+                            {loading ? 'Saving...' : 'Save Changes'}
                         </button>
 
                         <button
@@ -175,7 +175,7 @@ export default function CustomerEditModal({ customer, onClose }: CustomerEditMod
                             <span className="material-symbols-outlined text-sm">
                                 {customer.isBlocked ? 'check_circle' : 'block'}
                             </span>
-                            {customer.isBlocked ? 'Unblock Integrity' : 'Initiate Lockdown'}
+                            {customer.isBlocked ? 'Unblock Customer' : 'Block Customer'}
                         </button>
                     </div>
                 </form >

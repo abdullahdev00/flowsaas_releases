@@ -6,7 +6,7 @@ import { useSearch } from '../context/SearchContext';
 import CustomerDetailsModal from '../components/customers/CustomerDetailsModal';
 import CustomerEditModal from '../components/customers/CustomerEditModal';
 import { limit, startAfter, getDocs } from 'firebase/firestore';
-import { Download, Users, Crown, UserPlus, Wallet, UserX, Star, Eye, AtSign, Phone, Edit2, Trash2 } from 'lucide-react';
+import { Download, Users, Crown, UserPlus, Wallet, UserX, Star, Eye, AtSign, Phone, Edit2, Trash2, Loader2 } from 'lucide-react';
 
 const CUSTOMERS_CACHE_KEY = 'admin_customers_cache';
 const ORDERS_CACHE_KEY = 'admin_orders_cache';
@@ -30,24 +30,34 @@ export default function Customers() {
     const [restaurantSettings, setRestaurantSettings] = useState<any>(null);
     const [confirmDelete, setConfirmDelete] = useState<{ isOpen: boolean; id: string; name: string }>({ isOpen: false, id: '', name: '' });
     const [isDeleting, setIsDeleting] = useState(false);
+    const [isSearching, setIsSearching] = useState(false);
+    const [searchCache, setSearchCache] = useState<Record<string, any[]>>({});
     const { searchQuery } = useSearch();
 
     useEffect(() => {
         // Initial Fetch for Users (Paginated)
         const fetchInitialUsers = async () => {
-            const usersQuery = query(
-                collection(db, 'users'),
-                orderBy('createdAt', 'desc'),
-                limit(PAGE_SIZE)
-            );
-
+            setLoading(true);
             try {
+                // Fetch users. Using a simpler query first to ensure we see everyone
+                // (orderBy can sometimes skip docs if fields are missing)
+                const usersRef = collection(db, 'users');
+                const usersQuery = query(usersRef, limit(PAGE_SIZE));
+
                 const snapshot = await getDocs(usersQuery);
-                const userData = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
-                setUsers(userData);
+                const userData = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as any));
+
+                // Sort locally if needed
+                const sortedData = userData.sort((a: any, b: any) => {
+                    const dateA = a.createdAt?.seconds || 0;
+                    const dateB = b.createdAt?.seconds || 0;
+                    return dateB - dateA;
+                });
+
+                setUsers(sortedData);
                 setLastDoc(snapshot.docs[snapshot.docs.length - 1]);
                 setHasMore(snapshot.docs.length === PAGE_SIZE);
-                localStorage.setItem(CUSTOMERS_CACHE_KEY, JSON.stringify(userData));
+                localStorage.setItem(CUSTOMERS_CACHE_KEY, JSON.stringify(sortedData));
             } catch (err) {
                 console.error("Error fetching users:", err);
             } finally {
@@ -86,39 +96,78 @@ export default function Customers() {
         };
     }, []);
 
-    // NEW Search Logic (Firebase + Local)
+    // Professional On-Demand Search (Mirrors Order Taker)
     useEffect(() => {
-        if (!searchQuery.trim()) return;
+        const queryStr = searchQuery.trim();
+        if (!queryStr) {
+            // Revert to initial users if search cleared
+            const cache = localStorage.getItem(CUSTOMERS_CACHE_KEY);
+            if (cache) setUsers(JSON.parse(cache));
+            return;
+        }
 
-        const searchFirebase = async () => {
-            const queryClean = searchQuery.trim().toLowerCase();
-            // Basic searching by name or phone (needs to match exact prefix for Firebase)
-            const usersRef = collection(db, 'users');
-
-            // Try searching by exact email or phone if it looks like one
-            let q;
-            if (queryClean.includes('@')) {
-                q = query(usersRef, where('email', '==', queryClean), limit(10));
-            } else if (queryClean.length >= 10) {
-                q = query(usersRef, where('phoneNumber', '==', queryClean), limit(10));
-            } else {
-                // Return if query is too short for Firebase search to be meaningful without full-text index
+        const executeSearch = async () => {
+            // Check Cache
+            if (searchCache[queryStr]) {
+                setUsers(searchCache[queryStr]);
                 return;
             }
 
-            const snap = await getDocs(q);
-            const foundUsers = snap.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+            setIsSearching(true);
+            try {
+                const isNumeric = /^\+?[\d\s-]+$/.test(queryStr);
+                let results: any[] = [];
 
-            if (foundUsers.length > 0) {
-                setUsers(prev => {
-                    const existingIds = new Set(prev.map(u => u.id));
-                    const uniqueNew = foundUsers.filter(u => !existingIds.has(u.id));
-                    return [...prev, ...uniqueNew];
-                });
+                if (isNumeric) {
+                    let clean = queryStr.replace(/[\s-+]/g, '');
+                    if (clean.startsWith('92')) clean = clean.slice(2);
+                    if (clean.startsWith('0')) clean = clean.slice(1);
+
+                    const variations = ['0' + clean, '+92' + clean, '92' + clean, clean];
+                    const qExact = query(collection(db, 'users'), where('phoneNumber', 'in', variations), limit(20));
+                    const snapExact = await getDocs(qExact);
+                    results = snapExact.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+
+                    if (results.length === 0 && clean.length >= 3) {
+                        // Prefix search 03...
+                        const p0 = '0' + clean;
+                        const q0 = query(collection(db, 'users'), where('phoneNumber', '>=', p0), where('phoneNumber', '<=', p0 + '\uf8ff'), limit(20));
+                        const s0 = await getDocs(q0);
+                        results = s0.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+
+                        // Prefix search +92...
+                        if (results.length === 0) {
+                            const p92 = '+92' + clean;
+                            const q92 = query(collection(db, 'users'), where('phoneNumber', '>=', p92), where('phoneNumber', '<=', p92 + '\uf8ff'), limit(20));
+                            const s92 = await getDocs(q92);
+                            results = s92.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+                        }
+                    }
+                } else if (queryStr.length >= 2) {
+                    const capitalized = queryStr.charAt(0).toUpperCase() + queryStr.slice(1).toLowerCase();
+                    const qName = query(collection(db, 'users'), where('displayName', '>=', capitalized), where('displayName', '<=', capitalized + '\uf8ff'), limit(20));
+                    const snapName = await getDocs(qName);
+                    results = snapName.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+
+                    if (results.length === 0) {
+                        const qName2 = query(collection(db, 'users'), where('displayName', '>=', queryStr), where('displayName', '<=', queryStr + '\uf8ff'), limit(20));
+                        const snapName2 = await getDocs(qName2);
+                        results = snapName2.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+                    }
+                }
+
+                if (results.length > 0) {
+                    setUsers(results);
+                    setSearchCache(prev => ({ ...prev, [queryStr]: results }));
+                }
+            } catch (err) {
+                console.error("Search error:", err);
+            } finally {
+                setIsSearching(false);
             }
         };
 
-        const timer = setTimeout(searchFirebase, 500);
+        const timer = setTimeout(executeSearch, 400);
         return () => clearTimeout(timer);
     }, [searchQuery]);
 
@@ -268,8 +317,8 @@ export default function Customers() {
             {/* Page Header - Responsive */}
             <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
                 <div className="space-y-1">
-                    <h1 className="text-2xl md:text-3xl font-black text-white tracking-tighter uppercase">Client Directory</h1>
-                    <p className="text-gray-500 text-xs md:text-sm italic font-medium">Analyzing behavioral patterns and lifetime value metrics</p>
+                    <h1 className="text-2xl md:text-3xl font-black text-white tracking-tighter uppercase">Customer List</h1>
+                    <p className="text-gray-500 text-xs md:text-sm italic font-medium">Manage and view your restaurant's customer data</p>
                 </div>
                 <div className="flex items-center gap-3 w-full lg:w-auto">
                     <button
@@ -277,7 +326,7 @@ export default function Customers() {
                         className="flex-1 lg:flex-none flex items-center justify-center gap-3 px-6 py-4 rounded-2xl bg-white/5 border border-white/10 text-white text-xs font-black uppercase tracking-widest hover:bg-white/10 hover:border-primary/30 hover:text-primary transition-all cursor-pointer group shadow-xl"
                     >
                         <Download className="w-5 h-5 group-hover:translate-y-1 transition-transform" />
-                        Export Dataset
+                        Download PDF/CSV
                     </button>
                 </div>
             </div>
@@ -287,33 +336,33 @@ export default function Customers() {
                 <CustomerStatCard
                     icon={<Users className="w-8 h-8 md:w-10 md:h-10 text-primary" />}
                     iconSmall={<Users className="w-5 h-5 font-black" />}
-                    label="Total Userbase"
+                    label="Total Customers"
                     value={stats.total.toLocaleString()}
-                    trend="Lifetime active identities"
+                    trend="Total registered users"
                     noTrend
                 />
                 <CustomerStatCard
                     icon={<Crown className="w-8 h-8 md:w-10 md:h-10 text-primary" />}
                     iconSmall={<Crown className="w-5 h-5 font-black" />}
-                    label="VIP Tier Members"
+                    label="VIP Members"
                     value={stats.vips.toString()}
-                    trend="High-yield loyalists"
+                    trend="High spending customers"
                     noTrend
                 />
                 <CustomerStatCard
                     icon={<UserPlus className="w-8 h-8 md:w-10 md:h-10 text-primary" />}
                     iconSmall={<UserPlus className="w-5 h-5 font-black" />}
-                    label="Recent Onboarding"
+                    label="New This Week"
                     value={stats.recentSignups.toString()}
-                    trend="7-day acquisition delta"
+                    trend="Recently joined"
                     noTrend
                 />
                 <CustomerStatCard
                     icon={<Wallet className="w-8 h-8 md:w-10 md:h-10 text-primary" />}
                     iconSmall={<Wallet className="w-5 h-5 font-black" />}
-                    label="Portfolio LTV"
+                    label="Average Spending"
                     value={`Rs. ${stats.avgLTV}`}
-                    trend="Mean revenue per profile"
+                    trend="Average per customer"
                     isPrimaryValue
                     noTrend
                 />
@@ -329,13 +378,20 @@ export default function Customers() {
                                 onClick={() => setActiveTab(tab)}
                                 className={`px-5 py-3 rounded-xl border text-[10px] uppercase tracking-widest transition-all whitespace-nowrap cursor-pointer font-black ${activeTab === tab ? 'bg-primary text-black border-primary shadow-xl shadow-primary/20 scale-105' : 'border-white/5 bg-white/5 text-gray-500 hover:text-white hover:border-white/20'}`}
                             >
-                                {tab === 'All' ? 'Complete Userbase' : tab}
+                                {tab === 'All' ? 'All Customers' : tab}
                             </button>
                         ))}
                     </div>
                 </div>
                 <div className="text-[10px] font-black uppercase tracking-[0.2em] text-gray-600 flex items-center gap-2 md:self-center self-end px-2">
-                    Indexing <span className="text-primary">{filteredCustomers.length}</span> verified profiles
+                    {isSearching ? (
+                        <span className="flex items-center gap-2 text-primary animate-pulse">
+                            <Loader2 className="w-3 h-3 animate-spin" />
+                            Searching...
+                        </span>
+                    ) : (
+                        <>{filteredCustomers.length} Customers found</>
+                    )}
                 </div>
             </div>
 
@@ -348,12 +404,12 @@ export default function Customers() {
                     <table className="w-full text-left border-collapse">
                         <thead>
                             <tr className="bg-black/20 border-b border-white/5 text-[9px] font-black uppercase tracking-[0.2em] text-gray-500">
-                                <th className="px-8 py-6">Identity Profile</th>
-                                <th className="px-8 py-6">Communication</th>
-                                <th className="px-8 py-6">Engagement</th>
-                                <th className="px-8 py-6">Yield</th>
-                                <th className="px-8 py-6">Protocol Status</th>
-                                <th className="px-8 py-6 text-right">Admin</th>
+                                <th className="px-8 py-6">Customer Details</th>
+                                <th className="px-8 py-6">Contact Info</th>
+                                <th className="px-8 py-6">Orders</th>
+                                <th className="px-8 py-6">Total Spent</th>
+                                <th className="px-8 py-6">Status</th>
+                                <th className="px-8 py-6 text-right">Actions</th>
                             </tr>
                         </thead>
                         <tbody className="divide-y divide-white/[0.03]">
@@ -363,17 +419,17 @@ export default function Customers() {
                                     image={customer.photoURL}
                                     initials={customer.displayName?.split(' ').map((n: string) => n[0]).join('').toUpperCase() || '??'}
                                     name={customer.displayName || 'Anonymous'}
-                                    joinDate={`Est. ${customer.createdAt?.seconds ? new Date(customer.createdAt.seconds * 1000).toLocaleDateString() : 'Unknown'}`}
-                                    email={customer.email || 'N/A'}
-                                    phone={customer.phoneNumber || customer.whatsappNumber || 'N/A'}
-                                    orders={`${customer.totalOrders} Transactions`}
-                                    lastOrder={customer.lastOrderDate?.seconds ? `Sync: ${new Date(customer.lastOrderDate.seconds * 1000).toLocaleDateString()}` : 'No cycle data'}
+                                    joinDate={`${customer.createdAt?.seconds ? new Date(customer.createdAt.seconds * 1000).toLocaleDateString() : 'Joined Date: N/A'}`}
+                                    email={customer.email || 'No Email'}
+                                    phone={customer.phoneNumber || customer.whatsappNumber || 'No Phone'}
+                                    orders={`${customer.totalOrders} Orders`}
+                                    lastOrder={customer.lastOrderDate?.seconds ? `Last Order: ${new Date(customer.lastOrderDate.seconds * 1000).toLocaleDateString()}` : 'No orders yet'}
                                     spent={`${customer.totalSpent.toFixed(0)}`}
                                     status={customer.status}
                                     statusType={customer.statusType}
                                     onView={() => setSelectedCustomer(customer)}
                                     onEdit={() => setEditingCustomer(customer)}
-                                    onDelete={() => setConfirmDelete({ isOpen: true, id: customer.id, name: customer.displayName || 'Anonymous Identity' })}
+                                    onDelete={() => setConfirmDelete({ isOpen: true, id: customer.id, name: customer.displayName || 'Anonymous Customer' })}
                                 />
                             ))}
                             {hasMore && (
@@ -383,7 +439,7 @@ export default function Customers() {
                                             onClick={loadMore}
                                             className="px-6 py-2 bg-white/5 border border-white/10 rounded-xl text-[10px] font-black text-gray-400 uppercase tracking-widest hover:bg-white/10 transition-all cursor-pointer"
                                         >
-                                            Load More Identities
+                                            Load More Customers
                                         </button>
                                     </td>
                                 </tr>
@@ -393,7 +449,7 @@ export default function Customers() {
                                     <td colSpan={6} className="px-8 py-32 text-center opacity-30 grayscale">
                                         <div className="flex flex-col items-center gap-4">
                                             <UserX className="w-12 h-12 text-gray-500" />
-                                            <p className="text-[10px] font-black uppercase tracking-[0.2em]">Zero Identities Found</p>
+                                            <p className="text-[10px] font-black uppercase tracking-[0.2em]">No Customers Found</p>
                                         </div>
                                     </td>
                                 </tr>
@@ -408,7 +464,7 @@ export default function Customers() {
                         <div className="px-8 py-20 text-center opacity-30 grayscale">
                             <div className="flex flex-col items-center gap-4">
                                 <UserX className="w-10 h-10 text-gray-500" />
-                                <p className="text-[10px] font-black uppercase tracking-[0.2em]">Zero Identities Found</p>
+                                <p className="text-[10px] font-black uppercase tracking-[0.2em]">No Customers Found</p>
                             </div>
                         </div>
                     ) : (
@@ -434,8 +490,8 @@ export default function Customers() {
                                             )}
                                         </div>
                                         <div className="min-w-0">
-                                            <p className="text-white font-black text-sm uppercase truncate tracking-tight">{customer.displayName || 'Anonymous Identity'}</p>
-                                            <p className="text-gray-600 text-[8px] font-black uppercase tracking-widest mt-1">Est. {customer.createdAt?.seconds ? new Date(customer.createdAt.seconds * 1000).toLocaleDateString() : 'Unspecified'}</p>
+                                            <p className="text-white font-black text-sm uppercase truncate tracking-tight">{customer.displayName || 'Anonymous Customer'}</p>
+                                            <p className="text-gray-600 text-[8px] font-black uppercase tracking-widest mt-1">Joined: {customer.createdAt?.seconds ? new Date(customer.createdAt.seconds * 1000).toLocaleDateString() : 'N/A'}</p>
                                         </div>
                                     </div>
                                     <button
@@ -459,12 +515,12 @@ export default function Customers() {
 
                                 <div className="grid grid-cols-2 gap-3 pt-4 border-t border-white/5">
                                     <div className="flex flex-col">
-                                        <p className="text-[7px] font-black text-gray-600 uppercase tracking-widest mb-1">Engagement</p>
-                                        <p className="text-white font-black text-xs italic">{customer.totalOrders} Cycles</p>
-                                        <p className="text-[7px] text-gray-600 font-bold uppercase mt-0.5">Yield: Rs. {customer.totalSpent.toFixed(0)}</p>
+                                        <p className="text-[7px] font-black text-gray-600 uppercase tracking-widest mb-1">Activity</p>
+                                        <p className="text-white font-black text-xs italic">{customer.totalOrders} Orders</p>
+                                        <p className="text-[7px] text-gray-600 font-bold uppercase mt-0.5">Total Spent: Rs. {customer.totalSpent.toFixed(0)}</p>
                                     </div>
                                     <div className="flex flex-col items-end">
-                                        <p className="text-[7px] font-black text-gray-600 uppercase tracking-widest mb-1">Protocol Status</p>
+                                        <p className="text-[7px] font-black text-gray-600 uppercase tracking-widest mb-1">Status</p>
                                         <span className={`px-2.5 py-1 rounded-lg text-[8px] font-black uppercase border shadow-sm ${customer.statusType === 'vip' ? 'bg-primary/10 text-primary border-primary/20' :
                                             customer.statusType === 'active' ? 'bg-green-500/10 text-green-500 border-green-500/20' :
                                                 'bg-white/5 text-gray-500 border-white/5'
@@ -479,7 +535,7 @@ export default function Customers() {
                                         onClick={() => setSelectedCustomer(customer)}
                                         className="flex-1 py-3.5 bg-primary/10 border border-primary/20 rounded-2xl text-[9px] font-black text-primary uppercase tracking-widest"
                                     >
-                                        Profile Intelligence
+                                        View Details
                                     </button>
                                     <button
                                         onClick={() => setEditingCustomer(customer)}
@@ -511,9 +567,9 @@ export default function Customers() {
 
             <ConfirmationModal
                 isOpen={confirmDelete.isOpen}
-                title="Delete Identity"
-                message={`Are you sure you want to permanently delete ${confirmDelete.name}? This action will wipe their profile data and cannot be undone.`}
-                confirmText="Delete Forever"
+                title="Delete Customer"
+                message={`Are you sure you want to permanently delete ${confirmDelete.name}? This action cannot be undone.`}
+                confirmText="Delete Now"
                 variant="danger"
                 isLoading={isDeleting}
                 onConfirm={async () => {
