@@ -103,7 +103,7 @@ export default function Navbar() {
                     {/* Left: Logo & Table */}
                     <div className="flex items-center gap-2 md:gap-4 flex-1 min-w-0">
                         <Link to="/" className={`flex items-center gap-3 shrink-0 ${showSolidNav ? 'text-main' : 'text-white'}`}>
-                            <img src="/pwa-192x192.png" alt="Logo" className="size-10 rounded-full object-cover shrink-0 border-0 ring-0 shadow-none outline-none p-0 m-0" />
+                            <img src="/pwa-192x192.webp" alt="Logo" className="size-10 rounded-full object-cover shrink-0 border-0 ring-0 shadow-none outline-none p-0 m-0" />
                             <div className="flex flex-col justify-center">
                                 <h2 className={`text-lg md:text-xl font-black leading-none tracking-widest uppercase hidden md:block ${showSolidNav ? 'text-main' : 'text-white'}`}>
                                     {settings?.restaurantName || 'Hafiz Sons'}

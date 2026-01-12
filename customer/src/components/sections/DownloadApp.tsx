@@ -96,7 +96,7 @@ export default function DownloadApp() {
                         <div className="absolute -inset-4 bg-primary/20 blur-3xl rounded-full opacity-50 group-hover:opacity-70 transition-opacity"></div>
                         <div className="size-64 md:size-80 bg-gradient-to-br from-dark to-black rounded-[3rem] border border-white/10 p-6 flex items-center justify-center relative z-10 shadow-2xl rotate-3 group-hover:rotate-0 transition-transform duration-700">
                             <div className="size-full rounded-[2rem] border border-primary/20 flex flex-col items-center justify-center gap-4 bg-surface/50 backdrop-blur-sm">
-                                <img src="/pwa-512x512.png" alt={`${branding.restaurantName} App`} className="size-32 object-contain drop-shadow-2xl" />
+                                <img src="/pwa-512x512.webp" alt={`${branding.restaurantName} App`} className="size-32 object-contain drop-shadow-2xl" />
                                 <div className="text-center">
                                     <h3 className="font-black text-white uppercase tracking-widest">{branding.restaurantName}</h3>
                                     <p className="text-[10px] text-primary/80 font-bold uppercase">Ready for Installation</p>

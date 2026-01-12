@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { collection, addDoc, serverTimestamp, doc, updateDoc, setDoc, increment, query, where, getDocs, getDoc, limit, runTransaction } from 'firebase/firestore';
+import { collection, serverTimestamp, doc, updateDoc, setDoc, increment, query, where, getDocs, getDoc, limit, runTransaction } from 'firebase/firestore';
 import { db, auth } from '../lib/firebase';
 import ProgressBar from '../components/modules/checkout/ProgressBar';
 import CheckoutForm from '../components/modules/checkout/CheckoutForm';
@@ -165,56 +165,44 @@ export default function Checkout() {
         setIsProcessing(true);
 
         try {
-            // Check if user is blocked (real-time check)
-            const userRef = doc(db, 'users', profile.uid);
-            const userSnap = await getDoc(userRef);
-            const userData = userSnap.exists() ? userSnap.data() : null;
+            // 1. START CRITICAL OPERATIONS IN PARALLEL
+            const securityAndNumberPromises = (async () => {
+                // Parallel Security Check & Order Number Generation
+                const [userSnap, generatedNumber] = await Promise.all([
+                    getDoc(doc(db, 'users', profile.uid)),
+                    (async () => {
+                        try {
+                            const counterRef = doc(db, 'settings', 'counters');
+                            const nextNum = await runTransaction(db, async (transaction) => {
+                                const counterDoc = await transaction.get(counterRef);
+                                let num = 1;
+                                if (counterDoc.exists()) {
+                                    num = (counterDoc.data().lastOrderNumber || 0) + 1;
+                                }
+                                transaction.set(counterRef, { lastOrderNumber: num }, { merge: true });
+                                return num.toString().padStart(3, '0');
+                            });
+                            return nextNum;
+                        } catch (err) {
+                            console.error("Order number generation failed:", err);
+                            return Math.floor(100 + Math.random() * 899).toString();
+                        }
+                    })()
+                ]);
 
-            if (userData?.isBlocked) {
-                await auth.signOut();
-                alert("SECURITY PROTOCOL: Your account has been suspended. Order could not be placed.");
-                window.location.href = '/';
-                return;
-            }
-
-            // 1. Check if profile needs update
-            const profileChanged =
-                formData.fullName !== profile.displayName ||
-                formData.phoneNumber !== profile.phoneNumber ||
-                formData.whatsappNumber !== profile.whatsappNumber ||
-                (deliveryMethod === 'delivery' && !selectedAddressId && formData.address);
-
-            if (profileChanged) {
-                const updates: any = {
-                    displayName: formData.fullName,
-                    phoneNumber: formData.phoneNumber,
-                    whatsappNumber: formData.whatsappNumber,
-                };
-
-                // If it's a new address and we're in input mode for delivery
-                if (deliveryMethod === 'delivery' && showInputs && formData.address) {
-                    // Only add if not already in list to avoid duplicates
-                    const addressExists = profile.addresses.some(a => a.address.toLowerCase() === formData.address.toLowerCase());
-
-                    if (!addressExists && profile.addresses.length < 2) {
-                        const newAddress = {
-                            id: Date.now().toString(),
-                            label: profile.addresses.length === 0 ? 'Home' : 'Other',
-                            address: formData.address
-                        };
-                        updates.addresses = [...profile.addresses, newAddress];
-                    }
+                const userData = userSnap.exists() ? userSnap.data() : null;
+                if (userData?.isBlocked) {
+                    throw new Error("SECURITY_BLOCKED");
                 }
+                return generatedNumber;
+            })();
 
-                await setDoc(doc(db, 'users', profile.uid), updates, { merge: true });
-                updateProfile(updates);
-            }
+            // Wait only for the Order Number (and security check)
+            const orderNumber = await securityAndNumberPromises;
 
-            // 2. Create Order
+            // 2. PREPARE DATA (Synchronous)
             const subtotal = getTotalPrice();
             const discount = getDiscountAmount();
-
-            // Use settings for delivery and tax
             const deliveryFee = deliveryMethod === 'delivery'
                 ? (settings?.freeDeliveryMinOrder && subtotal >= settings.freeDeliveryMinOrder ? 0 : (settings?.deliveryCharges || 0))
                 : 0;
@@ -222,16 +210,12 @@ export default function Checkout() {
             const taxRate = (settings?.taxPercentage || 0) / 100;
             const discountedSubtotal = subtotal - discount;
             const tax = settings?.taxEnabled ? Math.max(0, discountedSubtotal * taxRate) : 0;
-
-            // Service Charges & Packing Fees from settings
             const serviceCharges = settings?.serviceChargeEnabled
                 ? (settings.serviceChargeAmount || (discountedSubtotal * (settings.serviceChargePercentage / 100)))
                 : 0;
             const packingFee = settings?.packagingCharges || 0;
-
             const total = discountedSubtotal + deliveryFee + tax + serviceCharges + packingFee;
 
-            // Sanitize items and fields to avoid 'undefined' Firebase errors
             const orderItems = items.map(item => ({
                 id: item.id || '',
                 title: item.title || '',
@@ -243,51 +227,36 @@ export default function Checkout() {
                 isGift: false
             }));
 
-            // Add Free Gift items to the actual items list if coupon is 'free_item'
             if (appliedCoupon?.type === 'free_item' && appliedCoupon.freeItems) {
                 appliedCoupon.freeItems.forEach((gift: any) => {
                     orderItems.push({
                         id: gift.id || `gift-${Math.random()}`,
-                        title: gift.title,
-                        price: 0,
-                        quantity: 1,
-                        imageUrl: gift.imageUrl || 'https://cdn-icons-png.flaticon.com/512/679/679821.png',
-                        category: 'gift',
-                        selectedVariant: null,
-                        isGift: true
+                        title: gift.title, price: 0, quantity: 1,
+                        imageUrl: gift.imageUrl || '', category: 'gift',
+                        selectedVariant: null, isGift: true
                     });
                 });
             }
 
-            // Determine initial payment status based on settings
-            let initialPaymentStatus: 'paid' | 'unpaid' = 'unpaid';
             const timing = isCounterOrder ? settings?.paymentTiming?.counter :
                 deliveryMethod === 'delivery' ? settings?.paymentTiming?.delivery :
                     deliveryMethod === 'pickup' ? settings?.paymentTiming?.pickup :
                         settings?.paymentTiming?.dineIn;
 
-            // 1. Get sequential order number via transaction
-            let orderNumber = '001';
-            try {
-                const counterRef = doc(db, 'settings', 'counters');
-                orderNumber = await runTransaction(db, async (transaction) => {
-                    const counterDoc = await transaction.get(counterRef);
-                    let nextNum = 1;
-                    if (counterDoc.exists()) {
-                        nextNum = (counterDoc.data().lastOrderNumber || 0) + 1;
-                    }
-                    transaction.set(counterRef, { lastOrderNumber: nextNum }, { merge: true });
-                    return nextNum.toString().padStart(3, '0');
-                });
-            } catch (err) {
-                console.error("Error generating order number:", err);
-                // Last resort fallback to make it numeric
-                orderNumber = Math.floor(100 + Math.random() * 899).toString();
-            }
+            const initialStatus = isCounterOrder ? (settings?.orderVerification?.counter === false ? 'pending' : 'waiting_payment') : (
+                (deliveryMethod === 'delivery' && settings?.orderVerification?.delivery) ||
+                (deliveryMethod === 'pickup' && settings?.orderVerification?.pickup) ||
+                (deliveryMethod === 'dine-in' && settings?.orderVerification?.dineIn)
+            ) ? 'verifying' : 'pending';
 
-            const docRef = await addDoc(collection(db, 'orders'), {
+            // 3. GENERATE LOCAL ID & DOC REFERENCE
+            const ordersRef = collection(db, 'orders');
+            const newOrderDoc = doc(ordersRef);
+            const orderId = newOrderDoc.id;
+
+            const orderPayload = {
                 uid: profile.uid,
-                orderNumber, // Sequential numeric ID
+                orderNumber,
                 items: orderItems,
                 subtotal: subtotal || 0,
                 discount: discount || 0,
@@ -298,107 +267,96 @@ export default function Checkout() {
                     value: appliedCoupon.value || 0,
                     freeItems: appliedCoupon.freeItems || []
                 } : null,
-                deliveryFee: deliveryFee || 0,
-                tax: tax || 0,
-                serviceCharges: serviceCharges || 0,
-                packingFee: packingFee || 0,
-                packagingCharges: packingFee || 0, // Legacy fallback
-                total: total || 0,
+                deliveryFee: deliveryFee || 0, tax: tax || 0,
+                serviceCharges: serviceCharges || 0, packingFee: packingFee || 0,
+                packagingCharges: packingFee || 0, total: total || 0,
                 deliveryMethod: isCounterOrder ? 'kiosk' : (deliveryMethod || 'pickup'),
                 tableNumber: isCounterOrder ? 'Counter' : (deliveryMethod === 'dine-in' ? (tableNumber || 'Unknown') : null),
                 contactInfo: {
-                    fullName: orderData.fullName || "",
-                    phoneNumber: orderData.phoneNumber || "",
-                    whatsappNumber: orderData.whatsappNumber || "",
+                    fullName: formData.fullName || "",
+                    phoneNumber: formData.phoneNumber || "",
+                    whatsappNumber: formData.whatsappNumber || "",
                 },
-                shippingAddress: isCounterOrder ? 'Self-Service Kiosk' : (deliveryMethod === 'dine-in' ? `Table ${tableNumber || '?'}` : (orderData.address || "")).toString(),
+                shippingAddress: isCounterOrder ? 'Self-Service Kiosk' : (deliveryMethod === 'dine-in' ? `Table ${tableNumber || '?'}` : (formData.address || "")).toString(),
                 kitchenInstructions: useCartStore.getState().kitchenInstructions || "",
-                deliveryInstructions: orderData.deliveryInstructions || "",
-                instructions: orderData.deliveryInstructions || "", // Legacy fallback
-                status: isCounterOrder ? (settings?.orderVerification?.counter === false ? 'pending' : 'waiting_payment') : (
-                    (deliveryMethod === 'delivery' && settings?.orderVerification?.delivery) ||
-                    (deliveryMethod === 'pickup' && settings?.orderVerification?.pickup) ||
-                    (deliveryMethod === 'dine-in' && settings?.orderVerification?.dineIn)
-                ) ? 'verifying' : 'pending',
-                paymentStatus: initialPaymentStatus,
+                deliveryInstructions: formData.deliveryInstructions || "",
+                instructions: formData.deliveryInstructions || "",
+                status: initialStatus,
+                paymentStatus: 'unpaid',
                 paymentTiming: timing || 'after',
                 createdAt: serverTimestamp()
-            });
-
-            // Update Analytics Vault for new order
-            const analyticsOrder = {
-                items: orderItems,
-                total,
-                subtotal,
-                tax,
-                deliveryFee,
-                packagingCharges: packingFee,
-                paymentMethod: 'cash', // Default
-                deliveryMethod: isCounterOrder ? 'kiosk' : deliveryMethod
             };
 
-            // Determine initial status exactly as it was set in the addDoc call
-            const initialStatus = isCounterOrder ? (settings?.orderVerification?.counter === false ? 'pending' : 'waiting_payment') : (
-                (deliveryMethod === 'delivery' && settings?.orderVerification?.delivery) ||
-                (deliveryMethod === 'pickup' && settings?.orderVerification?.pickup) ||
-                (deliveryMethod === 'dine-in' && settings?.orderVerification?.dineIn)
-            ) ? 'verifying' : 'pending';
-
-            await updateAnalyticsVault(analyticsOrder, null, initialStatus);
-
-            // 2.1 Update Coupon Usage & User Stats
-            const updateBatch = [];
-            if (appliedCoupon) {
-                updateBatch.push(updateDoc(doc(db, 'coupons', appliedCoupon.id), {
-                    usedCount: increment(1)
-                }));
-            }
-
-            // Increment total orders on user doc
-            updateBatch.push(updateDoc(doc(db, 'users', profile.uid), {
-                totalOrders: increment(1)
-            }));
-
+            // 4. TRIGGER SUCCESS UI IMMEDIATELY 
             try {
-                await Promise.all(updateBatch);
-            } catch (statsErr) {
-                console.error("Failed to update stats/coupons:", statsErr);
-            }
-
-            try {
-                // Update local order cache immediately
                 addOrder({
-                    id: docRef.id,
+                    id: orderId,
                     orderNumber,
                     items: orderItems as any,
-                    subtotal,
-                    deliveryFee,
-                    tax,
-                    serviceCharges,
-                    packingFee,
-                    total,
+                    subtotal, deliveryFee, tax, serviceCharges, packingFee, total,
                     deliveryMethod,
                     tableNumber: deliveryMethod === 'dine-in' ? tableNumber : null,
-                    shippingAddress: isCounterOrder ? 'Self-Service Kiosk' : (deliveryMethod === 'dine-in' ? `Table ${tableNumber || '?'}` : (orderData.address || "")).toString(),
-                    status: 'pending',
+                    shippingAddress: orderPayload.shippingAddress,
+                    status: initialStatus,
                     createdAt: Date.now()
                 });
             } catch (cacheError) {
-                console.error("Failed to update local order cache:", cacheError);
-                // We don't fail the whole order if only the local cache update fails
+                console.error("Local cache update failed:", cacheError);
             }
 
-            // 3. Clear Cart and Update UI
             setConfirmedTableNumber(tableNumber);
             clearCart();
-            setLastOrderId(docRef.id);
+            setLastOrderId(orderId);
             setLastOrderNumber(orderNumber);
             setIsOrderSuccess(true);
             window.scrollTo({ top: 0, behavior: 'smooth' });
 
-        } catch (error) {
+            // 5. BACKGROUND SYNC 
+            const lastTaskRunner = async () => {
+                const backgroundPromises: { name: string, promise: Promise<any> }[] = [];
+
+                // 5.1 Main Order Doc (setDoc instead of addDoc with our pre-generated ID)
+                backgroundPromises.push({
+                    name: 'Main Order Update',
+                    promise: setDoc(newOrderDoc, orderPayload)
+                });
+
+                // 5.2 Profile Update
+                const profileChanged = formData.fullName !== profile.displayName || formData.phoneNumber !== profile.phoneNumber || formData.whatsappNumber !== profile.whatsappNumber;
+                if (profileChanged) {
+                    const updates = { displayName: formData.fullName, phoneNumber: formData.phoneNumber, whatsappNumber: formData.whatsappNumber };
+                    backgroundPromises.push({
+                        name: 'Profile Update',
+                        promise: setDoc(doc(db, 'users', profile.uid), updates, { merge: true }).then(() => updateProfile(updates))
+                    });
+                }
+
+                // 5.3 Analytics Vault
+                backgroundPromises.push({
+                    name: 'Analytics Vault',
+                    promise: updateAnalyticsVault({ items: orderItems, total, subtotal, tax, deliveryFee, packagingCharges: packingFee, paymentMethod: 'cash', deliveryMethod: isCounterOrder ? 'kiosk' : deliveryMethod }, null, initialStatus)
+                });
+
+                // 5.4 Coupon & User Stats
+                if (appliedCoupon) {
+                    backgroundPromises.push({ name: 'Coupon Usage', promise: updateDoc(doc(db, 'coupons', appliedCoupon.id), { usedCount: increment(1) }) });
+                }
+                backgroundPromises.push({ name: 'User Order Count', promise: updateDoc(doc(db, 'users', profile.uid), { totalOrders: increment(1) }) });
+
+                await Promise.allSettled(backgroundPromises.map(p => p.promise));
+            };
+
+            lastTaskRunner();
+
+        } catch (error: any) {
             console.error("Order placement failed:", error);
-            alert("Failed to place order. Please try again.");
+            if (error.message === "SECURITY_BLOCKED") {
+                await auth.signOut();
+                alert("SECURITY PROTOCOL: Your account has been suspended.");
+                window.location.href = '/';
+            } else {
+                alert("Failed to place order. Please try again.");
+            }
         } finally {
             setIsProcessing(false);
         }

@@ -11,7 +11,7 @@ export default defineConfig(({ mode }) => {
       react(),
       VitePWA({
         registerType: 'autoUpdate',
-        includeAssets: ['pwa-192x192.png', 'pwa-512x512.png'],
+        includeAssets: ['pwa-192x192.webp', 'pwa-512x512.webp'],
         manifest: {
           name: env.VITE_APP_TITLE || 'Restaurant App',
           short_name: env.VITE_APP_NAME || 'Restaurant',
@@ -23,19 +23,19 @@ export default defineConfig(({ mode }) => {
           scope: '/',
           icons: [
             {
-              src: 'pwa-192x192.png',
+              src: 'pwa-192x192.webp',
               sizes: '192x192',
-              type: 'image/png'
+              type: 'image/webp'
             },
             {
-              src: 'pwa-512x512.png',
+              src: 'pwa-512x512.webp',
               sizes: '512x512',
-              type: 'image/png'
+              type: 'image/webp'
             },
             {
-              src: 'pwa-512x512.png',
+              src: 'pwa-512x512.webp',
               sizes: '512x512',
-              type: 'image/png',
+              type: 'image/webp',
               purpose: 'any maskable'
             }
           ]
