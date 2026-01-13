@@ -11,11 +11,17 @@ export default function AuthProvider({ children }: { children: React.ReactNode }
 
     useEffect(() => {
         let unsubscribeSnapshot: (() => void) | null = null;
+        let isReloading = false;
 
         const unsubscribeAuth = onAuthStateChanged(auth, async (user) => {
-            console.log(`[DIAGNOSTIC] AuthStatus: ${user ? 'Authenticated (' + user.uid + ')' : 'Guest'}`);
             setUser(user);
             setLoading(false);
+
+            // Clean up old listener if it exists before creating a new one
+            if (unsubscribeSnapshot) {
+                unsubscribeSnapshot();
+                unsubscribeSnapshot = null;
+            }
 
             if (user) {
                 // Real-time listener for user profile
@@ -27,13 +33,19 @@ export default function AuthProvider({ children }: { children: React.ReactNode }
                         // Kick out if blocked
                         if (data.isBlocked) {
                             setBlocked(true);
-                            // Give some time for user to see the modal before kicking out
-                            setTimeout(async () => {
-                                await auth.signOut();
-                                window.location.href = '/';
-                            }, 5000);
+
+                            if (!isReloading) {
+                                isReloading = true;
+                                setTimeout(async () => {
+                                    await auth.signOut();
+                                    window.location.href = '/';
+                                }, 5000);
+                            }
                             return;
                         }
+
+                        // Ensure we reset blocked state if they aren't blocked anymore
+                        setBlocked(false);
 
                         setProfile({
                             uid: user.uid,
@@ -62,10 +74,6 @@ export default function AuthProvider({ children }: { children: React.ReactNode }
                     console.error("Profile snapshot error:", error);
                 });
             } else {
-                if (unsubscribeSnapshot) {
-                    unsubscribeSnapshot();
-                    unsubscribeSnapshot = null;
-                }
                 clearProfile();
             }
         });

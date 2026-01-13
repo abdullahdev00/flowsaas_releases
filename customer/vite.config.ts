@@ -10,7 +10,7 @@ export default defineConfig(({ mode }) => {
     plugins: [
       react(),
       VitePWA({
-        registerType: 'autoUpdate',
+        registerType: 'prompt',
         includeAssets: ['pwa-192x192.webp', 'pwa-512x512.webp'],
         manifest: {
           name: env.VITE_APP_TITLE || 'Restaurant App',

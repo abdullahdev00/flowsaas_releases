@@ -7,6 +7,7 @@ import { useSettingsStore } from '../../store/useSettingsStore';
 import QRFloatingButton from '../modules/qr/QRFloatingButton';
 import { useCartStore } from '../../store/useCartStore';
 import { useEffect } from 'react';
+import OfflineOverlay from '../ui/OfflineOverlay';
 
 export default function Layout({ children }: { children: React.ReactNode }) {
     const isBlocked = useAuthStore(state => state.isBlocked);
@@ -23,7 +24,7 @@ export default function Layout({ children }: { children: React.ReactNode }) {
             const now = Date.now();
             const diffInMinutes = (now - tableTimestamp) / (1000 * 60);
 
-            if (diffInMinutes >= 1) {
+            if (diffInMinutes >= 30) {
                 console.log('Dine-in session expired. Clearing table...');
                 setTableNumber(null);
             }
@@ -45,6 +46,7 @@ export default function Layout({ children }: { children: React.ReactNode }) {
             </main>
             <Footer />
             <QRFloatingButton />
+            <OfflineOverlay />
 
             {/* Blocked Account Modal */}
             {isBlocked && (
