@@ -13,8 +13,10 @@ import {
     increment,
     getDocs
 } from 'firebase/firestore';
-import { Volume2, VolumeX, ClipboardList } from 'lucide-react';
+import { ClipboardList, Printer } from 'lucide-react';
 import { useSearch } from '../context/SearchContext';
+import { isPrinterActive } from '../utils/printer';
+import { PrinterConnectionModal } from '../components/common/PrinterConnectionModal';
 import OrderStats from '../components/orders/OrderStats';
 import OrderFilters from '../components/orders/OrderFilters';
 import OrderListItem from '../components/orders/OrderListItem';
@@ -32,6 +34,8 @@ export default function Orders() {
     const [selectedTimeRange, setSelectedTimeRange] = useState('Last 24 Hours');
     const { searchQuery } = useSearch();
     const [selectedOrder, setSelectedOrder] = useState<any | null>(null);
+    const [isPrinterModalOpen, setIsPrinterModalOpen] = useState(false);
+    const [printerStatus, setPrinterStatus] = useState(isPrinterActive());
 
     // Confirmation Modal State
     const [confirmAction, setConfirmAction] = useState<{
@@ -336,22 +340,15 @@ export default function Orders() {
                     <p className="text-gray-500 text-[8px] md:text-sm italic font-black uppercase tracking-widest opacity-40 mt-1">Real-time Transaction Matrix</p>
                 </div>
 
-                {/* Sound Toggle */}
+
+                {/* Printer Setup Button */}
                 <button
-                    onClick={() => {
-                        const newValue = !soundEnabled;
-                        setSoundEnabled(newValue);
-                        localStorage.setItem('orders_sound_enabled', String(newValue));
-                        if (newValue) {
-                            const audio = new Audio('https://assets.mixkit.co/active_storage/sfx/2869/2869-preview.mp3');
-                            audio.play().catch(e => console.log('Audio playback blocked:', e));
-                        }
-                    }}
-                    className={`flex items-center gap-2 px-3 py-2 rounded-xl transition-all border ${soundEnabled ? 'bg-primary/10 border-primary/20 text-primary' : 'bg-red-500/10 border-red-500/20 text-red-500'}`}
+                    onClick={() => setIsPrinterModalOpen(true)}
+                    className={`flex items-center gap-2 px-3 py-2 rounded-xl transition-all border ${printerStatus ? 'bg-green-500/10 border-green-500/20 text-green-500 shadow-[0_0_15px_rgba(34,197,94,0.1)]' : 'bg-primary/10 border-primary/20 text-primary'}`}
                 >
-                    {soundEnabled ? <Volume2 className="w-5 h-5 md:w-6 md:h-6" /> : <VolumeX className="w-5 h-5 md:w-6 md:h-6" />}
+                    <Printer className="w-5 h-5 md:w-6 md:h-6" />
                     <span className="text-[10px] font-black uppercase hidden sm:inline">
-                        {soundEnabled ? 'Alerts On' : 'Muted'}
+                        {printerStatus ? 'Printer Ready' : 'Setup Printer'}
                     </span>
                 </button>
             </div>
@@ -455,6 +452,25 @@ export default function Orders() {
                 message="Are you sure you want to cancel this order? This action will notify the customer."
                 confirmText="Confirm Cancellation"
                 variant="danger"
+            />
+
+            <PrinterConnectionModal
+                isOpen={isPrinterModalOpen}
+                onClose={() => {
+                    setIsPrinterModalOpen(false);
+                    setPrinterStatus(isPrinterActive());
+                }}
+                soundEnabled={soundEnabled}
+                onToggleSound={() => {
+                    const newValue = !soundEnabled;
+                    setSoundEnabled(newValue);
+                    localStorage.setItem('orders_sound_enabled', String(newValue));
+                    if (newValue) {
+                        const audio = new Audio('https://assets.mixkit.co/active_storage/sfx/2869/2869-preview.mp3');
+                        audio.play().catch(e => console.log('Audio playback blocked:', e));
+                    }
+                }}
+                title="Orders Matrix"
             />
         </div>
     );

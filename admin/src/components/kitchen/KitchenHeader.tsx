@@ -1,12 +1,8 @@
-import { Volume2, VolumeX, PlayCircle, Printer } from 'lucide-react';
+import { PlayCircle, Printer } from 'lucide-react';
 
 interface KitchenHeaderProps {
     orderCount: number;
     pendingCount: number;
-    autoPrint: boolean;
-    onToggleAutoPrint: () => void;
-    soundEnabled: boolean;
-    onToggleSound: () => void;
     onConnectPrinter?: () => void;
     isPrinterConnected?: boolean;
 }
@@ -22,10 +18,6 @@ const testBeep = () => {
 export const KitchenHeader: React.FC<KitchenHeaderProps> = ({
     orderCount,
     pendingCount,
-    autoPrint,
-    onToggleAutoPrint,
-    soundEnabled,
-    onToggleSound,
     onConnectPrinter,
     isPrinterConnected = false
 }) => {
@@ -43,63 +35,33 @@ export const KitchenHeader: React.FC<KitchenHeaderProps> = ({
             </div>
 
             <div className="flex flex-wrap items-center gap-4">
-                {/* Auto Print Control */}
-                <div className="bg-white/5 border border-white/10 p-4 rounded-2xl flex items-center gap-4 hover:border-primary/20 transition-all group">
-                    <div className="flex flex-col">
-                        <span className="text-[8px] font-black uppercase tracking-widest text-primary leading-none mb-1">Automation</span>
-                        <span className="text-[10px] font-bold text-white uppercase tracking-tight">Auto Print KOT</span>
-                    </div>
-                    <label className="relative inline-flex items-center cursor-pointer">
-                        <input
-                            type="checkbox"
-                            checked={autoPrint}
-                            onChange={onToggleAutoPrint}
-                            className="sr-only peer"
-                        />
-                        <div className="w-10 h-5 bg-white/10 rounded-full peer peer-checked:after:translate-x-full after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-gray-600 after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-primary peer-checked:after:bg-black border border-white/5"></div>
-                    </label>
-                </div>
-
-                {/* Sound Controls Combined */}
-                <div className="bg-white/5 border border-white/10 p-2 md:p-3 rounded-2xl flex items-center gap-2 md:gap-4 hover:border-primary/20 transition-all group">
-                    <button
-                        onClick={onToggleSound}
-                        className={`flex items-center gap-2 p-2 rounded-xl transition-all ${soundEnabled ? 'bg-primary/10 text-primary' : 'bg-red-500/10 text-red-500'}`}
-                    >
-                        {soundEnabled ? <Volume2 className="size-5" /> : <VolumeX className="size-5" />}
-                        <span className="text-[10px] font-bold uppercase hidden sm:inline">
-                            {soundEnabled ? 'Sound On' : 'Muted'}
-                        </span>
-                    </button>
-
-                    <div className="w-[1px] h-8 bg-white/10"></div>
-
-                    <button
-                        onClick={testBeep}
-                        className="p-2 text-primary/60 hover:text-primary transition-colors flex flex-col items-center group/test"
-                        title="Test Sound"
-                    >
-                        <PlayCircle className="size-5 group-active/test:scale-90 transition-transform" />
-                        <span className="text-[7px] font-black uppercase tracking-tighter">Test</span>
-                    </button>
-                </div>
-
-                {/* Printer Connection */}
+                {/* Hardware Connection & Controls Hub */}
                 <div className="bg-white/5 border border-white/10 p-2 md:p-4 rounded-2xl flex items-center gap-4 hover:border-primary/20 transition-all group">
                     <div className="flex flex-col">
-                        <span className="text-[8px] font-black uppercase tracking-widest text-primary leading-none mb-1 text-center">Hardware</span>
-                        <button
-                            onClick={onConnectPrinter}
-                            className={`flex items-center gap-2 px-3 py-1.5 rounded-xl border transition-all ${isPrinterConnected
-                                ? 'bg-green-500/10 border-green-500/20 text-green-500'
-                                : 'bg-primary/10 border-primary/20 text-primary hover:bg-primary/20'
-                                }`}
-                        >
-                            <Printer className="size-4" />
-                            <span className="text-[10px] font-black uppercase tracking-tighter">
-                                {isPrinterConnected ? 'Printer Ready' : 'Setup Printer'}
-                            </span>
-                        </button>
+                        <span className="text-[8px] font-black uppercase tracking-widest text-primary leading-none mb-1 text-center">System Matrix</span>
+                        <div className="flex items-center gap-2">
+                            <button
+                                onClick={onConnectPrinter}
+                                className={`flex items-center gap-2 px-3 py-1.5 rounded-xl border transition-all ${isPrinterConnected
+                                    ? 'bg-green-500/10 border-green-500/20 text-green-500'
+                                    : 'bg-primary/10 border-primary/20 text-primary hover:bg-primary/20'
+                                    }`}
+                            >
+                                <Printer className="size-4" />
+                                <span className="text-[10px] font-black uppercase tracking-tighter">
+                                    {isPrinterConnected ? 'Device Active' : 'Setup Hub'}
+                                </span>
+                            </button>
+
+                            <button
+                                onClick={testBeep}
+                                className="p-2 bg-white/5 rounded-xl text-primary/60 hover:text-primary transition-colors flex items-center gap-2 border border-white/5"
+                                title="Test Notification Sound"
+                            >
+                                <PlayCircle className="size-4" />
+                                <span className="text-[8px] font-black uppercase tracking-tighter">Test</span>
+                            </button>
+                        </div>
                     </div>
                 </div>
 

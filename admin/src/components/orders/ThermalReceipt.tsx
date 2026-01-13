@@ -5,7 +5,7 @@ import {
     Row,
     Line,
     Br,
-    QRCode,
+    Barcode,
 } from 'react-thermal-printer';
 
 /**
@@ -21,7 +21,7 @@ export const generateThermalReceiptData = async (
 
     // Receipt generation logic
     const receipt = (
-        <Printer type="epson" width={42}>
+        <Printer type="epson" width={46}>
             {/* Header */}
             <Text align="center" size={{ width: 2, height: 2 }} bold>
                 {isKOT ? '*** K.O.T ***' : restaurantName}
@@ -30,6 +30,12 @@ export const generateThermalReceiptData = async (
             {!isKOT && settings?.address && (
                 <Text align="center">
                     {settings.address}
+                </Text>
+            )}
+
+            {!isKOT && settings?.phone && (
+                <Text align="center">
+                    PH: {settings.phone}
                 </Text>
             )}
 
@@ -45,6 +51,12 @@ export const generateThermalReceiptData = async (
                 left={`TYPE: ${order.deliveryMethod?.toUpperCase()}`}
                 right={order.tableNumber ? `TABLE: ${order.tableNumber}` : ''}
             />
+            {!isKOT && (
+                <Row
+                    left="PAYMENT:"
+                    right={order.paymentStatus === 'paid' ? 'PAID/ONLINE' : (order.deliveryMethod === 'delivery' ? 'CASH ON DELIVERY' : 'UNPAID/CASH')}
+                />
+            )}
 
             {/* Customer Details for Delivery/Customer Slip */}
             {order.contactInfo?.fullName && (
@@ -57,7 +69,10 @@ export const generateThermalReceiptData = async (
 
             {/* Address ONLY for Delivery and NOT for KOT to save space, but KOT might need it for rider tagging */}
             {!isKOT && order.deliveryMethod === 'delivery' && order.shippingAddress && (
-                <Text>ADDR: {order.shippingAddress}</Text>
+                <Text>ADDRESS: {order.shippingAddress}</Text>
+            )}
+            {!isKOT && order.deliveryMethod === 'delivery' && order.deliveryInstructions && (
+                <Text>INSTR: {order.deliveryInstructions}</Text>
             )}
 
             <Line />
@@ -118,20 +133,25 @@ export const generateThermalReceiptData = async (
                     {order.deliveryFee > 0 && <Row left="DELIVERY" right={`Rs. ${order.deliveryFee?.toFixed(0)}`} />}
                     {order.packagingCharges > 0 && <Row left="PACKAGING" right={`Rs. ${order.packagingCharges?.toFixed(0)}`} />}
                     <Line />
-                    <Text align="right" size={{ width: 1, height: 1 }} bold>
-                        TOTAL: Rs. {order.total?.toFixed(0)}
-                    </Text>
+                    <Row
+                        left={<Text bold>TOTAL</Text>}
+                        right={<Text bold>{`Rs. ${order.total?.toFixed(0)}`}</Text>}
+                    />
                     <Line />
 
-                    {/* Payment Status */}
+
+                    <Text align="center" bold>-- ORDER VERIFICATION --</Text>
                     <Br />
-                    <Text align="center" bold>
-                        PAYMENT: {(order.paymentStatus === 'paid') ? 'PAID / ONLINE' : 'CASH ON DELIVERY'}
-                    </Text>
+                    <Barcode
+                        type="CODE128"
+                        content={String(order.orderNumber || order.id.slice(-8)).toUpperCase()}
+                        width={3}
+                        height={80}
+                        align="center"
+                    />
                     <Br />
 
                     <Text align="center">Thank you! Visit again.</Text>
-                    <QRCode align="center" content={`order-${order.id}`} />
                     <Br />
                 </>
             )}

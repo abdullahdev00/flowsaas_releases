@@ -1,7 +1,7 @@
 import React from 'react';
 import { useConfig } from '../../context/ConfigContext';
-import { connectPrinter } from '../../utils/printer';
-import { X, Utensils, ShoppingBag, Bike, Smartphone, CheckCircle2, Usb } from 'lucide-react';
+import { connectSerial, connectUSB } from '../../utils/printer';
+import { X, Utensils, ShoppingBag, Bike, Smartphone, Usb } from 'lucide-react';
 
 export interface PrintSettings {
     receipt: {
@@ -35,12 +35,6 @@ export const PrintSettingsModal: React.FC<PrintSettingsModalProps> = ({
     const [localSettings, setLocalSettings] = React.useState<PrintSettings>(settings);
     const [printerConnected, setPrinterConnected] = React.useState(false);
 
-    const handleConnectPrinter = async () => {
-        const port = await connectPrinter();
-        if (port) {
-            setPrinterConnected(true);
-        }
-    };
 
     React.useEffect(() => {
         setLocalSettings(settings);
@@ -140,19 +134,49 @@ export const PrintSettingsModal: React.FC<PrintSettingsModalProps> = ({
                                 <span className={`size-1.5 ${printerConnected ? 'bg-green-500' : 'bg-red-500'} rounded-full animate-pulse`}></span>
                                 <p className="text-[11px] text-white font-black uppercase tracking-[0.2em]">Hardware Connection</p>
                             </div>
-                            <button
-                                onClick={handleConnectPrinter}
-                                className={`w-full py-4 border-2 ${printerConnected ? 'border-green-500/50 bg-green-500/10 text-green-500' : 'border-white/10 bg-white/5 text-gray-400'} rounded-2xl flex items-center justify-center gap-3 hover:bg-white/10 transition-all cursor-pointer`}
-                            >
-                                {printerConnected ? (
-                                    <CheckCircle2 className="w-[18px] h-[18px]" />
-                                ) : (
+
+                            <div className="grid grid-cols-2 gap-3">
+                                <button
+                                    onClick={async () => {
+                                        const port = await connectSerial();
+                                        if (port) setPrinterConnected(true);
+                                    }}
+                                    className={`py-4 border-2 ${printerConnected ? 'border-green-500/50 bg-green-500/10 text-green-500' : 'border-white/10 bg-white/5 text-gray-400'} rounded-2xl flex flex-col items-center justify-center gap-2 hover:bg-white/10 transition-all cursor-pointer`}
+                                >
+                                    <Smartphone className="w-[18px] h-[18px]" />
+                                    <span className="text-[8px] font-black uppercase tracking-widest text-center">
+                                        Serial / COM Port
+                                    </span>
+                                </button>
+
+                                <button
+                                    onClick={async () => {
+                                        const device = await connectUSB();
+                                        if (device) setPrinterConnected(true);
+                                    }}
+                                    className={`py-4 border-2 ${printerConnected ? 'border-green-500/50 bg-green-500/10 text-green-500' : 'border-white/10 bg-white/5 text-gray-400'} rounded-2xl flex flex-col items-center justify-center gap-2 hover:bg-white/10 transition-all cursor-pointer`}
+                                >
                                     <Usb className="w-[18px] h-[18px]" />
-                                )}
-                                <span className="text-[10px] font-black uppercase tracking-widest">
-                                    {printerConnected ? 'Thermal Printer Connected' : 'Connect Thermal Printer (Serial/USB)'}
-                                </span>
-                            </button>
+                                    <span className="text-[8px] font-black uppercase tracking-widest text-center">
+                                        Direct USB (Experimental)
+                                    </span>
+                                </button>
+                            </div>
+
+                            <div className="mt-4 p-4 bg-yellow-500/10 border border-yellow-500/20 rounded-2xl">
+                                <p className="text-[9px] text-yellow-500 font-bold uppercase mb-2">Troubleshooting "Access Denied":</p>
+                                <ul className="text-[8px] text-gray-400 space-y-1 list-disc pl-3">
+                                    <li>Windows is blocking the printer driver.</li>
+                                    <li>Use <b>Zadig</b> tool to change driver to <b>WinUSB</b>.</li>
+                                    <li>OR install <b>Virtual COM Driver</b> for Serial connection.</li>
+                                </ul>
+                            </div>
+
+                            <p className="text-[8px] text-gray-500 mt-3 text-center leading-relaxed">
+                                {printerConnected
+                                    ? 'PRINTER ACTIVE: Direct thermal printing enabled.'
+                                    : 'USB users should try "Direct USB". If error persists, Windows driver is locking the device.'}
+                            </p>
                         </div>
                     )}
                 </div>
