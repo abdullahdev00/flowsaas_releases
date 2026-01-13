@@ -8,8 +8,19 @@ import AuthProvider from './components/providers/AuthProvider.tsx'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { registerSW } from 'virtual:pwa-register'
 
-// Register PWA service worker
-registerSW({ immediate: true })
+// Register PWA service worker with detailed logs
+registerSW({
+  immediate: true,
+  onNeedRefresh() {
+    console.log('%c[DIAGNOSTIC] PWA: New content available! Silent reload might follow if autoUpdate is on.', 'background: #ff5722; color: #fff; padding: 2px 5px;');
+  },
+  onOfflineReady() {
+    console.log('[DIAGNOSTIC] PWA: App is ready for offline use.');
+  },
+  onRegisteredSW(swUrl) {
+    console.log('[DIAGNOSTIC] PWA: Service Worker registered at:', swUrl);
+  }
+})
 
 const queryClient = new QueryClient({
   defaultOptions: {

@@ -1,4 +1,4 @@
-import React from 'react';
+import { Truck } from 'lucide-react';
 import { DispatchOrderCard } from './DispatchOrderCard';
 
 interface DispatchGridProps {
@@ -11,7 +11,7 @@ export const DispatchGrid: React.FC<DispatchGridProps> = ({ orders, onUpdateStat
     if (orders.length === 0) {
         return (
             <div className="flex flex-col items-center justify-center py-32 opacity-20 grayscale">
-                <span className="material-symbols-outlined text-8xl mb-4">local_shipping</span>
+                <Truck className="size-20 mb-4 opacity-50" />
                 <p className="text-sm font-black uppercase tracking-[0.4em]">Queue Cleared</p>
             </div>
         );

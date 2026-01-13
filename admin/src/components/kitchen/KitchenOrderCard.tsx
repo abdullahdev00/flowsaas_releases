@@ -1,4 +1,4 @@
-import React from 'react';
+import { Printer, Clock, X, Check, Flame, CheckCircle2 } from 'lucide-react';
 import { Timestamp } from 'firebase/firestore';
 
 interface KitchenOrder {
@@ -67,7 +67,7 @@ export const KitchenOrderCard: React.FC<KitchenOrderCardProps> = ({
                         )}
                         {isPrinted && (
                             <div className="bg-green-500/10 text-green-500 text-[8px] font-black uppercase px-2 py-0.5 rounded-full flex items-center gap-1 border border-green-500/20">
-                                <span className="material-symbols-outlined text-[10px]">print</span>
+                                <Printer className="size-3" />
                                 KOT Printed
                             </div>
                         )}
@@ -76,7 +76,7 @@ export const KitchenOrderCard: React.FC<KitchenOrderCardProps> = ({
 
                 <div className={`flex flex-col items-end gap-1 ${isDelayed ? 'text-danger' : 'text-primary'}`}>
                     <div className="flex items-center gap-1 font-black text-xl leading-none">
-                        <span className="material-symbols-outlined text-base">schedule</span>
+                        <Clock className="size-4" />
                         {getTimeElapsed(order.createdAt)}
                     </div>
                     <span className="text-[8px] font-black uppercase tracking-widest opacity-60">Elapsed Time</span>
@@ -108,9 +108,7 @@ export const KitchenOrderCard: React.FC<KitchenOrderCardProps> = ({
                                 }`}
                             title={item.isReady ? "Recall Item" : "Mark as Ready"}
                         >
-                            <span className="material-symbols-outlined text-xl font-black">
-                                {item.isReady ? 'close' : 'check'}
-                            </span>
+                            {item.isReady ? <X className="size-5" /> : <Check className="size-5" />}
                         </button>
 
                         <div className="flex items-start gap-4 flex-1">
@@ -142,7 +140,7 @@ export const KitchenOrderCard: React.FC<KitchenOrderCardProps> = ({
                         onClick={() => onUpdateStatus(order.id, 'cooking')}
                         className="col-span-2 py-3 bg-white/5 hover:bg-white/10 text-white font-black uppercase text-[10px] tracking-widest rounded-xl border border-white/10 transition-all flex items-center justify-center gap-2 group cursor-pointer"
                     >
-                        <span className="material-symbols-outlined text-base group-hover:rotate-12 transition-transform">stove</span>
+                        <Flame className="size-4 group-hover:rotate-12 transition-transform" />
                         Start Preparation
                     </button>
                 ) : (
@@ -163,7 +161,7 @@ export const KitchenOrderCard: React.FC<KitchenOrderCardProps> = ({
                             onClick={() => onFinishAction(order.id)}
                             className="py-3 bg-primary hover:bg-primary-light text-black font-black uppercase text-[9px] tracking-widest rounded-xl transition-all flex items-center justify-center gap-2 shadow-lg shadow-primary/20 cursor-pointer"
                         >
-                            <span className="material-symbols-outlined text-base">check_circle</span>
+                            <CheckCircle2 className="size-4" />
                             Finish
                         </button>
                     </>

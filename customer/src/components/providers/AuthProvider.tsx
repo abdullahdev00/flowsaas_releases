@@ -13,6 +13,7 @@ export default function AuthProvider({ children }: { children: React.ReactNode }
         let unsubscribeSnapshot: (() => void) | null = null;
 
         const unsubscribeAuth = onAuthStateChanged(auth, async (user) => {
+            console.log(`[DIAGNOSTIC] AuthStatus: ${user ? 'Authenticated (' + user.uid + ')' : 'Guest'}`);
             setUser(user);
             setLoading(false);
 

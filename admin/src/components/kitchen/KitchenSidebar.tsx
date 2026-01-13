@@ -1,4 +1,4 @@
-import React from 'react';
+import { BarChart3, Info } from 'lucide-react';
 
 interface ProductionItem {
     title: string;
@@ -16,7 +16,7 @@ export const KitchenSidebar: React.FC<KitchenSidebarProps> = ({ productionSummar
                 <div className="absolute top-0 left-0 w-full h-1 bg-gradient-to-r from-primary/50 to-transparent"></div>
                 <h2 className="text-xs font-black uppercase tracking-widest text-gray-400 mb-6 flex items-center justify-between">
                     Total Preparation
-                    <span className="material-symbols-outlined text-sm opacity-50">analytics</span>
+                    <BarChart3 className="size-4 opacity-50" />
                 </h2>
 
                 <div className="space-y-4">
@@ -40,7 +40,7 @@ export const KitchenSidebar: React.FC<KitchenSidebarProps> = ({ productionSummar
 
             <div className="bg-darker border border-primary/10 rounded-3xl p-6 flex flex-col gap-4">
                 <div className="flex items-center gap-3">
-                    <span className="material-symbols-outlined text-primary text-xl">info</span>
+                    <Info className="size-5 text-primary" />
                     <span className="text-[10px] font-black text-white uppercase tracking-widest">Protocol Instructions</span>
                 </div>
                 <ul className="space-y-2">

@@ -14,7 +14,8 @@ import {
     PlusCircle,
     MapPin,
     ChevronDown,
-    Loader2
+    Loader2,
+    Settings
 } from 'lucide-react';
 import type { OrderType, Table, Customer } from './types';
 
@@ -51,6 +52,11 @@ interface PosHeaderProps {
     setIsFullScreen: (val: boolean) => void;
     isDetailsHidden: boolean;
     setIsDetailsHidden: (val: boolean) => void;
+    stationConfig: {
+        requireTableForDineIn: boolean;
+    };
+    onOpenSettings: () => void;
+    restaurantSettings: any;
 }
 
 const PosHeader: FC<PosHeaderProps> = ({
@@ -80,7 +86,10 @@ const PosHeader: FC<PosHeaderProps> = ({
     isFullScreen,
     setIsFullScreen,
     isDetailsHidden,
-    setIsDetailsHidden
+    setIsDetailsHidden,
+    stationConfig,
+    onOpenSettings,
+    restaurantSettings
 }) => {
     const [focusedIndex, setFocusedIndex] = useState(-1);
 
@@ -90,7 +99,6 @@ const PosHeader: FC<PosHeaderProps> = ({
         setCustomerSearchQuery('');
         setFocusedIndex(-1);
 
-        // Sync formData with selected customer but keep it editable
         setFormData((prev: any) => ({
             ...prev,
             fullName: customer.displayName || '',
@@ -120,10 +128,8 @@ const PosHeader: FC<PosHeaderProps> = ({
             setShowCustomerSearch(false);
             setFocusedIndex(-1);
         } else if ((e.key === 'Backspace' || e.key === 'Delete') && selectedCustomer) {
-            // If a customer is selected and user presses Backspace/Delete, clear it
             setSelectedCustomer(null);
             setCustomerSearchQuery('');
-            // Reset form data as well
             setFormData((prev: any) => ({
                 ...prev,
                 fullName: '',
@@ -147,26 +153,28 @@ const PosHeader: FC<PosHeaderProps> = ({
 
         const isNumeric = /^\+?[\d\s-]+$/.test(cleanVal);
         if (isNumeric) {
-            // Auto search for complete numbers
             let clean = cleanVal.replace(/[\s-+]/g, '');
             if (clean.startsWith('92')) clean = '0' + clean.slice(2);
             if (clean.length === 11) {
                 onSearchCustomers(clean);
             }
         } else if (cleanVal.length >= 4) {
-            // Auto search for names after 4 chars
             onSearchCustomers(cleanVal);
         }
     };
+
     return (
-        <div className="flex flex-col gap-2.5 lg:gap-5 bg-[#121212] p-3 lg:p-7 rounded-2xl lg:rounded-3xl border border-white/5">
+        <div className="flex flex-col gap-2.5 lg:gap-5 bg-[#121212] p-3 lg:p-7 rounded-2xl lg:rounded-3xl border border-white/5 shadow-2xl">
             <div className="flex flex-col sm:flex-row sm:items-center gap-2 lg:gap-8">
                 <div className="flex bg-black/40 p-1 rounded-xl border border-white/5 overflow-x-auto no-scrollbar min-w-0 flex-shrink">
                     {[
-                        { id: 'dine_in', label: 'Dine-In', icon: Utensils },
-                        { id: 'pickup', label: 'Pickup', icon: ShoppingBag },
-                        { id: 'delivery', label: 'Delivery', icon: Bike }
-                    ].map(type => (
+                        { id: 'dine_in', label: 'Dine-In', icon: Utensils, key: 'dineIn' },
+                        { id: 'pickup', label: 'Pickup', icon: ShoppingBag, key: 'pickup' },
+                        { id: 'delivery', label: 'Delivery', icon: Bike, key: 'delivery' }
+                    ].filter(type => {
+                        if (!restaurantSettings?.orderMethods) return true;
+                        return restaurantSettings.orderMethods[type.key as keyof typeof restaurantSettings.orderMethods];
+                    }).map(type => (
                         <button
                             key={type.id}
                             disabled={isEditing}
@@ -188,7 +196,7 @@ const PosHeader: FC<PosHeaderProps> = ({
                         <span className="text-xs font-black text-primary uppercase tracking-widest">Editing Mode Active</span>
                         <button
                             onClick={onCancelEdit}
-                            className="bg-red-500/10 hover:bg-red-500/20 text-red-500 p-1.5 rounded-lg transition-all"
+                            className="bg-red-500/10 hover:bg-red-500/20 text-red-500 p-1.5 rounded-lg transition-all cursor-pointer"
                         >
                             <X className="w-4 h-4" />
                         </button>
@@ -208,7 +216,7 @@ const PosHeader: FC<PosHeaderProps> = ({
                             )}
                         </button>
 
-                        {orderType === 'dine_in' && (
+                        {orderType === 'dine_in' && stationConfig.requireTableForDineIn && (
                             <div className="flex items-center gap-2 px-1">
                                 <span className="text-[8px] font-black text-gray-500 uppercase tracking-widest whitespace-nowrap">TABLE:</span>
                                 <div className="relative flex-1 sm:flex-none">
@@ -240,6 +248,14 @@ const PosHeader: FC<PosHeaderProps> = ({
 
                 <div className="flex bg-white/5 rounded-xl border border-white/10 overflow-hidden shrink-0">
                     <button
+                        onClick={onOpenSettings}
+                        title="Station Settings"
+                        className="flex items-center justify-center p-2.5 lg:p-3.5 transition-all cursor-pointer border-r border-white/10 text-gray-400 hover:text-primary hover:bg-white/5"
+                    >
+                        <Settings className="w-4 h-4 lg:w-[18px] lg:h-[18px]" />
+                    </button>
+
+                    <button
                         onClick={() => setIsDetailsHidden(!isDetailsHidden)}
                         title={isDetailsHidden ? "Show Details" : "Hide Details"}
                         className={`flex items-center justify-center p-2.5 lg:p-3.5 transition-all cursor-pointer border-r border-white/10 ${isDetailsHidden
@@ -265,7 +281,6 @@ const PosHeader: FC<PosHeaderProps> = ({
 
             {!isDetailsHidden && (
                 <div className="flex flex-col gap-2.5 lg:gap-4 animate-in fade-in slide-in-from-top-2 duration-300">
-                    {/* Customer Selection */}
                     <div className="relative" ref={searchRef}>
                         <div className="relative flex items-center">
                             <div className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-500 w-4 h-4 z-10">
@@ -339,7 +354,7 @@ const PosHeader: FC<PosHeaderProps> = ({
                                         setHasSearched(false);
                                         setShowCustomerSearch(false);
                                     }}
-                                    className="text-[9px] font-black text-primary uppercase tracking-widest hover:underline"
+                                    className="text-[9px] font-black text-primary uppercase tracking-widest hover:underline cursor-pointer"
                                 >
                                     Dismiss
                                 </button>

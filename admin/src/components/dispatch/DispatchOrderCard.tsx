@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { Clock, User, MapPin, Truck, CheckCircle2 } from 'lucide-react';
 import { Timestamp } from 'firebase/firestore';
 import ConfirmationModal from '../ui/ConfirmationModal';
 import { DispatchOrderDetailsModal } from './DispatchOrderDetailsModal';
@@ -134,7 +135,7 @@ export const DispatchOrderCard: React.FC<DispatchOrderCardProps> = ({
 
                 <div className={`flex flex-col items-end gap-1 ${isDelayed ? 'text-danger' : 'text-primary'}`}>
                     <div className="flex items-center gap-1 font-black text-xl leading-none">
-                        <span className="material-symbols-outlined text-base">schedule</span>
+                        <Clock className="size-4" />
                         {getTimeElapsed(order.createdAt)}
                     </div>
                     <span className="text-[8px] font-black uppercase tracking-widest opacity-60">Since Order</span>
@@ -145,7 +146,7 @@ export const DispatchOrderCard: React.FC<DispatchOrderCardProps> = ({
             <div className="px-6 py-4 bg-white/5 border-y border-white/5">
                 <div className="flex items-center gap-3 mb-2">
                     <div className="size-8 rounded-full bg-primary/10 flex items-center justify-center text-primary">
-                        <span className="material-symbols-outlined text-lg">person</span>
+                        <User className="size-5" />
                     </div>
                     <div className="flex flex-col">
                         <span className="text-xs font-black text-white uppercase tracking-wide">
@@ -158,7 +159,7 @@ export const DispatchOrderCard: React.FC<DispatchOrderCardProps> = ({
                 </div>
                 {(order.deliveryMethod === 'delivery') && (order.shippingAddress || order.contactInfo?.address) && (
                     <div className="flex items-start gap-3 mt-3 p-3 bg-black/40 rounded-xl border border-white/5">
-                        <span className="material-symbols-outlined text-primary text-sm mt-0.5">location_on</span>
+                        <MapPin className="size-4 text-primary mt-0.5" />
                         <span className="text-[10px] text-gray-400 font-medium leading-relaxed italic">
                             {order.shippingAddress || order.contactInfo?.address}
                         </span>
@@ -216,7 +217,7 @@ export const DispatchOrderCard: React.FC<DispatchOrderCardProps> = ({
                             }}
                             className="w-full py-4 bg-blue-600 hover:bg-blue-500 text-white font-black uppercase text-[10px] tracking-widest rounded-xl transition-all flex items-center justify-center gap-2 shadow-lg shadow-blue-600/20 cursor-pointer"
                         >
-                            <span className="material-symbols-outlined text-base">local_shipping</span>
+                            <Truck className="size-4" />
                             Dispatch for Delivery
                         </button>
                     ) : (
@@ -231,7 +232,7 @@ export const DispatchOrderCard: React.FC<DispatchOrderCardProps> = ({
                                 onClick={() => handleActionClick('completed', 'Complete Order?', 'Confirm that the customer has received their food.')}
                                 className="py-4 bg-primary hover:bg-primary-light text-black font-black uppercase text-[9px] tracking-widest rounded-xl transition-all flex items-center justify-center gap-2 shadow-lg shadow-primary/20 cursor-pointer"
                             >
-                                <span className="material-symbols-outlined text-base">check_circle</span>
+                                <CheckCircle2 className="size-4" />
                                 Handed Over
                             </button>
                         </div>
@@ -244,7 +245,7 @@ export const DispatchOrderCard: React.FC<DispatchOrderCardProps> = ({
                         }}
                         className="w-full py-4 bg-primary hover:bg-primary-light text-black font-black uppercase text-[10px] tracking-widest rounded-xl transition-all flex items-center justify-center gap-2 shadow-lg shadow-primary/20 cursor-pointer"
                     >
-                        <span className="material-symbols-outlined text-base">check_circle</span>
+                        <CheckCircle2 className="size-4" />
                         Mark as Completed
                     </button>
                 )}

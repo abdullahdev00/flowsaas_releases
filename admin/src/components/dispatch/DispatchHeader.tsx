@@ -1,4 +1,4 @@
-import React from 'react';
+import { Volume2, VolumeX, PlayCircle } from 'lucide-react';
 
 interface DispatchHeaderProps {
     readyCount: number;
@@ -35,9 +35,7 @@ export const DispatchHeader: React.FC<DispatchHeaderProps> = ({ readyCount, outF
                         onClick={onToggleSound}
                         className={`flex items-center gap-2 p-2 rounded-xl transition-all ${soundEnabled ? 'bg-primary/10 text-primary' : 'bg-red-500/10 text-red-500'}`}
                     >
-                        <span className="material-symbols-outlined text-lg">
-                            {soundEnabled ? 'volume_up' : 'volume_off'}
-                        </span>
+                        {soundEnabled ? <Volume2 className="size-5" /> : <VolumeX className="size-5" />}
                         <span className="text-[9px] font-bold uppercase hidden sm:inline">
                             {soundEnabled ? 'Alerts On' : 'Muted'}
                         </span>
@@ -50,7 +48,7 @@ export const DispatchHeader: React.FC<DispatchHeaderProps> = ({ readyCount, outF
                         className="p-1.5 text-primary/60 hover:text-primary transition-colors flex flex-col items-center group/test"
                         title="Test Sound"
                     >
-                        <span className="material-symbols-outlined text-lg group-active/test:scale-90 transition-transform">play_circle</span>
+                        <PlayCircle className="size-5 group-active/test:scale-90 transition-transform" />
                         <span className="text-[7px] font-black uppercase tracking-tighter">Test</span>
                     </button>
                 </div>

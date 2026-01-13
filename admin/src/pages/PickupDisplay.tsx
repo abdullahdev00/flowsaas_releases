@@ -3,6 +3,7 @@ import { db } from '../firebase';
 import { collection, onSnapshot, query, where, doc } from 'firebase/firestore';
 import { useParams, useSearchParams } from 'react-router-dom';
 import type { FC } from 'react';
+import { Utensils } from 'lucide-react';
 
 interface DisplayOrder {
     id: string;
@@ -191,7 +192,7 @@ const PickupDisplay: FC = () => {
                                     ))}
                                     {filteredOrders.length === 0 && (
                                         <div className="opacity-10 flex flex-col items-start gap-4 mt-10">
-                                            <span className="material-symbols-outlined text-9xl" style={{ color: col.textColor }}>restaurant</span>
+                                            <Utensils className="size-24" style={{ color: col.textColor }} />
                                             <p className="text-2xl font-bold uppercase tracking-widest" style={{ color: col.textColor }}>No Orders</p>
                                         </div>
                                     )}

@@ -1,4 +1,5 @@
-import React from 'react';
+import React, { useState } from 'react';
+import { X, User, Phone, Check, Copy, MessageSquare, MapPin } from 'lucide-react';
 
 interface DispatchOrderDetailsModalProps {
     order: any;
@@ -7,7 +8,7 @@ interface DispatchOrderDetailsModalProps {
 
 export const DispatchOrderDetailsModal: React.FC<DispatchOrderDetailsModalProps> = ({ order, onClose }) => {
     const contactInfo = order.contactInfo;
-    const [copiedId, setCopiedId] = React.useState<string | null>(null);
+    const [copiedId, setCopiedId] = useState<string | null>(null);
 
     const copyToClipboard = (text: string, id: string) => {
         if (!text) return;
@@ -37,7 +38,7 @@ export const DispatchOrderDetailsModal: React.FC<DispatchOrderDetailsModalProps>
                         <h2 className="text-2xl font-black text-white uppercase tracking-tighter">Delivery Intelligence</h2>
                     </div>
                     <button onClick={onClose} className="size-10 flex items-center justify-center bg-white/5 rounded-full text-gray-500 hover:text-white transition-colors cursor-pointer">
-                        <span className="material-symbols-outlined">close</span>
+                        <X className="size-5" />
                     </button>
                 </div>
 
@@ -47,7 +48,7 @@ export const DispatchOrderDetailsModal: React.FC<DispatchOrderDetailsModalProps>
                         <div className="bg-white/5 rounded-3xl p-6 border border-white/5 space-y-6">
                             <div className="flex items-center gap-4">
                                 <div className="size-12 rounded-2xl bg-primary/10 flex items-center justify-center text-primary border border-primary/20">
-                                    <span className="material-symbols-outlined text-2xl">person</span>
+                                    <User className="size-6" />
                                 </div>
                                 <div className="flex flex-col">
                                     <span className="text-xs font-black text-gray-500 uppercase tracking-widest leading-none mb-1">Customer Name</span>
@@ -62,16 +63,14 @@ export const DispatchOrderDetailsModal: React.FC<DispatchOrderDetailsModalProps>
                                         href={`tel:${phone}`}
                                         className="flex flex-col items-center justify-center gap-2 bg-green-500/10 hover:bg-green-500/20 border border-green-500/20 p-5 rounded-3xl transition-all h-full"
                                     >
-                                        <span className="material-symbols-outlined text-green-500 text-3xl group-hover:scale-110 transition-transform">call</span>
+                                        <Phone className="size-8 text-green-500 group-hover:scale-110 transition-transform" />
                                         <span className="text-[10px] font-black text-green-500 uppercase tracking-widest">Call Now</span>
                                     </a>
                                     <button
                                         onClick={() => copyToClipboard(phone || '', 'phone')}
                                         className="absolute top-2 right-2 size-7 bg-black/40 backdrop-blur-md rounded-lg flex items-center justify-center text-green-500/50 hover:text-green-500 transition-colors cursor-pointer border border-white/5"
                                     >
-                                        <span className="material-symbols-outlined text-sm">
-                                            {copiedId === 'phone' ? 'check' : 'content_copy'}
-                                        </span>
+                                        {copiedId === 'phone' ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
                                     </button>
                                 </div>
 
@@ -83,16 +82,14 @@ export const DispatchOrderDetailsModal: React.FC<DispatchOrderDetailsModalProps>
                                         rel="noopener noreferrer"
                                         className="flex flex-col items-center justify-center gap-2 bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/20 p-5 rounded-3xl transition-all h-full"
                                     >
-                                        <span className="material-symbols-outlined text-emerald-500 text-3xl group-hover:scale-110 transition-transform">chat</span>
+                                        <MessageSquare className="size-8 text-emerald-500 group-hover:scale-110 transition-transform" />
                                         <span className="text-[10px] font-black text-emerald-500 uppercase tracking-widest">WhatsApp</span>
                                     </a>
                                     <button
                                         onClick={() => copyToClipboard(whatsapp || '', 'wa')}
                                         className="absolute top-2 right-2 size-7 bg-black/40 backdrop-blur-md rounded-lg flex items-center justify-center text-emerald-500/50 hover:text-emerald-500 transition-colors cursor-pointer border border-white/5"
                                     >
-                                        <span className="material-symbols-outlined text-sm">
-                                            {copiedId === 'wa' ? 'check' : 'content_copy'}
-                                        </span>
+                                        {copiedId === 'wa' ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
                                     </button>
                                 </div>
                             </div>
@@ -102,7 +99,7 @@ export const DispatchOrderDetailsModal: React.FC<DispatchOrderDetailsModalProps>
                         {order.deliveryMethod === 'delivery' && (
                             <div className="bg-blue-500/5 rounded-3xl p-6 border border-blue-500/10 space-y-3">
                                 <div className="flex items-center gap-2 border-b border-blue-500/10 pb-3 mb-2">
-                                    <span className="material-symbols-outlined text-blue-500 text-sm">location_on</span>
+                                    <MapPin className="size-4 text-blue-500" />
                                     <span className="text-[10px] font-black text-blue-400 uppercase tracking-widest">Shipping Destination</span>
                                 </div>
                                 <p className="text-sm text-gray-300 font-bold leading-relaxed italic uppercase tracking-tight">
