@@ -10,15 +10,14 @@ import { registerSW } from 'virtual:pwa-register'
 
 // Register PWA service worker with detailed logs
 registerSW({
-  immediate: true,
   onNeedRefresh() {
-    console.log('%c[DIAGNOSTIC] PWA: New content available! Silent reload might follow if autoUpdate is on.', 'background: #ff5722; color: #fff; padding: 2px 5px;');
+    // New version available
   },
   onOfflineReady() {
-    console.log('[DIAGNOSTIC] PWA: App is ready for offline use.');
+    // Ready for offline use
   },
-  onRegisteredSW(swUrl) {
-    console.log('[DIAGNOSTIC] PWA: Service Worker registered at:', swUrl);
+  onRegisteredSW(_swUrl) {
+    // Service worker registered
   }
 })
 

@@ -37,13 +37,11 @@ function AppContent() {
   const location = useLocation();
 
   useEffect(() => {
-    console.log('%c[DIAGNOSTIC] AppContent: Component Mounted (Critical: If you see this after 5s, the browser RELOADED)', 'background: #4caf50; color: #fff; padding: 2px 5px;');
     fetchSettings(true); // Force fetch on initial mount
   }, [fetchSettings]);
 
   // Check for updates on every page navigation (utilizes the 10s cache)
   useEffect(() => {
-    console.log(`[DIAGNOSTIC] App: Route changed to ${location.pathname}. Refreshing settings silenty...`);
     fetchSettings();
   }, [location.pathname, fetchSettings]);
 

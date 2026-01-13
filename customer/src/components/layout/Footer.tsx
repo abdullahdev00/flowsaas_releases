@@ -59,7 +59,7 @@ export default function Footer() {
                     {/* Brand */}
                     <div className="col-span-1 md:col-span-1 flex flex-col gap-8">
                         <div className="flex items-center gap-4 text-main">
-                            <img src="/pwa-192x192.png" alt="Brand Logo" className="size-14 rounded-full object-cover shrink-0 border-0 ring-0 shadow-none outline-none p-0 m-0" />
+                            <img src="/pwa-192x192.webp" alt="Brand Logo" className="size-14 rounded-full object-cover shrink-0 border-0 ring-0 shadow-none outline-none p-0 m-0" />
                             <span className="font-black text-2xl uppercase tracking-widest leading-none">
                                 {settings?.restaurantName.split(' ')[0] || 'Bistro'}<br />
                                 <span className="text-primary">{settings?.restaurantName.split(' ')[1] || 'Moderne'}</span>
