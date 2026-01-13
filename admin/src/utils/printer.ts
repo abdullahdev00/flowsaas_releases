@@ -80,7 +80,6 @@ export const sendToPrinter = async (connection: PrinterConnection, data: Uint8Ar
             }
         } else if (connection.type === 'usb') {
             const device = connection.device;
-            const interfaceNum = 0;
             const endpoint = device.configuration.interfaces[0].alternates[0].endpoints.find((e: any) => e.direction === 'out');
             if (endpoint) {
                 await device.transferOut(endpoint.endpointNumber, data);
