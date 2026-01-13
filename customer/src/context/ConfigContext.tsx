@@ -47,12 +47,13 @@ export function ConfigProvider({ children }: { children: React.ReactNode }) {
         const unsub = onSnapshot(doc(db, 'settings', 'config'), (doc) => {
             if (doc.exists()) {
                 const data = doc.data();
+                console.log('[DIAGNOSTIC] ConfigContext: Remote config synced from Firestore');
                 if (data.features) setFeatures({ ...DEFAULT_FEATURES, ...data.features });
                 if (data.branding) setBranding(prev => ({ ...prev, ...data.branding }));
             }
             setLoading(false);
         }, (error) => {
-            console.error("Config fetch error:", error);
+            console.error("[DIAGNOSTIC] Config fetch error:", error);
             setLoading(false);
         });
 

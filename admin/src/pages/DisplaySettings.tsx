@@ -2,6 +2,18 @@ import { useState, useEffect } from 'react';
 import { db } from '../firebase';
 import { doc, setDoc, onSnapshot, collection, deleteDoc } from 'firebase/firestore';
 import ConfirmationModal from '../components/ui/ConfirmationModal';
+import {
+    Trash2,
+    ExternalLink,
+    Save,
+    Plus,
+    PlusCircle,
+    Eye,
+    Sliders,
+    RotateCcw,
+    CheckCircle2,
+    AlertCircle
+} from 'lucide-react';
 
 interface ColumnConfig {
     id: string;
@@ -250,7 +262,7 @@ export default function DisplaySettings() {
                         onClick={() => window.open(`/pickup-status/${config.id}`, '_blank')}
                         className="flex-1 md:flex-none px-6 py-3 bg-white/5 border border-white/10 text-white font-black uppercase text-[10px] tracking-widest rounded-2xl hover:bg-white/10 transition-all cursor-pointer flex items-center justify-center gap-2"
                     >
-                        <span className="material-symbols-outlined text-sm">open_in_new</span>
+                        <ExternalLink className="size-4" />
                         Launch TV
                     </button>
                     <button
@@ -258,7 +270,7 @@ export default function DisplaySettings() {
                         disabled={saving}
                         className="flex-1 md:flex-none px-8 py-3 bg-primary text-black font-black uppercase tracking-widest rounded-2xl hover:scale-105 transition-all shadow-lg shadow-primary/20 disabled:opacity-50 cursor-pointer flex items-center justify-center gap-2"
                     >
-                        <span className="material-symbols-outlined text-sm">save</span>
+                        <Save className="size-4" />
                         {saving ? 'Saving...' : 'Save'}
                     </button>
                 </div>
@@ -279,7 +291,7 @@ export default function DisplaySettings() {
                     onClick={createNewConfig}
                     className="px-5 py-3 rounded-xl border border-dashed border-white/20 text-gray-500 hover:text-white transition-all text-xs flex items-center gap-2 cursor-pointer"
                 >
-                    <span className="material-symbols-outlined text-sm">add</span>
+                    <Plus className="size-4" />
                     New Screen
                 </button>
             </div>
@@ -314,7 +326,7 @@ export default function DisplaySettings() {
                                         </label>
                                         {config.columns.length > 1 && (
                                             <button onClick={() => removeColumn(col.id)} className="p-2 text-gray-500 hover:text-red-500 transition-colors cursor-pointer">
-                                                <span className="material-symbols-outlined text-sm">delete</span>
+                                                <Trash2 className="size-4" />
                                             </button>
                                         )}
                                     </div>
@@ -416,7 +428,7 @@ export default function DisplaySettings() {
                             onClick={addColumn}
                             className="w-full py-6 rounded-[2.5rem] border-4 border-dashed border-white/5 text-gray-500 hover:border-primary/20 hover:text-primary transition-all flex flex-col items-center justify-center gap-2 cursor-pointer group"
                         >
-                            <span className="material-symbols-outlined text-4xl group-hover:scale-110 transition-transform">add_circle</span>
+                            <PlusCircle className="size-10 group-hover:scale-110 transition-transform" />
                             <span className="text-xs font-black uppercase tracking-[0.3em]">Add New Column</span>
                         </button>
                     </div>
@@ -427,7 +439,7 @@ export default function DisplaySettings() {
                     {/* Preview CARD */}
                     <div className="bg-surface border border-white/5 rounded-[2.5rem] p-8 shadow-2xl">
                         <div className="flex items-center gap-2 mb-8">
-                            <span className="material-symbols-outlined text-primary">visibility</span>
+                            <Eye className="text-primary size-6" />
                             <h2 className="text-xl font-black text-white uppercase tracking-tight">Display Preview</h2>
                         </div>
 
@@ -477,14 +489,14 @@ export default function DisplaySettings() {
                     <div className="bg-surface border border-white/5 rounded-[2.5rem] p-8 shadow-2xl">
                         <div className="flex items-center justify-between mb-8">
                             <div className="flex items-center gap-2">
-                                <span className="material-symbols-outlined text-primary">tune</span>
+                                <Sliders className="text-primary size-6" />
                                 <h2 className="text-xl font-black text-white uppercase tracking-tight">Global Logic</h2>
                             </div>
                             <button
                                 onClick={() => setShowResetConfirm(true)}
                                 className="p-3 bg-white/5 border border-white/10 text-gray-400 hover:text-white rounded-xl transition-all cursor-pointer flex items-center gap-2 text-[10px] font-black uppercase"
                             >
-                                <span className="material-symbols-outlined text-sm">restart_alt</span>
+                                <RotateCcw className="size-4" />
                                 Reset
                             </button>
                         </div>
@@ -575,7 +587,7 @@ export default function DisplaySettings() {
             {/* Notification Toast */}
             {message && (
                 <div className={`fixed bottom-6 left-1/2 -translate-x-1/2 flex items-center justify-center gap-3 px-6 py-4 rounded-2xl border backdrop-blur-xl animate-in fade-in slide-in-from-bottom-4 z-[100] ${message.includes('success') ? 'bg-green-500/10 border-green-500/20 text-green-500' : 'bg-red-500/10 border-red-500/20 text-red-500'}`}>
-                    <span className="material-symbols-outlined text-sm">{message.includes('success') ? 'verified' : 'error'}</span>
+                    {message.includes('success') ? <CheckCircle2 className="size-4" /> : <AlertCircle className="size-4" />}
                     <span className="text-xs font-black uppercase tracking-widest font-black">{message}</span>
                 </div>
             )}

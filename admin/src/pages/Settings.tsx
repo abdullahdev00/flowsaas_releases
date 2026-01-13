@@ -3,6 +3,28 @@ import { db } from '../firebase';
 import { doc, getDoc, setDoc, serverTimestamp } from 'firebase/firestore';
 import ConfirmationModal from '../components/ui/ConfirmationModal';
 import { hashSecurityPin } from '../utils/security';
+import {
+    BellRing,
+    BellOff,
+    Save,
+    Info,
+    Wallet,
+    Truck,
+    Banknote,
+    Shield,
+    Diamond,
+    History,
+    Hash,
+    RefreshCw,
+    ShieldCheck,
+    UtensilsCrossed,
+    UserCheck,
+    Wrench,
+    Calendar,
+    Copy,
+    CheckCircle2,
+    AlertCircle
+} from 'lucide-react';
 
 interface DaySchedule {
     isOpen: boolean;
@@ -323,7 +345,7 @@ export default function Settings() {
                             : 'bg-red-500/10 border-red-500/20 text-red-500 hover:bg-red-500/20'
                             }`}
                     >
-                        <span className="material-symbols-outlined text-lg">{settings.isOpen ? 'notifications_active' : 'notifications_off'}</span>
+                        {settings.isOpen ? <BellRing className="size-5" /> : <BellOff className="size-5" />}
                         <span className="text-[10px] md:text-xs font-black uppercase whitespace-nowrap">{settings.isOpen ? 'Shop is Open' : 'Shop is Closed'}</span>
                     </button>
 
@@ -335,7 +357,7 @@ export default function Settings() {
                         {saving ? (
                             <div className="size-4 border-2 border-black/30 border-t-black rounded-full animate-spin" />
                         ) : (
-                            <span className="material-symbols-outlined text-sm">backup</span>
+                            <Save className="size-4" />
                         )}
                         <span className="text-[10px] md:text-xs font-black uppercase tracking-widest">{saving ? 'Saving...' : 'Save'}</span>
                     </button>
@@ -345,7 +367,7 @@ export default function Settings() {
             {/* General Info */}
             <div className="bg-surface border border-white/5 rounded-[1.5rem] md:rounded-[2.5rem] p-5 md:p-8 shadow-2xl">
                 <div className="flex items-center gap-3 mb-6 pb-4 border-b border-white/5">
-                    <span className="material-symbols-outlined text-primary text-2xl">info</span>
+                    <Info className="text-primary size-6" />
                     <h2 className="text-lg md:text-xl font-black text-white uppercase tracking-tight">Identity & Contact</h2>
                 </div>
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4 md:gap-6">
@@ -392,7 +414,7 @@ export default function Settings() {
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 md:gap-8">
                 <div className="bg-surface border border-white/5 rounded-[1.5rem] md:rounded-[2.5rem] p-5 md:p-8 shadow-2xl h-full">
                     <div className="flex items-center gap-3 mb-6 pb-4 border-b border-white/5">
-                        <span className="material-symbols-outlined text-primary text-2xl">account_balance_wallet</span>
+                        <Wallet className="text-primary size-6" />
                         <h2 className="text-lg md:text-xl font-black text-white uppercase tracking-tight">Financials</h2>
                     </div>
                     <div className="space-y-6">
@@ -448,7 +470,7 @@ export default function Settings() {
 
                 <div className="bg-surface border border-white/5 rounded-[1.5rem] md:rounded-[2.5rem] p-5 md:p-8 shadow-2xl h-full">
                     <div className="flex items-center gap-3 mb-6 pb-4 border-b border-white/5">
-                        <span className="material-symbols-outlined text-primary text-2xl">local_shipping</span>
+                        <Truck className="text-primary size-6" />
                         <h2 className="text-lg md:text-xl font-black text-white uppercase tracking-tight">Delivery</h2>
                     </div>
                     <div className="grid grid-cols-2 gap-4 md:gap-6">
@@ -495,7 +517,7 @@ export default function Settings() {
             {/* Order Methods & Payments */}
             <div className="bg-surface border border-white/5 rounded-[1.5rem] md:rounded-[2.5rem] p-5 md:p-8 shadow-2xl">
                 <div className="flex items-center gap-3 mb-6 pb-4 border-b border-white/5">
-                    <span className="material-symbols-outlined text-primary text-2xl">payments</span>
+                    <Banknote className="text-primary size-6" />
                     <h2 className="text-lg md:text-xl font-black text-white uppercase tracking-tight">Order Methods & Payments</h2>
                 </div>
 
@@ -645,7 +667,7 @@ export default function Settings() {
             {/* Promo Code Security */}
             <div className="bg-surface border border-white/5 rounded-[1.5rem] md:rounded-[2.5rem] p-5 md:p-8 shadow-2xl">
                 <div className="flex items-center gap-3 mb-6 pb-4 border-b border-white/5">
-                    <span className="material-symbols-outlined text-primary text-2xl">security</span>
+                    <Shield className="text-primary size-6" />
                     <h2 className="text-lg md:text-xl font-black text-white uppercase tracking-tight">Promo Code Security</h2>
                 </div>
 
@@ -676,14 +698,14 @@ export default function Settings() {
             </div>            {/* VIP Protocol */}
             <div className="bg-surface border border-white/5 rounded-[1.5rem] md:rounded-[2.5rem] p-5 md:p-8 shadow-2xl">
                 <div className="flex items-center gap-3 mb-6 pb-4 border-b border-white/5">
-                    <span className="material-symbols-outlined text-primary text-2xl">diamond</span>
+                    <Diamond className="text-primary size-6" />
                     <h2 className="text-lg md:text-xl font-black text-white uppercase tracking-tight">VIP Protocol</h2>
                 </div>
 
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                     <div className="p-6 bg-black/20 rounded-2xl border border-white/5 space-y-4">
                         <div className="flex items-center gap-3 mb-1">
-                            <span className="material-symbols-outlined text-primary text-sm">payments</span>
+                            <Banknote className="text-primary size-4" />
                             <h3 className="text-white font-black uppercase text-xs tracking-widest">Spending Threshold</h3>
                         </div>
                         <p className="text-[10px] text-gray-400 font-medium uppercase tracking-wide leading-relaxed">
@@ -702,7 +724,7 @@ export default function Settings() {
 
                     <div className="p-6 bg-black/20 rounded-2xl border border-white/5 space-y-4">
                         <div className="flex items-center gap-3 mb-1">
-                            <span className="material-symbols-outlined text-primary text-sm">reorder</span>
+                            <History className="text-primary size-4" />
                             <h3 className="text-white font-black uppercase text-xs tracking-widest">Order Frequency</h3>
                         </div>
                         <p className="text-[10px] text-gray-400 font-medium uppercase tracking-wide leading-relaxed">
@@ -724,7 +746,7 @@ export default function Settings() {
             {/* Order Numbering Control */}
             <div className="bg-surface border border-white/5 rounded-[1.5rem] md:rounded-[2.5rem] p-5 md:p-8 shadow-2xl">
                 <div className="flex items-center gap-3 mb-6 pb-4 border-b border-white/5">
-                    <span className="material-symbols-outlined text-primary text-2xl">pin</span>
+                    <Hash className="text-primary size-6" />
                     <h2 className="text-lg md:text-xl font-black text-white uppercase tracking-tight">Order Numbering</h2>
                 </div>
 
@@ -742,7 +764,7 @@ export default function Settings() {
                         onClick={() => setShowCounterResetConfirm(true)}
                         className="px-6 py-3 bg-red-500/10 hover:bg-red-500 text-red-500 hover:text-white border border-red-500/20 rounded-xl transition-all cursor-pointer text-[10px] font-black uppercase tracking-widest flex items-center gap-2 group"
                     >
-                        <span className="material-symbols-outlined text-sm group-hover:rotate-180 transition-transform duration-500">refresh</span>
+                        <RefreshCw className="size-4 group-hover:rotate-180 transition-transform duration-500" />
                         Reset Counter to 001
                     </button>
                 </div>
@@ -751,7 +773,7 @@ export default function Settings() {
             {/* Operational Protocol */}
             <div className="bg-surface border border-white/5 rounded-[1.5rem] md:rounded-[2.5rem] p-5 md:p-8 shadow-2xl">
                 <div className="flex items-center gap-3 mb-6 pb-4 border-b border-white/5">
-                    <span className="material-symbols-outlined text-primary text-2xl">verified_user</span>
+                    <ShieldCheck className="text-primary size-6" />
                     <h2 className="text-lg md:text-xl font-black text-white uppercase tracking-tight">Operational Protocol</h2>
                 </div>
 
@@ -759,7 +781,7 @@ export default function Settings() {
                     {/* Customer Method Verification */}
                     <div className="p-6 bg-black/20 rounded-2xl border border-white/5 space-y-4">
                         <h3 className="text-white font-black uppercase text-xs tracking-widest flex items-center gap-2 mb-2">
-                            <span className="material-symbols-outlined text-sm">room_service</span>
+                            <UtensilsCrossed className="size-4" />
                             Customer Order Verification
                         </h3>
 
@@ -834,7 +856,7 @@ export default function Settings() {
                     <div className="p-6 bg-black/20 rounded-2xl border border-white/5 space-y-6 flex flex-col justify-between">
                         <div className="space-y-4">
                             <h3 className="text-white font-black uppercase text-xs tracking-widest flex items-center gap-2 mb-2">
-                                <span className="material-symbols-outlined text-sm">point_of_sale</span>
+                                <UserCheck className="size-4" />
                                 Admin / Staff Verification
                             </h3>
 
@@ -867,7 +889,7 @@ export default function Settings() {
                     {/* Maintenance Protocol */}
                     <div className="p-6 bg-red-500/5 rounded-2xl border border-red-500/10 space-y-4">
                         <h3 className="text-red-500 font-black uppercase text-xs tracking-widest flex items-center gap-2 mb-2">
-                            <span className="material-symbols-outlined text-sm">engineering</span>
+                            <Wrench className="size-4" />
                             Database Maintenance Access
                         </h3>
                         <p className="text-[10px] text-gray-500 font-medium uppercase tracking-wide leading-relaxed">
@@ -892,7 +914,7 @@ export default function Settings() {
                 <div className="flex flex-col md:flex-row md:items-center justify-between mb-8 pb-4 border-b border-white/5 gap-4">
                     <div className="flex flex-col md:flex-row md:items-center gap-4">
                         <div className="flex items-center gap-3">
-                            <span className="material-symbols-outlined text-primary text-2xl">event_available</span>
+                            <Calendar className="text-primary size-6" />
                             <h2 className="text-lg md:text-xl font-black text-white uppercase tracking-tight">Schedule</h2>
                         </div>
                         <button
@@ -900,7 +922,7 @@ export default function Settings() {
                             onClick={applyMondayToAll}
                             className="w-fit text-[9px] md:text-[10px] font-black text-primary px-3 py-2 rounded-lg border border-primary/20 hover:bg-primary/10 transition-colors uppercase tracking-widest flex items-center gap-2 cursor-pointer"
                         >
-                            <span className="material-symbols-outlined text-xs">content_copy</span>
+                            <Copy className="size-3" />
                             Apply Mon to All
                         </button>
                     </div>
@@ -981,7 +1003,7 @@ export default function Settings() {
                 message && (
                     <div className={`fixed bottom-6 left-4 right-4 md:left-1/2 md:right-auto md:-translate-x-1/2 flex items-center justify-center gap-3 px-6 py-4 rounded-2xl border backdrop-blur-xl animate-in fade-in slide-in-from-bottom-4 z-[100] ${message.includes('success') || message.includes('applied') || message.includes('OPEN') || message.includes('CLOSED') ? 'bg-green-500/10 border-green-500/20 text-green-500' : 'bg-red-500/10 border-red-500/20 text-red-500'
                         }`}>
-                        <span className="material-symbols-outlined text-sm">{message.includes('success') || message.includes('applied') || message.includes('OPEN') || message.includes('CLOSED') ? 'check_circle' : 'error'}</span>
+                        {message.includes('success') || message.includes('applied') || message.includes('OPEN') || message.includes('CLOSED') ? <CheckCircle2 className="size-4" /> : <AlertCircle className="size-4" />}
                         <span className="text-xs font-bold">{message}</span>
                     </div>
                 )

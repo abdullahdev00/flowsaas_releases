@@ -26,6 +26,7 @@ import CartSection from '../components/ordertaker/CartSection';
 import ActiveOrdersModal from '../components/ordertaker/ActiveOrdersModal';
 import VariantSelectionModal from '../components/ordertaker/VariantSelectionModal';
 import { PrintSettingsModal } from '../components/ordertaker/PrintSettingsModal';
+import StationSettingsModal from '../components/ordertaker/StationSettingsModal';
 import OrderReceipts from '../components/orders/OrderReceipts';
 import { useThermalPrint } from '../hooks/useThermalPrint';
 import { updateAnalyticsVault } from '../utils/analytics_vault';
@@ -60,6 +61,12 @@ export default function OrderTaker() {
     const [showActiveOrdersModal, setShowActiveOrdersModal] = useState(false);
     const [editingOrderId, setEditingOrderId] = useState<string | null>(null);
     const [variantSelectionItem, setVariantSelectionItem] = useState<MenuItem | null>(null);
+    const [showStationSettings, setShowStationSettings] = useState(false);
+
+    // Station Config (Local UI Toggles) - Persistent per browser/counter
+    const [stationConfig, setStationConfig] = useState({
+        requireTableForDineIn: true,
+    });
 
     // Print Settings State
     const [printSettings, setPrintSettings] = useState<any>({
@@ -436,6 +443,11 @@ export default function OrderTaker() {
         setShowPrintSettings(false);
     };
 
+    const handleSaveStationConfig = (newConfig: any) => {
+        setStationConfig(newConfig);
+        localStorage.setItem('pos_station_config', JSON.stringify(newConfig));
+    };
+
     const handleManualPrint = (order: any) => {
         const type = order.deliveryMethod || order.orderType || 'dine_in';
         const shouldPrintReceipt = printSettings.receipt[type as keyof typeof printSettings.receipt];
@@ -457,7 +469,7 @@ export default function OrderTaker() {
         const finalPhone = selectedCustomer ? selectedCustomer.phoneNumber : (formData.phoneNumber || '0000000000');
         const finalWhatsapp = selectedCustomer ? selectedCustomer.whatsappNumber : (formData.whatsappNumber || '0000000000');
 
-        if (orderType === 'dine_in' && !tableNumber) {
+        if (orderType === 'dine_in' && stationConfig.requireTableForDineIn && !tableNumber) {
             alert("Please enter Table Number for Dine-In");
             return;
         }
@@ -662,6 +674,9 @@ export default function OrderTaker() {
                     setIsFullScreen={setIsFullScreen}
                     isDetailsHidden={isDetailsHidden}
                     setIsDetailsHidden={setIsDetailsHidden}
+                    stationConfig={stationConfig}
+                    onOpenSettings={() => setShowStationSettings(true)}
+                    restaurantSettings={settings}
                 />
 
                 <ProductMenu
@@ -720,6 +735,13 @@ export default function OrderTaker() {
                     onPrint={handleManualPrint}
                 />
             )}
+
+            <StationSettingsModal
+                isOpen={showStationSettings}
+                onClose={() => setShowStationSettings(false)}
+                config={stationConfig}
+                onSave={handleSaveStationConfig}
+            />
 
             {variantSelectionItem && (
                 <VariantSelectionModal

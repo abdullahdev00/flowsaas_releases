@@ -1,4 +1,5 @@
 import { useState, useEffect, useMemo } from 'react';
+import { Lock } from 'lucide-react';
 import { db } from '../firebase';
 import {
     collection,
@@ -146,7 +147,7 @@ export default function Dispatch() {
         return (
             <div className="flex items-center justify-center min-h-[60vh]">
                 <div className="text-center">
-                    <span className="material-symbols-outlined text-6xl text-gray-700 mb-4">lock</span>
+                    <Lock className="size-16 text-gray-700 mb-4 mx-auto" />
                     <h2 className="text-xl font-black text-white uppercase tracking-widest">Access Denied</h2>
                     <p className="text-gray-500 text-sm mt-2">You do not have permission to access the Dispatch Terminal.</p>
                 </div>

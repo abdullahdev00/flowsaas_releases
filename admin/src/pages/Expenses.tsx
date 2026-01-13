@@ -12,6 +12,7 @@ import {
 } from 'firebase/firestore';
 import { useSearch } from '../context/SearchContext';
 import ConfirmationModal from '../components/ui/ConfirmationModal';
+import { Clock, Filter, PlusCircle, Wallet, Package, TrendingDown, Edit2, Trash2, X } from 'lucide-react';
 
 interface Expense {
     id: string;
@@ -273,7 +274,7 @@ export default function Expenses() {
                                 <option key={range} value={range} className="bg-[#121212]">{range}</option>
                             ))}
                         </select>
-                        <span className="absolute right-4 top-1/2 -translate-y-1/2 material-symbols-outlined text-gray-500 pointer-events-none text-lg opacity-50">schedule</span>
+                        <Clock className="absolute right-4 top-1/2 -translate-y-1/2 text-gray-500 pointer-events-none size-5 opacity-50" />
                     </div>
                     <div className="relative flex-1 sm:flex-none">
                         <select
@@ -286,13 +287,13 @@ export default function Expenses() {
                                 <option key={cat} value={cat} className="bg-[#121212]">{cat}</option>
                             ))}
                         </select>
-                        <span className="absolute right-4 top-1/2 -translate-y-1/2 material-symbols-outlined text-gray-500 pointer-events-none text-lg opacity-50">filter_list</span>
+                        <Filter className="absolute right-4 top-1/2 -translate-y-1/2 text-gray-500 pointer-events-none size-5 opacity-50" />
                     </div>
                     <button
                         onClick={() => { resetForm(); setIsModalOpen(true); }}
                         className="px-6 py-4 bg-primary text-black rounded-full text-xs font-black uppercase tracking-widest hover:scale-[1.02] active:scale-[0.98] transition-all shadow-xl shadow-primary/10 cursor-pointer flex items-center gap-2 flex-1 sm:flex-none justify-center"
                     >
-                        <span className="material-symbols-outlined text-base">add_circle</span>
+                        <PlusCircle className="size-5" />
                         Log Expense
                     </button>
                 </div>
@@ -302,7 +303,7 @@ export default function Expenses() {
             <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
                 <div className="bg-surface border border-white/5 p-8 rounded-[2rem] shadow-xl relative overflow-hidden group">
                     <div className="absolute top-0 right-0 p-4 opacity-5 group-hover:opacity-10 transition-opacity">
-                        <span className="material-symbols-outlined text-6xl">payments</span>
+                        <Wallet className="size-12" />
                     </div>
                     <p className="text-[10px] font-black text-gray-500 uppercase tracking-widest mb-2 flex items-center gap-2">
                         Total {timeRange} <span className="size-1 bg-primary rounded-full animate-pulse"></span>
@@ -342,7 +343,7 @@ export default function Expenses() {
                             ) : filteredExpenses.length === 0 ? (
                                 <tr>
                                     <td colSpan={6} className="p-20 text-center opacity-30 grayscale flex flex-col items-center">
-                                        <span className="material-symbols-outlined text-5xl mb-3">account_balance_wallet</span>
+                                        <Wallet className="size-12 mb-3" />
                                         <p className="text-[10px] font-black uppercase tracking-[0.2em]">No records in this period</p>
                                     </td>
                                 </tr>
@@ -352,7 +353,7 @@ export default function Expenses() {
                                         <td className="p-6 pl-10">
                                             <div className="flex items-center gap-4">
                                                 <div className={`size-10 rounded-full border flex items-center justify-center transition-all ${exp.linkedInventoryId ? 'bg-primary/10 border-primary/20 text-primary' : 'bg-red-500/10 border-red-500/20 text-red-500'}`}>
-                                                    <span className="material-symbols-outlined text-lg">{exp.linkedInventoryId ? 'inventory_2' : 'trending_down'}</span>
+                                                    {exp.linkedInventoryId ? <Package className="size-5" /> : <TrendingDown className="size-5" />}
                                                 </div>
                                                 <div className="flex flex-col">
                                                     <span className="font-black text-white text-sm uppercase tracking-tight group-hover:text-primary transition-colors">{exp.title}</span>
@@ -402,14 +403,14 @@ export default function Expenses() {
                                                         }}
                                                         className="size-9 rounded-full border border-white/5 hover:border-primary/30 hover:bg-primary/10 text-gray-500 hover:text-primary transition-all flex items-center justify-center cursor-pointer"
                                                     >
-                                                        <span className="material-symbols-outlined text-lg">edit</span>
+                                                        <Edit2 className="size-5" />
                                                     </button>
                                                 )}
                                                 <button
                                                     onClick={() => setConfirmAction({ isOpen: true, expenseId: exp.id })}
                                                     className="size-9 rounded-full border border-white/5 hover:border-red-500/30 hover:bg-red-500/10 text-gray-500 hover:text-red-500 transition-all flex items-center justify-center cursor-pointer"
                                                 >
-                                                    <span className="material-symbols-outlined text-lg">delete</span>
+                                                    <Trash2 className="size-5" />
                                                 </button>
                                             </div>
                                         </td>
@@ -426,7 +427,7 @@ export default function Expenses() {
                         <div className="p-10 text-center text-gray-600 font-black uppercase tracking-widest animate-pulse">Syncing Ledger...</div>
                     ) : filteredExpenses.length === 0 ? (
                         <div className="p-10 text-center opacity-30 grayscale flex flex-col items-center">
-                            <span className="material-symbols-outlined text-5xl mb-3">account_balance_wallet</span>
+                            <Wallet className="size-12 mb-3" />
                             <p className="text-[10px] font-black uppercase tracking-[0.2em]">No records found</p>
                         </div>
                     ) : (
@@ -435,7 +436,7 @@ export default function Expenses() {
                                 <div className="flex items-start justify-between">
                                     <div className="flex items-center gap-3">
                                         <div className={`size-10 rounded-full border flex items-center justify-center shrink-0 ${exp.linkedInventoryId ? 'bg-primary/10 border-primary/20 text-primary' : 'bg-red-500/10 border-red-500/20 text-red-500'}`}>
-                                            <span className="material-symbols-outlined text-lg">{exp.linkedInventoryId ? 'inventory_2' : 'trending_down'}</span>
+                                            {exp.linkedInventoryId ? <Package className="size-5" /> : <TrendingDown className="size-5" />}
                                         </div>
                                         <div className="flex flex-col min-w-0">
                                             <span className="font-black text-white text-sm uppercase tracking-tight truncate">{exp.title}</span>
@@ -465,14 +466,14 @@ export default function Expenses() {
                                                 }}
                                                 className="size-8 rounded-full border border-white/5 bg-white/5 text-gray-500 flex items-center justify-center"
                                             >
-                                                <span className="material-symbols-outlined text-base">edit</span>
+                                                <Edit2 className="size-4" />
                                             </button>
                                         )}
                                         <button
                                             onClick={() => setConfirmAction({ isOpen: true, expenseId: exp.id })}
                                             className="size-8 rounded-full border border-white/5 bg-white/5 text-gray-500 flex items-center justify-center"
                                         >
-                                            <span className="material-symbols-outlined text-base text-red-500/70">delete</span>
+                                            <Trash2 className="size-4 text-red-500/70" />
                                         </button>
                                     </div>
                                 </div>
@@ -511,7 +512,7 @@ export default function Expenses() {
                                 {editingExpense ? 'Modify Ledger' : 'Commit Outflow'}
                             </h2>
                             <button onClick={() => !isSaving && setIsModalOpen(false)} className="size-10 rounded-full flex items-center justify-center text-gray-500 hover:text-white hover:bg-white/5 transition-all cursor-pointer">
-                                <span className="material-symbols-outlined">close</span>
+                                <X className="size-5" />
                             </button>
                         </div>
                         <form onSubmit={handleSubmit} className="p-5 sm:p-8 space-y-4 sm:space-y-5 overflow-y-auto no-scrollbar">
@@ -520,7 +521,7 @@ export default function Expenses() {
                                 <div className="md:col-span-2 p-4 sm:p-6 bg-primary/5 border border-primary/10 rounded-3xl space-y-3 sm:space-y-4">
                                     <div className="flex items-center justify-between">
                                         <label className="text-[10px] font-black text-primary uppercase tracking-[0.2em]">Link Inventory Asset (Optional)</label>
-                                        <span className="material-symbols-outlined text-primary size-5 text-sm">inventory_2</span>
+                                        <Package className="text-primary size-5" />
                                     </div>
                                     <select
                                         disabled={!!editingExpense}

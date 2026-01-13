@@ -1,4 +1,4 @@
-import React from 'react';
+import { Volume2, VolumeX, PlayCircle, Printer } from 'lucide-react';
 
 interface KitchenHeaderProps {
     orderCount: number;
@@ -66,9 +66,7 @@ export const KitchenHeader: React.FC<KitchenHeaderProps> = ({
                         onClick={onToggleSound}
                         className={`flex items-center gap-2 p-2 rounded-xl transition-all ${soundEnabled ? 'bg-primary/10 text-primary' : 'bg-red-500/10 text-red-500'}`}
                     >
-                        <span className="material-symbols-outlined text-xl">
-                            {soundEnabled ? 'volume_up' : 'volume_off'}
-                        </span>
+                        {soundEnabled ? <Volume2 className="size-5" /> : <VolumeX className="size-5" />}
                         <span className="text-[10px] font-bold uppercase hidden sm:inline">
                             {soundEnabled ? 'Sound On' : 'Muted'}
                         </span>
@@ -81,7 +79,7 @@ export const KitchenHeader: React.FC<KitchenHeaderProps> = ({
                         className="p-2 text-primary/60 hover:text-primary transition-colors flex flex-col items-center group/test"
                         title="Test Sound"
                     >
-                        <span className="material-symbols-outlined text-xl group-active/test:scale-90 transition-transform">play_circle</span>
+                        <PlayCircle className="size-5 group-active/test:scale-90 transition-transform" />
                         <span className="text-[7px] font-black uppercase tracking-tighter">Test</span>
                     </button>
                 </div>
@@ -97,9 +95,7 @@ export const KitchenHeader: React.FC<KitchenHeaderProps> = ({
                                 : 'bg-primary/10 border-primary/20 text-primary hover:bg-primary/20'
                                 }`}
                         >
-                            <span className="material-symbols-outlined text-base">
-                                {isPrinterConnected ? 'print_connect' : 'print'}
-                            </span>
+                            <Printer className="size-4" />
                             <span className="text-[10px] font-black uppercase tracking-tighter">
                                 {isPrinterConnected ? 'Printer Ready' : 'Setup Printer'}
                             </span>

@@ -1,4 +1,4 @@
-import React from 'react';
+import { ChefHat } from 'lucide-react';
 import { KitchenOrderCard } from './KitchenOrderCard';
 
 interface KitchenOrder {
@@ -44,7 +44,7 @@ export const KitchenGrid: React.FC<KitchenGridProps> = ({
 
                 {orders.length === 0 && (
                     <div className="col-span-full py-20 flex flex-col items-center justify-center bg-surface border border-dashed border-white/5 rounded-[3rem] opacity-20 grayscale">
-                        <span className="material-symbols-outlined text-8xl mb-4 italic">kitchen</span>
+                        <ChefHat className="size-20 mb-4 opacity-50" />
                         <p className="text-xl font-black uppercase tracking-[0.4em]">Zero Active Protocols</p>
                     </div>
                 )}

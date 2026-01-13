@@ -1,4 +1,5 @@
 import { useNavigate } from 'react-router-dom';
+import { AlertCircle, Home } from 'lucide-react';
 
 export default function NotFound() {
     const navigate = useNavigate();
@@ -8,9 +9,7 @@ export default function NotFound() {
             <div className="relative mb-8">
                 <h1 className="text-[12rem] font-black text-white/5 leading-none select-none">404</h1>
                 <div className="absolute inset-0 flex items-center justify-center">
-                    <span className="material-symbols-outlined text-8xl text-primary animate-pulse">
-                        error
-                    </span>
+                    <AlertCircle className="size-20 text-primary animate-pulse" />
                 </div>
             </div>
 
@@ -25,7 +24,7 @@ export default function NotFound() {
                 onClick={() => navigate('/')}
                 className="px-10 py-4 bg-primary text-black font-black uppercase text-xs tracking-[0.2em] rounded-2xl shadow-xl shadow-primary/20 hover:scale-[1.05] active:scale-95 transition-all cursor-pointer flex items-center gap-3"
             >
-                <span className="material-symbols-outlined text-lg">home</span>
+                <Home className="size-5" />
                 Back to Command Center
             </button>
         </div>
