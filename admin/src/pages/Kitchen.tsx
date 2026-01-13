@@ -16,7 +16,8 @@ import { useConfig } from '../context/ConfigContext';
 import { KitchenGrid } from '../components/kitchen/KitchenGrid';
 import OrderReceipts from '../components/orders/OrderReceipts';
 import { useThermalPrint } from '../hooks/useThermalPrint';
-import { getOrConnectPrinter, isPrinterActive } from '../utils/printer';
+import { isPrinterActive } from '../utils/printer';
+import { PrinterConnectionModal } from '../components/common/PrinterConnectionModal';
 
 export interface KitchenOrder {
     id: string;
@@ -41,7 +42,8 @@ export default function Kitchen() {
     const [soundEnabled, setSoundEnabled] = useState(() => {
         return localStorage.getItem('kitchen_sound_enabled') !== 'false'; // Default to true
     });
-    const [isPrinterConnected, setIsPrinterConnected] = useState(false);
+    const [isPrinterConnected, setIsPrinterConnected] = useState(isPrinterActive());
+    const [isPrinterModalOpen, setIsPrinterModalOpen] = useState(false);
     const { printOrder, lastOrder, activePrintType } = useThermalPrint();
 
     // Persisted tracking of printed orders to survive refreshes
@@ -67,8 +69,7 @@ export default function Kitchen() {
     }, []);
 
     const handleConnectPrinter = async () => {
-        const port = await getOrConnectPrinter();
-        setIsPrinterConnected(!!port);
+        setIsPrinterModalOpen(true);
     };
 
     useEffect(() => {
@@ -334,18 +335,6 @@ export default function Kitchen() {
             <KitchenHeader
                 orderCount={orders.length}
                 pendingCount={orders.filter(o => o.status === 'pending').length}
-                autoPrint={autoPrintEnabled}
-                onToggleAutoPrint={() => {
-                    const newValue = !autoPrintEnabled;
-                    setAutoPrintEnabled(newValue);
-                    localStorage.setItem('kitchen_auto_print', String(newValue));
-                }}
-                soundEnabled={soundEnabled}
-                onToggleSound={() => {
-                    const newValue = !soundEnabled;
-                    setSoundEnabled(newValue);
-                    localStorage.setItem('kitchen_sound_enabled', String(newValue));
-                }}
                 onConnectPrinter={handleConnectPrinter}
                 isPrinterConnected={isPrinterConnected}
             />
@@ -364,6 +353,27 @@ export default function Kitchen() {
 
             {/* Hidden Print Template */}
             <OrderReceipts order={lastOrder} settings={settings} printType={activePrintType} />
+
+            <PrinterConnectionModal
+                isOpen={isPrinterModalOpen}
+                onClose={() => {
+                    setIsPrinterModalOpen(false);
+                    setIsPrinterConnected(isPrinterActive());
+                }}
+                soundEnabled={soundEnabled}
+                onToggleSound={() => {
+                    const newValue = !soundEnabled;
+                    setSoundEnabled(newValue);
+                    localStorage.setItem('kitchen_sound_enabled', String(newValue));
+                }}
+                autoPrintEnabled={autoPrintEnabled}
+                onToggleAutoPrint={() => {
+                    const newValue = !autoPrintEnabled;
+                    setAutoPrintEnabled(newValue);
+                    localStorage.setItem('kitchen_auto_print', String(newValue));
+                }}
+                title="Kitchen Matrix"
+            />
         </div>
     );
 }

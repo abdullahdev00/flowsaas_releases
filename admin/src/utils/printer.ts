@@ -1,94 +1,155 @@
 /**
- * Utility for direct thermal printing via Web Serial API.
+ * Utility for direct thermal printing via Web Serial or WebUSB API.
  * This allows silent printing by bypassing the browser's print dialog.
  */
 
-export const connectPrinter = async (): Promise<any | null> => {
+export type PrinterConnection = {
+    type: 'serial' | 'usb';
+    device: any;
+    status: string;
+};
+
+let activeConnection: PrinterConnection | null = null;
+
+export const connectSerial = async (): Promise<PrinterConnection | null> => {
     if (!('serial' in navigator)) {
-        console.error('Web Serial API not supported in this browser.');
-        alert('Direct printing requires a modern browser like Chrome or Edge.');
+        alert('Web Serial API is not supported in this browser.');
         return null;
     }
-
     try {
-        // Request a port and open it
         const port = await (navigator as any).serial.requestPort();
-        await port.open({ baudRate: 9600 }); // Standard baud rate for most thermal printers
-        return port;
+        await port.open({ baudRate: 9600 });
+        activeConnection = { type: 'serial', device: port, status: 'connected' };
+        return activeConnection;
     } catch (err) {
-        console.error('Error connecting to printer:', err);
+        console.warn('Serial connection failed:', err);
         return null;
     }
 };
 
-export const sendToPrinter = async (port: any, data: Uint8Array) => {
-    if (!port || !port.writable) {
-        console.error('Printer port is not writable');
-        return;
+export const connectUSB = async (): Promise<PrinterConnection | null> => {
+    if (!('usb' in navigator)) {
+        alert('WebUSB API is not supported in this browser.');
+        return null;
     }
-
-    const writer = port.writable.getWriter();
     try {
-        await writer.write(data);
-        // Add some line feeds at the end
-        const feedCommand = new Uint8Array([0x1b, 0x64, 0x03]); // ESC d 3 (Feed 3 lines)
-        await writer.write(feedCommand);
+        const device = await (navigator as any).usb.requestDevice({ filters: [] });
+        await device.open();
 
-        // Standard ESC/POS Full Cut Command (GS V 0)
-        const cutCommand = new Uint8Array([0x1d, 0x56, 0x00]);
-        await writer.write(cutCommand);
-    } catch (err) {
-        console.error('Error sending data to printer:', err);
-    } finally {
-        writer.releaseLock();
+        // POS printers usually have 1 configuration
+        if (device.configuration === null) {
+            await device.selectConfiguration(1);
+        }
+
+        // This is where it usually fails if Windows Driver is active
+        try {
+            await device.claimInterface(0);
+        } catch (claimErr) {
+            console.error('Could not claim interface:', claimErr);
+            alert('CRITICAL: Windows is blocking this USB printer. \n\nSolution: \n1. Go to Device Manager \n2. Find "USB Printing Support" \n3. Uninstall it OR use "Virtual COM Driver".');
+            return null;
+        }
+
+        activeConnection = { type: 'usb', device: device, status: 'connected' };
+        return activeConnection;
+    } catch (err: any) {
+        console.error('USB connection failed:', err);
+        if (err.name === 'NotFoundError') return null;
+        alert(`USB Error: ${err.message}`);
+        return null;
     }
 };
 
-export const openCashDrawer = async (port: any) => {
-    if (!port || !port.writable) {
-        console.error('Printer port is not writable for drawer kick-out');
-        return;
-    }
+export const connectPrinter = async (): Promise<PrinterConnection | null> => {
+    return await connectSerial();
+};
 
-    const writer = port.writable.getWriter();
+export const sendToPrinter = async (connection: PrinterConnection, data: Uint8Array) => {
+    if (!connection || !connection.device) return;
+
     try {
-        // ESC p m t1 t2 (Standard Cash Drawer Pulse Command)
-        // 0x1b 0x70 0x00 0x19 0xfa
-        const pulseCommand = new Uint8Array([0x1b, 0x70, 0x00, 0x19, 0xfa]);
-        await writer.write(pulseCommand);
+        if (connection.type === 'serial') {
+            const port = connection.device;
+            if (!port.writable) return;
+            const writer = port.writable.getWriter();
+            try {
+                await writer.write(data);
+                await writer.write(new Uint8Array([0x1b, 0x64, 0x03, 0x1d, 0x56, 0x00]));
+            } finally {
+                writer.releaseLock();
+            }
+        } else if (connection.type === 'usb') {
+            const device = connection.device;
+            const interfaceNum = 0;
+            const endpoint = device.configuration.interfaces[0].alternates[0].endpoints.find((e: any) => e.direction === 'out');
+            if (endpoint) {
+                await device.transferOut(endpoint.endpointNumber, data);
+                await device.transferOut(endpoint.endpointNumber, new Uint8Array([0x1b, 0x64, 0x03, 0x1d, 0x56, 0x00]));
+            }
+        }
     } catch (err) {
-        console.error('Error opening cash drawer:', err);
-    } finally {
-        writer.releaseLock();
+        console.error('Printing failed:', err);
+        alert('Print failed. Please reconnect the printer.');
+        activeConnection = null;
     }
 };
 
-// Global state to keep track of the selected printer port
-let activePrinterPort: any | null = null;
+export const openCashDrawer = async (connection: PrinterConnection) => {
+    if (!connection || !connection.device) return;
+    const pulseCommand = new Uint8Array([0x1b, 0x70, 0x00, 0x19, 0xfa]);
+
+    try {
+        if (connection.type === 'serial') {
+            const port = connection.device;
+            const writer = port.writable.getWriter();
+            try {
+                await writer.write(pulseCommand);
+            } finally {
+                writer.releaseLock();
+            }
+        } else if (connection.type === 'usb') {
+            const device = connection.device;
+            const endpoint = device.configuration.interfaces[0].alternates[0].endpoints.find((e: any) => e.direction === 'out');
+            if (endpoint) {
+                await device.transferOut(endpoint.endpointNumber, pulseCommand);
+            }
+        }
+    } catch (err) {
+        console.error('Cash drawer failed:', err);
+    }
+};
 
 export const isPrinterActive = (): boolean => {
-    return activePrinterPort !== null && activePrinterPort.writable !== undefined;
+    return activeConnection !== null;
 };
 
-export const getOrConnectPrinter = async (): Promise<any | null> => {
-    if (activePrinterPort && activePrinterPort.writable) {
-        return activePrinterPort;
-    }
+export const getOrConnectPrinter = async (): Promise<PrinterConnection | null> => {
+    if (activeConnection) return activeConnection;
 
-    // Try to get already authorized ports
-    const ports = await (navigator as any).serial.getPorts();
-    if (ports.length > 0) {
-        activePrinterPort = ports[0];
-        try {
-            if (!activePrinterPort?.readable) {
-                await activePrinterPort?.open({ baudRate: 9600 });
-            }
-            return activePrinterPort;
-        } catch (e) {
-            console.warn("Failed to open existing port, asking for new permission", e);
+    if ('serial' in navigator) {
+        const ports = await (navigator as any).serial.getPorts();
+        const openedPort = ports.find((p: any) => p.readable);
+        if (openedPort) {
+            activeConnection = { type: 'serial', device: openedPort, status: 'connected' };
+            return activeConnection;
         }
     }
 
-    activePrinterPort = await connectPrinter();
-    return activePrinterPort;
+    if ('usb' in navigator) {
+        const devices = await (navigator as any).usb.getDevices();
+        if (devices.length > 0) {
+            const device = devices[0];
+            try {
+                await device.open();
+                if (device.configuration === null) await device.selectConfiguration(1);
+                await device.claimInterface(0);
+                activeConnection = { type: 'usb', device: device, status: 'connected' };
+                return activeConnection;
+            } catch (e) {
+                console.warn("Existing USB device failed to open", e);
+            }
+        }
+    }
+
+    return null;
 };
