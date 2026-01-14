@@ -56,7 +56,10 @@ export default function Hero() {
                         {timingDisplay}
                     </span>
                     <h1 className="text-white text-5xl md:text-7xl lg:text-8xl font-black leading-[1] tracking-tight drop-shadow-xl">
-                        {RESTAURANT_CONFIG.hero.title.split(' ')[0]} <br /><span className="text-transparent bg-clip-text bg-gradient-to-r from-primary via-primary-light to-primary">{RESTAURANT_CONFIG.hero.title.split(' ').slice(1).join(' ')}</span>
+                        {settings?.restaurantName.split(' ')[0] || 'Modern'} <br />
+                        <span className="text-transparent bg-clip-text bg-gradient-to-r from-primary via-primary-light to-primary">
+                            {settings?.restaurantName.split(' ').slice(1).join(' ') || 'Dining'}
+                        </span>
                     </h1>
                     <p className="text-gray-300 text-lg md:text-xl font-light max-w-2xl leading-relaxed drop-shadow-md">
                         {RESTAURANT_CONFIG.hero.subtitle}
@@ -70,7 +73,7 @@ export default function Hero() {
                         </Link>
                     </div>
                 </div>
-                <div className="absolute bottom-0 left-0 w-full h-32 bg-gradient-to-t from-dark via-dark/20 to-transparent"></div>
+                <div className="absolute bottom-0 left-0 w-full h-32 bg-gradient-to-t from-dark via-dark/10 to-transparent"></div>
             </div>
         </div>
     );

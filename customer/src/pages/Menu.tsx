@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { useLocation } from 'react-router-dom';
 import { useMenu } from '../hooks/useMenu';
 import { useDeals } from '../hooks/useDeals';
@@ -15,6 +15,9 @@ import { useSettingsStore } from '../store/useSettingsStore';
 
 export default function Menu() {
     const location = useLocation();
+    const [searchTerm, setSearchTerm] = useState("");
+    const [activeCategory, setActiveCategory] = useState("all");
+
     useEffect(() => {
         const params = new URLSearchParams(location.search);
         const tableToken = params.get('t');
@@ -49,7 +52,26 @@ export default function Menu() {
     const { data: categories = [], isLoading: categoriesLoading, error: categoriesError } = useCategories();
     const addItem = useCartStore(state => state.addItem);
     const { settings } = useSettingsStore();
-    const [activeCategory, setActiveCategory] = useState("all");
+
+    // High Performance Search Logic (Locally)
+    const filteredProducts = useMemo(() => {
+        if (!searchTerm.trim()) return products;
+        const term = searchTerm.toLowerCase();
+        return products.filter(p =>
+            p.title.toLowerCase().includes(term) ||
+            p.description?.toLowerCase().includes(term) ||
+            categories.find(c => c.id === p.category)?.label.toLowerCase().includes(term)
+        );
+    }, [searchTerm, products, categories]);
+
+    const filteredDeals = useMemo(() => {
+        if (!searchTerm.trim()) return deals;
+        const term = searchTerm.toLowerCase();
+        return deals.filter(d =>
+            d.title.toLowerCase().includes(term) ||
+            d.description?.toLowerCase().includes(term)
+        );
+    }, [searchTerm, deals]);
 
     const isLoading = productsLoading || categoriesLoading || dealsLoading;
     const error = productsError || categoriesError;
@@ -76,16 +98,19 @@ export default function Menu() {
     }
 
     // Filter Logic
-    // If activeCategory is 'all', we show all sections (filtered by their specific IDs below)
-    // If activeCategory is specific, we only show that section
-    const showSection = (catId: string) => activeCategory === 'all' || activeCategory === catId;
+    const showSection = (catId: string) => {
+        if (searchTerm) return filteredProducts.some(p => p.category === catId);
+        return activeCategory === 'all' || activeCategory === catId;
+    };
 
     // Empty State Calculation
-    const activeCategoryData = categories.find(c => c.id === activeCategory);
-    const hasProductsInActive = activeCategory === 'all'
-        ? products.length > 0
-        : products.some(p => p.category === activeCategory);
-    const hasDealsInActive = (activeCategory === 'all' || activeCategory === 'deals') && deals.length > 0;
+    const hasProductsInActive = searchTerm
+        ? filteredProducts.length > 0
+        : (activeCategory === 'all' ? products.length > 0 : products.some(p => p.category === activeCategory));
+
+    const hasDealsInActive = searchTerm
+        ? filteredDeals.length > 0
+        : ((activeCategory === 'all' || activeCategory === 'deals') && deals.length > 0);
 
     const showEmptyState = !isLoading && !hasProductsInActive && !hasDealsInActive;
 
@@ -99,14 +124,16 @@ export default function Menu() {
                     activeCategory={activeCategory}
                     onCategoryChange={setActiveCategory}
                     hasDeals={deals.length > 0}
+                    searchTerm={searchTerm}
+                    onSearchChange={setSearchTerm}
                 />
 
                 {/* Deals Section */}
-                {deals.length > 0 && (activeCategory === 'all' || activeCategory === 'deals') && (
+                {filteredDeals.length > 0 && (searchTerm || activeCategory === 'all' || activeCategory === 'deals') && (
                     <div className="mb-24 animate-in fade-in slide-in-from-bottom-8 duration-700">
                         <SectionHeader title="Master Deals" />
                         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-10">
-                            {deals.map((deal) => (
+                            {filteredDeals.map((deal) => (
                                 <DealCard key={deal.id} deal={deal} />
                             ))}
                         </div>
@@ -116,8 +143,11 @@ export default function Menu() {
                 {/* Empty State */}
                 {showEmptyState && (
                     <MenuEmptyState
-                        categoryLabel={activeCategory !== 'all' ? (activeCategoryData?.label || 'Deals') : undefined}
-                        onReset={activeCategory !== 'all' ? () => setActiveCategory('all') : undefined}
+                        categoryLabel={searchTerm ? `results for "${searchTerm}"` : (activeCategory !== 'all' ? (categories.find(c => c.id === activeCategory)?.label || 'Deals') : undefined)}
+                        onReset={() => {
+                            setSearchTerm("");
+                            setActiveCategory("all");
+                        }}
                     />
                 )}
 
@@ -125,7 +155,7 @@ export default function Menu() {
                 {categories.map((category) => {
                     if (!showSection(category.id)) return null;
 
-                    const categoryProducts = products.filter(p => p.category === category.id);
+                    const categoryProducts = (searchTerm ? filteredProducts : products).filter(p => p.category === category.id);
                     if (categoryProducts.length === 0) return null;
 
                     return (

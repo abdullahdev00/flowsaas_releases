@@ -58,12 +58,14 @@ export default function Footer() {
                 <div className="grid grid-cols-1 md:grid-cols-4 gap-12 lg:gap-24 border-b border-dark/10 pb-16">
                     {/* Brand */}
                     <div className="col-span-1 md:col-span-1 flex flex-col gap-8">
-                        <div className="flex items-center gap-4 text-main">
-                            <img src="/pwa-192x192.webp" alt="Brand Logo" className="size-14 rounded-full object-cover shrink-0 border-0 ring-0 shadow-none outline-none p-0 m-0" />
-                            <span className="font-black text-2xl uppercase tracking-widest leading-none">
-                                {settings?.restaurantName.split(' ')[0] || 'Bistro'}<br />
-                                <span className="text-primary">{settings?.restaurantName.split(' ')[1] || 'Moderne'}</span>
-                            </span>
+                        <div className="flex items-center">
+                            {/* Optimized for 600x200 Horizontal WebP Logo */}
+                            <img
+                                src="/logo.webp"
+                                alt="Brand Logo"
+                                className="h-16 md:h-20 w-auto object-contain shrink-0 border-0 ring-0 shadow-none outline-none p-0 m-0"
+                                onError={(e) => (e.currentTarget.src = "/pwa-192x192.webp")}
+                            />
                         </div>
                         <p className="text-muted text-base leading-relaxed max-w-xs">
                             Experience the art of fine dining. We blend modern flavors with timeless luxury to create unforgettable culinary moments.

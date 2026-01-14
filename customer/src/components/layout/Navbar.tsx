@@ -102,19 +102,14 @@ export default function Navbar() {
                     }`}>
                     {/* Left: Logo & Table */}
                     <div className="flex items-center gap-2 md:gap-4 flex-1 min-w-0">
-                        <Link to="/" className={`flex items-center gap-3 shrink-0 ${showSolidNav ? 'text-main' : 'text-white'}`}>
-                            <img src="/pwa-192x192.webp" alt="Logo" className="size-10 rounded-full object-cover shrink-0 border-0 ring-0 shadow-none outline-none p-0 m-0" />
-                            <div className="flex flex-col justify-center">
-                                <h2 className={`text-lg md:text-xl font-black leading-none tracking-widest uppercase hidden md:block ${showSolidNav ? 'text-main' : 'text-white'}`}>
-                                    {settings?.restaurantName || 'Hafiz Sons'}
-                                </h2>
-                                {settings && !settings.isOpen && (
-                                    <div className="mt-1 hidden md:flex items-center gap-1.5">
-                                        <div className="size-1 rounded-full bg-danger animate-pulse"></div>
-                                        <span className="text-[9px] font-black uppercase tracking-[0.2em] text-danger/80">Closed</span>
-                                    </div>
-                                )}
-                            </div>
+                        <Link to="/" className={`flex items-center shrink-0 ${showSolidNav ? 'text-main' : 'text-white'}`}>
+                            {/* Optimized for 600x200 Horizontal WebP Logo */}
+                            <img
+                                src="/logo.webp"
+                                alt="Restaurant Logo"
+                                className="h-10 md:h-12 w-auto object-contain shrink-0 border-0 ring-0 shadow-none outline-none p-0 m-0"
+                                onError={(e) => (e.currentTarget.src = "/pwa-192x192.webp")}
+                            />
                         </Link>
 
                         {tableNumber && (
