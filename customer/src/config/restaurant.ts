@@ -1,19 +1,19 @@
 export const RESTAURANT_CONFIG = {
-    name: 'Happy Food',
+    name: 'Hafiz Sons',
     social: {
-        facebook: 'https://facebook.com/happyfood',
-        instagram: 'https://instagram.com/happyfood',
+        facebook: 'https://facebook.com/hafizsons',
+        instagram: 'https://instagram.com/hafizsons',
         twitter: '#',
     },
     links: {
-        directions: 'https://maps.app.goo.gl/qEa4yNQ6nfzP3SBn8',
+        directions: 'https://maps.app.goo.gl/tXfLZ9MzDABLnLeC6',
         privacyPolicy: '#',
         termsOfService: '#',
     },
     navigation: [
         { label: 'View Menu', href: '/menu' },
         { label: 'About Us', href: '/about' },
-        { label: 'Visit Us', href: 'https://maps.app.goo.gl/qEa4yNQ6nfzP3SBn8' },
+        { label: 'Visit Us', href: 'https://maps.app.goo.gl/tXfLZ9MzDABLnLeC6' },
         { label: 'Contact Us', href: '#' },
     ],
     hero: {
