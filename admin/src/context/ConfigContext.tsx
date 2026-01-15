@@ -12,6 +12,7 @@ interface Features {
     kitchenDisplay: boolean;
     dispatchPanel: boolean;
     directPrinting: boolean;
+    barcodeScanner: boolean;
 }
 
 interface ConfigContextType {
@@ -47,6 +48,7 @@ const DEFAULT_FEATURES: Features = {
     kitchenDisplay: true,
     dispatchPanel: true,
     directPrinting: true,
+    barcodeScanner: true,
 };
 
 export function ConfigProvider({ children }: { children: React.ReactNode }) {

@@ -1,6 +1,6 @@
 import { Link } from 'react-router-dom';
-import { useConfig } from '../../../context/ConfigContext';
-import { Check, MessageCircle, Armchair, Banknote, Store, Truck } from 'lucide-react';
+import { Check, Armchair, Banknote, Store, Truck } from 'lucide-react';
+import Barcode from 'react-barcode';
 
 interface OrderSuccessProps {
     orderId: string;
@@ -11,95 +11,113 @@ interface OrderSuccessProps {
 }
 
 export default function OrderSuccess({ orderId, orderNumber, deliveryMethod, tableNumber, isCounterOrder }: OrderSuccessProps) {
-    const { branding } = useConfig();
     return (
-        <div className="w-full flex flex-col items-center justify-center py-12 animate-in fade-in zoom-in duration-500">
-            <div className="relative mb-8">
-                <div className="size-24 bg-primary/20 rounded-full flex items-center justify-center animate-pulse">
-                    <div className="size-16 bg-primary rounded-full flex items-center justify-center shadow-lg shadow-primary/40">
-                        <Check size={40} className="text-white font-bold" />
-                    </div>
+        <div className="w-full flex flex-col items-center justify-center py-6 md:py-12 animate-in fade-in slide-in-from-bottom-8 duration-1000 px-4 overflow-x-hidden">
+            {/* Header Area */}
+            <div className="flex flex-col items-center mb-8 text-center">
+                <div className="size-16 md:size-20 bg-primary rounded-full flex items-center justify-center mb-6 shadow-[0_0_50px_rgba(var(--brand-primary-rgb),0.3)] border-4 border-white/10">
+                    <Check size={30} className="text-white font-black" />
                 </div>
-                <div className="absolute top-0 right-[-10px] size-6 bg-[#25D366] rounded-full border-4 border-dark flex items-center justify-center animate-bounce">
-                    <MessageCircle size={10} className="text-white fill-white" />
-                </div>
+                <h1 className="text-4xl md:text-7xl font-black text-white tracking-tighter uppercase leading-none">
+                    ORDER <span className="text-primary italic">PLACED!</span>
+                </h1>
+                <p className="text-muted text-[10px] font-black uppercase tracking-[0.5em] mt-3 opacity-40 italic">Transaction ID: #{orderId.slice(-8).toUpperCase()}</p>
             </div>
 
-            <h1 className="text-4xl md:text-5xl font-black text-main mb-2 tracking-tighter text-center uppercase">
-                Order <span className="text-primary">Secured!</span>
-            </h1>
+            {/* Premium Ticket Container */}
+            <div className="w-full max-w-[400px] relative mb-10 transform transition-all duration-500">
+                {/* Punch Holes Effect */}
+                <div className="absolute top-1/2 -left-3 -translate-y-1/2 size-6 bg-dark rounded-full z-20 border-r border-dark/5 hidden sm:block"></div>
+                <div className="absolute top-1/2 -right-3 -translate-y-1/2 size-6 bg-dark rounded-full z-20 border-l border-dark/5 hidden sm:block"></div>
 
-            {orderNumber && (
-                <div className="flex flex-col items-center mb-6">
-                    <span className="text-[10px] font-black text-muted uppercase tracking-[0.3em] mb-1">Your Order Number</span>
-                    <span className="text-5xl font-black text-white bg-white/5 border border-white/10 px-6 py-2 rounded-2xl shadow-xl">
-                        #{orderNumber}
-                    </span>
-                </div>
-            )}
-
-            <p className="text-muted text-lg text-center max-w-md mb-8 leading-relaxed">
-                {isCounterOrder
-                    ? 'Aap ka order mehfooz kar liya gaya hai. Baraye meharbani Counter par ja kar payment karein taake aap ka order Kitchen mein bheja ja sakay.'
-                    : deliveryMethod === 'dine-in'
-                        ? `Brilliant! Your order is being prioritized for Table ${tableNumber}. Relax while our chefs work their magic.`
-                        : 'We’ve received your order and started preparing your fresh meal. You will receive updates shortly.'}
-            </p>
-
-            <div className="w-full max-w-md bg-surface border border-dark/10 rounded-3xl p-6 shadow-xl mb-10 overflow-hidden relative">
-                <div className="absolute top-0 left-0 w-full h-1 bg-gradient-to-r from-primary/0 via-primary to-primary/0"></div>
-                <div className="flex flex-col gap-4">
-                    <div className="flex justify-between items-center border-b border-dark/5 pb-3">
-                        <span className="text-[10px] font-black text-muted uppercase tracking-[0.2em]">Transaction ID</span>
-                        <span className="text-xs font-mono font-bold text-main">#{orderId.slice(-8).toUpperCase()}</span>
-                    </div>
-                    <div className="flex justify-between items-center">
-                        <span className="text-[10px] font-black text-muted uppercase tracking-[0.2em]">Protocol</span>
-                        <div className="flex items-center gap-1.5 bg-primary/10 px-2.5 py-1 rounded-full border border-primary/20">
-                            {deliveryMethod === 'dine-in' ? <Armchair size={14} /> :
-                                deliveryMethod === 'kiosk' ? <Banknote size={14} /> :
-                                    deliveryMethod === 'pickup' ? <Store size={14} /> : <Truck size={14} />}
-                            <span className="text-[10px] font-black text-primary uppercase tracking-widest">
-                                {deliveryMethod === 'kiosk' ? 'Counter Kiosk' : deliveryMethod}
-                            </span>
+                {/* Top Section */}
+                <div className="bg-surface rounded-t-[32px] md:rounded-t-[40px] p-6 md:p-8 border border-dark/5 relative overflow-hidden">
+                    <div className="flex flex-col items-center relative z-10">
+                        <span className="text-[10px] font-black text-primary uppercase tracking-[0.4em] mb-4">Boarding Pass</span>
+                        <div className="text-6xl md:text-8xl font-black text-main tracking-tighter mb-2">
+                            #{orderNumber || '---'}
+                        </div>
+                        <div className="flex items-center gap-2 bg-dark/5 px-4 py-1.5 rounded-full border border-dark/5 mb-2">
+                            <span className="size-2 bg-green-500 rounded-full animate-pulse"></span>
+                            <span className="text-[10px] font-black text-main uppercase tracking-widest">Kitchen Confirmed</span>
                         </div>
                     </div>
-                    {isCounterOrder && (
-                        <div className="flex justify-between items-center border-t border-dark/5 pt-3">
-                            <span className="text-[10px] font-black text-blue-400 uppercase tracking-[0.2em]">Next Step</span>
-                            <div className="flex items-center gap-1.5 bg-blue-500/10 px-2.5 py-1 rounded-full border border-blue-500/20">
-                                <Banknote size={14} className="text-blue-400" />
-                                <span className="text-[10px] font-black text-blue-400 uppercase tracking-widest">Pay at Counter</span>
+                </div>
+
+                {/* Perforated Divider */}
+                <div className="relative h-px bg-transparent flex justify-center items-center overflow-hidden">
+                    <div className="absolute inset-0 bg-surface border-x border-dark/5"></div>
+                    <div className="w-full h-px border-t-2 border-dashed border-dark/10 relative z-10 px-4"></div>
+                </div>
+
+                {/* Bottom Section (Barcode Area) */}
+                <div className="bg-surface rounded-b-[24px] md:rounded-b-[32px] p-6 md:p-8 border border-dark/5 relative -mt-[1px]">
+                    <div className="flex flex-col items-center gap-6 md:gap-8">
+                        {/* High-Visibility Barcode Section */}
+                        <div className="w-full bg-white p-2 md:p-2 rounded-3xl flex flex-col items-center justify-center shadow-xl border border-dark/5 overflow-hidden">
+                            <div className="w-full flex justify-center">
+                                <Barcode
+                                    value={orderId}
+                                    width={2}
+                                    height={140}
+                                    background="#ffffff"
+                                    lineColor="#000000"
+                                    margin={0}
+                                    displayValue={false}
+                                />
                             </div>
                         </div>
-                    )}
-                    {deliveryMethod === 'dine-in' && (
-                        <div className="flex justify-between items-center">
-                            <span className="text-[10px] font-black text-muted uppercase tracking-[0.2em]">Table Number</span>
-                            <span className="text-sm font-black text-main">{tableNumber}</span>
+
+                        {/* Meta Info */}
+                        <div className="w-full grid grid-cols-2 gap-3 md:gap-4">
+                            <div className="border border-dark/5 bg-dark/5 p-3 md:p-4 rounded-xl md:rounded-2xl flex flex-col gap-1">
+                                <span className="text-[8px] font-black text-muted uppercase tracking-widest leading-none">Protocol</span>
+                                <div className="flex items-center gap-2 mt-1">
+                                    <div className="text-primary shrink-0">
+                                        {deliveryMethod === 'dine-in' ? <Armchair size={12} /> :
+                                            deliveryMethod === 'kiosk' ? <Banknote size={12} /> :
+                                                deliveryMethod === 'pickup' ? <Store size={12} /> : <Truck size={12} />}
+                                    </div>
+                                    <span className="text-[9px] md:text-[10px] font-black text-main uppercase tracking-tight truncate">
+                                        {deliveryMethod === 'kiosk' ? 'Counter' : deliveryMethod}
+                                    </span>
+                                </div>
+                            </div>
+                            <div className="border border-dark/5 bg-dark/5 p-3 md:p-4 rounded-xl md:rounded-2xl flex flex-col gap-1">
+                                <span className="text-[8px] font-black text-muted uppercase tracking-widest leading-none">Service</span>
+                                <span className="text-[9px] md:text-[10px] font-black text-main uppercase tracking-tight mt-1 truncate">
+                                    {deliveryMethod === 'dine-in' ? `Table ${tableNumber}` : 'Priority Prep'}
+                                </span>
+                            </div>
                         </div>
-                    )}
+                    </div>
                 </div>
             </div>
 
-            <div className="flex flex-col sm:flex-row gap-4 w-full max-w-sm px-4">
+            {/* Instruction Text */}
+            <p className="text-muted text-xs md:text-sm text-center max-w-[280px] mb-10 font-medium leading-relaxed px-4">
+                {isCounterOrder
+                    ? 'Aap ka order mehfooz kar liya gaya hai. Baraye meharbani Counter par ja kar payment karein.'
+                    : 'We’ve received your order and started preparing your fresh meal. You will receive updates shortly.'}
+            </p>
+
+            {/* Final Navigation Area */}
+            <div className="flex flex-col gap-4 w-full max-w-xs px-4">
                 <Link
                     to="/profile"
-                    className="flex-1 min-h-[60px] bg-primary text-white flex items-center justify-center rounded-full font-black uppercase text-xs tracking-widest hover:scale-105 transition-all shadow-lg shadow-primary/20"
+                    className="h-14 md:h-16 bg-primary text-white flex items-center justify-center rounded-full font-black uppercase text-xs tracking-widest shadow-xl active:scale-95 transition-all"
                 >
-                    Track Live Order
+                    Track Live Position
                 </Link>
                 <Link
                     to="/menu"
-                    className="flex-1 min-h-[60px] bg-white/5 border border-white/10 text-main flex items-center justify-center rounded-full font-black uppercase text-xs tracking-widest hover:bg-white/10 transition-all"
+                    className="h-14 md:h-16 bg-surface text-main flex items-center justify-center rounded-full font-black uppercase text-xs tracking-widest border border-dark/10 active:scale-95 transition-all"
                 >
-                    Order More
+                    Back to Menu
                 </Link>
             </div>
 
-            <p className="mt-12 text-[10px] font-bold text-muted uppercase tracking-widest opacity-40">
-                {branding.restaurantName} • Culinary Excellence
-            </p>
+
         </div>
     );
 }

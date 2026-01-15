@@ -13,7 +13,7 @@ import {
     increment,
     getDocs
 } from 'firebase/firestore';
-import { ClipboardList, Printer } from 'lucide-react';
+import { ClipboardList, Printer, Scan } from 'lucide-react';
 import { useSearch } from '../context/SearchContext';
 import { isPrinterActive } from '../utils/printer';
 import { PrinterConnectionModal } from '../components/common/PrinterConnectionModal';
@@ -24,6 +24,8 @@ import OrderCardMobile from '../components/orders/OrderCardMobile';
 import OrderDetailsModal from '../components/orders/OrderDetailsModal';
 import OrderSkeleton from '../components/orders/OrderSkeleton';
 import ConfirmationModal from '../components/ui/ConfirmationModal';
+import OrderScannerModal from '../components/orders/OrderScannerModal';
+import { FeatureToggle } from '../context/ConfigContext';
 import { updateAnalyticsVault } from '../utils/analytics_vault';
 
 export default function Orders() {
@@ -35,6 +37,7 @@ export default function Orders() {
     const { searchQuery } = useSearch();
     const [selectedOrder, setSelectedOrder] = useState<any | null>(null);
     const [isPrinterModalOpen, setIsPrinterModalOpen] = useState(false);
+    const [isScannerOpen, setIsScannerOpen] = useState(false);
     const [printerStatus, setPrinterStatus] = useState(isPrinterActive());
 
     // Confirmation Modal State
@@ -341,17 +344,40 @@ export default function Orders() {
                 </div>
 
 
-                {/* Printer Setup Button */}
-                <button
-                    onClick={() => setIsPrinterModalOpen(true)}
-                    className={`flex items-center gap-2 px-3 py-2 rounded-xl transition-all border ${printerStatus ? 'bg-green-500/10 border-green-500/20 text-green-500 shadow-[0_0_15px_rgba(34,197,94,0.1)]' : 'bg-primary/10 border-primary/20 text-primary'}`}
-                >
-                    <Printer className="w-5 h-5 md:w-6 md:h-6" />
-                    <span className="text-[10px] font-black uppercase hidden sm:inline">
-                        {printerStatus ? 'Printer Ready' : 'Setup Printer'}
-                    </span>
-                </button>
+                {/* Action Buttons */}
+                <div className="flex gap-2">
+                    <FeatureToggle feature="barcodeScanner">
+                        <button
+                            onClick={() => setIsScannerOpen(true)}
+                            className="flex items-center gap-2 px-3 py-2 bg-primary/10 border border-primary/20 text-primary rounded-xl transition-all hover:bg-primary/20"
+                            title="Scan Barcode"
+                        >
+                            <Scan className="w-5 h-5 md:w-6 md:h-6" />
+                            <span className="text-[10px] font-black uppercase hidden sm:inline">Scan Order</span>
+                        </button>
+                    </FeatureToggle>
+
+                    {/* Printer Setup Button */}
+                    <button
+                        onClick={() => setIsPrinterModalOpen(true)}
+                        className={`flex items-center gap-2 px-3 py-2 rounded-xl transition-all border ${printerStatus ? 'bg-green-500/10 border-green-500/20 text-green-500 shadow-[0_0_15px_rgba(34,197,94,0.1)]' : 'bg-primary/10 border-primary/20 text-primary'}`}
+                    >
+                        <Printer className="w-5 h-5 md:w-6 md:h-6" />
+                        <span className="text-[10px] font-black uppercase hidden sm:inline">
+                            {printerStatus ? 'Printer Ready' : 'Setup Printer'}
+                        </span>
+                    </button>
+                </div>
             </div>
+
+            {/* Scanner Modal */}
+            <OrderScannerModal
+                isOpen={isScannerOpen}
+                onClose={() => setIsScannerOpen(false)}
+                onOrderFound={(order) => {
+                    setSelectedOrder(order);
+                }}
+            />
 
             {/* Stats Header */}
             <div className="no-print">
