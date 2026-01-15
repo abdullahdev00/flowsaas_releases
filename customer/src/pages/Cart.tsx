@@ -33,13 +33,19 @@ export default function Cart() {
 
             <div className="w-full max-w-[1400px] mx-auto px-4 md:px-10 lg:px-40 pb-24 relative z-10">
                 {items.length === 0 ? (
-                    <div className="text-center py-20 bg-surface rounded-3xl border border-dashed border-dark/10">
-                        <ShoppingCart size={60} className="text-muted mb-4" />
-                        <h2 className="text-2xl font-bold text-main mb-2">Your Cart is Empty</h2>
-                        <p className="text-muted mb-8">Looks like you haven't added any delicious items yet.</p>
-                        <Link to="/menu" className="inline-flex items-center gap-2 bg-primary text-white px-8 py-3 rounded-full font-bold hover:bg-primary-light transition-colors">
-                            Browse Menu
-                        </Link>
+                    <div className="text-center py-20 bg-surface rounded-[40px] border border-dark/5">
+                        <div className="flex flex-col items-center">
+                            <div className="size-24 bg-dark/5 rounded-full flex items-center justify-center mb-6 border border-dark/5">
+                                <ShoppingCart size={40} className="text-primary" />
+                            </div>
+                            <h2 className="text-3xl font-black text-main mb-3 uppercase tracking-tighter">Your Cart is Empty</h2>
+                            <p className="text-muted max-w-xs mx-auto mb-10 text-sm font-medium leading-relaxed">
+                                Looks like you haven't added any delicious items to your selection yet.
+                            </p>
+                            <Link to="/menu" className="h-14 bg-primary text-white px-10 flex items-center justify-center rounded-full font-black uppercase text-xs tracking-widest shadow-xl active:scale-95 transition-all">
+                                Browse Menu
+                            </Link>
+                        </div>
                     </div>
                 ) : (
                     <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12">
