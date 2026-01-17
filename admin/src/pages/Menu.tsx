@@ -19,6 +19,7 @@ import MenuModal from '../components/menu/MenuModal';
 import CategoryModal from '../components/menu/CategoryModal';
 import MenuSkeleton from '../components/menu/MenuSkeleton';
 import ConfirmationModal from '../components/ui/ConfirmationModal';
+import StockDetailModal from '../components/menu/StockDetailModal';
 
 interface MenuItem {
     id: string;
@@ -28,6 +29,22 @@ interface MenuItem {
     imageUrl: string;
     category: string;
     isAvailable: boolean;
+    inventoryConfig?: {
+        mode: 'none' | 'ready' | 'recipe';
+        readyItemId: string;
+        recipe: { ingredientId: string, quantity: number }[];
+    };
+    variants?: {
+        id: string;
+        label: string;
+        price: number;
+        isAvailable: boolean;
+        inventoryConfig?: {
+            mode: 'none' | 'ready' | 'recipe';
+            readyItemId: string;
+            recipe: { ingredientId: string, quantity: number }[];
+        };
+    }[];
     createdAt?: any;
     updatedAt?: any;
 }
@@ -42,6 +59,7 @@ export default function Menu() {
     const { searchQuery } = useSearch();
     const [menuItems, setMenuItems] = useState<MenuItem[]>([]);
     const [categories, setCategories] = useState<Category[]>([]);
+    const [inventoryMap, setInventoryMap] = useState<Record<string, number>>({});
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
     const [selectedCategory, setSelectedCategory] = useState('all');
@@ -49,6 +67,8 @@ export default function Menu() {
     const [isCategoryModalOpen, setIsCategoryModalOpen] = useState(false);
     const [editingItem, setEditingItem] = useState<MenuItem | null>(null);
     const [editingCategory, setEditingCategory] = useState<Category | null>(null);
+    const [isStockModalOpen, setIsStockModalOpen] = useState(false);
+    const [selectedStockItem, setSelectedStockItem] = useState<MenuItem | null>(null);
 
     // Confirmation Modal States
     const [confirmModal, setConfirmModal] = useState<{
@@ -96,9 +116,18 @@ export default function Menu() {
             setCategories(cats);
         });
 
+        const unsubInventory = onSnapshot(collection(db, 'inventory'), (snapshot) => {
+            const invMap: Record<string, number> = {};
+            snapshot.docs.forEach(doc => {
+                invMap[doc.id] = doc.data().quantity || 0;
+            });
+            setInventoryMap(invMap);
+        });
+
         return () => {
             unsubProducts();
             unsubCategories();
+            unsubInventory();
         };
     }, []);
 
@@ -259,9 +288,14 @@ export default function Menu() {
                                 key={item.id}
                                 item={item}
                                 categoryLabel={categoryLabel}
+                                inventory={inventoryMap}
                                 onDelete={handleDelete}
                                 onEdit={handleEdit}
                                 onToggle={handleToggleAvailability}
+                                onViewStock={(it) => {
+                                    setSelectedStockItem(it);
+                                    setIsStockModalOpen(true);
+                                }}
                             />
                         );
                     })}
@@ -283,6 +317,15 @@ export default function Menu() {
                     editingCategory={editingCategory}
                     categories={categories}
                     onClose={() => setIsCategoryModalOpen(false)}
+                />
+            )}
+
+            {/* Stock Detail Modal */}
+            {isStockModalOpen && selectedStockItem && (
+                <StockDetailModal
+                    item={selectedStockItem}
+                    inventory={inventoryMap}
+                    onClose={() => setIsStockModalOpen(false)}
                 />
             )}
 

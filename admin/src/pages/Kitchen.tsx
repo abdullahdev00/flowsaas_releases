@@ -18,6 +18,7 @@ import OrderReceipts from '../components/orders/OrderReceipts';
 import { useThermalPrint } from '../hooks/useThermalPrint';
 import { isPrinterActive } from '../utils/printer';
 import { PrinterConnectionModal } from '../components/common/PrinterConnectionModal';
+import { processOrderInventory } from '../utils/inventory_control';
 
 export interface KitchenOrder {
     id: string;
@@ -29,6 +30,8 @@ export interface KitchenOrder {
     contactInfo?: {
         fullName: string;
     };
+    inventoryProcessed?: boolean;
+    inventoryProcessedAt?: any;
 }
 
 export default function Kitchen() {
@@ -182,6 +185,15 @@ export default function Kitchen() {
             if (newStatus === 'cooking') updateData.cookingBy = staffInfo;
             if (newStatus === 'ready') updateData.readyBy = staffInfo;
 
+            // Trigger Inventory Deduction only on COMPLETE
+            const currentOrder = orders.find(o => o.id === orderId);
+            if (newStatus === 'completed' && currentOrder && !currentOrder.inventoryProcessed) {
+                // Run in background, don't await to keep UI fast
+                processOrderInventory(currentOrder).catch(err => {
+                    console.error("[Inventory] Background deduction failed:", err);
+                });
+            }
+
             await updateDoc(orderRef, updateData);
         } catch (err: any) {
             console.error("Failed to update status:", err);
@@ -228,6 +240,13 @@ export default function Kitchen() {
 
             if (allReady) updateData.readyBy = staffInfo;
             if (!allReady && order.status === 'pending') updateData.cookingBy = staffInfo;
+
+            // Trigger Inventory Deduction only when ALL items are ready
+            if (allReady && !order.inventoryProcessed) {
+                processOrderInventory(order).catch(err => {
+                    console.error("[Inventory] Background deduction failed:", err);
+                });
+            }
 
             await updateDoc(orderRef, updateData);
         } catch (err: any) {
@@ -278,6 +297,13 @@ export default function Kitchen() {
             };
 
             if (allReady) updateData.readyBy = staffInfo;
+
+            // Trigger Inventory Deduction
+            if (allReady && !masterOrder.inventoryProcessed) {
+                processOrderInventory(masterOrder).catch(err => {
+                    console.error("[Inventory] Background deduction failed:", err);
+                });
+            }
 
             await updateDoc(orderRef, updateData);
         } catch (err: any) {

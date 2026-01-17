@@ -25,6 +25,7 @@ import OrderDetailsModal from '../components/orders/OrderDetailsModal';
 import OrderSkeleton from '../components/orders/OrderSkeleton';
 import ConfirmationModal from '../components/ui/ConfirmationModal';
 import { updateAnalyticsVault } from '../utils/analytics_vault';
+import { processOrderInventory } from '../utils/inventory_control';
 
 export default function Orders() {
     const [orders, setOrders] = useState<any[]>([]);
@@ -141,10 +142,15 @@ export default function Orders() {
                     const isTrulyNew = !prev.some(o => o.id === newestIdInNew);
 
                     if (isTrulyNew) {
-                        // Play sound only if enabled
+                        // Play sound safely
                         if (localStorage.getItem('orders_sound_enabled') !== 'false') {
-                            const audio = new Audio('https://assets.mixkit.co/active_storage/sfx/2869/2869-preview.mp3');
-                            audio.play().catch(e => console.log('Audio playback blocked or failed:', e));
+                            try {
+                                const audio = new Audio('https://assets.mixkit.co/active_storage/sfx/2869/2869-preview.mp3');
+                                // Fire and forget with catch to prevent unhandled promise rejections
+                                audio.play().catch(() => { });
+                            } catch (e) {
+                                // Ignore audio errors
+                            }
                         }
                     }
                 }
@@ -285,11 +291,25 @@ export default function Orders() {
                 }
             }
 
-            // Update Analytics Vault
-            await updateAnalyticsVault(currentOrder, currentOrder.status, newStatus);
-
             // The main order update
             await updateDoc(doc(db, 'orders', orderId), updateData);
+
+            // 3. Post-Update Operations (Analytics & Inventory)
+
+            // Analytics - Fail silently if error
+            try {
+                await updateAnalyticsVault(currentOrder, currentOrder.status, newStatus);
+            } catch (analyticsErr) {
+                console.error("Analytics update failed:", analyticsErr);
+            }
+
+            // Inventory - Background Execution
+            // Trigger ONLY on 'completed' and id not already processed
+            if (newStatus === 'completed' && !currentOrder.inventoryProcessed) {
+                processOrderInventory(currentOrder).catch(invErr => {
+                    console.error("[Inventory] Background deduction failed:", invErr);
+                });
+            }
 
             // TABLE STATUS LOGIC
             if (currentOrder.deliveryMethod === 'dine_in' && currentOrder.tableNumber) {
@@ -367,7 +387,7 @@ export default function Orders() {
             </div>
 
             {/* Orders Table Container */}
-            <div className="lg:bg-surface lg:border lg:border-border-subtle lg:rounded-3xl lg:shadow-2xl overflow-hidden flex flex-col no-print relative w-full min-w-0">
+            <div className="lg:bg-surface lg:border lg:border-border-subtle lg:shadow-2xl overflow-hidden flex flex-col no-print relative w-full min-w-0">
                 <div className="absolute top-0 left-0 w-1 h-full bg-primary opacity-5"></div>
 
                 <OrderFilters

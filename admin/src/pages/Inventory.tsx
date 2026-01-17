@@ -13,12 +13,14 @@ import {
 } from 'firebase/firestore';
 import { useSearch } from '../context/SearchContext';
 import ConfirmationModal from '../components/ui/ConfirmationModal';
-import { ChevronDown, PlusSquare, Package2, Layers, Edit2, Trash2, X } from 'lucide-react';
+import { ChevronDown, PlusSquare, Edit2, Trash2, X, Package } from 'lucide-react';
 
 interface InventoryItem {
     id: string;
     name: string;
     quantity: number;
+    stockIn?: number;  // Added: Total units added over time
+    stockOut?: number; // Added: Total units removed/sold
     unit: string;
     minStock: number;
     alertDays: number;
@@ -85,7 +87,7 @@ export default function Inventory() {
         unit: 'kg',
         minStock: 5,
         alertDays: 7,
-        expiryDate: ''
+        expiryDate: '',
     });
 
     useEffect(() => {
@@ -117,7 +119,7 @@ export default function Inventory() {
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
         setIsSaving(true);
-        const data = {
+        const data: any = {
             ...formData,
             quantity: Number(formData.quantity),
             minStock: Number(formData.minStock),
@@ -128,8 +130,13 @@ export default function Inventory() {
 
         try {
             if (editingItem) {
+                // Keep existing track or update if missing
+                data.stockIn = editingItem.stockIn || Number(formData.quantity);
+                data.stockOut = editingItem.stockOut || 0;
                 await updateDoc(doc(db, 'inventory', editingItem.id), data);
             } else {
+                data.stockIn = Number(formData.quantity);
+                data.stockOut = 0;
                 await addDoc(collection(db, 'inventory'), data);
             }
             setIsModalOpen(false);
@@ -163,7 +170,7 @@ export default function Inventory() {
             unit: 'kg',
             minStock: 5,
             alertDays: 7,
-            expiryDate: ''
+            expiryDate: '',
         });
         setEditingItem(null);
     };
@@ -195,7 +202,7 @@ export default function Inventory() {
                         className="px-6 py-4 bg-primary text-black rounded-full text-xs font-black uppercase tracking-widest hover:scale-[1.02] active:scale-[0.98] transition-all shadow-xl shadow-primary/10 cursor-pointer flex items-center gap-2 w-full sm:w-auto justify-center"
                     >
                         <PlusSquare className="w-5 h-5" />
-                        Register Asset
+                        Register New Asset
                     </button>
                 </div>
             </div>
@@ -222,7 +229,7 @@ export default function Inventory() {
                             ) : filteredItems.length === 0 ? (
                                 <tr>
                                     <td colSpan={5} className="p-20 text-center opacity-30 grayscale flex flex-col items-center">
-                                        <Package2 className="w-16 h-16 mb-3" />
+                                        <Package className="w-16 h-16 mb-3" />
                                         <p className="text-[10px] font-black uppercase tracking-[0.2em]">Asset Database Empty</p>
                                     </td>
                                 </tr>
@@ -234,18 +241,34 @@ export default function Inventory() {
                                             <td className="p-6 pl-10">
                                                 <div className="flex items-center gap-4">
                                                     <div className="size-10 rounded-xl bg-surface-light border border-border-subtle flex items-center justify-center text-primary group-hover:bg-primary/10 transition-all">
-                                                        <Layers className="w-5 h-5" />
+                                                        <Package className="w-5 h-5" />
                                                     </div>
                                                     <div className="flex flex-col">
-                                                        <span className="font-black text-text-main text-sm uppercase tracking-tight group-hover:text-primary transition-colors">{item.name}</span>
+                                                        <div className="flex items-center gap-2">
+                                                            <span className="font-black text-text-main text-sm uppercase tracking-tight group-hover:text-primary transition-colors">{item.name}</span>
+                                                        </div>
                                                         <span className="text-[8px] text-text-muted font-bold uppercase tracking-[0.2em]">Asset ID: {item.id.slice(-6).toUpperCase()}</span>
                                                     </div>
                                                 </div>
                                             </td>
                                             <td className="p-6">
                                                 <div className="flex flex-col">
-                                                    <span className="text-text-main font-black text-sm tracking-tight">{item.quantity} {item.unit}</span>
-                                                    <span className="text-[9px] text-text-muted font-bold uppercase tracking-widest">Limit: {item.minStock} {item.unit}</span>
+                                                    <div className="flex items-end gap-1 mb-1">
+                                                        <span className="text-sm font-black text-text-main">{item.quantity}</span>
+                                                        <span className="text-[10px] text-text-muted font-bold uppercase pb-0.5">{item.unit}</span>
+                                                    </div>
+                                                    <div className="w-24 h-1 bg-surface-lighter rounded-full overflow-hidden mb-1">
+                                                        <div
+                                                            className={`h-full transition-all duration-1000 ${(item.quantity / (item.stockIn || item.quantity)) < 0.2 ? 'bg-red-500' : 'bg-primary'
+                                                                }`}
+                                                            style={{ width: `${Math.min(100, (item.quantity / (item.stockIn || item.quantity)) * 100)}%` }}
+                                                        />
+                                                    </div>
+                                                    <div className="flex items-center gap-1.5 whitespace-nowrap">
+                                                        <span className="text-[7px] text-text-muted font-bold uppercase tracking-widest">Initial: {item.stockIn || item.quantity}</span>
+                                                        <span className="text-[7px] text-text-muted opacity-30">•</span>
+                                                        <span className="text-[7px] text-text-muted font-bold uppercase tracking-widest">Limit: {item.minStock}</span>
+                                                    </div>
                                                 </div>
                                             </td>
                                             <td className="p-6">
@@ -278,7 +301,7 @@ export default function Inventory() {
                                                                 unit: item.unit,
                                                                 minStock: item.minStock,
                                                                 alertDays: item.alertDays || 7,
-                                                                expiryDate: item.expiryDate ? safeToDate(item.expiryDate)?.toISOString().split('T')[0] || '' : ''
+                                                                expiryDate: item.expiryDate ? safeToDate(item.expiryDate)?.toISOString().split('T')[0] || '' : '',
                                                             });
                                                             setIsModalOpen(true);
                                                         }}
@@ -308,7 +331,7 @@ export default function Inventory() {
                         <div className="p-10 text-center text-gray-600 font-black uppercase tracking-widest animate-pulse">Synchronizing Data...</div>
                     ) : filteredItems.length === 0 ? (
                         <div className="p-10 text-center opacity-30 grayscale flex flex-col items-center">
-                            <Package2 className="w-16 h-16 mb-3" />
+                            <Package className="w-16 h-16 mb-3" />
                             <p className="text-[10px] font-black uppercase tracking-[0.2em]">Asset Database Empty</p>
                         </div>
                     ) : (
@@ -319,7 +342,7 @@ export default function Inventory() {
                                     <div className="flex items-start justify-between">
                                         <div className="flex items-center gap-3">
                                             <div className="size-10 rounded-xl bg-surface-light border border-border-subtle flex items-center justify-center text-primary shrink-0">
-                                                <Layers className="w-5 h-5" />
+                                                <Package className="w-5 h-5" />
                                             </div>
                                             <div className="flex flex-col min-w-0">
                                                 <span className="font-black text-text-main text-sm uppercase tracking-tight truncate">{item.name}</span>
@@ -336,7 +359,7 @@ export default function Inventory() {
                                                         unit: item.unit,
                                                         minStock: item.minStock,
                                                         alertDays: item.alertDays || 7,
-                                                        expiryDate: item.expiryDate ? safeToDate(item.expiryDate)?.toISOString().split('T')[0] || '' : ''
+                                                        expiryDate: item.expiryDate ? safeToDate(item.expiryDate)?.toISOString().split('T')[0] || '' : '',
                                                     });
                                                     setIsModalOpen(true);
                                                 }}
@@ -353,16 +376,36 @@ export default function Inventory() {
                                         </div>
                                     </div>
 
-                                    <div className="grid grid-cols-2 gap-4 pt-2 border-t border-border-subtle">
-                                        <div className="flex flex-col">
-                                            <span className="text-[7px] text-text-muted font-bold uppercase tracking-[0.2em] mb-1">Current Stock</span>
-                                            <span className="text-text-main font-black text-xs">{item.quantity} {item.unit}</span>
-                                            <span className="text-[8px] text-text-muted font-bold uppercase">Min: {item.minStock}</span>
+                                    <div className="flex flex-col pt-2 border-t border-border-subtle">
+                                        <div className="flex justify-between items-end mb-2">
+                                            <div className="flex flex-col">
+                                                <span className="text-[7px] text-text-muted font-bold uppercase tracking-[0.2em] mb-1">Stock Status</span>
+                                                <div className="flex items-baseline gap-1">
+                                                    <span className="text-text-main font-black text-xs">{item.quantity}</span>
+                                                    <span className="text-[8px] text-text-muted font-bold uppercase">{item.unit}</span>
+                                                </div>
+                                            </div>
+                                            <div className="flex flex-col items-end">
+                                                <span className="text-[7px] text-text-muted font-bold uppercase tracking-[0.2em] mb-1">Inflow Statistics</span>
+                                                <span className="text-[9px] text-primary font-black">Rem: {item.quantity} / Total: {item.stockIn || item.quantity}</span>
+                                            </div>
                                         </div>
-                                        <div className="flex flex-col">
-                                            <span className="text-[7px] text-text-muted font-bold uppercase tracking-[0.2em] mb-1">Expiry Date</span>
-                                            <span className="text-text-main font-black text-xs">{item.expiryDate ? safeToDate(item.expiryDate)?.toLocaleDateString() : 'N/A'}</span>
-                                            {item.expiryDate && <span className="text-[8px] text-text-muted font-bold uppercase">Alert: {item.alertDays}d</span>}
+                                        <div className="w-full h-1 bg-surface-lighter rounded-full overflow-hidden">
+                                            <div
+                                                className={`h-full transition-all duration-1000 ${(item.quantity / (item.stockIn || item.quantity)) < 0.2 ? 'bg-red-500' : 'bg-primary'
+                                                    }`}
+                                                style={{ width: `${Math.min(100, (item.quantity / (item.stockIn || item.quantity)) * 100)}%` }}
+                                            />
+                                        </div>
+                                        <div className="grid grid-cols-2 gap-4 mt-3">
+                                            <div className="flex flex-col">
+                                                <span className="text-[7px] text-text-muted font-bold uppercase tracking-[0.2em] mb-1">Threshold</span>
+                                                <span className="text-text-main font-black text-[10px] uppercase">Alert at {item.minStock} {item.unit}</span>
+                                            </div>
+                                            <div className="flex flex-col items-end">
+                                                <span className="text-[7px] text-text-muted font-bold uppercase tracking-[0.2em] mb-1">Expiry Protocol</span>
+                                                <span className="text-text-main font-black text-[10px] uppercase">{item.expiryDate ? safeToDate(item.expiryDate)?.toLocaleDateString() : 'NO EXPIRY'}</span>
+                                            </div>
                                         </div>
                                     </div>
 
@@ -400,7 +443,7 @@ export default function Inventory() {
                                     <input
                                         required
                                         type="text"
-                                        placeholder="e.g. Chicken breast, Wrappers..."
+                                        placeholder="e.g. Chicken breast, Garlic, Sugar..."
                                         className="w-full bg-surface-light border border-border-subtle rounded-2xl px-4 sm:px-6 py-3 sm:py-4 text-xs sm:text-sm text-text-main focus:outline-none focus:border-primary transition-all"
                                         value={formData.name}
                                         onChange={e => setFormData({ ...formData, name: e.target.value })}
@@ -458,6 +501,7 @@ export default function Inventory() {
                                         onChange={e => setFormData({ ...formData, expiryDate: e.target.value })}
                                     />
                                 </div>
+
                             </div>
                             <button
                                 disabled={isSaving}
@@ -488,6 +532,7 @@ export default function Inventory() {
                 variant="danger"
                 isLoading={isDeleting}
             />
+
         </div>
     );
 }

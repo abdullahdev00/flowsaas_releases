@@ -1,7 +1,7 @@
-import { useState, useRef, type FormEvent } from 'react';
+import { useState, useEffect, useRef, type FormEvent } from 'react';
 import { db } from '../../firebase';
-import { collection, addDoc, updateDoc, doc, serverTimestamp } from 'firebase/firestore';
-import { X, Image, List, Plus, CheckCircle2, XCircle, Trash2 } from 'lucide-react';
+import { collection, addDoc, updateDoc, doc, serverTimestamp, getDocs, query, orderBy } from 'firebase/firestore';
+import { X, Image, List, Plus, CheckCircle2, XCircle, Trash2, ShieldCheck, Zap, ScrollText } from 'lucide-react';
 import { uploadToCloudinary } from '../../utils/cloudinary';
 
 interface Variant {
@@ -9,6 +9,12 @@ interface Variant {
     label: string;
     price: number;
     isAvailable: boolean;
+    inventoryConfig?: {
+        mode: 'none' | 'stock' | 'recipe' | 'ready';
+        currentStock?: number;
+        stockIn?: number;
+        recipe: { ingredientId: string, quantity: number }[];
+    };
 }
 
 interface MenuModalProps {
@@ -27,15 +33,42 @@ export default function MenuModal({ onClose, editingItem, categories }: MenuModa
         description: editingItem?.description || '',
         imageUrl: editingItem?.imageUrl || '',
         isAvailable: editingItem ? editingItem.isAvailable : true,
-        variants: (editingItem?.variants || []) as Variant[]
+        variants: (editingItem?.variants || []) as Variant[],
+        inventoryConfig: editingItem?.inventoryConfig || {
+            mode: 'none', // 'none' | 'stock' | 'recipe' | 'ready'
+            currentStock: 0,
+            stockIn: 0,
+            recipe: [] as { ingredientId: string, quantity: number }[]
+        }
     });
+    const [inventoryItems, setInventoryItems] = useState<any[]>([]);
+
+    useEffect(() => {
+        const fetchInventory = async () => {
+            try {
+                const q = query(collection(db, 'inventory'), orderBy('name', 'asc'));
+                const snap = await getDocs(q);
+                setInventoryItems(snap.docs.map(d => ({ id: d.id, ...d.data() })));
+            } catch (err) {
+                console.error("Failed to fetch inventory:", err);
+            }
+        };
+        fetchInventory();
+    }, []);
+
 
     const addVariant = () => {
         const newVariant: Variant = {
             id: Math.random().toString(36).substr(2, 9),
             label: '',
             price: 0,
-            isAvailable: true
+            isAvailable: true,
+            inventoryConfig: {
+                mode: 'none',
+                currentStock: 0,
+                stockIn: 0,
+                recipe: []
+            }
         };
         setFormData(prev => ({
             ...prev,
@@ -243,6 +276,150 @@ export default function MenuModal({ onClose, editingItem, categories }: MenuModa
                         </div>
                     </div>
 
+                    {/* Inventory Strategy Section */}
+                    <div className="space-y-6 pt-6 border-t border-border-subtle">
+                        <div className="flex flex-col gap-1">
+                            <h3 className="text-sm font-black text-text-main uppercase tracking-widest flex items-center gap-2">
+                                <ShieldCheck className="w-5 h-5 text-primary" />
+                                Inventory Operational Strategy
+                            </h3>
+                            <p className="text-[10px] text-text-muted font-bold uppercase tracking-widest italic ml-7">Define how this product consumes stock on sale</p>
+                        </div>
+
+                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                            {[
+                                { id: 'none', label: 'No Tracking', icon: XCircle, desc: 'Sales wont affect stock' },
+                                { id: 'stock', label: 'Limited Stock', icon: Zap, desc: 'Direct unit tracking' },
+                                { id: 'recipe', label: 'Recipe Mode', icon: ScrollText, desc: 'Multiple ingredients' }
+                            ].map((mode) => (
+                                <button
+                                    key={mode.id}
+                                    type="button"
+                                    onClick={() => setFormData({
+                                        ...formData,
+                                        inventoryConfig: { ...formData.inventoryConfig, mode: mode.id as any }
+                                    })}
+                                    className={`flex flex-col items-center gap-3 p-4 rounded-2xl border transition-all text-left ${formData.inventoryConfig.mode === mode.id
+                                        ? 'bg-primary/10 border-primary text-primary shadow-lg shadow-primary/5'
+                                        : 'bg-surface-lighter border-border-subtle text-text-muted hover:border-text-muted/30'
+                                        }`}
+                                >
+                                    <mode.icon className="w-5 h-5" />
+                                    <div className="text-center">
+                                        <p className="text-[10px] font-black uppercase tracking-widest">{mode.label}</p>
+                                        <p className="text-[8px] opacity-60 font-bold uppercase mt-1">{mode.desc}</p>
+                                    </div>
+                                </button>
+                            ))}
+                        </div>
+
+                        {/* Mode Specific Settings */}
+                        {(formData.inventoryConfig.mode === 'stock' || formData.inventoryConfig.mode === 'ready') && (
+                            <div className="bg-surface-lighter/50 p-6 rounded-3xl border border-border-subtle space-y-4">
+                                <label className="text-[10px] font-black text-text-muted uppercase tracking-widest ml-1">Current Stock Inventory</label>
+                                <div className="flex items-center gap-3">
+                                    <input
+                                        type="number"
+                                        placeholder="Enter available units..."
+                                        className="flex-1 bg-surface-lighter border border-border-subtle rounded-xl py-3 px-4 text-text-main text-sm focus:ring-1 focus:ring-primary outline-none"
+                                        value={formData.inventoryConfig.currentStock || ''}
+                                        onChange={e => {
+                                            const val = Number(e.target.value);
+                                            setFormData({
+                                                ...formData,
+                                                inventoryConfig: {
+                                                    ...formData.inventoryConfig,
+                                                    currentStock: val,
+                                                    stockIn: val // When manually setting, we reset initial for progress tracking
+                                                }
+                                            });
+                                        }}
+                                    />
+                                    <div className="px-4 py-3 bg-surface rounded-xl border border-border-subtle text-[10px] font-black text-text-muted uppercase tracking-widest">Units</div>
+                                </div>
+                                <p className="text-[8px] text-text-muted font-bold uppercase tracking-widest ml-1 opacity-60">The item will automatically become unavailable when stock reaches 0.</p>
+                            </div>
+                        )}
+
+                        {formData.inventoryConfig.mode === 'recipe' && (
+                            <div className="bg-surface-lighter/50 p-6 rounded-3xl border border-border-subtle space-y-4">
+                                <div className="flex justify-between items-center mb-2">
+                                    <label className="text-[10px] font-black text-text-muted uppercase tracking-widest ml-1">Product Recipe (Ingredients)</label>
+                                    <button
+                                        type="button"
+                                        onClick={() => setFormData({
+                                            ...formData,
+                                            inventoryConfig: {
+                                                ...formData.inventoryConfig,
+                                                recipe: [...formData.inventoryConfig.recipe, { ingredientId: '', quantity: 0 }]
+                                            }
+                                        })}
+                                        className="text-primary text-[10px] font-black uppercase tracking-widest flex items-center gap-1 hover:underline"
+                                    >
+                                        <Plus className="w-4 h-4" /> Add Ingredient
+                                    </button>
+                                </div>
+
+                                {formData.inventoryConfig.recipe.length === 0 && (
+                                    <div className="py-8 text-center border-2 border-dashed border-border-subtle rounded-2xl">
+                                        <p className="text-[9px] text-text-muted font-bold uppercase tracking-widest">No ingredients added to this recipe.</p>
+                                    </div>
+                                )}
+
+                                <div className="space-y-3">
+                                    {formData.inventoryConfig.recipe.map((ing: any, idx: number) => (
+                                        <div key={idx} className="grid grid-cols-12 gap-3 items-center">
+                                            <div className="col-span-7">
+                                                <select
+                                                    required
+                                                    className="w-full bg-surface border border-border-subtle rounded-xl py-2 px-4 text-text-main text-xs focus:ring-1 focus:ring-primary outline-none"
+                                                    value={ing.ingredientId}
+                                                    onChange={e => {
+                                                        const newRecipe = [...formData.inventoryConfig.recipe];
+                                                        newRecipe[idx].ingredientId = e.target.value;
+                                                        setFormData({ ...formData, inventoryConfig: { ...formData.inventoryConfig, recipe: newRecipe } });
+                                                    }}
+                                                >
+                                                    <option value="">Select Ingredient...</option>
+                                                    {inventoryItems.map(item => (
+                                                        <option key={item.id} value={item.id}>{item.name} ({item.unit})</option>
+                                                    ))}
+                                                </select>
+                                            </div>
+                                            <div className="col-span-4">
+                                                <input
+                                                    required
+                                                    type="number"
+                                                    step="0.001"
+                                                    placeholder="Qty"
+                                                    className="w-full bg-surface border border-border-subtle rounded-xl py-2 px-4 text-text-main text-xs focus:ring-1 focus:ring-primary outline-none"
+                                                    value={ing.quantity || ''}
+                                                    onChange={e => {
+                                                        const newRecipe = [...formData.inventoryConfig.recipe];
+                                                        newRecipe[idx].quantity = parseFloat(e.target.value) || 0;
+                                                        setFormData({ ...formData, inventoryConfig: { ...formData.inventoryConfig, recipe: newRecipe } });
+                                                    }}
+                                                />
+                                            </div>
+                                            <div className="col-span-1">
+                                                <button
+                                                    type="button"
+                                                    onClick={() => {
+                                                        const newRecipe = formData.inventoryConfig.recipe.filter((_: any, i: number) => i !== idx);
+                                                        setFormData({ ...formData, inventoryConfig: { ...formData.inventoryConfig, recipe: newRecipe } });
+                                                    }}
+                                                    className="text-red-500 hover:bg-red-500/10 p-2 rounded-lg transition-colors"
+                                                >
+                                                    <Trash2 className="w-4 h-4" />
+                                                </button>
+                                            </div>
+                                        </div>
+                                    ))}
+                                </div>
+                            </div>
+                        )}
+                    </div>
+
                     <div className="space-y-4 pt-6 border-t border-border-subtle">
                         <div className="flex justify-between items-center">
                             <h3 className="text-sm font-black text-text-main uppercase tracking-widest flex items-center gap-2">
@@ -266,53 +443,166 @@ export default function MenuModal({ onClose, editingItem, categories }: MenuModa
                         ) : (
                             <div className="space-y-3">
                                 {formData.variants.map((v) => (
-                                    <div key={v.id} className="grid grid-cols-1 sm:grid-cols-12 gap-3 bg-surface-lighter p-3 rounded-2xl border border-border-subtle items-center">
-                                        <div className="sm:col-span-1 flex justify-center">
-                                            <button
-                                                type="button"
-                                                onClick={() => updateVariant(v.id, 'isAvailable', !v.isAvailable)}
-                                                className={`size-8 rounded-lg border flex items-center justify-center transition-all cursor-pointer ${v.isAvailable ? 'bg-green-500/10 border-green-500/20 text-green-500' : 'bg-red-500/10 border-red-500/20 text-red-500'}`}
-                                                title={v.isAvailable ? 'Available' : 'Unavailable'}
-                                            >
-                                                {v.isAvailable ? <CheckCircle2 className="w-4 h-4" /> : <XCircle className="w-4 h-4" />}
-                                            </button>
-                                        </div>
-                                        <div className="sm:col-span-5">
-                                            <input
-                                                required
-                                                placeholder="Label (e.g. Half Plate)"
-                                                className="w-full bg-surface border border-border-subtle rounded-xl py-2 px-4 text-text-main text-xs focus:ring-1 focus:ring-primary outline-none placeholder:text-text-muted/50"
-                                                value={v.label}
-                                                onChange={e => updateVariant(v.id, 'label', e.target.value)}
-                                            />
-                                        </div>
-                                        <div className="sm:col-span-4">
-                                            <div className="relative">
-                                                <span className="absolute left-3 top-1/2 -translate-y-1/2 text-[10px] font-bold text-text-muted">Rs.</span>
+                                    <div key={v.id} className="bg-surface-lighter rounded-2xl border border-border-subtle overflow-hidden">
+                                        <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 p-3 items-center">
+                                            <div className="sm:col-span-1 flex justify-center">
+                                                <button
+                                                    type="button"
+                                                    onClick={() => updateVariant(v.id, 'isAvailable', !v.isAvailable)}
+                                                    className={`size-8 rounded-lg border flex items-center justify-center transition-all cursor-pointer ${v.isAvailable ? 'bg-green-500/10 border-green-500/20 text-green-500' : 'bg-red-500/10 border-red-500/20 text-red-500'}`}
+                                                    title={v.isAvailable ? 'Available' : 'Unavailable'}
+                                                >
+                                                    {v.isAvailable ? <CheckCircle2 className="w-4 h-4" /> : <XCircle className="w-4 h-4" />}
+                                                </button>
+                                            </div>
+                                            <div className="sm:col-span-4">
                                                 <input
                                                     required
-                                                    type="number"
-                                                    placeholder="Price"
-                                                    className="w-full bg-surface border border-border-subtle rounded-xl py-2 pl-9 pr-4 text-text-main text-xs focus:ring-1 focus:ring-primary outline-none font-mono"
-                                                    value={v.price || ''}
-                                                    onChange={e => updateVariant(v.id, 'price', parseFloat(e.target.value) || 0)}
+                                                    placeholder="Label (e.g. Half Plate)"
+                                                    className="w-full bg-surface border border-border-subtle rounded-xl py-2 px-4 text-text-main text-xs focus:ring-1 focus:ring-primary outline-none placeholder:text-text-muted/50"
+                                                    value={v.label}
+                                                    onChange={e => updateVariant(v.id, 'label', e.target.value)}
                                                 />
                                             </div>
+                                            <div className="sm:col-span-3">
+                                                <div className="relative">
+                                                    <span className="absolute left-3 top-1/2 -translate-y-1/2 text-[10px] font-bold text-text-muted">Rs.</span>
+                                                    <input
+                                                        required
+                                                        type="number"
+                                                        placeholder="Price"
+                                                        className="w-full bg-surface border border-border-subtle rounded-xl py-2 pl-9 pr-4 text-text-main text-xs focus:ring-1 focus:ring-primary outline-none font-mono"
+                                                        value={v.price || ''}
+                                                        onChange={e => updateVariant(v.id, 'price', parseFloat(e.target.value) || 0)}
+                                                    />
+                                                </div>
+                                            </div>
+                                            <div className="sm:col-span-3 flex items-center justify-center gap-2">
+                                                <button
+                                                    type="button"
+                                                    onClick={() => {
+                                                        const current = v.inventoryConfig || { mode: 'none', currentStock: 0, stockIn: 0, recipe: [] };
+                                                        updateVariant(v.id, 'inventoryConfig', {
+                                                            ...current,
+                                                            mode: current.mode === 'none' ? 'stock' : (current.mode === 'stock' ? 'recipe' : 'none')
+                                                        });
+                                                    }}
+                                                    className={`flex-1 flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl border text-[9px] font-black uppercase tracking-tight transition-all ${v.inventoryConfig?.mode === 'none' || !v.inventoryConfig?.mode
+                                                        ? 'bg-surface border-border-subtle text-text-muted'
+                                                        : v.inventoryConfig?.mode === 'stock'
+                                                            ? 'bg-blue-500/10 border-blue-500/20 text-blue-500'
+                                                            : 'bg-orange-500/10 border-orange-500/20 text-orange-500'
+                                                        }`}
+                                                >
+                                                    {v.inventoryConfig?.mode === 'recipe' ? <ScrollText className="w-3 h-3" /> : (v.inventoryConfig?.mode === 'stock' || v.inventoryConfig?.mode === 'ready' ? <Zap className="w-3 h-3" /> : <XCircle className="w-3 h-3" />)}
+                                                    {v.inventoryConfig?.mode === 'recipe' ? 'Recipe' : (v.inventoryConfig?.mode === 'stock' || v.inventoryConfig?.mode === 'ready' ? 'Stock' : 'No Track')}
+                                                </button>
+                                            </div>
+                                            <div className="sm:col-span-1 flex justify-center">
+                                                <button
+                                                    type="button"
+                                                    onClick={() => removeVariant(v.id)}
+                                                    className="size-8 rounded-lg bg-red-500/10 border border-red-500/20 text-red-500 hover:bg-red-500 hover:text-white transition-all flex items-center justify-center cursor-pointer"
+                                                >
+                                                    <Trash2 className="w-4 h-4" />
+                                                </button>
+                                            </div>
                                         </div>
-                                        <div className="sm:col-span-1 text-center">
-                                            <span className={`text-[8px] font-black uppercase tracking-tighter ${v.isAvailable ? 'text-green-500' : 'text-red-500'}`}>
-                                                {v.isAvailable ? 'Live' : 'Hidden'}
-                                            </span>
-                                        </div>
-                                        <div className="sm:col-span-1 flex justify-center">
-                                            <button
-                                                type="button"
-                                                onClick={() => removeVariant(v.id)}
-                                                className="size-8 rounded-lg bg-red-500/10 border border-red-500/20 text-red-500 hover:bg-red-500 hover:text-white transition-all flex items-center justify-center cursor-pointer"
-                                            >
-                                                <Trash2 className="w-4 h-4" />
-                                            </button>
-                                        </div>
+
+                                        {/* Variant Specific Inventory Config */}
+                                        {v.inventoryConfig && v.inventoryConfig.mode !== 'none' && (
+                                            <div className="p-4 bg-surface-light/30 border-t border-border-subtle space-y-4">
+                                                {(v.inventoryConfig.mode === 'stock' || v.inventoryConfig.mode === 'ready') && (
+                                                    <div className="space-y-2">
+                                                        <label className="text-[9px] font-black text-text-muted uppercase tracking-widest ml-1">Current Stock</label>
+                                                        <div className="flex items-center gap-2">
+                                                            <input
+                                                                type="number"
+                                                                placeholder="Enter units..."
+                                                                className="flex-1 bg-surface border border-border-subtle rounded-xl py-2 px-4 text-text-main text-xs focus:ring-1 focus:ring-primary outline-none"
+                                                                value={v.inventoryConfig.currentStock ?? ''}
+                                                                onChange={e => {
+                                                                    const val = Number(e.target.value);
+                                                                    updateVariant(v.id, 'inventoryConfig', {
+                                                                        ...v.inventoryConfig,
+                                                                        mode: 'stock', // Explicitly upgrade to 'stock' on change
+                                                                        currentStock: val,
+                                                                        stockIn: val
+                                                                    });
+                                                                }}
+                                                            />
+                                                            <div className="px-3 py-2 bg-surface rounded-xl border border-border-subtle text-[8px] font-black text-text-muted uppercase tracking-widest">Units</div>
+                                                        </div>
+                                                    </div>
+                                                )}
+
+                                                {v.inventoryConfig.mode === 'recipe' && (
+                                                    <div className="space-y-3">
+                                                        <div className="flex justify-between items-center px-1">
+                                                            <label className="text-[9px] font-black text-text-muted uppercase tracking-widest">Variant Recipe</label>
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => updateVariant(v.id, 'inventoryConfig', {
+                                                                    ...v.inventoryConfig,
+                                                                    recipe: [...(v.inventoryConfig?.recipe || []), { ingredientId: '', quantity: 0 }]
+                                                                })}
+                                                                className="text-primary text-[9px] font-black uppercase tracking-widest flex items-center gap-1"
+                                                            >
+                                                                <Plus className="w-3 h-3" /> Add
+                                                            </button>
+                                                        </div>
+                                                        {v.inventoryConfig.recipe.map((ing, ingIdx) => (
+                                                            <div key={ingIdx} className="grid grid-cols-12 gap-2 items-center">
+                                                                <div className="col-span-7">
+                                                                    <select
+                                                                        required
+                                                                        className="w-full bg-surface border border-border-subtle rounded-lg py-1.5 px-3 text-text-main text-[10px] focus:outline-none"
+                                                                        value={ing.ingredientId}
+                                                                        onChange={e => {
+                                                                            const newRecipe = [...(v.inventoryConfig?.recipe || [])];
+                                                                            newRecipe[ingIdx].ingredientId = e.target.value;
+                                                                            updateVariant(v.id, 'inventoryConfig', { ...v.inventoryConfig, recipe: newRecipe });
+                                                                        }}
+                                                                    >
+                                                                        <option value="">Ing...</option>
+                                                                        {inventoryItems.map(item => (
+                                                                            <option key={item.id} value={item.id}>{item.name}</option>
+                                                                        ))}
+                                                                    </select>
+                                                                </div>
+                                                                <div className="col-span-4">
+                                                                    <input
+                                                                        required
+                                                                        type="number"
+                                                                        step="0.001"
+                                                                        placeholder="Qty"
+                                                                        className="w-full bg-surface border border-border-subtle rounded-lg py-1.5 px-3 text-text-main text-[10px]"
+                                                                        value={ing.quantity || ''}
+                                                                        onChange={e => {
+                                                                            const newRecipe = [...(v.inventoryConfig?.recipe || [])];
+                                                                            newRecipe[ingIdx].quantity = parseFloat(e.target.value) || 0;
+                                                                            updateVariant(v.id, 'inventoryConfig', { ...v.inventoryConfig, recipe: newRecipe });
+                                                                        }}
+                                                                    />
+                                                                </div>
+                                                                <div className="col-span-1">
+                                                                    <button
+                                                                        type="button"
+                                                                        onClick={() => {
+                                                                            const newRecipe = (v.inventoryConfig?.recipe || []).filter((_, i) => i !== ingIdx);
+                                                                            updateVariant(v.id, 'inventoryConfig', { ...v.inventoryConfig, recipe: newRecipe });
+                                                                        }}
+                                                                        className="text-red-500"
+                                                                    >
+                                                                        <X className="w-3 h-3" />
+                                                                    </button>
+                                                                </div>
+                                                            </div>
+                                                        ))}
+                                                    </div>
+                                                )}
+                                            </div>
+                                        )}
                                     </div>
                                 ))}
                             </div>
