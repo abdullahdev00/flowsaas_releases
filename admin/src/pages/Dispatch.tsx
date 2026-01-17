@@ -147,8 +147,10 @@ export default function Dispatch() {
     }, [orders]);
 
     const currentRiderActiveCount = useMemo(() => {
-        return ridersActiveCounts[user?.uid || ''] || 0;
-    }, [ridersActiveCounts, user?.uid]);
+        const byUid = ridersActiveCounts[user?.uid || ''] || 0;
+        const byEmail = (user?.email && ridersActiveCounts[user.email]) || 0;
+        return byUid + byEmail;
+    }, [ridersActiveCounts, user?.uid, user?.email]);
 
     const ledgerOrders = useMemo(() => {
         const myUid = user?.uid;

@@ -110,7 +110,7 @@ export const DispatchOrderCard: React.FC<DispatchOrderCardProps> = ({
     const isDelayed = waitTime > 30;
 
     const limit = dispatchSettings?.maxActiveOrders || 3;
-    const isLimitReached = role === 'rider' && currentRiderActiveCount >= limit;
+    const isLimitReached = (role === 'rider' || role === 'staff' || role === 'waiter') && currentRiderActiveCount >= limit;
 
     const isMyOrder = order.riderId === user?.uid;
 
@@ -259,7 +259,20 @@ export const DispatchOrderCard: React.FC<DispatchOrderCardProps> = ({
                                         className="w-full bg-surface border border-border-subtle rounded-xl px-4 py-3 text-[10px] font-black uppercase appearance-none outline-none focus:border-blue-500 transition-all text-text-main"
                                     >
                                         <option value="">Select Staff/Waiter</option>
-                                        {riders.map(r => (
+                                        {riders.filter(r => {
+                                            // If Superadmin/Manager or empty access array, they can do EVERYTHING
+                                            if (r.role === 'superadmin' || r.role === 'manager') return true;
+                                            if (!r.deliveryMethodAccess || r.deliveryMethodAccess.length === 0) return true;
+
+                                            // Normalize delivery method to match access keys
+                                            const method = order.deliveryMethod?.toLowerCase();
+                                            let normalizedMethod = method;
+                                            if (method === 'dine-in') normalizedMethod = 'dine_in';
+                                            if (method === 'pickup') normalizedMethod = 'takeaway';
+                                            if (method === 'kiosk') normalizedMethod = 'takeaway';
+
+                                            return r.deliveryMethodAccess.includes(normalizedMethod);
+                                        }).map(r => (
                                             <option key={r.id} value={r.id}>{r.displayName || r.name || r.email}</option>
                                         ))}
                                     </select>
