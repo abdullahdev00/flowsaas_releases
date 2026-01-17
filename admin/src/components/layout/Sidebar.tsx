@@ -82,7 +82,7 @@ export default function Sidebar({ isCollapsed, setIsCollapsed, isMobileOpen, set
             </div>
 
             {/* Nav Items */}
-            <nav className="flex-1 py-6 px-3 flex flex-col gap-2 overflow-y-auto custom-scrollbar overflow-x-hidden">
+            <nav className="flex-1 py-6 px-3 flex flex-col gap-2 overflow-y-auto no-scrollbar overflow-x-hidden">
                 {filteredNavItems.map((item) => {
                     const isActive = location.pathname === item.path;
                     return (
