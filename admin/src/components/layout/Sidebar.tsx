@@ -5,7 +5,7 @@ import {
     LayoutDashboard, ScrollText, ChefHat, Truck, MonitorSmartphone, Armchair,
     UtensilsCrossed, Package2, Wallet, Tag, Ticket, Users,
     UserCog, LineChart, Settings, Tv, Database, ShieldCheck,
-    X, Download, ChevronRight
+    X, Download, ChevronRight, Users2
 } from 'lucide-react';
 
 interface SidebarProps {
@@ -33,6 +33,7 @@ export default function Sidebar({ isCollapsed, setIsCollapsed, isMobileOpen, set
     const navItems = [
         { id: 'dashboard', label: 'Dashboard', path: '/', icon: <LayoutDashboard size={24} /> },
         { id: 'orders', label: 'Orders', path: '/orders', icon: <ScrollText size={24} /> },
+        { id: 'suppliers', label: 'Suppliers (Khata)', path: '/suppliers', icon: <Users2 size={24} /> },
         { id: 'kitchen', label: 'Kitchen', path: '/kitchen', icon: <ChefHat size={24} /> },
         { id: 'dispatch', label: 'Dispatch', path: '/dispatch', icon: <Truck size={24} /> },
         { id: 'order-taker', label: 'Order Taker', path: '/order-taker', icon: <MonitorSmartphone size={24} /> },

@@ -22,6 +22,7 @@ import PickupDisplay from './pages/PickupDisplay';
 import DisplaySettings from './pages/DisplaySettings';
 import Inventory from './pages/Inventory';
 import Expenses from './pages/Expenses';
+import Suppliers from './pages/Suppliers';
 import { useAuth } from './context/AuthContext';
 import { ConfigProvider, useConfig } from './context/ConfigContext';
 import { usePWAStore } from './store/usePWAStore';
@@ -147,6 +148,7 @@ function App() {
                         <Route path="/tables" element={<RouteGuard permission="tables"><Tables /></RouteGuard>} />
                         <Route path="/inventory" element={<RouteGuard permission="inventory" feature="inventoryManagement"><Inventory /></RouteGuard>} />
                         <Route path="/expenses" element={<RouteGuard permission="expenses" feature="expenseTracking"><Expenses /></RouteGuard>} />
+                        <Route path="/suppliers" element={<RouteGuard permission="expenses" feature="expenseTracking"><Suppliers /></RouteGuard>} />
                         <Route path="/staff" element={<RouteGuard permission="staff"><Staff /></RouteGuard>} />
                         <Route path="/settings" element={<RouteGuard permission="settings"><Settings /></RouteGuard>} />
                         <Route path="/display-settings" element={<RouteGuard permission="display-settings"><DisplaySettings /></RouteGuard>} />

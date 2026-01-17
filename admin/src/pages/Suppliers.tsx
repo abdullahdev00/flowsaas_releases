@@ -1,0 +1,153 @@
+import { useState, useEffect } from 'react';
+import { db } from '../firebase';
+import { collection, onSnapshot, query, orderBy, writeBatch, where, getDocs, doc } from 'firebase/firestore';
+import { useSearch } from '../context/SearchContext';
+import { PlusCircle } from 'lucide-react';
+import SupplierList from '../components/suppliers/SupplierList';
+import SupplierFormModal from '../components/suppliers/SupplierFormModal';
+import SupplierLedgerModal from '../components/suppliers/SupplierLedgerModal';
+import ConfirmationModal from '../components/ui/ConfirmationModal';
+
+interface Supplier {
+    id: string;
+    name: string;
+    contactPerson?: string;
+    phone?: string;
+    category?: string;
+    currentBalance: number;
+    updatedAt: any;
+}
+
+export default function Suppliers() {
+    const [suppliers, setSuppliers] = useState<Supplier[]>([]);
+    const [loading, setLoading] = useState(true);
+    const { searchQuery } = useSearch();
+
+    // Modal States
+    const [isFormOpen, setIsFormOpen] = useState(false);
+    const [selectedSupplier, setSelectedSupplier] = useState<Supplier | null>(null); // For Ledger
+    const [editingSupplier, setEditingSupplier] = useState<Supplier | undefined>(undefined);
+    const [confirmDelete, setConfirmDelete] = useState<{ isOpen: boolean; id: string }>({ isOpen: false, id: '' });
+    const [isDeleting, setIsDeleting] = useState(false);
+
+    useEffect(() => {
+        const q = query(collection(db, 'suppliers'), orderBy('updatedAt', 'desc'));
+        const unsubscribe = onSnapshot(q, (snapshot) => {
+            const data = snapshot.docs.map(doc => ({
+                id: doc.id,
+                ...doc.data()
+            })) as Supplier[];
+            setSuppliers(data);
+            setLoading(false);
+        });
+        return () => unsubscribe();
+    }, []);
+
+    const handleEditSupplier = (supplier: Supplier) => {
+        setEditingSupplier(supplier);
+        setIsFormOpen(true);
+    };
+
+    const handleDeleteClick = (id: string) => {
+        setConfirmDelete({ isOpen: true, id });
+        setIsDeleting(false);
+    };
+
+    const confirmDeleteSupplier = async () => {
+        if (!confirmDelete.id) return;
+        setIsDeleting(true);
+        try {
+            const batch = writeBatch(db);
+            const supplierId = confirmDelete.id;
+
+            // 1. Delete Supplier Doc
+            const supplierRef = doc(db, 'suppliers', supplierId);
+            batch.delete(supplierRef);
+
+            // 2. Find and Delete All Related Transactions
+            // Note: If there are > 500 transactions, this batch will fail.
+            // For a small scale app, this is fine. For scale, use a Cloud Function.
+            const txQuery = query(collection(db, 'supplier_transactions'), where('supplierId', '==', supplierId));
+            const txDocs = await getDocs(txQuery);
+
+            txDocs.forEach((doc) => {
+                batch.delete(doc.ref);
+            });
+
+            await batch.commit();
+            setConfirmDelete({ isOpen: false, id: '' });
+        } catch (error) {
+            console.error("Error deleting supplier:", error);
+            alert("Failed to delete supplier. Check console.");
+        } finally {
+            setIsDeleting(false);
+        }
+    };
+
+    const handleFormClose = () => {
+        setIsFormOpen(false);
+        setEditingSupplier(undefined);
+    };
+
+    return (
+        <div className="flex flex-col gap-8 pb-10 animate-in fade-in slide-in-from-bottom-4 duration-700">
+            {/* Header */}
+            <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
+                <div>
+                    <h1 className="text-xl md:text-3xl font-black text-text-main tracking-tighter uppercase leading-none">
+                        Supplier Ledger
+                    </h1>
+                    <p className="text-text-muted text-xs md:text-sm italic font-black uppercase tracking-widest opacity-40 mt-1">
+                        Vendor Relationships & Accounts
+                    </p>
+                </div>
+                <button
+                    onClick={() => setIsFormOpen(true)}
+                    className="w-full md:w-auto px-6 py-3 bg-primary text-black rounded-full font-black uppercase tracking-widest hover:scale-105 active:scale-95 transition-all shadow-lg shadow-primary/20 flex items-center justify-center gap-2 cursor-pointer text-xs md:text-sm"
+                >
+                    <PlusCircle size={18} />
+                    Add New Supplier
+                </button>
+            </div>
+
+            {/* Main Content */}
+            <SupplierList
+                suppliers={suppliers}
+                loading={loading}
+                searchQuery={searchQuery}
+                onCardClick={setSelectedSupplier}
+                onEdit={handleEditSupplier}
+                onDelete={handleDeleteClick}
+            />
+
+            {/* Create/Edit Modal */}
+            {isFormOpen && (
+                <SupplierFormModal
+                    onClose={handleFormClose}
+                    onSuccess={() => {/* Toast? */ }}
+                    editingSupplier={editingSupplier}
+                />
+            )}
+
+            {/* Ledger Modal (The Khata Book) */}
+            {selectedSupplier && (
+                <SupplierLedgerModal
+                    supplier={selectedSupplier}
+                    onClose={() => setSelectedSupplier(null)}
+                />
+            )}
+
+            {/* Delete Confirmation */}
+            <ConfirmationModal
+                isOpen={confirmDelete.isOpen}
+                onClose={() => setConfirmDelete({ isOpen: false, id: '' })}
+                onConfirm={confirmDeleteSupplier}
+                isLoading={isDeleting}
+                title="Delete Supplier"
+                message="Are you sure? This will delete the supplier and ALL their transaction history permanently."
+                confirmText="Yes, Delete Everything"
+                variant="danger"
+            />
+        </div>
+    );
+}

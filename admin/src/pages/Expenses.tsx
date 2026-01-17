@@ -35,12 +35,18 @@ interface InventoryItem {
     unit: string;
 }
 
+interface Supplier {
+    id: string;
+    name: string;
+}
+
 export default function Expenses() {
     const [expenses, setExpenses] = useState<Expense[]>(() => {
         const cached = localStorage.getItem('expenses_cache');
         return cached ? JSON.parse(cached) : [];
     });
     const [inventoryItems, setInventoryItems] = useState<InventoryItem[]>([]);
+    const [suppliers, setSuppliers] = useState<Supplier[]>([]);
     const [loading, setLoading] = useState(!localStorage.getItem('expenses_cache'));
     const [isSaving, setIsSaving] = useState(false);
     const [isDeleting, setIsDeleting] = useState(false);
@@ -81,7 +87,9 @@ export default function Expenses() {
         reference: '',
         linkedInventoryId: '',
         unitsBought: 0,
-        unitPrice: 0
+        unitPrice: 0,
+        linkedSupplierId: '',
+        supplierTransactionType: 'BILL' as 'BILL' | 'PAYMENT'
     });
 
     useEffect(() => {
@@ -106,9 +114,19 @@ export default function Expenses() {
             setInventoryItems(items);
         });
 
+        // Fetch Suppliers
+        const supUnsubscribe = onSnapshot(collection(db, 'suppliers'), (snapshot) => {
+            const data = snapshot.docs.map(doc => ({
+                id: doc.id,
+                name: doc.data().name
+            })) as Supplier[];
+            setSuppliers(data);
+        });
+
         return () => {
             unsubscribe();
             invUnsubscribe();
+            supUnsubscribe();
         };
     }, []);
 
@@ -164,9 +182,16 @@ export default function Expenses() {
             data.unitPrice = Number(formData.unitPrice);
         }
 
+        if (formData.linkedSupplierId) {
+            data.linkedSupplierId = formData.linkedSupplierId;
+            // We don't necessarily store the transaction type in expense, but it was used for the ledger.
+        }
+
         try {
             await runTransaction(db, async (transaction) => {
                 let inventoryUpdateData: { ref: any, newQty: number } | null = null;
+                let supplierRef: any = null;
+                let newSupplierBalance = 0;
 
                 // 1. READS FIRST
                 if (!editingExpense && formData.linkedInventoryId && formData.unitsBought > 0) {
@@ -177,6 +202,23 @@ export default function Expenses() {
                             ref: invRef,
                             newQty: (invDoc.data().quantity || 0) + Number(formData.unitsBought)
                         };
+                    }
+                }
+
+                // Supplier Ledger Read
+                if (!editingExpense && formData.linkedSupplierId) {
+                    supplierRef = doc(db, 'suppliers', formData.linkedSupplierId);
+                    const supplierDoc = await transaction.get(supplierRef);
+                    if (supplierDoc.exists()) {
+                        const currentBal = (supplierDoc.data() as any).currentBalance || 0;
+                        const val = Number(formData.amount);
+                        // BILL = Payable Increases (Purchased on credit)
+                        // PAYMENT = Payable Reduces (Paid to supplier)
+                        if (formData.supplierTransactionType === 'BILL') {
+                            newSupplierBalance = currentBal + val;
+                        } else {
+                            newSupplierBalance = currentBal - val;
+                        }
                     }
                 }
 
@@ -191,6 +233,24 @@ export default function Expenses() {
                         transaction.update(inventoryUpdateData.ref, {
                             quantity: inventoryUpdateData.newQty,
                             updatedAt: Timestamp.now()
+                        });
+                    }
+
+                    if (supplierRef) {
+                        // Update Supplier Balance
+                        transaction.update(supplierRef, {
+                            currentBalance: newSupplierBalance,
+                            updatedAt: Timestamp.now()
+                        });
+
+                        // Create Supplier Transaction
+                        const newTxRef = doc(collection(db, 'supplier_transactions'));
+                        transaction.set(newTxRef, {
+                            supplierId: formData.linkedSupplierId,
+                            type: formData.supplierTransactionType,
+                            amount: Number(formData.amount),
+                            description: `Expense: ${formData.title}`,
+                            date: Timestamp.now()
                         });
                     }
                 }
@@ -231,7 +291,9 @@ export default function Expenses() {
             reference: '',
             linkedInventoryId: '',
             unitsBought: 0,
-            unitPrice: 0
+            unitPrice: 0,
+            linkedSupplierId: '',
+            supplierTransactionType: 'BILL'
         });
         setEditingExpense(null);
     };
@@ -397,7 +459,9 @@ export default function Expenses() {
                                                                 reference: exp.reference || '',
                                                                 linkedInventoryId: exp.linkedInventoryId || '',
                                                                 unitsBought: exp.unitsBought || 0,
-                                                                unitPrice: exp.unitPrice || 0
+                                                                unitPrice: exp.unitPrice || 0,
+                                                                linkedSupplierId: '', // Default for edit
+                                                                supplierTransactionType: 'BILL'
                                                             });
                                                             setIsModalOpen(true);
                                                         }}
@@ -460,7 +524,9 @@ export default function Expenses() {
                                                         reference: exp.reference || '',
                                                         linkedInventoryId: exp.linkedInventoryId || '',
                                                         unitsBought: exp.unitsBought || 0,
-                                                        unitPrice: exp.unitPrice || 0
+                                                        unitPrice: exp.unitPrice || 0,
+                                                        linkedSupplierId: '', // Default for edit
+                                                        supplierTransactionType: 'BILL'
                                                     });
                                                     setIsModalOpen(true);
                                                 }}
@@ -559,6 +625,55 @@ export default function Expenses() {
                                         </div>
                                     )}
                                 </div>
+
+                                {/* Supplier Link Section (Only for New Expenses) */}
+                                {!editingExpense && (
+                                    <div className="md:col-span-2 p-4 sm:p-6 bg-surface-light/50 border border-border-subtle rounded-3xl space-y-3 sm:space-y-4">
+                                        <div className="flex items-center justify-between">
+                                            <label className="text-[10px] font-black text-text-muted uppercase tracking-[0.2em] flex items-center gap-2">
+                                                Link Supplier (Khata)
+                                            </label>
+                                        </div>
+
+                                        <select
+                                            className="w-full bg-dark/40 border border-border-subtle rounded-2xl px-4 sm:px-6 py-3 sm:py-4 text-text-main focus:outline-none focus:border-primary transition-all appearance-none cursor-pointer text-xs"
+                                            value={formData.linkedSupplierId}
+                                            onChange={e => setFormData({ ...formData, linkedSupplierId: e.target.value })}
+                                        >
+                                            <option value="">Select Supplier (Optional)</option>
+                                            {suppliers.map(s => (
+                                                <option key={s.id} value={s.id} className="bg-surface">{s.name}</option>
+                                            ))}
+                                        </select>
+
+                                        {formData.linkedSupplierId && (
+                                            <div className="grid grid-cols-2 gap-4 animate-in fade-in slide-in-from-top-2">
+                                                <button
+                                                    type="button"
+                                                    onClick={() => setFormData({ ...formData, supplierTransactionType: 'BILL' })}
+                                                    className={`p-4 rounded-2xl border flex flex-col items-center justify-center transition-all gap-1 cursor-pointer ${formData.supplierTransactionType === 'BILL'
+                                                        ? 'bg-red-500/10 border-red-500 text-red-500 shadow-lg shadow-red-500/10'
+                                                        : 'bg-dark/20 border-border-subtle text-text-muted hover:bg-dark/40'
+                                                        }`}
+                                                >
+                                                    <span className="text-[10px] font-black uppercase tracking-widest">Payable Check</span>
+                                                    <span className="text-[8px] font-bold opacity-60">Add to Balance</span>
+                                                </button>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => setFormData({ ...formData, supplierTransactionType: 'PAYMENT' })}
+                                                    className={`p-4 rounded-2xl border flex flex-col items-center justify-center transition-all gap-1 cursor-pointer ${formData.supplierTransactionType === 'PAYMENT'
+                                                        ? 'bg-green-500/10 border-green-500 text-green-500 shadow-lg shadow-green-500/10'
+                                                        : 'bg-dark/20 border-border-subtle text-text-muted hover:bg-dark/40'
+                                                        }`}
+                                                >
+                                                    <span className="text-[10px] font-black uppercase tracking-widest">Make Payment</span>
+                                                    <span className="text-[8px] font-bold opacity-60">Reduce Balance</span>
+                                                </button>
+                                            </div>
+                                        )}
+                                    </div>
+                                )}
 
                                 <div className="md:col-span-2 space-y-2">
                                     <label className="text-[10px] font-black text-text-muted uppercase tracking-widest ml-1">Expense Title</label>
