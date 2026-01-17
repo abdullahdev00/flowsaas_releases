@@ -27,7 +27,25 @@ import { ConfigProvider, useConfig } from './context/ConfigContext';
 import { usePWAStore } from './store/usePWAStore';
 import DatabaseHealth from './pages/DatabaseHealth';
 import NotFound from './pages/NotFound';
+import { ThemeProvider } from './context/ThemeContext';
 import OfflineOverlay from './components/common/OfflineOverlay';
+
+const ColorInjector = () => {
+  const { branding } = useConfig();
+
+  useEffect(() => {
+    if (branding.primaryColor) {
+      const root = document.documentElement;
+      root.style.setProperty('--primary', branding.primaryColor);
+
+      // Generate lighter/darker variations (simplified for now)
+      root.style.setProperty('--primary-light', `${branding.primaryColor}ee`);
+      root.style.setProperty('--primary-dark', branding.primaryColor);
+    }
+  }, [branding.primaryColor]);
+
+  return null;
+};
 
 const HomeRedirect = () => {
   const { role, permissions } = useAuth();
@@ -106,41 +124,44 @@ function App() {
     <Router>
       <AuthProvider>
         <ConfigProvider>
-          <SearchProvider>
-            <OfflineOverlay />
-            <Routes>
-              <Route path="/login" element={<Login />} />
-              <Route path="/*" element={
-                <ProtectedRoute>
-                  <AdminLayout>
-                    <Routes>
-                      <Route path="/" element={<HomeRedirect />} />
-                      <Route path="/orders" element={<RouteGuard permission="orders"><Orders /></RouteGuard>} />
-                      <Route path="/kitchen" element={<RouteGuard permission="kitchen"><Kitchen /></RouteGuard>} />
-                      <Route path="/dispatch" element={<RouteGuard permission="dispatch"><Dispatch /></RouteGuard>} />
-                      <Route path="/menu-managment" element={<RouteGuard permission="menu-managment"><Menu /></RouteGuard>} />
-                      <Route path="/customers" element={<RouteGuard permission="customers"><Customers /></RouteGuard>} />
-                      <Route path="/analytics" element={<RouteGuard permission="analytics"><Analytics /></RouteGuard>} />
-                      <Route path="/deals" element={<RouteGuard permission="deals"><Deals /></RouteGuard>} />
-                      <Route path="/coupons" element={<RouteGuard permission="coupons"><Coupons /></RouteGuard>} />
-                      <Route path="/order-taker" element={<RouteGuard permission="order-taker"><OrderTaker /></RouteGuard>} />
-                      <Route path="/tables" element={<RouteGuard permission="tables"><Tables /></RouteGuard>} />
-                      <Route path="/inventory" element={<RouteGuard permission="inventory" feature="inventoryManagement"><Inventory /></RouteGuard>} />
-                      <Route path="/expenses" element={<RouteGuard permission="expenses" feature="expenseTracking"><Expenses /></RouteGuard>} />
-                      <Route path="/staff" element={<RouteGuard permission="staff"><Staff /></RouteGuard>} />
-                      <Route path="/settings" element={<RouteGuard permission="settings"><Settings /></RouteGuard>} />
-                      <Route path="/display-settings" element={<RouteGuard permission="display-settings"><DisplaySettings /></RouteGuard>} />
-                      <Route path="/health" element={<RouteGuard permission="settings"><DatabaseHealth /></RouteGuard>} />
-                      <Route path="*" element={<NotFound />} />
-                    </Routes>
-                  </AdminLayout>
-                </ProtectedRoute>
-              } />
-              <Route path="/pickup-status" element={<ProtectedRoute><PickupDisplay /></ProtectedRoute>} />
-              <Route path="/pickup-status/:configId" element={<ProtectedRoute><PickupDisplay /></ProtectedRoute>} />
-              <Route path="*" element={<NotFound />} />
-            </Routes>
-          </SearchProvider>
+          <ThemeProvider>
+            <SearchProvider>
+              <ColorInjector />
+              <OfflineOverlay />
+              <Routes>
+                <Route path="/login" element={<Login />} />
+                <Route path="/*" element={
+                  <ProtectedRoute>
+                    <AdminLayout>
+                      <Routes>
+                        <Route path="/" element={<HomeRedirect />} />
+                        <Route path="/orders" element={<RouteGuard permission="orders"><Orders /></RouteGuard>} />
+                        <Route path="/kitchen" element={<RouteGuard permission="kitchen"><Kitchen /></RouteGuard>} />
+                        <Route path="/dispatch" element={<RouteGuard permission="dispatch"><Dispatch /></RouteGuard>} />
+                        <Route path="/menu-managment" element={<RouteGuard permission="menu-managment"><Menu /></RouteGuard>} />
+                        <Route path="/customers" element={<RouteGuard permission="customers"><Customers /></RouteGuard>} />
+                        <Route path="/analytics" element={<RouteGuard permission="analytics"><Analytics /></RouteGuard>} />
+                        <Route path="/deals" element={<RouteGuard permission="deals"><Deals /></RouteGuard>} />
+                        <Route path="/coupons" element={<RouteGuard permission="coupons"><Coupons /></RouteGuard>} />
+                        <Route path="/order-taker" element={<RouteGuard permission="order-taker"><OrderTaker /></RouteGuard>} />
+                        <Route path="/tables" element={<RouteGuard permission="tables"><Tables /></RouteGuard>} />
+                        <Route path="/inventory" element={<RouteGuard permission="inventory" feature="inventoryManagement"><Inventory /></RouteGuard>} />
+                        <Route path="/expenses" element={<RouteGuard permission="expenses" feature="expenseTracking"><Expenses /></RouteGuard>} />
+                        <Route path="/staff" element={<RouteGuard permission="staff"><Staff /></RouteGuard>} />
+                        <Route path="/settings" element={<RouteGuard permission="settings"><Settings /></RouteGuard>} />
+                        <Route path="/display-settings" element={<RouteGuard permission="display-settings"><DisplaySettings /></RouteGuard>} />
+                        <Route path="/health" element={<RouteGuard permission="settings"><DatabaseHealth /></RouteGuard>} />
+                        <Route path="*" element={<NotFound />} />
+                      </Routes>
+                    </AdminLayout>
+                  </ProtectedRoute>
+                } />
+                <Route path="/pickup-status" element={<ProtectedRoute><PickupDisplay /></ProtectedRoute>} />
+                <Route path="/pickup-status/:configId" element={<ProtectedRoute><PickupDisplay /></ProtectedRoute>} />
+                <Route path="*" element={<NotFound />} />
+              </Routes>
+            </SearchProvider>
+          </ThemeProvider>
         </ConfigProvider>
       </AuthProvider>
     </Router>

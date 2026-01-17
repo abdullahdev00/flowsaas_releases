@@ -1,18 +1,66 @@
 @import "tailwindcss";
 
-@theme {
-    --color-primary: #D4AF37;
-    --color-primary-light: #E5C558;
-    --color-primary-dark: #B59020;
-    --color-dark: #050505;
-    --color-surface: #121212;
-    --color-surface-light: #1E1E1E;
-    --color-surface-lighter: #2A2A2A;
-    --color-success: #10B981;
-    --color-warning: #F59E0B;
-    --color-danger: #EF4444;
+:root {
+    /* Branding - Driven by ConfigContext */
+    --primary: #D4AF37;
+    --primary-light: #E5C558;
+    --primary-dark: #B59020;
+
+    /* Light Mode (New) */
+    --dark: #ffffff;           /* Page Background */
+    --surface: #f8f9fa;        /* Main Card Surface */
+    --surface-light: #f1f3f5;  /* Subtle Highlights */
+    --surface-lighter: #e9ecef;/* Hover States */
+    
+    --text-main: #1a1a1a;
+    --text-body: #495057;
+    --text-muted: #adb5bd;
+
+    --success: #10B981;
+    --warning: #F59E0B;
+    --danger: #EF4444;
+
+    /* Light Mode Border: Very soft grey (Gray 200 -> Gray 100) */
+    --border-subtle: #f3f4f6;
 
     --font-display: "Plus Jakarta Sans", sans-serif;
+}
+
+.dark {
+    /* Dark Mode (Current Aesthetic) */
+    --dark: #050505;           /* Page Background */
+    --surface: #121212;        /* Main Card Surface */
+    --surface-light: #1E1E1E;  /* Subtle Highlights */
+    --surface-lighter: #2A2A2A;/* Hover States */
+
+    --text-main: #ffffff;
+    --text-body: #d4d4d4;
+    --text-muted: #a3a3a3;
+
+    /* Dark Mode Border: Much Darker (Neutral 800 -> Neutral 900) */
+    /* This will eliminate the 'white line' look */
+    --border-subtle: #1f1f1f;
+}
+
+@theme {
+    --color-primary: var(--primary);
+    --color-primary-light: var(--primary-light);
+    --color-primary-dark: var(--primary-dark);
+    
+    --color-dark: var(--dark);
+    --color-surface: var(--surface);
+    --color-surface-light: var(--surface-light);
+    --color-surface-lighter: var(--surface-lighter);
+    
+    --color-text-main: var(--text-main);
+    --color-text-body: var(--text-body);
+    --color-text-muted: var(--text-muted);
+
+    --color-success: var(--success);
+    --color-warning: var(--warning);
+    --color-danger: var(--danger);
+
+    --font-display: var(--font-display);
 
     --radius-lg: 0.5rem;
     --radius-xl: 0.75rem;
@@ -21,8 +69,13 @@
 }
 
 @layer base {
+    /* Global Reset: Force borders to never use text-color (white/black) by default */
+    *, ::before, ::after {
+        border-color: var(--border-subtle);
+    }
+
     body {
-        @apply bg-dark text-gray-100 font-display antialiased selection:bg-primary selection:text-black;
+        @apply bg-dark text-text-main font-display antialiased selection:bg-primary selection:text-white;
     }
 
     ::-webkit-scrollbar {
@@ -30,15 +83,15 @@
         height: 8px;
     }
     ::-webkit-scrollbar-track {
-        background: #050505;
+        background: var(--dark);
     }
     ::-webkit-scrollbar-thumb {
-        background: #333;
+        background: var(--surface-light);
         border-radius: 4px;
-        border: 2px solid #050505;
+        border: 2px solid var(--dark);
     }
     ::-webkit-scrollbar-thumb:hover {
-        background: #D4AF37;
+        background: var(--primary);
     }
 
     .material-symbols-outlined {
@@ -61,14 +114,16 @@
         height: 4px;
     }
     .custom-scrollbar::-webkit-scrollbar-track {
-        background: rgba(255, 255, 255, 0.02);
+        background: var(--surface-light);
     }
     .custom-scrollbar::-webkit-scrollbar-thumb {
-        background: rgba(212, 175, 55, 0.1);
+        background: var(--primary);
+        opacity: 0.1;
         border-radius: 10px;
     }
     .custom-scrollbar::-webkit-scrollbar-thumb:hover {
-        background: rgba(212, 175, 55, 0.3);
+        background: var(--primary);
+        opacity: 0.3;
     }
 }
 

@@ -68,27 +68,27 @@ export default function ConfirmationModal({
         <div className="fixed inset-0 z-[200] flex items-center justify-center p-4">
             {/* Backdrop */}
             <div
-                className="absolute inset-0 bg-black/80 backdrop-blur-sm animate-in fade-in duration-200"
+                className="absolute inset-0 bg-surface/90 backdrop-blur-sm animate-in fade-in duration-200"
                 onClick={!isLoading ? onClose : undefined}
             />
 
             {/* Modal */}
-            <div className="relative bg-[#1a1a1a] border border-white/10 rounded-2xl w-full max-w-sm p-6 shadow-2xl animate-in zoom-in-95 duration-200">
+            <div className="relative bg-surface border border-border-subtle rounded-2xl w-full max-w-sm p-6 shadow-2xl animate-in zoom-in-95 duration-200">
                 <div className="flex flex-col items-center text-center gap-4">
                     <div className={`size-12 rounded-full ${style.bg} flex items-center justify-center ${style.text} mb-2`}>
                         {style.icon}
                     </div>
 
                     <div className="space-y-2">
-                        <h3 className="text-xl font-bold text-white">{title}</h3>
-                        <p className="text-gray-400 text-sm leading-relaxed">{message}</p>
+                        <h3 className="text-xl font-bold text-text-main">{title}</h3>
+                        <p className="text-text-muted text-sm leading-relaxed">{message}</p>
                     </div>
 
                     <div className="flex w-full gap-3 mt-4">
                         <button
                             onClick={onClose}
                             disabled={isLoading}
-                            className="flex-1 px-4 py-2.5 rounded-xl border border-white/10 text-white font-bold hover:bg-white/5 transition-colors disabled:opacity-50 cursor-pointer"
+                            className="flex-1 px-4 py-2.5 rounded-xl border border-border-subtle text-text-main font-bold hover:bg-surface-light transition-colors disabled:opacity-50 cursor-pointer"
                         >
                             {cancelText}
                         </button>

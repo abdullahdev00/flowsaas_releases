@@ -130,8 +130,8 @@ const PickupDisplay: FC = () => {
 
     if (loading) {
         return (
-            <div className="fixed inset-0 bg-black flex items-center justify-center">
-                <div className="size-20 border-8 border-white/10 border-t-primary rounded-full animate-spin"></div>
+            <div className="fixed inset-0 bg-dark flex items-center justify-center">
+                <div className="size-20 border-8 border-border-subtle border-t-primary rounded-full animate-spin"></div>
             </div>
         );
     }
@@ -159,7 +159,7 @@ const PickupDisplay: FC = () => {
                     return (
                         <div
                             key={col.id}
-                            className="flex flex-col p-8 md:p-12 lg:p-16 border-r-4 border-black/10 transition-all duration-500 overflow-hidden last:border-r-0"
+                            className="flex flex-col p-8 md:p-12 lg:p-16 border-r-4 border-dark/10 transition-all duration-500 overflow-hidden last:border-r-0"
                             style={{ backgroundColor: col.bgColor }}
                         >
                             <h1
@@ -204,7 +204,7 @@ const PickupDisplay: FC = () => {
             </div>
 
             {/* Subtle Overlay */}
-            <div className="fixed inset-0 pointer-events-none bg-gradient-to-tr from-white/5 via-transparent to-black/5"></div>
+            <div className="fixed inset-0 pointer-events-none bg-gradient-to-tr from-surface-light/5 via-transparent to-dark/5"></div>
         </div>
     );
 };

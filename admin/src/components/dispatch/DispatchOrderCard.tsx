@@ -101,23 +101,23 @@ export const DispatchOrderCard: React.FC<DispatchOrderCardProps> = ({
     return (
         <div
             onClick={() => setIsDetailModalOpen(true)}
-            className={`bg-surface border rounded-3xl overflow-hidden flex flex-col transition-all duration-500 hover:shadow-2xl hover:shadow-primary/5 cursor-pointer ${order.status === 'out_for_delivery' ? 'border-blue-500/40' : 'border-white/5'
+            className={`bg-surface border rounded-3xl overflow-hidden flex flex-col transition-all duration-500 hover:shadow-2xl hover:shadow-primary/5 cursor-pointer ${order.status === 'out_for_delivery' ? 'border-blue-500/40' : 'border-border-subtle'
                 } ${isDelayed ? 'ring-1 ring-danger/30' : ''}`}
         >
             {/* Order Header */}
-            <div className={`p-5 flex justify-between items-start ${order.status === 'out_for_delivery' ? 'bg-blue-500/5' : 'bg-black/20'
+            <div className={`p-5 flex justify-between items-start ${order.status === 'out_for_delivery' ? 'bg-blue-500/5' : 'bg-surface-lighter/50'
                 }`}>
                 <div className="flex flex-col">
                     <div className="flex items-center gap-2 mb-1">
-                        <span className="text-[10px] font-black text-gray-500 uppercase tracking-widest">ID</span>
-                        <span className="text-sm font-black text-white uppercase tracking-tighter">#{order.orderNumber || order.id.slice(-6).toUpperCase()}</span>
+                        <span className="text-[10px] font-black text-text-muted uppercase tracking-widest">ID</span>
+                        <span className="text-sm font-black text-text-main uppercase tracking-tighter">#{order.orderNumber || order.id.slice(-6).toUpperCase()}</span>
                     </div>
                     <div className="flex items-center gap-2">
                         {order.deliveryMethod === 'kiosk' ? (
                             <div className="bg-orange-500/20 text-orange-400 text-[9px] font-black uppercase px-2 py-0.5 rounded-full border border-orange-500/20">
                                 Kiosk {order.tableNumber && `#${order.tableNumber}`}
                             </div>
-                        ) : order.deliveryMethod === 'dine-in' || order.deliveryMethod === 'dine_in' ? (
+                        ) : order.deliveryMethod === 'dine_in' ? (
                             <div className="bg-primary text-black text-[9px] font-black uppercase px-2 py-0.5 rounded-full">
                                 Table {order.tableNumber}
                             </div>
@@ -143,24 +143,24 @@ export const DispatchOrderCard: React.FC<DispatchOrderCardProps> = ({
             </div>
 
             {/* Customer Info */}
-            <div className="px-6 py-4 bg-white/5 border-y border-white/5">
+            <div className="px-6 py-4 bg-surface-lighter/30 border-y border-border-subtle">
                 <div className="flex items-center gap-3 mb-2">
                     <div className="size-8 rounded-full bg-primary/10 flex items-center justify-center text-primary">
                         <User className="size-5" />
                     </div>
                     <div className="flex flex-col">
-                        <span className="text-xs font-black text-white uppercase tracking-wide">
+                        <span className="text-xs font-black text-text-main uppercase tracking-wide">
                             {order.contactInfo?.fullName || 'Guest Customer'}
                         </span>
-                        <span className="text-[10px] text-gray-500 font-bold">
+                        <span className="text-[10px] text-text-muted font-bold">
                             {order.contactInfo?.phone || 'N/A'}
                         </span>
                     </div>
                 </div>
                 {(order.deliveryMethod === 'delivery') && (order.shippingAddress || order.contactInfo?.address) && (
-                    <div className="flex items-start gap-3 mt-3 p-3 bg-black/40 rounded-xl border border-white/5">
+                    <div className="flex items-start gap-3 mt-3 p-3 bg-surface border border-border-subtle rounded-xl">
                         <MapPin className="size-4 text-primary mt-0.5" />
-                        <span className="text-[10px] text-gray-400 font-medium leading-relaxed italic">
+                        <span className="text-[10px] text-text-muted font-medium leading-relaxed italic">
                             {order.shippingAddress || order.contactInfo?.address}
                         </span>
                     </div>
@@ -170,16 +170,16 @@ export const DispatchOrderCard: React.FC<DispatchOrderCardProps> = ({
             {/* Summary */}
             <div className="p-6 flex-1">
                 <div className="flex justify-between items-center mb-4">
-                    <span className="text-[10px] font-black text-gray-500 uppercase tracking-widest">Order Summary</span>
+                    <span className="text-[10px] font-black text-text-muted uppercase tracking-widest">Order Summary</span>
                     <span className="text-sm font-black text-primary">Rs. {order.total.toFixed(0)}</span>
                 </div>
                 <div className="space-y-3 max-h-[150px] overflow-y-auto no-scrollbar">
                     {order.items.map((item: any, idx: number) => (
                         <div key={idx} className="flex items-center gap-3">
-                            <div className="size-6 min-w-[24px] rounded bg-darker border border-white/5 flex items-center justify-center font-black text-[10px] text-primary">
+                            <div className="size-6 min-w-[24px] rounded bg-surface-lighter border border-border-subtle flex items-center justify-center font-black text-[10px] text-primary">
                                 {item.quantity}x
                             </div>
-                            <span className="text-xs font-bold text-gray-300 uppercase tracking-wide truncate">
+                            <span className="text-xs font-bold text-text-main uppercase tracking-wide truncate">
                                 {item.title}
                             </span>
                         </div>
@@ -188,7 +188,7 @@ export const DispatchOrderCard: React.FC<DispatchOrderCardProps> = ({
             </div>
 
             {/* Payment Status Bar */}
-            <div className={`px-6 py-3 flex items-center justify-between border-t border-white/5 ${order.paymentStatus === 'paid' ? 'bg-green-500/10' : 'bg-red-500/10'}`}>
+            <div className={`px-6 py-3 flex items-center justify-between border-t border-border-subtle ${order.paymentStatus === 'paid' ? 'bg-green-500/10' : 'bg-red-500/10'}`}>
                 <div className="flex items-center gap-2">
                     <span className={`size-2 rounded-full ${order.paymentStatus === 'paid' ? 'bg-green-500 animate-pulse' : 'bg-red-500 animate-pulse'}`}></span>
                     <span className={`text-[10px] font-black uppercase tracking-widest ${order.paymentStatus === 'paid' ? 'text-green-500' : 'text-red-500'}`}>
@@ -200,14 +200,14 @@ export const DispatchOrderCard: React.FC<DispatchOrderCardProps> = ({
                         e.stopPropagation();
                         handlePaymentClick(order.paymentStatus === 'paid' ? 'unpaid' : 'paid');
                     }}
-                    className="text-[9px] font-black uppercase tracking-tighter text-gray-400 hover:text-white transition-colors cursor-pointer"
+                    className="text-[9px] font-black uppercase tracking-tighter text-text-muted hover:text-text-main transition-colors cursor-pointer"
                 >
                     {order.paymentStatus === 'paid' ? 'Mark as Unpaid' : 'Mark as Paid'}
                 </button>
             </div>
 
             {/* Actions */}
-            <div className="p-5 bg-black/40 border-t border-white/5">
+            <div className="p-5 bg-surface-lighter/50 border-t border-border-subtle">
                 {order.deliveryMethod === 'delivery' ? (
                     order.status === 'ready' ? (
                         <button
@@ -224,7 +224,7 @@ export const DispatchOrderCard: React.FC<DispatchOrderCardProps> = ({
                         <div className="grid grid-cols-2 gap-3" onClick={(e) => e.stopPropagation()}>
                             <button
                                 onClick={() => onUpdateStatus(order.id, 'ready')}
-                                className="py-4 bg-white/5 hover:bg-white/10 text-gray-400 font-black uppercase text-[9px] tracking-widest rounded-xl transition-all cursor-pointer"
+                                className="py-4 bg-surface-lighter hover:bg-surface-light text-text-muted hover:text-text-main font-black uppercase text-[9px] tracking-widest rounded-xl transition-all cursor-pointer border border-border-subtle"
                             >
                                 Recall
                             </button>

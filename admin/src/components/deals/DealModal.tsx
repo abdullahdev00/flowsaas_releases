@@ -193,13 +193,13 @@ export default function DealModal({ onClose, editingDeal }: DealModalProps) {
 
     return (
         <div className="fixed inset-0 z-[100] flex items-center justify-center p-4">
-            <div className="absolute inset-0 bg-black/90 backdrop-blur-md" onClick={onClose}></div>
-            <div className="relative bg-surface border border-white/10 w-full max-w-5xl rounded-[2.5rem] p-8 shadow-2xl overflow-hidden flex flex-col max-h-[90vh]">
+            <div className="absolute inset-0 bg-black/60 backdrop-blur-md" onClick={onClose}></div>
+            <div className="relative bg-surface border border-border-subtle w-full max-w-5xl rounded-[2.5rem] p-8 shadow-2xl overflow-hidden flex flex-col max-h-[90vh]">
                 <div className="flex justify-between items-center mb-8">
-                    <h2 className="text-3xl font-black text-white uppercase tracking-tighter">
+                    <h2 className="text-3xl font-black text-text-main uppercase tracking-tighter">
                         {editingDeal ? 'Update Master Deal' : 'Compose New Deal'}
                     </h2>
-                    <button onClick={onClose} className="p-2 rounded-full hover:bg-white/5 text-gray-400">
+                    <button onClick={onClose} className="p-2 rounded-full hover:bg-surface-lighter text-text-muted transition-colors cursor-pointer">
                         <X className="w-6 h-6" />
                     </button>
                 </div>
@@ -207,7 +207,7 @@ export default function DealModal({ onClose, editingDeal }: DealModalProps) {
                 <form onSubmit={handleSubmit} className="grid grid-cols-1 lg:grid-cols-12 gap-10 overflow-hidden">
                     {/* Left Column: Product Selection & Current Items (7 cols) */}
                     <div className="lg:col-span-7 flex flex-col gap-6 overflow-hidden">
-                        <div className="bg-surface-light rounded-3xl p-6 border border-white/5 flex flex-col overflow-hidden max-h-[400px]">
+                        <div className="bg-surface-light rounded-3xl p-6 border border-border-subtle flex flex-col overflow-hidden max-h-[400px]">
                             <h3 className="text-xs font-black text-primary uppercase tracking-[0.2em] mb-4">Select Products</h3>
                             <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 overflow-y-auto no-scrollbar pr-2">
                                 {products.map(product => (
@@ -218,13 +218,13 @@ export default function DealModal({ onClose, editingDeal }: DealModalProps) {
                                                 if (product.variants && product.variants.length > 0) return;
                                                 handleAddItem(product);
                                             }}
-                                            className={`p-3 bg-dark/50 border border-white/5 rounded-2xl transition-all flex flex-col items-center gap-2 group ${product.variants && product.variants.length > 0 ? 'cursor-default' : 'hover:border-primary/50 cursor-pointer'}`}
+                                            className={`p-3 bg-surface border border-border-subtle rounded-2xl transition-all flex flex-col items-center gap-2 group ${product.variants && product.variants.length > 0 ? 'cursor-default' : 'hover:border-primary/50 cursor-pointer'}`}
                                         >
-                                            <div className="size-12 rounded-lg overflow-hidden border border-white/5">
+                                            <div className="size-12 rounded-lg overflow-hidden border border-border-subtle shadow-sm">
                                                 <img src={product.imageUrl} alt={product.title} className="w-full h-full object-cover group-hover:scale-110 transition-transform" />
                                             </div>
                                             <div className="text-center">
-                                                <p className="text-[10px] font-bold text-white line-clamp-1">{product.title}</p>
+                                                <p className="text-[10px] font-bold text-text-main line-clamp-1">{product.title}</p>
                                                 <p className="text-[10px] text-primary font-bold">{product.price.toFixed(2)}</p>
                                             </div>
                                         </button>
@@ -249,7 +249,7 @@ export default function DealModal({ onClose, editingDeal }: DealModalProps) {
                             </div>
                         </div>
 
-                        <div className="bg-surface-light rounded-3xl p-6 border border-white/5 flex flex-col overflow-hidden flex-1 min-h-[250px]">
+                        <div className="bg-surface-light rounded-3xl p-6 border border-border-subtle flex flex-col overflow-hidden flex-1 min-h-[250px]">
                             <h3 className="text-xs font-black text-primary uppercase tracking-[0.2em] mb-4">Included Items</h3>
                             <div className="space-y-2 overflow-y-auto no-scrollbar pr-2">
                                 {formData.items.length === 0 ? (
@@ -260,18 +260,18 @@ export default function DealModal({ onClose, editingDeal }: DealModalProps) {
                                     formData.items.map((item: any) => {
                                         const productImg = products.find(p => p.id === item.productId)?.imageUrl;
                                         return (
-                                            <div key={item.variantId ? `${item.productId}-${item.variantId}` : item.productId} className="flex items-center gap-4 bg-dark/40 p-3 rounded-2xl border border-white/5 group hover:border-white/10 transition-colors">
-                                                <div className="size-10 rounded-lg overflow-hidden border border-white/5 bg-black/20 shrink-0">
+                                            <div key={item.variantId ? `${item.productId}-${item.variantId}` : item.productId} className="flex items-center gap-4 bg-surface p-3 rounded-2xl border border-border-subtle group hover:border-primary/20 transition-colors shadow-sm">
+                                                <div className="size-10 rounded-lg overflow-hidden border border-border-subtle bg-black/5 shrink-0">
                                                     <img src={productImg} alt={item.productTitle} className="w-full h-full object-cover" />
                                                 </div>
                                                 <div className="flex-1 min-w-0">
                                                     <div className="flex items-center gap-2">
-                                                        <p className="text-xs font-bold text-white truncate">{item.productTitle}</p>
+                                                        <p className="text-xs font-bold text-text-main truncate">{item.productTitle}</p>
                                                         {item.variantLabel && (
-                                                            <span className="text-[8px] px-1.5 py-0.5 rounded-md bg-white/5 border border-white/10 text-gray-400 font-bold uppercase">{item.variantLabel}</span>
+                                                            <span className="text-[8px] px-1.5 py-0.5 rounded-md bg-surface-lighter border border-border-subtle text-text-muted font-bold uppercase">{item.variantLabel}</span>
                                                         )}
                                                     </div>
-                                                    <p className="text-[10px] text-gray-500 font-mono tracking-wider flex items-center gap-2">
+                                                    <p className="text-[10px] text-text-muted font-mono tracking-wider flex items-center gap-2">
                                                         {item.isFree ? (
                                                             <span className="text-primary font-black uppercase text-[8px] bg-primary/10 px-1.5 py-0.5 rounded-sm">FREE ITEM</span>
                                                         ) : (
@@ -279,28 +279,28 @@ export default function DealModal({ onClose, editingDeal }: DealModalProps) {
                                                         )}
                                                     </p>
                                                 </div>
-                                                <div className="flex items-center gap-1.5 bg-black/40 p-1 rounded-xl border border-white/5">
+                                                <div className="flex items-center gap-1.5 bg-surface-lighter p-1 rounded-xl border border-border-subtle">
                                                     <button
                                                         type="button"
                                                         onClick={() => handleToggleFree(item.productId, item.variantId)}
-                                                        className={`size-7 flex items-center justify-center rounded-lg transition-all ${item.isFree ? 'bg-primary text-black' : 'text-gray-500 hover:text-white hover:bg-white/5'}`}
+                                                        className={`size-7 flex items-center justify-center rounded-lg transition-all ${item.isFree ? 'bg-primary text-black' : 'text-text-muted hover:text-text-main hover:bg-surface-light'}`}
                                                         title={item.isFree ? "Mark as Paid" : "Mark as FREE GIFT"}
                                                     >
                                                         <span className="">{item.isFree ? <Gift size={16} /> : <DollarSign size={16} />}</span>
                                                     </button>
-                                                    <div className="w-px h-4 bg-white/10 mx-1"></div>
+                                                    <div className="w-px h-4 bg-border-subtle mx-1"></div>
                                                     <button
                                                         type="button"
                                                         onClick={() => handleQuantityChange(item.productId, item.quantity - 1, item.variantId)}
-                                                        className="size-7 flex items-center justify-center text-gray-500 hover:text-white transition-colors hover:bg-white/5 rounded-lg"
+                                                        className="size-7 flex items-center justify-center text-text-muted hover:text-text-main transition-colors hover:bg-surface-light rounded-lg"
                                                     >
                                                         <Minus className="w-4 h-4" />
                                                     </button>
-                                                    <span className="text-xs font-mono font-black text-white w-6 text-center">{item.quantity}</span>
+                                                    <span className="text-xs font-mono font-black text-text-main w-6 text-center">{item.quantity}</span>
                                                     <button
                                                         type="button"
                                                         onClick={() => handleQuantityChange(item.productId, item.quantity + 1, item.variantId)}
-                                                        className="size-7 flex items-center justify-center text-gray-500 hover:text-white transition-colors hover:bg-white/5 rounded-lg"
+                                                        className="size-7 flex items-center justify-center text-text-muted hover:text-text-main transition-colors hover:bg-surface-light rounded-lg"
                                                     >
                                                         <Plus className="w-4 h-4" />
                                                     </button>
@@ -335,7 +335,7 @@ export default function DealModal({ onClose, editingDeal }: DealModalProps) {
 
                             <div
                                 onClick={() => !isUploading && fileInputRef.current?.click()}
-                                className={`aspect-video w-full rounded-3xl border border-white/5 overflow-hidden bg-black/40 relative group cursor-pointer hover:border-primary/50 transition-all flex items-center justify-center ${isUploading ? 'cursor-wait opacity-70' : ''}`}
+                                className={`aspect-video w-full rounded-3xl border border-border-subtle overflow-hidden bg-surface-lighter relative group cursor-pointer hover:border-primary/50 transition-all flex items-center justify-center ${isUploading ? 'cursor-wait opacity-70' : ''}`}
                             >
                                 {isUploading ? (
                                     <div className="flex flex-col items-center gap-3">
@@ -351,22 +351,22 @@ export default function DealModal({ onClose, editingDeal }: DealModalProps) {
                                         </div>
                                     </>
                                 ) : (
-                                    <div className="absolute inset-0 flex flex-col items-center justify-center text-gray-700 gap-4 group-hover:text-primary transition-colors">
-                                        <div className="size-16 rounded-full bg-white/5 flex items-center justify-center border border-white/10 group-hover:border-primary/20">
+                                    <div className="absolute inset-0 flex flex-col items-center justify-center text-text-muted gap-4 group-hover:text-primary transition-colors">
+                                        <div className="size-16 rounded-full bg-surface-light flex items-center justify-center border border-border-subtle group-hover:border-primary/20">
                                             <Image className="w-10 h-10 opacity-50" />
                                         </div>
                                         <div className="text-center">
                                             <p className="text-[11px] font-black uppercase tracking-widest">Capture Media</p>
-                                            <p className="text-[9px] text-gray-600 mt-1 uppercase italic">Browse or Drag & Drop</p>
+                                            <p className="text-[9px] text-text-muted/70 mt-1 uppercase italic">Browse or Drag & Drop</p>
                                         </div>
                                     </div>
                                 )}
                             </div>
 
                             <div className="space-y-2">
-                                <label className="text-[10px] font-bold text-gray-500 uppercase tracking-widest ml-1">Thumbnail URL (Optional)</label>
+                                <label className="text-[10px] font-bold text-text-muted uppercase tracking-widest ml-1">Thumbnail URL (Optional)</label>
                                 <input
-                                    className="w-full bg-surface-light border border-white/5 rounded-2xl py-4 px-5 text-white text-xs focus:ring-2 focus:ring-primary/20 outline-none transition-all"
+                                    className="w-full bg-surface-lighter border border-border-subtle rounded-2xl py-4 px-5 text-text-main text-xs focus:ring-2 focus:ring-primary/20 outline-none transition-all placeholder:text-text-muted"
                                     value={formData.imageUrl}
                                     onChange={e => setFormData({ ...formData, imageUrl: e.target.value })}
                                     placeholder="Upload above or paste link..."
@@ -376,10 +376,10 @@ export default function DealModal({ onClose, editingDeal }: DealModalProps) {
 
                         <div className="space-y-4">
                             <div className="space-y-2">
-                                <label className="text-[10px] font-bold text-gray-500 uppercase tracking-widest ml-1">Deal Title</label>
+                                <label className="text-[10px] font-bold text-text-muted uppercase tracking-widest ml-1">Deal Title</label>
                                 <input
                                     required
-                                    className="w-full bg-surface-light border border-white/5 rounded-2xl py-4 px-5 text-white focus:ring-2 focus:ring-primary/20 outline-none transition-all"
+                                    className="w-full bg-surface-lighter border border-border-subtle rounded-2xl py-4 px-5 text-text-main focus:ring-2 focus:ring-primary/20 outline-none transition-all placeholder:text-text-muted"
                                     value={formData.title}
                                     onChange={e => setFormData({ ...formData, title: e.target.value })}
                                     placeholder="e.g. Weekend Feast"
@@ -387,11 +387,11 @@ export default function DealModal({ onClose, editingDeal }: DealModalProps) {
                             </div>
 
                             <div className="space-y-2">
-                                <label className="text-[10px] font-bold text-gray-500 uppercase tracking-widest ml-1">Summary Description</label>
+                                <label className="text-[10px] font-bold text-text-muted uppercase tracking-widest ml-1">Summary Description</label>
                                 <textarea
                                     required
                                     rows={3}
-                                    className="w-full bg-surface-light border border-white/5 rounded-2xl py-4 px-5 text-white focus:ring-2 focus:ring-primary/20 outline-none transition-all resize-none text-sm"
+                                    className="w-full bg-surface-lighter border border-border-subtle rounded-2xl py-4 px-5 text-text-main focus:ring-2 focus:ring-primary/20 outline-none transition-all resize-none text-sm placeholder:text-text-muted"
                                     value={formData.description}
                                     onChange={e => setFormData({ ...formData, description: e.target.value })}
                                     placeholder="Briefly explain what's in the deal..."
@@ -400,8 +400,8 @@ export default function DealModal({ onClose, editingDeal }: DealModalProps) {
 
                             <div className="grid grid-cols-2 gap-4 bg-primary/5 p-6 rounded-3xl border border-primary/10">
                                 <div className="space-y-1">
-                                    <label className="text-[9px] font-black text-gray-500 uppercase tracking-widest">Total Value</label>
-                                    <p className="text-2xl font-mono font-black text-gray-400">{formData.originalPrice.toFixed(2)}</p>
+                                    <label className="text-[9px] font-black text-text-muted uppercase tracking-widest">Total Value</label>
+                                    <p className="text-2xl font-mono font-black text-text-muted">{formData.originalPrice.toFixed(2)}</p>
                                 </div>
                                 <div className="space-y-1">
                                     <label className="text-[9px] font-black text-primary uppercase tracking-widest">Deal Price</label>
@@ -409,7 +409,7 @@ export default function DealModal({ onClose, editingDeal }: DealModalProps) {
                                         required
                                         type="number"
                                         step="0.01"
-                                        className="w-full bg-transparent border-b-2 border-primary/30 py-1 text-2xl font-mono font-black text-white focus:border-primary outline-none transition-all"
+                                        className="w-full bg-transparent border-b-2 border-primary/30 py-1 text-2xl font-mono font-black text-text-main focus:border-primary outline-none transition-all placeholder:text-text-muted"
                                         value={formData.price || ''}
                                         onChange={e => {
                                             const val = e.target.value;
@@ -419,7 +419,7 @@ export default function DealModal({ onClose, editingDeal }: DealModalProps) {
                                 </div>
                             </div>
 
-                            <div className="flex items-center gap-2 p-4 bg-surface-light rounded-2xl border border-white/5">
+                            <div className="flex items-center gap-2 p-4 bg-surface-light rounded-2xl border border-border-subtle">
                                 <label className="inline-flex items-center cursor-pointer">
                                     <input
                                         className="sr-only peer"
@@ -427,8 +427,8 @@ export default function DealModal({ onClose, editingDeal }: DealModalProps) {
                                         checked={formData.isActive}
                                         onChange={e => setFormData({ ...formData, isActive: e.target.checked })}
                                     />
-                                    <div className="relative w-11 h-6 bg-gray-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:start-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-primary"></div>
-                                    <span className="ms-3 text-[10px] font-black text-gray-400 uppercase tracking-widest">Active Status</span>
+                                    <div className="relative w-11 h-6 bg-gray-300 dark:bg-gray-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:start-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-primary"></div>
+                                    <span className="ms-3 text-[10px] font-black text-text-muted uppercase tracking-widest">Active Status</span>
                                 </label>
                             </div>
                         </div>
@@ -437,7 +437,7 @@ export default function DealModal({ onClose, editingDeal }: DealModalProps) {
                             <button
                                 type="button"
                                 onClick={onClose}
-                                className="flex-1 px-6 py-4 rounded-2xl bg-white/5 border border-white/5 text-gray-400 font-bold hover:text-white transition-all text-xs uppercase tracking-widest cursor-pointer"
+                                className="flex-1 px-6 py-4 rounded-2xl bg-surface-lighter border border-border-subtle text-text-muted font-bold hover:text-text-main hover:bg-surface-light transition-all text-xs uppercase tracking-widest cursor-pointer"
                             >
                                 Discard
                             </button>

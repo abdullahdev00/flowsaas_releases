@@ -13,7 +13,7 @@ import {
     increment,
     getDocs
 } from 'firebase/firestore';
-import { ClipboardList, Printer, Scan } from 'lucide-react';
+import { ClipboardList, Printer } from 'lucide-react';
 import { useSearch } from '../context/SearchContext';
 import { isPrinterActive } from '../utils/printer';
 import { PrinterConnectionModal } from '../components/common/PrinterConnectionModal';
@@ -24,8 +24,6 @@ import OrderCardMobile from '../components/orders/OrderCardMobile';
 import OrderDetailsModal from '../components/orders/OrderDetailsModal';
 import OrderSkeleton from '../components/orders/OrderSkeleton';
 import ConfirmationModal from '../components/ui/ConfirmationModal';
-import OrderScannerModal from '../components/orders/OrderScannerModal';
-import { FeatureToggle } from '../context/ConfigContext';
 import { updateAnalyticsVault } from '../utils/analytics_vault';
 
 export default function Orders() {
@@ -37,7 +35,7 @@ export default function Orders() {
     const { searchQuery } = useSearch();
     const [selectedOrder, setSelectedOrder] = useState<any | null>(null);
     const [isPrinterModalOpen, setIsPrinterModalOpen] = useState(false);
-    const [isScannerOpen, setIsScannerOpen] = useState(false);
+
     const [printerStatus, setPrinterStatus] = useState(isPrinterActive());
 
     // Confirmation Modal State
@@ -339,23 +337,14 @@ export default function Orders() {
             {/* Page Header - Compact & Responsive */}
             <div className="px-1 flex items-end justify-between gap-4">
                 <div>
-                    <h1 className="text-xl md:text-4xl lg:text-5xl font-black text-white tracking-tighter uppercase leading-none">Order Log</h1>
-                    <p className="text-gray-500 text-[8px] md:text-sm italic font-black uppercase tracking-widest opacity-40 mt-1">Real-time Transaction Matrix</p>
+                    <h1 className="text-xl md:text-4xl lg:text-5xl font-black text-text-main tracking-tighter uppercase leading-none">Order Log</h1>
+                    <p className="text-text-muted text-[8px] md:text-sm italic font-black uppercase tracking-widest opacity-60 mt-1">Real-time Transaction Matrix</p>
                 </div>
 
 
                 {/* Action Buttons */}
                 <div className="flex gap-2">
-                    <FeatureToggle feature="barcodeScanner">
-                        <button
-                            onClick={() => setIsScannerOpen(true)}
-                            className="flex items-center gap-2 px-3 py-2 bg-primary/10 border border-primary/20 text-primary rounded-xl transition-all hover:bg-primary/20"
-                            title="Scan Barcode"
-                        >
-                            <Scan className="w-5 h-5 md:w-6 md:h-6" />
-                            <span className="text-[10px] font-black uppercase hidden sm:inline">Scan Order</span>
-                        </button>
-                    </FeatureToggle>
+
 
                     {/* Printer Setup Button */}
                     <button
@@ -370,14 +359,7 @@ export default function Orders() {
                 </div>
             </div>
 
-            {/* Scanner Modal */}
-            <OrderScannerModal
-                isOpen={isScannerOpen}
-                onClose={() => setIsScannerOpen(false)}
-                onOrderFound={(order) => {
-                    setSelectedOrder(order);
-                }}
-            />
+
 
             {/* Stats Header */}
             <div className="no-print">
@@ -385,7 +367,7 @@ export default function Orders() {
             </div>
 
             {/* Orders Table Container */}
-            <div className="lg:bg-surface lg:border lg:border-white/5 lg:rounded-3xl lg:shadow-2xl overflow-hidden flex flex-col no-print relative w-full min-w-0">
+            <div className="lg:bg-surface lg:border lg:border-border-subtle lg:rounded-3xl lg:shadow-2xl overflow-hidden flex flex-col no-print relative w-full min-w-0">
                 <div className="absolute top-0 left-0 w-1 h-full bg-primary opacity-5"></div>
 
                 <OrderFilters
@@ -398,7 +380,7 @@ export default function Orders() {
                 />
 
                 {/* Table Header (Desktop Only) */}
-                <div className="hidden lg:grid grid-cols-12 gap-4 px-8 py-5 bg-black/20 border-b border-white/5 text-[9px] font-black uppercase tracking-[0.2em] text-gray-500">
+                <div className="hidden lg:grid grid-cols-12 gap-4 px-8 py-5 bg-surface-lighter border-b border-border-subtle text-[9px] font-black uppercase tracking-[0.2em] text-text-muted">
                     <div className="lg:col-span-1">ID</div>
                     <div className="lg:col-span-3">Entity Profile</div>
                     <div className="lg:col-span-2">Protocol</div>
@@ -408,13 +390,13 @@ export default function Orders() {
                 </div>
 
                 {/* Table Body */}
-                <div className="lg:divide-y lg:divide-white/5 min-h-[400px] flex flex-col gap-4 lg:gap-0 p-3 lg:p-0">
+                <div className="lg:divide-y lg:divide-border-subtle min-h-[400px] flex flex-col gap-4 lg:gap-0 p-3 lg:p-0">
                     {loading ? (
                         <OrderSkeleton />
                     ) : filteredOrders.length === 0 ? (
                         <div className="flex flex-col items-center justify-center py-20 opacity-30 grayscale">
                             <ClipboardList className="w-12 h-12 mb-3" />
-                            <p className="text-[10px] font-black uppercase tracking-[0.2em]">Zero Transactions Found</p>
+                            <p className="text-[10px] font-black uppercase tracking-[0.2em] text-text-muted">Zero Transactions Found</p>
                         </div>
                     ) : (
                         filteredOrders.map(order => (
@@ -439,16 +421,17 @@ export default function Orders() {
                 </div>
 
                 {/* Record Counter & Pagination */}
-                <div className="px-4 md:px-8 py-4 md:py-6 border-t border-white/5 flex flex-col md:flex-row justify-between items-center gap-4 bg-black/10">
-                    <p className="text-[10px] font-black uppercase tracking-widest text-gray-600 italic">
+                <div className="px-4 md:px-8 py-4 md:py-6 border-t border-border-subtle flex flex-col md:flex-row justify-between items-center gap-4 bg-surface-lighter">
+                    <p className="text-[10px] font-black uppercase tracking-widest text-text-muted italic">
                         Indexing <span className="text-primary">{filteredOrders.length}</span> active records
                     </p>
+
 
                     {hasMore && (
                         <button
                             onClick={handleLoadMore}
                             disabled={loading}
-                            className="px-6 py-2 bg-white/5 hover:bg-white/10 border border-white/10 rounded-xl text-[10px] font-black uppercase tracking-widest text-white transition-all active:scale-95 disabled:opacity-50"
+                            className="px-6 py-2 bg-surface-light hover:bg-surface-lighter border border-border-subtle rounded-xl text-[10px] font-black uppercase tracking-widest text-text-main transition-all active:scale-95 disabled:opacity-50"
                         >
                             {loading ? 'Processing...' : 'Load More Records'}
                         </button>
@@ -457,12 +440,14 @@ export default function Orders() {
             </div>
 
             {/* Details Modal */}
-            {selectedOrder && (
-                <OrderDetailsModal
-                    order={selectedOrder}
-                    onClose={() => setSelectedOrder(null)}
-                />
-            )}
+            {
+                selectedOrder && (
+                    <OrderDetailsModal
+                        order={selectedOrder}
+                        onClose={() => setSelectedOrder(null)}
+                    />
+                )
+            }
 
             {/* Cancel Confirmation */}
             <ConfirmationModal
@@ -498,6 +483,6 @@ export default function Orders() {
                 }}
                 title="Orders Matrix"
             />
-        </div>
+        </div >
     );
 }

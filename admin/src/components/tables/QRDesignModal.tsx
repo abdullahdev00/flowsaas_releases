@@ -73,15 +73,15 @@ export default function QRDesignModal({ onClose, config, onSave }: QRDesignModal
 
     return (
         <div className="fixed inset-0 z-[300] flex items-center justify-center p-4" onMouseUp={handleMouseUp} onMouseLeave={handleMouseUp}>
-            <div className="absolute inset-0 bg-black/98 backdrop-blur-3xl" onClick={onClose}></div>
-            <div className="relative bg-[#050505] border border-white/10 w-full max-w-7xl rounded-[2rem] overflow-hidden shadow-2xl animate-in zoom-in-95 duration-300">
-                <div className="flex flex-col lg:flex-row h-[90vh]">
+            <div className="absolute inset-0 bg-black/60 backdrop-blur-md" onClick={onClose}></div>
+            <div className="relative bg-surface border border-border-subtle w-full max-w-5xl rounded-[2rem] overflow-hidden shadow-2xl animate-in zoom-in-95 duration-300">
+                <div className="flex flex-col lg:flex-row h-[80vh]">
                     {/* Preview Area */}
-                    <div className="flex-1 bg-[#000] overflow-auto relative p-10 flex items-start justify-center cursor-crosshair">
+                    <div className="flex-1 bg-surface-lighter overflow-hidden relative p-6 flex items-center justify-center cursor-crosshair">
                         {mockup ? (
                             <div
                                 ref={containerRef}
-                                className="relative select-none shadow-[0_0_100px_rgba(0,0,0,0.8)] border border-white/10 inline-block"
+                                className="relative shadow-xl border border-border-subtle inline-flex max-w-full"
                                 onMouseDown={handleMouseDown}
                                 onMouseMove={handleMouseMove}
                             >
@@ -89,7 +89,7 @@ export default function QRDesignModal({ onClose, config, onSave }: QRDesignModal
                                     ref={imgRef}
                                     src={mockup}
                                     alt="Mockup"
-                                    className="block max-w-none pointer-events-none"
+                                    className="block w-auto h-auto max-w-full max-h-[70vh] pointer-events-none object-contain"
                                 />
 
                                 <div
@@ -121,47 +121,47 @@ export default function QRDesignModal({ onClose, config, onSave }: QRDesignModal
                                 </div>
                             </div>
                         ) : (
-                            <div className="h-full flex flex-col items-center justify-center gap-6 text-gray-700">
+                            <div className="h-full flex flex-col items-center justify-center gap-6 text-text-muted">
                                 <ImageIcon className="text-9xl animate-pulse" size={128} strokeWidth={1} />
                                 <div className="text-center">
-                                    <p className="text-xl font-black text-white uppercase tracking-[0.2em] mb-2">Editor Ready</p>
-                                    <p className="text-sm font-medium text-gray-500">Upload high-res design to start branding</p>
+                                    <p className="text-xl font-black text-text-main uppercase tracking-[0.2em] mb-2">Editor Ready</p>
+                                    <p className="text-sm font-medium text-text-muted">Upload high-res design to start branding</p>
                                 </div>
                             </div>
                         )}
 
-                        <div className="fixed lg:absolute top-8 left-8 flex items-center gap-4 bg-black/60 backdrop-blur-2xl p-4 rounded-2xl border border-white/10 shadow-2xl z-10">
+                        <div className="fixed lg:absolute top-8 left-8 flex items-center gap-4 bg-surface/90 backdrop-blur-2xl p-4 rounded-2xl border border-border-subtle shadow-2xl z-10">
                             <div className="size-10 rounded-xl bg-primary/20 flex items-center justify-center border border-primary/30">
                                 <Maximize2 className="text-primary" size={20} />
                             </div>
                             <div>
-                                <p className="text-[10px] font-black text-white uppercase tracking-widest">Real-Size Canvas</p>
-                                <p className="text-[9px] font-bold text-gray-400">Scroll to explore large designs</p>
+                                <p className="text-[10px] font-black text-text-main uppercase tracking-widest">Canvas Preview</p>
+                                <p className="text-[9px] font-bold text-text-muted">Design fits to screen</p>
                             </div>
                         </div>
                     </div>
 
                     {/* Controls */}
-                    <div className="w-full lg:w-[400px] bg-[#0a0a0a] border-l border-white/5 h-full flex flex-col shadow-2xl z-20">
-                        <div className="p-10 border-b border-white/5">
-                            <h3 className="text-2xl font-black text-white uppercase tracking-tighter mb-1">Branding Studio</h3>
-                            <p className="text-gray-500 text-[10px] font-bold uppercase tracking-widest">Global Table Configuration</p>
+                    <div className="w-full lg:w-[400px] bg-surface border-l border-border-subtle h-full flex flex-col shadow-2xl z-20">
+                        <div className="p-8 border-b border-border-subtle">
+                            <h3 className="text-2xl font-black text-text-main uppercase tracking-tighter mb-1">Branding Studio</h3>
+                            <p className="text-text-muted text-[10px] font-bold uppercase tracking-widest">Global Table Configuration</p>
                         </div>
 
-                        <div className="flex-1 overflow-y-auto p-10 space-y-12 custom-scrollbar">
+                        <div className="flex-1 overflow-y-auto p-8 space-y-12 custom-scrollbar">
                             <div className="space-y-4">
                                 <div className="flex items-center gap-3">
                                     <span className="size-6 rounded-full bg-primary text-black text-[10px] font-black flex items-center justify-center">1</span>
-                                    <span className="text-xs font-black text-gray-400 uppercase tracking-widest">Mockup Upload</span>
+                                    <span className="text-xs font-black text-text-muted uppercase tracking-widest">Mockup Upload</span>
                                 </div>
                                 <input type="file" accept="image/*" onChange={handleFileChange} className="hidden" id="mockup-file" />
                                 <label
                                     htmlFor="mockup-file"
-                                    className="w-full h-24 bg-black border-2 border-dashed border-white/10 rounded-3xl flex flex-col items-center justify-center cursor-pointer hover:border-primary/50 hover:bg-primary/5 transition-all group"
+                                    className="w-full h-24 bg-surface-lighter border-2 border-dashed border-border-subtle rounded-3xl flex flex-col items-center justify-center cursor-pointer hover:border-primary/50 hover:bg-primary/5 transition-all group"
                                 >
                                     <div className="flex items-center gap-3">
                                         <Camera className="text-primary group-hover:scale-110 transition-transform" size={24} />
-                                        <span className="text-sm font-bold text-gray-300 group-hover:text-white">
+                                        <span className="text-sm font-bold text-text-muted group-hover:text-text-main">
                                             {mockup ? 'Change Design' : 'Select File'}
                                         </span>
                                     </div>
@@ -172,7 +172,7 @@ export default function QRDesignModal({ onClose, config, onSave }: QRDesignModal
                                 <div className="flex items-center justify-between">
                                     <div className="flex items-center gap-3">
                                         <span className="size-6 rounded-full bg-primary text-black text-[10px] font-black flex items-center justify-center">2</span>
-                                        <span className="text-xs font-black text-gray-400 uppercase tracking-widest">QR Size Control</span>
+                                        <span className="text-xs font-black text-text-muted uppercase tracking-widest">QR Size Control</span>
                                     </div>
                                     <span className="px-3 py-1.5 bg-primary/10 text-primary border border-primary/20 rounded-xl text-xs font-black">{qrSize}%</span>
                                 </div>
@@ -184,16 +184,16 @@ export default function QRDesignModal({ onClose, config, onSave }: QRDesignModal
                                         step="0.1"
                                         value={qrSize}
                                         onChange={(e) => setQrSize(Number(e.target.value))}
-                                        className="w-full accent-primary h-1 bg-black rounded-lg appearance-none cursor-pointer"
+                                        className="w-full accent-primary h-1.5 bg-surface-lighter rounded-lg appearance-none cursor-pointer border border-border-subtle"
                                     />
                                 </div>
                             </div>
                         </div>
 
-                        <div className="p-10 bg-[#080808] border-t border-white/5 flex flex-col gap-3">
+                        <div className="p-8 bg-surface border-t border-border-subtle flex flex-col gap-3">
                             <button
                                 onClick={onClose}
-                                className="w-full py-4 text-gray-400 rounded-2xl font-black uppercase tracking-widest text-xs hover:text-white transition-all cursor-pointer"
+                                className="w-full py-4 text-text-muted rounded-2xl font-black uppercase tracking-widest text-xs hover:text-text-main transition-all cursor-pointer"
                             >
                                 Cancel Design
                             </button>

@@ -10,8 +10,8 @@ interface DispatchGridProps {
 export const DispatchGrid: React.FC<DispatchGridProps> = ({ orders, onUpdateStatus, onUpdatePaymentStatus }) => {
     if (orders.length === 0) {
         return (
-            <div className="flex flex-col items-center justify-center py-32 opacity-20 grayscale">
-                <Truck className="size-20 mb-4 opacity-50" />
+            <div className="flex flex-col items-center justify-center py-32 opacity-50 text-text-muted">
+                <Truck className="size-20 mb-4 text-text-muted" />
                 <p className="text-sm font-black uppercase tracking-[0.4em]">Queue Cleared</p>
             </div>
         );

@@ -9,14 +9,20 @@ export default {
     theme: {
         extend: {
             colors: {
-                "primary": "#D4AF37", // Luxurious Gold
-                "primary-light": "#E5C558",
-                "dark": "#050505", // Deep Black
-                "surface": "#121212", // Dark Gray Card
-                "surface-light": "#1E1E1E", // Lighter Gray
-                "success": "#10B981", // Emerald
-                "warning": "#F59E0B", // Amber
-                "danger": "#EF4444", // Red
+                "primary": "var(--primary)",
+                "primary-light": "var(--primary-light)",
+                "primary-dark": "var(--primary-dark)",
+                "dark": "var(--dark)",
+                "surface": "var(--surface)",
+                "surface-light": "var(--surface-light)",
+                "surface-lighter": "var(--surface-lighter)",
+                "text-main": "var(--text-main)",
+                "text-body": "var(--text-body)",
+                "text-muted": "var(--text-muted)",
+                "border-subtle": "var(--border-subtle)",
+                "success": "var(--success)",
+                "warning": "var(--warning)",
+                "danger": "var(--danger)",
             },
             fontFamily: {
                 "display": ["Plus Jakarta Sans", "sans-serif"]
@@ -27,6 +33,9 @@ export default {
                 "2xl": "1rem",
                 "3xl": "1.5rem",
                 "full": "9999px"
+            },
+            borderColor: {
+                DEFAULT: "var(--border-subtle)",
             },
         },
     },

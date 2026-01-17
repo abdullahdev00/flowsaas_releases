@@ -40,16 +40,17 @@ The first bite is with the eyes. Our **Customer App** ensures that your digital 
 
 ---
 
-## 💎 Pricing Tiers
+## 💰 Investment Plans
 
-- **Digital Menu Lite:** PKR 2,500/mo (View only QR Menu)
-- **Full Ordering Pro:** PKR 7,500/mo (QR Ordering + Home Delivery + Online Payments)
-- **White-Label App:** PKR 150,000 (One-time) + PKR 5,000/mo (Dedicated Android/iOS App)
-
----
-
-## 🤝 The Promise
-We don't just sell software; we sell an **experience**. When a customer uses your Hafizsons-powered interface, they feel the premium quality of your brand.
+| Plan | Development (Advance) | Monthly Service Fee | Infrastructure (Cloud) |
+| :--- | :--- | :--- | :--- |
+| **Zero Advance Plan** | **$0 / Rs. 0** | 5,000 (Admin) + 5,000 (Web) | Pay-As-You-Go (Direct Billing) |
+| **Business Plan** | Rs. 50,000 (One-time) | 2,500 (Admin) + 2,500 (Web) | Pay-As-You-Go (Direct Billing) |
+| **Enterprise (Lifetime)** | Rs. 500,000 (One-time) | **Rs. 0 (Lifetime Free)** | Pay-As-You-Go (Direct Billing) |
 
 ---
+
+### 📞 Contact Us
+**Mobile/WhatsApp:** 03054288892
+
 **Build your Brand. Feed your Empire.**

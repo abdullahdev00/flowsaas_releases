@@ -164,9 +164,9 @@ const PosHeader: FC<PosHeaderProps> = ({
     };
 
     return (
-        <div className="flex flex-col gap-2.5 lg:gap-5 bg-[#121212] p-3 lg:p-7 rounded-2xl lg:rounded-3xl border border-white/5 shadow-2xl">
+        <div className="flex flex-col gap-2.5 lg:gap-5 bg-surface p-3 lg:p-7 rounded-2xl lg:rounded-3xl border border-border-subtle shadow-2xl">
             <div className="flex flex-col sm:flex-row sm:items-center gap-2 lg:gap-8">
-                <div className="flex bg-black/40 p-1 rounded-xl border border-white/5 overflow-x-auto no-scrollbar min-w-0 flex-shrink">
+                <div className="flex bg-dark/40 p-1 rounded-xl border border-border-subtle overflow-x-auto no-scrollbar min-w-0 flex-shrink">
                     {[
                         { id: 'dine_in', label: 'Dine-In', icon: Utensils, key: 'dineIn' },
                         { id: 'pickup', label: 'Pickup', icon: ShoppingBag, key: 'pickup' },
@@ -181,7 +181,7 @@ const PosHeader: FC<PosHeaderProps> = ({
                             onClick={() => setOrderType(type.id as OrderType)}
                             className={`flex items-center gap-1.5 px-3 lg:px-6 py-2.5 lg:py-3.5 rounded-lg text-[9px] lg:text-sm font-bold transition-all uppercase tracking-widest whitespace-nowrap cursor-pointer ${orderType === type.id
                                 ? 'bg-primary text-black'
-                                : 'text-gray-500 hover:text-white'
+                                : 'text-text-muted hover:text-text-main'
                                 } ${isEditing ? 'opacity-50 cursor-not-allowed' : ''}`}
                         >
                             <type.icon className="w-3.5 h-3.5 lg:w-[18px] lg:h-[18px]" />
@@ -205,7 +205,7 @@ const PosHeader: FC<PosHeaderProps> = ({
                     <div className="flex items-center gap-2 lg:gap-4">
                         <button
                             onClick={onShowActiveOrders}
-                            className="relative flex items-center gap-2.5 px-4 lg:px-5 py-3 lg:py-3.5 bg-white/5 border border-white/10 rounded-xl text-gray-400 hover:text-white transition-all cursor-pointer group"
+                            className="relative flex items-center gap-2.5 px-4 lg:px-5 py-3 lg:py-3.5 bg-surface-light border border-border-subtle rounded-xl text-text-muted hover:text-text-main transition-all cursor-pointer group"
                         >
                             <History className="w-4 h-4 group-hover:rotate-12 transition-transform" />
                             <span className="text-[11px] font-black uppercase tracking-widest">Active</span>
@@ -224,14 +224,14 @@ const PosHeader: FC<PosHeaderProps> = ({
                                         value={tableNumber}
                                         disabled={isEditing}
                                         onChange={(e) => setTableNumber(e.target.value)}
-                                        className={`w-full sm:w-32 lg:w-40 bg-[#1a1a1a] border border-white/10 rounded-xl py-2.5 lg:py-3.5 pl-4 pr-10 text-white font-black focus:border-primary focus:ring-1 focus:ring-primary/20 outline-none text-[12px] lg:text-sm cursor-pointer appearance-none transition-all shadow-xl ${isEditing ? 'opacity-50 cursor-not-allowed' : ''}`}
+                                        className={`w-full sm:w-32 lg:w-40 bg-surface border border-border-subtle rounded-xl py-2.5 lg:py-3.5 pl-4 pr-10 text-text-main font-black focus:border-primary focus:ring-1 focus:ring-primary/20 outline-none text-[12px] lg:text-sm cursor-pointer appearance-none transition-all shadow-xl ${isEditing ? 'opacity-50 cursor-not-allowed' : ''}`}
                                     >
-                                        <option value="" className="bg-[#1a1a1a]">TABLE</option>
+                                        <option value="" className="bg-surface">TABLE</option>
                                         {tables.map(t => (
                                             <option
                                                 key={t.id}
                                                 value={t.number}
-                                                className={`bg-[#1a1a1a] ${t.status === 'occupied' ? 'text-red-500' : 'text-white'}`}
+                                                className={`bg-surface ${t.status === 'occupied' ? 'text-red-500' : 'text-text-main'}`}
                                             >
                                                 #{t.number} {t.status === 'occupied' ? '(OCC.)' : ''}
                                             </option>
@@ -246,11 +246,13 @@ const PosHeader: FC<PosHeaderProps> = ({
 
                 <div className="flex-1"></div>
 
-                <div className="flex bg-white/5 rounded-xl border border-white/10 overflow-hidden shrink-0">
+                <div className="flex-1"></div>
+
+                <div className="flex bg-surface-light rounded-xl border border-border-subtle overflow-hidden shrink-0">
                     <button
                         onClick={onOpenSettings}
                         title="Station Settings"
-                        className="flex items-center justify-center p-2.5 lg:p-3.5 transition-all cursor-pointer border-r border-white/10 text-gray-400 hover:text-primary hover:bg-white/5"
+                        className="flex items-center justify-center p-2.5 lg:p-3.5 transition-all cursor-pointer border-r border-border-subtle text-text-muted hover:text-primary hover:bg-surface-light"
                     >
                         <Settings className="w-4 h-4 lg:w-[18px] lg:h-[18px]" />
                     </button>
@@ -258,9 +260,9 @@ const PosHeader: FC<PosHeaderProps> = ({
                     <button
                         onClick={() => setIsDetailsHidden(!isDetailsHidden)}
                         title={isDetailsHidden ? "Show Details" : "Hide Details"}
-                        className={`flex items-center justify-center p-2.5 lg:p-3.5 transition-all cursor-pointer border-r border-white/10 ${isDetailsHidden
+                        className={`flex items-center justify-center p-2.5 lg:p-3.5 transition-all cursor-pointer border-r border-border-subtle ${isDetailsHidden
                             ? 'bg-red-500/20 text-red-500'
-                            : 'text-gray-400 hover:text-white hover:bg-white/5'
+                            : 'text-text-muted hover:text-text-main hover:bg-surface-light'
                             }`}
                     >
                         {isDetailsHidden ? <UserPlus className="w-4 h-4 lg:w-[18px] lg:h-[18px]" /> : <UserX className="w-4 h-4 lg:w-[18px] lg:h-[18px]" />}
@@ -271,7 +273,7 @@ const PosHeader: FC<PosHeaderProps> = ({
                         title={isFullScreen ? "Exit Fullscreen" : "Enter Fullscreen"}
                         className={`flex items-center justify-center p-2.5 lg:p-3.5 transition-all cursor-pointer ${isFullScreen
                             ? 'bg-amber-500/20 text-amber-500'
-                            : 'text-gray-400 hover:text-white hover:bg-white/5'
+                            : 'text-text-muted hover:text-text-main hover:bg-surface-light'
                             }`}
                     >
                         {isFullScreen ? <Minimize className="w-4 h-4 lg:w-[18px] lg:h-[18px]" /> : <Maximize className="w-4 h-4 lg:w-[18px] lg:h-[18px]" />}
@@ -293,7 +295,7 @@ const PosHeader: FC<PosHeaderProps> = ({
                                 onKeyDown={handleKeyDown}
                                 onFocus={() => customerSearchQuery && setShowCustomerSearch(true)}
                                 placeholder="Lookup Name (3+ chars) or Phone (03...)"
-                                className="w-full bg-black/40 border border-white/10 rounded-2xl py-3.5 lg:py-4.5 pl-10 pr-20 text-[10px] lg:text-sm text-white placeholder-gray-600 focus:border-primary outline-none transition-all"
+                                className="w-full bg-dark/40 border border-border-subtle rounded-2xl py-3.5 lg:py-4.5 pl-10 pr-20 text-[10px] lg:text-sm text-text-main placeholder-text-muted focus:border-primary outline-none transition-all"
                             />
                             <div className="absolute right-2 flex items-center gap-1">
                                 {customerSearchQuery && (
@@ -303,7 +305,7 @@ const PosHeader: FC<PosHeaderProps> = ({
                                             setSelectedCustomer(null);
                                             setShowCustomerSearch(false);
                                         }}
-                                        className="p-2 text-gray-500 hover:text-red-500 cursor-pointer"
+                                        className="p-2 text-text-muted hover:text-red-500 cursor-pointer"
                                     >
                                         <X size={16} />
                                     </button>
@@ -319,17 +321,17 @@ const PosHeader: FC<PosHeaderProps> = ({
                         </div>
 
                         {showCustomerSearch && filteredCustomers.length > 0 && (
-                            <div className="absolute top-full left-0 right-0 mt-2 bg-[#1A1A1A] border border-white/10 rounded-2xl shadow-2xl p-1 z-[100] overflow-hidden">
+                            <div className="absolute top-full left-0 right-0 mt-2 bg-surface border border-border-subtle rounded-2xl shadow-2xl p-1 z-[100] overflow-hidden">
                                 {filteredCustomers.map((c, index) => (
                                     <button
                                         key={c.id}
                                         onMouseEnter={() => setFocusedIndex(index)}
                                         onClick={() => handleSelectCustomer(c)}
-                                        className={`w-full flex items-center justify-between p-2.5 rounded-xl transition-colors text-left cursor-pointer ${focusedIndex === index ? 'bg-primary/20 border border-primary/20' : 'hover:bg-white/5 border border-transparent'}`}
+                                        className={`w-full flex items-center justify-between p-2.5 rounded-xl transition-colors text-left cursor-pointer ${focusedIndex === index ? 'bg-primary/20 border border-primary/20' : 'hover:bg-surface-light border border-transparent'}`}
                                     >
                                         <div>
-                                            <p className="text-white font-bold text-[10px] lg:text-xs">{c.displayName || 'Anonymous'}</p>
-                                            <p className="text-[9px] text-gray-500">{c.phoneNumber}</p>
+                                            <p className="text-text-main font-bold text-[10px] lg:text-xs">{c.displayName || 'Anonymous'}</p>
+                                            <p className="text-[9px] text-text-muted">{c.phoneNumber}</p>
                                         </div>
                                         <div className="flex items-center gap-2">
                                             {focusedIndex === index && <span className="text-[8px] font-black text-primary uppercase animate-pulse">Press Enter</span>}
@@ -341,13 +343,13 @@ const PosHeader: FC<PosHeaderProps> = ({
                         )}
 
                         {showCustomerSearch && hasSearched && filteredCustomers.length === 0 && !isCustomerLoading && (
-                            <div className="absolute top-full left-0 right-0 mt-2 bg-[#1A1A1A] border border-white/10 rounded-2xl shadow-2xl p-6 z-[100] flex flex-col items-center gap-3 animate-in fade-in zoom-in-95 duration-200">
-                                <div className="size-12 bg-white/5 rounded-full flex items-center justify-center text-gray-600">
+                            <div className="absolute top-full left-0 right-0 mt-2 bg-surface border border-border-subtle rounded-2xl shadow-2xl p-6 z-[100] flex flex-col items-center gap-3 animate-in fade-in zoom-in-95 duration-200">
+                                <div className="size-12 bg-surface-light rounded-full flex items-center justify-center text-text-muted">
                                     <UserX size={24} />
                                 </div>
                                 <div className="text-center">
-                                    <p className="text-white font-bold text-xs">No Customer Found</p>
-                                    <p className="text-[10px] text-gray-500 mt-1">Try a different name or complete number</p>
+                                    <p className="text-text-main font-bold text-xs">No Customer Found</p>
+                                    <p className="text-[10px] text-text-muted mt-1">Try a different name or complete number</p>
                                 </div>
                                 <button
                                     onClick={() => {
@@ -369,26 +371,26 @@ const PosHeader: FC<PosHeaderProps> = ({
                                 placeholder="Full Name"
                                 value={formData.fullName}
                                 onChange={(e) => setFormData({ ...formData, fullName: e.target.value })}
-                                className="w-full sm:w-1/2 bg-black/40 border border-white/10 rounded-2xl px-4 py-3.5 lg:py-4.5 text-[10px] lg:text-sm text-white focus:border-primary outline-none transition-all"
+                                className="w-full sm:w-1/2 bg-dark/40 border border-border-subtle rounded-2xl px-4 py-3.5 lg:py-4.5 text-[10px] lg:text-sm text-text-main focus:border-primary outline-none transition-all"
                             />
                             <input
                                 type="text"
                                 placeholder="Phone Number"
                                 value={formData.phoneNumber}
                                 onChange={(e) => setFormData({ ...formData, phoneNumber: e.target.value })}
-                                className="w-full sm:w-1/2 bg-black/40 border border-white/10 rounded-2xl px-4 py-3.5 lg:py-4.5 text-[10px] lg:text-sm text-white focus:border-primary outline-none transition-all"
+                                className="w-full sm:w-1/2 bg-dark/40 border border-border-subtle rounded-2xl px-4 py-3.5 lg:py-4.5 text-[10px] lg:text-sm text-text-main focus:border-primary outline-none transition-all"
                             />
                         </div>
 
                         {orderType === 'delivery' && (
                             <div className="relative group">
-                                <MapPin className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-500 w-[18px] h-[18px] group-focus-within:text-primary transition-colors" />
+                                <MapPin className="absolute left-3 top-1/2 -translate-y-1/2 text-text-muted w-[18px] h-[18px] group-focus-within:text-primary transition-colors" />
                                 <input
                                     type="text"
                                     placeholder="Full Delivery Address"
                                     value={formData.address}
                                     onChange={(e) => setFormData({ ...formData, address: e.target.value })}
-                                    className="w-full bg-black/40 border border-white/10 rounded-2xl py-3.5 lg:py-4.5 pl-10 pr-4 text-[10px] lg:text-sm text-white focus:border-primary outline-none transition-all"
+                                    className="w-full bg-dark/40 border border-border-subtle rounded-2xl py-3.5 lg:py-4.5 pl-10 pr-4 text-[10px] lg:text-sm text-text-main focus:border-primary outline-none transition-all"
                                 />
                             </div>
                         )}

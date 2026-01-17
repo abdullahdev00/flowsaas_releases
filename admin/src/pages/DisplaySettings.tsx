@@ -245,8 +245,8 @@ export default function DisplaySettings() {
             {/* Header */}
             <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
                 <div>
-                    <h1 className="text-2xl md:text-3xl font-black text-white tracking-tight uppercase">TV Display Settings</h1>
-                    <p className="text-gray-500 text-xs md:text-sm mt-1">Global logic and individual column styles</p>
+                    <h1 className="text-2xl md:text-3xl font-black text-text-main tracking-tight uppercase">TV Display Settings</h1>
+                    <p className="text-text-muted text-xs md:text-sm mt-1">Global logic and individual column styles</p>
                 </div>
                 <div className="flex flex-wrap items-center gap-3 w-full md:w-auto">
                     {config.id !== 'default' && (
@@ -260,7 +260,7 @@ export default function DisplaySettings() {
                     )}
                     <button
                         onClick={() => window.open(`/pickup-status/${config.id}`, '_blank')}
-                        className="flex-1 md:flex-none px-6 py-3 bg-white/5 border border-white/10 text-white font-black uppercase text-[10px] tracking-widest rounded-2xl hover:bg-white/10 transition-all cursor-pointer flex items-center justify-center gap-2"
+                        className="flex-1 md:flex-none px-6 py-3 bg-surface-light border border-border-subtle text-text-main font-black uppercase text-[10px] tracking-widest rounded-2xl hover:bg-surface-lighter transition-all cursor-pointer flex items-center justify-center gap-2"
                     >
                         <ExternalLink className="size-4" />
                         Launch TV
@@ -282,14 +282,14 @@ export default function DisplaySettings() {
                     <button
                         key={c.id}
                         onClick={() => setActiveConfigId(c.id)}
-                        className={`px-5 py-3 rounded-xl border text-[10px] uppercase tracking-widest transition-all whitespace-nowrap cursor-pointer font-black ${activeConfigId === c.id ? 'bg-primary text-black border-primary' : 'border-white/5 bg-white/5 text-gray-500 hover:text-white'}`}
+                        className={`px-5 py-3 rounded-xl border text-[10px] uppercase tracking-widest transition-all whitespace-nowrap cursor-pointer font-black ${activeConfigId === c.id ? 'bg-primary text-black border-primary' : 'border-border-subtle bg-surface-light text-text-muted hover:text-text-main'}`}
                     >
                         {c.name}
                     </button>
                 ))}
                 <button
                     onClick={createNewConfig}
-                    className="px-5 py-3 rounded-xl border border-dashed border-white/20 text-gray-500 hover:text-white transition-all text-xs flex items-center gap-2 cursor-pointer"
+                    className="px-5 py-3 rounded-xl border border-dashed border-border-subtle/40 text-text-muted hover:text-text-main transition-all text-xs flex items-center gap-2 cursor-pointer"
                 >
                     <Plus className="size-4" />
                     New Screen
@@ -302,16 +302,16 @@ export default function DisplaySettings() {
                     {/* Columns Management */}
                     <div className="space-y-6">
                         {config.columns.map((col, index) => (
-                            <div key={col.id} className={`bg-surface border border-white/5 rounded-[2.5rem] p-8 shadow-2xl transition-all duration-500 ${!col.enabled ? 'opacity-50 grayscale scale-[0.98]' : ''}`}>
+                            <div key={col.id} className={`bg-surface border border-border-subtle rounded-[2.5rem] p-8 shadow-2xl transition-all duration-500 ${!col.enabled ? 'opacity-50 grayscale scale-[0.98]' : ''}`}>
                                 <div className="flex items-center justify-between mb-8">
                                     <div className="flex items-center gap-3">
-                                        <div className="size-8 bg-white/5 rounded-lg flex items-center justify-center text-xs font-black text-white">
+                                        <div className="size-8 bg-surface-light rounded-lg flex items-center justify-center text-xs font-black text-text-main">
                                             {index + 1}
                                         </div>
                                         <input
                                             value={col.title}
                                             onChange={(e) => updateColumn(col.id, { title: e.target.value })}
-                                            className="bg-transparent border-none text-lg font-black text-white uppercase tracking-tight outline-none focus:text-primary transition-colors"
+                                            className="bg-transparent border-none text-lg font-black text-text-main uppercase tracking-tight outline-none focus:text-primary transition-colors"
                                         />
                                     </div>
                                     <div className="flex items-center gap-4">
@@ -325,7 +325,7 @@ export default function DisplaySettings() {
                                             <div className="w-11 h-6 bg-gray-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-primary"></div>
                                         </label>
                                         {config.columns.length > 1 && (
-                                            <button onClick={() => removeColumn(col.id)} className="p-2 text-gray-500 hover:text-red-500 transition-colors cursor-pointer">
+                                            <button onClick={() => removeColumn(col.id)} className="p-2 text-text-muted hover:text-red-500 transition-colors cursor-pointer">
                                                 <Trash2 className="size-4" />
                                             </button>
                                         )}
@@ -335,7 +335,7 @@ export default function DisplaySettings() {
                                 <div className="grid grid-cols-1 md:grid-cols-2 gap-8 mb-8">
                                     <div className="space-y-3">
                                         <div className="flex justify-between items-center px-1">
-                                            <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest">Internal Grid Columns</label>
+                                            <label className="text-[10px] font-black text-text-muted uppercase tracking-widest">Internal Grid Columns</label>
                                             <span className="text-[10px] font-black text-primary px-2 py-1 bg-primary/10 rounded-lg">{col.gridColumns} Columns</span>
                                         </div>
                                         <input
@@ -345,13 +345,13 @@ export default function DisplaySettings() {
                                             step="1"
                                             value={col.gridColumns}
                                             onChange={(e) => updateColumn(col.id, { gridColumns: parseInt(e.target.value) })}
-                                            className="w-full accent-primary h-1.5 bg-white/10 rounded-lg appearance-none cursor-pointer"
+                                            className="w-full accent-primary h-1.5 bg-surface-lighter rounded-lg appearance-none cursor-pointer border border-border-subtle"
                                         />
                                     </div>
 
                                     <div className="space-y-3">
                                         <div className="flex justify-between items-center px-1">
-                                            <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest">ID Font Size (px)</label>
+                                            <label className="text-[10px] font-black text-text-muted uppercase tracking-widest">ID Font Size (px)</label>
                                             <span className="text-[10px] font-black text-primary px-2 py-1 bg-primary/10 rounded-lg">{col.fontSize}px</span>
                                         </div>
                                         <input
@@ -360,46 +360,46 @@ export default function DisplaySettings() {
                                             max="300"
                                             value={col.fontSize}
                                             onChange={(e) => updateColumn(col.id, { fontSize: parseInt(e.target.value) })}
-                                            className="w-full accent-primary h-1.5 bg-white/10 rounded-lg appearance-none cursor-pointer"
+                                            className="w-full accent-primary h-1.5 bg-surface-lighter rounded-lg appearance-none cursor-pointer border border-border-subtle"
                                         />
                                     </div>
                                 </div>
 
-                                <div className="grid grid-cols-1 md:grid-cols-2 gap-8 mb-8 border-t border-white/5 pt-8">
+                                <div className="grid grid-cols-1 md:grid-cols-2 gap-8 mb-8 border-t border-border-subtle pt-8">
                                     <div className="space-y-2">
-                                        <label className="text-[10px] font-black text-gray-500 uppercase tracking-widest">Column Colors</label>
+                                        <label className="text-[10px] font-black text-text-muted uppercase tracking-widest">Column Colors</label>
                                         <div className="flex gap-4">
-                                            <div className="flex-1 flex gap-2 items-center bg-black/40 border border-white/10 rounded-xl p-2 px-3">
+                                            <div className="flex-1 flex gap-2 items-center bg-surface-light border border-border-subtle rounded-xl p-2 px-3">
                                                 <input
                                                     type="color"
                                                     value={col.bgColor}
                                                     onChange={(e) => updateColumn(col.id, { bgColor: e.target.value })}
                                                     className="size-6 rounded-lg bg-transparent border-none cursor-pointer"
                                                 />
-                                                <span className="text-[10px] font-bold text-white uppercase">{col.bgColor}</span>
+                                                <span className="text-[10px] font-bold text-text-main uppercase">{col.bgColor}</span>
                                             </div>
-                                            <div className="flex-1 flex gap-2 items-center bg-black/40 border border-white/10 rounded-xl p-2 px-3">
+                                            <div className="flex-1 flex gap-2 items-center bg-surface-light border border-border-subtle rounded-xl p-2 px-3">
                                                 <input
                                                     type="color"
                                                     value={col.textColor}
                                                     onChange={(e) => updateColumn(col.id, { textColor: e.target.value })}
                                                     className="size-6 rounded-lg bg-transparent border-none cursor-pointer"
                                                 />
-                                                <span className="text-[10px] font-bold text-white uppercase">{col.textColor}</span>
+                                                <span className="text-[10px] font-bold text-text-main uppercase">{col.textColor}</span>
                                             </div>
                                         </div>
                                     </div>
                                 </div>
 
-                                <div className="grid grid-cols-1 md:grid-cols-2 gap-8 border-t border-white/5 pt-8">
+                                <div className="grid grid-cols-1 md:grid-cols-2 gap-8 border-t border-border-subtle pt-8">
                                     <div className="space-y-4">
-                                        <label className="text-[11px] font-black text-gray-400 uppercase tracking-widest">Order Types</label>
+                                        <label className="text-[11px] font-black text-text-muted uppercase tracking-widest">Order Types</label>
                                         <div className="flex flex-wrap gap-2">
                                             {ORDER_TYPES.map(type => (
                                                 <button
                                                     key={type.id}
                                                     onClick={() => toggleArrayItem(col.id, 'orderTypes', type.id)}
-                                                    className={`px-4 py-2 rounded-xl border text-[10px] font-black uppercase tracking-wider transition-all cursor-pointer ${col.orderTypes.includes(type.id) ? 'bg-primary text-black border-primary shadow-lg shadow-primary/20' : 'bg-white/5 border-white/10 text-gray-500 hover:border-white/20'}`}
+                                                    className={`px-4 py-2 rounded-xl border text-[10px] font-black uppercase tracking-wider transition-all cursor-pointer ${col.orderTypes.includes(type.id) ? 'bg-primary text-black border-primary shadow-lg shadow-primary/20' : 'bg-surface-light border-border-subtle text-text-muted hover:border-border-subtle/60'}`}
                                                 >
                                                     {type.label}
                                                 </button>
@@ -407,13 +407,13 @@ export default function DisplaySettings() {
                                         </div>
                                     </div>
                                     <div className="space-y-4">
-                                        <label className="text-[11px] font-black text-gray-400 uppercase tracking-widest">Statuses</label>
+                                        <label className="text-[11px] font-black text-text-muted uppercase tracking-widest">Statuses</label>
                                         <div className="flex flex-wrap gap-2">
                                             {ORDER_STATUSES.map(status => (
                                                 <button
                                                     key={status.id}
                                                     onClick={() => toggleArrayItem(col.id, 'statuses', status.id)}
-                                                    className={`px-4 py-2 rounded-xl border text-[10px] font-black uppercase tracking-wider transition-all cursor-pointer ${col.statuses.includes(status.id) ? 'bg-primary text-black border-primary shadow-lg shadow-primary/20' : 'bg-white/5 border-white/10 text-gray-500 hover:border-white/20'}`}
+                                                    className={`px-4 py-2 rounded-xl border text-[10px] font-black uppercase tracking-wider transition-all cursor-pointer ${col.statuses.includes(status.id) ? 'bg-primary text-black border-primary shadow-lg shadow-primary/20' : 'bg-surface-light border-border-subtle text-text-muted hover:border-border-subtle/60'}`}
                                                 >
                                                     {status.label}
                                                 </button>
@@ -426,7 +426,7 @@ export default function DisplaySettings() {
 
                         <button
                             onClick={addColumn}
-                            className="w-full py-6 rounded-[2.5rem] border-4 border-dashed border-white/5 text-gray-500 hover:border-primary/20 hover:text-primary transition-all flex flex-col items-center justify-center gap-2 cursor-pointer group"
+                            className="w-full py-6 rounded-[2.5rem] border-4 border-dashed border-border-subtle/40 text-text-muted hover:border-primary/20 hover:text-primary transition-all flex flex-col items-center justify-center gap-2 cursor-pointer group"
                         >
                             <PlusCircle className="size-10 group-hover:scale-110 transition-transform" />
                             <span className="text-xs font-black uppercase tracking-[0.3em]">Add New Column</span>
@@ -437,13 +437,13 @@ export default function DisplaySettings() {
                 {/* Live Preview & Global Settings */}
                 <div className="sticky top-24 h-fit space-y-8">
                     {/* Preview CARD */}
-                    <div className="bg-surface border border-white/5 rounded-[2.5rem] p-8 shadow-2xl">
+                    <div className="bg-surface border border-border-subtle rounded-[2.5rem] p-8 shadow-2xl">
                         <div className="flex items-center gap-2 mb-8">
                             <Eye className="text-primary size-6" />
-                            <h2 className="text-xl font-black text-white uppercase tracking-tight">Display Preview</h2>
+                            <h2 className="text-xl font-black text-text-main uppercase tracking-tight">Display Preview</h2>
                         </div>
 
-                        <div className="aspect-video bg-[#050505] rounded-[2rem] border-[12px] border-[#1a1a1a] shadow-2xl overflow-hidden relative group">
+                        <div className="aspect-video bg-black rounded-[2rem] border-[12px] border-surface-light shadow-2xl overflow-hidden relative group">
                             <div
                                 className="absolute inset-0 flex"
                                 style={{
@@ -486,15 +486,15 @@ export default function DisplaySettings() {
                     </div>
 
                     {/* GLOBAL SETTINGS CARD */}
-                    <div className="bg-surface border border-white/5 rounded-[2.5rem] p-8 shadow-2xl">
+                    <div className="bg-surface border border-border-subtle rounded-[2.5rem] p-8 shadow-2xl">
                         <div className="flex items-center justify-between mb-8">
                             <div className="flex items-center gap-2">
                                 <Sliders className="text-primary size-6" />
-                                <h2 className="text-xl font-black text-white uppercase tracking-tight">Global Logic</h2>
+                                <h2 className="text-xl font-black text-text-main uppercase tracking-tight">Global Logic</h2>
                             </div>
                             <button
                                 onClick={() => setShowResetConfirm(true)}
-                                className="p-3 bg-white/5 border border-white/10 text-gray-400 hover:text-white rounded-xl transition-all cursor-pointer flex items-center gap-2 text-[10px] font-black uppercase"
+                                className="p-3 bg-surface-light border border-border-subtle text-text-muted hover:text-text-main rounded-xl transition-all cursor-pointer flex items-center gap-2 text-[10px] font-black uppercase"
                             >
                                 <RotateCcw className="size-4" />
                                 Reset
@@ -504,20 +504,20 @@ export default function DisplaySettings() {
                         <div className="space-y-4">
                             {/* Screen Name Input */}
                             <div className="space-y-2 mb-4">
-                                <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest pl-1">Screen Name</label>
+                                <label className="text-[10px] font-black text-text-muted uppercase tracking-widest pl-1">Screen Name</label>
                                 <input
                                     type="text"
                                     value={config.name}
                                     onChange={(e) => setConfig({ ...config, name: e.target.value })}
-                                    className="w-full bg-black/40 border border-white/10 rounded-2xl p-4 text-white focus:border-primary outline-none transition-all font-bold text-sm"
+                                    className="w-full bg-surface-light border border-border-subtle rounded-2xl p-4 text-text-main focus:border-primary outline-none transition-all font-bold text-sm"
                                 />
                             </div>
 
                             {/* Audio Notifications Toggle */}
-                            <div className="flex items-center justify-between p-4 bg-black/20 rounded-2xl border border-white/5">
+                            <div className="flex items-center justify-between p-4 bg-surface-light rounded-2xl border border-border-subtle">
                                 <div className="space-y-1">
-                                    <span className="text-xs font-black text-white uppercase">Ready Beep Sound</span>
-                                    <p className="text-[10px] text-gray-500 italic">Play "Ding" for new ready orders</p>
+                                    <span className="text-xs font-black text-text-main uppercase">Ready Beep Sound</span>
+                                    <p className="text-[10px] text-text-muted italic">Play "Ding" for new ready orders</p>
                                 </div>
                                 <label className="relative inline-flex items-center cursor-pointer">
                                     <input
@@ -531,10 +531,10 @@ export default function DisplaySettings() {
                             </div>
 
                             {/* Show Order IDs Toggle */}
-                            <div className="flex items-center justify-between p-4 bg-black/20 rounded-2xl border border-white/5">
+                            <div className="flex items-center justify-between p-4 bg-surface-light rounded-2xl border border-border-subtle">
                                 <div className="space-y-1">
-                                    <span className="text-xs font-black text-white uppercase">Show Order IDs</span>
-                                    <p className="text-[10px] text-gray-500 italic">Toggle between ID or mask ####</p>
+                                    <span className="text-xs font-black text-text-main uppercase">Show Order IDs</span>
+                                    <p className="text-[10px] text-text-muted italic">Toggle between ID or mask ####</p>
                                 </div>
                                 <label className="relative inline-flex items-center cursor-pointer">
                                     <input

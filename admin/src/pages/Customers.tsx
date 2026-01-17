@@ -303,11 +303,11 @@ export default function Customers() {
     if (loading) {
         return (
             <div className="flex flex-col gap-8 w-full max-w-[1600px] mx-auto animate-pulse">
-                <div className="h-20 bg-surface rounded-2xl border border-white/5"></div>
+                <div className="h-20 bg-surface rounded-2xl border border-border-subtle"></div>
                 <div className="grid grid-cols-4 gap-6">
-                    {[1, 2, 3, 4].map(i => <div key={i} className="h-32 bg-surface rounded-2xl border border-white/5"></div>)}
+                    {[1, 2, 3, 4].map(i => <div key={i} className="h-32 bg-surface rounded-2xl border border-border-subtle"></div>)}
                 </div>
-                <div className="h-96 bg-surface rounded-2xl border border-white/5"></div>
+                <div className="h-96 bg-surface rounded-2xl border border-border-subtle"></div>
             </div>
         );
     }
@@ -317,13 +317,13 @@ export default function Customers() {
             {/* Page Header - Responsive */}
             <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
                 <div className="space-y-1">
-                    <h1 className="text-2xl md:text-3xl font-black text-white tracking-tighter uppercase">Customer List</h1>
-                    <p className="text-gray-500 text-xs md:text-sm italic font-medium">Manage and view your restaurant's customer data</p>
+                    <h1 className="text-2xl md:text-3xl font-black text-text-main tracking-tighter uppercase">Customer List</h1>
+                    <p className="text-text-muted text-xs md:text-sm italic font-medium">Manage and view your restaurant's customer data</p>
                 </div>
                 <div className="flex items-center gap-3 w-full lg:w-auto">
                     <button
                         onClick={handleExport}
-                        className="flex-1 lg:flex-none flex items-center justify-center gap-3 px-6 py-4 rounded-2xl bg-white/5 border border-white/10 text-white text-xs font-black uppercase tracking-widest hover:bg-white/10 hover:border-primary/30 hover:text-primary transition-all cursor-pointer group shadow-xl"
+                        className="flex-1 lg:flex-none flex items-center justify-center gap-3 px-6 py-4 rounded-2xl bg-surface-light border border-border-subtle text-text-main text-xs font-black uppercase tracking-widest hover:bg-surface-lighter hover:border-primary/30 hover:text-primary transition-all cursor-pointer group shadow-xl"
                     >
                         <Download className="w-5 h-5 group-hover:translate-y-1 transition-transform" />
                         Download PDF/CSV
@@ -369,21 +369,21 @@ export default function Customers() {
             </div>
 
             {/* Adaptive Context Bar */}
-            <div className="bg-surface border border-white/5 rounded-[1.8rem] md:rounded-[2rem] p-3 md:p-4 flex flex-col md:flex-row gap-4 md:gap-6 items-center justify-between shadow-2xl relative overflow-hidden">
+            <div className="bg-surface border border-border-subtle rounded-[1.8rem] md:rounded-[2rem] p-3 md:p-4 flex flex-col md:flex-row gap-4 md:gap-6 items-center justify-between shadow-2xl relative overflow-hidden">
                 <div className="grid grid-cols-[minmax(0,1fr)] w-full md:w-auto overflow-hidden">
                     <div className="flex items-center gap-2 overflow-x-auto pb-2 md:pb-0 custom-scrollbar pt-1">
                         {['All', 'VIP Members', 'Active Orders'].map(tab => (
                             <button
                                 key={tab}
                                 onClick={() => setActiveTab(tab)}
-                                className={`px-5 py-3 rounded-xl border text-[10px] uppercase tracking-widest transition-all whitespace-nowrap cursor-pointer font-black ${activeTab === tab ? 'bg-primary text-black border-primary shadow-xl shadow-primary/20 scale-105' : 'border-white/5 bg-white/5 text-gray-500 hover:text-white hover:border-white/20'}`}
+                                className={`px-5 py-3 rounded-xl border text-[10px] uppercase tracking-widest transition-all whitespace-nowrap cursor-pointer font-black ${activeTab === tab ? 'bg-primary text-black border-primary shadow-xl shadow-primary/20 scale-105' : 'border-border-subtle bg-surface-light text-text-muted hover:text-text-main hover:border-border-subtle/60'}`}
                             >
                                 {tab === 'All' ? 'All Customers' : tab}
                             </button>
                         ))}
                     </div>
                 </div>
-                <div className="text-[10px] font-black uppercase tracking-[0.2em] text-gray-600 flex items-center gap-2 md:self-center self-end px-2">
+                <div className="text-[10px] font-black uppercase tracking-[0.2em] text-text-muted/60 flex items-center gap-2 md:self-center self-end px-2">
                     {isSearching ? (
                         <span className="flex items-center gap-2 text-primary animate-pulse">
                             <Loader2 className="w-3 h-3 animate-spin" />
@@ -396,14 +396,14 @@ export default function Customers() {
             </div>
 
             {/* Multi-view Customer List */}
-            <div className="bg-surface border border-white/5 rounded-[2rem] md:rounded-[2.5rem] shadow-[0_0_100px_rgba(0,0,0,0.4)] overflow-hidden relative min-w-0">
+            <div className="bg-surface border border-border-subtle rounded-[2rem] md:rounded-[2.5rem] shadow-[0_0_100px_rgba(0,0,0,0.4)] overflow-hidden relative min-w-0">
                 <div className="absolute top-0 left-0 w-1 h-full bg-primary opacity-10"></div>
 
                 {/* Desktop High-Density View (md and above) */}
                 <div className="hidden md:block overflow-x-auto no-scrollbar">
                     <table className="w-full text-left border-collapse">
                         <thead>
-                            <tr className="bg-black/20 border-b border-white/5 text-[9px] font-black uppercase tracking-[0.2em] text-gray-500">
+                            <tr className="bg-surface-light border-b border-border-subtle text-[9px] font-black uppercase tracking-[0.2em] text-text-muted">
                                 <th className="px-8 py-6">Customer Details</th>
                                 <th className="px-8 py-6">Contact Info</th>
                                 <th className="px-8 py-6">Orders</th>
@@ -412,7 +412,7 @@ export default function Customers() {
                                 <th className="px-8 py-6 text-right">Actions</th>
                             </tr>
                         </thead>
-                        <tbody className="divide-y divide-white/[0.03]">
+                        <tbody className="divide-y border-border-subtle">
                             {filteredCustomers.map(customer => (
                                 <CustomerRow
                                     key={customer.id}
@@ -437,7 +437,7 @@ export default function Customers() {
                                     <td colSpan={6} className="px-8 py-8 text-center">
                                         <button
                                             onClick={loadMore}
-                                            className="px-6 py-2 bg-white/5 border border-white/10 rounded-xl text-[10px] font-black text-gray-400 uppercase tracking-widest hover:bg-white/10 transition-all cursor-pointer"
+                                            className="px-6 py-2 bg-surface-light border border-border-subtle rounded-xl text-[10px] font-black text-text-muted uppercase tracking-widest hover:bg-surface-lighter transition-all cursor-pointer"
                                         >
                                             Load More Customers
                                         </button>
@@ -448,7 +448,7 @@ export default function Customers() {
                                 <tr>
                                     <td colSpan={6} className="px-8 py-32 text-center opacity-30 grayscale">
                                         <div className="flex flex-col items-center gap-4">
-                                            <UserX className="w-12 h-12 text-gray-500" />
+                                            <UserX className="w-12 h-12 text-text-muted" />
                                             <p className="text-[10px] font-black uppercase tracking-[0.2em]">No Customers Found</p>
                                         </div>
                                     </td>
@@ -459,7 +459,7 @@ export default function Customers() {
                 </div>
 
                 {/* Mobile Identity Cards View (md below) */}
-                <div className="md:hidden divide-y divide-white/5 p-4 space-y-4">
+                <div className="md:hidden divide-y border-border-subtle p-4 space-y-4">
                     {filteredCustomers.length === 0 ? (
                         <div className="px-8 py-20 text-center opacity-30 grayscale">
                             <div className="flex flex-col items-center gap-4">
@@ -471,11 +471,11 @@ export default function Customers() {
                         filteredCustomers.map(customer => (
                             <div
                                 key={customer.id}
-                                className="bg-black/20 border border-white/5 rounded-3xl p-5 space-y-5 active:bg-white/[0.02] transition-colors"
+                                className="bg-dark/20 border border-border-subtle rounded-3xl p-5 space-y-5 active:bg-surface-light transition-colors"
                             >
                                 <div className="flex justify-between items-start">
                                     <div className="flex items-center gap-4">
-                                        <div className="size-14 rounded-2xl bg-black/40 border border-white/10 shrink-0 overflow-hidden relative">
+                                        <div className="size-14 rounded-2xl bg-surface-lighter border border-border-subtle shrink-0 overflow-hidden relative">
                                             {customer.photoURL ? (
                                                 <img src={customer.photoURL} alt={customer.displayName} className="size-full object-cover" />
                                             ) : (
@@ -484,46 +484,46 @@ export default function Customers() {
                                                 </div>
                                             )}
                                             {customer.statusType === 'vip' && (
-                                                <div className="absolute -top-1 -right-1 size-5 bg-primary rounded-full border-2 border-[#121212] flex items-center justify-center">
+                                                <div className="absolute -top-1 -right-1 size-5 bg-primary rounded-full border-2 border-surface flex items-center justify-center">
                                                     <Star className="w-3 h-3 text-black fill-current" />
                                                 </div>
                                             )}
                                         </div>
                                         <div className="min-w-0">
-                                            <p className="text-white font-black text-sm uppercase truncate tracking-tight">{customer.displayName || 'Anonymous Customer'}</p>
-                                            <p className="text-gray-600 text-[8px] font-black uppercase tracking-widest mt-1">Joined: {customer.createdAt?.seconds ? new Date(customer.createdAt.seconds * 1000).toLocaleDateString() : 'N/A'}</p>
+                                            <p className="text-text-main font-black text-sm uppercase truncate tracking-tight">{customer.displayName || 'Anonymous Customer'}</p>
+                                            <p className="text-text-muted text-[8px] font-black uppercase tracking-widest mt-1">Joined: {customer.createdAt?.seconds ? new Date(customer.createdAt.seconds * 1000).toLocaleDateString() : 'N/A'}</p>
                                         </div>
                                     </div>
                                     <button
                                         onClick={() => setSelectedCustomer(customer)}
-                                        className="size-10 flex items-center justify-center rounded-2xl bg-white/5 border border-white/10 text-gray-500 active:text-primary transition-colors"
+                                        className="size-10 flex items-center justify-center rounded-2xl bg-surface-light border border-border-subtle text-text-muted active:text-primary transition-colors"
                                     >
                                         <Eye className="w-5 h-5" />
                                     </button>
                                 </div>
 
                                 <div className="grid grid-cols-1 gap-3">
-                                    <div className="flex items-center gap-3 px-3 py-2 bg-black/40 rounded-xl border border-white/5">
-                                        <AtSign className="w-3 h-3 text-gray-500" />
-                                        <p className="text-[10px] text-gray-400 font-bold truncate tracking-tight">{customer.email || 'N/A'}</p>
+                                    <div className="flex items-center gap-3 px-3 py-2 bg-surface-lighter rounded-xl border border-border-subtle">
+                                        <AtSign className="w-3 h-3 text-text-muted" />
+                                        <p className="text-[10px] text-text-muted/80 font-bold truncate tracking-tight">{customer.email || 'N/A'}</p>
                                     </div>
-                                    <div className="flex items-center gap-3 px-3 py-2 bg-black/40 rounded-xl border border-white/5">
-                                        <Phone className="w-3 h-3 text-gray-500" />
-                                        <p className="text-[10px] text-gray-400 font-bold tracking-widest">{customer.phoneNumber || customer.whatsappNumber || 'N/A'}</p>
+                                    <div className="flex items-center gap-3 px-3 py-2 bg-surface-lighter rounded-xl border border-border-subtle">
+                                        <Phone className="w-3 h-3 text-text-muted" />
+                                        <p className="text-[10px] text-text-muted/80 font-bold tracking-widest">{customer.phoneNumber || customer.whatsappNumber || 'N/A'}</p>
                                     </div>
                                 </div>
 
-                                <div className="grid grid-cols-2 gap-3 pt-4 border-t border-white/5">
+                                <div className="grid grid-cols-2 gap-3 pt-4 border-t border-border-subtle">
                                     <div className="flex flex-col">
-                                        <p className="text-[7px] font-black text-gray-600 uppercase tracking-widest mb-1">Activity</p>
-                                        <p className="text-white font-black text-xs italic">{customer.totalOrders} Orders</p>
-                                        <p className="text-[7px] text-gray-600 font-bold uppercase mt-0.5">Total Spent: Rs. {customer.totalSpent.toFixed(0)}</p>
+                                        <p className="text-[7px] font-black text-text-muted uppercase tracking-widest mb-1">Activity</p>
+                                        <p className="text-text-main font-black text-xs italic">{customer.totalOrders} Orders</p>
+                                        <p className="text-[7px] text-text-muted font-bold uppercase mt-0.5">Total Spent: Rs. {customer.totalSpent.toFixed(0)}</p>
                                     </div>
                                     <div className="flex flex-col items-end">
-                                        <p className="text-[7px] font-black text-gray-600 uppercase tracking-widest mb-1">Status</p>
+                                        <p className="text-[7px] font-black text-text-muted uppercase tracking-widest mb-1">Status</p>
                                         <span className={`px-2.5 py-1 rounded-lg text-[8px] font-black uppercase border shadow-sm ${customer.statusType === 'vip' ? 'bg-primary/10 text-primary border-primary/20' :
                                             customer.statusType === 'active' ? 'bg-green-500/10 text-green-500 border-green-500/20' :
-                                                'bg-white/5 text-gray-500 border-white/5'
+                                                'bg-surface-light text-text-muted border-border-subtle'
                                             }`}>
                                             {customer.status}
                                         </span>
@@ -539,7 +539,7 @@ export default function Customers() {
                                     </button>
                                     <button
                                         onClick={() => setEditingCustomer(customer)}
-                                        className="size-12 flex items-center justify-center bg-white/5 border border-white/10 rounded-2xl text-gray-500 active:text-primary transition-colors cursor-pointer"
+                                        className="size-12 flex items-center justify-center bg-surface-light border border-border-subtle rounded-2xl text-text-muted active:text-primary transition-colors cursor-pointer"
                                     >
                                         <Edit2 className="w-5 h-5" />
                                     </button>
@@ -591,23 +591,23 @@ export default function Customers() {
 
 function CustomerStatCard({ icon, iconSmall, label, value, trend, isPrimaryValue }: any) {
     return (
-        <div className="bg-surface border border-white/5 p-6 md:p-8 rounded-[1.8rem] md:rounded-[2rem] relative overflow-hidden group hover:border-primary/20 transition-all duration-500 shadow-xl">
+        <div className="bg-surface border border-border-subtle p-6 md:p-8 rounded-[1.8rem] md:rounded-[2rem] relative overflow-hidden group hover:border-primary/20 transition-all duration-500 shadow-xl">
             <div className="absolute -right-4 -top-4 opacity-[0.03] group-hover:opacity-[0.1] transition-all duration-700 transform group-hover:scale-110 group-hover:-rotate-12 translate-x-4 -translate-y-4">
                 {icon}
             </div>
 
             <div className="relative z-10 flex flex-col h-full justify-between">
                 <div className="space-y-4">
-                    <div className="size-12 rounded-2xl bg-white/5 border border-white/10 flex items-center justify-center text-primary group-hover:scale-110 group-hover:bg-primary/10 transition-all duration-500">
+                    <div className="size-12 rounded-2xl bg-surface-light border border-border-subtle flex items-center justify-center text-primary group-hover:scale-110 group-hover:bg-primary/10 transition-all duration-500">
                         {iconSmall}
                     </div>
                     <div>
-                        <p className="text-gray-500 text-[9px] font-black uppercase tracking-[0.25em] mb-1.5">{label}</p>
-                        <h3 className={`text-3xl font-black tracking-tight group-hover:text-primary transition-colors ${isPrimaryValue ? 'text-primary' : 'text-white'}`}>{value}</h3>
+                        <p className="text-text-muted text-[9px] font-black uppercase tracking-[0.25em] mb-1.5">{label}</p>
+                        <h3 className={`text-3xl font-black tracking-tight group-hover:text-primary transition-colors ${isPrimaryValue ? 'text-primary' : 'text-text-main'}`}>{value}</h3>
                     </div>
                 </div>
 
-                <p className="text-gray-700 text-[8px] font-black mt-6 p-2 rounded-lg bg-black/20 border border-white/5 uppercase tracking-widest inline-block w-fit">
+                <p className="text-text-muted/60 text-[8px] font-black mt-6 p-2 rounded-lg bg-surface-light/30 border border-border-subtle uppercase tracking-widest inline-block w-fit">
                     {trend}
                 </p>
             </div>
@@ -622,57 +622,57 @@ function CustomerRow({
         vip: 'bg-primary/10 text-primary border-primary/20',
         active: 'bg-green-500/10 text-green-500 border-green-500/20',
         new: 'bg-blue-500/10 text-blue-400 border-blue-500/20',
-        inactive: 'bg-gray-800 text-gray-500 border-gray-700',
+        inactive: 'bg-surface-light text-text-muted border-border-subtle',
         blocked: 'bg-red-500/10 text-red-500 border-red-500/20'
     };
 
     return (
         <tr
             onClick={onView}
-            className="hover:bg-white/[0.02] transition-colors group cursor-pointer"
+            className="hover:bg-surface-light transition-colors group cursor-pointer"
         >
             <td className="px-8 py-6">
                 <div className="flex items-center gap-4">
-                    <div className="size-11 rounded-xl bg-black/40 border border-white/10 shrink-0 overflow-hidden relative group-hover:border-primary/30 transition-all duration-300">
+                    <div className="size-11 rounded-xl bg-surface-lighter border border-border-subtle shrink-0 overflow-hidden relative group-hover:border-primary/30 transition-all duration-300">
                         {image ? (
                             <img src={image} alt={name} className="size-full object-cover grayscale-[0.5] group-hover:grayscale-0 transition-all" />
                         ) : (
-                            <div className={`size-full flex items-center justify-center font-black text-xs ${statusType === 'vip' ? 'text-primary' : 'text-gray-500'}`}>
+                            <div className={`size-full flex items-center justify-center font-black text-xs ${statusType === 'vip' ? 'text-primary' : 'text-text-muted'}`}>
                                 {initials}
                             </div>
                         )}
                         <div className="absolute inset-0 bg-primary/5 opacity-0 group-hover:opacity-100 transition-opacity"></div>
                     </div>
                     <div className="min-w-0">
-                        <p className="text-white font-black text-sm uppercase tracking-tight group-hover:text-primary transition-colors truncate">{name}</p>
-                        <p className="text-gray-600 text-[9px] font-black uppercase tracking-widest mt-1">{joinDate}</p>
+                        <p className="text-text-main font-black text-sm uppercase tracking-tight group-hover:text-primary transition-colors truncate">{name}</p>
+                        <p className="text-text-muted text-[9px] font-black uppercase tracking-widest mt-1">{joinDate}</p>
                     </div>
                 </div>
             </td>
             <td className="px-8 py-6">
                 <div className="space-y-1.5">
-                    <div className="flex items-center gap-2 text-[10px] font-black text-gray-400 uppercase tracking-tight group-hover:text-white transition-colors">
-                        <AtSign className="w-3 h-3 text-gray-600" />
+                    <div className="flex items-center gap-2 text-[10px] font-black text-text-muted/80 uppercase tracking-tight group-hover:text-text-main transition-colors">
+                        <AtSign className="w-3 h-3 text-text-muted/60" />
                         {email}
                     </div>
-                    <div className="flex items-center gap-2 text-[9px] font-bold text-gray-600 uppercase tracking-widest">
-                        <Phone className="w-3 h-3 text-gray-700" />
+                    <div className="flex items-center gap-2 text-[9px] font-bold text-text-muted/60 uppercase tracking-widest">
+                        <Phone className="w-3 h-3 text-text-muted/40" />
                         {phone}
                     </div>
                 </div>
             </td>
             <td className="px-8 py-6">
                 <div className="space-y-1">
-                    <p className="text-gray-400 font-black text-xs uppercase tracking-tight">{orders}</p>
-                    <p className="text-[9px] font-black text-gray-600 uppercase tracking-widest">{lastOrder}</p>
+                    <p className="text-text-muted font-black text-xs uppercase tracking-tight">{orders}</p>
+                    <p className="text-[9px] font-black text-text-muted/60 uppercase tracking-widest">{lastOrder}</p>
                 </div>
             </td>
-            <td className={`px-8 py-6 text-sm font-black whitespace-nowrap ${statusType === 'vip' ? 'text-primary' : 'text-white'}`}>
+            <td className={`px-8 py-6 text-sm font-black whitespace-nowrap ${statusType === 'vip' ? 'text-primary' : 'text-text-main'}`}>
                 Rs. {spent}
             </td>
             <td className="px-8 py-6">
                 <span className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-lg text-[9px] font-black uppercase border tracking-widest shadow-sm ${statusClasses[statusType]}`}>
-                    <span className={`size-1.5 rounded-full ${statusType === 'vip' ? 'bg-primary shadow-[0_0_8px_rgba(212,175,55,0.5)]' : statusType === 'active' ? 'bg-green-500 shadow-[0_0_8px_rgba(34,197,94,0.5)]' : 'bg-gray-500'}`}></span>
+                    <span className={`size-1.5 rounded-full ${statusType === 'vip' ? 'bg-primary shadow-[0_0_8px_rgba(212,175,55,0.5)]' : statusType === 'active' ? 'bg-green-500 shadow-[0_0_8px_rgba(34,197,94,0.5)]' : 'bg-text-muted'}`}></span>
                     {status}
                 </span>
             </td>
@@ -680,19 +680,19 @@ function CustomerRow({
                 <div className="flex justify-end gap-2 opacity-0 group-hover:opacity-100 transition-all duration-300 transform translate-x-2 group-hover:translate-x-0">
                     <button
                         onClick={(e) => { e.stopPropagation(); onView(); }}
-                        className="size-9 flex items-center justify-center bg-white/5 border border-white/10 rounded-xl text-gray-400 hover:text-white transition-all cursor-pointer"
+                        className="size-9 flex items-center justify-center bg-surface-light border border-border-subtle rounded-xl text-text-muted hover:text-text-main transition-all cursor-pointer"
                     >
                         <Eye className="w-5 h-5" />
                     </button>
                     <button
                         onClick={(e) => { e.stopPropagation(); onEdit(); }}
-                        className="size-9 flex items-center justify-center bg-white/5 border border-white/10 rounded-xl text-gray-500 hover:text-primary transition-all cursor-pointer"
+                        className="size-9 flex items-center justify-center bg-surface-light border border-border-subtle rounded-xl text-text-muted hover:text-primary transition-all cursor-pointer"
                     >
                         <Edit2 className="w-5 h-5" />
                     </button>
                     <button
                         onClick={(e) => { e.stopPropagation(); onDelete(); }}
-                        className="size-9 flex items-center justify-center bg-white/5 border border-white/10 rounded-xl text-gray-500 hover:text-red-500 transition-all cursor-pointer"
+                        className="size-9 flex items-center justify-center bg-surface-light border border-border-subtle rounded-xl text-text-muted hover:text-red-500 transition-all cursor-pointer"
                     >
                         <Trash2 className="w-5 h-5" />
                     </button>

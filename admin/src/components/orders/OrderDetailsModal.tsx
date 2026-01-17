@@ -115,24 +115,24 @@ export default function OrderDetailsModal({ order: initialOrder, onClose }: Orde
 
     return (
         <div className="fixed inset-0 z-[150] flex items-center justify-center p-4">
-            <div className="absolute inset-0 bg-black/80 backdrop-blur-sm no-print" onClick={onClose}></div>
+            <div className="absolute inset-0 bg-black/60 backdrop-blur-sm no-print" onClick={onClose}></div>
 
             {/* Print Friendly Component */}
             <OrderReceipts order={order} settings={settings} printType={activePrintType} />
 
-            <div className="relative bg-[#1a1a1a] border border-white/10 w-full max-w-2xl rounded-2xl md:rounded-3xl overflow-hidden shadow-2xl animate-in zoom-in-95 duration-200 no-print flex flex-col max-h-[90vh]">
+            <div className="relative bg-surface border border-border-subtle w-full max-w-2xl rounded-2xl md:rounded-3xl overflow-hidden shadow-2xl animate-in zoom-in-95 duration-200 no-print flex flex-col max-h-[90vh]">
                 {/* Header */}
-                <div className="p-5 md:p-6 border-b border-white/5 flex justify-between items-center bg-surface shrink-0">
+                <div className="p-5 md:p-6 border-b border-border-subtle flex justify-between items-center bg-surface-light shrink-0">
                     <div>
-                        <h2 className="text-lg md:text-xl font-black text-white flex items-center gap-2 uppercase tracking-tighter">
+                        <h2 className="text-lg md:text-xl font-black text-text-main flex items-center gap-2 uppercase tracking-tighter">
                             Order #{order.orderNumber ? order.orderNumber.toString().padStart(3, '0') : id.slice(-6).toUpperCase()}
-                            <span className={`text-[9px] px-2 py-0.5 rounded-lg border border-white/10 text-gray-400 uppercase font-black tracking-widest bg-black/20`}>
+                            <span className={`text-[9px] px-2 py-0.5 rounded-lg border border-border-subtle text-text-muted uppercase font-black tracking-widest bg-surface-lighter`}>
                                 {status}
                             </span>
                         </h2>
-                        <p className="text-gray-500 text-[10px] md:text-xs mt-1 font-medium">{new Intl.DateTimeFormat('en-US', { dateStyle: 'medium', timeStyle: 'short' }).format(orderDate)}</p>
+                        <p className="text-text-muted text-[10px] md:text-xs mt-1 font-medium">{new Intl.DateTimeFormat('en-US', { dateStyle: 'medium', timeStyle: 'short' }).format(orderDate)}</p>
                     </div>
-                    <button onClick={onClose} className="size-10 flex items-center justify-center hover:bg-white/5 rounded-full text-gray-500 transition-colors cursor-pointer">
+                    <button onClick={onClose} className="size-10 flex items-center justify-center hover:bg-surface-lighter rounded-full text-text-muted hover:text-text-main transition-colors cursor-pointer">
                         <X className="w-5 h-5" />
                     </button>
                 </div>
@@ -146,40 +146,40 @@ export default function OrderDetailsModal({ order: initialOrder, onClose }: Orde
                                     <span className="size-1 bg-primary rounded-full"></span>
                                     Customer Details
                                 </h3>
-                                <div className="bg-white/[0.03] rounded-2xl p-4 border border-white/5 space-y-3">
+                                <div className="bg-surface-light rounded-2xl p-4 border border-border-subtle space-y-3">
                                     <div className="flex items-center gap-3">
-                                        <User className="text-gray-600 w-4 h-4" />
-                                        <span className="text-xs md:text-sm text-white font-black uppercase tracking-tight">{contactInfo?.fullName || 'Guest Customer'}</span>
+                                        <User className="text-text-muted w-4 h-4" />
+                                        <span className="text-xs md:text-sm text-text-main font-black uppercase tracking-tight">{contactInfo?.fullName || 'Guest Customer'}</span>
                                     </div>
                                     <div className="flex items-center gap-3">
-                                        <Phone className="text-gray-600 w-4 h-4" />
-                                        <span className="text-xs md:text-sm text-gray-400 font-bold tracking-widest">{contactInfo?.phoneNumber || 'N/A'}</span>
+                                        <Phone className="text-text-muted w-4 h-4" />
+                                        <span className="text-xs md:text-sm text-text-muted font-bold tracking-widest">{contactInfo?.phoneNumber || 'N/A'}</span>
                                     </div>
                                     <div className="flex items-center gap-3">
-                                        <MessageCircle className="text-gray-600 w-4 h-4" />
-                                        <span className="text-xs md:text-sm text-gray-400 font-bold tracking-widest">{contactInfo?.whatsappNumber || 'N/A'}</span>
+                                        <MessageCircle className="text-text-muted w-4 h-4" />
+                                        <span className="text-xs md:text-sm text-text-muted font-bold tracking-widest">{contactInfo?.whatsappNumber || 'N/A'}</span>
                                     </div>
                                 </div>
                             </section>
 
                             <section>
-                                <h3 className="text-[10px] font-black text-gray-500 uppercase tracking-widest mb-3 flex items-center gap-2">
-                                    <span className="size-1 bg-gray-600 rounded-full"></span>
+                                <h3 className="text-[10px] font-black text-text-muted uppercase tracking-widest mb-3 flex items-center gap-2">
+                                    <span className="size-1 bg-text-muted rounded-full"></span>
                                     Fulfillment info
                                 </h3>
-                                <div className="bg-white/[0.03] rounded-2xl p-4 border border-white/5 space-y-3">
+                                <div className="bg-surface-light rounded-2xl p-4 border border-border-subtle space-y-3">
                                     <div className="flex items-center gap-3">
-                                        {deliveryMethod === 'delivery' ? <Bike className="text-gray-600 w-4 h-4" /> :
-                                            deliveryMethod === 'dine_in' ? <Utensils className="text-gray-600 w-4 h-4" /> :
-                                                <ShoppingBag className="text-gray-600 w-4 h-4" />}
-                                        <span className="text-xs md:text-sm text-white font-black uppercase tracking-widest">
+                                        {deliveryMethod === 'delivery' ? <Bike className="text-text-muted w-4 h-4" /> :
+                                            deliveryMethod === 'dine_in' ? <Utensils className="text-text-muted w-4 h-4" /> :
+                                                <ShoppingBag className="text-text-muted w-4 h-4" />}
+                                        <span className="text-xs md:text-sm text-text-main font-black uppercase tracking-widest">
                                             {deliveryMethod === 'dine_in' ? 'Dine In' : deliveryMethod}
                                         </span>
                                     </div>
                                     {deliveryMethod === 'delivery' && (
                                         <div className="flex items-start gap-3">
-                                            <MapPin className="text-gray-600 w-4 h-4 mt-0.5" />
-                                            <span className="text-xs md:text-sm text-gray-400 font-medium leading-relaxed uppercase tracking-tight">{shippingAddress}</span>
+                                            <MapPin className="text-text-muted w-4 h-4 mt-0.5" />
+                                            <span className="text-xs md:text-sm text-text-muted font-medium leading-relaxed uppercase tracking-tight">{shippingAddress}</span>
                                         </div>
                                     )}
                                     {deliveryMethod === 'dine_in' && order.tableNumber && (
@@ -189,9 +189,9 @@ export default function OrderDetailsModal({ order: initialOrder, onClose }: Orde
                                         </div>
                                     )}
                                     {deliveryInstructions && (
-                                        <div className="mt-3 pt-3 border-t border-white/5">
-                                            <p className="text-[8px] text-gray-600 uppercase font-black tracking-widest mb-1">Logistics Note:</p>
-                                            <p className="text-xs text-blue-300/40 italic">"{deliveryInstructions}"</p>
+                                        <div className="mt-3 pt-3 border-t border-border-subtle">
+                                            <p className="text-[8px] text-text-muted uppercase font-black tracking-widest mb-1">Logistics Note:</p>
+                                            <p className="text-xs text-text-body italic bg-surface-lighter p-3 rounded-xl border border-border-subtle">"{deliveryInstructions}"</p>
                                         </div>
                                     )}
                                 </div>
@@ -208,19 +208,19 @@ export default function OrderDetailsModal({ order: initialOrder, onClose }: Orde
                                         <div className="flex items-center justify-between">
                                             <div className="flex items-center gap-3">
                                                 <Ticket className="text-green-500 w-4 h-4" />
-                                                <span className="text-xs md:text-sm text-white font-black uppercase tracking-widest">{appliedCoupon.code}</span>
+                                                <span className="text-xs md:text-sm text-text-main font-black uppercase tracking-widest">{appliedCoupon.code}</span>
                                             </div>
                                             {discount > 0 && <span className="text-xs md:text-sm text-green-500 font-black">-Rs. {discount.toFixed(0)}</span>}
                                         </div>
                                         {appliedCoupon.freeItems && appliedCoupon.freeItems.length > 0 && (
-                                            <div className="pt-2 border-t border-white/5 space-y-2">
-                                                <p className="text-[8px] text-gray-600 uppercase font-black tracking-widest">Complimentary Assets:</p>
+                                            <div className="pt-2 border-t border-border-subtle space-y-2">
+                                                <p className="text-[8px] text-text-muted uppercase font-black tracking-widest">Complimentary Assets:</p>
                                                 {appliedCoupon.freeItems.map((gift: any, gIdx: number) => (
-                                                    <div key={gIdx} className="flex items-center gap-3 bg-white/5 p-2 rounded-xl border border-white/5">
-                                                        <div className="size-8 rounded-lg border border-white/10 overflow-hidden bg-black/40">
-                                                            <img src={gift.imageUrl} alt={gift.title} className="w-full h-full object-cover grayscale" />
+                                                    <div key={gIdx} className="flex items-center gap-3 bg-surface-lighter p-2 rounded-xl border border-border-subtle">
+                                                        <div className="size-8 rounded-lg border border-border-subtle overflow-hidden bg-surface">
+                                                            <img src={gift.imageUrl} alt={gift.title} className="w-full h-full object-cover" />
                                                         </div>
-                                                        <span className="text-[10px] text-white font-black uppercase tracking-tight">{gift.title}</span>
+                                                        <span className="text-[10px] text-text-main font-black uppercase tracking-tight">{gift.title}</span>
                                                     </div>
                                                 ))}
                                             </div>
@@ -236,10 +236,10 @@ export default function OrderDetailsModal({ order: initialOrder, onClose }: Orde
                                         <span className="size-1 bg-orange-500 rounded-full"></span>
                                         Kitchen Directives
                                     </h3>
-                                    <div className="bg-orange-500/5 rounded-2xl p-4 border border-orange-500/10">
+                                    <div className="bg-orange-500/10 rounded-2xl p-4 border border-orange-500/20">
                                         <div className="flex items-start gap-3">
-                                            <Utensils className="text-orange-400 w-4 h-4 mt-0.5" />
-                                            <p className="text-xs text-amber-200/40 italic leading-relaxed uppercase tracking-tight font-medium">"{kitchenInstructions || instructions}"</p>
+                                            <Utensils className="text-orange-500 w-4 h-4 mt-0.5" />
+                                            <p className="text-xs text-text-body italic leading-relaxed uppercase tracking-tight font-black">"{kitchenInstructions || instructions}"</p>
                                         </div>
                                     </div>
                                 </section>
@@ -252,14 +252,14 @@ export default function OrderDetailsModal({ order: initialOrder, onClose }: Orde
                                         <span className="size-1 bg-blue-500 rounded-full"></span>
                                         Operations Audit
                                     </h3>
-                                    <div className="bg-white/[0.02] rounded-2xl border border-white/5 overflow-hidden">
+                                    <div className="bg-surface-light rounded-2xl border border-border-subtle overflow-hidden">
                                         {timeline.map((entry: any, tIdx: number) => {
                                             const entryDate = entry.at?.seconds ? new Date(entry.at.seconds * 1000) : new Date(entry.at);
                                             const isFinal = tIdx === timeline.length - 1;
                                             return (
-                                                <div key={tIdx} className={`p-4 flex items-start gap-4 ${!isFinal ? 'border-b border-white/[0.03]' : ''}`}>
+                                                <div key={tIdx} className={`p-4 flex items-start gap-4 ${!isFinal ? 'border-b border-border-subtle' : ''}`}>
                                                     <div className="flex flex-col items-center mt-1">
-                                                        <div className={`size-6 rounded-lg border border-white/10 flex items-center justify-center bg-black/40 text-blue-400 shadow-sm shadow-blue-500/10`}>
+                                                        <div className={`size-6 rounded-lg border border-border-subtle flex items-center justify-center bg-surface text-blue-400 shadow-sm shadow-blue-500/10`}>
                                                             {entry.status === 'cooking' ? <CookingPot className="w-3.5 h-3.5" /> :
                                                                 entry.status === 'ready' ? <CheckCircle2 className="w-3.5 h-3.5" /> :
                                                                     entry.status === 'out_for_delivery' ? <Truck className="w-3.5 h-3.5" /> :
@@ -270,15 +270,15 @@ export default function OrderDetailsModal({ order: initialOrder, onClose }: Orde
                                                     </div>
                                                     <div className="flex-1 min-w-0">
                                                         <div className="flex items-center justify-between gap-2">
-                                                            <p className="text-[10px] text-white font-black uppercase tracking-tight">
+                                                            <p className="text-[10px] text-text-main font-black uppercase tracking-tight">
                                                                 {entry.status || entry.action?.replace('_', ' ')}
                                                             </p>
-                                                            <span className="text-[9px] text-gray-600 font-bold uppercase tracking-widest">
+                                                            <span className="text-[9px] text-text-muted font-bold uppercase tracking-widest">
                                                                 {new Intl.DateTimeFormat('en-US', { hour: '2-digit', minute: '2-digit', hour12: true }).format(entryDate)}
                                                             </span>
                                                         </div>
-                                                        <p className="text-[10px] text-gray-500 font-medium">
-                                                            Staff: <span className="text-gray-400 font-black uppercase tracking-tighter">{entry.user?.name || 'System'}</span>
+                                                        <p className="text-[10px] text-text-muted font-medium">
+                                                            Staff: <span className="text-text-muted/80 font-black uppercase tracking-tighter">{entry.user?.name || 'System'}</span>
                                                             {entry.note && <span className="text-blue-400/60 italic ml-2 text-[9px]">({entry.note})</span>}
                                                         </p>
                                                     </div>
@@ -299,17 +299,17 @@ export default function OrderDetailsModal({ order: initialOrder, onClose }: Orde
                                 </h3>
                                 <div className="space-y-3">
                                     {items.map((item: any, idx: number) => (
-                                        <div key={idx} className="bg-white/5 p-4 rounded-xl border border-white/5 space-y-3">
+                                        <div key={idx} className="bg-surface-light p-4 rounded-xl border border-border-subtle space-y-3">
                                             <div className="flex justify-between items-center">
                                                 <div className="flex items-center gap-3">
-                                                    <div className={`size-8 rounded-lg flex items-center justify-center font-black text-xs shrink-0 ${item.isGift ? 'bg-primary text-black' : 'bg-black text-primary border border-primary/20'}`}>
+                                                    <div className={`size-8 rounded-lg flex items-center justify-center font-black text-xs shrink-0 ${item.isGift ? 'bg-primary text-black' : 'bg-surface text-primary border border-primary/20'}`}>
                                                         {item.isGift ? (
                                                             <Gift className="w-4 h-4" />
                                                         ) : item.quantity}
                                                     </div>
                                                     <div className="min-w-0">
                                                         <div className="flex items-center gap-2">
-                                                            <span className="text-xs md:text-sm text-white font-black uppercase tracking-tight truncate">{item.title}</span>
+                                                            <span className="text-xs md:text-sm text-text-main font-black uppercase tracking-tight truncate">{item.title}</span>
                                                             {item.isGift && (
                                                                 <span className="text-[7px] font-black bg-primary text-black px-1.5 py-0.5 rounded uppercase tracking-widest">Free</span>
                                                             )}
@@ -324,18 +324,18 @@ export default function OrderDetailsModal({ order: initialOrder, onClose }: Orde
                                                         )}
                                                     </div>
                                                 </div>
-                                                <span className={`text-xs font-black tracking-widest ${item.isGift ? 'text-green-500' : 'text-gray-500'}`}>
+                                                <span className={`text-xs font-black tracking-widest ${item.isGift ? 'text-green-500' : 'text-text-muted'}`}>
                                                     {item.isGift ? '0' : (item.price * item.quantity).toFixed(0)}
                                                 </span>
                                             </div>
 
                                             {/* Deal Contents Breakdown */}
                                             {item.category === 'deals' && item.items && (
-                                                <div className="pl-11 space-y-2 pt-2 border-t border-white/5">
+                                                <div className="pl-11 space-y-2 pt-2 border-t border-border-subtle">
                                                     {item.items.map((subItem: any, sIdx: number) => (
-                                                        <div key={sIdx} className="flex items-center justify-between text-[9px] font-black uppercase tracking-widest text-gray-600">
+                                                        <div key={sIdx} className="flex items-center justify-between text-[9px] font-black uppercase tracking-widest text-text-muted">
                                                             <span className="flex items-center gap-2">
-                                                                <span className="size-1 rounded-full bg-white/10"></span>
+                                                                <span className="size-1 rounded-full bg-border-subtle"></span>
                                                                 {subItem.productTitle}
                                                                 {subItem.isFree && <span className="text-[7px] text-green-500 px-1 rounded uppercase">Free</span>}
                                                             </span>
@@ -351,7 +351,7 @@ export default function OrderDetailsModal({ order: initialOrder, onClose }: Orde
 
                             <section className="bg-primary/5 rounded-2xl p-5 border border-primary/10">
                                 <div className="space-y-3 mb-5">
-                                    <div className="flex justify-between text-[10px] text-gray-500 uppercase font-black tracking-widest">
+                                    <div className="flex justify-between text-[10px] text-text-muted uppercase font-black tracking-widest">
                                         <span>Subtotal Yield</span>
                                         <span>{subtotal?.toFixed(0)}</span>
                                     </div>
@@ -361,16 +361,16 @@ export default function OrderDetailsModal({ order: initialOrder, onClose }: Orde
                                             <span>{(discount && discount > 0) ? `-${discount.toFixed(0)}` : '0'}</span>
                                         </div>
                                     )}
-                                    <div className="flex justify-between text-[10px] text-gray-500 uppercase font-black tracking-widest">
+                                    <div className="flex justify-between text-[10px] text-text-muted uppercase font-black tracking-widest">
                                         <span>Logistics Fee</span>
                                         <span>{deliveryFee?.toFixed(0)}</span>
                                     </div>
-                                    <div className="flex justify-between text-[10px] text-gray-500 uppercase font-black tracking-widest">
+                                    <div className="flex justify-between text-[10px] text-text-muted uppercase font-black tracking-widest">
                                         <span>Taxation</span>
                                         <span>{tax?.toFixed(0)}</span>
                                     </div>
                                     {packagingCharges > 0 && (
-                                        <div className="flex justify-between text-[10px] text-gray-500 uppercase font-black tracking-widest">
+                                        <div className="flex justify-between text-[10px] text-text-muted uppercase font-black tracking-widest">
                                             <span>Packaging Allocation</span>
                                             <span>{packagingCharges?.toFixed(0)}</span>
                                         </div>
@@ -378,7 +378,7 @@ export default function OrderDetailsModal({ order: initialOrder, onClose }: Orde
                                 </div>
                                 <div className="flex justify-between items-center pt-4 border-t border-primary/20">
                                     <span className="text-primary font-black uppercase tracking-widest text-xs">Total Valuation</span>
-                                    <span className="text-2xl font-black text-white">Rs. {total?.toFixed(0)}</span>
+                                    <span className="text-2xl font-black text-text-main">Rs. {total?.toFixed(0)}</span>
                                 </div>
                             </section>
                         </div>
@@ -386,16 +386,16 @@ export default function OrderDetailsModal({ order: initialOrder, onClose }: Orde
                 </div>
 
                 {/* Footer Actions */}
-                <div className="p-4 md:p-6 bg-surface border-t border-white/5 flex flex-wrap items-center justify-between gap-4 shrink-0">
+                <div className="p-4 md:p-6 bg-surface-light border-t border-border-subtle flex flex-wrap items-center justify-between gap-4 shrink-0">
                     {/* Payment Toggle in Footer */}
-                    <div className="flex items-center gap-4 bg-white/5 px-4 py-2.5 rounded-xl border border-white/5 relative overflow-hidden">
+                    <div className="flex items-center gap-4 bg-surface px-4 py-2.5 rounded-xl border border-border-subtle relative overflow-hidden">
                         {isUpdatingPayment && (
                             <div className="absolute inset-0 bg-primary/10 backdrop-blur-[1px] flex items-center justify-center">
                                 <div className="size-3 border-2 border-primary border-t-transparent rounded-full animate-spin"></div>
                             </div>
                         )}
                         <div className="flex flex-col">
-                            <span className="text-[7px] text-gray-500 font-black uppercase tracking-widest leading-none mb-1">Payment</span>
+                            <span className="text-[7px] text-text-muted font-black uppercase tracking-widest leading-none mb-1">Payment</span>
                             <span className={`text-[9px] font-black uppercase tracking-widest leading-none ${paymentStatus === 'paid' ? 'text-green-500' : 'text-orange-500'}`}>
                                 {paymentStatus === 'paid' ? 'Paid' : 'Unpaid'}
                             </span>
@@ -408,7 +408,7 @@ export default function OrderDetailsModal({ order: initialOrder, onClose }: Orde
                                 className="sr-only peer"
                                 disabled={isUpdatingPayment}
                             />
-                            <div className="w-9 h-5 bg-white/5 rounded-full peer peer-checked:after:translate-x-full after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-gray-600 after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-green-500 peer-checked:after:bg-white border border-white/10"></div>
+                            <div className="w-9 h-5 bg-surface-lighter rounded-full peer peer-checked:after:translate-x-full after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-text-muted after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-green-500 peer-checked:after:bg-white border border-border-subtle"></div>
                         </label>
                     </div>
 
@@ -416,7 +416,7 @@ export default function OrderDetailsModal({ order: initialOrder, onClose }: Orde
                         <button
                             disabled={isPrinting}
                             onClick={() => handlePrint('customer')}
-                            className={`flex-1 md:flex-none flex items-center justify-center gap-2 px-5 py-3 bg-white/5 border border-white/10 text-white rounded-xl font-black uppercase tracking-widest hover:bg-white/10 transition-all text-[10px] cursor-pointer ${isPrinting ? 'opacity-50' : ''}`}
+                            className={`flex-1 md:flex-none flex items-center justify-center gap-2 px-5 py-3 bg-surface border border-border-subtle text-text-main rounded-xl font-black uppercase tracking-widest hover:bg-surface-lighter transition-all text-[10px] cursor-pointer ${isPrinting ? 'opacity-50' : ''}`}
                         >
                             <Receipt className="w-4 h-4" />
                             Bistro SLIP
@@ -429,7 +429,7 @@ export default function OrderDetailsModal({ order: initialOrder, onClose }: Orde
                             <Utensils className="w-4 h-4" />
                             K.O.T
                         </button>
-                        <button onClick={onClose} className="hidden md:block px-6 py-3 bg-white/5 border border-white/10 rounded-xl text-gray-500 font-black uppercase tracking-widest text-[10px] hover:bg-white/10 transition-all cursor-pointer">
+                        <button onClick={onClose} className="hidden md:block px-6 py-3 bg-surface border border-border-subtle rounded-xl text-text-muted font-black uppercase tracking-widest text-[10px] hover:bg-surface-lighter transition-all cursor-pointer">
                             Dismiss
                         </button>
                     </div>

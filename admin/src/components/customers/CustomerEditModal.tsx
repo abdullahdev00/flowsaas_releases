@@ -63,16 +63,16 @@ export default function CustomerEditModal({ customer, onClose }: CustomerEditMod
 
     return (
         <div className="fixed inset-0 z-[160] flex items-center justify-center p-4">
-            <div className="absolute inset-0 bg-black/80 backdrop-blur-md" onClick={onClose}></div>
+            <div className="absolute inset-0 bg-dark/80 backdrop-blur-md" onClick={onClose}></div>
 
-            <div className="relative bg-[#0A0A0A] border border-white/10 w-full max-w-lg rounded-[2.5rem] overflow-hidden shadow-2xl animate-in zoom-in-95 duration-200">
+            <div className="relative bg-surface border border-border-subtle w-full max-w-lg rounded-[2.5rem] overflow-hidden shadow-2xl animate-in zoom-in-95 duration-200">
                 {/* Header */}
-                <div className="p-6 border-b border-white/5 flex justify-between items-center bg-white/[0.02]">
+                <div className="p-6 border-b border-border-subtle flex justify-between items-center bg-surface-light">
                     <div>
-                        <h2 className="text-xl font-black text-white uppercase tracking-tighter">Edit Customer</h2>
-                        <p className="text-gray-500 text-[10px] font-black uppercase tracking-widest mt-1">Update customer details and status</p>
+                        <h2 className="text-xl font-black text-text-main uppercase tracking-tighter">Edit Customer</h2>
+                        <p className="text-text-muted text-[10px] font-black uppercase tracking-widest mt-1">Update customer details and status</p>
                     </div>
-                    <button onClick={onClose} className="size-10 rounded-full flex items-center justify-center text-gray-500 hover:text-white hover:bg-white/5 transition-all cursor-pointer">
+                    <button onClick={onClose} className="size-10 rounded-full flex items-center justify-center text-text-muted hover:text-text-main hover:bg-surface-lighter transition-all cursor-pointer">
                         <span className="material-symbols-outlined">close</span>
                     </button>
                 </div>
@@ -87,59 +87,59 @@ export default function CustomerEditModal({ customer, onClose }: CustomerEditMod
 
                     <div className="space-y-4">
                         <div className="space-y-2">
-                            <label className="text-[10px] font-black text-gray-500 uppercase tracking-widest px-1">Display Name</label>
+                            <label className="text-[10px] font-black text-text-muted uppercase tracking-widest px-1">Display Name</label>
                             <input
                                 type="text"
                                 value={formData.displayName}
                                 onChange={(e) => setFormData({ ...formData, displayName: e.target.value })}
-                                className="w-full bg-white/5 border border-white/10 rounded-2xl px-5 py-4 text-white text-sm font-bold focus:border-primary/50 focus:bg-white/10 outline-none transition-all placeholder:text-gray-700"
+                                className="w-full bg-surface-light border border-border-subtle rounded-2xl px-5 py-4 text-text-main text-sm font-bold focus:border-primary/50 focus:bg-surface-lighter outline-none transition-all placeholder:text-text-muted/40"
                                 placeholder="FullName"
                                 required
                             />
                         </div>
 
                         <div className="space-y-2">
-                            <label className="text-[10px] font-black text-gray-500 uppercase tracking-widest px-1">Email Address</label>
+                            <label className="text-[10px] font-black text-text-muted uppercase tracking-widest px-1">Email Address</label>
                             <input
                                 type="email"
                                 value={formData.email}
                                 onChange={(e) => setFormData({ ...formData, email: e.target.value })}
-                                className="w-full bg-white/5 border border-white/10 rounded-2xl px-5 py-4 text-white text-sm font-bold focus:border-primary/50 focus:bg-white/10 outline-none transition-all placeholder:text-gray-700"
+                                className="w-full bg-surface-light border border-border-subtle rounded-2xl px-5 py-4 text-text-main text-sm font-bold focus:border-primary/50 focus:bg-surface-lighter outline-none transition-all placeholder:text-text-muted/40"
                                 placeholder="email@example.com"
                             />
                         </div>
                         <div className="grid grid-cols-2 gap-4">
                             <div className="space-y-2">
-                                <label className="text-[10px] font-black text-gray-500 uppercase tracking-widest px-1">Phone</label>
+                                <label className="text-[10px] font-black text-text-muted uppercase tracking-widest px-1">Phone</label>
                                 <input
                                     type="text"
                                     value={formData.phoneNumber}
                                     onChange={(e) => setFormData({ ...formData, phoneNumber: e.target.value })}
-                                    className="w-full bg-white/5 border border-white/10 rounded-2xl px-5 py-4 text-white text-sm font-bold focus:border-primary/50 focus:bg-white/10 outline-none transition-all placeholder:text-gray-700"
+                                    className="w-full bg-surface-light border border-border-subtle rounded-2xl px-5 py-4 text-text-main text-sm font-bold focus:border-primary/50 focus:bg-surface-lighter outline-none transition-all placeholder:text-text-muted/40"
                                     placeholder="+92..."
                                 />
                             </div>
                             <div className="space-y-2">
-                                <label className="text-[10px] font-black text-gray-500 uppercase tracking-widest px-1">WhatsApp</label>
+                                <label className="text-[10px] font-black text-text-muted uppercase tracking-widest px-1">WhatsApp</label>
                                 <input
                                     type="text"
                                     value={formData.whatsappNumber}
                                     onChange={(e) => setFormData({ ...formData, whatsappNumber: e.target.value })}
-                                    className="w-full bg-white/5 border border-white/10 rounded-2xl px-5 py-4 text-white text-sm font-bold focus:border-primary/50 focus:bg-white/10 outline-none transition-all placeholder:text-gray-700"
+                                    className="w-full bg-surface-light border border-border-subtle rounded-2xl px-5 py-4 text-text-main text-sm font-bold focus:border-primary/50 focus:bg-surface-lighter outline-none transition-all placeholder:text-text-muted/40"
                                     placeholder="+92..."
                                 />
                             </div>
                         </div>
 
                         {/* Manual VIP Toggle */}
-                        <div className="flex items-center justify-between p-4 bg-white/[0.03] rounded-2xl border border-white/10 group hover:border-primary/30 transition-all">
+                        <div className="flex items-center justify-between p-4 bg-surface-light rounded-2xl border border-border-subtle group hover:border-primary/30 transition-all">
                             <div className="flex items-center gap-3">
-                                <div className={`size-10 rounded-xl flex items-center justify-center ${formData.isVipManual ? 'bg-primary/20 text-primary' : 'bg-white/5 text-gray-500'}`}>
+                                <div className={`size-10 rounded-xl flex items-center justify-center ${formData.isVipManual ? 'bg-primary/20 text-primary' : 'bg-surface-lighter text-text-muted'}`}>
                                     <span className="material-symbols-outlined text-lg">diamond</span>
                                 </div>
                                 <div>
-                                    <p className="text-[10px] font-black text-white uppercase tracking-widest">VIP Status</p>
-                                    <p className="text-[8px] text-gray-500 font-bold uppercase mt-0.5">Mark this customer as VIP manually</p>
+                                    <p className="text-[10px] font-black text-text-main uppercase tracking-widest">VIP Status</p>
+                                    <p className="text-[8px] text-text-muted font-bold uppercase mt-0.5">Mark this customer as VIP manually</p>
                                 </div>
                             </div>
                             <label className="relative inline-flex items-center cursor-pointer">
@@ -149,7 +149,7 @@ export default function CustomerEditModal({ customer, onClose }: CustomerEditMod
                                     onChange={(e) => setFormData({ ...formData, isVipManual: e.target.checked })}
                                     className="sr-only peer"
                                 />
-                                <div className="w-11 h-6 bg-gray-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-primary"></div>
+                                <div className="w-11 h-6 bg-surface-lighter peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-primary"></div>
                             </label>
                         </div>
                     </div>
@@ -178,8 +178,8 @@ export default function CustomerEditModal({ customer, onClose }: CustomerEditMod
                             {customer.isBlocked ? 'Unblock Customer' : 'Block Customer'}
                         </button>
                     </div>
-                </form >
-            </div >
-        </div >
+                </form>
+            </div>
+        </div>
     );
 }

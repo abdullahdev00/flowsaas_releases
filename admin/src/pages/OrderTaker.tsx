@@ -633,7 +633,7 @@ export default function OrderTaker() {
     return (
         <div className={`
             ${isFullScreen
-                ? 'fixed inset-0 z-[9999] bg-[#050505] p-2 lg:p-6 grid grid-cols-1 lg:grid-cols-[1fr_350px] xxl:grid-cols-[1fr_450px] h-screen w-screen'
+                ? 'fixed inset-0 z-[9999] bg-dark p-2 lg:p-6 grid grid-cols-1 lg:grid-cols-[1fr_350px] xxl:grid-cols-[1fr_450px] h-screen w-screen'
                 : 'grid grid-cols-1 lg:grid-cols-[1fr_350px] xxl:grid-cols-[1fr_400px] h-full lg:h-[calc(100vh-120px)] pb-10 lg:pb-0'
             } 
             gap-2 lg:gap-6 animate-in fade-in slide-in-from-bottom-4 duration-700 w-full max-w-full overflow-hidden no-scrollbar
@@ -689,7 +689,7 @@ export default function OrderTaker() {
             </div>
 
             {/* Cart Side */}
-            <div className={`w-full lg:w-auto bg-[#121212] rounded-2xl lg:rounded-[2.5rem] border border-white/5 flex flex-col overflow-hidden shadow-2xl relative ${activeTab === 'menu' ? 'hidden lg:flex' : 'flex'}`}>
+            <div className={`w-full lg:w-auto bg-surface rounded-2xl lg:rounded-[2.5rem] border border-border-subtle flex flex-col overflow-hidden shadow-2xl relative ${activeTab === 'menu' ? 'hidden lg:flex' : 'flex'}`}>
                 <CartSection
                     cart={cart}
                     setCart={setCart}

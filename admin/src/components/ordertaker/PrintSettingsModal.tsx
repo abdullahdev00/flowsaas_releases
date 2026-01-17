@@ -61,14 +61,14 @@ export const PrintSettingsModal: React.FC<PrintSettingsModalProps> = ({
 
     return (
         <div className="fixed inset-0 z-[200] flex items-center justify-center p-4">
-            <div className="absolute inset-0 bg-black/80 backdrop-blur-sm" onClick={onClose}></div>
-            <div className="relative bg-[#0A0A0A] border border-white/10 w-full max-w-md rounded-[2.5rem] overflow-hidden shadow-2xl animate-in zoom-in-95 duration-200">
-                <div className="p-8 pb-4 border-b border-white/5 flex justify-between items-center bg-surface">
+            <div className="absolute inset-0 bg-dark/80 backdrop-blur-sm" onClick={onClose}></div>
+            <div className="relative bg-surface border border-border-subtle w-full max-w-md rounded-[2.5rem] overflow-hidden shadow-2xl animate-in zoom-in-95 duration-200">
+                <div className="p-8 pb-4 border-b border-border-subtle flex justify-between items-center bg-surface">
                     <div>
-                        <h3 className="text-xl font-black text-white uppercase tracking-tighter">Print Protocol</h3>
-                        <p className="text-[10px] text-gray-500 uppercase font-bold tracking-widest">Global Automation Rules</p>
+                        <h3 className="text-xl font-black text-text-main uppercase tracking-tighter">Print Protocol</h3>
+                        <p className="text-[10px] text-text-muted uppercase font-bold tracking-widest">Global Automation Rules</p>
                     </div>
-                    <button onClick={onClose} className="size-10 flex items-center justify-center bg-white/5 rounded-full text-gray-400 hover:text-white transition-colors cursor-pointer">
+                    <button onClick={onClose} className="size-10 flex items-center justify-center bg-surface-light rounded-full text-text-muted hover:text-text-main transition-colors cursor-pointer">
                         <X className="w-5 h-5" />
                     </button>
                 </div>
@@ -78,14 +78,14 @@ export const PrintSettingsModal: React.FC<PrintSettingsModalProps> = ({
                     <div>
                         <div className="flex items-center gap-2 mb-4">
                             <span className="size-1.5 bg-primary rounded-full animate-pulse"></span>
-                            <p className="text-[11px] text-white font-black uppercase tracking-[0.2em]">Customer Bistro Slip</p>
+                            <p className="text-[11px] text-text-main font-black uppercase tracking-[0.2em]">Customer Bistro Slip</p>
                         </div>
                         <div className="grid grid-cols-1 gap-2">
                             {orderTypes.map((item) => (
-                                <div key={`receipt-${item.key}`} className="flex items-center justify-between p-4 bg-white/[0.03] border border-white/5 rounded-2xl">
+                                <div key={`receipt-${item.key}`} className="flex items-center justify-between p-4 bg-surface-light border border-border-subtle rounded-2xl">
                                     <div className="flex items-center gap-3">
-                                        <item.Icon className="text-gray-500 w-[18px] h-[18px]" />
-                                        <span className="text-[10px] font-black text-gray-400 uppercase tracking-widest">{item.label}</span>
+                                        <item.Icon className="text-text-muted w-[18px] h-[18px]" />
+                                        <span className="text-[10px] font-black text-text-muted uppercase tracking-widest">{item.label}</span>
                                     </div>
                                     <label className="relative inline-flex items-center cursor-pointer">
                                         <input
@@ -94,7 +94,7 @@ export const PrintSettingsModal: React.FC<PrintSettingsModalProps> = ({
                                             onChange={() => toggle('receipt', item.key as keyof PrintSettings['receipt'])}
                                             className="sr-only peer"
                                         />
-                                        <div className="w-9 h-5 bg-white/5 rounded-full peer peer-checked:after:translate-x-full after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-gray-600 after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-primary peer-checked:after:bg-black border border-white/10"></div>
+                                        <div className="w-9 h-5 bg-surface-lighter rounded-full peer peer-checked:after:translate-x-full after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-text-muted after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-primary peer-checked:after:bg-black border border-border-subtle"></div>
                                     </label>
                                 </div>
                             ))}
@@ -105,14 +105,14 @@ export const PrintSettingsModal: React.FC<PrintSettingsModalProps> = ({
                     <div>
                         <div className="flex items-center gap-2 mb-4">
                             <span className="size-1.5 bg-orange-500 rounded-full animate-pulse"></span>
-                            <p className="text-[11px] text-white font-black uppercase tracking-[0.2em]">Kitchen Order Ticket (K.O.T)</p>
+                            <p className="text-[11px] text-text-main font-black uppercase tracking-[0.2em]">Kitchen Order Ticket (K.O.T)</p>
                         </div>
                         <div className="grid grid-cols-1 gap-2">
                             {orderTypes.map((item) => (
-                                <div key={`kot-${item.key}`} className="flex items-center justify-between p-4 bg-white/[0.03] border border-white/5 rounded-2xl">
+                                <div key={`kot-${item.key}`} className="flex items-center justify-between p-4 bg-surface-light border border-border-subtle rounded-2xl">
                                     <div className="flex items-center gap-3">
-                                        <item.Icon className="text-gray-500 w-[18px] h-[18px]" />
-                                        <span className="text-[10px] font-black text-gray-400 uppercase tracking-widest">{item.label}</span>
+                                        <item.Icon className="text-text-muted w-[18px] h-[18px]" />
+                                        <span className="text-[10px] font-black text-text-muted uppercase tracking-widest">{item.label}</span>
                                     </div>
                                     <label className="relative inline-flex items-center cursor-pointer">
                                         <input
@@ -121,7 +121,7 @@ export const PrintSettingsModal: React.FC<PrintSettingsModalProps> = ({
                                             onChange={() => toggle('kot', item.key as keyof PrintSettings['kot'])}
                                             className="sr-only peer"
                                         />
-                                        <div className="w-9 h-5 bg-white/5 rounded-full peer peer-checked:after:translate-x-full after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-gray-600 after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-orange-500 peer-checked:after:bg-white border border-white/10"></div>
+                                        <div className="w-9 h-5 bg-surface-lighter rounded-full peer peer-checked:after:translate-x-full after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-text-muted after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-orange-500 peer-checked:after:bg-white border border-border-subtle"></div>
                                     </label>
                                 </div>
                             ))}
@@ -129,10 +129,10 @@ export const PrintSettingsModal: React.FC<PrintSettingsModalProps> = ({
                     </div>
 
                     {features.directPrinting && (
-                        <div className="pt-4 border-t border-white/5">
+                        <div className="pt-4 border-t border-border-subtle">
                             <div className="flex items-center gap-2 mb-4">
                                 <span className={`size-1.5 ${printerConnected ? 'bg-green-500' : 'bg-red-500'} rounded-full animate-pulse`}></span>
-                                <p className="text-[11px] text-white font-black uppercase tracking-[0.2em]">Hardware Connection</p>
+                                <p className="text-[11px] text-text-main font-black uppercase tracking-[0.2em]">Hardware Connection</p>
                             </div>
 
                             <div className="grid grid-cols-2 gap-3">
@@ -141,7 +141,7 @@ export const PrintSettingsModal: React.FC<PrintSettingsModalProps> = ({
                                         const port = await connectSerial();
                                         if (port) setPrinterConnected(true);
                                     }}
-                                    className={`py-4 border-2 ${printerConnected ? 'border-green-500/50 bg-green-500/10 text-green-500' : 'border-white/10 bg-white/5 text-gray-400'} rounded-2xl flex flex-col items-center justify-center gap-2 hover:bg-white/10 transition-all cursor-pointer`}
+                                    className={`py-4 border-2 ${printerConnected ? 'border-green-500/50 bg-green-500/10 text-green-500' : 'border-border-subtle bg-surface-light text-text-muted'} rounded-2xl flex flex-col items-center justify-center gap-2 hover:bg-surface-lighter transition-all cursor-pointer`}
                                 >
                                     <Smartphone className="w-[18px] h-[18px]" />
                                     <span className="text-[8px] font-black uppercase tracking-widest text-center">
@@ -154,7 +154,7 @@ export const PrintSettingsModal: React.FC<PrintSettingsModalProps> = ({
                                         const device = await connectUSB();
                                         if (device) setPrinterConnected(true);
                                     }}
-                                    className={`py-4 border-2 ${printerConnected ? 'border-green-500/50 bg-green-500/10 text-green-500' : 'border-white/10 bg-white/5 text-gray-400'} rounded-2xl flex flex-col items-center justify-center gap-2 hover:bg-white/10 transition-all cursor-pointer`}
+                                    className={`py-4 border-2 ${printerConnected ? 'border-green-500/50 bg-green-500/10 text-green-500' : 'border-border-subtle bg-surface-light text-text-muted'} rounded-2xl flex flex-col items-center justify-center gap-2 hover:bg-surface-lighter transition-all cursor-pointer`}
                                 >
                                     <Usb className="w-[18px] h-[18px]" />
                                     <span className="text-[8px] font-black uppercase tracking-widest text-center">
@@ -165,14 +165,14 @@ export const PrintSettingsModal: React.FC<PrintSettingsModalProps> = ({
 
                             <div className="mt-4 p-4 bg-yellow-500/10 border border-yellow-500/20 rounded-2xl">
                                 <p className="text-[9px] text-yellow-500 font-bold uppercase mb-2">Troubleshooting "Access Denied":</p>
-                                <ul className="text-[8px] text-gray-400 space-y-1 list-disc pl-3">
+                                <ul className="text-[8px] text-text-muted space-y-1 list-disc pl-3">
                                     <li>Windows is blocking the printer driver.</li>
                                     <li>Use <b>Zadig</b> tool to change driver to <b>WinUSB</b>.</li>
                                     <li>OR install <b>Virtual COM Driver</b> for Serial connection.</li>
                                 </ul>
                             </div>
 
-                            <p className="text-[8px] text-gray-500 mt-3 text-center leading-relaxed">
+                            <p className="text-[8px] text-text-muted mt-3 text-center leading-relaxed">
                                 {printerConnected
                                     ? 'PRINTER ACTIVE: Direct thermal printing enabled.'
                                     : 'USB users should try "Direct USB". If error persists, Windows driver is locking the device.'}
@@ -188,7 +188,7 @@ export const PrintSettingsModal: React.FC<PrintSettingsModalProps> = ({
                     >
                         Save Configuration
                     </button>
-                    <p className="text-[8px] text-gray-600 text-center mt-4 uppercase font-bold tracking-[0.2em]">Settings saved per terminal session</p>
+                    <p className="text-[8px] text-text-muted/80 text-center mt-4 uppercase font-bold tracking-[0.2em]">Settings saved per terminal session</p>
                 </div>
             </div>
         </div>

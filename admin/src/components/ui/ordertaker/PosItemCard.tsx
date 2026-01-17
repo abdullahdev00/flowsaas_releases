@@ -22,9 +22,9 @@ const PosItemCard: FC<PosItemCardProps> = ({ item, addToCart, viewMode }) => {
         return (
             <button
                 onClick={handleClick}
-                className="group w-full bg-[#121212] rounded-xl border border-white/5 p-2 flex items-center gap-3 transition-all hover:border-primary/50 hover:bg-white/[0.02] cursor-pointer"
+                className="group w-full bg-surface-light rounded-xl border border-border-subtle p-2 flex items-center gap-3 transition-all hover:border-primary/50 hover:bg-surface-lighter cursor-pointer"
             >
-                <div className="size-12 rounded-lg overflow-hidden border border-white/10 shrink-0">
+                <div className="size-12 rounded-lg overflow-hidden border border-border-subtle shrink-0">
                     <img
                         src={item.imageUrl}
                         alt={item.title}
@@ -32,7 +32,7 @@ const PosItemCard: FC<PosItemCardProps> = ({ item, addToCart, viewMode }) => {
                     />
                 </div>
                 <div className="flex-1 min-w-0 text-left">
-                    <h4 className="text-white font-black text-[10px] lg:text-sm truncate uppercase tracking-tight">
+                    <h4 className="text-text-main font-black text-[10px] lg:text-sm truncate uppercase tracking-tight">
                         {item.title}
                     </h4>
                     <p className="text-primary font-black text-[9px] lg:text-xs">
@@ -58,7 +58,7 @@ const PosItemCard: FC<PosItemCardProps> = ({ item, addToCart, viewMode }) => {
     return (
         <button
             onClick={handleClick}
-            className="group relative bg-[#121212] rounded-lg lg:rounded-2xl border border-white/5 overflow-hidden transition-all hover:border-primary/50 text-left hover:shadow-xl hover:shadow-primary/5 h-fit w-full cursor-pointer"
+            className="group relative bg-surface-light rounded-lg lg:rounded-2xl border border-border-subtle overflow-hidden transition-all hover:border-primary/50 text-left hover:shadow-xl hover:shadow-primary/5 h-fit w-full cursor-pointer"
         >
             <div className="aspect-[4/3] overflow-hidden relative">
                 <img

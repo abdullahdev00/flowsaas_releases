@@ -61,11 +61,15 @@ Hum Google Firebase ka powerful infrastructure use karte hain:
 
 ## 💰 Investment Plans
 
-| Plan | Setup Cost (Ek Baar) | Monthly (Maintenance) | Best For |
+| Plan | Development (Advance) | Software Fee (Monthly) | Infrastructure (Cloud) |
 | :--- | :--- | :--- | :--- |
-| **Plan 1: Advanced Subscription** | 25,000 (Admin) + 25,000 (Customer) | 2,500 (Admin) + 2,500 (Customer) | Growing Businesses |
-| **Plan 2: Lifetime License** | 250,000 (Admin) + 250,000 (Customer) | **Rs. 0 (Lifetime Free)** | Stable Enterprises |
+| **Plan 1: Zero Advance** | **Rs. 0 (Zero)** | 5,000 (Admin) + 5,000 (Web) | Pay-As-You-Go (Apna Card) |
+| **Plan 2: Advanced Subscription**| Rs. 50,000 (One-time) | 2,500 (Admin) + 2,500 (Web) | Pay-As-You-Go (Apna Card) |
+| **Plan 3: Lifetime License** | Rs. 500,000 (One-time) | **Rs. 0 (Lifetime Free)** | Pay-As-You-Go (Apna Card) |
 
 ---
+
+### 📞 Rabta Karein (Contact Us)
+**Mobile/WhatsApp:** 03054288892
 
 ### **TechDine: Apna Brand Banao. Business ko Empire me Badlo.**

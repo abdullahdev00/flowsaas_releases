@@ -40,10 +40,10 @@ export default function CheckoutForm({
             if (isCounterOrder) return; // Kiosk is fixed
             if (deliveryMethod === 'delivery' && !settings.orderMethods.delivery) {
                 if (settings.orderMethods.pickup) setDeliveryMethod('pickup');
-                else if (settings.orderMethods.dineIn && tableNumber) setDeliveryMethod('dine-in');
+                else if (settings.orderMethods.dineIn && tableNumber) setDeliveryMethod('dine_in');
             } else if (deliveryMethod === 'pickup' && !settings.orderMethods.pickup) {
                 if (settings.orderMethods.delivery) setDeliveryMethod('delivery');
-                else if (settings.orderMethods.dineIn && tableNumber) setDeliveryMethod('dine-in');
+                else if (settings.orderMethods.dineIn && tableNumber) setDeliveryMethod('dine_in');
             }
         }
     }, [settings, deliveryMethod, tableNumber, isCounterOrder]);
@@ -143,9 +143,9 @@ export default function CheckoutForm({
                     </p>
                 )}
                 <div className="mt-1">
-                    <div className={`flex items-start gap-4 p-5 rounded-xl border ${deliveryMethod === 'dine-in' ? 'bg-primary/5 border-primary/30' : 'bg-darker border-primary/20'}`}>
-                        <div className={`p-2.5 rounded-full border ${deliveryMethod === 'dine-in' ? 'bg-primary/20 text-primary border-primary/30' : 'bg-primary/10 text-primary border-primary/20'}`}>
-                            {deliveryMethod === 'dine-in' ? <Armchair size={24} /> : <Clock size={24} />}
+                    <div className={`flex items-start gap-4 p-5 rounded-xl border ${deliveryMethod === 'dine_in' ? 'bg-primary/5 border-primary/30' : 'bg-darker border-primary/20'}`}>
+                        <div className={`p-2.5 rounded-full border ${deliveryMethod === 'dine_in' ? 'bg-primary/20 text-primary border-primary/30' : 'bg-primary/10 text-primary border-primary/20'}`}>
+                            {deliveryMethod === 'dine_in' ? <Armchair size={24} /> : <Clock size={24} />}
                         </div>
                         <div>
                             <p className="text-base font-semibold text-main tracking-wide whitespace-nowrap">

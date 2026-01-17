@@ -61,35 +61,35 @@ function OrderStatCard({ icon, count, label, badge, color }: any) {
             bar: 'bg-primary'
         },
         red: {
-            text: 'text-red-500',
+            text: 'text-red-600',
             bg: 'bg-red-500/10',
             border: 'border-red-500/20',
-            tagBg: 'bg-red-900/20',
-            tagText: 'text-red-400',
+            tagBg: 'bg-red-500/10',
+            tagText: 'text-red-600',
             bar: 'bg-red-500'
         },
         orange: {
-            text: 'text-orange-500',
+            text: 'text-orange-600',
             bg: 'bg-orange-500/10',
             border: 'border-orange-500/20',
-            tagBg: 'bg-orange-900/20',
-            tagText: 'text-orange-400',
+            tagBg: 'bg-orange-500/10',
+            tagText: 'text-orange-600',
             bar: 'bg-orange-500'
         },
         green: {
-            text: 'text-green-500',
+            text: 'text-green-600',
             bg: 'bg-green-500/10',
             border: 'border-green-500/20',
-            tagBg: 'bg-green-900/20',
-            tagText: 'text-green-400',
+            tagBg: 'bg-green-500/10',
+            tagText: 'text-green-600',
             bar: 'bg-green-500'
         },
         indigo: {
-            text: 'text-indigo-400',
+            text: 'text-indigo-500',
             bg: 'bg-indigo-500/10',
             border: 'border-indigo-500/20',
-            tagBg: 'bg-indigo-900/20',
-            tagText: 'text-indigo-300',
+            tagBg: 'bg-indigo-500/10',
+            tagText: 'text-indigo-500',
             bar: 'bg-indigo-500'
         }
     };
@@ -97,7 +97,7 @@ function OrderStatCard({ icon, count, label, badge, color }: any) {
     const styles = allStyles[color] || allStyles.primary;
 
     return (
-        <div className="bg-surface p-2.5 md:p-6 rounded-xl md:rounded-3xl border border-white/5 relative overflow-hidden group hover:border-primary/30 transition-all flex flex-col justify-between min-h-[100px] md:min-h-[160px] min-w-0 w-full">
+        <div className="bg-surface p-2.5 md:p-6 rounded-xl md:rounded-3xl border border-border-subtle relative overflow-hidden group hover:border-primary/30 transition-all flex flex-col justify-between min-h-[100px] md:min-h-[160px] min-w-0 w-full">
             <div className="flex justify-between items-start">
                 <div className={`p-1.5 md:p-3 ${styles.bg} rounded-lg md:rounded-xl ${styles.text} border ${styles.border}`}>
                     {icon}
@@ -107,8 +107,8 @@ function OrderStatCard({ icon, count, label, badge, color }: any) {
                 </span>
             </div>
             <div className="mt-2 md:mt-3">
-                <h3 className="text-lg md:text-4xl font-black text-white tracking-tight leading-none mb-0.5 md:mb-1">{count}</h3>
-                <p className="text-gray-500 text-[8px] md:text-sm font-black uppercase tracking-widest leading-none">{label}</p>
+                <h3 className="text-lg md:text-4xl font-black text-text-main tracking-tight leading-none mb-0.5 md:mb-1">{count}</h3>
+                <p className="text-text-muted text-[8px] md:text-sm font-black uppercase tracking-widest leading-none">{label}</p>
             </div>
             <div className={`absolute bottom-0 left-0 w-full h-1 ${styles.bar} opacity-20 group-hover:opacity-100 transition-all`}></div>
         </div>

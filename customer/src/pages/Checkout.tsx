@@ -11,7 +11,7 @@ import { useOrderStore } from '../store/useOrderStore';
 import { useSettingsStore } from '../store/useSettingsStore';
 import { updateAnalyticsVault } from '../utils/analytics_vault';
 
-export type DeliveryMethod = 'delivery' | 'pickup' | 'dine-in' | 'kiosk';
+export type DeliveryMethod = 'delivery' | 'pickup' | 'dine_in' | 'kiosk';
 
 export default function Checkout() {
     const { profile, updateProfile } = useUserProfileStore();
@@ -20,7 +20,7 @@ export default function Checkout() {
     const { settings } = useSettingsStore();
 
     const [deliveryMethod, setDeliveryMethod] = useState<DeliveryMethod>(
-        isCounterOrder ? 'pickup' : (tableNumber ? 'dine-in' : 'delivery')
+        isCounterOrder ? 'pickup' : (tableNumber ? 'dine_in' : 'delivery')
     );
     const [selectedAddressId, setSelectedAddressId] = useState<string | null>(null);
     const [isProcessing, setIsProcessing] = useState(false);
@@ -34,7 +34,7 @@ export default function Checkout() {
             if (isCounterOrder) {
                 setDeliveryMethod('pickup');
             } else {
-                setDeliveryMethod('dine-in');
+                setDeliveryMethod('dine_in');
             }
         }
     }, [tableNumber, isCounterOrder]);
@@ -97,7 +97,7 @@ export default function Checkout() {
                 alert("Sorry, the self-service kiosk is currently unavailable.");
                 return;
             }
-            if (deliveryMethod === 'dine-in') {
+            if (deliveryMethod === 'dine_in') {
                 if (!settings.orderMethods.dineIn) {
                     alert("Sorry, dine-in is currently unavailable.");
                     return;
@@ -246,7 +246,7 @@ export default function Checkout() {
             const initialStatus = isCounterOrder ? (settings?.orderVerification?.counter === false ? 'pending' : 'waiting_payment') : (
                 (deliveryMethod === 'delivery' && settings?.orderVerification?.delivery) ||
                 (deliveryMethod === 'pickup' && settings?.orderVerification?.pickup) ||
-                (deliveryMethod === 'dine-in' && settings?.orderVerification?.dineIn)
+                (deliveryMethod === 'dine_in' && settings?.orderVerification?.dineIn)
             ) ? 'verifying' : 'pending';
 
             // 3. GENERATE LOCAL ID & DOC REFERENCE
@@ -271,13 +271,13 @@ export default function Checkout() {
                 serviceCharges: serviceCharges || 0, packingFee: packingFee || 0,
                 packagingCharges: packingFee || 0, total: total || 0,
                 deliveryMethod: isCounterOrder ? 'kiosk' : (deliveryMethod || 'pickup'),
-                tableNumber: isCounterOrder ? 'Counter' : (deliveryMethod === 'dine-in' ? (tableNumber || 'Unknown') : null),
+                tableNumber: isCounterOrder ? 'Counter' : (deliveryMethod === 'dine_in' ? (tableNumber || 'Unknown') : null),
                 contactInfo: {
                     fullName: formData.fullName || "",
                     phoneNumber: formData.phoneNumber || "",
                     whatsappNumber: formData.whatsappNumber || "",
                 },
-                shippingAddress: isCounterOrder ? 'Self-Service Kiosk' : (deliveryMethod === 'dine-in' ? `Table ${tableNumber || '?'}` : (formData.address || "")).toString(),
+                shippingAddress: isCounterOrder ? 'Self-Service Kiosk' : (deliveryMethod === 'dine_in' ? `Table ${tableNumber || '?'}` : (finalAddress || "")).toString(),
                 kitchenInstructions: useCartStore.getState().kitchenInstructions || "",
                 deliveryInstructions: formData.deliveryInstructions || "",
                 instructions: formData.deliveryInstructions || "",
@@ -295,7 +295,7 @@ export default function Checkout() {
                     items: orderItems as any,
                     subtotal, deliveryFee, tax, serviceCharges, packingFee, total,
                     deliveryMethod,
-                    tableNumber: deliveryMethod === 'dine-in' ? tableNumber : null,
+                    tableNumber: deliveryMethod === 'dine_in' ? tableNumber : null,
                     shippingAddress: orderPayload.shippingAddress,
                     status: initialStatus,
                     createdAt: Date.now()

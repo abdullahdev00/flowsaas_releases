@@ -74,7 +74,7 @@ export default function OrderSuccess({ orderId, orderNumber, deliveryMethod, tab
                                 <span className="text-[8px] font-black text-muted uppercase tracking-widest leading-none">Protocol</span>
                                 <div className="flex items-center gap-2 mt-1">
                                     <div className="text-primary shrink-0">
-                                        {deliveryMethod === 'dine-in' ? <Armchair size={12} /> :
+                                        {deliveryMethod === 'dine_in' ? <Armchair size={12} /> :
                                             deliveryMethod === 'kiosk' ? <Banknote size={12} /> :
                                                 deliveryMethod === 'pickup' ? <Store size={12} /> : <Truck size={12} />}
                                     </div>
@@ -86,7 +86,7 @@ export default function OrderSuccess({ orderId, orderNumber, deliveryMethod, tab
                             <div className="border border-dark/5 bg-dark/5 p-3 md:p-4 rounded-xl md:rounded-2xl flex flex-col gap-1">
                                 <span className="text-[8px] font-black text-muted uppercase tracking-widest leading-none">Service</span>
                                 <span className="text-[9px] md:text-[10px] font-black text-main uppercase tracking-tight mt-1 truncate">
-                                    {deliveryMethod === 'dine-in' ? `Table ${tableNumber}` : 'Priority Prep'}
+                                    {deliveryMethod === 'dine_in' ? `Table ${tableNumber}` : 'Priority Prep'}
                                 </span>
                             </div>
                         </div>

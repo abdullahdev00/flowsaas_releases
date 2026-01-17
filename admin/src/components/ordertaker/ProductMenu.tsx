@@ -26,12 +26,12 @@ const ProductMenu: FC<ProductMenuProps> = ({
             <div className="flex items-center gap-2 w-full overflow-hidden">
                 {/* Categories Scroll Wrapper */}
                 <div className="grid grid-cols-[minmax(0,1fr)] flex-1 overflow-hidden">
-                    <div className="flex flex-nowrap gap-1 lg:gap-3 overflow-x-auto pb-2 custom-scrollbar scroll-smooth">
+                    <div className="flex flex-nowrap gap-1 lg:gap-3 overflow-x-auto pb-2 no-scrollbar scroll-smooth">
                         <button
                             onClick={() => setSelectedCategory('all')}
                             className={`shrink-0 px-4 lg:px-8 py-2.5 lg:py-3.5 rounded-xl font-black text-[9px] lg:text-sm uppercase tracking-widest transition-all whitespace-nowrap border cursor-pointer ${selectedCategory === 'all'
                                 ? 'bg-primary border-primary text-black shadow-lg shadow-primary/20'
-                                : 'bg-white/5 border-white/5 text-gray-400 hover:text-white hover:border-white/10'
+                                : 'bg-surface border-border-subtle text-text-muted hover:text-text-main hover:border-primary/20'
                                 }`}
                         >
                             All
@@ -41,7 +41,7 @@ const ProductMenu: FC<ProductMenuProps> = ({
                             onClick={() => setSelectedCategory('deals')}
                             className={`shrink-0 px-4 lg:px-8 py-2.5 lg:py-3.5 rounded-xl font-black text-[9px] lg:text-sm uppercase tracking-widest transition-all whitespace-nowrap border cursor-pointer ${selectedCategory === 'deals'
                                 ? 'bg-amber-500 border-amber-500 text-black shadow-lg shadow-amber-500/20'
-                                : 'bg-white/5 border-white/5 text-gray-400 hover:text-white hover:border-white/10'
+                                : 'bg-surface border-border-subtle text-text-muted hover:text-text-main hover:border-primary/20'
                                 }`}
                         >
                             🔥 Deals
@@ -53,7 +53,7 @@ const ProductMenu: FC<ProductMenuProps> = ({
                                 onClick={() => setSelectedCategory(cat.id)}
                                 className={`shrink-0 px-4 lg:px-8 py-2.5 lg:py-3.5 rounded-xl font-black text-[9px] lg:text-sm uppercase tracking-widest transition-all whitespace-nowrap border cursor-pointer ${selectedCategory === cat.id
                                     ? 'bg-primary border-primary text-black shadow-lg shadow-primary/20'
-                                    : 'bg-white/5 border-white/5 text-gray-400 hover:text-white hover:border-white/10'
+                                    : 'bg-surface border-border-subtle text-text-muted hover:text-text-main hover:border-primary/20'
                                     }`}
                             >
                                 {cat.label}
@@ -63,16 +63,16 @@ const ProductMenu: FC<ProductMenuProps> = ({
                 </div>
 
                 {/* View Toggle */}
-                <div className="flex bg-black/40 p-0.5 rounded-lg border border-white/5 shrink-0">
+                <div className="flex bg-surface-lighter p-0.5 rounded-lg border border-border-subtle shrink-0">
                     <button
                         onClick={() => setViewMode('grid')}
-                        className={`p-1 lg:p-1.5 rounded-md transition-all cursor-pointer ${viewMode === 'grid' ? 'bg-primary text-black' : 'text-gray-500 hover:text-white'}`}
+                        className={`p-1 lg:p-1.5 rounded-md transition-all cursor-pointer ${viewMode === 'grid' ? 'bg-primary text-black' : 'text-text-muted hover:text-text-main'}`}
                     >
                         <LayoutGrid className="w-4 h-4 lg:w-[18px] lg:h-[18px]" />
                     </button>
                     <button
                         onClick={() => setViewMode('list')}
-                        className={`p-1 lg:p-1.5 rounded-md transition-all cursor-pointer ${viewMode === 'list' ? 'bg-primary text-black' : 'text-gray-500 hover:text-white'}`}
+                        className={`p-1 lg:p-1.5 rounded-md transition-all cursor-pointer ${viewMode === 'list' ? 'bg-primary text-black' : 'text-text-muted hover:text-text-main'}`}
                     >
                         <List className="w-4 h-4 lg:w-[18px] lg:h-[18px]" />
                     </button>

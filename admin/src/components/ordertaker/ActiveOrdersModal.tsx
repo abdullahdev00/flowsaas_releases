@@ -34,33 +34,33 @@ const ActiveOrdersModal: FC<ActiveOrdersModalProps> = ({ orders, onClose, onEdit
 
     return (
         <div
-            className="fixed inset-0 z-[200] flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm cursor-default"
+            className="fixed inset-0 z-[200] flex items-center justify-center p-4 bg-dark/80 backdrop-blur-sm cursor-default"
             onClick={onClose}
         >
             <div
-                className="bg-[#1a1a1a] border border-white/10 w-full max-w-2xl rounded-3xl overflow-hidden shadow-2xl flex flex-col max-h-[85vh] animate-in zoom-in-95 duration-200"
+                className="bg-surface border border-border-subtle w-full max-w-2xl rounded-3xl overflow-hidden shadow-2xl flex flex-col max-h-[85vh] animate-in zoom-in-95 duration-200"
                 onClick={(e) => e.stopPropagation()}
             >
-                <div className="p-6 border-b border-white/5 flex flex-col gap-6 bg-surface">
+                <div className="p-6 border-b border-border-subtle flex flex-col gap-6 bg-surface">
                     <div className="flex justify-between items-center">
-                        <h2 className="text-xl font-black text-white uppercase tracking-tighter flex items-center gap-2">
+                        <h2 className="text-xl font-black text-text-main uppercase tracking-tighter flex items-center gap-2">
                             <History className="text-primary w-6 h-6" />
                             Active Orders
                         </h2>
-                        <button onClick={onClose} className="size-10 rounded-full hover:bg-white/5 flex items-center justify-center text-gray-500 transition-colors cursor-pointer">
+                        <button onClick={onClose} className="size-10 rounded-full hover:bg-surface-light flex items-center justify-center text-text-muted transition-colors cursor-pointer">
                             <X className="w-5 h-5" />
                         </button>
                     </div>
 
                     {/* Local Filter Tabs */}
-                    <div className="flex bg-black/40 p-1 rounded-2xl border border-white/5 w-full">
+                    <div className="flex bg-dark/40 p-1 rounded-2xl border border-border-subtle w-full">
                         {filterTabs.map((tab) => (
                             <button
                                 key={tab.id}
                                 onClick={() => setFilter(tab.id)}
                                 className={`flex-1 flex items-center justify-center gap-2 py-2.5 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all cursor-pointer ${filter === tab.id
-                                        ? 'bg-primary text-black shadow-lg shadow-primary/20'
-                                        : 'text-gray-500 hover:text-white hover:bg-white/5'
+                                    ? 'bg-primary text-black shadow-lg shadow-primary/20'
+                                    : 'text-text-muted hover:text-text-main hover:bg-surface-light'
                                     }`}
                             >
                                 <tab.icon className="size-4" />
@@ -73,39 +73,39 @@ const ActiveOrdersModal: FC<ActiveOrdersModalProps> = ({ orders, onClose, onEdit
                 <div className="flex-1 overflow-y-auto p-4 space-y-3 custom-scrollbar">
                     {filteredOrders.length === 0 ? (
                         <div className="py-24 text-center">
-                            <div className="size-20 bg-white/5 rounded-full flex items-center justify-center mx-auto mb-4 opacity-20">
+                            <div className="size-20 bg-surface-light rounded-full flex items-center justify-center mx-auto mb-4 opacity-20">
                                 <PackageOpen className="w-10 h-10" />
                             </div>
-                            <p className="font-black uppercase tracking-widest text-[10px] text-gray-600">No {filter !== 'all' ? filter.replace('_', ' ') : ''} orders found</p>
+                            <p className="font-black uppercase tracking-widest text-[10px] text-text-muted">No {filter !== 'all' ? filter.replace('_', ' ') : ''} orders found</p>
                         </div>
                     ) : (
                         filteredOrders.map((order) => (
-                            <div key={order.id} className="bg-white/5 border border-white/10 rounded-2xl p-4 flex items-center justify-between group hover:bg-white/[0.08] transition-all">
+                            <div key={order.id} className="bg-surface-light border border-border-subtle rounded-2xl p-4 flex items-center justify-between group hover:bg-surface-lighter transition-all">
                                 <div className="space-y-1">
                                     <div className="flex items-center gap-2">
-                                        <span className="text-xs font-black text-white uppercase tracking-tighter">
+                                        <span className="text-xs font-black text-text-main uppercase tracking-tighter">
                                             #{order.orderNumber ? order.orderNumber.toString().padStart(3, '0') : order.id.slice(-6).toUpperCase()}
                                         </span>
-                                        <span className={`text-[8px] px-2 py-0.5 rounded-lg border border-white/10 text-primary uppercase font-black tracking-widest bg-primary/5`}>
+                                        <span className={`text-[8px] px-2 py-0.5 rounded-lg border border-border-subtle text-primary uppercase font-black tracking-widest bg-primary/5`}>
                                             {order.deliveryMethod}
                                         </span>
                                         {order.tableNumber && (
-                                            <span className="text-[8px] px-2 py-0.5 rounded-lg border border-white/10 text-orange-400 uppercase font-black tracking-widest bg-orange-400/5">
+                                            <span className="text-[8px] px-2 py-0.5 rounded-lg border border-border-subtle text-orange-400 uppercase font-black tracking-widest bg-orange-400/5">
                                                 Table {order.tableNumber}
                                             </span>
                                         )}
                                     </div>
-                                    <p className="text-[10px] text-gray-400 font-bold uppercase tracking-widest">
+                                    <p className="text-[10px] text-text-muted font-bold uppercase tracking-widest">
                                         {order.contactInfo?.fullName || 'Customer'} • Rs. {order.total?.toFixed(0) || '0'}
                                     </p>
-                                    <p className="text-[9px] text-gray-500 italic">
+                                    <p className="text-[9px] text-text-muted italic">
                                         {order.items?.length || 0} Items • {order.createdAt?.seconds ? new Date(order.createdAt.seconds * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : 'Just now'}
                                     </p>
                                 </div>
                                 <div className="flex items-center gap-2">
                                     <button
                                         onClick={() => onPrint(order)}
-                                        className="size-10 rounded-xl bg-white/5 border border-white/10 flex items-center justify-center text-gray-400 hover:text-white hover:bg-white/10 transition-all cursor-pointer"
+                                        className="size-10 rounded-xl bg-surface-light border border-border-subtle flex items-center justify-center text-text-muted hover:text-text-main hover:bg-surface-lighter transition-all cursor-pointer"
                                         title="Print Receipt"
                                     >
                                         <Printer className="w-4 h-4" />
@@ -122,8 +122,8 @@ const ActiveOrdersModal: FC<ActiveOrdersModalProps> = ({ orders, onClose, onEdit
                     )}
                 </div>
 
-                <div className="p-4 bg-black/20 border-t border-white/5 text-center">
-                    <p className="text-[8px] text-gray-500 font-black uppercase tracking-[0.3em]">Hafiz Sons POS Terminal — Filtered View</p>
+                <div className="p-4 bg-dark/20 border-t border-border-subtle text-center">
+                    <p className="text-[8px] text-text-muted font-black uppercase tracking-[0.3em]">Hafiz Sons POS Terminal — Filtered View</p>
                 </div>
             </div>
         </div>

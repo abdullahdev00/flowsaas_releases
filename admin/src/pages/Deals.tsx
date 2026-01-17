@@ -148,8 +148,8 @@ export default function Deals() {
             {/* Header */}
             <div className="flex flex-col md:flex-row md:items-end justify-between gap-6 mb-2">
                 <div>
-                    <h1 className="text-3xl md:text-4xl font-bold text-white mb-2 tracking-tight">Deals & Offers</h1>
-                    <p className="text-gray-400">Create bundle offers and discounted deals for your customers.</p>
+                    <h1 className="text-3xl md:text-4xl font-bold text-text-main mb-2 tracking-tight">Deals & Offers</h1>
+                    <p className="text-text-muted">Create bundle offers and discounted deals for your customers.</p>
                 </div>
                 <button
                     onClick={() => {
@@ -167,17 +167,17 @@ export default function Deals() {
             {loading ? (
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-8">
                     {[...Array(4)].map((_, i) => (
-                        <div key={i} className="bg-surface h-80 rounded-2xl border border-white/5 animate-pulse"></div>
+                        <div key={i} className="bg-surface h-80 rounded-2xl border border-border-subtle animate-pulse"></div>
                     ))}
                 </div>
             ) : filteredDeals.length === 0 ? (
-                <div className="flex flex-col items-center justify-center py-24 bg-surface rounded-3xl border border-white/5 space-y-4 shadow-xl">
-                    <div className="size-20 rounded-full bg-white/5 flex items-center justify-center">
-                        <Tag className="w-10 h-10 text-gray-700" />
+                <div className="flex flex-col items-center justify-center py-24 bg-surface rounded-3xl border border-border-subtle space-y-4 shadow-xl">
+                    <div className="size-20 rounded-full bg-surface-light flex items-center justify-center">
+                        <Tag className="w-10 h-10 text-text-muted" />
                     </div>
                     <div className="text-center">
-                        <h3 className="text-xl font-bold text-white">No deals found</h3>
-                        <p className="text-gray-500 max-w-xs mx-auto">Start by creating your first promotional bundle.</p>
+                        <h3 className="text-xl font-bold text-text-main">No deals found</h3>
+                        <p className="text-text-muted max-w-xs mx-auto">Start by creating your first promotional bundle.</p>
                     </div>
                 </div>
             ) : (

@@ -422,8 +422,8 @@ export default function Tables() {
                         <LayoutGrid className="text-black" size={24} />
                     </div>
                     <div>
-                        <h1 className="text-xl font-black text-white tracking-tight uppercase leading-none">Table Management</h1>
-                        <p className="text-gray-500 text-[10px] font-bold uppercase tracking-widest mt-1">Manage restaurant layout & QR orders</p>
+                        <h1 className="text-xl font-black text-text-main tracking-tight uppercase leading-none">Table Management</h1>
+                        <p className="text-text-muted text-[10px] font-bold uppercase tracking-widest mt-1">Manage restaurant layout & QR orders</p>
                     </div>
                 </div>
 
@@ -437,21 +437,21 @@ export default function Tables() {
                     <button
                         onClick={handleDownloadMenuQR}
                         disabled={isDownloading === 'general-menu'}
-                        className="flex items-center gap-2 bg-surface h-10 px-4 rounded-xl border border-white/5 hover:border-primary/20 transition-all cursor-pointer group disabled:opacity-50"
+                        className="flex items-center gap-2 bg-surface h-10 px-4 rounded-xl border border-border-subtle hover:border-primary/20 transition-all cursor-pointer group disabled:opacity-50"
                     >
                         {isDownloading === 'general-menu' ? (
                             <Loader2 className="text-primary animate-spin" size={18} />
                         ) : (
                             <QrCode className="text-primary" size={18} />
                         )}
-                        <span className="text-[10px] font-black text-white uppercase tracking-widest">Menu QR</span>
+                        <span className="text-[10px] font-black text-text-main uppercase tracking-widest">Menu QR</span>
                     </button>
 
-                    <div className="flex bg-surface rounded-xl border border-white/5 overflow-hidden">
+                    <div className="flex bg-surface rounded-xl border border-border-subtle overflow-hidden">
                         <button
                             onClick={handleDownloadCounterQR}
                             disabled={isDownloading === 'counter-qr'}
-                            className="flex items-center gap-2 h-10 px-4 border-r border-white/5 hover:bg-white/5 transition-all cursor-pointer disabled:opacity-50"
+                            className="flex items-center gap-2 h-10 px-4 border-r border-border-subtle hover:bg-surface-lighter transition-all cursor-pointer disabled:opacity-50"
                             title="Download Raw QR"
                         >
                             {isDownloading === 'counter-qr' ? (
@@ -459,12 +459,12 @@ export default function Tables() {
                             ) : (
                                 <QrCode className="text-indigo-400" size={18} />
                             )}
-                            <span className="text-[10px] font-black text-white uppercase tracking-widest">Kiosk QR</span>
+                            <span className="text-[10px] font-black text-text-main uppercase tracking-widest">Kiosk QR</span>
                         </button>
                         <button
                             onClick={handleDownloadCounterBranded}
                             disabled={isDownloading === 'counter-branded'}
-                            className="flex items-center justify-center size-10 hover:bg-white/5 transition-all cursor-pointer border-r border-white/5 text-indigo-400"
+                            className="flex items-center justify-center size-10 hover:bg-surface-lighter transition-all cursor-pointer border-r border-border-subtle text-indigo-400"
                             title="Download Branded Card"
                         >
                             {isDownloading === 'counter-branded' ? (
@@ -475,7 +475,7 @@ export default function Tables() {
                         </button>
                         <button
                             onClick={handleCopyCounterLink}
-                            className="flex items-center justify-center size-10 hover:bg-white/5 transition-all cursor-pointer text-indigo-400"
+                            className="flex items-center justify-center size-10 hover:bg-surface-lighter transition-all cursor-pointer text-indigo-400"
                             title="Copy Link"
                         >
                             <Copy className="text-indigo-400" size={18} />
@@ -484,10 +484,10 @@ export default function Tables() {
 
                     <button
                         onClick={() => setIsDesignModalOpen(true)}
-                        className="flex items-center gap-2 bg-surface h-10 px-4 rounded-xl border border-white/5 hover:border-primary/20 transition-all cursor-pointer group"
+                        className="flex items-center gap-2 bg-surface h-10 px-4 rounded-xl border border-border-subtle hover:border-primary/20 transition-all cursor-pointer group"
                     >
                         <Paintbrush className="text-primary" size={18} />
-                        <span className="text-[10px] font-black text-white uppercase tracking-widest">Mockup</span>
+                        <span className="text-[10px] font-black text-text-main uppercase tracking-widest">Mockup</span>
                     </button>
 
                     <button
@@ -506,7 +506,7 @@ export default function Tables() {
             {loading ? (
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 animate-pulse">
                     {[1, 2, 3, 4, 5, 6, 7, 8].map(i => (
-                        <div key={i} className="h-64 bg-surface border border-white/5 rounded-3xl"></div>
+                        <div key={i} className="h-64 bg-surface border border-border-subtle rounded-3xl"></div>
                     ))}
                 </div>
             ) : (
