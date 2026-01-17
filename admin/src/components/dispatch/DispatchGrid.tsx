@@ -3,11 +3,21 @@ import { DispatchOrderCard } from './DispatchOrderCard';
 
 interface DispatchGridProps {
     orders: any[];
-    onUpdateStatus: (orderId: string, newStatus: string) => Promise<void>;
+    onUpdateStatus: (orderId: string, newStatus: string, assignedRider?: any) => Promise<void>;
     onUpdatePaymentStatus: (orderId: string, newPaymentStatus: 'paid' | 'unpaid') => Promise<void>;
+    riders?: any[];
+    dispatchSettings?: any;
+    currentRiderActiveCount?: number;
 }
 
-export const DispatchGrid: React.FC<DispatchGridProps> = ({ orders, onUpdateStatus, onUpdatePaymentStatus }) => {
+export const DispatchGrid: React.FC<DispatchGridProps> = ({
+    orders,
+    onUpdateStatus,
+    onUpdatePaymentStatus,
+    riders = [],
+    dispatchSettings,
+    currentRiderActiveCount = 0
+}) => {
     if (orders.length === 0) {
         return (
             <div className="flex flex-col items-center justify-center py-32 opacity-50 text-text-muted">
@@ -25,6 +35,9 @@ export const DispatchGrid: React.FC<DispatchGridProps> = ({ orders, onUpdateStat
                     order={order}
                     onUpdateStatus={onUpdateStatus}
                     onUpdatePaymentStatus={onUpdatePaymentStatus}
+                    riders={riders}
+                    dispatchSettings={dispatchSettings}
+                    currentRiderActiveCount={currentRiderActiveCount}
                 />
             ))}
         </div>

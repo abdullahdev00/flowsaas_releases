@@ -13,14 +13,22 @@ interface HeaderProps {
 
 export default function Header({ onMenuClick }: HeaderProps) {
     const { searchQuery, setSearchQuery } = useSearch();
-    const { name } = useAuth();
+    const { name, role, user, permissions } = useAuth();
     const { theme, toggleTheme } = useTheme();
     const location = useLocation();
     const [isLogoutModalOpen, setIsLogoutModalOpen] = useState(false);
+    const [isProfileOpen, setIsProfileOpen] = useState(false);
+
+    const staffName = name && name !== 'Admin' && name !== 'Superadmin'
+        ? name
+        : user?.displayName && user.displayName !== 'Admin'
+            ? user.displayName
+            : user?.email?.split('@')[0] || 'Staff Member';
 
     const handleLogout = () => {
         auth.signOut();
         setIsLogoutModalOpen(false);
+        setIsProfileOpen(false);
     };
 
     // Determine placeholder based on current page
@@ -66,21 +74,102 @@ export default function Header({ onMenuClick }: HeaderProps) {
                     {theme === 'light' ? <Moon size={20} /> : <Sun size={20} />}
                 </button>
 
-                <div className="flex items-center gap-2 md:gap-3 pl-0 md:pl-2">
-                    <div className="hidden md:flex flex-col items-end">
-                        <p className="text-[9px] md:text-[10px] font-black text-text-main tracking-widest uppercase truncate max-w-[120px]">{name || 'Admin'}</p>
-                        <button onClick={() => setIsLogoutModalOpen(true)} className="text-[9px] md:text-[10px] text-primary hover:text-text-main font-black uppercase tracking-wider cursor-pointer transition-colors mt-0.5">Logout</button>
-                    </div>
-                    <div className="size-9 md:size-10 rounded-xl md:rounded-full bg-primary/10 border border-primary/20 flex items-center justify-center ring-2 ring-primary/20 ring-offset-2 ring-offset-dark">
-                        <span className="text-primary font-black md:text-lg uppercase">
-                            {name ? name.charAt(0) : 'A'}
-                        </span>
-                    </div>
-                    <div className="md:hidden">
-                        <button onClick={() => setIsLogoutModalOpen(true)} className="p-2 text-primary hover:text-white transition-colors cursor-pointer">
-                            <LogOut className="text-xl" size={20} />
-                        </button>
-                    </div>
+                <div className="relative group">
+                    <button
+                        onClick={() => setIsProfileOpen(!isProfileOpen)}
+                        className="flex items-center gap-2 md:gap-3 pl-0 md:pl-2 group/avatar cursor-pointer outline-none"
+                    >
+                        <div className="hidden md:flex flex-col items-end mr-1">
+                            <p className="text-[10px] font-black text-text-main tracking-widest uppercase truncate max-w-[150px]">
+                                {staffName}
+                            </p>
+                            <span className="text-[8px] text-primary font-bold uppercase tracking-wider opacity-70">
+                                {role || 'Staff'}
+                            </span>
+                        </div>
+                        <div className="size-9 md:size-10 rounded-xl md:rounded-full bg-primary/10 border border-primary/20 flex items-center justify-center ring-2 ring-primary/0 group-hover/avatar:ring-primary/40 group-hover/avatar:border-primary/40 transition-all ring-offset-2 ring-offset-dark overflow-hidden">
+                            {user?.photoURL ? (
+                                <img src={user.photoURL} alt={staffName} className="size-full object-cover" />
+                            ) : (
+                                <span className="text-primary font-black md:text-lg uppercase">
+                                    {staffName.charAt(0)}
+                                </span>
+                            )}
+                        </div>
+                    </button>
+
+                    {/* Professional Dropdown Card */}
+                    {isProfileOpen && (
+                        <>
+                            <div
+                                className="fixed inset-0 z-10"
+                                onClick={() => setIsProfileOpen(false)}
+                            ></div>
+                            <div className="absolute right-0 mt-4 w-72 bg-surface/95 backdrop-blur-2xl border border-border-subtle rounded-3xl shadow-2xl z-20 overflow-hidden animate-in fade-in slide-in-from-top-4 duration-300">
+                                {/* Profile Header */}
+                                <div className="p-6 bg-primary/5 border-b border-border-subtle">
+                                    <div className="flex items-center gap-4">
+                                        <div className="size-14 rounded-2xl bg-primary/10 border border-primary/20 flex items-center justify-center text-primary text-xl font-black uppercase shadow-inner">
+                                            {staffName.charAt(0)}
+                                        </div>
+                                        <div className="flex flex-col min-w-0">
+                                            <h4 className="text-sm font-black text-text-main uppercase truncate leading-tight">{staffName}</h4>
+                                            <p className="text-[10px] text-text-muted truncate mt-0.5">{user?.email}</p>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                {/* Details Section */}
+                                <div className="p-5 space-y-4">
+                                    <div className="space-y-3">
+                                        <div className="flex items-center justify-between">
+                                            <span className="text-[9px] font-black text-text-muted uppercase tracking-widest">Access Level</span>
+                                            <span className="px-2 py-0.5 bg-primary/10 text-primary border border-primary/20 rounded-md text-[9px] font-black uppercase">
+                                                {role || 'Standard'}
+                                            </span>
+                                        </div>
+                                        <div className="pt-3 border-t border-border-subtle/50">
+                                            <span className="text-[9px] font-black text-text-muted uppercase tracking-widest block mb-2">Active Permissions</span>
+                                            <div className="flex flex-wrap gap-1.5">
+                                                {(!permissions || permissions.length === 0) ? (
+                                                    <span className="px-2 py-0.5 bg-green-500/10 text-green-500 border border-green-500/20 rounded text-[8px] font-black uppercase tracking-widest">
+                                                        ALL / FULL ACCESS
+                                                    </span>
+                                                ) : (
+                                                    <>
+                                                        {permissions.slice(0, 6).map((p: string) => (
+                                                            <span key={p} className="px-2 py-0.5 bg-surface-light border border-border-subtle rounded text-[8px] text-text-main font-bold capitalize">
+                                                                {p.replace('-', ' ')}
+                                                            </span>
+                                                        ))}
+                                                        {permissions.length > 6 && (
+                                                            <span className="text-[8px] text-text-muted font-bold pl-1">
+                                                                +{permissions.length - 6} more
+                                                            </span>
+                                                        )}
+                                                    </>
+                                                )}
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                {/* Actions */}
+                                <div className="p-2 bg-surface-lighter/30 border-t border-border-subtle">
+                                    <button
+                                        onClick={() => {
+                                            setIsProfileOpen(false);
+                                            setIsLogoutModalOpen(true);
+                                        }}
+                                        className="w-full flex items-center justify-center gap-3 py-3 px-4 rounded-2xl bg-primary/5 hover:bg-primary text-primary hover:text-white transition-all duration-300 cursor-pointer group/logout"
+                                    >
+                                        <LogOut size={16} className="group-hover/logout:-translate-x-1 transition-transform" />
+                                        <span className="text-[10px] font-black uppercase tracking-widest">Terminate Session</span>
+                                    </button>
+                                </div>
+                            </div>
+                        </>
+                    )}
                 </div>
             </div>
 

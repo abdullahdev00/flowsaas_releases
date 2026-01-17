@@ -1,8 +1,9 @@
 import React, { useState } from 'react';
-import { Clock, User, MapPin, Truck, CheckCircle2 } from 'lucide-react';
+import { Clock, User, MapPin, Truck, CheckCircle2, ChevronDown, UserCheck } from 'lucide-react';
 import { Timestamp } from 'firebase/firestore';
 import ConfirmationModal from '../ui/ConfirmationModal';
 import { DispatchOrderDetailsModal } from './DispatchOrderDetailsModal';
+import { useAuth } from '../../context/AuthContext';
 
 interface DispatchOrder {
     id: string;
@@ -20,19 +21,29 @@ interface DispatchOrder {
     };
     total: number;
     paymentStatus?: 'paid' | 'unpaid';
+    riderId?: string;
+    riderName?: string;
+    riderPaymentStatus?: 'pending' | 'collected' | 'settled';
 }
 
 interface DispatchOrderCardProps {
     order: DispatchOrder;
-    onUpdateStatus: (orderId: string, newStatus: string) => Promise<void>;
+    onUpdateStatus: (orderId: string, newStatus: string, assignedRider?: any) => Promise<void>;
     onUpdatePaymentStatus: (orderId: string, newPaymentStatus: 'paid' | 'unpaid') => Promise<void>;
+    riders?: any[];
+    dispatchSettings?: any;
+    currentRiderActiveCount?: number;
 }
 
 export const DispatchOrderCard: React.FC<DispatchOrderCardProps> = ({
     order,
     onUpdateStatus,
     onUpdatePaymentStatus,
+    riders = [],
+    dispatchSettings,
+    currentRiderActiveCount = 0
 }) => {
+    const { user, role } = useAuth();
     const [confirmModal, setConfirmModal] = useState<{
         isOpen: boolean;
         type: 'status' | 'payment';
@@ -48,8 +59,8 @@ export const DispatchOrderCard: React.FC<DispatchOrderCardProps> = ({
     });
 
     const [isDetailModalOpen, setIsDetailModalOpen] = useState(false);
-
     const [isUpdating, setIsUpdating] = useState(false);
+    const [selectedRider, setSelectedRider] = useState<any>(null);
 
     const getTimeElapsed = (timestamp: any) => {
         if (!timestamp) return '0m';
@@ -85,7 +96,7 @@ export const DispatchOrderCard: React.FC<DispatchOrderCardProps> = ({
         setIsUpdating(true);
         try {
             if (confirmModal.type === 'status' && confirmModal.newStatus) {
-                await onUpdateStatus(order.id, confirmModal.newStatus);
+                await onUpdateStatus(order.id, confirmModal.newStatus, selectedRider);
             } else if (confirmModal.type === 'payment' && confirmModal.newPaymentStatus) {
                 await onUpdatePaymentStatus(order.id, confirmModal.newPaymentStatus);
             }
@@ -96,28 +107,36 @@ export const DispatchOrderCard: React.FC<DispatchOrderCardProps> = ({
     };
 
     const waitTime = parseInt(getTimeElapsed(order.createdAt));
-    const isDelayed = waitTime > 30; // Dispatch might have longer wait times than kitchen
+    const isDelayed = waitTime > 30;
+
+    const limit = dispatchSettings?.maxActiveOrders || 3;
+    const isLimitReached = role === 'rider' && currentRiderActiveCount >= limit;
+
+    const isMyOrder = order.riderId === user?.uid;
 
     return (
         <div
             onClick={() => setIsDetailModalOpen(true)}
             className={`bg-surface border rounded-3xl overflow-hidden flex flex-col transition-all duration-500 hover:shadow-2xl hover:shadow-primary/5 cursor-pointer ${order.status === 'out_for_delivery' ? 'border-blue-500/40' : 'border-border-subtle'
-                } ${isDelayed ? 'ring-1 ring-danger/30' : ''}`}
+                } ${isDelayed ? 'ring-1 ring-danger/30' : ''} ${isMyOrder ? 'ring-2 ring-primary/50 shadow-xl shadow-primary/10 scale-[1.02]' : ''}`}
         >
             {/* Order Header */}
-            <div className={`p-5 flex justify-between items-start ${order.status === 'out_for_delivery' ? 'bg-blue-500/5' : 'bg-surface-lighter/50'
+            <div className={`p-5 flex justify-between items-start ${order.status === 'out_for_delivery' ? 'bg-blue-500/5' : isMyOrder ? 'bg-primary/5' : 'bg-surface-lighter/50'
                 }`}>
                 <div className="flex flex-col">
                     <div className="flex items-center gap-2 mb-1">
                         <span className="text-[10px] font-black text-text-muted uppercase tracking-widest">ID</span>
                         <span className="text-sm font-black text-text-main uppercase tracking-tighter">#{order.orderNumber || order.id.slice(-6).toUpperCase()}</span>
+                        {isMyOrder && (
+                            <span className="bg-primary text-black text-[8px] font-black px-2 py-0.5 rounded ml-1 animate-pulse tracking-tighter">YOUR ORDER</span>
+                        )}
                     </div>
                     <div className="flex items-center gap-2">
                         {order.deliveryMethod === 'kiosk' ? (
                             <div className="bg-orange-500/20 text-orange-400 text-[9px] font-black uppercase px-2 py-0.5 rounded-full border border-orange-500/20">
                                 Kiosk {order.tableNumber && `#${order.tableNumber}`}
                             </div>
-                        ) : order.deliveryMethod === 'dine_in' ? (
+                        ) : order.deliveryMethod === 'dine_in' || order.deliveryMethod === 'dine-in' ? (
                             <div className="bg-primary text-black text-[9px] font-black uppercase px-2 py-0.5 rounded-full">
                                 Table {order.tableNumber}
                             </div>
@@ -142,6 +161,21 @@ export const DispatchOrderCard: React.FC<DispatchOrderCardProps> = ({
                 </div>
             </div>
 
+            {/* Rider Info Area */}
+            {order.riderName && (
+                <div className="px-6 py-2 bg-blue-500/5 border-b border-blue-500/10 flex items-center justify-between">
+                    <div className="flex items-center gap-2">
+                        <Truck className="size-3 text-blue-500" />
+                        <span className="text-[9px] font-black text-blue-500 uppercase tracking-widest">Rider: {order.riderName}</span>
+                    </div>
+                    {order.riderPaymentStatus === 'collected' ? (
+                        <span className="text-[8px] font-black bg-orange-500 text-white px-2 py-0.5 rounded-full uppercase">Pending Deposit</span>
+                    ) : order.riderPaymentStatus === 'settled' ? (
+                        <span className="text-[8px] font-black bg-green-500 text-white px-2 py-0.5 rounded-full uppercase">Deposited</span>
+                    ) : null}
+                </div>
+            )}
+
             {/* Customer Info */}
             <div className="px-6 py-4 bg-surface-lighter/30 border-y border-border-subtle">
                 <div className="flex items-center gap-3 mb-2">
@@ -160,7 +194,7 @@ export const DispatchOrderCard: React.FC<DispatchOrderCardProps> = ({
                 {(order.deliveryMethod === 'delivery') && (order.shippingAddress || order.contactInfo?.address) && (
                     <div className="flex items-start gap-3 mt-3 p-3 bg-surface border border-border-subtle rounded-xl">
                         <MapPin className="size-4 text-primary mt-0.5" />
-                        <span className="text-[10px] text-text-muted font-medium leading-relaxed italic">
+                        <span className="text-[10px] text-text-muted font-medium leading-relaxed italic line-clamp-2">
                             {order.shippingAddress || order.contactInfo?.address}
                         </span>
                     </div>
@@ -173,7 +207,7 @@ export const DispatchOrderCard: React.FC<DispatchOrderCardProps> = ({
                     <span className="text-[10px] font-black text-text-muted uppercase tracking-widest">Order Summary</span>
                     <span className="text-sm font-black text-primary">Rs. {order.total.toFixed(0)}</span>
                 </div>
-                <div className="space-y-3 max-h-[150px] overflow-y-auto no-scrollbar">
+                <div className="space-y-3 max-h-[100px] overflow-y-auto no-scrollbar">
                     {order.items.map((item: any, idx: number) => (
                         <div key={idx} className="flex items-center gap-3">
                             <div className="size-6 min-w-[24px] rounded bg-surface-lighter border border-border-subtle flex items-center justify-center font-black text-[10px] text-primary">
@@ -195,59 +229,81 @@ export const DispatchOrderCard: React.FC<DispatchOrderCardProps> = ({
                         {order.paymentStatus === 'paid' ? 'Paid' : 'Unpaid'}
                     </span>
                 </div>
-                <button
-                    onClick={(e) => {
-                        e.stopPropagation();
-                        handlePaymentClick(order.paymentStatus === 'paid' ? 'unpaid' : 'paid');
-                    }}
-                    className="text-[9px] font-black uppercase tracking-tighter text-text-muted hover:text-text-main transition-colors cursor-pointer"
-                >
-                    {order.paymentStatus === 'paid' ? 'Mark as Unpaid' : 'Mark as Paid'}
-                </button>
+                {role !== 'rider' && (
+                    <button
+                        onClick={(e) => {
+                            e.stopPropagation();
+                            handlePaymentClick(order.paymentStatus === 'paid' ? 'unpaid' : 'paid');
+                        }}
+                        className="text-[9px] font-black uppercase tracking-tighter text-text-muted hover:text-text-main transition-colors cursor-pointer"
+                    >
+                        {order.paymentStatus === 'paid' ? 'Mark as Unpaid' : 'Mark as Paid'}
+                    </button>
+                )}
             </div>
 
             {/* Actions */}
             <div className="p-5 bg-surface-lighter/50 border-t border-border-subtle">
-                {order.deliveryMethod === 'delivery' ? (
-                    order.status === 'ready' ? (
-                        <button
-                            onClick={(e) => {
-                                e.stopPropagation();
-                                onUpdateStatus(order.id, 'out_for_delivery');
-                            }}
-                            className="w-full py-4 bg-blue-600 hover:bg-blue-500 text-white font-black uppercase text-[10px] tracking-widest rounded-xl transition-all flex items-center justify-center gap-2 shadow-lg shadow-blue-600/20 cursor-pointer"
-                        >
-                            <Truck className="size-4" />
-                            Dispatch for Delivery
-                        </button>
-                    ) : (
-                        <div className="grid grid-cols-2 gap-3" onClick={(e) => e.stopPropagation()}>
+                {order.status === 'ready' ? (
+                    /* Dispatch/Assignment Logic for ALL types */
+                    <div className="space-y-3" onClick={(e) => e.stopPropagation()}>
+                        {dispatchSettings?.assignmentMode === 'admin' && role !== 'rider' ? (
+                            <div className="space-y-2">
+                                <div className="relative">
+                                    <select
+                                        value={selectedRider?.id || ''}
+                                        onChange={(e) => {
+                                            const rider = riders.find(r => r.id === e.target.value);
+                                            setSelectedRider(rider);
+                                        }}
+                                        className="w-full bg-surface border border-border-subtle rounded-xl px-4 py-3 text-[10px] font-black uppercase appearance-none outline-none focus:border-blue-500 transition-all text-text-main"
+                                    >
+                                        <option value="">Select Staff/Waiter</option>
+                                        {riders.map(r => (
+                                            <option key={r.id} value={r.id}>{r.displayName || r.name || r.email}</option>
+                                        ))}
+                                    </select>
+                                    <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 size-4 text-text-muted pointer-events-none" />
+                                </div>
+                                <button
+                                    disabled={!selectedRider}
+                                    onClick={() => handleActionClick('out_for_delivery', 'Assign Order?', `Assign this order to ${selectedRider?.displayName || selectedRider?.name}?`)}
+                                    className="w-full py-4 bg-blue-600 hover:bg-blue-500 disabled:bg-gray-700 disabled:text-gray-500 text-white font-black uppercase text-[10px] tracking-widest rounded-xl transition-all flex items-center justify-center gap-2 shadow-lg shadow-blue-600/20 cursor-pointer"
+                                >
+                                    <UserCheck className="size-4" />
+                                    Assign to Staff
+                                </button>
+                            </div>
+                        ) : (
+                            <button
+                                disabled={isLimitReached}
+                                onClick={() => handleActionClick('out_for_delivery', 'Claim Order?', 'Ready to start serving this order?')}
+                                className={`w-full py-4 font-black uppercase text-[10px] tracking-widest rounded-xl transition-all flex items-center justify-center gap-2 shadow-lg cursor-pointer ${isLimitReached ? 'bg-gray-700 text-gray-500' : 'bg-blue-600 hover:bg-blue-500 text-white shadow-blue-600/20'}`}
+                            >
+                                <Truck className="size-4" />
+                                {isLimitReached ? 'Limit Reached' : isMyOrder ? 'Start Fulfillment' : 'Claim to Serve'}
+                            </button>
+                        )}
+                    </div>
+                ) : (
+                    /* Active Service Logic */
+                    <div className="grid grid-cols-2 gap-3" onClick={(e) => e.stopPropagation()}>
+                        {role !== 'rider' && (
                             <button
                                 onClick={() => onUpdateStatus(order.id, 'ready')}
                                 className="py-4 bg-surface-lighter hover:bg-surface-light text-text-muted hover:text-text-main font-black uppercase text-[9px] tracking-widest rounded-xl transition-all cursor-pointer border border-border-subtle"
                             >
-                                Recall
+                                Re-queue
                             </button>
-                            <button
-                                onClick={() => handleActionClick('completed', 'Complete Order?', 'Confirm that the customer has received their food.')}
-                                className="py-4 bg-primary hover:bg-primary-light text-black font-black uppercase text-[9px] tracking-widest rounded-xl transition-all flex items-center justify-center gap-2 shadow-lg shadow-primary/20 cursor-pointer"
-                            >
-                                <CheckCircle2 className="size-4" />
-                                Handed Over
-                            </button>
-                        </div>
-                    )
-                ) : (
-                    <button
-                        onClick={(e) => {
-                            e.stopPropagation();
-                            handleActionClick('completed', 'Finalize Order?', 'Ready to mark this order as completed?');
-                        }}
-                        className="w-full py-4 bg-primary hover:bg-primary-light text-black font-black uppercase text-[10px] tracking-widest rounded-xl transition-all flex items-center justify-center gap-2 shadow-lg shadow-primary/20 cursor-pointer"
-                    >
-                        <CheckCircle2 className="size-4" />
-                        Mark as Completed
-                    </button>
+                        )}
+                        <button
+                            onClick={() => handleActionClick('completed', 'Confirm Fulfillment?', 'Confirm that the order has been completed/served.')}
+                            className={`py-4 bg-primary hover:bg-primary-light text-black font-black uppercase text-[9px] tracking-widest rounded-xl transition-all flex items-center justify-center gap-2 shadow-lg shadow-primary/20 cursor-pointer ${(role === 'rider' || role === 'staff') ? 'col-span-2' : ''}`}
+                        >
+                            <CheckCircle2 className="size-4" />
+                            Mark Completed
+                        </button>
+                    </div>
                 )}
             </div>
 
@@ -259,7 +315,7 @@ export const DispatchOrderCard: React.FC<DispatchOrderCardProps> = ({
                 message={confirmModal.message}
                 confirmText="Yes, Proceed"
                 isLoading={isUpdating}
-                variant={confirmModal.newStatus === 'completed' ? 'primary' : 'warning'}
+                variant={(confirmModal.newStatus === 'completed' || confirmModal.newStatus === 'out_for_delivery') ? 'primary' : 'warning'}
             />
 
             {isDetailModalOpen && (

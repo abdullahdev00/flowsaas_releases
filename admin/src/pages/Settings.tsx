@@ -19,7 +19,6 @@ import {
     ShieldCheck,
     UtensilsCrossed,
     UserCheck,
-    Wrench,
     Calendar,
     Copy,
     CheckCircle2,
@@ -92,6 +91,12 @@ interface RestaurantSettings {
     vipThresholdSpend: number;
     vipThresholdOrders: number;
 
+    // Dispatch Protocol
+    dispatchSettings: {
+        assignmentMode: 'admin' | 'rider';
+        maxActiveOrders: number;
+    };
+
     updatedAt?: any;
 }
 
@@ -146,7 +151,11 @@ const INITIAL_SETTINGS: RestaurantSettings = {
     },
     promoAttemptsLimit: 5,
     vipThresholdSpend: 5000,
-    vipThresholdOrders: 10
+    vipThresholdOrders: 10,
+    dispatchSettings: {
+        assignmentMode: 'rider',
+        maxActiveOrders: 3
+    }
 };
 
 const SETTINGS_LS_KEY = 'restaurant_settings_cache';
@@ -888,26 +897,77 @@ export default function Settings() {
                             </p>
                         </div>
                     </div>
-                    {/* Maintenance Protocol */}
-                    <div className="p-6 bg-red-500/5 rounded-2xl border border-red-500/10 space-y-4">
-                        <h3 className="text-red-500 font-black uppercase text-xs tracking-widest flex items-center gap-2 mb-2">
-                            <Wrench className="size-4" />
-                            Database Maintenance Access
-                        </h3>
-                        <p className="text-[10px] text-text-muted font-medium uppercase tracking-wide leading-relaxed">
-                            This PIN is required to authorize destructive operations. Stored in a PRIVATE document.
-                        </p>
-                        <div className="space-y-2">
-                            <label className="text-[9px] font-black text-text-muted uppercase tracking-widest pl-1">Master Authorization PIN</label>
-                            <input
-                                type="password"
-                                value={maintenancePin}
-                                onChange={(e) => setMaintenancePin(e.target.value)}
-                                className="w-full bg-surface border border-border-subtle rounded-xl p-4 text-text-main font-black text-lg focus:border-red-500 outline-none transition-all tracking-[0.3em]"
-                                placeholder="ENTER NEW PIN"
-                            />
+                    {/* Dispatch Protocol */}
+                    <div className="p-6 bg-blue-500/5 rounded-2xl border border-blue-500/10 space-y-6">
+                        <div className="flex items-center justify-between">
+                            <h3 className="text-blue-500 font-black uppercase text-xs tracking-widest flex items-center gap-2">
+                                <Truck className="size-4" />
+                                Dispatch Protocol
+                            </h3>
+                            <div className="bg-blue-500/10 text-blue-500 text-[8px] font-black px-2 py-1 rounded-full border border-blue-500/20 uppercase">
+                                Logistics Control
+                            </div>
+                        </div>
+
+                        <div className="space-y-4">
+                            <div className="space-y-2">
+                                <label className="text-[10px] font-black text-text-muted uppercase tracking-widest pl-1">Assignment Mode</label>
+                                <div className="grid grid-cols-2 gap-2">
+                                    <button
+                                        type="button"
+                                        onClick={() => setSettings({
+                                            ...settings,
+                                            dispatchSettings: { ...settings.dispatchSettings, assignmentMode: 'admin' }
+                                        })}
+                                        className={`p-3 rounded-xl border text-[10px] font-black uppercase tracking-widest transition-all ${settings.dispatchSettings?.assignmentMode === 'admin'
+                                            ? 'bg-blue-600 border-blue-600 text-white'
+                                            : 'bg-surface border-border-subtle text-text-muted hover:border-blue-500/30'
+                                            }`}
+                                    >
+                                        Admin Assigned
+                                    </button>
+                                    <button
+                                        type="button"
+                                        onClick={() => setSettings({
+                                            ...settings,
+                                            dispatchSettings: { ...settings.dispatchSettings, assignmentMode: 'rider' }
+                                        })}
+                                        className={`p-3 rounded-xl border text-[10px] font-black uppercase tracking-widest transition-all ${settings.dispatchSettings?.assignmentMode === 'rider'
+                                            ? 'bg-blue-600 border-blue-600 text-white'
+                                            : 'bg-surface border-border-subtle text-text-muted hover:border-blue-500/30'
+                                            }`}
+                                    >
+                                        Rider Self-Pick
+                                    </button>
+                                </div>
+                                <p className="text-[9px] text-text-muted font-medium italic mt-1 px-1">
+                                    {settings.dispatchSettings?.assignmentMode === 'admin'
+                                        ? "Admin manually assigns riders to each order."
+                                        : "Riders can claim available 'Ready' orders themselves."}
+                                </p>
+                            </div>
+
+                            <div className="space-y-2">
+                                <label className="text-[10px] font-black text-text-muted uppercase tracking-widest pl-1">Max Active Orders per Rider</label>
+                                <div className="flex items-center gap-4 bg-surface p-3 rounded-xl border border-border-subtle">
+                                    <input
+                                        type="number"
+                                        min="1"
+                                        max="10"
+                                        value={settings.dispatchSettings?.maxActiveOrders || 3}
+                                        onChange={(e) => setSettings({
+                                            ...settings,
+                                            dispatchSettings: { ...settings.dispatchSettings, maxActiveOrders: parseInt(e.target.value) || 1 }
+                                        })}
+                                        className="w-16 bg-surface-light border border-border-subtle rounded-lg p-2 text-text-main text-center font-bold text-sm outline-none focus:border-blue-500 transition-all"
+                                    />
+                                    <span className="text-[9px] text-text-muted font-black uppercase tracking-widest">Active Deliveries Limit</span>
+                                </div>
+                            </div>
                         </div>
                     </div>
+
+                    {/* Maintenance Protocol */}
                 </div>
             </div>
 
