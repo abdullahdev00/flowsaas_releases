@@ -46,11 +46,15 @@ Hafizsons is a complete **Enterprise Resource Planning (ERP)** system designed t
 
 ## 💰 Flexible Investment
 
-| Plan | Core Features | Monthly | Yearly |
+| Plan | Development (Advance) | Monthly Service Fee | Infrastructure (Cloud) |
 | :--- | :--- | :--- | :--- |
-| **Starter** | POS + TV Display + Thermal KOT | PKR 5,000 | PKR 48,000 |
-| **Business** | Inventory + Expenses + Retention Tools | PKR 12,000 | PKR 115,000 |
-| **Enterprise** | Multi-Branch + White-Label Mobile App | Custom | Custom |
+| **Zero Advance Plan** | **$0 / Rs. 0** | 5,000 (Admin) + 5,000 (Web) | Pay-As-You-Go (Direct Billing) |
+| **Business Plan** | Rs. 50,000 (One-time) | 2,500 (Admin) + 2,500 (Web) | Pay-As-You-Go (Direct Billing) |
+| **Enterprise (Lifetime)** | Rs. 500,000 (One-time) | **Rs. 0 (Lifetime Free)** | Pay-As-You-Go (Direct Billing) |
 
 ---
+
+### 📞 Contact Us
+**Mobile/WhatsApp:** 03054288892
+
 **Build your Legacy. Control your Empire.**

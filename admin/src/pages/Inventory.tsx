@@ -174,21 +174,21 @@ export default function Inventory() {
             {/* Header */}
             <div className="flex flex-col md:flex-row justify-between items-start md:items-end gap-4">
                 <div>
-                    <h1 className="text-2xl md:text-4xl lg:text-5xl font-black text-white tracking-tighter uppercase leading-none">Inventory Control</h1>
-                    <p className="text-gray-500 text-xs md:text-sm italic font-black uppercase tracking-widest opacity-40 mt-1">Resource & Stock Management Portal</p>
+                    <h1 className="text-2xl md:text-4xl lg:text-5xl font-black text-text-main tracking-tighter uppercase leading-none">Inventory Control</h1>
+                    <p className="text-text-muted text-xs md:text-sm italic font-black uppercase tracking-widest opacity-40 mt-1">Resource & Stock Management Portal</p>
                 </div>
                 <div className="flex flex-col sm:flex-row items-center gap-4 w-full md:w-auto">
                     <div className="relative w-full sm:w-48">
                         <select
                             value={statusFilter}
                             onChange={(e) => setStatusFilter(e.target.value)}
-                            className="appearance-none w-full bg-black/40 border border-white/10 text-white text-[10px] font-black uppercase tracking-[0.2em] rounded-full pl-6 pr-10 py-4 focus:ring-1 focus:ring-primary/50 outline-none cursor-pointer transition-all shadow-xl"
+                            className="appearance-none w-full bg-dark/40 border border-border-subtle text-text-main text-[10px] font-black uppercase tracking-[0.2em] rounded-full pl-6 pr-10 py-4 focus:ring-1 focus:ring-primary/50 outline-none cursor-pointer transition-all shadow-xl"
                         >
                             {['All', 'Normal', 'Low Stock', 'Expiring Soon', 'Expired', 'Out of Stock'].map(status => (
-                                <option key={status} value={status} className="bg-[#121212]">{status}</option>
+                                <option key={status} value={status} className="bg-surface">{status}</option>
                             ))}
                         </select>
-                        <ChevronDown className="absolute right-4 top-1/2 -translate-y-1/2 text-gray-500 pointer-events-none w-5 h-5 opacity-50" />
+                        <ChevronDown className="absolute right-4 top-1/2 -translate-y-1/2 text-text-muted pointer-events-none w-5 h-5 opacity-50" />
                     </div>
                     <button
                         onClick={() => { resetForm(); setIsModalOpen(true); }}
@@ -201,12 +201,12 @@ export default function Inventory() {
             </div>
 
             {/* Inventory List - Responsive Layout */}
-            <div className="bg-surface border border-white/5 rounded-[2.5rem] shadow-2xl overflow-hidden min-w-0">
+            <div className="bg-surface border border-border-subtle rounded-[2.5rem] shadow-2xl overflow-hidden min-w-0">
                 {/* Desktop Table View (Visible on lg and above) */}
                 <div className="hidden lg:block overflow-x-auto no-scrollbar">
                     <table className="w-full text-left border-collapse">
                         <thead>
-                            <tr className="text-gray-500 text-[10px] font-black uppercase tracking-[0.2em] border-b border-white/5 bg-black/20">
+                            <tr className="text-text-muted text-[10px] font-black uppercase tracking-[0.2em] border-b border-border-subtle bg-dark/20">
                                 <th className="p-6 pl-10">Asset Identification</th>
                                 <th className="p-6">Current Stock</th>
                                 <th className="p-6">Expiry Protocol</th>
@@ -214,7 +214,7 @@ export default function Inventory() {
                                 <th className="p-6 text-right pr-10">Operations</th>
                             </tr>
                         </thead>
-                        <tbody className="divide-y divide-white/5">
+                        <tbody className="divide-y divide-border-subtle">
                             {loading ? (
                                 <tr>
                                     <td colSpan={5} className="p-20 text-center text-gray-600 font-black uppercase tracking-widest animate-pulse">Synchronizing Data...</td>
@@ -230,31 +230,31 @@ export default function Inventory() {
                                 filteredItems.map((item) => {
                                     const status = getStatus(item);
                                     return (
-                                        <tr key={item.id} className="group hover:bg-white/[0.02] transition-all">
+                                        <tr key={item.id} className="group hover:bg-surface-light transition-all">
                                             <td className="p-6 pl-10">
                                                 <div className="flex items-center gap-4">
-                                                    <div className="size-10 rounded-xl bg-white/5 border border-white/10 flex items-center justify-center text-primary group-hover:bg-primary/10 transition-all">
+                                                    <div className="size-10 rounded-xl bg-surface-light border border-border-subtle flex items-center justify-center text-primary group-hover:bg-primary/10 transition-all">
                                                         <Layers className="w-5 h-5" />
                                                     </div>
                                                     <div className="flex flex-col">
-                                                        <span className="font-black text-white text-sm uppercase tracking-tight group-hover:text-primary transition-colors">{item.name}</span>
-                                                        <span className="text-[8px] text-gray-600 font-bold uppercase tracking-[0.2em]">Asset ID: {item.id.slice(-6).toUpperCase()}</span>
+                                                        <span className="font-black text-text-main text-sm uppercase tracking-tight group-hover:text-primary transition-colors">{item.name}</span>
+                                                        <span className="text-[8px] text-text-muted font-bold uppercase tracking-[0.2em]">Asset ID: {item.id.slice(-6).toUpperCase()}</span>
                                                     </div>
                                                 </div>
                                             </td>
                                             <td className="p-6">
                                                 <div className="flex flex-col">
-                                                    <span className="text-white font-black text-sm tracking-tight">{item.quantity} {item.unit}</span>
-                                                    <span className="text-[9px] text-gray-600 font-bold uppercase tracking-widest">Limit: {item.minStock} {item.unit}</span>
+                                                    <span className="text-text-main font-black text-sm tracking-tight">{item.quantity} {item.unit}</span>
+                                                    <span className="text-[9px] text-text-muted font-bold uppercase tracking-widest">Limit: {item.minStock} {item.unit}</span>
                                                 </div>
                                             </td>
                                             <td className="p-6">
                                                 <div className="flex flex-col">
-                                                    <span className={`text-[10px] font-bold uppercase tracking-widest ${item.expiryDate ? 'text-gray-400' : 'text-gray-600 italic'}`}>
+                                                    <span className={`text-[10px] font-bold uppercase tracking-widest ${item.expiryDate ? 'text-text-muted' : 'text-text-muted italic'}`}>
                                                         {item.expiryDate ? safeToDate(item.expiryDate)?.toLocaleDateString() : 'N/A'}
                                                     </span>
                                                     {item.expiryDate && (
-                                                        <span className="text-[8px] text-gray-600 font-bold uppercase tracking-widest">Alert: {item.alertDays} Days Prev</span>
+                                                        <span className="text-[8px] text-text-muted font-bold uppercase tracking-widest">Alert: {item.alertDays} Days Prev</span>
                                                     )}
                                                 </div>
                                             </td>
@@ -282,13 +282,13 @@ export default function Inventory() {
                                                             });
                                                             setIsModalOpen(true);
                                                         }}
-                                                        className="size-9 rounded-full border border-white/5 hover:border-primary/30 hover:bg-primary/10 text-gray-500 hover:text-primary transition-all flex items-center justify-center cursor-pointer"
+                                                        className="size-9 rounded-full border border-border-subtle hover:border-primary/30 hover:bg-primary/10 text-text-muted hover:text-primary transition-all flex items-center justify-center cursor-pointer"
                                                     >
                                                         <Edit2 className="w-5 h-5" />
                                                     </button>
                                                     <button
                                                         onClick={() => setConfirmAction({ isOpen: true, itemId: item.id })}
-                                                        className="size-9 rounded-full border border-white/5 hover:border-red-500/30 hover:bg-red-500/10 text-gray-500 hover:text-red-500 transition-all flex items-center justify-center cursor-pointer"
+                                                        className="size-9 rounded-full border border-border-subtle hover:border-red-500/30 hover:bg-red-500/10 text-text-muted hover:text-red-500 transition-all flex items-center justify-center cursor-pointer"
                                                     >
                                                         <Trash2 className="w-5 h-5" />
                                                     </button>
@@ -315,15 +315,15 @@ export default function Inventory() {
                         filteredItems.map((item) => {
                             const status = getStatus(item);
                             return (
-                                <div key={item.id} className="bg-black/20 border border-white/5 rounded-3xl p-5 space-y-4">
+                                <div key={item.id} className="bg-dark/20 border border-border-subtle rounded-3xl p-5 space-y-4">
                                     <div className="flex items-start justify-between">
                                         <div className="flex items-center gap-3">
-                                            <div className="size-10 rounded-xl bg-white/5 border border-white/10 flex items-center justify-center text-primary shrink-0">
+                                            <div className="size-10 rounded-xl bg-surface-light border border-border-subtle flex items-center justify-center text-primary shrink-0">
                                                 <Layers className="w-5 h-5" />
                                             </div>
                                             <div className="flex flex-col min-w-0">
-                                                <span className="font-black text-white text-sm uppercase tracking-tight truncate">{item.name}</span>
-                                                <span className="text-[7px] text-gray-600 font-bold uppercase tracking-[0.2em]">ID: {item.id.slice(-8).toUpperCase()}</span>
+                                                <span className="font-black text-text-main text-sm uppercase tracking-tight truncate">{item.name}</span>
+                                                <span className="text-[7px] text-text-muted font-bold uppercase tracking-[0.2em]">ID: {item.id.slice(-8).toUpperCase()}</span>
                                             </div>
                                         </div>
                                         <div className="flex gap-2">
@@ -340,29 +340,29 @@ export default function Inventory() {
                                                     });
                                                     setIsModalOpen(true);
                                                 }}
-                                                className="size-8 rounded-full border border-white/5 bg-white/5 text-gray-500 flex items-center justify-center"
+                                                className="size-8 rounded-full border border-border-subtle bg-surface-light text-text-muted flex items-center justify-center"
                                             >
                                                 <Edit2 className="w-4 h-4" />
                                             </button>
                                             <button
                                                 onClick={() => setConfirmAction({ isOpen: true, itemId: item.id })}
-                                                className="size-8 rounded-full border border-white/5 bg-white/5 text-gray-500 flex items-center justify-center"
+                                                className="size-8 rounded-full border border-border-subtle bg-surface-light text-text-muted flex items-center justify-center"
                                             >
                                                 <Trash2 className="w-4 h-4 text-red-500/70" />
                                             </button>
                                         </div>
                                     </div>
 
-                                    <div className="grid grid-cols-2 gap-4 pt-2 border-t border-white/5">
+                                    <div className="grid grid-cols-2 gap-4 pt-2 border-t border-border-subtle">
                                         <div className="flex flex-col">
-                                            <span className="text-[7px] text-gray-600 font-bold uppercase tracking-[0.2em] mb-1">Current Stock</span>
-                                            <span className="text-white font-black text-xs">{item.quantity} {item.unit}</span>
-                                            <span className="text-[8px] text-gray-600 font-bold uppercase">Min: {item.minStock}</span>
+                                            <span className="text-[7px] text-text-muted font-bold uppercase tracking-[0.2em] mb-1">Current Stock</span>
+                                            <span className="text-text-main font-black text-xs">{item.quantity} {item.unit}</span>
+                                            <span className="text-[8px] text-text-muted font-bold uppercase">Min: {item.minStock}</span>
                                         </div>
                                         <div className="flex flex-col">
-                                            <span className="text-[7px] text-gray-600 font-bold uppercase tracking-[0.2em] mb-1">Expiry Date</span>
-                                            <span className="text-white font-black text-xs">{item.expiryDate ? safeToDate(item.expiryDate)?.toLocaleDateString() : 'N/A'}</span>
-                                            {item.expiryDate && <span className="text-[8px] text-gray-600 font-bold uppercase">Alert: {item.alertDays}d</span>}
+                                            <span className="text-[7px] text-text-muted font-bold uppercase tracking-[0.2em] mb-1">Expiry Date</span>
+                                            <span className="text-text-main font-black text-xs">{item.expiryDate ? safeToDate(item.expiryDate)?.toLocaleDateString() : 'N/A'}</span>
+                                            {item.expiryDate && <span className="text-[8px] text-text-muted font-bold uppercase">Alert: {item.alertDays}d</span>}
                                         </div>
                                     </div>
 
@@ -383,77 +383,77 @@ export default function Inventory() {
             {/* Registration Modal */}
             {isModalOpen && (
                 <div className="fixed inset-0 z-[100] flex items-center justify-center p-4">
-                    <div className="absolute inset-0 bg-black/90 backdrop-blur-md" onClick={() => setIsModalOpen(false)}></div>
-                    <div className="relative w-full max-w-xl bg-[#0A0A0A] border border-white/10 rounded-[2.5rem] shadow-2xl overflow-hidden animate-in zoom-in duration-300">
-                        <div className="p-5 sm:p-8 border-b border-white/5 flex items-center justify-between bg-white/[0.02]">
-                            <h2 className="text-xl sm:text-2xl font-black text-white uppercase tracking-tighter">
+                    <div className="absolute inset-0 bg-dark/90 backdrop-blur-md" onClick={() => setIsModalOpen(false)}></div>
+                    <div className="relative w-full max-w-xl bg-surface border border-border-subtle rounded-[2.5rem] shadow-2xl overflow-hidden animate-in zoom-in duration-300">
+                        <div className="p-5 sm:p-8 border-b border-border-subtle flex items-center justify-between bg-surface-light/20">
+                            <h2 className="text-xl sm:text-2xl font-black text-text-main uppercase tracking-tighter">
                                 {editingItem ? 'Modify Asset' : 'Register New Asset'}
                             </h2>
-                            <button onClick={() => !isSaving && setIsModalOpen(false)} className="size-10 rounded-full flex items-center justify-center text-gray-500 hover:text-white hover:bg-white/5 transition-all cursor-pointer">
+                            <button onClick={() => !isSaving && setIsModalOpen(false)} className="size-10 rounded-full flex items-center justify-center text-text-muted hover:text-text-main hover:bg-surface-light transition-all cursor-pointer">
                                 <X className="w-5 h-5" />
                             </button>
                         </div>
                         <form onSubmit={handleSubmit} className="p-5 sm:p-8 space-y-4 sm:space-y-6 max-h-[70vh] overflow-y-auto no-scrollbar">
                             <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-6">
                                 <div className="md:col-span-2 space-y-2">
-                                    <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest ml-1">Asset Name</label>
+                                    <label className="text-[10px] font-black text-text-muted uppercase tracking-widest ml-1">Asset Name</label>
                                     <input
                                         required
                                         type="text"
                                         placeholder="e.g. Chicken breast, Wrappers..."
-                                        className="w-full bg-white/5 border border-white/10 rounded-2xl px-4 sm:px-6 py-3 sm:py-4 text-xs sm:text-sm text-white focus:outline-none focus:border-primary transition-all"
+                                        className="w-full bg-surface-light border border-border-subtle rounded-2xl px-4 sm:px-6 py-3 sm:py-4 text-xs sm:text-sm text-text-main focus:outline-none focus:border-primary transition-all"
                                         value={formData.name}
                                         onChange={e => setFormData({ ...formData, name: e.target.value })}
                                     />
                                 </div>
                                 <div className="space-y-2">
-                                    <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest ml-1">Measurement Unit</label>
+                                    <label className="text-[10px] font-black text-text-muted uppercase tracking-widest ml-1">Measurement Unit</label>
                                     <input
                                         required
                                         type="text"
                                         placeholder="kg, packets, pcs..."
-                                        className="w-full bg-white/5 border border-white/10 rounded-2xl px-4 sm:px-6 py-3 sm:py-4 text-xs sm:text-sm text-white focus:outline-none focus:border-primary transition-all"
+                                        className="w-full bg-surface-light border border-border-subtle rounded-2xl px-4 sm:px-6 py-3 sm:py-4 text-xs sm:text-sm text-text-main focus:outline-none focus:border-primary transition-all"
                                         value={formData.unit}
                                         onChange={e => setFormData({ ...formData, unit: e.target.value })}
                                     />
                                 </div>
                                 <div className="space-y-2">
-                                    <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest ml-1">Initial Quantity</label>
+                                    <label className="text-[10px] font-black text-text-muted uppercase tracking-widest ml-1">Initial Quantity</label>
                                     <input
                                         required
                                         type="number"
-                                        className="w-full bg-white/5 border border-white/10 rounded-2xl px-4 sm:px-6 py-3 sm:py-4 text-xs sm:text-sm text-white focus:outline-none focus:border-primary transition-all"
+                                        className="w-full bg-surface-light border border-border-subtle rounded-2xl px-4 sm:px-6 py-3 sm:py-4 text-xs sm:text-sm text-text-main focus:outline-none focus:border-primary transition-all"
                                         value={formData.quantity}
                                         onChange={e => setFormData({ ...formData, quantity: Number(e.target.value) })}
                                     />
                                 </div>
                                 <div className="space-y-2">
-                                    <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest ml-1">Minimum Alert Level</label>
+                                    <label className="text-[10px] font-black text-text-muted uppercase tracking-widest ml-1">Minimum Alert Level</label>
                                     <input
                                         required
                                         type="number"
-                                        className="w-full bg-white/5 border border-white/10 rounded-2xl px-4 sm:px-6 py-3 sm:py-4 text-xs sm:text-sm text-white focus:outline-none focus:border-primary transition-all"
+                                        className="w-full bg-surface-light border border-border-subtle rounded-2xl px-4 sm:px-6 py-3 sm:py-4 text-xs sm:text-sm text-text-main focus:outline-none focus:border-primary transition-all"
                                         value={formData.minStock}
                                         onChange={e => setFormData({ ...formData, minStock: Number(e.target.value) })}
                                     />
                                 </div>
                                 <div className="space-y-2">
-                                    <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest ml-1">Expiry Alert (Days Before)</label>
+                                    <label className="text-[10px] font-black text-text-muted uppercase tracking-widest ml-1">Expiry Alert (Days Before)</label>
                                     <input
                                         required
                                         type="number"
                                         placeholder="e.g. 7"
-                                        className="w-full bg-white/5 border border-white/10 rounded-2xl px-4 sm:px-6 py-3 sm:py-4 text-xs sm:text-sm text-white focus:outline-none focus:border-primary transition-all"
+                                        className="w-full bg-surface-light border border-border-subtle rounded-2xl px-4 sm:px-6 py-3 sm:py-4 text-xs sm:text-sm text-text-main focus:outline-none focus:border-primary transition-all"
                                         value={formData.alertDays}
                                         onChange={e => setFormData({ ...formData, alertDays: Number(e.target.value) })}
                                     />
                                 </div>
                                 <div className="md:col-span-2 space-y-2">
-                                    <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest ml-1">Expiry Protocol (Optional)</label>
+                                    <label className="text-[10px] font-black text-text-muted uppercase tracking-widest ml-1">Expiry Protocol (Optional)</label>
                                     <input
                                         type="date"
                                         style={{ colorScheme: 'dark' }}
-                                        className="w-full bg-white/5 border border-white/10 rounded-2xl px-4 sm:px-6 py-3 sm:py-4 text-xs sm:text-sm text-white focus:outline-none focus:border-primary transition-all cursor-pointer"
+                                        className="w-full bg-surface-light border border-border-subtle rounded-2xl px-4 sm:px-6 py-3 sm:py-4 text-xs sm:text-sm text-text-main focus:outline-none focus:border-primary transition-all cursor-pointer"
                                         value={formData.expiryDate}
                                         onChange={e => setFormData({ ...formData, expiryDate: e.target.value })}
                                     />

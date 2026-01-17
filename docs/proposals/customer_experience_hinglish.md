@@ -40,16 +40,17 @@ Log pehle aankhon se khatay hain. Hamari **Customer App** aapke khane ko itna kh
 
 ---
 
-## 💎 Pricing Plans
+## 💰 Investment Plans
 
-- **Digital Menu Lite:** PKR 2,500/mo (Sirf Menu dekhne ke liye)
-- **Full Ordering Pro:** PKR 7,500/mo (Ordering + Delivery + Payments)
-- **Dedicated App:** PKR 150,000 (One-time) + PKR 5,000/mo (Aapki apni Android App)
-
----
-
-## 🤝 Hamara Wada
-Hum sirf software nahi bechte, hum aapke business ko aik **Legacy** banate hain. Hafizsons ke sath aapka restaurant kisi international chain se kam nahi lagega.
+| Plan | Development (Advance) | Software Fee (Monthly) | Infrastructure (Cloud) |
+| :--- | :--- | :--- | :--- |
+| **Zero Advance Plan** | **Rs. 0 (Zero)** | 5,000 (Admin) + 5,000 (Web) | Pay-As-You-Go (Apna Card) |
+| **Business Plan** | Rs. 50,000 (One-time) | 2,500 (Admin) + 2,500 (Web) | Pay-As-You-Go (Apna Card) |
+| **Enterprise (Lifetime)** | Rs. 500,000 (One-time) | **Rs. 0 (Monthly Free)** | Pay-As-You-Go (Apna Card) |
 
 ---
+
+### 📞 Rabta Karein (Contact Us)
+**Mobile/WhatsApp:** 03054288892
+
 **Apna Brand Banao. Empire Khara Karo.**

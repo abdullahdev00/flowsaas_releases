@@ -34,8 +34,8 @@ export default function OfflineOverlay() {
     if (!isOffline) return null;
 
     return (
-        <div className="fixed inset-0 z-[99999] flex items-center justify-center p-4 bg-black/60 backdrop-blur-md animate-in fade-in duration-500">
-            <div className="bg-[#0A0A0A] border border-red-500/20 w-full max-w-sm rounded-[2.5rem] p-8 shadow-2xl text-center space-y-6 relative overflow-hidden">
+        <div className="fixed inset-0 z-[99999] flex items-center justify-center p-4 bg-dark/80 backdrop-blur-md animate-in fade-in duration-500">
+            <div className="bg-surface border border-red-500/20 w-full max-w-sm rounded-[2.5rem] p-8 shadow-2xl text-center space-y-6 relative overflow-hidden">
                 {/* Background glow */}
                 <div className="absolute top-0 left-1/2 -translate-x-1/2 w-32 h-32 bg-red-600/10 blur-[60px] rounded-full"></div>
 
@@ -44,18 +44,18 @@ export default function OfflineOverlay() {
                         <WifiOff className="text-4xl text-red-500 animate-pulse" size={36} />
                     </div>
 
-                    <h3 className="text-xl font-black text-white uppercase tracking-tighter">Connection Lost</h3>
+                    <h3 className="text-xl font-black text-text-main uppercase tracking-tighter">Connection Lost</h3>
                     <p className="text-[10px] text-red-500/60 uppercase font-black tracking-widest mt-1">Status: Operational Offline</p>
                 </div>
 
-                <p className="text-gray-500 text-sm font-medium">
+                <p className="text-text-muted text-sm font-medium">
                     It seems you're disconnected from the grid. Check your router or data connection to sync with the headquarters.
                 </p>
 
                 <button
                     onClick={checkConnection}
                     disabled={isChecking}
-                    className="w-full py-5 bg-white text-black font-black uppercase text-xs tracking-[0.2em] rounded-3xl hover:bg-gray-200 transition-all cursor-pointer flex items-center justify-center gap-2 group disabled:opacity-50"
+                    className="w-full py-5 bg-text-main text-surface font-black uppercase text-xs tracking-[0.2em] rounded-3xl hover:bg-text-muted transition-all cursor-pointer flex items-center justify-center gap-2 group disabled:opacity-50"
                 >
                     {isChecking ? (
                         <div className="size-4 border-2 border-black/20 border-t-black rounded-full animate-spin"></div>
@@ -65,7 +65,7 @@ export default function OfflineOverlay() {
                     {isChecking ? 'Verifying Signal...' : 'Reconnect Signal'}
                 </button>
 
-                <p className="text-[8px] text-gray-700 uppercase font-bold tracking-[0.2em] animate-pulse">
+                <p className="text-[8px] text-text-muted uppercase font-bold tracking-[0.2em] animate-pulse">
                     Manual override enabled while offline
                 </p>
             </div>

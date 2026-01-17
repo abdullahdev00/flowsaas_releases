@@ -22,16 +22,16 @@ export default function OrderFilters({
     const timeRanges = ['Last 24 Hours', 'Yesterday', 'Last 7 Days', 'Last 30 Days', 'All Time'];
 
     return (
-        <div className="p-3 md:p-6 border-b border-white/5 flex flex-col xl:flex-row justify-between items-start xl:items-center gap-4 md:gap-6">
+        <div className="p-3 md:p-6 border-b border-border-subtle flex flex-col xl:flex-row justify-between items-start xl:items-center gap-4 md:gap-6">
             <div className="w-full xl:w-auto overflow-x-auto no-scrollbar -mx-3 px-3 xl:mx-0 xl:px-0">
-                <div className="flex items-center gap-1.5 p-1 bg-black/40 rounded-2xl border border-white/5 shadow-inner">
+                <div className="flex items-center gap-1.5 p-1 bg-surface-light/50 rounded-2xl border border-border-subtle shadow-inner">
                     {methods.map(method => (
                         <button
                             key={method}
                             onClick={() => onMethodChange(method)}
                             className={`px-3 md:px-5 py-2 md:py-2.5 rounded-xl text-[9px] md:text-xs font-black uppercase tracking-[0.15em] transition-all cursor-pointer whitespace-nowrap ${selectedMethod === method
                                 ? 'bg-primary text-black shadow-lg shadow-primary/20 scale-[1.02]'
-                                : 'text-gray-500 hover:text-white hover:bg-white/5'
+                                : 'text-text-muted hover:text-text-main hover:bg-surface-lighter'
                                 }`}
                         >
                             {method}
@@ -47,13 +47,13 @@ export default function OrderFilters({
                     <select
                         value={selectedTimeRange}
                         onChange={(e) => onTimeRangeChange(e.target.value)}
-                        className="appearance-none w-full bg-black/40 border border-white/10 text-white text-[9px] md:text-xs font-black uppercase tracking-wider md:tracking-[0.2em] rounded-xl md:rounded-2xl pl-10 md:pl-12 pr-8 md:pr-10 py-3 md:py-3 focus:ring-1 focus:ring-primary/50 outline-none cursor-pointer transition-all shadow-inner"
+                        className="appearance-none w-full bg-surface-light border border-border-subtle text-text-main text-[9px] md:text-xs font-black uppercase tracking-wider md:tracking-[0.2em] rounded-xl md:rounded-2xl pl-10 md:pl-12 pr-8 md:pr-10 py-3 md:py-3 focus:ring-1 focus:ring-primary/50 outline-none cursor-pointer transition-all shadow-inner"
                     >
                         {timeRanges.map(range => (
-                            <option key={range} value={range} className="bg-[#121212]">{range}</option>
+                            <option key={range} value={range} className="bg-surface">{range}</option>
                         ))}
                     </select>
-                    <ChevronDown className="absolute right-3 md:right-4 top-1/2 -translate-y-1/2 text-gray-500 pointer-events-none w-4 h-4 md:w-5 md:h-5 opacity-50" />
+                    <ChevronDown className="absolute right-3 md:right-4 top-1/2 -translate-y-1/2 text-text-muted pointer-events-none w-4 h-4 md:w-5 md:h-5 opacity-50" />
                 </div>
 
                 {/* Status Filter */}
@@ -62,15 +62,15 @@ export default function OrderFilters({
                     <select
                         value={selectedStatus}
                         onChange={(e) => onStatusChange(e.target.value)}
-                        className="appearance-none w-full bg-black/40 border border-white/10 text-white text-[9px] md:text-xs font-black uppercase tracking-wider md:tracking-[0.2em] rounded-xl md:rounded-2xl pl-10 md:pl-12 pr-8 md:pr-10 py-3 md:py-3 focus:ring-1 focus:ring-primary/50 outline-none cursor-pointer transition-all shadow-inner"
+                        className="appearance-none w-full bg-surface-light border border-border-subtle text-text-main text-[9px] md:text-xs font-black uppercase tracking-wider md:tracking-[0.2em] rounded-xl md:rounded-2xl pl-10 md:pl-12 pr-8 md:pr-10 py-3 md:py-3 focus:ring-1 focus:ring-primary/50 outline-none cursor-pointer transition-all shadow-inner"
                     >
                         {statuses.map(status => (
-                            <option key={status} value={status} className="bg-[#121212]">
+                            <option key={status} value={status} className="bg-surface">
                                 {status.charAt(0).toUpperCase() + status.slice(1)}
                             </option>
                         ))}
                     </select>
-                    <ChevronDown className="absolute right-3 md:right-4 top-1/2 -translate-y-1/2 text-gray-500 pointer-events-none w-4 h-4 md:w-5 md:h-5 opacity-50" />
+                    <ChevronDown className="absolute right-3 md:right-4 top-1/2 -translate-y-1/2 text-text-muted pointer-events-none w-4 h-4 md:w-5 md:h-5 opacity-50" />
                 </div>
             </div>
         </div>

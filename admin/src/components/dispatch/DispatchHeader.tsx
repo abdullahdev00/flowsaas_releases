@@ -19,10 +19,10 @@ export const DispatchHeader: React.FC<DispatchHeaderProps> = ({ readyCount, outF
     return (
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-6">
             <div>
-                <h1 className="text-3xl md:text-5xl font-black text-white tracking-tighter uppercase leading-none">
+                <h1 className="text-3xl md:text-5xl font-black text-text-main tracking-tighter uppercase leading-none">
                     Dispatch <span className="text-primary italic">Terminal</span>
                 </h1>
-                <p className="text-gray-500 text-[10px] md:text-xs italic font-black uppercase tracking-[0.3em] mt-2 flex items-center gap-2">
+                <p className="text-text-muted text-[10px] md:text-xs italic font-black uppercase tracking-[0.3em] mt-2 flex items-center gap-2">
                     <span className="size-1.5 bg-primary rounded-full animate-pulse"></span>
                     Logistics Fulfillment Protocol
                 </p>
@@ -30,10 +30,10 @@ export const DispatchHeader: React.FC<DispatchHeaderProps> = ({ readyCount, outF
 
             <div className="flex flex-wrap items-center gap-4">
                 {/* Sound Controls Combined */}
-                <div className="bg-white/5 border border-white/10 p-2 rounded-2xl flex items-center gap-3 hover:border-primary/20 transition-all group">
+                <div className="bg-surface border border-border-subtle p-2 rounded-2xl flex items-center gap-3 hover:border-primary/20 transition-all group">
                     <button
                         onClick={onToggleSound}
-                        className={`flex items-center gap-2 p-2 rounded-xl transition-all ${soundEnabled ? 'bg-primary/10 text-primary' : 'bg-red-500/10 text-red-500'}`}
+                        className={`flex items-center gap-2 p-2 rounded-xl transition-all ${soundEnabled ? 'bg-primary/10 text-primary' : 'bg-danger/10 text-danger'}`}
                     >
                         {soundEnabled ? <Volume2 className="size-5" /> : <VolumeX className="size-5" />}
                         <span className="text-[9px] font-bold uppercase hidden sm:inline">
@@ -41,7 +41,7 @@ export const DispatchHeader: React.FC<DispatchHeaderProps> = ({ readyCount, outF
                         </span>
                     </button>
 
-                    <div className="w-[1px] h-6 bg-white/10"></div>
+                    <div className="w-[1px] h-6 bg-border-subtle"></div>
 
                     <button
                         onClick={testBeep}
@@ -52,12 +52,12 @@ export const DispatchHeader: React.FC<DispatchHeaderProps> = ({ readyCount, outF
                         <span className="text-[7px] font-black uppercase tracking-tighter">Test</span>
                     </button>
                 </div>
-                <div className="px-6 py-3 bg-surface border border-white/5 rounded-2xl flex flex-col items-center min-w-[100px]">
-                    <span className="text-[9px] font-black text-gray-500 uppercase tracking-widest mb-1">Ready</span>
+                <div className="px-6 py-3 bg-surface border border-border-subtle rounded-2xl flex flex-col items-center min-w-[100px]">
+                    <span className="text-[9px] font-black text-text-muted uppercase tracking-widest mb-1">Ready</span>
                     <span className="text-2xl font-black text-primary leading-none">{readyCount}</span>
                 </div>
-                <div className="px-6 py-3 bg-surface border border-white/5 rounded-2xl flex flex-col items-center min-w-[100px]">
-                    <span className="text-[9px] font-black text-gray-500 uppercase tracking-widest mb-1">Dispatched</span>
+                <div className="px-6 py-3 bg-surface border border-border-subtle rounded-2xl flex flex-col items-center min-w-[100px]">
+                    <span className="text-[9px] font-black text-text-muted uppercase tracking-widest mb-1">Dispatched</span>
                     <span className="text-2xl font-black text-blue-400 leading-none">{outForDeliveryCount}</span>
                 </div>
             </div>

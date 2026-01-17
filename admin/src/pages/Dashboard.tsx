@@ -124,13 +124,13 @@ export default function Dashboard() {
     if (loading) {
         return (
             <div className="flex flex-col gap-8 w-full animate-pulse">
-                <div className="h-20 bg-surface rounded-2xl border border-white/5"></div>
+                <div className="h-20 bg-surface rounded-2xl border border-border-subtle"></div>
                 <div className="grid grid-cols-4 gap-6">
-                    {[1, 2, 3, 4].map(i => <div key={i} className="h-32 bg-surface rounded-2xl border border-white/5"></div>)}
+                    {[1, 2, 3, 4].map(i => <div key={i} className="h-32 bg-surface rounded-2xl border border-border-subtle"></div>)}
                 </div>
                 <div className="grid grid-cols-3 gap-6">
-                    <div className="col-span-2 h-96 bg-surface rounded-2xl border border-white/5"></div>
-                    <div className="h-96 bg-surface rounded-2xl border border-white/5"></div>
+                    <div className="col-span-2 h-96 bg-surface rounded-2xl border border-border-subtle"></div>
+                    <div className="h-96 bg-surface rounded-2xl border border-border-subtle"></div>
                 </div>
             </div>
         );
@@ -141,11 +141,11 @@ export default function Dashboard() {
             {/* Page Header */}
             <div className="flex flex-col md:flex-row justify-between items-start md:items-end gap-6">
                 <div className="space-y-1">
-                    <h1 className="text-2xl md:text-3xl font-black text-white uppercase tracking-tight">Daily Overview</h1>
-                    <p className="text-gray-500 text-xs md:text-sm">Real-time performance at Bistro Moderne.</p>
+                    <h1 className="text-2xl md:text-3xl font-black text-text-main uppercase tracking-tight">Daily Overview</h1>
+                    <p className="text-text-muted text-xs md:text-sm">Real-time performance at Bistro Moderne.</p>
                 </div>
                 <div className="flex items-center gap-3 w-full md:w-auto">
-                    <div className="flex-1 md:flex-none flex items-center gap-2 px-4 py-3 bg-surface border border-white/5 rounded-2xl text-[10px] md:text-xs font-black text-white uppercase tracking-widest">
+                    <div className="flex-1 md:flex-none flex items-center gap-2 px-4 py-3 bg-surface border border-border-subtle rounded-2xl text-[10px] md:text-xs font-black text-text-main uppercase tracking-widest">
                         <Calendar className="text-primary text-xl" size={20} />
                         {new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}
                     </div>
@@ -191,25 +191,25 @@ export default function Dashboard() {
             {/* Tables & Secondary Stats Section */}
             <div className="grid grid-cols-1 xl:grid-cols-3 gap-6">
                 {/* Recent Orders Table */}
-                <div className="xl:col-span-2 bg-surface rounded-[1.5rem] md:rounded-[2rem] border border-white/5 flex flex-col overflow-hidden shadow-2xl">
-                    <div className="p-5 md:p-6 border-b border-white/5 flex justify-between items-center bg-white/[0.02]">
-                        <h3 className="text-sm md:text-base font-black text-white uppercase tracking-tight flex items-center gap-2">
+                <div className="xl:col-span-2 bg-surface rounded-[1.5rem] md:rounded-[2rem] border border-border-subtle flex flex-col overflow-hidden shadow-2xl">
+                    <div className="p-5 md:p-6 border-b border-border-subtle flex justify-between items-center bg-surface-light/10">
+                        <h3 className="text-sm md:text-base font-black text-text-main uppercase tracking-tight flex items-center gap-2">
                             <span className="w-2 h-2 rounded-full bg-primary animate-pulse"></span>
                             Recent Orders
                         </h3>
-                        <a className="text-[10px] font-black text-primary hover:text-white uppercase tracking-widest transition-colors" href="/orders">View All</a>
+                        <a className="text-[10px] font-black text-primary hover:text-text-main uppercase tracking-widest transition-colors" href="/orders">View All</a>
                     </div>
                     <div className="overflow-x-auto no-scrollbar">
                         <table className="w-full text-left border-collapse min-w-[600px]">
                             <thead>
-                                <tr className="text-gray-500 text-[10px] font-black uppercase tracking-widest border-b border-white/5 bg-black/20">
+                                <tr className="text-text-muted text-[10px] font-black uppercase tracking-widest border-b border-border-subtle bg-surface-light/30">
                                     <th className="p-4 pl-6">ID</th>
                                     <th className="p-4">Customer / Method</th>
                                     <th className="p-4">Amount</th>
                                     <th className="p-4 text-right pr-6">Status</th>
                                 </tr>
                             </thead>
-                            <tbody className="text-sm divide-y divide-white/5">
+                            <tbody className="text-sm divide-y divide-border-subtle">
                                 {liveOrders.map(order => (
                                     <OrderRow
                                         key={order.id}
@@ -242,8 +242,8 @@ export default function Dashboard() {
                 {/* Right Column: Actions & Chart */}
                 <div className="flex flex-col gap-6">
                     {/* Quick Actions */}
-                    <div className="bg-surface rounded-[1.5rem] md:rounded-[2rem] border border-white/5 p-5 md:p-6">
-                        <h3 className="text-sm md:text-base font-black text-white uppercase tracking-tight mb-4">Quick Shortcuts</h3>
+                    <div className="bg-surface rounded-[1.5rem] md:rounded-[2rem] border border-border-subtle p-5 md:p-6">
+                        <h3 className="text-sm md:text-base font-black text-text-main uppercase tracking-tight mb-4">Quick Shortcuts</h3>
                         <div className="grid grid-cols-2 gap-3 md:gap-4">
                             <a href="/menu" className="no-underline"><ActionButton icon={<Utensils size={24} />} label="Menu" /></a>
                             <a href="/orders" className="no-underline"><ActionButton icon={<Receipt size={24} />} label="Orders" /></a>
@@ -253,10 +253,10 @@ export default function Dashboard() {
                     </div>
 
                     {/* Sales Velocity Chart */}
-                    <div className="bg-surface rounded-[1.5rem] md:rounded-[2rem] border border-white/5 p-5 md:p-6 flex-1 flex flex-col">
+                    <div className="bg-surface rounded-[1.5rem] md:rounded-[2rem] border border-border-subtle p-5 md:p-6 flex-1 flex flex-col">
                         <div className="flex justify-between items-center mb-6">
-                            <h3 className="text-sm md:text-base font-black text-white uppercase tracking-tight">Sales Velocity</h3>
-                            <div className="text-[10px] text-gray-500 font-bold uppercase tracking-widest">Hourly</div>
+                            <h3 className="text-sm md:text-base font-black text-text-main uppercase tracking-tight">Sales Velocity</h3>
+                            <div className="text-[10px] text-text-muted font-bold uppercase tracking-widest">Hourly</div>
                         </div>
                         <div className="flex-1 flex items-end justify-between gap-2 min-h-[150px] mb-4">
                             <Bar height="40%" delay="0s" />
@@ -266,7 +266,7 @@ export default function Dashboard() {
                             <Bar height="60%" delay="0.4s" />
                             <Bar height="95%" delay="0.5s" highlight />
                         </div>
-                        <div className="flex justify-between text-[8px] text-gray-500 uppercase font-black tracking-widest">
+                        <div className="flex justify-between text-[8px] text-text-muted uppercase font-black tracking-widest">
                             <span>Morning</span>
                             <span>Noon</span>
                             <span>Evening</span>
@@ -277,7 +277,7 @@ export default function Dashboard() {
 
             {/* Trending Section */}
             <div>
-                <h3 className="text-lg md:text-xl font-black text-white uppercase tracking-tight mb-4">Top Performing Items</h3>
+                <h3 className="text-lg md:text-xl font-black text-text-main uppercase tracking-tight mb-4">Top Performing Items</h3>
                 <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4 md:gap-6">
                     {trendingItems.length > 0 ? trendingItems.map(item => (
                         <TrendingCard
@@ -287,7 +287,7 @@ export default function Dashboard() {
                             image={item.image}
                         />
                     )) : (
-                        <div className="col-span-3 py-10 text-center bg-surface border border-white/5 rounded-2xl text-[10px] font-bold uppercase tracking-widest text-gray-500 italic">
+                        <div className="col-span-3 py-10 text-center bg-surface border border-border-subtle rounded-2xl text-[10px] font-bold uppercase tracking-widest text-text-muted italic">
                             Analyzing trending data...
                         </div>
                     )}
@@ -302,7 +302,7 @@ function StatCard({ icon, iconLabel, label, value, trend, color, isRating }: any
     const bgColorClass = color === 'primary' ? 'bg-primary/10' : color === 'blue-500' ? 'bg-blue-500/10' : 'bg-orange-500/10';
 
     return (
-        <div className="bg-surface border border-white/5 p-5 md:p-6 rounded-[1.5rem] md:rounded-2xl relative overflow-hidden group hover:border-primary/30 transition-all">
+        <div className="bg-surface border border-border-subtle p-5 md:p-6 rounded-[1.5rem] md:rounded-2xl relative overflow-hidden group hover:border-border-subtle transition-all">
             <div className="absolute top-0 right-0 p-4 opacity-5 group-hover:opacity-10 transition-opacity">
                 <span className={`text-5xl md:text-6xl ${colorClass}`}>{icon}</span>
             </div>
@@ -311,11 +311,11 @@ function StatCard({ icon, iconLabel, label, value, trend, color, isRating }: any
                     <div className={`size-7 md:size-8 rounded-lg md:rounded-full ${bgColorClass} flex items-center justify-center ${colorClass}`}>
                         <span className="text-base md:text-lg font-bold">{iconLabel}</span>
                     </div>
-                    <span className="text-gray-500 text-[10px] md:text-xs font-black uppercase tracking-widest">{label}</span>
+                    <span className="text-text-muted text-[10px] md:text-xs font-black uppercase tracking-widest">{label}</span>
                 </div>
                 <div>
-                    <h3 className="text-xl md:text-2xl lg:text-3xl font-black text-white tracking-tight">{value}</h3>
-                    <p className={`text-[9px] md:text-[10px] ${isRating ? 'text-primary' : 'text-green-400'} flex items-center gap-1 mt-1 font-black uppercase tracking-wider`}>
+                    <h3 className="text-xl md:text-2xl lg:text-3xl font-black text-text-main tracking-tight">{value}</h3>
+                    <p className={`text-[9px] md:text-[10px] ${isRating ? 'text-primary' : 'text-green-600'} flex items-center gap-1 mt-1 font-black uppercase tracking-wider`}>
                         <span className={`text-xs md:text-sm ${isRating ? 'filled' : ''}`}>
                             {isRating ? <Star size={12} /> : <TrendingUp size={12} />}
                         </span>
@@ -328,23 +328,23 @@ function StatCard({ icon, iconLabel, label, value, trend, color, isRating }: any
 }
 
 function OrderRow({ id, customer, subtitle, items, amount, status, statusColor, image, isNew }: any) {
-    const statusBg = isNew ? 'bg-primary/10' : statusColor === 'yellow-500' ? 'bg-yellow-500/10' : statusColor === 'green-500' ? 'bg-green-500/10' : 'bg-gray-700/20';
-    const statusText = isNew ? 'text-primary' : statusColor === 'yellow-500' ? 'text-yellow-500' : statusColor === 'green-500' ? 'text-green-500' : 'text-gray-500';
-    const statusBorder = isNew ? 'border-primary/20' : statusColor === 'yellow-500' ? 'border-yellow-500/20' : statusColor === 'green-500' ? 'border-green-500/20' : 'border-white/5';
+    const statusBg = isNew ? 'bg-primary/10' : statusColor === 'yellow-500' ? 'bg-yellow-500/10' : statusColor === 'green-500' ? 'bg-green-500/10' : 'bg-surface-light/20';
+    const statusText = isNew ? 'text-primary' : statusColor === 'yellow-500' ? 'text-yellow-500' : statusColor === 'green-500' ? 'text-green-500' : 'text-text-muted';
+    const statusBorder = 'border-border-subtle';
 
     return (
-        <tr className="group hover:bg-white/[0.02] transition-colors border-b border-white/5 last:border-0">
-            <td className="p-4 pl-6 text-gray-500 font-mono text-xs">{id}</td>
+        <tr className="group hover:bg-surface-light/10 transition-colors border-b border-border-subtle last:border-0">
+            <td className="p-4 pl-6 text-text-muted font-mono text-xs">{id}</td>
             <td className="p-4">
                 <div className="flex items-center gap-3">
-                    <div className="size-9 rounded-lg bg-gray-800 bg-cover bg-center shrink-0 border border-white/5" style={{ backgroundImage: `url('${image}')` }}></div>
+                    <div className="size-9 rounded-lg bg-surface-light bg-cover bg-center shrink-0 border border-border-subtle" style={{ backgroundImage: `url('${image}')` }}></div>
                     <div className="max-w-[150px] md:max-w-xs">
-                        <p className="font-bold text-white text-xs md:text-sm whitespace-nowrap truncate">{customer} <span className="text-gray-500 font-bold ml-2 text-[10px] uppercase opacity-60">{subtitle}</span></p>
-                        <p className="text-gray-500 text-[10px] md:text-xs truncate font-medium">{items}</p>
+                        <p className="font-bold text-text-main text-xs md:text-sm whitespace-nowrap truncate">{customer} <span className="text-text-muted font-bold ml-2 text-[10px] uppercase opacity-60">{subtitle}</span></p>
+                        <p className="text-text-muted text-[10px] md:text-xs truncate font-medium">{items}</p>
                     </div>
                 </div>
             </td>
-            <td className="p-4 text-white font-black text-xs md:text-sm tracking-tight">{amount}</td>
+            <td className="p-4 text-text-main font-black text-xs md:text-sm tracking-tight">{amount}</td>
             <td className="p-4 text-right pr-6">
                 <span className={`inline-flex items-center px-2 py-0.5 rounded-lg text-[8px] md:text-[10px] font-black uppercase tracking-widest ${statusBg} ${statusText} border ${statusBorder}`}>
                     {status}
@@ -356,20 +356,20 @@ function OrderRow({ id, customer, subtitle, items, amount, status, statusColor, 
 
 function ActionButton({ icon, label }: any) {
     return (
-        <button className="flex flex-col items-center justify-center gap-2 p-3 md:p-4 rounded-[1.2rem] bg-white/[0.03] border border-white/5 hover:bg-primary hover:text-black hover:border-primary transition-all group cursor-pointer w-full">
-            <span className="text-xl md:text-2xl text-primary group-hover:text-black transition-colors">{icon}</span>
-            <span className="text-[8px] md:text-[10px] font-black uppercase tracking-widest group-hover:text-black transition-colors">{label}</span>
+        <button className="flex flex-col items-center justify-center gap-2 p-3 md:p-4 rounded-[1.2rem] bg-surface-light border border-border-subtle hover:bg-primary hover:text-white hover:border-primary transition-all group cursor-pointer w-full">
+            <span className="text-xl md:text-2xl text-primary group-hover:text-white transition-colors">{icon}</span>
+            <span className="text-[8px] md:text-[10px] font-black uppercase tracking-widest group-hover:text-white transition-colors">{label}</span>
         </button>
     );
 }
 
 function Bar({ height, delay, highlight }: any) {
     return (
-        <div className="w-full bg-white/5 rounded-t-lg relative group h-full">
+        <div className="w-full bg-surface-light rounded-t-lg relative group h-full">
             <div
                 className={`absolute bottom-0 w-full rounded-t-lg transition-all duration-700 chart-bar ${highlight
                     ? 'bg-gradient-to-t from-primary to-primary shadow-[0_0_20px_rgba(212,175,55,0.3)]'
-                    : 'bg-white/10 group-hover:bg-primary/50'
+                    : 'bg-surface-lighter group-hover:bg-primary/50'
                     }`}
                 style={{ height, animationDelay: delay }}
             ></div>
@@ -379,13 +379,13 @@ function Bar({ height, delay, highlight }: any) {
 
 function TrendingCard({ title, orders, image }: any) {
     return (
-        <div className="bg-surface border border-white/5 p-3 md:p-4 rounded-[1.2rem] flex items-center gap-3 md:gap-4 hover:border-primary/30 transition-all cursor-pointer group">
-            <div className="size-12 md:size-14 rounded-xl bg-gray-800 bg-cover bg-center shrink-0 group-hover:scale-110 transition-transform duration-500 border border-white/5 shadow-xl" style={{ backgroundImage: `url('${image}')` }}></div>
+        <div className="bg-surface border border-border-subtle p-3 md:p-4 rounded-[1.2rem] flex items-center gap-3 md:gap-4 hover:border-border-subtle transition-all cursor-pointer group">
+            <div className="size-12 md:size-14 rounded-xl bg-surface-light bg-cover bg-center shrink-0 group-hover:scale-110 transition-transform duration-500 border border-border-subtle shadow-xl" style={{ backgroundImage: `url('${image}')` }}></div>
             <div className="flex-1 min-w-0">
-                <h4 className="text-white font-black text-[10px] md:text-xs uppercase tracking-tight truncate">{title}</h4>
+                <h4 className="text-text-main font-black text-[10px] md:text-xs uppercase tracking-tight truncate">{title}</h4>
                 <p className="text-primary text-[9px] md:text-[10px] font-black mt-0.5 uppercase tracking-widest">{orders}</p>
             </div>
-            <TrendingUp className="text-gray-700 group-hover:text-primary transition-colors text-lg" size={24} />
+            <TrendingUp className="text-text-muted group-hover:text-primary transition-colors text-lg" size={24} />
         </div>
     );
 }

@@ -8,7 +8,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
     const [isMobileOpen, setIsMobileOpen] = useState(false);
 
     return (
-        <div className="relative flex min-h-screen w-full bg-[#050505] text-white selection:bg-primary/30 overflow-x-hidden">
+        <div className="relative flex min-h-screen w-full bg-dark text-text-main selection:bg-primary/30 overflow-x-hidden">
             {/* Sidebar Component */}
             <div className="no-print">
                 <Sidebar

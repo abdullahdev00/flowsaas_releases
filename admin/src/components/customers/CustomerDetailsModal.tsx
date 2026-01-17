@@ -116,42 +116,42 @@ export default function CustomerDetailsModal({ customer, onClose }: CustomerDeta
 
     return (
         <div className="fixed inset-0 z-[150] flex items-center justify-center p-4">
-            <div className="absolute inset-0 bg-black/80 backdrop-blur-sm" onClick={onClose}></div>
+            <div className="absolute inset-0 bg-dark/80 backdrop-blur-sm" onClick={onClose}></div>
 
-            <div className="relative bg-[#0A0A0A] border border-white/10 w-full max-w-4xl rounded-[2.5rem] overflow-hidden shadow-2xl animate-in zoom-in-95 duration-200 flex flex-col max-h-[90vh]">
+            <div className="relative bg-surface border border-border-subtle w-full max-w-4xl rounded-[2.5rem] overflow-hidden shadow-2xl animate-in zoom-in-95 duration-200 flex flex-col max-h-[90vh]">
                 {/* Header */}
-                <div className="p-5 sm:p-8 border-b border-white/5 flex justify-between items-center bg-white/[0.02] shrink-0">
+                <div className="p-5 sm:p-8 border-b border-border-subtle flex justify-between items-center bg-surface-light shrink-0">
                     <div className="flex items-center gap-4">
                         <div className="relative">
                             {customer.photoURL ? (
-                                <img src={customer.photoURL} alt="" className="size-12 sm:size-14 rounded-2xl border border-white/10 object-cover" />
+                                <img src={customer.photoURL} alt="" className="size-12 sm:size-14 rounded-2xl border border-border-subtle object-cover" />
                             ) : (
                                 <div className="size-12 sm:size-14 rounded-2xl bg-primary/10 border border-primary/20 flex items-center justify-center text-primary font-black text-xl">
                                     {customer.displayName?.[0] || '?'}
                                 </div>
                             )}
                             {customer.statusType === 'vip' && (
-                                <div className="absolute -top-1 -right-1 size-5 bg-primary rounded-full border-2 border-[#121212] flex items-center justify-center">
+                                <div className="absolute -top-1 -right-1 size-5 bg-primary rounded-full border-2 border-surface flex items-center justify-center">
                                     <span className="material-symbols-outlined text-[10px] font-black text-black">diamond</span>
                                 </div>
                             )}
                         </div>
                         <div className="min-w-0">
-                            <h2 className="text-lg sm:text-2xl font-black text-white flex items-center gap-2 uppercase tracking-tighter truncate">
+                            <h2 className="text-lg sm:text-2xl font-black text-text-main flex items-center gap-2 uppercase tracking-tighter truncate">
                                 {customer.displayName || 'Anonymous Customer'}
                             </h2>
                             <div className="flex items-center gap-2 mt-1">
                                 <span className={`text-[8px] px-2 py-0.5 rounded-lg border uppercase font-black tracking-widest ${customer.statusType === 'vip' ? 'bg-primary/10 border-primary/20 text-primary' :
                                     customer.statusType === 'blocked' ? 'bg-red-500/10 border-red-500/20 text-red-500' :
-                                        'bg-white/5 border-white/10 text-gray-400'
+                                        'bg-surface-light border-border-subtle text-text-muted'
                                     }`}>
                                     {customer.status}
                                 </span>
-                                <p className="text-gray-600 text-[8px] font-black uppercase tracking-widest hidden sm:block">ID: {customer.id.slice(-8)}</p>
+                                <p className="text-text-muted text-[8px] font-black uppercase tracking-widest hidden sm:block">ID: {customer.id.slice(-8)}</p>
                             </div>
                         </div>
                     </div>
-                    <button onClick={onClose} className="size-10 rounded-full flex items-center justify-center text-gray-500 hover:text-white hover:bg-white/5 transition-all cursor-pointer">
+                    <button onClick={onClose} className="size-10 rounded-full flex items-center justify-center text-text-muted hover:text-text-main hover:bg-surface-lighter transition-all cursor-pointer">
                         <span className="material-symbols-outlined">close</span>
                     </button>
                 </div>
@@ -165,34 +165,34 @@ export default function CustomerDetailsModal({ customer, onClose }: CustomerDeta
                                     <span className="size-1.5 rounded-full bg-primary"></span>
                                     Contact Profile
                                 </h3>
-                                <div className="bg-white/5 rounded-[2rem] p-5 border border-white/5 space-y-5">
+                                <div className="bg-surface-light rounded-[2rem] p-5 border border-border-subtle space-y-5">
                                     <div className="flex flex-col gap-1.5">
-                                        <p className="text-[8px] text-gray-600 uppercase font-black tracking-widest">Email Address</p>
-                                        <div className="flex items-center gap-3 text-xs sm:text-sm text-white font-bold truncate">
-                                            <span className="material-symbols-outlined text-sm text-gray-500">alternate_email</span>
+                                        <p className="text-[8px] text-text-muted uppercase font-black tracking-widest">Email Address</p>
+                                        <div className="flex items-center gap-3 text-xs sm:text-sm text-text-main font-bold truncate">
+                                            <span className="material-symbols-outlined text-sm text-text-muted">alternate_email</span>
                                             {customer.email || 'Not Provided / No Email'}
                                         </div>
                                     </div>
                                     <div className="flex flex-col gap-1.5">
-                                        <p className="text-[8px] text-gray-600 uppercase font-black tracking-widest">Phone Number</p>
-                                        <div className="flex items-center gap-3 text-xs sm:text-sm text-white font-black tracking-widest">
-                                            <span className="material-symbols-outlined text-sm text-gray-500">call</span>
+                                        <p className="text-[8px] text-text-muted uppercase font-black tracking-widest">Phone Number</p>
+                                        <div className="flex items-center gap-3 text-xs sm:text-sm text-text-main font-black tracking-widest">
+                                            <span className="material-symbols-outlined text-sm text-text-muted">call</span>
                                             {customer.phoneNumber || 'N/A'}
                                         </div>
                                     </div>
                                     {customer.whatsappNumber && (
                                         <div className="flex flex-col gap-1.5">
-                                            <p className="text-[8px] text-gray-600 uppercase font-black tracking-widest">WhatsApp Number</p>
-                                            <div className="flex items-center gap-3 text-xs sm:text-sm text-white font-black tracking-widest">
-                                                <span className="material-symbols-outlined text-sm text-gray-500">forum</span>
+                                            <p className="text-[8px] text-text-muted uppercase font-black tracking-widest">WhatsApp Number</p>
+                                            <div className="flex items-center gap-3 text-xs sm:text-sm text-text-main font-black tracking-widest">
+                                                <span className="material-symbols-outlined text-sm text-text-muted">forum</span>
                                                 {customer.whatsappNumber}
                                             </div>
                                         </div>
                                     )}
                                     <div className="flex flex-col gap-1.5">
-                                        <p className="text-[8px] text-gray-600 uppercase font-black tracking-widest">Joined Date</p>
-                                        <div className="flex items-center gap-3 text-xs sm:text-sm text-white font-bold">
-                                            <span className="material-symbols-outlined text-sm text-gray-500">calendar_today</span>
+                                        <p className="text-[8px] text-text-muted uppercase font-black tracking-widest">Joined Date</p>
+                                        <div className="flex items-center gap-3 text-xs sm:text-sm text-text-main font-bold">
+                                            <span className="material-symbols-outlined text-sm text-text-muted">calendar_today</span>
                                             {customer.createdAt?.seconds ? new Date(customer.createdAt.seconds * 1000).toLocaleDateString() : 'Date Not Available'}
                                         </div>
                                     </div>
@@ -200,24 +200,24 @@ export default function CustomerDetailsModal({ customer, onClose }: CustomerDeta
                             </section>
 
                             <section>
-                                <h3 className="text-[10px] font-black text-gray-500 uppercase tracking-[0.2em] mb-4 flex items-center gap-2">
-                                    <span className="size-1.5 rounded-full bg-gray-500"></span>
+                                <h3 className="text-[10px] font-black text-text-muted uppercase tracking-[0.2em] mb-4 flex items-center gap-2">
+                                    <span className="size-1.5 rounded-full bg-text-muted"></span>
                                     Saved Addresses
                                 </h3>
                                 <div className="space-y-3">
                                     {customer.addresses?.length > 0 ? (
                                         customer.addresses.map((addr: any) => (
-                                            <div key={addr.id} className="bg-white/[0.02] rounded-2xl p-4 border border-white/5 group hover:border-primary/20 transition-all">
+                                            <div key={addr.id} className="bg-surface-light rounded-2xl p-4 border border-border-subtle group hover:border-primary/20 transition-all">
                                                 <p className="text-[8px] text-primary uppercase font-black mb-1.5 tracking-widest flex items-center gap-2">
                                                     <span className="material-symbols-outlined text-[10px]">location_on</span>
                                                     {addr.label}
                                                 </p>
-                                                <p className="text-[11px] text-gray-400 leading-relaxed font-bold uppercase tracking-tight">{addr.address}</p>
+                                                <p className="text-[11px] text-text-muted leading-relaxed font-bold uppercase tracking-tight">{addr.address}</p>
                                             </div>
                                         ))
                                     ) : (
-                                        <div className="p-4 bg-white/5 rounded-2xl border border-white/5 border-dashed text-center">
-                                            <p className="text-[10px] text-gray-600 font-bold uppercase tracking-widest">No addresses saved</p>
+                                        <div className="p-4 bg-surface-light rounded-2xl border border-border-subtle border-dashed text-center">
+                                            <p className="text-[10px] text-text-muted font-bold uppercase tracking-widest">No addresses saved</p>
                                         </div>
                                     )}
                                 </div>
@@ -235,10 +235,10 @@ export default function CustomerDetailsModal({ customer, onClose }: CustomerDeta
                                     <div className="flex items-center gap-2">
                                         {loading && <div className="size-3 border-2 border-primary/20 border-t-primary rounded-full animate-spin"></div>}
                                         <div className="flex flex-col items-end">
-                                            <span className="text-[9px] text-white font-black uppercase tracking-widest bg-primary/20 px-2 py-0.5 rounded-md border border-primary/20">
+                                            <span className="text-[9px] text-text-main font-black uppercase tracking-widest bg-primary/20 px-2 py-0.5 rounded-md border border-primary/20">
                                                 {totalCount !== null ? `${totalCount} Total Orders` : 'Counting Orders...'}
                                             </span>
-                                            <span className="text-[7px] text-gray-600 font-bold uppercase tracking-widest mt-0.5">Showing: {userOrders.length}</span>
+                                            <span className="text-[7px] text-text-muted font-bold uppercase tracking-widest mt-0.5">Showing: {userOrders.length}</span>
                                         </div>
                                     </div>
                                 </div>
@@ -246,7 +246,7 @@ export default function CustomerDetailsModal({ customer, onClose }: CustomerDeta
                                 <div className="space-y-3">
                                     {userOrders.length > 0 ? (
                                         userOrders.map((order: any) => (
-                                            <div key={order.id} className="flex items-center justify-between bg-black/40 p-4 sm:p-5 rounded-2xl border border-white/5 hover:border-primary/20 transition-all group animate-in slide-in-from-top-2 duration-300">
+                                            <div key={order.id} className="flex items-center justify-between bg-surface-light p-4 sm:p-5 rounded-2xl border border-border-subtle hover:border-primary/20 transition-all group animate-in slide-in-from-top-2 duration-300">
                                                 <div className="flex items-center gap-4">
                                                     <div className={`size-10 sm:size-12 rounded-xl flex items-center justify-center font-black text-[10px] border ${order.status === 'completed' ? 'bg-green-500/10 text-green-500 border-green-500/20' :
                                                         order.status === 'pending' ? 'bg-amber-500/10 text-amber-500 border-amber-500/20' :
@@ -255,12 +255,12 @@ export default function CustomerDetailsModal({ customer, onClose }: CustomerDeta
                                                         #{order.orderNumber || order.id.slice(-3).toUpperCase()}
                                                     </div>
                                                     <div>
-                                                        <p className="text-xs sm:text-sm text-white font-black uppercase tracking-tight">{new Date(order.createdAt?.seconds * 1000).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })}</p>
-                                                        <p className="text-[8px] sm:text-[9px] text-gray-600 uppercase font-black tracking-widest mt-0.5">{order.items?.length || 0} Items • {order.deliveryMethod}</p>
+                                                        <p className="text-xs sm:text-sm text-text-main font-black uppercase tracking-tight">{new Date(order.createdAt?.seconds * 1000).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })}</p>
+                                                        <p className="text-[8px] sm:text-[9px] text-text-muted uppercase font-black tracking-widest mt-0.5">{order.items?.length || 0} Items • {order.deliveryMethod}</p>
                                                     </div>
                                                 </div>
                                                 <div className="text-right">
-                                                    <p className="text-xs sm:text-sm text-white font-black italic tracking-tighter">Rs. {order.total?.toFixed(0)}</p>
+                                                    <p className="text-xs sm:text-sm text-text-main font-black italic tracking-tighter">Rs. {order.total?.toFixed(0)}</p>
                                                     <p className={`text-[8px] sm:text-[9px] uppercase font-black tracking-[0.2em] mt-0.5 ${order.status === 'completed' ? 'text-green-500' :
                                                         order.status === 'pending' ? 'text-amber-500' :
                                                             'text-red-500'
@@ -270,9 +270,9 @@ export default function CustomerDetailsModal({ customer, onClose }: CustomerDeta
                                         ))
                                     ) : (
                                         !loading && (
-                                            <div className="py-16 text-center bg-black/20 rounded-[2.5rem] border border-white/5 border-dashed">
-                                                <span className="material-symbols-outlined text-5xl text-gray-800 mb-3">shopping_cart_off</span>
-                                                <p className="text-[10px] text-gray-600 font-black uppercase tracking-[0.2em]">No order history found</p>
+                                            <div className="py-16 text-center bg-surface-light rounded-[2.5rem] border border-border-subtle border-dashed">
+                                                <span className="material-symbols-outlined text-5xl text-text-muted mb-3">shopping_cart_off</span>
+                                                <p className="text-[10px] text-text-muted font-black uppercase tracking-[0.2em]">No order history found</p>
                                             </div>
                                         )
                                     )}
@@ -282,7 +282,7 @@ export default function CustomerDetailsModal({ customer, onClose }: CustomerDeta
                                             <button
                                                 onClick={loadMore}
                                                 disabled={loading}
-                                                className="w-full sm:w-auto px-8 py-3 bg-white/5 border border-white/10 rounded-2xl text-[10px] font-black text-gray-300 uppercase tracking-widest hover:bg-white/10 hover:border-primary/30 transition-all cursor-pointer flex items-center justify-center gap-3 disabled:opacity-50"
+                                                className="w-full sm:w-auto px-8 py-3 bg-surface-light border border-border-subtle rounded-2xl text-[10px] font-black text-text-muted uppercase tracking-widest hover:bg-surface-lighter hover:border-primary/30 transition-all cursor-pointer flex items-center justify-center gap-3 disabled:opacity-50"
                                             >
                                                 {loading ? (
                                                     <div className="size-3 border-2 border-primary/20 border-t-primary rounded-full animate-spin"></div>
@@ -300,7 +300,7 @@ export default function CustomerDetailsModal({ customer, onClose }: CustomerDeta
                 </div>
 
                 {/* Footer */}
-                <div className="p-5 sm:p-8 bg-white/[0.02] border-t border-white/5 flex justify-end shrink-0">
+                <div className="p-5 sm:p-8 bg-surface-light border-t border-border-subtle flex justify-end shrink-0">
                     <button onClick={onClose} className="w-full sm:w-auto px-10 py-4 bg-primary text-black font-black uppercase tracking-widest rounded-full hover:scale-105 active:scale-95 transition-all text-sm cursor-pointer shadow-xl shadow-primary/20">
                         Close Profile
                     </button>

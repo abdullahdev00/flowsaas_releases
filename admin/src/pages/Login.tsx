@@ -165,25 +165,25 @@ export default function Login() {
             <div className="absolute bottom-[-10%] right-[-10%] size-[500px] bg-primary/5 rounded-full blur-[100px]"></div>
 
             <div className="w-full max-w-md p-8 relative z-10">
-                <div className="bg-surface/80 backdrop-blur-xl border border-white/5 rounded-3xl p-8 shadow-2xl shadow-black/80">
+                <div className="bg-surface/80 backdrop-blur-xl border border-border-subtle rounded-3xl p-8 shadow-2xl">
                     {/* Header */}
                     <div className="text-center mb-10">
-                        <div className="size-16 bg-primary rounded-2xl mx-auto flex items-center justify-center shadow-[0_0_30px_rgba(212,175,55,0.3)] mb-6">
+                        <div className="size-16 bg-primary rounded-2xl mx-auto flex items-center justify-center shadow-[0_0_30px_rgba(var(--primary),0.3)] mb-6">
                             <ShieldCheck className="text-black text-3xl font-bold" size={32} />
                         </div>
-                        <h1 className="text-3xl font-black text-white uppercase tracking-widest mb-2">Login</h1>
+                        <h1 className="text-3xl font-black text-text-main uppercase tracking-widest mb-2">Login</h1>
                         <p className="text-primary font-bold text-xs uppercase tracking-[0.2em]">Authorized Access Only</p>
                     </div>
 
                     {error && (
-                        <div className="bg-red-500/10 border border-red-500/20 text-red-400 text-xs font-bold p-4 rounded-xl mb-6 flex items-center gap-3 animate-in fade-in slide-in-from-top-2">
+                        <div className="bg-red-500/10 border border-red-500/20 text-red-500 text-xs font-bold p-4 rounded-xl mb-6 flex items-center gap-3 animate-in fade-in slide-in-from-top-2">
                             <AlertCircle className="text-sm" size={16} />
                             {error}
                         </div>
                     )}
 
                     {success && (
-                        <div className="bg-green-500/10 border border-green-500/20 text-green-400 text-xs font-bold p-4 rounded-xl mb-6 flex items-center gap-3 animate-in fade-in slide-in-from-top-2">
+                        <div className="bg-green-500/10 border border-green-500/20 text-green-500 text-xs font-bold p-4 rounded-xl mb-6 flex items-center gap-3 animate-in fade-in slide-in-from-top-2">
                             <CheckCircle className="text-sm" size={16} />
                             {success}
                         </div>
@@ -191,9 +191,9 @@ export default function Login() {
 
                     <form onSubmit={handleLogin} className="space-y-6">
                         <div className="space-y-2">
-                            <label className="text-[10px] font-bold text-gray-500 uppercase tracking-widest ml-1">Email Address</label>
+                            <label className="text-[10px] font-bold text-text-muted uppercase tracking-widest ml-1">Email Address</label>
                             <div className="relative group">
-                                <Mail className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-500 group-focus-within:text-primary transition-colors" size={20} />
+                                <Mail className="absolute left-4 top-1/2 -translate-y-1/2 text-text-muted group-focus-within:text-primary transition-colors" size={20} />
                                 <input
                                     type="email"
                                     required
@@ -203,31 +203,31 @@ export default function Login() {
                                         if (error) setError('');
                                         if (success) setSuccess('');
                                     }}
-                                    className="w-full bg-black/50 border border-white/10 rounded-2xl py-4 pl-12 pr-4 text-white placeholder-gray-600 focus:ring-1 focus:ring-primary focus:border-primary outline-none transition-all"
+                                    className="w-full bg-dark/50 border border-border-subtle rounded-2xl py-4 pl-12 pr-4 text-text-main placeholder-text-muted/60 focus:ring-1 focus:ring-primary focus:border-primary outline-none transition-all"
                                     placeholder="admin@bistromoderne.com"
                                 />
                             </div>
                         </div>
 
                         <div className="space-y-2">
-                            <label className="text-[10px] font-bold text-gray-500 uppercase tracking-widest ml-1">Password</label>
+                            <label className="text-[10px] font-bold text-text-muted uppercase tracking-widest ml-1">Password</label>
                             <div className="relative group">
-                                <Lock className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-500 group-focus-within:text-primary transition-colors" size={20} />
+                                <Lock className="absolute left-4 top-1/2 -translate-y-1/2 text-text-muted group-focus-within:text-primary transition-colors" size={20} />
                                 <input
-                                    type={showPassword ? 'text' : 'password'}
+                                    type="text"
                                     required
                                     value={password}
                                     onChange={(e) => {
                                         setPassword(e.target.value);
                                         if (error) setError('');
                                     }}
-                                    className="w-full bg-black/50 border border-white/10 rounded-2xl py-4 pl-12 pr-12 text-white placeholder-gray-600 focus:ring-1 focus:ring-primary focus:border-primary outline-none transition-all"
+                                    className="w-full bg-dark/50 border border-border-subtle rounded-2xl py-4 pl-12 pr-12 text-text-main placeholder-text-muted/60 focus:ring-1 focus:ring-primary focus:border-primary outline-none transition-all"
                                     placeholder="••••••••"
                                 />
                                 <button
                                     type="button"
                                     onClick={() => setShowPassword(!showPassword)}
-                                    className="absolute right-4 top-1/2 -translate-y-1/2 text-gray-500 hover:text-primary transition-colors cursor-pointer flex items-center justify-center p-1"
+                                    className="absolute right-4 top-1/2 -translate-y-1/2 text-text-muted hover:text-primary transition-colors cursor-pointer flex items-center justify-center p-1"
                                 >
                                     {showPassword ? <Eye size={20} /> : <EyeOff size={20} />}
                                 </button>
@@ -240,14 +240,14 @@ export default function Login() {
                                     type="checkbox"
                                     checked={rememberMe}
                                     onChange={(e) => setRememberMe(e.target.checked)}
-                                    className="size-4 rounded border-white/10 bg-black/50 text-primary focus:ring-offset-dark focus:ring-primary cursor-pointer shrink-0"
+                                    className="size-4 rounded border-border-subtle bg-dark/50 text-primary focus:ring-offset-dark focus:ring-primary cursor-pointer shrink-0"
                                 />
-                                <span className="text-xs text-gray-400 group-hover:text-white transition-colors">Remember Me</span>
+                                <span className="text-xs text-text-muted group-hover:text-text-main transition-colors">Remember Me</span>
                             </label>
                             <button
                                 type="button"
                                 onClick={handleForgotPassword}
-                                className="text-xs text-primary font-bold hover:text-white transition-colors cursor-pointer"
+                                className="text-xs text-primary font-bold hover:text-text-main transition-colors cursor-pointer"
                             >
                                 Forgot Password?
                             </button>
@@ -256,7 +256,7 @@ export default function Login() {
                         <button
                             type="submit"
                             disabled={loading}
-                            className="w-full bg-primary hover:bg-primary-light text-black font-black py-4 rounded-2xl shadow-[0_0_20px_rgba(212,175,55,0.2)] hover:shadow-[0_0_30px_rgba(212,175,55,0.4)] transition-all transform hover:-translate-y-1 disabled:opacity-50 disabled:translate-y-0 disabled:shadow-none uppercase tracking-widest text-sm cursor-pointer mt-4"
+                            className="w-full bg-primary hover:bg-primary-dark text-black font-black py-4 rounded-2xl shadow-lg hover:shadow-xl transition-all transform hover:-translate-y-1 disabled:opacity-50 disabled:translate-y-0 disabled:shadow-none uppercase tracking-widest text-sm cursor-pointer mt-4"
                         >
                             {loading ? (
                                 <div className="flex items-center justify-center gap-2">
@@ -267,8 +267,8 @@ export default function Login() {
                         </button>
                     </form>
 
-                    <div className="mt-8 pt-8 border-t border-white/5 text-center">
-                        <p className="text-[10px] text-gray-500 uppercase tracking-widest">
+                    <div className="mt-8 pt-8 border-t border-border-subtle text-center">
+                        <p className="text-[10px] text-text-muted uppercase tracking-widest">
                             © {new Date().getFullYear()} {restaurantName} Management
                         </p>
                     </div>

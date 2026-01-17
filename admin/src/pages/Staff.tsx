@@ -38,7 +38,7 @@ import {
 } from 'lucide-react';
 
 interface Staff {
-    id: string; 
+    id: string;
     email: string;
     displayName: string;
     role: 'superadmin' | 'manager' | 'cashier' | 'waiter' | 'chef' | 'rider' | 'accountant';
@@ -226,8 +226,8 @@ export default function StaffManagement() {
                 <div className="size-20 rounded-full bg-red-500/10 flex items-center justify-center mb-6">
                     <Lock className="size-10 text-red-500" />
                 </div>
-                <h2 className="text-2xl font-black text-white uppercase tracking-tight">Access Denied</h2>
-                <p className="text-gray-500 mt-2 max-w-sm">Only Superadmins can manage staff accounts.</p>
+                <h2 className="text-2xl font-black text-text-main uppercase tracking-tight">Access Denied</h2>
+                <p className="text-text-muted mt-2 max-w-sm">Only Superadmins can manage staff accounts.</p>
             </div>
         );
     }
@@ -236,8 +236,8 @@ export default function StaffManagement() {
         <div className="flex flex-col gap-6 md:gap-8 animate-in fade-in slide-in-from-bottom-4 duration-700 w-full">
             <div className="flex flex-col md:flex-row md:items-center justify-between gap-6">
                 <div className="space-y-1">
-                    <h1 className="text-2xl md:text-3xl font-black text-white tracking-tight uppercase">Staff Management</h1>
-                    <p className="text-gray-500 text-xs md:text-sm uppercase tracking-widest font-bold opacity-60">Manage accounts and platform permissions</p>
+                    <h1 className="text-2xl md:text-3xl font-black text-text-main tracking-tight uppercase">Staff Management</h1>
+                    <p className="text-text-muted text-xs md:text-sm uppercase tracking-widest font-bold opacity-60">Manage accounts and platform permissions</p>
                 </div>
                 <button
                     onClick={() => {
@@ -253,20 +253,20 @@ export default function StaffManagement() {
             </div>
 
             {/* Desktop Table View */}
-            <div className="hidden lg:block bg-surface border border-white/5 rounded-[2rem] overflow-hidden shadow-2xl">
+            <div className="hidden lg:block bg-surface border border-border-subtle rounded-[2rem] overflow-hidden shadow-2xl">
                 <table className="w-full text-left border-collapse">
                     <thead>
-                        <tr className="bg-black/20 border-b border-white/5 text-[10px] font-black uppercase tracking-widest text-gray-500">
+                        <tr className="bg-dark/20 border-b border-border-subtle text-[10px] font-black uppercase tracking-widest text-text-muted">
                             <th className="p-6 pl-10">Name / Email</th>
                             <th className="p-6">Role</th>
                             <th className="p-6">Permissions</th>
                             <th className="p-6 text-right pr-10">Actions</th>
                         </tr>
                     </thead>
-                    <tbody className="divide-y divide-white/5">
+                    <tbody className="divide-y border-border-subtle">
                         {loading ? (
                             <tr>
-                                <td colSpan={4} className="p-20 text-center text-gray-500 font-bold uppercase text-xs tracking-widest animate-pulse">Loading Staff Directory...</td>
+                                <td colSpan={4} className="p-20 text-center text-text-muted font-bold uppercase text-xs tracking-widest animate-pulse">Loading Staff Directory...</td>
                             </tr>
                         ) : filteredStaff.length === 0 ? (
                             <tr>
@@ -279,15 +279,15 @@ export default function StaffManagement() {
                             </tr>
                         ) : (
                             filteredStaff.map((member) => (
-                                <tr key={member.id} className="group hover:bg-white/[0.02] transition-colors">
+                                <tr key={member.id} className="group hover:bg-surface-light transition-colors">
                                     <td className="p-6 pl-10">
                                         <div className="flex items-center gap-4">
                                             <div className="size-10 rounded-full bg-primary/10 flex items-center justify-center text-primary font-black text-sm border border-primary/20">
                                                 {member.displayName?.[0].toUpperCase() || '?'}
                                             </div>
                                             <div className="flex flex-col">
-                                                <span className="font-black text-white text-sm uppercase tracking-tight group-hover:text-primary transition-colors">{member.displayName}</span>
-                                                <span className="text-[10px] text-gray-500 font-medium">{member.email}</span>
+                                                <span className="font-black text-text-main text-sm uppercase tracking-tight group-hover:text-primary transition-colors">{member.displayName}</span>
+                                                <span className="text-[10px] text-text-muted font-medium">{member.email}</span>
                                             </div>
                                         </div>
                                     </td>
@@ -299,7 +299,7 @@ export default function StaffManagement() {
                                     <td className="p-6">
                                         <div className="flex flex-wrap gap-1.5 max-w-sm">
                                             {member.permissions?.slice(0, 3).map(p => (
-                                                <span key={p} className="px-2 py-0.5 bg-white/5 border border-white/5 rounded text-[8px] font-black text-gray-400 uppercase">
+                                                <span key={p} className="px-2 py-0.5 bg-surface-light border border-border-subtle rounded text-[8px] font-black text-text-muted uppercase">
                                                     {p}
                                                 </span>
                                             ))}
@@ -314,7 +314,7 @@ export default function StaffManagement() {
                                         <div className="flex items-center justify-end gap-2">
                                             <button
                                                 onClick={() => handleEdit(member)}
-                                                className="size-9 rounded-full border border-white/5 hover:border-primary/30 hover:bg-primary/10 text-gray-500 hover:text-primary transition-all flex items-center justify-center cursor-pointer"
+                                                className="size-9 rounded-full border border-border-subtle hover:border-primary/30 hover:bg-primary/10 text-text-muted hover:text-primary transition-all flex items-center justify-center cursor-pointer"
                                             >
                                                 <Edit2 className="size-4" />
                                             </button>
@@ -325,7 +325,7 @@ export default function StaffManagement() {
                                                     title: 'Remove Staff',
                                                     message: `Are you sure you want to remove ${member.displayName}? This will revoke all access.`
                                                 })}
-                                                className="size-9 rounded-full border border-white/5 hover:border-red-500/30 hover:bg-red-500/10 text-gray-500 hover:text-red-500 transition-all flex items-center justify-center cursor-pointer"
+                                                className="size-9 rounded-full border border-border-subtle hover:border-red-500/30 hover:bg-red-500/10 text-text-muted hover:text-red-500 transition-all flex items-center justify-center cursor-pointer"
                                             >
                                                 <Trash2 className="size-4" />
                                             </button>
@@ -341,25 +341,25 @@ export default function StaffManagement() {
             {/* Mobile Card View */}
             <div className="lg:hidden space-y-4">
                 {filteredStaff.map((member) => (
-                    <div key={member.id} className="bg-surface border border-white/5 rounded-3xl p-6 space-y-4">
+                    <div key={member.id} className="bg-surface border border-border-subtle rounded-3xl p-6 space-y-4">
                         <div className="flex items-center justify-between">
                             <div className="flex items-center gap-3">
                                 <div className="size-10 rounded-full bg-primary/10 flex items-center justify-center text-primary font-black border border-primary/20">
                                     {member.displayName?.[0].toUpperCase() || '?'}
                                 </div>
                                 <div className="flex flex-col">
-                                    <span className="font-black text-white text-sm uppercase tracking-tight">{member.displayName}</span>
-                                    <span className="text-[10px] text-gray-500 font-medium">{member.email}</span>
+                                    <span className="font-black text-text-main text-sm uppercase tracking-tight">{member.displayName}</span>
+                                    <span className="text-[10px] text-text-muted font-medium">{member.email}</span>
                                 </div>
                             </div>
                             <span className={`px-3 py-1 rounded-full text-[8px] font-black uppercase tracking-widest border ${getRoleBadgeColor(member.role)}`}>
                                 {member.role}
                             </span>
                         </div>
-                        <div className="pt-4 border-t border-white/5 flex gap-2">
+                        <div className="pt-4 border-t border-border-subtle flex gap-2">
                             <button
                                 onClick={() => handleEdit(member)}
-                                className="flex-1 flex items-center justify-center gap-2 py-3 bg-white/5 text-white rounded-xl text-[10px] font-black uppercase cursor-pointer"
+                                className="flex-1 flex items-center justify-center gap-2 py-3 bg-surface-light text-text-main rounded-xl text-[10px] font-black uppercase cursor-pointer"
                             >
                                 <Edit2 className="size-3" /> Edit
                             </button>
@@ -382,13 +382,13 @@ export default function StaffManagement() {
             {/* Modal */}
             {isModalOpen && (
                 <div className="fixed inset-0 z-[100] flex items-center justify-center p-4">
-                    <div className="absolute inset-0 bg-black/90 backdrop-blur-sm" onClick={() => setIsModalOpen(false)}></div>
-                    <form onSubmit={handleSaveStaff} className="relative bg-[#0A0A0A] border border-white/10 w-full max-w-4xl max-h-[90vh] rounded-[2rem] overflow-hidden shadow-2xl animate-in zoom-in-95 duration-300 flex flex-col">
-                        <div className="p-6 border-b border-white/5 flex justify-between items-center">
-                            <h2 className="text-xl font-black text-white uppercase tracking-tight">
+                    <div className="absolute inset-0 bg-dark/90 backdrop-blur-sm" onClick={() => setIsModalOpen(false)}></div>
+                    <form onSubmit={handleSaveStaff} className="relative bg-surface border border-border-subtle w-full max-w-4xl max-h-[90vh] rounded-[2rem] overflow-hidden shadow-2xl animate-in zoom-in-95 duration-300 flex flex-col">
+                        <div className="p-6 border-b border-border-subtle flex justify-between items-center">
+                            <h2 className="text-xl font-black text-text-main uppercase tracking-tight">
                                 {editingStaff ? 'Edit Staff Member' : 'Add New Staff Member'}
                             </h2>
-                            <button type="button" onClick={() => setIsModalOpen(false)} className="text-gray-500 hover:text-white cursor-pointer">
+                            <button type="button" onClick={() => setIsModalOpen(false)} className="text-text-muted hover:text-text-main cursor-pointer">
                                 <X className="size-6" />
                             </button>
                         </div>
@@ -400,45 +400,45 @@ export default function StaffManagement() {
                                     <h3 className="text-[10px] font-black text-primary uppercase tracking-widest">Account Details</h3>
                                     <div className="space-y-4">
                                         <div className="space-y-1.5">
-                                            <label className="text-[10px] font-black text-gray-500 uppercase tracking-widest ml-1">Full Name</label>
+                                            <label className="text-[10px] font-black text-text-muted uppercase tracking-widest ml-1">Full Name</label>
                                             <input
                                                 required
                                                 type="text"
                                                 value={formData.displayName}
                                                 onChange={(e) => setFormData({ ...formData, displayName: e.target.value })}
-                                                className="w-full bg-white/5 border border-white/10 rounded-xl p-4 text-white focus:border-primary outline-none transition-all font-bold text-sm"
+                                                className="w-full bg-surface-light border border-border-subtle rounded-xl p-4 text-text-main focus:border-primary outline-none transition-all font-bold text-sm"
                                             />
                                         </div>
                                         <div className="space-y-1.5">
-                                            <label className="text-[10px] font-black text-gray-500 uppercase tracking-widest ml-1">Email Address</label>
+                                            <label className="text-[10px] font-black text-text-muted uppercase tracking-widest ml-1">Email Address</label>
                                             <input
                                                 required
                                                 type="email"
                                                 disabled={!!editingStaff}
                                                 value={formData.email}
                                                 onChange={(e) => setFormData({ ...formData, email: e.target.value })}
-                                                className="w-full bg-white/5 border border-white/10 rounded-xl p-4 text-white focus:border-primary outline-none transition-all font-bold text-sm disabled:opacity-40"
+                                                className="w-full bg-surface-light border border-border-subtle rounded-xl p-4 text-text-main focus:border-primary outline-none transition-all font-bold text-sm disabled:opacity-40"
                                             />
                                         </div>
                                         {!editingStaff && (
                                             <div className="space-y-1.5">
-                                                <label className="text-[10px] font-black text-gray-500 uppercase tracking-widest ml-1">Password</label>
+                                                <label className="text-[10px] font-black text-text-muted uppercase tracking-widest ml-1">Password</label>
                                                 <input
                                                     required
                                                     type="password"
                                                     value={formData.password}
                                                     onChange={(e) => setFormData({ ...formData, password: e.target.value })}
-                                                    className="w-full bg-white/5 border border-white/10 rounded-xl p-4 text-white focus:border-primary outline-none transition-all font-bold text-sm"
+                                                    className="w-full bg-surface-light border border-border-subtle rounded-xl p-4 text-text-main focus:border-primary outline-none transition-all font-bold text-sm"
                                                 />
                                             </div>
                                         )}
                                         <div className="space-y-1.5">
-                                            <label className="text-[10px] font-black text-gray-500 uppercase tracking-widest ml-1">Role</label>
+                                            <label className="text-[10px] font-black text-text-muted uppercase tracking-widest ml-1">Role</label>
                                             <div className="relative">
                                                 <select
                                                     value={formData.role}
                                                     onChange={(e) => setFormData({ ...formData, role: e.target.value as any })}
-                                                    className="w-full bg-white/5 border border-white/10 rounded-xl p-4 text-white focus:border-primary outline-none transition-all font-bold text-sm appearance-none cursor-pointer [&>option]:bg-[#0A0A0A] [&>option]:text-white"
+                                                    className="w-full bg-surface-light border border-border-subtle rounded-xl p-4 text-text-main focus:border-primary outline-none transition-all font-bold text-sm appearance-none cursor-pointer [&>option]:bg-surface [&>option]:text-text-main"
                                                 >
                                                     <option value="cashier">Standard Cashier</option>
                                                     <option value="waiter">Floor Staff / Waiter</option>
@@ -448,7 +448,7 @@ export default function StaffManagement() {
                                                     <option value="accountant">Accountant / Auditor</option>
                                                     <option value="superadmin">Grand Executive (Superadmin)</option>
                                                 </select>
-                                                <ChevronDown className="absolute right-4 top-1/2 -translate-y-1/2 size-4 text-gray-500 pointer-events-none" />
+                                                <ChevronDown className="absolute right-4 top-1/2 -translate-y-1/2 size-4 text-text-muted pointer-events-none" />
                                             </div>
                                         </div>
                                     </div>
@@ -471,7 +471,7 @@ export default function StaffManagement() {
                                                 }}
                                                 className={`flex items-center gap-2.5 p-3 rounded-xl border text-[10px] font-black uppercase tracking-widest transition-all cursor-pointer ${formData.permissions.includes(perm.id)
                                                     ? 'bg-primary border-primary text-black'
-                                                    : 'bg-white/5 border-white/5 text-gray-500 hover:border-primary/40'
+                                                    : 'bg-surface-light border-border-subtle text-text-muted hover:border-primary/40'
                                                     }`}
                                             >
                                                 <span className={formData.permissions.includes(perm.id) ? 'text-black' : 'text-primary'}>
@@ -509,7 +509,7 @@ export default function StaffManagement() {
                                                     }}
                                                     className={`flex items-center gap-2.5 p-3 rounded-xl border text-[10px] font-black uppercase tracking-widest transition-all cursor-pointer ${formData.deliveryMethodAccess?.includes(method.id)
                                                         ? 'bg-primary border-primary text-black'
-                                                        : 'bg-white/5 border-white/5 text-gray-500 hover:border-primary/40'
+                                                        : 'bg-surface-light border-border-subtle text-text-muted hover:border-primary/40'
                                                         }`}
                                                 >
                                                     {method.icon}
@@ -538,7 +538,7 @@ export default function StaffManagement() {
                                                     }}
                                                     className={`flex items-center gap-2.5 p-3 rounded-xl border text-[10px] font-black uppercase tracking-widest transition-all cursor-pointer ${formData.categoryAccess?.includes(cat.id)
                                                         ? 'bg-primary border-primary text-black'
-                                                        : 'bg-white/5 border-white/5 text-gray-500 hover:border-primary/40'
+                                                        : 'bg-surface-light border-border-subtle text-text-muted hover:border-primary/40'
                                                         }`}
                                                 >
                                                     <Tag className="size-3" />
@@ -551,11 +551,11 @@ export default function StaffManagement() {
                             </div>
                         </div>
 
-                        <div className="p-6 border-t border-white/5 flex justify-end gap-3 bg-black/20">
+                        <div className="p-6 border-t border-border-subtle flex justify-end gap-3 bg-dark/20">
                             <button
                                 type="button"
                                 onClick={() => setIsModalOpen(false)}
-                                className="px-6 py-3 text-gray-500 font-black uppercase text-[10px] tracking-widest hover:text-white cursor-pointer"
+                                className="px-6 py-3 text-text-muted font-black uppercase text-[10px] tracking-widest hover:text-text-main cursor-pointer"
                             >
                                 Cancel
                             </button>

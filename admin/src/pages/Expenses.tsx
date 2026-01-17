@@ -260,34 +260,34 @@ export default function Expenses() {
             {/* Header */}
             <div className="flex flex-col md:flex-row justify-between items-start md:items-end gap-4">
                 <div>
-                    <h1 className="text-2xl md:text-4xl lg:text-5xl font-black text-white tracking-tighter uppercase leading-none">Expense Tracker</h1>
-                    <p className="text-gray-500 text-xs md:text-sm italic font-black uppercase tracking-widest opacity-40 mt-1">Operational Outflow Management</p>
+                    <h1 className="text-2xl md:text-4xl lg:text-5xl font-black text-text-main tracking-tighter uppercase leading-none">Expense Tracker</h1>
+                    <p className="text-text-muted text-xs md:text-sm italic font-black uppercase tracking-widest opacity-40 mt-1">Operational Outflow Management</p>
                 </div>
                 <div className="flex flex-wrap items-center gap-3 w-full md:w-auto">
                     <div className="relative flex-1 sm:flex-none">
                         <select
                             value={timeRange}
                             onChange={(e) => setTimeRange(e.target.value)}
-                            className="appearance-none w-full sm:w-40 bg-black/40 border border-white/10 text-white text-[10px] font-black uppercase tracking-[0.2em] rounded-full pl-6 pr-10 py-4 focus:ring-1 focus:ring-primary/50 outline-none cursor-pointer transition-all shadow-xl"
+                            className="appearance-none w-full sm:w-40 bg-dark/40 border border-border-subtle text-text-main text-[10px] font-black uppercase tracking-[0.2em] rounded-full pl-6 pr-10 py-4 focus:ring-1 focus:ring-primary/50 outline-none cursor-pointer transition-all shadow-xl"
                         >
                             {['Today', 'This Week', 'This Month', 'This Year', 'All Time'].map(range => (
-                                <option key={range} value={range} className="bg-[#121212]">{range}</option>
+                                <option key={range} value={range} className="bg-surface">{range}</option>
                             ))}
                         </select>
-                        <Clock className="absolute right-4 top-1/2 -translate-y-1/2 text-gray-500 pointer-events-none size-5 opacity-50" />
+                        <Clock className="absolute right-4 top-1/2 -translate-y-1/2 text-text-muted pointer-events-none size-5 opacity-50" />
                     </div>
                     <div className="relative flex-1 sm:flex-none">
                         <select
                             value={categoryFilter}
                             onChange={(e) => setCategoryFilter(e.target.value)}
-                            className="appearance-none w-full sm:w-44 bg-black/40 border border-white/10 text-white text-[10px] font-black uppercase tracking-[0.2em] rounded-full pl-6 pr-10 py-4 focus:ring-1 focus:ring-primary/50 outline-none cursor-pointer transition-all shadow-xl"
+                            className="appearance-none w-full sm:w-44 bg-dark/40 border border-border-subtle text-text-main text-[10px] font-black uppercase tracking-[0.2em] rounded-full pl-6 pr-10 py-4 focus:ring-1 focus:ring-primary/50 outline-none cursor-pointer transition-all shadow-xl"
                         >
-                            <option value="All" className="bg-[#121212]">All Categories</option>
+                            <option value="All" className="bg-surface">All Categories</option>
                             {categories.map(cat => (
-                                <option key={cat} value={cat} className="bg-[#121212]">{cat}</option>
+                                <option key={cat} value={cat} className="bg-surface">{cat}</option>
                             ))}
                         </select>
-                        <Filter className="absolute right-4 top-1/2 -translate-y-1/2 text-gray-500 pointer-events-none size-5 opacity-50" />
+                        <Filter className="absolute right-4 top-1/2 -translate-y-1/2 text-text-muted pointer-events-none size-5 opacity-50" />
                     </div>
                     <button
                         onClick={() => { resetForm(); setIsModalOpen(true); }}
@@ -301,32 +301,32 @@ export default function Expenses() {
 
             {/* Stats Overview */}
             <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-                <div className="bg-surface border border-white/5 p-8 rounded-[2rem] shadow-xl relative overflow-hidden group">
+                <div className="bg-surface border border-border-subtle p-8 rounded-[2rem] shadow-xl relative overflow-hidden group">
                     <div className="absolute top-0 right-0 p-4 opacity-5 group-hover:opacity-10 transition-opacity">
                         <Wallet className="size-12" />
                     </div>
-                    <p className="text-[10px] font-black text-gray-500 uppercase tracking-widest mb-2 flex items-center gap-2">
+                    <p className="text-[10px] font-black text-text-muted uppercase tracking-widest mb-2 flex items-center gap-2">
                         Total {timeRange} <span className="size-1 bg-primary rounded-full animate-pulse"></span>
                     </p>
-                    <h3 className="text-3xl font-black text-white tracking-tighter italic">Rs. {totalExpenses.toLocaleString()}</h3>
+                    <h3 className="text-3xl font-black text-text-main tracking-tighter italic">Rs. {totalExpenses.toLocaleString()}</h3>
                 </div>
-                <div className="bg-surface border border-white/5 p-8 rounded-[2rem] shadow-xl">
-                    <p className="text-[10px] font-black text-gray-500 uppercase tracking-widest mb-2">Entry Count</p>
-                    <h3 className="text-3xl font-black text-white tracking-tighter">{filteredExpenses.length} Records</h3>
+                <div className="bg-surface border border-border-subtle p-8 rounded-[2rem] shadow-xl">
+                    <p className="text-[10px] font-black text-text-muted uppercase tracking-widest mb-2">Entry Count</p>
+                    <h3 className="text-3xl font-black text-text-main tracking-tighter">{filteredExpenses.length} Records</h3>
                 </div>
                 <div className="bg-primary/5 border border-primary/20 p-8 rounded-[2rem] shadow-xl">
                     <p className="text-[10px] font-black text-primary uppercase tracking-widest mb-2">Active Timeline</p>
-                    <h3 className="text-2xl font-black text-white tracking-tighter uppercase italic">{timeRange}</h3>
+                    <h3 className="text-2xl font-black text-text-main tracking-tighter uppercase italic">{timeRange}</h3>
                 </div>
             </div>
 
             {/* Expense List - Responsive Layout */}
-            <div className="bg-surface border border-white/5 rounded-[2.5rem] shadow-2xl overflow-hidden min-w-0">
+            <div className="bg-surface border border-border-subtle rounded-[2.5rem] shadow-2xl overflow-hidden min-w-0">
                 {/* Desktop Table View (lg and above) */}
                 <div className="hidden lg:block overflow-x-auto no-scrollbar">
                     <table className="w-full text-left border-collapse">
                         <thead>
-                            <tr className="text-gray-500 text-[10px] font-black uppercase tracking-[0.2em] border-b border-white/5 bg-black/20">
+                            <tr className="text-text-muted text-[10px] font-black uppercase tracking-[0.2em] border-b border-border-subtle bg-dark/20">
                                 <th className="p-6 pl-10">Asset & Reason</th>
                                 <th className="p-6">Classification</th>
                                 <th className="p-6">Transaction Date</th>
@@ -335,7 +335,7 @@ export default function Expenses() {
                                 <th className="p-6 text-right pr-10">Ops</th>
                             </tr>
                         </thead>
-                        <tbody className="divide-y divide-white/5">
+                        <tbody className="divide-y border-border-subtle">
                             {loading ? (
                                 <tr>
                                     <td colSpan={6} className="p-20 text-center text-gray-600 font-black uppercase tracking-widest animate-pulse">Syncing Ledger...</td>
@@ -349,37 +349,37 @@ export default function Expenses() {
                                 </tr>
                             ) : (
                                 filteredExpenses.map((exp: Expense) => (
-                                    <tr key={exp.id} className="group hover:bg-white/[0.02] transition-all">
+                                    <tr key={exp.id} className="group hover:bg-surface-light transition-all">
                                         <td className="p-6 pl-10">
                                             <div className="flex items-center gap-4">
                                                 <div className={`size-10 rounded-full border flex items-center justify-center transition-all ${exp.linkedInventoryId ? 'bg-primary/10 border-primary/20 text-primary' : 'bg-red-500/10 border-red-500/20 text-red-500'}`}>
                                                     {exp.linkedInventoryId ? <Package className="size-5" /> : <TrendingDown className="size-5" />}
                                                 </div>
                                                 <div className="flex flex-col">
-                                                    <span className="font-black text-white text-sm uppercase tracking-tight group-hover:text-primary transition-colors">{exp.title}</span>
-                                                    <span className="text-[10px] text-gray-500 font-medium truncate max-w-[200px]">{exp.description || 'No description'}</span>
+                                                    <span className="font-black text-text-main text-sm uppercase tracking-tight group-hover:text-primary transition-colors">{exp.title}</span>
+                                                    <span className="text-[10px] text-text-muted font-medium truncate max-w-[200px]">{exp.description || 'No description'}</span>
                                                 </div>
                                             </div>
                                         </td>
                                         <td className="p-6">
-                                            <span className="px-3 py-1 bg-white/5 border border-white/10 rounded-full text-[9px] text-gray-400 font-black uppercase tracking-widest">
+                                            <span className="px-3 py-1 bg-surface-light border border-border-subtle rounded-full text-[9px] text-text-muted font-black uppercase tracking-widest">
                                                 {exp.category}
                                             </span>
                                         </td>
                                         <td className="p-6">
-                                            <span className="text-[10px] text-gray-400 font-bold uppercase tracking-widest">
+                                            <span className="text-[10px] text-text-muted font-bold uppercase tracking-widest">
                                                 {safeToDate(exp.date)?.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })}
                                             </span>
                                         </td>
                                         <td className="p-6">
                                             <div className="flex flex-col">
-                                                <span className="text-[10px] text-white font-black uppercase tracking-widest">{exp.paymentMethod}</span>
-                                                {exp.reference && <span className="text-[8px] text-gray-600 font-bold uppercase tracking-widest">Ref: {exp.reference}</span>}
+                                                <span className="text-[10px] text-text-main font-black uppercase tracking-widest">{exp.paymentMethod}</span>
+                                                {exp.reference && <span className="text-[8px] text-text-muted font-bold uppercase tracking-widest">Ref: {exp.reference}</span>}
                                             </div>
                                         </td>
                                         <td className="p-6">
-                                            <span className="text-white font-black text-sm tracking-tight italic">Rs. {exp.amount.toLocaleString()}</span>
-                                            {exp.unitsBought ? <div className="text-[8px] text-gray-600 font-bold uppercase">{exp.unitsBought} units @ {exp.unitPrice}</div> : null}
+                                            <span className="text-text-main font-black text-sm tracking-tight italic">Rs. {exp.amount.toLocaleString()}</span>
+                                            {exp.unitsBought ? <div className="text-[8px] text-text-muted font-bold uppercase">{exp.unitsBought} units @ {exp.unitPrice}</div> : null}
                                         </td>
                                         <td className="p-6 text-right pr-10">
                                             <div className="flex items-center justify-end gap-2">
@@ -401,14 +401,14 @@ export default function Expenses() {
                                                             });
                                                             setIsModalOpen(true);
                                                         }}
-                                                        className="size-9 rounded-full border border-white/5 hover:border-primary/30 hover:bg-primary/10 text-gray-500 hover:text-primary transition-all flex items-center justify-center cursor-pointer"
+                                                        className="size-9 rounded-full border border-border-subtle hover:border-primary/30 hover:bg-primary/10 text-text-muted hover:text-primary transition-all flex items-center justify-center cursor-pointer"
                                                     >
                                                         <Edit2 className="size-5" />
                                                     </button>
                                                 )}
                                                 <button
                                                     onClick={() => setConfirmAction({ isOpen: true, expenseId: exp.id })}
-                                                    className="size-9 rounded-full border border-white/5 hover:border-red-500/30 hover:bg-red-500/10 text-gray-500 hover:text-red-500 transition-all flex items-center justify-center cursor-pointer"
+                                                    className="size-9 rounded-full border border-border-subtle hover:border-red-500/30 hover:bg-red-500/10 text-text-muted hover:text-red-500 transition-all flex items-center justify-center cursor-pointer"
                                                 >
                                                     <Trash2 className="size-5" />
                                                 </button>
@@ -432,15 +432,15 @@ export default function Expenses() {
                         </div>
                     ) : (
                         filteredExpenses.map((exp: Expense) => (
-                            <div key={exp.id} className="bg-black/20 border border-white/5 rounded-3xl p-5 space-y-4">
+                            <div key={exp.id} className="bg-dark/20 border border-border-subtle rounded-3xl p-5 space-y-4">
                                 <div className="flex items-start justify-between">
                                     <div className="flex items-center gap-3">
                                         <div className={`size-10 rounded-full border flex items-center justify-center shrink-0 ${exp.linkedInventoryId ? 'bg-primary/10 border-primary/20 text-primary' : 'bg-red-500/10 border-red-500/20 text-red-500'}`}>
                                             {exp.linkedInventoryId ? <Package className="size-5" /> : <TrendingDown className="size-5" />}
                                         </div>
                                         <div className="flex flex-col min-w-0">
-                                            <span className="font-black text-white text-sm uppercase tracking-tight truncate">{exp.title}</span>
-                                            <span className="text-[8px] text-gray-500 font-bold uppercase tracking-widest">
+                                            <span className="font-black text-text-main text-sm uppercase tracking-tight truncate">{exp.title}</span>
+                                            <span className="text-[8px] text-text-muted font-bold uppercase tracking-widest">
                                                 {safeToDate(exp.date)?.toLocaleDateString('en-GB', { day: '2-digit', month: 'short' })}
                                             </span>
                                         </div>
@@ -464,35 +464,35 @@ export default function Expenses() {
                                                     });
                                                     setIsModalOpen(true);
                                                 }}
-                                                className="size-8 rounded-full border border-white/5 bg-white/5 text-gray-500 flex items-center justify-center"
+                                                className="size-8 rounded-full border border-border-subtle bg-surface-light text-text-muted flex items-center justify-center"
                                             >
                                                 <Edit2 className="size-4" />
                                             </button>
                                         )}
                                         <button
                                             onClick={() => setConfirmAction({ isOpen: true, expenseId: exp.id })}
-                                            className="size-8 rounded-full border border-white/5 bg-white/5 text-gray-500 flex items-center justify-center"
+                                            className="size-8 rounded-full border border-border-subtle bg-surface-light text-text-muted flex items-center justify-center"
                                         >
                                             <Trash2 className="size-4 text-red-500/70" />
                                         </button>
                                     </div>
                                 </div>
 
-                                <div className="grid grid-cols-2 gap-4 pt-3 border-t border-white/5">
+                                <div className="grid grid-cols-2 gap-4 pt-3 border-t border-border-subtle">
                                     <div className="flex flex-col">
-                                        <span className="text-[7px] text-gray-600 font-bold uppercase tracking-[0.2em] mb-1">Method & Category</span>
-                                        <span className="text-white font-black text-[10px] uppercase truncate">{exp.paymentMethod}</span>
+                                        <span className="text-[7px] text-text-muted font-bold uppercase tracking-[0.2em] mb-1">Method & Category</span>
+                                        <span className="text-text-main font-black text-[10px] uppercase truncate">{exp.paymentMethod}</span>
                                         <span className="text-[8px] text-primary/60 font-bold uppercase truncate">{exp.category}</span>
                                     </div>
                                     <div className="flex flex-col items-end">
-                                        <span className="text-[7px] text-gray-600 font-bold uppercase tracking-[0.2em] mb-1">Total Impact</span>
-                                        <span className="text-white font-black text-xs italic">Rs. {exp.amount.toLocaleString()}</span>
-                                        {exp.unitsBought ? <span className="text-[7px] text-gray-500 font-bold">{exp.unitsBought} units</span> : null}
+                                        <span className="text-[7px] text-text-muted font-bold uppercase tracking-[0.2em] mb-1">Total Impact</span>
+                                        <span className="text-text-main font-black text-xs italic">Rs. {exp.amount.toLocaleString()}</span>
+                                        {exp.unitsBought ? <span className="text-[7px] text-text-muted font-bold">{exp.unitsBought} units</span> : null}
                                     </div>
                                 </div>
 
                                 {exp.description && (
-                                    <p className="text-[9px] text-gray-500 line-clamp-2 italic bg-black/20 p-2 rounded-xl">
+                                    <p className="text-[9px] text-text-muted line-clamp-2 italic bg-dark/20 p-2 rounded-xl">
                                         "{exp.description}"
                                     </p>
                                 )}
@@ -505,13 +505,13 @@ export default function Expenses() {
             {/* Log Modal */}
             {isModalOpen && (
                 <div className="fixed inset-0 z-[100] flex items-center justify-center p-4">
-                    <div className="absolute inset-0 bg-black/90 backdrop-blur-md" onClick={() => !isSaving && setIsModalOpen(false)}></div>
-                    <div className="relative w-full max-w-xl bg-[#0A0A0A] border border-white/10 rounded-[2.5rem] shadow-2xl overflow-hidden animate-in zoom-in duration-300 max-h-[90vh] flex flex-col">
-                        <div className="p-5 sm:p-8 border-b border-white/5 flex items-center justify-between bg-white/[0.02]">
-                            <h2 className="text-xl sm:text-2xl font-black text-white uppercase tracking-tighter">
+                    <div className="absolute inset-0 bg-dark/90 backdrop-blur-md" onClick={() => !isSaving && setIsModalOpen(false)}></div>
+                    <div className="relative w-full max-w-xl bg-surface border border-border-subtle rounded-[2.5rem] shadow-2xl overflow-hidden animate-in zoom-in duration-300 max-h-[90vh] flex flex-col">
+                        <div className="p-5 sm:p-8 border-b border-border-subtle flex items-center justify-between bg-surface-light/20">
+                            <h2 className="text-xl sm:text-2xl font-black text-text-main uppercase tracking-tighter">
                                 {editingExpense ? 'Modify Ledger' : 'Commit Outflow'}
                             </h2>
-                            <button onClick={() => !isSaving && setIsModalOpen(false)} className="size-10 rounded-full flex items-center justify-center text-gray-500 hover:text-white hover:bg-white/5 transition-all cursor-pointer">
+                            <button onClick={() => !isSaving && setIsModalOpen(false)} className="size-10 rounded-full flex items-center justify-center text-text-muted hover:text-text-main hover:bg-surface-light transition-all cursor-pointer">
                                 <X className="size-5" />
                             </button>
                         </div>
@@ -525,32 +525,32 @@ export default function Expenses() {
                                     </div>
                                     <select
                                         disabled={!!editingExpense}
-                                        className="w-full bg-black/40 border border-white/10 rounded-2xl px-4 sm:px-6 py-3 sm:py-4 text-white focus:outline-none focus:border-primary transition-all appearance-none cursor-pointer text-xs"
+                                        className="w-full bg-dark/40 border border-border-subtle rounded-2xl px-4 sm:px-6 py-3 sm:py-4 text-text-main focus:outline-none focus:border-primary transition-all appearance-none cursor-pointer text-xs"
                                         value={formData.linkedInventoryId}
                                         onChange={e => handleInventorySelect(e.target.value)}
                                     >
                                         <option value="">No Active Link</option>
                                         {inventoryItems.map(item => (
-                                            <option key={item.id} value={item.id} className="bg-[#121212]">{item.name} (Current: {item.quantity} {item.unit})</option>
+                                            <option key={item.id} value={item.id} className="bg-surface">{item.name} (Current: {item.quantity} {item.unit})</option>
                                         ))}
                                     </select>
 
                                     {formData.linkedInventoryId && (
                                         <div className="grid grid-cols-2 gap-3 sm:gap-4 animate-in fade-in slide-in-from-top-2 duration-300">
                                             <div className="space-y-1.5">
-                                                <label className="text-[9px] font-black text-gray-500 uppercase tracking-widest pl-1">Buying Rate</label>
+                                                <label className="text-[9px] font-black text-text-muted uppercase tracking-widest pl-1">Buying Rate</label>
                                                 <input
                                                     type="number"
-                                                    className="w-full bg-black/40 border border-white/10 rounded-xl px-3 sm:px-4 py-2 sm:py-3 text-white text-xs"
+                                                    className="w-full bg-dark/40 border border-border-subtle rounded-xl px-3 sm:px-4 py-2 sm:py-3 text-text-main text-xs"
                                                     value={formData.unitPrice}
                                                     onChange={e => calculateTotalFromUnits(formData.unitsBought, Number(e.target.value))}
                                                 />
                                             </div>
                                             <div className="space-y-1.5">
-                                                <label className="text-[9px] font-black text-gray-500 uppercase tracking-widest pl-1">Qty to Purchase</label>
+                                                <label className="text-[9px] font-black text-text-muted uppercase tracking-widest pl-1">Qty to Purchase</label>
                                                 <input
                                                     type="number"
-                                                    className="w-full bg-black/40 border border-white/10 rounded-xl px-3 sm:px-4 py-2 sm:py-3 text-white text-xs"
+                                                    className="w-full bg-dark/40 border border-border-subtle rounded-xl px-3 sm:px-4 py-2 sm:py-3 text-text-main text-xs"
                                                     value={formData.unitsBought}
                                                     onChange={e => calculateTotalFromUnits(Number(e.target.value), formData.unitPrice)}
                                                 />
@@ -561,78 +561,78 @@ export default function Expenses() {
                                 </div>
 
                                 <div className="md:col-span-2 space-y-2">
-                                    <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest ml-1">Expense Title</label>
+                                    <label className="text-[10px] font-black text-text-muted uppercase tracking-widest ml-1">Expense Title</label>
                                     <input
                                         required
                                         type="text"
                                         placeholder="e.g. Electricity Bill, Shop Rent..."
-                                        className="w-full bg-white/5 border border-white/10 rounded-2xl px-4 sm:px-6 py-3 sm:py-4 text-xs sm:text-sm text-white focus:outline-none focus:border-primary transition-all"
+                                        className="w-full bg-surface-light border border-border-subtle rounded-2xl px-4 sm:px-6 py-3 sm:py-4 text-xs sm:text-sm text-text-main focus:outline-none focus:border-primary transition-all"
                                         value={formData.title}
                                         onChange={e => setFormData({ ...formData, title: e.target.value })}
                                     />
                                 </div>
                                 <div className="space-y-2">
-                                    <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest ml-1">Total Amount (Rs.)</label>
+                                    <label className="text-[10px] font-black text-text-muted uppercase tracking-widest ml-1">Total Amount (Rs.)</label>
                                     <input
                                         required
                                         readOnly={!!formData.linkedInventoryId}
                                         type="number"
-                                        className={`w-full bg-white/5 border border-white/10 rounded-2xl px-4 sm:px-6 py-3 sm:py-4 text-xs sm:text-sm text-white focus:outline-none focus:border-primary transition-all ${formData.linkedInventoryId ? 'opacity-50 cursor-not-allowed italic font-black' : ''}`}
+                                        className={`w-full bg-surface-light border border-border-subtle rounded-2xl px-4 sm:px-6 py-3 sm:py-4 text-xs sm:text-sm text-text-main focus:outline-none focus:border-primary transition-all ${formData.linkedInventoryId ? 'opacity-50 cursor-not-allowed italic font-black' : ''}`}
                                         value={formData.amount}
                                         onChange={e => setFormData({ ...formData, amount: Number(e.target.value) })}
                                     />
                                 </div>
                                 <div className="space-y-2">
-                                    <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest ml-1">Category</label>
+                                    <label className="text-[10px] font-black text-text-muted uppercase tracking-widest ml-1">Category</label>
                                     <select
-                                        className="w-full bg-white/5 border border-white/10 rounded-2xl px-4 sm:px-6 py-3 sm:py-4 text-xs sm:text-sm text-white focus:outline-none focus:border-primary transition-all appearance-none cursor-pointer"
+                                        className="w-full bg-surface-light border border-border-subtle rounded-2xl px-4 sm:px-6 py-3 sm:py-4 text-xs sm:text-sm text-text-main focus:outline-none focus:border-primary transition-all appearance-none cursor-pointer"
                                         value={formData.category}
                                         onChange={e => setFormData({ ...formData, category: e.target.value })}
                                     >
                                         {categories.map(cat => (
-                                            <option key={cat} value={cat} className="bg-[#121212]">{cat}</option>
+                                            <option key={cat} value={cat} className="bg-surface">{cat}</option>
                                         ))}
                                     </select>
                                 </div>
                                 <div className="space-y-2">
-                                    <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest ml-1">Payment Method</label>
+                                    <label className="text-[10px] font-black text-text-muted uppercase tracking-widest ml-1">Payment Method</label>
                                     <select
-                                        className="w-full bg-white/5 border border-white/10 rounded-2xl px-4 sm:px-6 py-3 sm:py-4 text-xs sm:text-sm text-white focus:outline-none focus:border-primary transition-all appearance-none cursor-pointer"
+                                        className="w-full bg-surface-light border border-border-subtle rounded-2xl px-4 sm:px-6 py-3 sm:py-4 text-xs sm:text-sm text-text-main focus:outline-none focus:border-primary transition-all appearance-none cursor-pointer"
                                         value={formData.paymentMethod}
                                         onChange={e => setFormData({ ...formData, paymentMethod: e.target.value })}
                                     >
                                         {paymentMethods.map(pm => (
-                                            <option key={pm} value={pm} className="bg-[#121212]">{pm}</option>
+                                            <option key={pm} value={pm} className="bg-surface">{pm}</option>
                                         ))}
                                     </select>
                                 </div>
                                 <div className="space-y-2">
-                                    <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest ml-1">Transaction Date</label>
+                                    <label className="text-[10px] font-black text-text-muted uppercase tracking-widest ml-1">Transaction Date</label>
                                     <input
                                         required
                                         type="date"
                                         style={{ colorScheme: 'dark' }}
-                                        className="w-full bg-white/5 border border-white/10 rounded-2xl px-4 sm:px-6 py-3 sm:py-4 text-xs sm:text-sm text-white focus:outline-none focus:border-primary transition-all"
+                                        className="w-full bg-surface-light border border-border-subtle rounded-2xl px-4 sm:px-6 py-3 sm:py-4 text-xs sm:text-sm text-text-main focus:outline-none focus:border-primary transition-all"
                                         value={formData.date}
                                         onChange={e => setFormData({ ...formData, date: e.target.value })}
                                     />
                                 </div>
                                 <div className="md:col-span-2 space-y-2">
-                                    <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest ml-1">Ref / Note (Optional)</label>
+                                    <label className="text-[10px] font-black text-text-muted uppercase tracking-widest ml-1">Ref / Note (Optional)</label>
                                     <input
                                         type="text"
                                         placeholder="Reference number or note..."
-                                        className="w-full bg-white/5 border border-white/10 rounded-2xl px-4 sm:px-6 py-3 sm:py-4 text-xs sm:text-sm text-white focus:outline-none focus:border-primary transition-all"
+                                        className="w-full bg-surface-light border border-border-subtle rounded-2xl px-4 sm:px-6 py-3 sm:py-4 text-xs sm:text-sm text-text-main focus:outline-none focus:border-primary transition-all"
                                         value={formData.reference}
                                         onChange={e => setFormData({ ...formData, reference: e.target.value })}
                                     />
                                 </div>
                                 <div className="md:col-span-2 space-y-2">
-                                    <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest ml-1">Executive Summary</label>
+                                    <label className="text-[10px] font-black text-text-muted uppercase tracking-widest ml-1">Executive Summary</label>
                                     <textarea
                                         rows={2}
                                         placeholder="Details of the transaction..."
-                                        className="w-full bg-white/5 border border-white/10 rounded-2xl px-4 sm:px-6 py-3 sm:py-4 text-xs sm:text-sm text-white focus:outline-none focus:border-primary transition-all resize-none"
+                                        className="w-full bg-surface-light border border-border-subtle rounded-2xl px-4 sm:px-6 py-3 sm:py-4 text-xs sm:text-sm text-text-main focus:outline-none focus:border-primary transition-all resize-none"
                                         value={formData.description}
                                         onChange={e => setFormData({ ...formData, description: e.target.value })}
                                     ></textarea>

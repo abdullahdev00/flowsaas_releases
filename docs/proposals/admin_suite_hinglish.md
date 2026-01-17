@@ -43,11 +43,15 @@ Hafizsons ko humne base se design kiya hai taake owner ko har ek rupay aur har e
 
 ## 💰 Investment Plans
 
-| Plan | Kya Milega? | Mahana (Monthly) | Salana (Yearly) |
+| Plan | Development (Advance) | Software Fee (Monthly) | Infrastructure (Cloud) |
 | :--- | :--- | :--- | :--- |
-| **Starter** | POS + TV Display + Thermal Printing | PKR 5,000 | PKR 48,000 |
-| **Business** | Inventory + Expenses + Staff & Promo Tools | PKR 12,000 | PKR 115,000 |
-| **Enterprise** | Multi-Branch + Apna Brand (White Label App) | Custom | Custom |
+| **Zero Advance Plan** | **Rs. 0 (Zero)** | 5,000 (Admin) + 5,000 (Web) | Pay-As-You-Go (Apna Card) |
+| **Business Plan** | Rs. 50,000 (One-time) | 2,500 (Admin) + 2,500 (Web) | Pay-As-You-Go (Apna Card) |
+| **Enterprise (Lifetime)** | Rs. 500,000 (One-time) | **Rs. 0 (Monthly Free)** | Pay-As-You-Go (Apna Card) |
 
 ---
+
+### 📞 Rabta Karein (Contact Us)
+**Mobile/WhatsApp:** 03054288892
+
 **Apna Brand Banao. Business ko Empire me Badlo.**

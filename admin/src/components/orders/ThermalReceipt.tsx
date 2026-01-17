@@ -5,7 +5,6 @@ import {
     Row,
     Line,
     Br,
-    Barcode,
 } from 'react-thermal-printer';
 
 /**
@@ -140,16 +139,7 @@ export const generateThermalReceiptData = async (
                     <Line />
 
 
-                    <Text align="center" bold>-- ORDER VERIFICATION --</Text>
-                    <Br />
-                    <Barcode
-                        type="CODE128"
-                        content={String(order.orderNumber || order.id.slice(-8)).toUpperCase()}
-                        width={3}
-                        height={80}
-                        align="center"
-                    />
-                    <Br />
+
 
                     <Text align="center">Thank you! Visit again.</Text>
                     <Br />

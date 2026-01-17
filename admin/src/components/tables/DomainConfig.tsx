@@ -25,15 +25,15 @@ export default function DomainConfig({ baseDomain, setBaseDomain, mockupConfig }
     };
 
     return (
-        <div className="flex items-center gap-2 bg-surface h-10 pl-4 pr-1 rounded-xl border border-white/5">
+        <div className="flex items-center gap-2 bg-surface h-10 pl-4 pr-1 rounded-xl border border-border-subtle">
             <div className="flex items-center gap-2">
-                <Globe className="text-gray-500" size={16} />
+                <Globe className="text-text-muted" size={16} />
                 <input
                     type="text"
                     value={baseDomain}
                     onChange={e => setBaseDomain(e.target.value)}
-                    placeholder="Base Domain"
-                    className="bg-transparent border-none outline-none text-white text-[10px] font-bold w-32 placeholder:text-gray-600"
+                    placeholder="https://..."
+                    className="bg-transparent border-none outline-none text-text-main text-[10px] font-bold w-48 placeholder:text-text-muted"
                 />
             </div>
             <button

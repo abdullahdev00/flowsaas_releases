@@ -178,8 +178,8 @@ export default function DatabaseHealth() {
             {/* Header Section */}
             <div className="flex flex-col xl:flex-row justify-between items-start xl:items-center gap-6">
                 <div>
-                    <h1 className="text-3xl md:text-4xl font-black text-white tracking-tighter uppercase mb-2">SYSTEM OPTIMIZATION</h1>
-                    <p className="text-gray-500 text-xs md:text-sm font-medium italic">Maintaining database agility via verified data retention</p>
+                    <h1 className="text-3xl md:text-4xl font-black text-text-main tracking-tighter uppercase mb-2">SYSTEM OPTIMIZATION</h1>
+                    <p className="text-text-muted text-xs md:text-sm font-medium italic">Maintaining database agility via verified data retention</p>
                 </div>
 
                 <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-4 w-full xl:w-auto">
@@ -188,7 +188,7 @@ export default function DatabaseHealth() {
                         <select
                             value={threshold}
                             onChange={(e) => setThreshold(Number(e.target.value))}
-                            className="appearance-none w-full bg-surface border border-white/5 text-white text-[10px] font-black uppercase tracking-widest rounded-2xl pl-12 pr-10 py-4 focus:ring-1 focus:ring-primary/50 outline-none cursor-pointer hover:border-white/10 transition-all shadow-xl"
+                            className="appearance-none w-full bg-surface-light border border-border-subtle text-text-main text-[10px] font-black uppercase tracking-widest rounded-2xl pl-12 pr-10 py-4 focus:ring-1 focus:ring-primary/50 outline-none cursor-pointer hover:border-primary/30 transition-all shadow-xl"
                         >
                             <option value={0}>View All Dates</option>
                             <option value={1}>Older than 1 Day</option>
@@ -196,14 +196,14 @@ export default function DatabaseHealth() {
                             <option value={30}>Older than 30 Days</option>
                             <option value={90}>Older than 90 Days</option>
                         </select>
-                        <ChevronDown className="absolute right-4 top-1/2 -translate-y-1/2 text-gray-500 pointer-events-none text-lg opacity-50" size={18} />
+                        <ChevronDown className="absolute right-4 top-1/2 -translate-y-1/2 text-text-muted pointer-events-none text-lg opacity-50" size={18} />
                     </div>
 
                     <div className="flex items-center gap-3">
                         {isSyncing === 'GLOBAL' ? (
                             <div className="flex flex-col items-center justify-center gap-1 bg-surface border border-primary/20 px-6 py-2 rounded-2xl min-w-[200px]">
                                 <span className="text-[8px] font-black uppercase text-primary animate-pulse">Fixing {syncProgress?.date}</span>
-                                <div className="w-full h-1 bg-white/5 rounded-full overflow-hidden">
+                                <div className="w-full h-1 bg-surface-lighter rounded-full overflow-hidden">
                                     <div className="h-full bg-primary" style={{ width: `${(syncProgress?.processed || 0) / (syncProgress?.total || 1) * 100}%` }}></div>
                                 </div>
                             </div>
@@ -233,40 +233,40 @@ export default function DatabaseHealth() {
 
             {/* Quick Stats Grid */}
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-                <div className="bg-surface border border-white/5 p-6 rounded-[2rem]">
-                    <span className="block text-[9px] font-black text-gray-500 uppercase tracking-widest mb-3">Analysis Clusters</span>
-                    <div className="text-3xl font-black text-white">{summaries.length} <span className="text-xs text-gray-700">DAYS</span></div>
+                <div className="bg-surface border border-border-subtle p-6 rounded-[2rem]">
+                    <span className="block text-[9px] font-black text-text-muted uppercase tracking-widest mb-3">Analysis Clusters</span>
+                    <div className="text-3xl font-black text-text-main">{summaries.length} <span className="text-xs text-text-muted/40">DAYS</span></div>
                 </div>
-                <div className="bg-surface border border-white/5 p-6 rounded-[2rem]">
-                    <span className="block text-[9px] font-black text-gray-500 uppercase tracking-widest mb-3">Purgeable Files</span>
-                    <div className="text-3xl font-black text-white">
-                        {summaries.reduce((acc, s) => acc + s.orderCount, 0).toLocaleString()} <span className="text-xs text-gray-700">DOCS</span>
+                <div className="bg-surface border border-border-subtle p-6 rounded-[2rem]">
+                    <span className="block text-[9px] font-black text-text-muted uppercase tracking-widest mb-3">Purgeable Files</span>
+                    <div className="text-3xl font-black text-text-main">
+                        {summaries.reduce((acc, s) => acc + s.orderCount, 0).toLocaleString()} <span className="text-xs text-text-muted/40">DOCS</span>
                     </div>
                 </div>
-                <div className={`bg-surface border border-white/5 p-6 rounded-[2rem] border-l-4 transition-all duration-500 ${summaries.every(s => s.isSynced) ? 'border-l-green-500' : 'border-l-yellow-500'}`}>
-                    <span className="block text-[9px] font-black text-gray-500 uppercase tracking-widest mb-3">Sync Consistency</span>
-                    <div className={`text-3xl font-black ${summaries.every(s => s.isSynced) ? 'text-green-500' : 'text-yellow-500'}`}>
+                <div className={`bg-surface border border-border-subtle p-6 rounded-[2rem] border-l-4 transition-all duration-500 ${summaries.every(s => s.isSynced) ? 'border-l-success' : 'border-l-warning'}`}>
+                    <span className="block text-[9px] font-black text-text-muted uppercase tracking-widest mb-3">Sync Consistency</span>
+                    <div className={`text-3xl font-black ${summaries.every(s => s.isSynced) ? 'text-success' : 'text-warning'}`}>
                         {summaries.length > 0 ? Math.round((summaries.filter(s => s.isSynced).length / summaries.length) * 100) : 100}%
                     </div>
                 </div>
-                <div className="bg-surface border border-white/5 p-6 rounded-[2rem] border-l-4 border-l-primary">
-                    <span className="block text-[9px] font-black text-gray-500 uppercase tracking-widest mb-3">Safety Protocol</span>
+                <div className="bg-surface border border-border-subtle p-6 rounded-[2rem] border-l-4 border-l-primary">
+                    <span className="block text-[9px] font-black text-text-muted uppercase tracking-widest mb-3">Safety Protocol</span>
                     <div className="text-3xl font-black text-primary uppercase">ENABLED</div>
                 </div>
             </div>
 
             {/* Matrix Table */}
-            <div className="bg-surface border border-white/5 rounded-[2.5rem] overflow-hidden shadow-2xl relative">
-                <div className="p-8 border-b border-white/5 bg-white/[0.02] flex justify-between items-center">
+            <div className="bg-surface border border-border-subtle rounded-[2.5rem] overflow-hidden shadow-2xl relative">
+                <div className="p-8 border-b border-border-subtle bg-surface-light/30 flex justify-between items-center">
                     <div className="flex items-center gap-3">
                         <Layers className="text-primary text-xl" size={24} />
-                        <h2 className="text-xl font-black text-white uppercase tracking-tighter">Optimization Matrix</h2>
+                        <h2 className="text-xl font-black text-text-main uppercase tracking-tighter">Optimization Matrix</h2>
                     </div>
                     <button
                         onClick={loadStats}
-                        className="p-3 hover:bg-white/5 rounded-full transition-all cursor-pointer group"
+                        className="p-3 hover:bg-surface-light rounded-full transition-all cursor-pointer group"
                     >
-                        <RefreshCw className="text-gray-500 group-hover:text-primary group-hover:rotate-180 transition-all duration-500" size={24} />
+                        <RefreshCw className="text-text-muted group-hover:text-primary group-hover:rotate-180 transition-all duration-500" size={24} />
                     </button>
                 </div>
 
@@ -274,7 +274,7 @@ export default function DatabaseHealth() {
                 <div className="hidden md:block overflow-x-auto custom-scrollbar">
                     <table className="w-full min-w-[850px]">
                         <thead>
-                            <tr className="text-[10px] font-black text-gray-500 uppercase tracking-widest bg-black/30">
+                            <tr className="text-[10px] font-black text-text-muted uppercase tracking-widest bg-surface-light">
                                 <th className="px-8 py-5 text-left">Date ID</th>
                                 <th className="px-8 py-5 text-center">Load</th>
                                 <th className="px-8 py-5 text-center">Raw Revenue</th>
@@ -283,16 +283,16 @@ export default function DatabaseHealth() {
                                 <th className="px-8 py-5 text-right">Actions</th>
                             </tr>
                         </thead>
-                        <tbody className="divide-y divide-white/5">
+                        <tbody className="divide-y divide-border-subtle">
                             {loading ? (
-                                <tr><td colSpan={6} className="p-24 text-center text-gray-500 animate-pulse font-black uppercase tracking-widest">Scanning Cloud Data...</td></tr>
+                                <tr><td colSpan={6} className="p-24 text-center text-text-muted animate-pulse font-black uppercase tracking-widest">Scanning Cloud Data...</td></tr>
                             ) : filteredSummaries.length === 0 ? (
-                                <tr><td colSpan={6} className="p-24 text-center text-gray-600 font-black uppercase text-xs opacity-40">No records found for "{searchQuery}"</td></tr>
+                                <tr><td colSpan={6} className="p-24 text-center text-text-muted/40 font-black uppercase text-xs opacity-40">No records found for "{searchQuery}"</td></tr>
                             ) : filteredSummaries.map(s => (
-                                <tr key={s.date} className="hover:bg-white/[0.02] transition-colors group">
-                                    <td className="px-8 py-6 font-mono text-white text-sm font-bold">{s.date}</td>
-                                    <td className="px-8 py-6 text-center text-gray-400 font-bold">{s.orderCount}</td>
-                                    <td className="px-8 py-6 text-center text-gray-500">Rs. {s.rawRevenue.toLocaleString()}</td>
+                                <tr key={s.date} className="hover:bg-surface-light/50 transition-colors group">
+                                    <td className="px-8 py-6 font-mono text-text-main text-sm font-bold">{s.date}</td>
+                                    <td className="px-8 py-6 text-center text-text-body font-bold">{s.orderCount}</td>
+                                    <td className="px-8 py-6 text-center text-text-muted">Rs. {s.rawRevenue.toLocaleString()}</td>
                                     <td className="px-8 py-6 text-center text-primary font-black">Rs. {s.vaultRevenue.toLocaleString()}</td>
                                     <td className="px-8 py-6 text-center">
                                         {s.isSynced ? (
@@ -316,7 +316,7 @@ export default function DatabaseHealth() {
                                         ) : isPurging === s.date ? (
                                             <div className="flex flex-col items-end gap-1.5 min-w-[120px]">
                                                 <span className="text-[8px] font-black text-primary uppercase">Optimizing {purgeProgress}%</span>
-                                                <div className="w-24 h-1 bg-white/5 rounded-full overflow-hidden">
+                                                <div className="w-24 h-1 bg-surface-lighter rounded-full overflow-hidden">
                                                     <div className="h-full bg-primary" style={{ width: `${purgeProgress}%` }}></div>
                                                 </div>
                                             </div>
@@ -326,7 +326,7 @@ export default function DatabaseHealth() {
                                                 onClick={() => confirmPurge(s.date)}
                                                 className={`px-5 py-2.5 rounded-xl text-[9px] font-black uppercase tracking-widest transition-all ${s.canPurge
                                                     ? 'bg-red-500/10 text-red-500 border border-red-500/20 hover:bg-red-500 hover:text-white cursor-pointer active:scale-95'
-                                                    : 'bg-black/40 text-gray-700 border border-white/5 cursor-not-allowed opacity-30'
+                                                    : 'bg-surface-lighter text-text-muted/40 border border-border-subtle cursor-not-allowed opacity-30'
                                                     }`}
                                             >
                                                 Optimize Data
@@ -340,15 +340,15 @@ export default function DatabaseHealth() {
                 </div>
 
                 {/* Mobile Card View */}
-                <div className="md:hidden divide-y divide-white/5">
+                <div className="md:hidden divide-y divide-border-subtle">
                     {loading ? (
-                        <div className="p-10 text-center text-gray-500 animate-pulse font-black uppercase tracking-widest text-[10px]">Scanning Matrix...</div>
+                        <div className="p-10 text-center text-text-muted animate-pulse font-black uppercase tracking-widest text-[10px]">Scanning Matrix...</div>
                     ) : filteredSummaries.length === 0 ? (
-                        <div className="p-10 text-center text-gray-600 font-black uppercase text-[10px] opacity-40 italic">No match for "{searchQuery}"</div>
+                        <div className="p-10 text-center text-text-muted/40 font-black uppercase text-[10px] opacity-40 italic">No match for "{searchQuery}"</div>
                     ) : filteredSummaries.map(s => (
                         <div key={s.date} className="p-6 space-y-5 group">
                             <div className="flex items-center justify-between">
-                                <span className="font-mono text-white text-base font-black tracking-tight">{s.date}</span>
+                                <span className="font-mono text-text-main text-base font-black tracking-tight">{s.date}</span>
                                 {s.isSynced ? (
                                     <span className="flex items-center gap-1.5 text-green-500 text-[8px] font-extrabold uppercase tracking-widest bg-green-500/5 px-2 py-1 rounded-md">
                                         <BadgeCheck className="text-[10px]" size={12} /> Verified
@@ -366,11 +366,11 @@ export default function DatabaseHealth() {
 
                             <div className="grid grid-cols-2 gap-4">
                                 <div className="space-y-1">
-                                    <span className="text-[8px] font-black text-gray-600 uppercase tracking-widest block">Cloud Load</span>
-                                    <div className="text-sm font-bold text-gray-300">{s.orderCount} Orders</div>
+                                    <span className="text-[8px] font-black text-text-muted uppercase tracking-widest block">Cloud Load</span>
+                                    <div className="text-sm font-bold text-text-body">{s.orderCount} Orders</div>
                                 </div>
                                 <div className="space-y-1">
-                                    <span className="text-[8px] font-black text-gray-600 uppercase tracking-widest block">Vault Revenue</span>
+                                    <span className="text-[8px] font-black text-text-muted uppercase tracking-widest block">Vault Revenue</span>
                                     <div className="text-sm font-bold text-primary">Rs. {s.vaultRevenue.toLocaleString()}</div>
                                 </div>
                             </div>
@@ -383,7 +383,7 @@ export default function DatabaseHealth() {
                                                 <span className="text-[8px] font-black text-primary uppercase">Optimizing</span>
                                                 <span className="text-[10px] font-black text-primary">{purgeProgress}%</span>
                                             </div>
-                                            <div className="w-full h-1 bg-white/5 rounded-full overflow-hidden">
+                                            <div className="w-full h-1 bg-surface-lighter rounded-full overflow-hidden">
                                                 <div className="h-full bg-primary" style={{ width: `${purgeProgress}%` }}></div>
                                             </div>
                                         </div>
@@ -395,7 +395,7 @@ export default function DatabaseHealth() {
                                             onClick={() => confirmPurge(s.date)}
                                             className={`w-full py-3 rounded-xl text-[9px] font-black uppercase tracking-widest transition-all ${s.canPurge
                                                 ? 'bg-red-500 text-white shadow-lg shadow-red-500/20 active:scale-95'
-                                                : 'bg-white/5 text-gray-700 opacity-20 cursor-not-allowed'
+                                                : 'bg-surface-light text-text-muted/40 border border-border-subtle opacity-20 cursor-not-allowed'
                                                 }`}
                                         >
                                             Optimize
@@ -411,24 +411,24 @@ export default function DatabaseHealth() {
             {/* Security Check */}
             {showSecurityCheck && (
                 <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/80 backdrop-blur-md p-6">
-                    <div className="bg-surface border border-white/10 p-10 rounded-[3rem] max-w-sm w-full shadow-3xl animate-in zoom-in-95 duration-300">
+                    <div className="bg-surface border border-border-subtle p-10 rounded-[3rem] max-w-sm w-full shadow-3xl animate-in zoom-in-95 duration-300">
                         <div className="flex flex-col items-center text-center gap-6">
                             <div className="size-16 rounded-full bg-red-500/10 border border-red-500/20 flex items-center justify-center">
                                 <Terminal className="text-red-500 text-3xl" size={32} />
                             </div>
                             <div className="space-y-1">
-                                <h3 className="text-xl font-black text-white uppercase tracking-tighter">Auth Required</h3>
-                                <p className="text-gray-500 text-[10px] font-medium uppercase tracking-widest">Enter Master PIN to continue</p>
+                                <h3 className="text-xl font-black text-text-main uppercase tracking-tighter">Auth Required</h3>
+                                <p className="text-text-muted text-[10px] font-medium uppercase tracking-widest">Enter Master PIN to continue</p>
                             </div>
                             <input
                                 type="password"
                                 value={securityPin}
                                 onChange={(e) => setSecurityPin(e.target.value)}
-                                className="w-full bg-black/40 border border-white/10 rounded-2xl p-4 text-center text-xl font-black tracking-[0.4em] text-primary outline-none focus:ring-1 focus:ring-primary/40 transition-all placeholder:tracking-normal placeholder:text-gray-800"
+                                className="w-full bg-surface-light border border-border-subtle rounded-2xl p-4 text-center text-xl font-black tracking-[0.4em] text-primary outline-none focus:ring-1 focus:ring-primary/40 transition-all placeholder:tracking-normal placeholder:text-text-muted/20"
                                 autoFocus
                             />
                             <div className="grid grid-cols-2 gap-3 w-full">
-                                <button onClick={() => setShowSecurityCheck(null)} className="py-3 rounded-xl bg-white/5 text-gray-500 text-[9px] font-black uppercase tracking-widest cursor-pointer">Cancel</button>
+                                <button onClick={() => setShowSecurityCheck(null)} className="py-3 rounded-xl bg-surface-light text-text-muted text-[9px] font-black uppercase tracking-widest cursor-pointer border border-border-subtle">Cancel</button>
                                 <button onClick={handleSecurityVerified} className="py-3 rounded-xl bg-primary text-black text-[9px] font-black uppercase tracking-widest cursor-pointer">Verify</button>
                             </div>
                         </div>

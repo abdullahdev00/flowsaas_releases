@@ -44,16 +44,16 @@ export const KitchenOrderCard: React.FC<KitchenOrderCardProps> = ({
 
     return (
         <div
-            className={`bg-surface border rounded-3xl overflow-hidden flex flex-col transition-all duration-500 hover:shadow-2xl hover:shadow-primary/5 ${order.status === 'cooking' ? 'border-primary/40' : 'border-white/5'
+            className={`bg-surface border rounded-3xl overflow-hidden flex flex-col transition-all duration-500 hover:shadow-2xl hover:shadow-primary/5 ${order.status === 'cooking' ? 'border-primary/40' : 'border-border-subtle'
                 } ${isDelayed ? 'ring-1 ring-danger/30' : ''}`}
         >
             {/* Order Header */}
-            <div className={`p-5 flex justify-between items-start ${order.status === 'cooking' ? 'bg-primary/5' : 'bg-black/20'
+            <div className={`p-5 flex justify-between items-start ${order.status === 'cooking' ? 'bg-primary/5' : 'bg-surface-light/30'
                 }`}>
                 <div className="flex flex-col">
                     <div className="flex items-center gap-2 mb-1">
-                        <span className="text-[10px] font-black text-gray-500 uppercase tracking-widest">Ticket</span>
-                        <span className="text-sm font-black text-white uppercase tracking-tighter">#{order.orderNumber ? order.orderNumber.toString().padStart(3, '0') : order.id.slice(-6).toUpperCase()}</span>
+                        <span className="text-[10px] font-black text-text-muted uppercase tracking-widest">Ticket</span>
+                        <span className="text-sm font-black text-text-main uppercase tracking-tighter">#{order.orderNumber?.toString().padStart(3, '0') ?? order.id.slice(-6).toUpperCase()}</span>
                     </div>
                     <div className="flex items-center gap-2">
                         {order.deliveryMethod === 'dine_in' ? (
@@ -61,7 +61,7 @@ export const KitchenOrderCard: React.FC<KitchenOrderCardProps> = ({
                                 Table {order.tableNumber}
                             </div>
                         ) : (
-                            <div className="bg-white/10 text-gray-400 text-[9px] font-black uppercase px-2 py-0.5 rounded-full">
+                            <div className="bg-surface-lighter border border-border-subtle text-text-muted text-[9px] font-black uppercase px-2 py-0.5 rounded-full">
                                 {order.deliveryMethod}
                             </div>
                         )}
@@ -85,7 +85,7 @@ export const KitchenOrderCard: React.FC<KitchenOrderCardProps> = ({
 
             {/* Progress Bar (Only show if started) */}
             {order.status === 'cooking' && (
-                <div className="h-1 w-full bg-white/5 overflow-hidden">
+                <div className="h-1 w-full bg-surface-lighter overflow-hidden">
                     <div
                         className="h-full bg-primary transition-all duration-500"
                         style={{ width: `${progress}%` }}
@@ -112,11 +112,11 @@ export const KitchenOrderCard: React.FC<KitchenOrderCardProps> = ({
                         </button>
 
                         <div className="flex items-start gap-4 flex-1">
-                            <div className={`size-8 min-w-[32px] rounded-lg border flex items-center justify-center font-black text-sm italic transition-all ${item.isReady ? 'bg-primary border-primary text-black' : 'bg-darker border-white/5 text-primary'}`}>
+                            <div className={`size-8 min-w-[32px] rounded-lg border flex items-center justify-center font-black text-sm italic transition-all ${item.isReady ? 'bg-primary border-primary text-black' : 'bg-surface-light border-border-subtle text-primary'}`}>
                                 {item.quantity}x
                             </div>
                             <div className="flex flex-col">
-                                <span className={`text-sm font-black text-white uppercase leading-tight tracking-wide ${item.isReady ? 'line-through decoration-primary/50' : ''}`}>{item.title}</span>
+                                <span className={`text-sm font-black text-text-main uppercase leading-tight tracking-wide ${item.isReady ? 'line-through decoration-primary/50' : ''}`}>{item.title}</span>
                                 {item.selectedVariant && (
                                     <span className="text-[9px] text-primary/70 font-black uppercase tracking-widest mt-0.5">
                                         Size: {item.selectedVariant.label}
@@ -134,13 +134,13 @@ export const KitchenOrderCard: React.FC<KitchenOrderCardProps> = ({
             </div>
 
             {/* Footer Actions */}
-            <div className="p-5 bg-black/40 border-t border-white/5 grid grid-cols-2 gap-3">
+            <div className="p-5 bg-surface-light/30 border-t border-border-subtle grid grid-cols-2 gap-3">
                 {order.status === 'pending' ? (
                     <button
                         onClick={() => onUpdateStatus(order.id, 'cooking')}
-                        className="col-span-2 py-3 bg-white/5 hover:bg-white/10 text-white font-black uppercase text-[10px] tracking-widest rounded-xl border border-white/10 transition-all flex items-center justify-center gap-2 group cursor-pointer"
+                        className="col-span-2 py-3 bg-surface-lighter hover:bg-surface-light hover:border-border-subtle text-text-main font-black uppercase text-[10px] tracking-widest rounded-xl border border-border-subtle transition-all flex items-center justify-center gap-2 group cursor-pointer shadow-sm"
                     >
-                        <Flame className="size-4 group-hover:rotate-12 transition-transform" />
+                        <Flame className="size-4 text-primary group-hover:rotate-12 transition-transform" />
                         Start Preparation
                     </button>
                 ) : (
@@ -153,7 +153,7 @@ export const KitchenOrderCard: React.FC<KitchenOrderCardProps> = ({
                         </div>
                         <button
                             onClick={() => onUpdateStatus(order.id, 'pending')}
-                            className="py-3 bg-white/5 hover:bg-white/10 text-gray-500 hover:text-white font-black uppercase text-[9px] tracking-widest rounded-xl transition-all cursor-pointer"
+                            className="py-3 bg-surface-lighter hover:bg-surface-light text-text-muted hover:text-text-main font-black uppercase text-[9px] tracking-widest rounded-xl transition-all cursor-pointer border border-border-subtle"
                         >
                             Recall
                         </button>

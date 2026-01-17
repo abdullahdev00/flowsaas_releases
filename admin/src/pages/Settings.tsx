@@ -330,8 +330,8 @@ export default function Settings() {
         <div className="flex flex-col gap-6 md:gap-8 animate-in fade-in slide-in-from-bottom-4 duration-700 pb-20 md:pb-0">
             <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
                 <div>
-                    <h1 className="text-2xl md:text-3xl font-black text-white tracking-tight uppercase">Settings</h1>
-                    <p className="text-gray-500 text-xs md:text-sm mt-1">Operational controls & Pricing configuration</p>
+                    <h1 className="text-2xl md:text-3xl font-black text-text-main tracking-tight uppercase">Settings</h1>
+                    <p className="text-text-muted text-xs md:text-sm mt-1">Operational controls & Pricing configuration</p>
                 </div>
                 <div className="flex items-center gap-3 w-full md:w-auto">
                     <button
@@ -365,46 +365,46 @@ export default function Settings() {
             </div>
 
             {/* General Info */}
-            <div className="bg-surface border border-white/5 rounded-[1.5rem] md:rounded-[2.5rem] p-5 md:p-8 shadow-2xl">
-                <div className="flex items-center gap-3 mb-6 pb-4 border-b border-white/5">
+            <div className="bg-surface border border-border-subtle rounded-[1.5rem] md:rounded-[2.5rem] p-5 md:p-8 shadow-2xl">
+                <div className="flex items-center gap-3 mb-6 pb-4 border-b border-border-subtle">
                     <Info className="text-primary size-6" />
-                    <h2 className="text-lg md:text-xl font-black text-white uppercase tracking-tight">Identity & Contact</h2>
+                    <h2 className="text-lg md:text-xl font-black text-text-main uppercase tracking-tight">Identity & Contact</h2>
                 </div>
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4 md:gap-6">
                     <div className="space-y-2">
-                        <label className="text-[10px] font-black text-gray-500 uppercase tracking-widest pl-1">Name</label>
+                        <label className="text-[10px] font-black text-text-muted uppercase tracking-widest pl-1">Name</label>
                         <input
                             type="text"
                             value={settings.restaurantName}
                             onChange={(e) => setSettings({ ...settings, restaurantName: e.target.value })}
-                            className="w-full bg-black/40 border border-white/10 rounded-2xl p-4 text-white focus:border-primary outline-none transition-all font-bold text-sm"
+                            className="w-full bg-surface-light border border-border-subtle rounded-2xl p-4 text-text-main focus:border-primary outline-none transition-all font-bold text-sm"
                         />
                     </div>
                     <div className="space-y-2">
-                        <label className="text-[10px] font-black text-gray-500 uppercase tracking-widest pl-1">Phone</label>
+                        <label className="text-[10px] font-black text-text-muted uppercase tracking-widest pl-1">Phone</label>
                         <input
                             type="text"
                             value={settings.phone}
                             onChange={(e) => setSettings({ ...settings, phone: e.target.value })}
-                            className="w-full bg-black/40 border border-white/10 rounded-2xl p-4 text-white focus:border-primary outline-none transition-all font-bold text-sm"
+                            className="w-full bg-surface-light border border-border-subtle rounded-2xl p-4 text-text-main focus:border-primary outline-none transition-all font-bold text-sm"
                         />
                     </div>
                     <div className="space-y-2">
-                        <label className="text-[10px] font-black text-gray-500 uppercase tracking-widest pl-1">Email</label>
+                        <label className="text-[10px] font-black text-text-muted uppercase tracking-widest pl-1">Email</label>
                         <input
                             type="email"
                             value={settings.email}
                             onChange={(e) => setSettings({ ...settings, email: e.target.value })}
-                            className="w-full bg-black/40 border border-white/10 rounded-2xl p-4 text-white focus:border-primary outline-none transition-all font-bold text-sm"
+                            className="w-full bg-surface-light border border-border-subtle rounded-2xl p-4 text-text-main focus:border-primary outline-none transition-all font-bold text-sm"
                         />
                     </div>
                     <div className="space-y-2">
-                        <label className="text-[10px] font-black text-gray-500 uppercase tracking-widest pl-1">Address</label>
+                        <label className="text-[10px] font-black text-text-muted uppercase tracking-widest pl-1">Address</label>
                         <input
                             type="text"
                             value={settings.address}
                             onChange={(e) => setSettings({ ...settings, address: e.target.value })}
-                            className="w-full bg-black/40 border border-white/10 rounded-2xl p-4 text-white focus:border-primary outline-none transition-all font-bold text-sm"
+                            className="w-full bg-surface-light border border-border-subtle rounded-2xl p-4 text-text-main focus:border-primary outline-none transition-all font-bold text-sm"
                         />
                     </div>
                 </div>
@@ -412,20 +412,20 @@ export default function Settings() {
 
             {/* Financials & Delivery */}
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 md:gap-8">
-                <div className="bg-surface border border-white/5 rounded-[1.5rem] md:rounded-[2.5rem] p-5 md:p-8 shadow-2xl h-full">
-                    <div className="flex items-center gap-3 mb-6 pb-4 border-b border-white/5">
+                <div className="bg-surface border border-border-subtle rounded-[1.5rem] md:rounded-[2.5rem] p-5 md:p-8 shadow-2xl h-full">
+                    <div className="flex items-center gap-3 mb-6 pb-4 border-b border-border-subtle">
                         <Wallet className="text-primary size-6" />
-                        <h2 className="text-lg md:text-xl font-black text-white uppercase tracking-tight">Financials</h2>
+                        <h2 className="text-lg md:text-xl font-black text-text-main uppercase tracking-tight">Financials</h2>
                     </div>
                     <div className="space-y-6">
                         <div className="grid grid-cols-2 gap-4">
                             <div className="space-y-2">
-                                <label className="text-[10px] font-black text-gray-500 uppercase tracking-widest pl-1">Tax (%)</label>
+                                <label className="text-[10px] font-black text-text-muted uppercase tracking-widest pl-1">Tax (%)</label>
                                 <input
                                     type="number"
                                     value={settings.taxPercentage}
                                     onChange={(e) => setSettings({ ...settings, taxPercentage: parseFloat(e.target.value) })}
-                                    className="w-full bg-black/40 border border-white/10 rounded-2xl p-4 text-white focus:border-primary outline-none transition-all font-bold text-sm"
+                                    className="w-full bg-surface-light border border-border-subtle rounded-2xl p-4 text-text-main focus:border-primary outline-none transition-all font-bold text-sm"
                                 />
                             </div>
                             <div className="flex items-center gap-3 pt-6">
@@ -436,20 +436,20 @@ export default function Settings() {
                                         onChange={(e) => setSettings({ ...settings, taxEnabled: e.target.checked })}
                                         className="sr-only peer"
                                     />
-                                    <div className="w-10 h-5.5 bg-gray-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-4.5 after:w-4.5 after:transition-all peer-checked:bg-primary"></div>
+                                    <div className="w-10 h-5.5 bg-surface-light peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-4.5 after:w-4.5 after:transition-all peer-checked:bg-primary"></div>
                                 </label>
-                                <span className="text-[10px] font-bold text-gray-400 uppercase">Apply</span>
+                                <span className="text-[10px] font-bold text-text-muted uppercase">Apply</span>
                             </div>
                         </div>
 
                         <div className="grid grid-cols-2 gap-4">
                             <div className="space-y-2">
-                                <label className="text-[10px] font-black text-gray-500 uppercase tracking-widest pl-1">Service (%)</label>
+                                <label className="text-[10px] font-black text-text-muted uppercase tracking-widest pl-1">Service (%)</label>
                                 <input
                                     type="number"
                                     value={settings.serviceChargePercentage}
                                     onChange={(e) => setSettings({ ...settings, serviceChargePercentage: parseFloat(e.target.value) })}
-                                    className="w-full bg-black/40 border border-white/10 rounded-2xl p-4 text-white focus:border-primary outline-none transition-all font-bold text-sm"
+                                    className="w-full bg-surface-light border border-border-subtle rounded-2xl p-4 text-text-main focus:border-primary outline-none transition-all font-bold text-sm"
                                 />
                             </div>
                             <div className="flex items-center gap-3 pt-6">
@@ -460,54 +460,54 @@ export default function Settings() {
                                         onChange={(e) => setSettings({ ...settings, serviceChargeEnabled: e.target.checked })}
                                         className="sr-only peer"
                                     />
-                                    <div className="w-10 h-5.5 bg-gray-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-4.5 after:w-4.5 after:transition-all peer-checked:bg-primary"></div>
+                                    <div className="w-10 h-5.5 bg-surface-light peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-text-main after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-text-main after:rounded-full after:h-4.5 after:w-4.5 after:transition-all peer-checked:bg-primary"></div>
                                 </label>
-                                <span className="text-[10px] font-bold text-gray-400 uppercase">Apply</span>
+                                <span className="text-[10px] font-bold text-text-muted uppercase">Apply</span>
                             </div>
                         </div>
                     </div>
                 </div>
 
-                <div className="bg-surface border border-white/5 rounded-[1.5rem] md:rounded-[2.5rem] p-5 md:p-8 shadow-2xl h-full">
-                    <div className="flex items-center gap-3 mb-6 pb-4 border-b border-white/5">
+                <div className="bg-surface border border-border-subtle rounded-[1.5rem] md:rounded-[2.5rem] p-5 md:p-8 shadow-2xl h-full">
+                    <div className="flex items-center gap-3 mb-6 pb-4 border-b border-border-subtle">
                         <Truck className="text-primary size-6" />
-                        <h2 className="text-lg md:text-xl font-black text-white uppercase tracking-tight">Delivery</h2>
+                        <h2 className="text-lg md:text-xl font-black text-text-main uppercase tracking-tight">Delivery</h2>
                     </div>
                     <div className="grid grid-cols-2 gap-4 md:gap-6">
                         <div className="space-y-2">
-                            <label className="text-[10px] font-black text-gray-500 uppercase tracking-widest pl-1">Fee</label>
+                            <label className="text-[10px] font-black text-text-muted uppercase tracking-widest pl-1">Fee</label>
                             <input
                                 type="number"
                                 value={settings.deliveryCharges}
                                 onChange={(e) => setSettings({ ...settings, deliveryCharges: parseFloat(e.target.value) })}
-                                className="w-full bg-black/40 border border-white/10 rounded-2xl p-4 text-white focus:border-primary outline-none transition-all font-bold text-sm"
+                                className="w-full bg-surface-light border border-border-subtle rounded-2xl p-4 text-text-main focus:border-primary outline-none transition-all font-bold text-sm"
                             />
                         </div>
                         <div className="space-y-2">
-                            <label className="text-[10px] font-black text-gray-500 uppercase tracking-widest pl-1">Free Above</label>
+                            <label className="text-[10px] font-black text-text-muted uppercase tracking-widest pl-1">Free Above</label>
                             <input
                                 type="number"
                                 value={settings.freeDeliveryMinOrder}
                                 onChange={(e) => setSettings({ ...settings, freeDeliveryMinOrder: parseFloat(e.target.value) })}
-                                className="w-full bg-black/40 border border-white/10 rounded-2xl p-4 text-white focus:border-primary outline-none transition-all font-bold text-sm"
+                                className="w-full bg-surface-light border border-border-subtle rounded-2xl p-4 text-text-main focus:border-primary outline-none transition-all font-bold text-sm"
                             />
                         </div>
                         <div className="space-y-2">
-                            <label className="text-[10px] font-black text-gray-500 uppercase tracking-widest pl-1">Min. Order</label>
+                            <label className="text-[10px] font-black text-text-muted uppercase tracking-widest pl-1">Min. Order</label>
                             <input
                                 type="number"
                                 value={settings.minimumOrderAmount}
                                 onChange={(e) => setSettings({ ...settings, minimumOrderAmount: parseFloat(e.target.value) })}
-                                className="w-full bg-black/40 border border-white/10 rounded-2xl p-4 text-white focus:border-primary outline-none transition-all font-bold text-sm"
+                                className="w-full bg-surface-light border border-border-subtle rounded-2xl p-4 text-text-main focus:border-primary outline-none transition-all font-bold text-sm"
                             />
                         </div>
                         <div className="space-y-2">
-                            <label className="text-[10px] font-black text-gray-500 uppercase tracking-widest pl-1">Packaging</label>
+                            <label className="text-[10px] font-black text-text-muted uppercase tracking-widest pl-1">Packaging</label>
                             <input
                                 type="number"
                                 value={settings.packagingCharges}
                                 onChange={(e) => setSettings({ ...settings, packagingCharges: parseFloat(e.target.value) })}
-                                className="w-full bg-black/40 border border-white/10 rounded-2xl p-4 text-white focus:border-primary outline-none transition-all font-bold text-sm"
+                                className="w-full bg-surface-light border border-border-subtle rounded-2xl p-4 text-text-main focus:border-primary outline-none transition-all font-bold text-sm"
                             />
                         </div>
                     </div>
@@ -515,17 +515,17 @@ export default function Settings() {
             </div>
 
             {/* Order Methods & Payments */}
-            <div className="bg-surface border border-white/5 rounded-[1.5rem] md:rounded-[2.5rem] p-5 md:p-8 shadow-2xl">
-                <div className="flex items-center gap-3 mb-6 pb-4 border-b border-white/5">
+            <div className="bg-surface border border-border-subtle rounded-[1.5rem] md:rounded-[2.5rem] p-5 md:p-8 shadow-2xl">
+                <div className="flex items-center gap-3 mb-6 pb-4 border-b border-border-subtle">
                     <Banknote className="text-primary size-6" />
-                    <h2 className="text-lg md:text-xl font-black text-white uppercase tracking-tight">Order Methods & Payments</h2>
+                    <h2 className="text-lg md:text-xl font-black text-text-main uppercase tracking-tight">Order Methods & Payments</h2>
                 </div>
 
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
                     {/* Delivery Settings */}
-                    <div className="p-4 bg-black/20 rounded-2xl border border-white/5 space-y-4">
+                    <div className="p-4 bg-surface-light rounded-2xl border border-border-subtle space-y-4">
                         <div className="flex items-center justify-between">
-                            <span className="text-sm font-black text-white uppercase tracking-wide">Delivery</span>
+                            <span className="text-sm font-black text-text-main uppercase tracking-wide">Delivery</span>
                             <label className="relative inline-flex items-center cursor-pointer">
                                 <input
                                     type="checkbox"
@@ -536,11 +536,11 @@ export default function Settings() {
                                     })}
                                     className="sr-only peer"
                                 />
-                                <div className="w-10 h-5.5 bg-gray-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-4.5 after:w-4.5 after:transition-all peer-checked:bg-primary"></div>
+                                <div className="w-10 h-5.5 bg-surface-lighter peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-4.5 after:w-4.5 after:transition-all peer-checked:bg-primary"></div>
                             </label>
                         </div>
                         <div className="space-y-2">
-                            <label className="text-[10px] font-black text-gray-500 uppercase tracking-widest pl-1 flex items-center gap-2">
+                            <label className="text-[10px] font-black text-text-muted uppercase tracking-widest pl-1 flex items-center gap-2">
                                 Collect Payment
                                 <span className="text-[7px] bg-primary/10 text-primary/60 px-1.5 py-0.5 rounded-full border border-primary/20 tracking-normal">Online Coming Soon</span>
                             </label>
@@ -550,7 +550,7 @@ export default function Settings() {
                                     ...settings,
                                     paymentTiming: { ...settings.paymentTiming, delivery: e.target.value as 'before' | 'after' }
                                 })}
-                                className="w-full bg-black/40 border border-white/10 rounded-xl p-3 text-white font-bold text-xs focus:border-primary outline-none"
+                                className="w-full bg-surface-lighter border border-border-subtle rounded-xl p-3 text-text-main font-bold text-xs focus:border-primary outline-none"
                             >
                                 <option value="before" disabled className="bg-surface opacity-50">Before Placing Order (Coming Soon)</option>
                                 <option value="after" className="bg-surface">After (On Delivery)</option>
@@ -559,9 +559,9 @@ export default function Settings() {
                     </div>
 
                     {/* Pickup Settings */}
-                    <div className="p-4 bg-black/20 rounded-2xl border border-white/5 space-y-4">
+                    <div className="p-4 bg-surface-light rounded-2xl border border-border-subtle space-y-4">
                         <div className="flex items-center justify-between">
-                            <span className="text-sm font-black text-white uppercase tracking-wide">Pickup</span>
+                            <span className="text-sm font-black text-text-main uppercase tracking-wide">Pickup</span>
                             <label className="relative inline-flex items-center cursor-pointer">
                                 <input
                                     type="checkbox"
@@ -572,11 +572,11 @@ export default function Settings() {
                                     })}
                                     className="sr-only peer"
                                 />
-                                <div className="w-10 h-5.5 bg-gray-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-4.5 after:w-4.5 after:transition-all peer-checked:bg-primary"></div>
+                                <div className="w-10 h-5.5 bg-surface-lighter peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-4.5 after:w-4.5 after:transition-all peer-checked:bg-primary"></div>
                             </label>
                         </div>
                         <div className="space-y-2">
-                            <label className="text-[10px] font-black text-gray-500 uppercase tracking-widest pl-1 flex items-center gap-2">
+                            <label className="text-[10px] font-black text-text-muted uppercase tracking-widest pl-1 flex items-center gap-2">
                                 Collect Payment
                                 <span className="text-[7px] bg-primary/10 text-primary/60 px-1.5 py-0.5 rounded-full border border-primary/20 tracking-normal">Online Coming Soon</span>
                             </label>
@@ -586,7 +586,7 @@ export default function Settings() {
                                     ...settings,
                                     paymentTiming: { ...settings.paymentTiming, pickup: e.target.value as 'before' | 'after' }
                                 })}
-                                className="w-full bg-black/40 border border-white/10 rounded-xl p-3 text-white font-bold text-xs focus:border-primary outline-none"
+                                className="w-full bg-surface-lighter border border-border-subtle rounded-xl p-3 text-text-main font-bold text-xs focus:border-primary outline-none"
                             >
                                 <option value="before" disabled className="bg-surface opacity-50">Before Placing Order (Coming Soon)</option>
                                 <option value="after" className="bg-surface">After (At Counter)</option>
@@ -595,9 +595,9 @@ export default function Settings() {
                     </div>
 
                     {/* Dine-in Settings */}
-                    <div className="p-4 bg-black/20 rounded-2xl border border-white/5 space-y-4">
+                    <div className="p-4 bg-surface-light rounded-2xl border border-border-subtle space-y-4">
                         <div className="flex items-center justify-between">
-                            <span className="text-sm font-black text-white uppercase tracking-wide">Dine-in (Table)</span>
+                            <span className="text-sm font-black text-text-main uppercase tracking-wide">Dine-in (Table)</span>
                             <label className="relative inline-flex items-center cursor-pointer">
                                 <input
                                     type="checkbox"
@@ -608,11 +608,11 @@ export default function Settings() {
                                     })}
                                     className="sr-only peer"
                                 />
-                                <div className="w-10 h-5.5 bg-gray-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-4.5 after:w-4.5 after:transition-all peer-checked:bg-primary"></div>
+                                <div className="w-10 h-5.5 bg-surface-lighter peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-4.5 after:w-4.5 after:transition-all peer-checked:bg-primary"></div>
                             </label>
                         </div>
                         <div className="space-y-2">
-                            <label className="text-[10px] font-black text-gray-500 uppercase tracking-widest pl-1 flex items-center gap-2">
+                            <label className="text-[10px] font-black text-text-muted uppercase tracking-widest pl-1 flex items-center gap-2">
                                 Collect Payment
                                 <span className="text-[7px] bg-primary/10 text-primary/60 px-1.5 py-0.5 rounded-full border border-primary/20 tracking-normal">Online Coming Soon</span>
                             </label>
@@ -622,7 +622,7 @@ export default function Settings() {
                                     ...settings,
                                     paymentTiming: { ...settings.paymentTiming, dineIn: e.target.value as 'before' | 'after' }
                                 })}
-                                className="w-full bg-black/40 border border-white/10 rounded-xl p-3 text-white font-bold text-xs focus:border-primary outline-none"
+                                className="w-full bg-surface-lighter border border-border-subtle rounded-xl p-3 text-text-main font-bold text-xs focus:border-primary outline-none"
                             >
                                 <option value="before" disabled className="bg-surface opacity-50">Before (Advanced Pay) - Coming Soon</option>
                                 <option value="after" className="bg-surface">After (On Table Finish)</option>
@@ -631,9 +631,9 @@ export default function Settings() {
                     </div>
 
                     {/* Counter Kiosk Settings */}
-                    <div className="p-4 bg-indigo-500/5 rounded-2xl border border-indigo-500/10 space-y-4">
+                    <div className="p-4 bg-primary/5 rounded-2xl border border-primary/10 space-y-4">
                         <div className="flex items-center justify-between">
-                            <span className="text-sm font-black text-indigo-300 uppercase tracking-wide">Self-Service Kiosk</span>
+                            <span className="text-sm font-black text-primary uppercase tracking-wide">Self-Service Kiosk</span>
                             <label className="relative inline-flex items-center cursor-pointer">
                                 <input
                                     type="checkbox"
@@ -644,18 +644,18 @@ export default function Settings() {
                                     })}
                                     className="sr-only peer"
                                 />
-                                <div className="w-10 h-5.5 bg-gray-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-4.5 after:w-4.5 after:transition-all peer-checked:bg-indigo-500"></div>
+                                <div className="w-10 h-5.5 bg-surface-light peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-4.5 after:w-4.5 after:transition-all peer-checked:bg-primary"></div>
                             </label>
                         </div>
                         <div className="space-y-2">
-                            <label className="text-[10px] font-black text-indigo-500/60 uppercase tracking-widest pl-1 flex items-center gap-2">
+                            <label className="text-[10px] font-black text-primary/60 uppercase tracking-widest pl-1 flex items-center gap-2">
                                 Collect Payment
-                                <span className="text-[7px] bg-indigo-500/10 text-indigo-500/60 px-1.5 py-0.5 rounded-full border border-indigo-500/20 tracking-normal">At Counter</span>
+                                <span className="text-[7px] bg-primary/10 text-primary/60 px-1.5 py-0.5 rounded-full border border-primary/20 tracking-normal">At Counter</span>
                             </label>
                             <select
                                 value={settings.paymentTiming?.counter ?? 'after'}
                                 disabled
-                                className="w-full bg-black/40 border border-white/10 rounded-xl p-3 text-indigo-400 font-bold text-xs focus:border-indigo-500 outline-none opacity-80"
+                                className="w-full bg-surface-light border border-border-subtle rounded-xl p-3 text-primary font-bold text-xs focus:border-primary outline-none opacity-80"
                             >
                                 <option value="after" className="bg-surface">Fixed: Pay at Counter First</option>
                             </select>
@@ -665,23 +665,23 @@ export default function Settings() {
             </div>
 
             {/* Promo Code Security */}
-            <div className="bg-surface border border-white/5 rounded-[1.5rem] md:rounded-[2.5rem] p-5 md:p-8 shadow-2xl">
-                <div className="flex items-center gap-3 mb-6 pb-4 border-b border-white/5">
+            <div className="bg-surface border border-border-subtle rounded-[1.5rem] md:rounded-[2.5rem] p-5 md:p-8 shadow-2xl">
+                <div className="flex items-center gap-3 mb-6 pb-4 border-b border-border-subtle">
                     <Shield className="text-primary size-6" />
-                    <h2 className="text-lg md:text-xl font-black text-white uppercase tracking-tight">Promo Code Security</h2>
+                    <h2 className="text-lg md:text-xl font-black text-text-main uppercase tracking-tight">Promo Code Security</h2>
                 </div>
 
-                <div className="flex flex-col md:flex-row items-center justify-between p-6 bg-black/20 rounded-2xl border border-white/5 gap-6">
+                <div className="flex flex-col md:flex-row items-center justify-between p-6 bg-surface-light rounded-2xl border border-border-subtle gap-6">
                     <div className="flex-1 space-y-2 text-center md:text-left">
-                        <h3 className="text-white font-black uppercase text-xs tracking-widest flex items-center justify-center md:justify-start gap-2">
+                        <h3 className="text-text-main font-black uppercase text-xs tracking-widest flex items-center justify-center md:justify-start gap-2">
                             Anti-Spam Threshold
                         </h3>
-                        <p className="text-[10px] text-gray-400 font-medium uppercase tracking-wide">
+                        <p className="text-[10px] text-text-muted font-medium uppercase tracking-wide">
                             Maximum failed attempts allowed before a 24-hour block is applied to the customer's account.
                         </p>
                     </div>
 
-                    <div className="flex items-center gap-4 bg-black/30 p-4 rounded-2xl border border-white/5">
+                    <div className="flex items-center gap-4 bg-surface-lighter p-4 rounded-2xl border border-border-subtle">
                         <div className="flex flex-col items-center gap-1">
                             <input
                                 type="number"
@@ -689,26 +689,28 @@ export default function Settings() {
                                 max="20"
                                 value={settings.promoAttemptsLimit}
                                 onChange={(e) => setSettings({ ...settings, promoAttemptsLimit: parseInt(e.target.value) || 5 })}
-                                className="w-20 bg-black/60 border border-white/10 rounded-xl p-3 text-white text-center font-bold text-xl focus:border-primary outline-none transition-all"
+                                className="w-20 bg-surface border border-border-subtle rounded-xl p-3 text-text-main text-center font-bold text-xl focus:border-primary outline-none transition-all"
                             />
-                            <span className="text-[10px] text-gray-500 font-black uppercase tracking-widest">Attempts</span>
+                            <span className="text-[10px] text-text-muted font-black uppercase tracking-widest">Attempts</span>
                         </div>
                     </div>
                 </div>
-            </div>            {/* VIP Protocol */}
-            <div className="bg-surface border border-white/5 rounded-[1.5rem] md:rounded-[2.5rem] p-5 md:p-8 shadow-2xl">
-                <div className="flex items-center gap-3 mb-6 pb-4 border-b border-white/5">
+            </div>
+
+            {/* VIP Protocol */}
+            <div className="bg-surface border border-border-subtle rounded-[1.5rem] md:rounded-[2.5rem] p-5 md:p-8 shadow-2xl">
+                <div className="flex items-center gap-3 mb-6 pb-4 border-b border-border-subtle">
                     <Diamond className="text-primary size-6" />
-                    <h2 className="text-lg md:text-xl font-black text-white uppercase tracking-tight">VIP Protocol</h2>
+                    <h2 className="text-lg md:text-xl font-black text-text-main uppercase tracking-tight">VIP Protocol</h2>
                 </div>
 
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                    <div className="p-6 bg-black/20 rounded-2xl border border-white/5 space-y-4">
+                    <div className="p-6 bg-surface-light rounded-2xl border border-border-subtle space-y-4">
                         <div className="flex items-center gap-3 mb-1">
                             <Banknote className="text-primary size-4" />
-                            <h3 className="text-white font-black uppercase text-xs tracking-widest">Spending Threshold</h3>
+                            <h3 className="text-text-main font-black uppercase text-xs tracking-widest">Spending Threshold</h3>
                         </div>
-                        <p className="text-[10px] text-gray-400 font-medium uppercase tracking-wide leading-relaxed">
+                        <p className="text-[10px] text-text-muted font-medium uppercase tracking-wide leading-relaxed">
                             Customers who spend more than this amount (Rs.) will be automatically tagged as <span className="text-primary font-black">VIP Members</span>.
                         </p>
                         <div className="pt-2">
@@ -716,18 +718,18 @@ export default function Settings() {
                                 type="number"
                                 value={settings.vipThresholdSpend}
                                 onChange={(e) => setSettings({ ...settings, vipThresholdSpend: parseFloat(e.target.value) || 0 })}
-                                className="w-full bg-black/40 border border-white/10 rounded-xl p-4 text-white font-bold text-lg focus:border-primary outline-none transition-all"
+                                className="w-full bg-surface-lighter border border-border-subtle rounded-xl p-4 text-text-main font-bold text-lg focus:border-primary outline-none transition-all"
                                 placeholder="e.g. 5000"
                             />
                         </div>
                     </div>
 
-                    <div className="p-6 bg-black/20 rounded-2xl border border-white/5 space-y-4">
+                    <div className="p-6 bg-surface-light rounded-2xl border border-border-subtle space-y-4">
                         <div className="flex items-center gap-3 mb-1">
                             <History className="text-primary size-4" />
-                            <h3 className="text-white font-black uppercase text-xs tracking-widest">Order Frequency</h3>
+                            <h3 className="text-text-main font-black uppercase text-xs tracking-widest">Order Frequency</h3>
                         </div>
-                        <p className="text-[10px] text-gray-400 font-medium uppercase tracking-wide leading-relaxed">
+                        <p className="text-[10px] text-text-muted font-medium uppercase tracking-wide leading-relaxed">
                             Customers with more than this number of cycles (completed orders) will be considered <span className="text-primary font-black">VIP</span>.
                         </p>
                         <div className="pt-2">
@@ -735,7 +737,7 @@ export default function Settings() {
                                 type="number"
                                 value={settings.vipThresholdOrders}
                                 onChange={(e) => setSettings({ ...settings, vipThresholdOrders: parseInt(e.target.value) || 0 })}
-                                className="w-full bg-black/40 border border-white/10 rounded-xl p-4 text-white font-bold text-lg focus:border-primary outline-none transition-all"
+                                className="w-full bg-surface-lighter border border-border-subtle rounded-xl p-4 text-text-main font-bold text-lg focus:border-primary outline-none transition-all"
                                 placeholder="e.g. 10"
                             />
                         </div>
@@ -744,19 +746,19 @@ export default function Settings() {
             </div>
 
             {/* Order Numbering Control */}
-            <div className="bg-surface border border-white/5 rounded-[1.5rem] md:rounded-[2.5rem] p-5 md:p-8 shadow-2xl">
-                <div className="flex items-center gap-3 mb-6 pb-4 border-b border-white/5">
+            <div className="bg-surface border border-border-subtle rounded-[1.5rem] md:rounded-[2.5rem] p-5 md:p-8 shadow-2xl">
+                <div className="flex items-center gap-3 mb-6 pb-4 border-b border-border-subtle">
                     <Hash className="text-primary size-6" />
-                    <h2 className="text-lg md:text-xl font-black text-white uppercase tracking-tight">Order Numbering</h2>
+                    <h2 className="text-lg md:text-xl font-black text-text-main uppercase tracking-tight">Order Numbering</h2>
                 </div>
 
-                <div className="flex flex-col md:flex-row items-center justify-between p-6 bg-black/20 rounded-2xl border border-white/5 gap-6">
+                <div className="flex flex-col md:flex-row items-center justify-between p-6 bg-surface-light rounded-2xl border border-border-subtle gap-6">
                     <div className="flex-1 space-y-2 text-center md:text-left">
-                        <h3 className="text-white font-black uppercase text-xs tracking-widest flex items-center justify-center md:justify-start gap-2">
+                        <h3 className="text-text-main font-black uppercase text-xs tracking-widest flex items-center justify-center md:justify-start gap-2">
                             Daily Sequence Reset
                         </h3>
-                        <p className="text-[10px] text-gray-400 font-medium uppercase tracking-wide">
-                            Current Order Count: <span className="text-primary font-black ml-1">{currentCounter}</span>. Resetting will start fresh from <span className="text-white font-black">001</span>.
+                        <p className="text-[10px] text-text-muted font-medium uppercase tracking-wide">
+                            Current Order Count: <span className="text-primary font-black ml-1">{currentCounter}</span>. Resetting will start fresh from <span className="text-text-main font-black">001</span>.
                         </p>
                     </div>
 
@@ -771,23 +773,23 @@ export default function Settings() {
             </div>
 
             {/* Operational Protocol */}
-            <div className="bg-surface border border-white/5 rounded-[1.5rem] md:rounded-[2.5rem] p-5 md:p-8 shadow-2xl">
-                <div className="flex items-center gap-3 mb-6 pb-4 border-b border-white/5">
+            <div className="bg-surface border border-border-subtle rounded-[1.5rem] md:rounded-[2.5rem] p-5 md:p-8 shadow-2xl">
+                <div className="flex items-center gap-3 mb-6 pb-4 border-b border-border-subtle">
                     <ShieldCheck className="text-primary size-6" />
-                    <h2 className="text-lg md:text-xl font-black text-white uppercase tracking-tight">Operational Protocol</h2>
+                    <h2 className="text-lg md:text-xl font-black text-text-main uppercase tracking-tight">Operational Protocol</h2>
                 </div>
 
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                     {/* Customer Method Verification */}
-                    <div className="p-6 bg-black/20 rounded-2xl border border-white/5 space-y-4">
-                        <h3 className="text-white font-black uppercase text-xs tracking-widest flex items-center gap-2 mb-2">
+                    <div className="p-6 bg-surface-light rounded-2xl border border-border-subtle space-y-4">
+                        <h3 className="text-text-main font-black uppercase text-xs tracking-widest flex items-center gap-2 mb-2">
                             <UtensilsCrossed className="size-4" />
                             Customer Order Verification
                         </h3>
 
                         <div className="space-y-4">
-                            <div className="flex items-center justify-between p-3 bg-black/20 rounded-xl border border-white/5">
-                                <span className="text-[10px] font-black text-gray-400 uppercase tracking-widest">Delivery Orders</span>
+                            <div className="flex items-center justify-between p-3 bg-surface-lighter rounded-xl border border-border-subtle">
+                                <span className="text-[10px] font-black text-text-muted uppercase tracking-widest">Delivery Orders</span>
                                 <label className="relative inline-flex items-center cursor-pointer">
                                     <input
                                         type="checkbox"
@@ -798,12 +800,12 @@ export default function Settings() {
                                         })}
                                         className="sr-only peer"
                                     />
-                                    <div className="w-10 h-5.5 bg-gray-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-4.5 after:w-4.5 after:transition-all peer-checked:bg-primary"></div>
+                                    <div className="w-10 h-5.5 bg-gray-400 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-4.5 after:w-4.5 after:transition-all peer-checked:bg-primary"></div>
                                 </label>
                             </div>
 
-                            <div className="flex items-center justify-between p-3 bg-black/20 rounded-xl border border-white/5">
-                                <span className="text-[10px] font-black text-gray-400 uppercase tracking-widest">Pickup Orders</span>
+                            <div className="flex items-center justify-between p-3 bg-surface-lighter rounded-xl border border-border-subtle">
+                                <span className="text-[10px] font-black text-text-muted uppercase tracking-widest">Pickup Orders</span>
                                 <label className="relative inline-flex items-center cursor-pointer">
                                     <input
                                         type="checkbox"
@@ -814,12 +816,12 @@ export default function Settings() {
                                         })}
                                         className="sr-only peer"
                                     />
-                                    <div className="w-10 h-5.5 bg-gray-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-4.5 after:w-4.5 after:transition-all peer-checked:bg-primary"></div>
+                                    <div className="w-10 h-5.5 bg-gray-400 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-4.5 after:w-4.5 after:transition-all peer-checked:bg-primary"></div>
                                 </label>
                             </div>
 
-                            <div className="flex items-center justify-between p-3 bg-black/20 rounded-xl border border-white/5">
-                                <span className="text-[10px] font-black text-gray-400 uppercase tracking-widest">Dine-in Orders</span>
+                            <div className="flex items-center justify-between p-3 bg-surface-lighter rounded-xl border border-border-subtle">
+                                <span className="text-[10px] font-black text-text-muted uppercase tracking-widest">Dine-in Orders</span>
                                 <label className="relative inline-flex items-center cursor-pointer">
                                     <input
                                         type="checkbox"
@@ -830,12 +832,12 @@ export default function Settings() {
                                         })}
                                         className="sr-only peer"
                                     />
-                                    <div className="w-10 h-5.5 bg-gray-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-4.5 after:w-4.5 after:transition-all peer-checked:bg-primary"></div>
+                                    <div className="w-10 h-5.5 bg-gray-400 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-4.5 after:w-4.5 after:transition-all peer-checked:bg-primary"></div>
                                 </label>
                             </div>
 
-                            <div className="flex items-center justify-between p-3 bg-indigo-500/10 rounded-xl border border-indigo-500/20">
-                                <span className="text-[10px] font-black text-indigo-300 uppercase tracking-widest">Counter Kiosk Orders</span>
+                            <div className="flex items-center justify-between p-3 bg-primary/5 rounded-xl border border-primary/20">
+                                <span className="text-[10px] font-black text-primary uppercase tracking-widest">Counter Kiosk Orders</span>
                                 <label className="relative inline-flex items-center cursor-pointer">
                                     <input
                                         type="checkbox"
@@ -846,24 +848,24 @@ export default function Settings() {
                                         })}
                                         className="sr-only peer"
                                     />
-                                    <div className="w-10 h-5.5 bg-gray-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-4.5 after:w-4.5 after:transition-all peer-checked:bg-indigo-500"></div>
+                                    <div className="w-10 h-5.5 bg-surface-lighter peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-text-main after:rounded-full after:h-4.5 after:w-4.5 after:transition-all peer-checked:bg-primary"></div>
                                 </label>
                             </div>
                         </div>
                     </div>
 
                     {/* Staff Verification */}
-                    <div className="p-6 bg-black/20 rounded-2xl border border-white/5 space-y-6 flex flex-col justify-between">
+                    <div className="p-6 bg-surface-light rounded-2xl border border-border-subtle space-y-6 flex flex-col justify-between">
                         <div className="space-y-4">
-                            <h3 className="text-white font-black uppercase text-xs tracking-widest flex items-center gap-2 mb-2">
+                            <h3 className="text-text-main font-black uppercase text-xs tracking-widest flex items-center gap-2 mb-2">
                                 <UserCheck className="size-4" />
                                 Admin / Staff Verification
                             </h3>
 
-                            <div className="flex items-center justify-between p-4 bg-black/30 rounded-xl border border-white/5 group hover:border-primary/30 transition-all">
+                            <div className="flex items-center justify-between p-4 bg-surface-lighter rounded-xl border border-border-subtle group hover:border-primary/30 transition-all">
                                 <div className="space-y-1">
-                                    <span className="text-[10px] font-black text-white uppercase tracking-widest block">Counter Staff Verification</span>
-                                    <p className="text-[9px] text-gray-500 font-medium">Verify orders placed via Order Taker page</p>
+                                    <span className="text-[10px] font-black text-text-main uppercase tracking-widest block">Counter Staff Verification</span>
+                                    <p className="text-[9px] text-text-muted font-medium">Verify orders placed via Order Taker page</p>
                                 </div>
                                 <label className="relative inline-flex items-center cursor-pointer">
                                     <input
@@ -875,7 +877,7 @@ export default function Settings() {
                                         })}
                                         className="sr-only peer"
                                     />
-                                    <div className="w-11 h-6 bg-gray-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-primary"></div>
+                                    <div className="w-11 h-6 bg-gray-400 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-primary"></div>
                                 </label>
                             </div>
                         </div>
@@ -892,16 +894,16 @@ export default function Settings() {
                             <Wrench className="size-4" />
                             Database Maintenance Access
                         </h3>
-                        <p className="text-[10px] text-gray-500 font-medium uppercase tracking-wide leading-relaxed">
+                        <p className="text-[10px] text-text-muted font-medium uppercase tracking-wide leading-relaxed">
                             This PIN is required to authorize destructive operations. Stored in a PRIVATE document.
                         </p>
                         <div className="space-y-2">
-                            <label className="text-[9px] font-black text-gray-500 uppercase tracking-widest pl-1">Master Authorization PIN</label>
+                            <label className="text-[9px] font-black text-text-muted uppercase tracking-widest pl-1">Master Authorization PIN</label>
                             <input
                                 type="password"
                                 value={maintenancePin}
                                 onChange={(e) => setMaintenancePin(e.target.value)}
-                                className="w-full bg-black/40 border border-white/10 rounded-xl p-4 text-white font-black text-lg focus:border-red-500 outline-none transition-all tracking-[0.3em]"
+                                className="w-full bg-surface border border-border-subtle rounded-xl p-4 text-text-main font-black text-lg focus:border-red-500 outline-none transition-all tracking-[0.3em]"
                                 placeholder="ENTER NEW PIN"
                             />
                         </div>
@@ -910,12 +912,12 @@ export default function Settings() {
             </div>
 
             {/* Daily Schedule */}
-            <div className="bg-surface border border-white/5 rounded-[1.5rem] md:rounded-[2.5rem] p-5 md:p-8 shadow-2xl">
-                <div className="flex flex-col md:flex-row md:items-center justify-between mb-8 pb-4 border-b border-white/5 gap-4">
+            <div className="bg-surface border border-border-subtle rounded-[1.5rem] md:rounded-[2.5rem] p-5 md:p-8 shadow-2xl">
+                <div className="flex flex-col md:flex-row md:items-center justify-between mb-8 pb-4 border-b border-border-subtle gap-4">
                     <div className="flex flex-col md:flex-row md:items-center gap-4">
                         <div className="flex items-center gap-3">
                             <Calendar className="text-primary size-6" />
-                            <h2 className="text-lg md:text-xl font-black text-white uppercase tracking-tight">Schedule</h2>
+                            <h2 className="text-lg md:text-xl font-black text-text-main uppercase tracking-tight">Schedule</h2>
                         </div>
                         <button
                             type="button"
@@ -926,23 +928,23 @@ export default function Settings() {
                             Apply Mon to All
                         </button>
                     </div>
-                    <div className="flex items-center justify-between md:justify-end gap-4 w-full md:w-auto p-3 bg-black/20 rounded-xl border border-white/5">
-                        <label className="text-[10px] font-bold text-gray-500 uppercase tracking-widest">Order Cutoff</label>
+                    <div className="flex items-center justify-between md:justify-end gap-4 w-full md:w-auto p-3 bg-surface-light rounded-xl border border-border-subtle">
+                        <label className="text-[10px] font-bold text-text-muted uppercase tracking-widest">Order Cutoff</label>
                         <div className="flex items-center gap-2">
                             <input
                                 type="number"
                                 value={settings.orderCutoffMinutes}
                                 onChange={(e) => setSettings({ ...settings, orderCutoffMinutes: parseInt(e.target.value) })}
-                                className="w-12 md:w-16 bg-black/60 border border-white/5 rounded-lg p-2 text-white text-center font-bold text-xs"
+                                className="w-12 md:w-16 bg-surface-lighter border border-border-subtle rounded-lg p-2 text-text-main text-center font-bold text-xs"
                             />
-                            <span className="text-[10px] text-gray-600 font-bold uppercase">Mins</span>
+                            <span className="text-[10px] text-text-muted font-bold uppercase">Mins</span>
                         </div>
                     </div>
                 </div>
 
                 <div className="space-y-3 md:space-y-4">
                     {DAYS_LIST.map(day => (
-                        <div key={day} className={`flex flex-col lg:grid lg:grid-cols-4 gap-4 p-4 md:p-6 rounded-2xl md:rounded-3xl border transition-all ${settings.operatingDays[day].isOpen ? 'bg-white/[0.02] border-white/5' : 'bg-red-500/[0.02] border-red-500/10 opacity-60 grayscale'
+                        <div key={day} className={`flex flex-col lg:grid lg:grid-cols-4 gap-4 p-4 md:p-6 rounded-2xl md:rounded-3xl border transition-all ${settings.operatingDays[day].isOpen ? 'bg-surface-light border-border-subtle' : 'bg-red-500/5 border-red-500/10 opacity-60 grayscale'
                             }`}>
                             <div className="flex items-center justify-between lg:justify-start gap-4">
                                 <div className="flex items-center gap-3">
@@ -953,9 +955,9 @@ export default function Settings() {
                                             onChange={(e) => updateDaySchedule(day, 'isOpen', e.target.checked)}
                                             className="sr-only peer"
                                         />
-                                        <div className="w-10 h-5.5 bg-gray-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-4.5 after:w-4.5 after:transition-all peer-checked:bg-primary"></div>
+                                        <div className="w-10 h-5.5 bg-gray-400 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-4.5 after:w-4.5 after:transition-all peer-checked:bg-primary"></div>
                                     </label>
-                                    <span className="text-xs md:text-sm font-black text-white uppercase tracking-wide">{day}</span>
+                                    <span className="text-xs md:text-sm font-black text-text-main uppercase tracking-wide">{day}</span>
                                 </div>
                                 <span className={`lg:hidden text-[8px] font-black px-2 py-1 rounded-full border ${settings.operatingDays[day].isOpen ? 'bg-primary/10 border-primary/20 text-primary' : 'bg-red-500/10 border-red-500/20 text-red-500'
                                     } uppercase tracking-widest`}>
@@ -965,24 +967,24 @@ export default function Settings() {
 
                             <div className="grid grid-cols-2 lg:contents gap-4">
                                 <div className="space-y-1">
-                                    <label className="text-[8px] font-bold text-gray-500 uppercase">Open</label>
+                                    <label className="text-[8px] font-bold text-text-muted uppercase">Open</label>
                                     <input
                                         type="time"
                                         disabled={!settings.operatingDays[day].isOpen}
                                         value={settings.operatingDays[day].openingTime}
                                         onChange={(e) => updateDaySchedule(day, 'openingTime', e.target.value)}
-                                        className="w-full bg-black/60 border border-white/5 rounded-xl p-2.5 text-white font-bold text-xs"
+                                        className="w-full bg-surface-lighter border border-border-subtle rounded-xl p-2.5 text-text-main font-bold text-xs"
                                     />
                                 </div>
 
                                 <div className="space-y-1">
-                                    <label className="text-[8px] font-bold text-gray-500 uppercase">Close</label>
+                                    <label className="text-[8px] font-bold text-text-muted uppercase">Close</label>
                                     <input
                                         type="time"
                                         disabled={!settings.operatingDays[day].isOpen}
                                         value={settings.operatingDays[day].closingTime}
                                         onChange={(e) => updateDaySchedule(day, 'closingTime', e.target.value)}
-                                        className="w-full bg-black/60 border border-white/5 rounded-xl p-2.5 text-white font-bold text-xs"
+                                        className="w-full bg-surface-lighter border border-border-subtle rounded-xl p-2.5 text-text-main font-bold text-xs"
                                     />
                                 </div>
                             </div>

@@ -43,9 +43,9 @@ export const KitchenGrid: React.FC<KitchenGridProps> = ({
                 ))}
 
                 {orders.length === 0 && (
-                    <div className="col-span-full py-20 flex flex-col items-center justify-center bg-surface border border-dashed border-white/5 rounded-[3rem] opacity-20 grayscale">
-                        <ChefHat className="size-20 mb-4 opacity-50" />
-                        <p className="text-xl font-black uppercase tracking-[0.4em]">Zero Active Protocols</p>
+                    <div className="col-span-full py-20 flex flex-col items-center justify-center bg-surface border border-dashed border-border-subtle rounded-[3rem] opacity-50">
+                        <ChefHat className="size-20 mb-4 text-text-muted" />
+                        <p className="text-xl font-black uppercase tracking-[0.4em] text-text-muted">Zero Active Protocols</p>
                     </div>
                 )}
             </div>

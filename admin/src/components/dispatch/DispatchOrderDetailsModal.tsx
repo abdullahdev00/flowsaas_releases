@@ -25,19 +25,19 @@ export const DispatchOrderDetailsModal: React.FC<DispatchOrderDetailsModalProps>
             className="fixed inset-0 z-[200] flex items-center justify-center p-4"
             onClick={(e) => e.stopPropagation()}
         >
-            <div className="absolute inset-0 bg-black/90 backdrop-blur-md" onClick={onClose}></div>
+            <div className="absolute inset-0 bg-dark/90 backdrop-blur-md" onClick={onClose}></div>
 
-            <div className="relative bg-[#111111] border border-white/10 w-full max-w-md rounded-[2.5rem] overflow-hidden shadow-[0_0_100px_rgba(0,0,0,0.8)] animate-in zoom-in-95 duration-300">
+            <div className="relative bg-surface border border-border-subtle w-full max-w-md rounded-[2.5rem] overflow-hidden shadow-[0_0_100px_rgba(0,0,0,0.8)] animate-in zoom-in-95 duration-300">
                 {/* Header */}
                 <div className="p-8 pb-4 flex justify-between items-start">
                     <div>
                         <div className="flex items-center gap-2 mb-1">
-                            <span className="text-[10px] font-black text-gray-500 uppercase tracking-widest">Order Protocol</span>
+                            <span className="text-[10px] font-black text-text-muted uppercase tracking-widest">Order Protocol</span>
                             <span className="text-primary font-black text-xs">#{order.orderNumber || order.id.slice(-6).toUpperCase()}</span>
                         </div>
-                        <h2 className="text-2xl font-black text-white uppercase tracking-tighter">Delivery Intelligence</h2>
+                        <h2 className="text-2xl font-black text-text-main uppercase tracking-tighter">Delivery Intelligence</h2>
                     </div>
-                    <button onClick={onClose} className="size-10 flex items-center justify-center bg-white/5 rounded-full text-gray-500 hover:text-white transition-colors cursor-pointer">
+                    <button onClick={onClose} className="size-10 flex items-center justify-center bg-surface-light rounded-full text-text-muted hover:text-text-main transition-colors cursor-pointer">
                         <X className="size-5" />
                     </button>
                 </div>
@@ -45,14 +45,14 @@ export const DispatchOrderDetailsModal: React.FC<DispatchOrderDetailsModalProps>
                 <div className="max-h-[70vh] overflow-y-auto no-scrollbar scroll-smooth">
                     <div className="p-8 pt-4 space-y-6">
                         {/* Customer Info Card */}
-                        <div className="bg-white/5 rounded-3xl p-6 border border-white/5 space-y-6">
+                        <div className="bg-surface-light rounded-3xl p-6 border border-border-subtle space-y-6">
                             <div className="flex items-center gap-4">
                                 <div className="size-12 rounded-2xl bg-primary/10 flex items-center justify-center text-primary border border-primary/20">
                                     <User className="size-6" />
                                 </div>
                                 <div className="flex flex-col">
-                                    <span className="text-xs font-black text-gray-500 uppercase tracking-widest leading-none mb-1">Customer Name</span>
-                                    <span className="text-lg font-black text-white uppercase tracking-tight">{contactInfo?.fullName || 'Guest Customer'}</span>
+                                    <span className="text-xs font-black text-text-muted uppercase tracking-widest leading-none mb-1">Customer Name</span>
+                                    <span className="text-lg font-black text-text-main uppercase tracking-tight">{contactInfo?.fullName || 'Guest Customer'}</span>
                                 </div>
                             </div>
 
@@ -68,7 +68,7 @@ export const DispatchOrderDetailsModal: React.FC<DispatchOrderDetailsModalProps>
                                     </a>
                                     <button
                                         onClick={() => copyToClipboard(phone || '', 'phone')}
-                                        className="absolute top-2 right-2 size-7 bg-black/40 backdrop-blur-md rounded-lg flex items-center justify-center text-green-500/50 hover:text-green-500 transition-colors cursor-pointer border border-white/5"
+                                        className="absolute top-2 right-2 size-7 bg-surface backdrop-blur-md rounded-lg flex items-center justify-center text-green-500/50 hover:text-green-500 transition-colors cursor-pointer border border-border-subtle"
                                     >
                                         {copiedId === 'phone' ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
                                     </button>
@@ -87,7 +87,7 @@ export const DispatchOrderDetailsModal: React.FC<DispatchOrderDetailsModalProps>
                                     </a>
                                     <button
                                         onClick={() => copyToClipboard(whatsapp || '', 'wa')}
-                                        className="absolute top-2 right-2 size-7 bg-black/40 backdrop-blur-md rounded-lg flex items-center justify-center text-emerald-500/50 hover:text-emerald-500 transition-colors cursor-pointer border border-white/5"
+                                        className="absolute top-2 right-2 size-7 bg-surface backdrop-blur-md rounded-lg flex items-center justify-center text-emerald-500/50 hover:text-emerald-500 transition-colors cursor-pointer border border-border-subtle"
                                     >
                                         {copiedId === 'wa' ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
                                     </button>
@@ -102,7 +102,7 @@ export const DispatchOrderDetailsModal: React.FC<DispatchOrderDetailsModalProps>
                                     <MapPin className="size-4 text-blue-500" />
                                     <span className="text-[10px] font-black text-blue-400 uppercase tracking-widest">Shipping Destination</span>
                                 </div>
-                                <p className="text-sm text-gray-300 font-bold leading-relaxed italic uppercase tracking-tight">
+                                <p className="text-sm text-text-main font-bold leading-relaxed italic uppercase tracking-tight">
                                     {order.shippingAddress || contactInfo?.address || 'No address provided'}
                                 </p>
                             </div>
@@ -110,17 +110,17 @@ export const DispatchOrderDetailsModal: React.FC<DispatchOrderDetailsModalProps>
 
                         {/* Quick Stats */}
                         <div className="grid grid-cols-3 gap-3">
-                            <div className="bg-black/40 p-3 rounded-2xl border border-white/5 text-center">
-                                <span className="text-[8px] text-gray-600 font-black uppercase tracking-widest block mb-1">Items</span>
-                                <span className="text-xs font-black text-white">{order.items.reduce((acc: number, item: any) => acc + item.quantity, 0)}</span>
+                            <div className="bg-surface-light p-3 rounded-2xl border border-border-subtle text-center">
+                                <span className="text-[8px] text-text-muted font-black uppercase tracking-widest block mb-1">Items</span>
+                                <span className="text-xs font-black text-text-main">{order.items.reduce((acc: number, item: any) => acc + item.quantity, 0)}</span>
                             </div>
-                            <div className="bg-black/40 p-3 rounded-2xl border border-white/5 text-center">
-                                <span className="text-[8px] text-gray-600 font-black uppercase tracking-widest block mb-1">Total</span>
+                            <div className="bg-surface-light p-3 rounded-2xl border border-border-subtle text-center">
+                                <span className="text-[8px] text-text-muted font-black uppercase tracking-widest block mb-1">Total</span>
                                 <span className="text-xs font-black text-primary">{order.total.toFixed(0)}</span>
                             </div>
-                            <div className="bg-black/40 p-3 rounded-2xl border border-white/5 text-center">
-                                <span className="text-[8px] text-gray-600 font-black uppercase tracking-widest block mb-1">Type</span>
-                                <span className="text-[9px] font-black text-white uppercase tracking-tighter">{order.deliveryMethod}</span>
+                            <div className="bg-surface-light p-3 rounded-2xl border border-border-subtle text-center">
+                                <span className="text-[8px] text-text-muted font-black uppercase tracking-widest block mb-1">Type</span>
+                                <span className="text-[9px] font-black text-text-main uppercase tracking-tighter">{order.deliveryMethod}</span>
                             </div>
                         </div>
                     </div>
@@ -129,7 +129,7 @@ export const DispatchOrderDetailsModal: React.FC<DispatchOrderDetailsModalProps>
                 <div className="p-8 pt-0">
                     <button
                         onClick={onClose}
-                        className="w-full py-4 bg-white/5 hover:bg-white/10 text-gray-500 font-black uppercase text-[10px] tracking-widest rounded-2xl transition-all border border-white/5 cursor-pointer"
+                        className="w-full py-4 bg-surface-light hover:bg-surface-lighter text-text-muted font-black uppercase text-[10px] tracking-widest rounded-2xl transition-all border border-border-subtle cursor-pointer"
                     >
                         Close Portal
                     </button>

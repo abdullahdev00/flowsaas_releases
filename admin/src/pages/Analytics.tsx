@@ -269,13 +269,13 @@ export default function Analytics() {
     if (loading) {
         return (
             <div className="flex flex-col gap-8 w-full animate-pulse">
-                <div className="h-20 bg-surface rounded-2xl border border-white/5"></div>
+                <div className="h-20 bg-surface rounded-2xl border border-border-subtle"></div>
                 <div className="grid grid-cols-4 gap-6">
-                    {[1, 2, 3, 4].map(i => <div key={i} className="h-32 bg-surface rounded-2xl border border-white/5"></div>)}
+                    {[1, 2, 3, 4].map(i => <div key={i} className="h-32 bg-surface rounded-2xl border border-border-subtle"></div>)}
                 </div>
                 <div className="grid grid-cols-3 gap-6">
-                    <div className="col-span-2 h-96 bg-surface rounded-2xl border border-white/5"></div>
-                    <div className="h-96 bg-surface rounded-2xl border border-white/5"></div>
+                    <div className="col-span-2 h-96 bg-surface rounded-2xl border border-border-subtle"></div>
+                    <div className="h-96 bg-surface rounded-2xl border border-border-subtle"></div>
                 </div>
             </div>
         );
@@ -286,8 +286,8 @@ export default function Analytics() {
             {/* Header section with responsive layout */}
             <div className="flex flex-col lg:flex-row justify-between items-start lg:items-end gap-6">
                 <div className="space-y-1">
-                    <h1 className="text-2xl md:text-3xl font-black text-white tracking-tighter uppercase">Sales Analytics</h1>
-                    <p className="text-gray-500 text-xs md:text-sm italic font-medium">Monitoring your business growth and performance</p>
+                    <h1 className="text-2xl md:text-3xl font-black text-text-main tracking-tighter uppercase">Sales Analytics</h1>
+                    <p className="text-text-muted text-xs md:text-sm italic font-medium">Monitoring your business growth and performance</p>
                 </div>
                 <div className="flex flex-col sm:flex-row items-center gap-4 w-full lg:w-auto">
                     <div className="relative w-full sm:w-48">
@@ -295,13 +295,13 @@ export default function Analytics() {
                         <select
                             value={selectedTimeRange}
                             onChange={(e) => setSelectedTimeRange(e.target.value)}
-                            className="appearance-none w-full bg-black/40 border border-white/10 text-white text-[10px] md:text-xs font-black uppercase tracking-[0.2em] rounded-2xl pl-12 pr-10 py-3 focus:ring-1 focus:ring-primary/50 outline-none cursor-pointer transition-all shadow-xl"
+                            className="appearance-none w-full bg-dark/40 border border-border-subtle text-text-main text-[10px] md:text-xs font-black uppercase tracking-[0.2em] rounded-2xl pl-12 pr-10 py-3 focus:ring-1 focus:ring-primary/50 outline-none cursor-pointer transition-all shadow-xl"
                         >
                             {['Last 24 Hours', 'Yesterday', 'Last 7 Days', 'Last 30 Days', 'This Year', 'All Time'].map(range => (
-                                <option key={range} value={range} className="bg-[#121212]">{range}</option>
+                                <option key={range} value={range} className="bg-surface">{range}</option>
                             ))}
                         </select>
-                        <ChevronDown className="absolute right-4 top-1/2 -translate-y-1/2 text-gray-500 pointer-events-none text-lg opacity-50" size={18} />
+                        <ChevronDown className="absolute right-4 top-1/2 -translate-y-1/2 text-text-muted pointer-events-none text-lg opacity-50" size={18} />
                     </div>
 
 
@@ -347,22 +347,22 @@ export default function Analytics() {
             {/* Performance Visualizations */}
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
                 {/* Revenue Momentum Chart */}
-                <div className="lg:col-span-2 bg-surface border border-white/5 rounded-[2rem] md:rounded-[2.5rem] p-6 md:p-10 flex flex-col shadow-2xl relative overflow-hidden">
+                <div className="lg:col-span-2 bg-surface border border-border-subtle rounded-[2rem] md:rounded-[2.5rem] p-6 md:p-10 flex flex-col shadow-2xl relative overflow-hidden">
                     <div className="absolute top-0 right-0 size-64 bg-primary/5 blur-[100px] -mr-32 -mt-32"></div>
 
                     <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-6 mb-12 relative z-10">
                         <div className="space-y-1">
-                            <h3 className="text-xl font-black text-white uppercase tracking-tight">Revenue Dynamics</h3>
-                            <p className="text-[10px] md:text-xs text-gray-500 font-bold uppercase tracking-widest">Chronological performance distribution</p>
+                            <h3 className="text-xl font-black text-text-main uppercase tracking-tight">Revenue Dynamics</h3>
+                            <p className="text-[10px] md:text-xs text-text-muted font-bold uppercase tracking-widest">Chronological performance distribution</p>
                         </div>
-                        <div className="flex items-center gap-6 px-4 py-2 bg-black/20 rounded-xl border border-white/5">
+                        <div className="flex items-center gap-6 px-4 py-2 bg-dark/20 rounded-xl border border-border-subtle">
                             <div className="flex items-center gap-2">
                                 <span className="size-2 rounded-full bg-primary shadow-[0_0_10px_rgba(212,175,55,0.5)]"></span>
-                                <span className="text-[10px] font-black uppercase tracking-widest text-gray-400">Revenue</span>
+                                <span className="text-[10px] font-black uppercase tracking-widest text-text-muted/60">Revenue</span>
                             </div>
                             <div className="flex items-center gap-2">
-                                <span className="size-2 rounded-full bg-white/20"></span>
-                                <span className="text-[10px] font-black uppercase tracking-widest text-gray-400">Orders</span>
+                                <span className="size-2 rounded-full bg-surface-lighter"></span>
+                                <span className="text-[10px] font-black uppercase tracking-widest text-text-muted/60">Orders</span>
                             </div>
                         </div>
                     </div>
@@ -386,10 +386,10 @@ export default function Analytics() {
                 </div>
 
                 {/* Segment Allocation */}
-                <div className="bg-surface border border-white/5 rounded-[2rem] md:rounded-[2.5rem] p-6 md:p-10 flex flex-col shadow-2xl relative overflow-hidden">
+                <div className="bg-surface border border-border-subtle rounded-[2rem] md:rounded-[2.5rem] p-6 md:p-10 flex flex-col shadow-2xl relative overflow-hidden">
                     <div className="absolute bottom-0 left-0 size-64 bg-primary/5 blur-[100px] -ml-32 -mb-32"></div>
 
-                    <h3 className="text-xl font-black text-white uppercase tracking-tight mb-8 relative z-10">Category Saturation</h3>
+                    <h3 className="text-xl font-black text-text-main uppercase tracking-tight mb-8 relative z-10">Category Saturation</h3>
                     <div className="flex-1 flex flex-col justify-center gap-8 relative z-10">
                         {categoryStats.length > 0 ? categoryStats.slice(0, 4).map((cat, idx) => (
                             <CategoryProgress
@@ -400,16 +400,16 @@ export default function Analytics() {
                             />
                         )) : (
                             <div className="flex flex-col items-center justify-center space-y-4 py-10 opacity-30 grayscale">
-                                <PieChart className="text-4xl" size={48} />
-                                <p className="text-gray-500 text-[10px] font-black uppercase tracking-widest">No Sector Intelligence</p>
+                                <PieChart className="text-4xl text-text-muted" size={48} />
+                                <p className="text-text-muted text-[10px] font-black uppercase tracking-widest">No Sector Intelligence</p>
                             </div>
                         )}
 
                         {categoryStats.length > 0 && (
-                            <div className="mt-6 p-5 rounded-2xl bg-black/40 border border-white/5 flex items-center justify-between group hover:border-primary/20 transition-all">
+                            <div className="mt-6 p-5 rounded-2xl bg-dark/40 border border-border-subtle flex items-center justify-between group hover:border-primary/20 transition-all">
                                 <div>
-                                    <p className="text-[9px] uppercase text-gray-600 font-black tracking-[0.2em] mb-1">Dominant Class</p>
-                                    <p className="text-white font-black text-sm uppercase tracking-tight">{categoryStats[0].label}</p>
+                                    <p className="text-[9px] uppercase text-text-muted/60 font-black tracking-[0.2em] mb-1">Dominant Class</p>
+                                    <p className="text-text-main font-black text-sm uppercase tracking-tight">{categoryStats[0].label}</p>
                                 </div>
                                 <div className="size-10 rounded-xl bg-primary shadow-lg shadow-primary/20 flex items-center justify-center text-black">
                                     <TrendingUp className="text-xl font-black" size={24} />
@@ -421,13 +421,13 @@ export default function Analytics() {
             </div>
 
             {/* High-Velocity Assets (Items) */}
-            <div className="lg:col-span-3 bg-surface border border-white/5 rounded-[2rem] md:rounded-[2.5rem] flex flex-col overflow-hidden shadow-2xl">
-                <div className="p-6 md:p-8 border-b border-white/5 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 bg-black/20">
+            <div className="lg:col-span-3 bg-surface border border-border-subtle rounded-[2rem] md:rounded-[2.5rem] flex flex-col overflow-hidden shadow-2xl">
+                <div className="p-6 md:p-8 border-b border-border-subtle flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 bg-dark/20">
                     <div className="flex items-center gap-3">
                         <div className="size-8 rounded-lg bg-primary/10 border border-primary/20 flex items-center justify-center">
                             <Package2 className="text-primary text-sm font-black" size={16} />
                         </div>
-                        <h3 className="text-lg font-black text-white uppercase tracking-tight">
+                        <h3 className="text-lg font-black text-text-main uppercase tracking-tight">
                             {showFullPortfolio ? `Full Asset Portfolio (${itemsSummary.length})` : 'Top Performance Assets'}
                         </h3>
                     </div>
@@ -446,7 +446,7 @@ export default function Analytics() {
                 <div className="hidden md:block overflow-x-auto no-scrollbar">
                     <table className="w-full text-left border-collapse">
                         <thead>
-                            <tr className="text-gray-500 text-[9px] font-black uppercase tracking-[0.2em] border-b border-white/5 bg-black/10">
+                            <tr className="text-text-muted text-[9px] font-black uppercase tracking-[0.2em] border-b border-border-subtle bg-dark/10">
                                 <th className="p-6 pl-8">Asset Profile</th>
                                 <th className="p-6">Classification</th>
                                 <th className="p-6">Valuation</th>
@@ -454,7 +454,7 @@ export default function Analytics() {
                                 <th className="p-6 text-right pr-8">Total Yield</th>
                             </tr>
                         </thead>
-                        <tbody className="divide-y divide-white/5">
+                        <tbody className="divide-y border-border-subtle">
                             {itemsSummary.slice(0, showFullPortfolio ? undefined : 8).map((item: any) => (
                                 <TopItemRow
                                     key={item.id || item.name}
@@ -471,8 +471,8 @@ export default function Analytics() {
                                 <tr>
                                     <td colSpan={5} className="p-20 text-center opacity-40">
                                         <div className="flex flex-col items-center gap-4">
-                                            <Package className="text-4xl" size={48} />
-                                            <p className="text-[10px] font-black uppercase tracking-[0.2em]">Zero Transaction Data</p>
+                                            <Package className="text-4xl text-text-muted" size={48} />
+                                            <p className="text-[10px] font-black uppercase tracking-[0.2em] text-text-muted">Zero Transaction Data</p>
                                         </div>
                                     </td>
                                 </tr>
@@ -482,21 +482,21 @@ export default function Analytics() {
                 </div>
 
                 {/* Mobile Items Cards */}
-                <div className="md:hidden divide-y divide-white/5">
+                <div className="md:hidden divide-y border-border-subtle">
                     {itemsSummary.slice(0, showFullPortfolio ? undefined : 8).map((item: any) => (
-                        <div key={item.id || item.name} className="p-5 flex items-center gap-4 hover:bg-white/[0.02] transition-colors">
-                            <div className="size-14 rounded-[1.2rem] bg-black/40 border border-white/10 shrink-0 overflow-hidden">
+                        <div key={item.id || item.name} className="p-5 flex items-center gap-4 hover:bg-surface-light transition-colors">
+                            <div className="size-14 rounded-[1.2rem] bg-dark/40 border border-border-subtle shrink-0 overflow-hidden">
                                 <img src={item.img} alt={item.name} className="size-full object-cover grayscale-[0.2] hover:grayscale-0 transition-all" />
                             </div>
                             <div className="flex-1 min-w-0">
-                                <p className="text-white font-black text-xs uppercase truncate tracking-tight">
+                                <p className="text-text-main font-black text-xs uppercase truncate tracking-tight">
                                     {item.name}
                                     {item.variantLabel && <span className="text-primary ml-1.5 opacity-80">[{item.variantLabel}]</span>}
                                 </p>
-                                <p className="text-gray-600 text-[8px] font-black uppercase tracking-widest mt-0.5">{item.category}</p>
+                                <p className="text-text-muted text-[8px] font-black uppercase tracking-widest mt-0.5">{item.category}</p>
                                 <div className="flex items-center gap-3 mt-2">
                                     <span className="text-primary font-black text-[10px]">Rs. {item.revenue.toFixed(0)}</span>
-                                    <span className="text-gray-500 font-bold text-[8px] uppercase tracking-widest px-1.5 py-0.5 bg-white/5 rounded-md border border-white/5">
+                                    <span className="text-text-muted font-bold text-[8px] uppercase tracking-widest px-1.5 py-0.5 bg-surface-light rounded-md border border-border-subtle">
                                         {item.sold} Sold
                                     </span>
                                 </div>
@@ -511,7 +511,7 @@ export default function Analytics() {
 
 function StatCard({ label, value, trend, trendUp, icon, bgIcon }: any) {
     return (
-        <div className="bg-surface border border-white/5 p-6 md:p-8 rounded-[1.8rem] md:rounded-[2rem] relative overflow-hidden group hover:border-primary/40 transition-all duration-500 shadow-xl">
+        <div className="bg-surface border border-border-subtle p-6 md:p-8 rounded-[1.8rem] md:rounded-[2rem] relative overflow-hidden group hover:border-primary/40 transition-all duration-500 shadow-xl">
             {/* Background Glow */}
             <div className="absolute top-0 right-0 size-32 bg-primary/5 blur-3xl opacity-0 group-hover:opacity-100 transition-opacity"></div>
 
@@ -521,23 +521,23 @@ function StatCard({ label, value, trend, trendUp, icon, bgIcon }: any) {
 
             <div className="flex flex-col h-full justify-between relative z-10">
                 <div className="space-y-4">
-                    <div className="size-12 rounded-2xl bg-white/5 border border-white/10 flex items-center justify-center text-primary group-hover:scale-110 group-hover:bg-primary/10 transition-all duration-500">
+                    <div className="size-12 rounded-2xl bg-surface-light border border-border-subtle flex items-center justify-center text-primary group-hover:scale-110 group-hover:bg-primary/10 transition-all duration-500">
                         <span className="font-black">{icon}</span>
                     </div>
                     <div>
-                        <p className="text-gray-500 text-[9px] font-black uppercase tracking-[0.25em] mb-1.5">{label}</p>
-                        <h3 className="text-2xl md:text-3xl font-black text-white tracking-tight group-hover:text-primary transition-colors">{value}</h3>
+                        <p className="text-text-muted text-[9px] font-black uppercase tracking-[0.25em] mb-1.5">{label}</p>
+                        <h3 className="text-2xl md:text-3xl font-black text-text-main tracking-tight group-hover:text-primary transition-colors">{value}</h3>
                     </div>
                 </div>
 
-                <div className="mt-6 pt-6 border-t border-white/5 flex items-center justify-between">
+                <div className="mt-6 pt-6 border-t border-border-subtle flex items-center justify-between">
                     <div className={`${trendUp ? 'text-green-500' : 'text-red-500'} flex items-center gap-1.5`}>
                         <div className={`size-5 rounded-lg ${trendUp ? 'bg-green-500/10' : 'bg-red-500/10'} flex items-center justify-center`}>
                             <span className="text-xs font-black">{trendUp ? <TrendingUp size={14} /> : <TrendingDown size={14} />}</span>
                         </div>
                         <span className="text-[10px] font-black uppercase tracking-widest">{trend}</span>
                     </div>
-                    <span className="text-[9px] font-bold text-gray-700 uppercase tracking-widest">Base P1</span>
+                    <span className="text-[9px] font-bold text-text-muted/40 uppercase tracking-widest">Base P1</span>
                 </div>
             </div>
         </div>
@@ -564,10 +564,10 @@ function BarChartCol({ label, val1, val2, originalVal1, originalVal2, isActive, 
                 </div>
             </div>
 
-            <div className="flex-1 bg-white/5 rounded-2xl relative w-full flex flex-col justify-end overflow-hidden">
+            <div className="flex-1 bg-surface-light rounded-2xl relative w-full flex flex-col justify-end overflow-hidden">
                 {/* Secondary Bar (Volume) */}
                 <div
-                    className="absolute bottom-0 w-full bg-white/10 rounded-xl group-hover/bar:bg-white/20 transition-all duration-700 ease-out"
+                    className="absolute bottom-0 w-full bg-surface-lighter rounded-xl group-hover/bar:bg-surface-lighter/60 transition-all duration-700 ease-out"
                     style={{ height: `${val1}%`, transitionDelay: delay }}
                 ></div>
                 {/* Primary Bar (Revenue) */}
@@ -579,7 +579,7 @@ function BarChartCol({ label, val1, val2, originalVal1, originalVal2, isActive, 
                     <div className="w-full h-1 bg-white/40 opacity-20 absolute top-0"></div>
                 </div>
             </div>
-            <span className={`text-[8px] md:text-[9px] text-center font-black uppercase tracking-widest transition-colors ${isActive || isHovered ? 'text-primary' : 'text-gray-600 group-hover/bar:text-gray-300'}`}>
+            <span className={`text-[8px] md:text-[9px] text-center font-black uppercase tracking-widest transition-colors ${isActive || isHovered ? 'text-primary' : 'text-text-muted/60 group-hover/bar:text-text-muted'}`}>
                 {label}
             </span>
         </div>
@@ -592,15 +592,15 @@ function CategoryProgress({ label, percent, color }: any) {
     return (
         <div className="group/prog">
             <div className="flex justify-between items-end mb-3">
-                <span className="text-[10px] font-black text-gray-400 uppercase tracking-[0.2em] group-hover/prog:text-white transition-colors">{label}</span>
-                <span className={`text-xs font-black tracking-tighter ${isPrimary ? 'text-primary' : 'text-white/60'}`}>{percent}%</span>
+                <span className="text-[10px] font-black text-text-muted uppercase tracking-[0.2em] group-hover/prog:text-text-main transition-colors">{label}</span>
+                <span className={`text-xs font-black tracking-tighter ${isPrimary ? 'text-primary' : 'text-text-main/60'}`}>{percent}%</span>
             </div>
-            <div className="w-full h-2.5 bg-black/40 border border-white/5 rounded-full overflow-hidden p-[2px]">
+            <div className="w-full h-2.5 bg-dark/40 border border-border-subtle rounded-full overflow-hidden p-[2px]">
                 <div
-                    className={`h-full rounded-full transition-all duration-1000 ease-out ${isPrimary ? 'bg-primary shadow-[0_0_15px_rgba(212,175,55,0.4)]' : 'bg-white/20 group-hover/prog:bg-white/40'}`}
+                    className={`h-full rounded-full transition-all duration-1000 ease-out ${isPrimary ? 'bg-primary shadow-[0_0_15px_rgba(212,175,55,0.4)]' : 'bg-surface-lighter group-hover/prog:bg-surface-lighter/80'}`}
                     style={{ width: `${percent}%` }}
                 >
-                    <div className="w-full h-full bg-gradient-to-r from-transparent to-white/20"></div>
+                    <div className="w-full h-full bg-gradient-to-r from-transparent to-text-main/20"></div>
                 </div>
             </div>
         </div>
@@ -609,15 +609,15 @@ function CategoryProgress({ label, percent, color }: any) {
 
 function TopItemRow({ name, variantLabel, category, price, sold, revenue, img }: any) {
     return (
-        <tr className="group hover:bg-white/[0.02] transition-colors border-b border-white/[0.02]">
+        <tr className="group hover:bg-surface-light transition-colors border-b border-border-subtle">
             <td className="p-6 pl-8">
                 <div className="flex items-center gap-5">
-                    <div className="size-12 rounded-[1.2rem] bg-black/40 border border-white/10 shrink-0 overflow-hidden relative group-hover:border-primary/30 transition-all">
+                    <div className="size-12 rounded-[1.2rem] bg-dark/40 border border-border-subtle shrink-0 overflow-hidden relative group-hover:border-primary/30 transition-all">
                         <img src={img} alt={name} className="size-full object-cover grayscale-[0.5] group-hover:grayscale-0 group-hover:scale-110 transition-all duration-500" />
                         <div className="absolute inset-0 bg-primary/5 opacity-0 group-hover:opacity-100 transition-opacity"></div>
                     </div>
                     <div className="flex flex-col">
-                        <p className="font-black text-white text-sm uppercase tracking-tight group-hover:text-primary transition-colors">{name}</p>
+                        <p className="font-black text-text-main text-sm uppercase tracking-tight group-hover:text-primary transition-colors">{name}</p>
                         {variantLabel && (
                             <p className="text-[10px] font-bold text-primary/70 uppercase tracking-widest mt-0.5">{variantLabel}</p>
                         )}
@@ -625,14 +625,14 @@ function TopItemRow({ name, variantLabel, category, price, sold, revenue, img }:
                 </div>
             </td>
             <td className="p-6">
-                <span className="px-3 py-1 bg-white/5 border border-white/10 rounded-lg text-[9px] text-gray-500 font-black uppercase tracking-widest">
+                <span className="px-3 py-1 bg-surface-light border border-border-subtle rounded-lg text-[9px] text-text-muted font-black uppercase tracking-widest">
                     {category}
                 </span>
             </td>
-            <td className="p-6 text-white/80 font-black text-xs font-mono">Rs. {price}</td>
+            <td className="p-6 text-text-main/80 font-black text-xs font-mono">Rs. {price}</td>
             <td className="p-6">
                 <div className="flex items-center gap-2">
-                    <span className="text-gray-500 font-black text-xs">{sold}</span>
+                    <span className="text-text-muted font-black text-xs">{sold}</span>
                     <div className="size-1.5 rounded-full bg-green-500/50 shadow-[0_0_6px_rgba(34,197,94,0.3)] animate-pulse"></div>
                 </div>
             </td>

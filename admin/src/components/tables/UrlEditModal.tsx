@@ -37,24 +37,24 @@ export default function UrlEditModal({ isOpen, tableId, url, onClose }: UrlEditM
     return (
         <div className="fixed inset-0 z-[250] flex items-center justify-center p-4">
             <div className="absolute inset-0 bg-black/80 backdrop-blur-sm" onClick={onClose}></div>
-            <div className="relative bg-[#1a1a1a] border border-white/10 w-full max-w-md rounded-2xl p-6 shadow-2xl animate-in zoom-in-95 duration-200">
+            <div className="relative bg-surface border border-border-subtle w-full max-w-md rounded-2xl p-6 shadow-2xl animate-in zoom-in-95 duration-200">
                 <div className="flex items-center gap-3 mb-5">
                     <div className="size-9 rounded-xl bg-primary/10 flex items-center justify-center border border-primary/20">
                         <Link className="text-primary" size={20} />
                     </div>
                     <div>
-                        <h3 className="text-base font-black text-white uppercase tracking-tight leading-none mb-1">Edit Target URL</h3>
-                        <p className="text-[9px] font-bold text-gray-400 uppercase tracking-widest">Protocol Configuration</p>
+                        <h3 className="text-base font-black text-text-main uppercase tracking-tight leading-none mb-1">Edit Target URL</h3>
+                        <p className="text-[9px] font-bold text-text-muted uppercase tracking-widest">Protocol Configuration</p>
                     </div>
                 </div>
 
                 <div className="space-y-4">
                     <div className="space-y-1.5">
-                        <label className="text-[9px] font-black text-gray-500 uppercase tracking-widest pl-1">Destination Endpoint</label>
+                        <label className="text-[9px] font-black text-text-muted uppercase tracking-widest pl-1">Destination Endpoint</label>
                         <textarea
                             value={localUrl}
                             onChange={e => setLocalUrl(e.target.value)}
-                            className="w-full bg-black/40 border border-white/10 rounded-xl p-3 text-white focus:border-primary outline-none transition-all font-mono text-[10px] leading-relaxed min-h-[80px] resize-none"
+                            className="w-full bg-surface-lighter border border-border-subtle rounded-xl p-3 text-text-main focus:border-primary outline-none transition-all font-mono text-[10px] leading-relaxed min-h-[80px] resize-none"
                         />
                     </div>
 
@@ -68,7 +68,7 @@ export default function UrlEditModal({ isOpen, tableId, url, onClose }: UrlEditM
                     <div className="flex gap-3 pt-2">
                         <button
                             onClick={onClose}
-                            className="flex-1 py-3 bg-white/5 text-gray-400 rounded-xl font-black uppercase tracking-widest text-[10px] hover:bg-white/10 transition-all cursor-pointer"
+                            className="flex-1 py-3 bg-surface-lighter text-text-muted rounded-xl font-black uppercase tracking-widest text-[10px] hover:bg-surface-light transition-all cursor-pointer"
                         >
                             Discard
                         </button>
