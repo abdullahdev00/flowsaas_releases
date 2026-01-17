@@ -5,7 +5,7 @@ import {
     LayoutDashboard, ScrollText, ChefHat, Truck, MonitorSmartphone, Armchair,
     UtensilsCrossed, Package2, Wallet, Tag, Ticket, Users,
     UserCog, LineChart, Settings, Tv, Database, ShieldCheck,
-    X, Download, ChevronRight, Users2
+    X, Download, ChevronRight, BookUser
 } from 'lucide-react';
 
 interface SidebarProps {
@@ -33,21 +33,21 @@ export default function Sidebar({ isCollapsed, setIsCollapsed, isMobileOpen, set
     const navItems = [
         { id: 'dashboard', label: 'Dashboard', path: '/', icon: <LayoutDashboard size={24} /> },
         { id: 'orders', label: 'Orders', path: '/orders', icon: <ScrollText size={24} /> },
-        { id: 'suppliers', label: 'Suppliers (Khata)', path: '/suppliers', icon: <Users2 size={24} /> },
+        { id: 'order-taker', label: 'Order Taker', path: '/order-taker', icon: <MonitorSmartphone size={24} /> },
         { id: 'kitchen', label: 'Kitchen', path: '/kitchen', icon: <ChefHat size={24} /> },
         { id: 'dispatch', label: 'Dispatch', path: '/dispatch', icon: <Truck size={24} /> },
-        { id: 'order-taker', label: 'Order Taker', path: '/order-taker', icon: <MonitorSmartphone size={24} /> },
         { id: 'tables', label: 'Tables', path: '/tables', icon: <Armchair size={24} /> },
         { id: 'menu', label: 'Menu Management', path: '/menu-managment', icon: <UtensilsCrossed size={24} /> },
-        { id: 'inventory', label: 'Inventory', path: '/inventory', icon: <Package2 size={24} /> },
-        { id: 'expenses', label: 'Expenses', path: '/expenses', icon: <Wallet size={24} /> },
         { id: 'deals', label: 'Deals', path: '/deals', icon: <Tag size={24} /> },
         { id: 'coupons', label: 'Coupons', path: '/coupons', icon: <Ticket size={24} /> },
+        { id: 'inventory', label: 'Inventory', path: '/inventory', icon: <Package2 size={24} /> },
+        { id: 'expenses', label: 'Expenses', path: '/expenses', icon: <Wallet size={24} /> },
+        { id: 'suppliers', label: 'Suppliers (Khata)', path: '/suppliers', icon: <BookUser size={24} /> },
         { id: 'customers', label: 'Customers', path: '/customers', icon: <Users size={24} /> },
         { id: 'staff', label: 'Staff', path: '/staff', icon: <UserCog size={24} /> },
         { id: 'analytics', label: 'Analytics', path: '/analytics', icon: <LineChart size={24} /> },
-        { id: 'settings', label: 'Settings', path: '/settings', icon: <Settings size={24} /> },
         { id: 'display-settings', label: 'TV Display', path: '/display-settings', icon: <Tv size={24} /> },
+        { id: 'settings', label: 'Settings', path: '/settings', icon: <Settings size={24} /> },
         { id: 'analytics', label: 'DB Health', path: '/health', icon: <Database size={24} /> },
     ];
 
