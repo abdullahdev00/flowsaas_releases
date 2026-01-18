@@ -12,7 +12,7 @@ import {
 } from 'firebase/firestore';
 import { useSearch } from '../context/SearchContext';
 import ConfirmationModal from '../components/ui/ConfirmationModal';
-import { Clock, Filter, PlusCircle, Wallet, Package, TrendingDown, Edit2, Trash2, X } from 'lucide-react';
+import { Clock, Filter, PlusCircle, Wallet, Package, TrendingDown, Edit2, Trash2, X, Users } from 'lucide-react';
 
 interface Expense {
     id: string;
@@ -26,6 +26,7 @@ interface Expense {
     linkedInventoryId?: string;
     unitsBought?: number;
     unitPrice?: number;
+    linkedStaffId?: string;
 }
 
 interface InventoryItem {
@@ -40,6 +41,16 @@ interface Supplier {
     name: string;
 }
 
+interface Staff {
+    id: string;
+    displayName: string;
+    salary?: {
+        amount: number;
+        frequency: string;
+    };
+    role?: string;
+}
+
 export default function Expenses() {
     const [expenses, setExpenses] = useState<Expense[]>(() => {
         const cached = localStorage.getItem('expenses_cache');
@@ -47,6 +58,7 @@ export default function Expenses() {
     });
     const [inventoryItems, setInventoryItems] = useState<InventoryItem[]>([]);
     const [suppliers, setSuppliers] = useState<Supplier[]>([]);
+    const [staffList, setStaffList] = useState<Staff[]>([]);
     const [loading, setLoading] = useState(!localStorage.getItem('expenses_cache'));
     const [isSaving, setIsSaving] = useState(false);
     const [isDeleting, setIsDeleting] = useState(false);
@@ -89,7 +101,8 @@ export default function Expenses() {
         unitsBought: 0,
         unitPrice: 0,
         linkedSupplierId: '',
-        supplierTransactionType: 'BILL' as 'BILL' | 'PAYMENT'
+        supplierTransactionType: 'BILL' as 'BILL' | 'PAYMENT',
+        linkedStaffId: ''
     });
 
     useEffect(() => {
@@ -123,10 +136,24 @@ export default function Expenses() {
             setSuppliers(data);
         });
 
+        // Fetch Staff
+        const staffUnsubscribe = onSnapshot(collection(db, 'admins'), (snapshot) => {
+            const data = snapshot.docs
+                .map(doc => ({
+                    id: doc.id,
+                    displayName: doc.data().displayName,
+                    salary: doc.data().salary,
+                    role: doc.data().role // Get role for filtering
+                }))
+                .filter(doc => doc.displayName && doc.role !== 'superadmin') as Staff[]; // Exclude superadmin and empty names
+            setStaffList(data);
+        });
+
         return () => {
             unsubscribe();
             invUnsubscribe();
             supUnsubscribe();
+            staffUnsubscribe();
         };
     }, []);
 
@@ -185,6 +212,10 @@ export default function Expenses() {
         if (formData.linkedSupplierId) {
             data.linkedSupplierId = formData.linkedSupplierId;
             // We don't necessarily store the transaction type in expense, but it was used for the ledger.
+        }
+
+        if (formData.linkedStaffId) {
+            data.linkedStaffId = formData.linkedStaffId;
         }
 
         try {
@@ -293,7 +324,8 @@ export default function Expenses() {
             unitsBought: 0,
             unitPrice: 0,
             linkedSupplierId: '',
-            supplierTransactionType: 'BILL'
+            supplierTransactionType: 'BILL',
+            linkedStaffId: ''
         });
         setEditingExpense(null);
     };
@@ -309,6 +341,24 @@ export default function Expenses() {
             }));
         } else {
             setFormData(prev => ({ ...prev, linkedInventoryId: '' }));
+        }
+    };
+
+    const handleStaffSelect = (id: string) => {
+        const staff = staffList.find(s => s.id === id);
+        if (staff) {
+            const amount = staff.salary?.amount || 0;
+            const period = new Date().toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
+            setFormData(prev => ({
+                ...prev,
+                linkedStaffId: id,
+                title: `Salary: ${staff.displayName}`,
+                category: 'Salaries',
+                amount: Number(amount),
+                description: `Monthly salary payment for ${staff.displayName} (${period}).`
+            }));
+        } else {
+            setFormData(prev => ({ ...prev, linkedStaffId: '' }));
         }
     };
 
@@ -414,8 +464,8 @@ export default function Expenses() {
                                     <tr key={exp.id} className="group hover:bg-surface-light transition-all">
                                         <td className="p-6 pl-10">
                                             <div className="flex items-center gap-4">
-                                                <div className={`size-10 rounded-full border flex items-center justify-center transition-all ${exp.linkedInventoryId ? 'bg-primary/10 border-primary/20 text-primary' : 'bg-red-500/10 border-red-500/20 text-red-500'}`}>
-                                                    {exp.linkedInventoryId ? <Package className="size-5" /> : <TrendingDown className="size-5" />}
+                                                <div className={`size-10 rounded-full border flex items-center justify-center transition-all ${exp.linkedInventoryId ? 'bg-primary/10 border-primary/20 text-primary' : exp.linkedStaffId ? 'bg-blue-500/10 border-blue-500/20 text-blue-500' : 'bg-red-500/10 border-red-500/20 text-red-500'}`}>
+                                                    {exp.linkedInventoryId ? <Package className="size-5" /> : exp.linkedStaffId ? <Users className="size-5" /> : <TrendingDown className="size-5" />}
                                                 </div>
                                                 <div className="flex flex-col">
                                                     <span className="font-black text-text-main text-sm uppercase tracking-tight group-hover:text-primary transition-colors">{exp.title}</span>
@@ -461,7 +511,8 @@ export default function Expenses() {
                                                                 unitsBought: exp.unitsBought || 0,
                                                                 unitPrice: exp.unitPrice || 0,
                                                                 linkedSupplierId: '', // Default for edit
-                                                                supplierTransactionType: 'BILL'
+                                                                supplierTransactionType: 'BILL',
+                                                                linkedStaffId: exp.linkedStaffId || ''
                                                             });
                                                             setIsModalOpen(true);
                                                         }}
@@ -499,8 +550,8 @@ export default function Expenses() {
                             <div key={exp.id} className="bg-dark/20 border border-border-subtle rounded-3xl p-5 space-y-4">
                                 <div className="flex items-start justify-between">
                                     <div className="flex items-center gap-3">
-                                        <div className={`size-10 rounded-full border flex items-center justify-center shrink-0 ${exp.linkedInventoryId ? 'bg-primary/10 border-primary/20 text-primary' : 'bg-red-500/10 border-red-500/20 text-red-500'}`}>
-                                            {exp.linkedInventoryId ? <Package className="size-5" /> : <TrendingDown className="size-5" />}
+                                        <div className={`size-10 rounded-full border flex items-center justify-center shrink-0 ${exp.linkedInventoryId ? 'bg-primary/10 border-primary/20 text-primary' : exp.linkedStaffId ? 'bg-blue-500/10 border-blue-500/20 text-blue-500' : 'bg-red-500/10 border-red-500/20 text-red-500'}`}>
+                                            {exp.linkedInventoryId ? <Package className="size-5" /> : exp.linkedStaffId ? <Users className="size-5" /> : <TrendingDown className="size-5" />}
                                         </div>
                                         <div className="flex flex-col min-w-0">
                                             <span className="font-black text-text-main text-sm uppercase tracking-tight truncate">{exp.title}</span>
@@ -526,7 +577,8 @@ export default function Expenses() {
                                                         unitsBought: exp.unitsBought || 0,
                                                         unitPrice: exp.unitPrice || 0,
                                                         linkedSupplierId: '', // Default for edit
-                                                        supplierTransactionType: 'BILL'
+                                                        supplierTransactionType: 'BILL',
+                                                        linkedStaffId: exp.linkedStaffId || ''
                                                     });
                                                     setIsModalOpen(true);
                                                 }}
@@ -583,51 +635,77 @@ export default function Expenses() {
                         </div>
                         <form onSubmit={handleSubmit} className="p-5 sm:p-8 space-y-4 sm:space-y-5 overflow-y-auto no-scrollbar">
                             <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-5">
-                                {/* Inventory Link Section */}
-                                <div className="md:col-span-2 p-4 sm:p-6 bg-primary/5 border border-primary/10 rounded-3xl space-y-3 sm:space-y-4">
-                                    <div className="flex items-center justify-between">
-                                        <label className="text-[10px] font-black text-primary uppercase tracking-[0.2em]">Link Inventory Asset (Optional)</label>
-                                        <Package className="text-primary size-5" />
-                                    </div>
-                                    <select
-                                        disabled={!!editingExpense}
-                                        className="w-full bg-dark/40 border border-border-subtle rounded-2xl px-4 sm:px-6 py-3 sm:py-4 text-text-main focus:outline-none focus:border-primary transition-all appearance-none cursor-pointer text-xs"
-                                        value={formData.linkedInventoryId}
-                                        onChange={e => handleInventorySelect(e.target.value)}
-                                    >
-                                        <option value="">No Active Link</option>
-                                        {inventoryItems.map(item => (
-                                            <option key={item.id} value={item.id} className="bg-surface">{item.name} (Current: {item.quantity} {item.unit})</option>
-                                        ))}
-                                    </select>
-
-                                    {formData.linkedInventoryId && (
-                                        <div className="grid grid-cols-2 gap-3 sm:gap-4 animate-in fade-in slide-in-from-top-2 duration-300">
-                                            <div className="space-y-1.5">
-                                                <label className="text-[9px] font-black text-text-muted uppercase tracking-widest pl-1">Buying Rate</label>
-                                                <input
-                                                    type="number"
-                                                    className="w-full bg-dark/40 border border-border-subtle rounded-xl px-3 sm:px-4 py-2 sm:py-3 text-text-main text-xs"
-                                                    value={formData.unitPrice}
-                                                    onChange={e => calculateTotalFromUnits(formData.unitsBought, Number(e.target.value))}
-                                                />
-                                            </div>
-                                            <div className="space-y-1.5">
-                                                <label className="text-[9px] font-black text-text-muted uppercase tracking-widest pl-1">Qty to Purchase</label>
-                                                <input
-                                                    type="number"
-                                                    className="w-full bg-dark/40 border border-border-subtle rounded-xl px-3 sm:px-4 py-2 sm:py-3 text-text-main text-xs"
-                                                    value={formData.unitsBought}
-                                                    onChange={e => calculateTotalFromUnits(Number(e.target.value), formData.unitPrice)}
-                                                />
-                                            </div>
-                                            <p className="col-span-2 text-[8px] sm:text-[9px] text-primary/60 font-black uppercase italic">* Total auto-calculated & stock updates on commit.</p>
+                                {/* Inventory Link Section (Hide if Salaries) */}
+                                {formData.category !== 'Salaries' && (
+                                    <div className="md:col-span-2 p-4 sm:p-6 bg-primary/5 border border-primary/10 rounded-3xl space-y-3 sm:space-y-4">
+                                        <div className="flex items-center justify-between">
+                                            <label className="text-[10px] font-black text-primary uppercase tracking-[0.2em]">Link Inventory Asset (Optional)</label>
+                                            <Package className="text-primary size-5" />
                                         </div>
-                                    )}
-                                </div>
+                                        <select
+                                            disabled={!!editingExpense}
+                                            className="w-full bg-dark/40 border border-border-subtle rounded-2xl px-4 sm:px-6 py-3 sm:py-4 text-text-main focus:outline-none focus:border-primary transition-all appearance-none cursor-pointer text-xs"
+                                            value={formData.linkedInventoryId}
+                                            onChange={e => handleInventorySelect(e.target.value)}
+                                        >
+                                            <option value="">No Active Link</option>
+                                            {inventoryItems.map(item => (
+                                                <option key={item.id} value={item.id} className="bg-surface">{item.name} (Current: {item.quantity} {item.unit})</option>
+                                            ))}
+                                        </select>
 
-                                {/* Supplier Link Section (Only for New Expenses) */}
-                                {!editingExpense && (
+                                        {formData.linkedInventoryId && (
+                                            <div className="grid grid-cols-2 gap-3 sm:gap-4 animate-in fade-in slide-in-from-top-2 duration-300">
+                                                <div className="space-y-1.5">
+                                                    <label className="text-[9px] font-black text-text-muted uppercase tracking-widest pl-1">Buying Rate</label>
+                                                    <input
+                                                        type="number"
+                                                        className="w-full bg-dark/40 border border-border-subtle rounded-xl px-3 sm:px-4 py-2 sm:py-3 text-text-main text-xs"
+                                                        value={formData.unitPrice}
+                                                        onChange={e => calculateTotalFromUnits(formData.unitsBought, Number(e.target.value))}
+                                                    />
+                                                </div>
+                                                <div className="space-y-1.5">
+                                                    <label className="text-[9px] font-black text-text-muted uppercase tracking-widest pl-1">Qty to Purchase</label>
+                                                    <input
+                                                        type="number"
+                                                        className="w-full bg-dark/40 border border-border-subtle rounded-xl px-3 sm:px-4 py-2 sm:py-3 text-text-main text-xs"
+                                                        value={formData.unitsBought}
+                                                        onChange={e => calculateTotalFromUnits(Number(e.target.value), formData.unitPrice)}
+                                                    />
+                                                </div>
+                                                <p className="col-span-2 text-[8px] sm:text-[9px] text-primary/60 font-black uppercase italic">* Total auto-calculated & stock updates on commit.</p>
+                                            </div>
+                                        )}
+                                    </div>
+                                )}
+
+                                {/* Staff Salary Link (Only if Category is 'Salaries') */}
+                                {formData.category === 'Salaries' && (
+                                    <div className="md:col-span-2 p-4 sm:p-6 bg-blue-500/5 border border-blue-500/10 rounded-3xl space-y-3 sm:space-y-4 animate-in fade-in slide-in-from-top-2">
+                                        <div className="flex items-center justify-between">
+                                            <label className="text-[10px] font-black text-blue-500 uppercase tracking-[0.2em]">Pay Staff Salary</label>
+                                            <Users className="text-blue-500 size-5" />
+                                        </div>
+                                        <select
+                                            disabled={!!editingExpense}
+                                            className="w-full bg-dark/40 border border-border-subtle rounded-2xl px-4 sm:px-6 py-3 sm:py-4 text-text-main focus:outline-none focus:border-blue-500 transition-all appearance-none cursor-pointer text-xs"
+                                            value={formData.linkedStaffId}
+                                            onChange={e => handleStaffSelect(e.target.value)}
+                                        >
+                                            <option value="">Select Staff Member</option>
+                                            {staffList.map(s => (
+                                                <option key={s.id} value={s.id} className="bg-surface">
+                                                    {s.displayName} {s.salary?.amount ? `(Rs. ${s.salary.amount.toLocaleString()})` : ''}
+                                                </option>
+                                            ))}
+                                        </select>
+                                        <p className="text-[8px] text-blue-500/60 font-black uppercase italic">* Selecting staff auto-fills amount & description based on their profile settings.</p>
+                                    </div>
+                                )}
+
+                                {/* Supplier Link Section (Only for New Expenses AND Not Salaries) */}
+                                {!editingExpense && formData.category !== 'Salaries' && (
                                     <div className="md:col-span-2 p-4 sm:p-6 bg-surface-light/50 border border-border-subtle rounded-3xl space-y-3 sm:space-y-4">
                                         <div className="flex items-center justify-between">
                                             <label className="text-[10px] font-black text-text-muted uppercase tracking-[0.2em] flex items-center gap-2">
