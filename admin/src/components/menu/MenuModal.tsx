@@ -12,7 +12,7 @@ interface Variant {
     inventoryConfig?: {
         mode: 'none' | 'stock' | 'recipe' | 'ready';
         currentStock?: number;
-        stockIn?: number;
+        totalStock?: number;
         recipe: { ingredientId: string, quantity: number }[];
     };
 }
@@ -37,7 +37,7 @@ export default function MenuModal({ onClose, editingItem, categories }: MenuModa
         inventoryConfig: editingItem?.inventoryConfig || {
             mode: 'none', // 'none' | 'stock' | 'recipe' | 'ready'
             currentStock: 0,
-            stockIn: 0,
+            totalStock: 0,
             recipe: [] as { ingredientId: string, quantity: number }[]
         }
     });
@@ -66,7 +66,7 @@ export default function MenuModal({ onClose, editingItem, categories }: MenuModa
             inventoryConfig: {
                 mode: 'none',
                 currentStock: 0,
-                stockIn: 0,
+                totalStock: 0,
                 recipe: []
             }
         };
@@ -277,148 +277,178 @@ export default function MenuModal({ onClose, editingItem, categories }: MenuModa
                     </div>
 
                     {/* Inventory Strategy Section */}
-                    <div className="space-y-6 pt-6 border-t border-border-subtle">
-                        <div className="flex flex-col gap-1">
-                            <h3 className="text-sm font-black text-text-main uppercase tracking-widest flex items-center gap-2">
-                                <ShieldCheck className="w-5 h-5 text-primary" />
-                                Inventory Operational Strategy
-                            </h3>
-                            <p className="text-[10px] text-text-muted font-bold uppercase tracking-widest italic ml-7">Define how this product consumes stock on sale</p>
-                        </div>
+                    {formData.variants.length === 0 && (
+                        <div className="space-y-6 pt-6 border-t border-border-subtle animate-in fade-in slide-in-from-top-4 duration-500">
 
-                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                            {[
-                                { id: 'none', label: 'No Tracking', icon: XCircle, desc: 'Sales wont affect stock' },
-                                { id: 'stock', label: 'Limited Stock', icon: Zap, desc: 'Direct unit tracking' },
-                                { id: 'recipe', label: 'Recipe Mode', icon: ScrollText, desc: 'Multiple ingredients' }
-                            ].map((mode) => (
-                                <button
-                                    key={mode.id}
-                                    type="button"
-                                    onClick={() => setFormData({
-                                        ...formData,
-                                        inventoryConfig: { ...formData.inventoryConfig, mode: mode.id as any }
-                                    })}
-                                    className={`flex flex-col items-center gap-3 p-4 rounded-2xl border transition-all text-left ${formData.inventoryConfig.mode === mode.id
-                                        ? 'bg-primary/10 border-primary text-primary shadow-lg shadow-primary/5'
-                                        : 'bg-surface-lighter border-border-subtle text-text-muted hover:border-text-muted/30'
-                                        }`}
-                                >
-                                    <mode.icon className="w-5 h-5" />
-                                    <div className="text-center">
-                                        <p className="text-[10px] font-black uppercase tracking-widest">{mode.label}</p>
-                                        <p className="text-[8px] opacity-60 font-bold uppercase mt-1">{mode.desc}</p>
-                                    </div>
-                                </button>
-                            ))}
-                        </div>
-
-                        {/* Mode Specific Settings */}
-                        {(formData.inventoryConfig.mode === 'stock' || formData.inventoryConfig.mode === 'ready') && (
-                            <div className="bg-surface-lighter/50 p-6 rounded-3xl border border-border-subtle space-y-4">
-                                <label className="text-[10px] font-black text-text-muted uppercase tracking-widest ml-1">Current Stock Inventory</label>
-                                <div className="flex items-center gap-3">
-                                    <input
-                                        type="number"
-                                        placeholder="Enter available units..."
-                                        className="flex-1 bg-surface-lighter border border-border-subtle rounded-xl py-3 px-4 text-text-main text-sm focus:ring-1 focus:ring-primary outline-none"
-                                        value={formData.inventoryConfig.currentStock || ''}
-                                        onChange={e => {
-                                            const val = Number(e.target.value);
-                                            setFormData({
-                                                ...formData,
-                                                inventoryConfig: {
-                                                    ...formData.inventoryConfig,
-                                                    currentStock: val,
-                                                    stockIn: val // When manually setting, we reset initial for progress tracking
-                                                }
-                                            });
-                                        }}
-                                    />
-                                    <div className="px-4 py-3 bg-surface rounded-xl border border-border-subtle text-[10px] font-black text-text-muted uppercase tracking-widest">Units</div>
-                                </div>
-                                <p className="text-[8px] text-text-muted font-bold uppercase tracking-widest ml-1 opacity-60">The item will automatically become unavailable when stock reaches 0.</p>
+                            <div className="flex flex-col gap-1">
+                                <h3 className="text-sm font-black text-text-main uppercase tracking-widest flex items-center gap-2">
+                                    <ShieldCheck className="w-5 h-5 text-primary" />
+                                    Inventory Operational Strategy
+                                </h3>
+                                <p className="text-[10px] text-text-muted font-bold uppercase tracking-widest italic ml-7">Define how this product consumes stock on sale</p>
                             </div>
-                        )}
 
-                        {formData.inventoryConfig.mode === 'recipe' && (
-                            <div className="bg-surface-lighter/50 p-6 rounded-3xl border border-border-subtle space-y-4">
-                                <div className="flex justify-between items-center mb-2">
-                                    <label className="text-[10px] font-black text-text-muted uppercase tracking-widest ml-1">Product Recipe (Ingredients)</label>
+                            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                                {[
+                                    { id: 'none', label: 'No Tracking', icon: XCircle, desc: 'Sales wont affect stock' },
+                                    { id: 'stock', label: 'Limited Stock', icon: Zap, desc: 'Direct unit tracking' },
+                                    { id: 'recipe', label: 'Recipe Mode', icon: ScrollText, desc: 'Multiple ingredients' }
+                                ].map((mode) => (
                                     <button
+                                        key={mode.id}
                                         type="button"
                                         onClick={() => setFormData({
                                             ...formData,
-                                            inventoryConfig: {
-                                                ...formData.inventoryConfig,
-                                                recipe: [...formData.inventoryConfig.recipe, { ingredientId: '', quantity: 0 }]
-                                            }
+                                            inventoryConfig: { ...formData.inventoryConfig, mode: mode.id as any }
                                         })}
-                                        className="text-primary text-[10px] font-black uppercase tracking-widest flex items-center gap-1 hover:underline"
+                                        className={`flex flex-col items-center gap-3 p-4 rounded-2xl border transition-all text-left ${formData.inventoryConfig.mode === mode.id
+                                            ? 'bg-primary/10 border-primary text-primary shadow-lg shadow-primary/5'
+                                            : 'bg-surface-lighter border-border-subtle text-text-muted hover:border-text-muted/30'
+                                            }`}
                                     >
-                                        <Plus className="w-4 h-4" /> Add Ingredient
+                                        <mode.icon className="w-5 h-5" />
+                                        <div className="text-center">
+                                            <p className="text-[10px] font-black uppercase tracking-widest">{mode.label}</p>
+                                            <p className="text-[8px] opacity-60 font-bold uppercase mt-1">{mode.desc}</p>
+                                        </div>
                                     </button>
-                                </div>
+                                ))}
+                            </div>
 
-                                {formData.inventoryConfig.recipe.length === 0 && (
-                                    <div className="py-8 text-center border-2 border-dashed border-border-subtle rounded-2xl">
-                                        <p className="text-[9px] text-text-muted font-bold uppercase tracking-widest">No ingredients added to this recipe.</p>
-                                    </div>
-                                )}
-
-                                <div className="space-y-3">
-                                    {formData.inventoryConfig.recipe.map((ing: any, idx: number) => (
-                                        <div key={idx} className="grid grid-cols-12 gap-3 items-center">
-                                            <div className="col-span-7">
-                                                <select
-                                                    required
-                                                    className="w-full bg-surface border border-border-subtle rounded-xl py-2 px-4 text-text-main text-xs focus:ring-1 focus:ring-primary outline-none"
-                                                    value={ing.ingredientId}
-                                                    onChange={e => {
-                                                        const newRecipe = [...formData.inventoryConfig.recipe];
-                                                        newRecipe[idx].ingredientId = e.target.value;
-                                                        setFormData({ ...formData, inventoryConfig: { ...formData.inventoryConfig, recipe: newRecipe } });
-                                                    }}
-                                                >
-                                                    <option value="">Select Ingredient...</option>
-                                                    {inventoryItems.map(item => (
-                                                        <option key={item.id} value={item.id}>{item.name} ({item.unit})</option>
-                                                    ))}
-                                                </select>
-                                            </div>
-                                            <div className="col-span-4">
+                            {/* Mode Specific Settings */}
+                            {(formData.inventoryConfig.mode === 'stock' || formData.inventoryConfig.mode === 'ready') && (
+                                <div className="bg-surface-lighter/50 p-6 rounded-3xl border border-border-subtle space-y-4">
+                                    <div className="grid grid-cols-2 gap-4">
+                                        <div className="space-y-2">
+                                            <label className="text-[10px] font-black text-text-muted uppercase tracking-widest ml-1 text-primary">Current Stock</label>
+                                            <div className="flex items-center gap-3">
                                                 <input
-                                                    required
                                                     type="number"
-                                                    step="0.001"
-                                                    placeholder="Qty"
-                                                    className="w-full bg-surface border border-border-subtle rounded-xl py-2 px-4 text-text-main text-xs focus:ring-1 focus:ring-primary outline-none"
-                                                    value={ing.quantity || ''}
+                                                    placeholder="Units left..."
+                                                    className="flex-1 bg-surface-lighter border border-border-subtle rounded-xl py-3 px-4 text-text-main text-sm focus:ring-1 focus:ring-primary outline-none font-mono"
+                                                    value={formData.inventoryConfig.currentStock || 0}
                                                     onChange={e => {
-                                                        const newRecipe = [...formData.inventoryConfig.recipe];
-                                                        newRecipe[idx].quantity = parseFloat(e.target.value) || 0;
-                                                        setFormData({ ...formData, inventoryConfig: { ...formData.inventoryConfig, recipe: newRecipe } });
+                                                        const val = Math.max(0, Number(e.target.value));
+                                                        setFormData({
+                                                            ...formData,
+                                                            isAvailable: val > 0,
+                                                            inventoryConfig: {
+                                                                ...formData.inventoryConfig,
+                                                                currentStock: val
+                                                            }
+                                                        });
                                                     }}
                                                 />
                                             </div>
-                                            <div className="col-span-1">
-                                                <button
-                                                    type="button"
-                                                    onClick={() => {
-                                                        const newRecipe = formData.inventoryConfig.recipe.filter((_: any, i: number) => i !== idx);
-                                                        setFormData({ ...formData, inventoryConfig: { ...formData.inventoryConfig, recipe: newRecipe } });
+                                        </div>
+                                        <div className="space-y-2">
+                                            <label className="text-[10px] font-black text-text-muted uppercase tracking-widest ml-1">Total Stock (Capacity)</label>
+                                            <div className="flex items-center gap-3">
+                                                <input
+                                                    type="number"
+                                                    placeholder="Total units..."
+                                                    className="flex-1 bg-surface-lighter border border-border-subtle rounded-xl py-3 px-4 text-text-main text-sm focus:ring-1 focus:ring-primary outline-none font-mono opacity-70"
+                                                    value={formData.inventoryConfig.totalStock || 0}
+                                                    onChange={e => {
+                                                        const val = Math.max(0, Number(e.target.value));
+                                                        setFormData({
+                                                            ...formData,
+                                                            inventoryConfig: {
+                                                                ...formData.inventoryConfig,
+                                                                totalStock: val
+                                                            }
+                                                        });
                                                     }}
-                                                    className="text-red-500 hover:bg-red-500/10 p-2 rounded-lg transition-colors"
-                                                >
-                                                    <Trash2 className="w-4 h-4" />
-                                                </button>
+                                                />
                                             </div>
                                         </div>
-                                    ))}
+                                    </div>
+                                    <p className="text-[8px] text-text-muted font-bold uppercase tracking-widest ml-1 opacity-60">The item will automatically become <span className="text-red-500">unavailable</span> when current stock reaches 0.</p>
                                 </div>
-                            </div>
-                        )}
-                    </div>
+                            )}
+
+                            {formData.inventoryConfig.mode === 'recipe' && (
+                                <div className="bg-surface-lighter/50 p-6 rounded-3xl border border-border-subtle space-y-4">
+                                    <div className="flex justify-between items-center mb-2">
+                                        <label className="text-[10px] font-black text-text-muted uppercase tracking-widest ml-1">Product Recipe (Ingredients)</label>
+                                        <button
+                                            type="button"
+                                            onClick={() => setFormData({
+                                                ...formData,
+                                                inventoryConfig: {
+                                                    ...formData.inventoryConfig,
+                                                    recipe: [...formData.inventoryConfig.recipe, { ingredientId: '', quantity: 0 }]
+                                                }
+                                            })}
+                                            className="text-primary text-[10px] font-black uppercase tracking-widest flex items-center gap-1 hover:underline"
+                                        >
+                                            <Plus className="w-4 h-4" /> Add Ingredient
+                                        </button>
+                                    </div>
+
+                                    {formData.inventoryConfig.recipe.length === 0 && (
+                                        <div className="py-8 text-center border-2 border-dashed border-border-subtle rounded-2xl">
+                                            <p className="text-[9px] text-text-muted font-bold uppercase tracking-widest">No ingredients added to this recipe.</p>
+                                        </div>
+                                    )}
+
+                                    <div className="space-y-3">
+                                        {formData.inventoryConfig.recipe.map((ing: any, idx: number) => (
+                                            <div key={idx} className="grid grid-cols-12 gap-3 items-center">
+                                                <div className="col-span-7">
+                                                    <select
+                                                        required
+                                                        className="w-full bg-surface border border-border-subtle rounded-xl py-2 px-4 text-text-main text-xs focus:ring-1 focus:ring-primary outline-none"
+                                                        value={ing.ingredientId}
+                                                        onChange={e => {
+                                                            const newRecipe = [...formData.inventoryConfig.recipe];
+                                                            newRecipe[idx].ingredientId = e.target.value;
+                                                            setFormData({ ...formData, inventoryConfig: { ...formData.inventoryConfig, recipe: newRecipe } });
+                                                        }}
+                                                    >
+                                                        <option value="">Select Ingredient...</option>
+                                                        {inventoryItems.map(item => (
+                                                            <option key={item.id} value={item.id}>{item.name} ({item.unit})</option>
+                                                        ))}
+                                                    </select>
+                                                </div>
+                                                <div className="col-span-4">
+                                                    <input
+                                                        required
+                                                        type="number"
+                                                        step="0.001"
+                                                        placeholder="Qty"
+                                                        className="w-full bg-surface border border-border-subtle rounded-xl py-2 px-4 text-text-main text-xs focus:ring-1 focus:ring-primary outline-none"
+                                                        value={ing.quantity || ''}
+                                                        onChange={e => {
+                                                            const newRecipe = [...formData.inventoryConfig.recipe];
+                                                            newRecipe[idx].quantity = parseFloat(e.target.value) || 0;
+                                                            setFormData({ ...formData, inventoryConfig: { ...formData.inventoryConfig, recipe: newRecipe } });
+                                                        }}
+                                                    />
+                                                </div>
+                                                <div className="col-span-1">
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => {
+                                                            const newRecipe = formData.inventoryConfig.recipe.filter((_: any, i: number) => i !== idx);
+                                                            setFormData({ ...formData, inventoryConfig: { ...formData.inventoryConfig, recipe: newRecipe } });
+                                                        }}
+                                                        className="text-red-500 hover:bg-red-500/10 p-2 rounded-lg transition-colors"
+                                                    >
+                                                        <Trash2 className="w-4 h-4" />
+                                                    </button>
+                                                </div>
+                                            </div>
+                                        ))}
+                                    </div>
+                                </div>
+                            )}
+                        </div>
+                    )}
+
+
+
 
                     <div className="space-y-4 pt-6 border-t border-border-subtle">
                         <div className="flex justify-between items-center">
@@ -513,25 +543,43 @@ export default function MenuModal({ onClose, editingItem, categories }: MenuModa
                                         {v.inventoryConfig && v.inventoryConfig.mode !== 'none' && (
                                             <div className="p-4 bg-surface-light/30 border-t border-border-subtle space-y-4">
                                                 {(v.inventoryConfig.mode === 'stock' || v.inventoryConfig.mode === 'ready') && (
-                                                    <div className="space-y-2">
-                                                        <label className="text-[9px] font-black text-text-muted uppercase tracking-widest ml-1">Current Stock</label>
-                                                        <div className="flex items-center gap-2">
-                                                            <input
-                                                                type="number"
-                                                                placeholder="Enter units..."
-                                                                className="flex-1 bg-surface border border-border-subtle rounded-xl py-2 px-4 text-text-main text-xs focus:ring-1 focus:ring-primary outline-none"
-                                                                value={v.inventoryConfig.currentStock ?? ''}
-                                                                onChange={e => {
-                                                                    const val = Number(e.target.value);
-                                                                    updateVariant(v.id, 'inventoryConfig', {
-                                                                        ...v.inventoryConfig,
-                                                                        mode: 'stock', // Explicitly upgrade to 'stock' on change
-                                                                        currentStock: val,
-                                                                        stockIn: val
-                                                                    });
-                                                                }}
-                                                            />
-                                                            <div className="px-3 py-2 bg-surface rounded-xl border border-border-subtle text-[8px] font-black text-text-muted uppercase tracking-widest">Units</div>
+                                                    <div className="grid grid-cols-2 gap-4">
+                                                        <div className="space-y-2">
+                                                            <label className="text-[9px] font-black text-text-muted uppercase tracking-widest ml-1 text-primary">Current Stock</label>
+                                                            <div className="flex items-center gap-2">
+                                                                <input
+                                                                    type="number"
+                                                                    placeholder="Units left..."
+                                                                    className="flex-1 bg-surface border border-border-subtle rounded-xl py-2 px-4 text-text-main text-xs focus:ring-1 focus:ring-primary outline-none font-mono"
+                                                                    value={v.inventoryConfig.currentStock ?? 0}
+                                                                    onChange={e => {
+                                                                        const val = Math.max(0, Number(e.target.value));
+                                                                        updateVariant(v.id, 'isAvailable', val > 0);
+                                                                        updateVariant(v.id, 'inventoryConfig', {
+                                                                            ...v.inventoryConfig,
+                                                                            currentStock: val
+                                                                        });
+                                                                    }}
+                                                                />
+                                                            </div>
+                                                        </div>
+                                                        <div className="space-y-2">
+                                                            <label className="text-[9px] font-black text-text-muted uppercase tracking-widest ml-1">Total Stock</label>
+                                                            <div className="flex items-center gap-2">
+                                                                <input
+                                                                    type="number"
+                                                                    placeholder="Total..."
+                                                                    className="flex-1 bg-surface border border-border-subtle rounded-xl py-2 px-4 text-text-main text-xs focus:ring-1 focus:ring-primary outline-none font-mono opacity-70"
+                                                                    value={v.inventoryConfig.totalStock ?? 0}
+                                                                    onChange={e => {
+                                                                        const val = Math.max(0, Number(e.target.value));
+                                                                        updateVariant(v.id, 'inventoryConfig', {
+                                                                            ...v.inventoryConfig,
+                                                                            totalStock: val
+                                                                        });
+                                                                    }}
+                                                                />
+                                                            </div>
                                                         </div>
                                                     </div>
                                                 )}

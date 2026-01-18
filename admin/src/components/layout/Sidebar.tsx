@@ -5,8 +5,9 @@ import {
     LayoutDashboard, ScrollText, ChefHat, Truck, MonitorSmartphone, Armchair,
     UtensilsCrossed, Package2, Wallet, Tag, Ticket, Users,
     UserCog, LineChart, Settings, Tv, Database, ShieldCheck,
-    X, Download, ChevronRight, BookUser
+    X, Download, ChevronRight, BookUser, Receipt
 } from 'lucide-react';
+
 
 interface SidebarProps {
     isCollapsed: boolean;
@@ -48,8 +49,10 @@ export default function Sidebar({ isCollapsed, setIsCollapsed, isMobileOpen, set
         { id: 'analytics', label: 'Analytics', path: '/analytics', icon: <LineChart size={24} /> },
         { id: 'display-settings', label: 'TV Display', path: '/display-settings', icon: <Tv size={24} /> },
         { id: 'settings', label: 'Settings', path: '/settings', icon: <Settings size={24} /> },
+        { id: 'settings', label: 'Receipt Settings', path: '/receipt-settings', icon: <Receipt size={24} /> },
         { id: 'analytics', label: 'DB Health', path: '/health', icon: <Database size={24} /> },
     ];
+
 
     const filteredNavItems = navItems.filter(item => {
         if (role === 'superadmin') return true;

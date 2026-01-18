@@ -46,28 +46,20 @@ export default function OrderReceipts({ order, settings, receiptSettings, printT
     const showCustomer = printType === 'customer' || printType === 'all';
     const showKot = printType === 'kot' || printType === 'all';
 
-    // Resolve Settings
-    let rSettings = receiptSettings || {};
-    if (rSettings.types && !rSettings.showRestaurantInfo) {
-        // Heuristic: if it has `types` but missing root flags, it's a Full Config. 
-        // Actually, safer to check if `types` exists.
-        const orderType = order.deliveryMethod === 'kiosk' ? 'on_spot' : (order.deliveryMethod || 'default');
-        const typeSettings = rSettings.types[orderType] || rSettings.types.default || {};
-        rSettings = {
-            ...typeSettings,
-            footerMessage: typeSettings.footerMessage || rSettings.common?.footerMessage || rSettings.footerMessage
-        };
-    }
-    // Default Fallbacks if flat object or resolved object is missing keys
+    // Resolve Settings (Enhanced Logic)
+    const activeOrderType = order.deliveryMethod === 'kiosk' ? 'on_spot' : (order.deliveryMethod || 'default');
+    const typeSettings = (receiptSettings?.types && receiptSettings.types[activeOrderType]) || (receiptSettings?.types && receiptSettings.types.default) || {};
+
     const s = {
-        showRestaurantInfo: rSettings.showRestaurantInfo ?? true,
-        showOrderInfo: rSettings.showOrderInfo ?? true,
-        showCustomerDetails: rSettings.showCustomerDetails ?? true,
-        showItems: rSettings.showItems ?? true,
-        showTotals: rSettings.showTotals ?? true,
-        showFooter: rSettings.showFooter ?? true,
-        footerMessage: rSettings.footerMessage || 'Thank you! Visit again.'
+        showRestaurantInfo: typeSettings.showRestaurantInfo ?? receiptSettings?.showRestaurantInfo ?? true,
+        showOrderInfo: typeSettings.showOrderInfo ?? receiptSettings?.showOrderInfo ?? true,
+        showCustomerDetails: typeSettings.showCustomerDetails ?? receiptSettings?.showCustomerDetails ?? true,
+        showItems: typeSettings.showItems ?? receiptSettings?.showItems ?? true,
+        showTotals: typeSettings.showTotals ?? receiptSettings?.showTotals ?? true,
+        showFooter: typeSettings.showFooter ?? receiptSettings?.showFooter ?? true,
+        footerMessage: typeSettings.footerMessage || receiptSettings?.common?.footerMessage || receiptSettings?.footerMessage || 'Thank you! Visit again.'
     };
+
 
     return (
         <div className={`${!preview ? 'print-only' : ''} receipt-container bg-white text-black font-mono`}>

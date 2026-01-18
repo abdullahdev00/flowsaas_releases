@@ -68,19 +68,25 @@ const CartSection: FC<CartSectionProps> = ({
                         </span>
                         {isEditing ? 'Updating Order' : 'Active Order'}
                     </h3>
-                    <div className="flex items-center gap-1.5 lg:gap-2">
+                    <div className="flex items-center gap-2 lg:gap-3">
                         {cart.length > 0 && (
-                            <button onClick={() => setCart([])} className="size-5 lg:size-6 rounded-full border border-red-500/20 text-red-500 hover:bg-red-500 hover:text-white transition-all flex items-center justify-center cursor-pointer">
-                                <Trash2 className="w-[13px] h-[13px]" />
+                            <button
+                                onClick={() => setCart([])}
+                                title="Clear Cart"
+                                className="size-9 lg:size-11 rounded-2xl border border-red-500/20 text-red-500 hover:bg-red-500 hover:text-white transition-all flex items-center justify-center cursor-pointer shadow-lg shadow-red-500/5 active:scale-95 bg-red-500/5 group/clear"
+                            >
+                                <Trash2 className="w-4 h-4 lg:w-5 lg:h-5 group-hover/clear:rotate-12 transition-transform" />
                             </button>
                         )}
                         <button
                             onClick={onOpenPrintSettings}
-                            className="size-5 lg:size-6 rounded-full border border-border-subtle text-text-muted hover:text-text-main hover:border-primary/30 transition-all flex items-center justify-center cursor-pointer"
+                            title="Print Settings"
+                            className="size-9 lg:size-11 rounded-2xl border border-border-subtle text-text-muted hover:text-text-main hover:border-primary/40 transition-all flex items-center justify-center cursor-pointer shadow-lg shadow-black/5 active:scale-95 bg-surface-light group/sets"
                         >
-                            <Settings className="w-[13px] h-[13px]" />
+                            <Settings className="w-4 h-4 lg:w-5 lg:h-5 group-hover/sets:rotate-90 transition-transform duration-500" />
                         </button>
                     </div>
+
                 </div>
 
                 {/* Order Type Badge */}

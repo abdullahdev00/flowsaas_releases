@@ -29,7 +29,9 @@ import { PrintSettingsModal } from '../components/ordertaker/PrintSettingsModal'
 import StationSettingsModal from '../components/ordertaker/StationSettingsModal';
 import OrderReceipts from '../components/orders/OrderReceipts';
 import { useThermalPrint } from '../hooks/useThermalPrint';
+import { useConfig } from '../context/ConfigContext';
 import { updateAnalyticsVault } from '../utils/analytics_vault';
+
 
 // Types
 import type { MenuItem, Category, Customer, Table, CartItem, OrderType, Variant } from '../components/ordertaker/types';
@@ -37,7 +39,9 @@ import type { MenuItem, Category, Customer, Table, CartItem, OrderType, Variant 
 export default function OrderTaker() {
     const { searchQuery } = useSearch();
     const { user } = useAuth();
+    const { settings: globalSettings, receiptSettings } = useConfig();
     const [menuItems, setMenuItems] = useState<MenuItem[]>([]);
+
     const [categories, setCategories] = useState<Category[]>([]);
     const [allCustomers, setAllCustomers] = useState<Customer[]>([]);
     const [isCustomerLoading, setIsCustomerLoading] = useState(false);
@@ -716,9 +720,11 @@ export default function OrderTaker() {
             {/* Unified Hidden Print Template */}
             <OrderReceipts
                 order={lastPlacedOrder}
-                settings={settings}
+                settings={settings || globalSettings}
+                receiptSettings={receiptSettings}
                 printType={activePrintType}
             />
+
 
             <PrintSettingsModal
                 isOpen={showPrintSettings}

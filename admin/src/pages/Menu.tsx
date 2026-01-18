@@ -20,6 +20,8 @@ import CategoryModal from '../components/menu/CategoryModal';
 import MenuSkeleton from '../components/menu/MenuSkeleton';
 import ConfirmationModal from '../components/ui/ConfirmationModal';
 import StockDetailModal from '../components/menu/StockDetailModal';
+import MenuAnalyticsView from '../components/menu/MenuAnalyticsView';
+
 
 interface MenuItem {
     id: string;
@@ -30,8 +32,9 @@ interface MenuItem {
     category: string;
     isAvailable: boolean;
     inventoryConfig?: {
-        mode: 'none' | 'ready' | 'recipe';
-        readyItemId: string;
+        mode: 'none' | 'stock' | 'recipe' | 'ready';
+        currentStock?: number;
+        totalStock?: number;
         recipe: { ingredientId: string, quantity: number }[];
     };
     variants?: {
@@ -40,8 +43,9 @@ interface MenuItem {
         price: number;
         isAvailable: boolean;
         inventoryConfig?: {
-            mode: 'none' | 'ready' | 'recipe';
-            readyItemId: string;
+            mode: 'none' | 'stock' | 'recipe' | 'ready';
+            currentStock?: number;
+            totalStock?: number;
             recipe: { ingredientId: string, quantity: number }[];
         };
     }[];
@@ -60,6 +64,8 @@ export default function Menu() {
     const [menuItems, setMenuItems] = useState<MenuItem[]>([]);
     const [categories, setCategories] = useState<Category[]>([]);
     const [inventoryMap, setInventoryMap] = useState<Record<string, number>>({});
+    const [fullInventory, setFullInventory] = useState<any[]>([]);
+    const [isAnalyticsMode, setIsAnalyticsMode] = useState(false);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
     const [selectedCategory, setSelectedCategory] = useState('all');
@@ -118,10 +124,14 @@ export default function Menu() {
 
         const unsubInventory = onSnapshot(collection(db, 'inventory'), (snapshot) => {
             const invMap: Record<string, number> = {};
+            const invList: any[] = [];
             snapshot.docs.forEach(doc => {
-                invMap[doc.id] = doc.data().quantity || 0;
+                const data = doc.data();
+                invMap[doc.id] = data.quantity || 0;
+                invList.push({ id: doc.id, ...data });
             });
             setInventoryMap(invMap);
+            setFullInventory(invList);
         });
 
         return () => {
@@ -244,63 +254,79 @@ export default function Menu() {
     return (
         <div className="space-y-4 md:space-y-8 animate-in fade-in slide-in-from-bottom-4 duration-700 px-2 sm:px-4 md:px-0 w-full overflow-hidden min-w-0">
             {/* Stats Header */}
-            <MenuStats {...stats} />
-
-            {/* Filters and Search - Global Search is in Header */}
-            <MenuFilters
-                categories={categories}
-                selectedCategory={selectedCategory}
-                onCategoryChange={setSelectedCategory}
-                onAddNew={() => {
-                    setEditingItem(null);
-                    setIsModalOpen(true);
-                }}
-                onAddCategory={() => {
-                    setEditingCategory(null);
-                    setIsCategoryModalOpen(true);
-                }}
-                onEditCategory={(cat) => {
-                    setEditingCategory(cat);
-                    setIsCategoryModalOpen(true);
-                }}
-                onDeleteCategory={handleDeleteCategory}
+            <MenuStats
+                {...stats}
+                isAnalyticsMode={isAnalyticsMode}
+                onAnalyticsToggle={setIsAnalyticsMode}
             />
 
-            {/* Menu Grid */}
-            {loading ? (
-                <MenuSkeleton />
-            ) : filteredItems.length === 0 ? (
-                <div className="flex flex-col items-center justify-center py-24 bg-surface rounded-3xl border border-border-subtle space-y-4 shadow-xl">
-                    <div className="size-20 rounded-full bg-surface-light flex items-center justify-center">
-                        <UtensilsCrossed className="w-10 h-10 text-text-muted" />
-                    </div>
-                    <div className="text-center">
-                        <h3 className="text-xl font-bold text-text-main">No items found</h3>
-                        <p className="text-text-muted max-w-xs mx-auto">Try adjusting your filters or search criteria.</p>
-                    </div>
-                </div>
+            {isAnalyticsMode ? (
+                <MenuAnalyticsView
+                    items={menuItems}
+                    inventoryItems={fullInventory}
+                    categories={categories}
+                />
             ) : (
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4 gap-3 md:gap-6 pb-10">
-                    {filteredItems.map((item) => {
-                        const categoryLabel = categories.find(c => c.id === item.category)?.label || 'Uncategorized';
-                        return (
-                            <MenuItemCard
-                                key={item.id}
-                                item={item}
-                                categoryLabel={categoryLabel}
-                                inventory={inventoryMap}
-                                onDelete={handleDelete}
-                                onEdit={handleEdit}
-                                onToggle={handleToggleAvailability}
-                                onViewStock={(it) => {
-                                    setSelectedStockItem(it);
-                                    setIsStockModalOpen(true);
-                                }}
-                            />
-                        );
-                    })}
-                </div>
+                <>
+                    {/* Filters and Search - Global Search is in Header */}
+                    <MenuFilters
+
+                        categories={categories}
+                        selectedCategory={selectedCategory}
+                        onCategoryChange={setSelectedCategory}
+                        onAddNew={() => {
+                            setEditingItem(null);
+                            setIsModalOpen(true);
+                        }}
+                        onAddCategory={() => {
+                            setEditingCategory(null);
+                            setIsCategoryModalOpen(true);
+                        }}
+                        onEditCategory={(cat) => {
+                            setEditingCategory(cat);
+                            setIsCategoryModalOpen(true);
+                        }}
+                        onDeleteCategory={handleDeleteCategory}
+                    />
+
+                    {/* Menu Grid */}
+                    {loading ? (
+                        <MenuSkeleton />
+                    ) : filteredItems.length === 0 ? (
+                        <div className="flex flex-col items-center justify-center py-24 bg-surface rounded-3xl border border-border-subtle space-y-4 shadow-xl">
+                            <div className="size-20 rounded-full bg-surface-light flex items-center justify-center">
+                                <UtensilsCrossed className="w-10 h-10 text-text-muted" />
+                            </div>
+                            <div className="text-center">
+                                <h3 className="text-xl font-bold text-text-main">No items found</h3>
+                                <p className="text-text-muted max-w-xs mx-auto">Try adjusting your filters or search criteria.</p>
+                            </div>
+                        </div>
+                    ) : (
+                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4 gap-3 md:gap-6 pb-10">
+                            {filteredItems.map((item) => {
+                                const categoryLabel = categories.find(c => c.id === item.category)?.label || 'Uncategorized';
+                                return (
+                                    <MenuItemCard
+                                        key={item.id}
+                                        item={item}
+                                        categoryLabel={categoryLabel}
+                                        inventory={inventoryMap}
+                                        onDelete={handleDelete}
+                                        onEdit={handleEdit}
+                                        onToggle={handleToggleAvailability}
+                                        onViewStock={(it) => {
+                                            setSelectedStockItem(it);
+                                            setIsStockModalOpen(true);
+                                        }}
+                                    />
+                                );
+                            })}
+                        </div>
+                    )}
+                </>
             )}
+
 
             {/* Add/Edit Modal */}
             {isModalOpen && (

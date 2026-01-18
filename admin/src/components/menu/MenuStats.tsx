@@ -5,14 +5,36 @@ interface MenuStatsProps {
     total: number;
     categories: number;
     soldOut: number;
+    isAnalyticsMode?: boolean;
+    onAnalyticsToggle?: (val: boolean) => void;
 }
 
-export default function MenuStats({ total, categories, soldOut }: MenuStatsProps) {
+export default function MenuStats({ total, categories, soldOut, isAnalyticsMode, onAnalyticsToggle }: MenuStatsProps) {
     return (
         <div className="flex flex-col gap-6">
-            <div className="space-y-1">
-                <h1 className="text-xl md:text-2xl lg:text-4xl font-black text-text-main uppercase tracking-tight leading-none">Menu Management</h1>
-                <p className="text-text-muted text-[10px] md:text-sm">Organize and manage your restaurant's culinary offerings.</p>
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div className="space-y-1">
+                    <h1 className="text-xl md:text-2xl lg:text-4xl font-black text-text-main uppercase tracking-tight leading-none">Menu Management</h1>
+                    <p className="text-text-muted text-[10px] md:text-sm">Organize and manage your restaurant's culinary offerings.</p>
+                </div>
+
+                {onAnalyticsToggle && (
+                    <div className="flex items-center gap-3 bg-surface-light/50 p-2 sm:p-3 rounded-2xl border border-border-subtle hover:border-primary/30 transition-all">
+                        <div className="flex flex-col items-end">
+                            <span className="text-[10px] sm:text-[11px] font-black text-text-main uppercase tracking-wider">Analytics Mode</span>
+                            <span className="text-[8px] font-bold text-text-muted uppercase tracking-widest">{isAnalyticsMode ? 'Enabled' : 'Disabled'}</span>
+                        </div>
+                        <label className="relative inline-flex items-center cursor-pointer">
+                            <input
+                                type="checkbox"
+                                className="sr-only peer"
+                                checked={isAnalyticsMode}
+                                onChange={(e) => onAnalyticsToggle(e.target.checked)}
+                            />
+                            <div className="w-11 h-6 bg-border-subtle peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full rtl:peer-checked:after:-translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:start-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-primary shadow-sm"></div>
+                        </label>
+                    </div>
+                )}
             </div>
             <div className="grid grid-cols-3 gap-2 md:gap-4 w-full">
                 <SummaryCard count={total.toString()} label="Total" icon={<Utensils className="w-4 h-4 md:w-5 md:h-5" />} />
