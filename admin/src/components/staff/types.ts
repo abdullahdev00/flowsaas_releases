@@ -1,0 +1,29 @@
+export interface Staff {
+    id: string;
+    email: string;
+    displayName: string;
+    role: 'superadmin' | 'manager' | 'cashier' | 'waiter' | 'chef' | 'rider' | 'accountant';
+    permissions: string[];
+    categoryAccess?: string[];
+    deliveryMethodAccess?: string[];
+    salary?: {
+        amount: number;
+        frequency: 'daily' | 'monthly';
+    };
+    shiftStart?: string; // "09:00"
+    shiftEnd?: string;   // "18:00"
+    createdAt?: any;
+}
+
+export interface AttendanceRecord {
+    id: string;
+    staffEmail: string;
+    staffName: string;
+    date: string; // YYYY-MM-DD
+    month: string; // YYYY-MM
+    status: 'present' | 'absent' | 'leave' | 'half-day';
+    checkInTime: any;
+    checkOutTime?: any;
+    isLate?: boolean;
+    markedBy: string;
+}

@@ -1,0 +1,214 @@
+import { Edit2, Trash2, SearchX, TrendingUp } from 'lucide-react';
+import type { Staff } from './types';
+
+interface StaffListProps {
+    staffList: Staff[];
+    loading: boolean;
+    onEdit: (staff: Staff) => void;
+    onDelete: (staff: Staff) => void;
+    onViewAnalytics: (staff: Staff) => void;
+}
+
+export default function StaffList({ staffList, loading, onEdit, onDelete, onViewAnalytics }: StaffListProps) {
+
+    const getRoleBadgeColor = (role: string) => {
+        switch (role) {
+            case 'superadmin': return 'bg-red-500/10 text-red-500 border-red-500/20';
+            case 'manager': return 'bg-blue-500/10 text-blue-500 border-blue-500/20';
+            case 'cashier': return 'bg-green-500/10 text-green-500 border-green-500/20';
+            case 'waiter': return 'bg-orange-500/10 text-orange-500 border-orange-500/20';
+            case 'chef': return 'bg-purple-500/10 text-purple-500 border-purple-500/20';
+            case 'rider': return 'bg-teal-500/10 text-teal-500 border-teal-500/20';
+            case 'accountant': return 'bg-yellow-500/10 text-yellow-500 border-yellow-500/20';
+            default: return 'bg-gray-500/10 text-gray-500 border-gray-500/20';
+        }
+    };
+
+    if (loading) {
+        return (
+            <div className="bg-surface border border-border-subtle rounded-[2rem] p-20 text-center text-text-muted font-bold uppercase text-xs tracking-widest animate-pulse shadow-2xl">
+                Loading Staff Directory...
+            </div>
+        );
+    }
+
+    if (staffList.length === 0) {
+        return (
+            <div className="bg-surface border border-border-subtle rounded-[2rem] p-20 text-center shadow-2xl">
+                <div className="flex flex-col items-center opacity-30">
+                    <SearchX className="size-12 mb-3" />
+                    <p className="text-[10px] font-black uppercase tracking-widest">No staff members found</p>
+                </div>
+            </div>
+        );
+    }
+
+    return (
+        <>
+            {/* Desktop Table View */}
+            <div className="hidden lg:block bg-surface border border-border-subtle rounded-[2rem] overflow-hidden shadow-2xl">
+                <table className="w-full text-left border-collapse">
+                    <thead>
+                        <tr className="bg-dark/20 border-b border-border-subtle text-[10px] font-black uppercase tracking-widest text-text-muted">
+                            <th className="p-6 pl-10">Name / Email</th>
+                            <th className="p-6">Role</th>
+                            <th className="p-6">Salary</th>
+                            <th className="p-6">Permissions</th>
+                            <th className="p-6 text-right pr-10">Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody className="divide-y border-border-subtle">
+                        {staffList.map((member) => (
+                            <tr key={member.id} className="group hover:bg-surface-light transition-colors">
+                                <td className="p-6 pl-10">
+                                    <div className="flex items-center gap-4">
+                                        <div className="size-10 rounded-full bg-primary/10 flex items-center justify-center text-primary font-black text-sm border border-primary/20">
+                                            {member.displayName?.[0].toUpperCase() || '?'}
+                                        </div>
+                                        <div className="flex flex-col">
+                                            <span className="font-black text-text-main text-sm uppercase tracking-tight group-hover:text-primary transition-colors">{member.displayName}</span>
+                                            <span className="text-[10px] text-text-muted font-medium">{member.email}</span>
+                                        </div>
+                                    </div>
+                                </td>
+                                <td className="p-6">
+                                    <span className={`px-3 py-1 rounded-full text-[9px] font-black uppercase tracking-widest border ${getRoleBadgeColor(member.role)}`}>
+                                        {member.role}
+                                    </span>
+                                </td>
+                                <td className="p-6">
+                                    {member.salary?.amount ? (
+                                        <div className="flex flex-col">
+                                            <span className="font-black text-text-main text-xs">Rs. {Number(member.salary.amount).toLocaleString()}</span>
+                                            <span className="text-[10px] text-text-muted font-bold uppercase tracking-wider">{member.salary.frequency}</span>
+                                        </div>
+                                    ) : (
+                                        <span className="text-[10px] text-text-muted italic">Not set</span>
+                                    )}
+                                </td>
+                                <td className="p-6">
+                                    <div className="flex flex-wrap gap-1.5 max-w-sm">
+                                        {member.permissions?.slice(0, 3).map(p => (
+                                            <span key={p} className="px-2 py-0.5 bg-surface-light border border-border-subtle rounded text-[8px] font-black text-text-muted uppercase">
+                                                {p}
+                                            </span>
+                                        ))}
+                                        {member.permissions?.length > 3 && (
+                                            <span className="px-2 py-0.5 bg-primary/10 border border-primary/20 rounded text-[8px] font-black text-primary uppercase">
+                                                +{member.permissions.length - 3}
+                                            </span>
+                                        )}
+                                    </div>
+                                </td>
+                                <td className="p-6 text-right pr-10">
+                                    <div className="flex items-center justify-end gap-2">
+                                        <button
+                                            onClick={() => onViewAnalytics(member)}
+                                            className="size-9 rounded-full border border-border-subtle hover:border-blue-500/30 hover:bg-blue-500/10 text-text-muted hover:text-blue-500 transition-all flex items-center justify-center cursor-pointer"
+                                            title="View Analytics"
+                                        >
+                                            <TrendingUp className="size-4" />
+                                        </button>
+                                        <button
+                                            onClick={() => onEdit(member)}
+                                            className="size-9 rounded-full border border-border-subtle hover:border-primary/30 hover:bg-primary/10 text-text-muted hover:text-primary transition-all flex items-center justify-center cursor-pointer"
+                                        >
+                                            <Edit2 className="size-4" />
+                                        </button>
+                                        <button
+                                            onClick={() => onDelete(member)}
+                                            className="size-9 rounded-full border border-border-subtle hover:border-red-500/30 hover:bg-red-500/10 text-text-muted hover:text-red-500 transition-all flex items-center justify-center cursor-pointer"
+                                        >
+                                            <Trash2 className="size-4" />
+                                        </button>
+                                    </div>
+                                </td>
+                            </tr>
+                        ))}
+                    </tbody>
+                </table>
+            </div>
+
+            {/* Mobile Card View */}
+            <div className="lg:hidden space-y-4">
+                {staffList.map((member) => (
+                    <div key={member.id} className="bg-surface border border-border-subtle rounded-3xl p-5 space-y-4 shadow-xl">
+                        {/* Header */}
+                        <div className="flex items-start justify-between">
+                            <div className="flex items-center gap-3">
+                                <div className="size-12 rounded-2xl bg-gradient-to-br from-primary/20 to-primary/5 flex items-center justify-center text-primary font-black text-lg border border-primary/20 shadow-inner">
+                                    {member.displayName?.[0].toUpperCase() || '?'}
+                                </div>
+                                <div className="flex flex-col">
+                                    <span className="font-black text-text-main text-base uppercase tracking-tight leading-none mb-1">{member.displayName}</span>
+                                    <span className="text-[10px] text-text-muted font-bold uppercase tracking-wider opacity-60">{member.email}</span>
+                                </div>
+                            </div>
+                            <span className={`px-2.5 py-1 rounded-lg text-[8px] font-black uppercase tracking-widest border ${getRoleBadgeColor(member.role)}`}>
+                                {member.role}
+                            </span>
+                        </div>
+
+                        {/* Salary & Permissions Grid */}
+                        <div className="grid grid-cols-2 gap-3">
+                            <div className="bg-surface-light/50 border border-border-subtle rounded-xl p-3 flex flex-col gap-1">
+                                <span className="text-[8px] font-black text-text-muted uppercase tracking-widest">Salary</span>
+                                {member.salary?.amount ? (
+                                    <div className="flex flex-col">
+                                        <span className="text-sm font-black text-text-main">Rs. {Number(member.salary.amount).toLocaleString()}</span>
+                                        <span className="text-[8px] font-bold text-primary uppercase tracking-wider">{member.salary.frequency}</span>
+                                    </div>
+                                ) : (
+                                    <span className="text-[10px] font-bold text-text-muted italic">Not set</span>
+                                )}
+                            </div>
+                            <div className="bg-surface-light/50 border border-border-subtle rounded-xl p-3 flex flex-col gap-1">
+                                <span className="text-[8px] font-black text-text-muted uppercase tracking-widest">Access</span>
+                                <div className="flex items-center gap-1">
+                                    <span className="text-sm font-black text-text-main">{member.permissions?.length || 0}</span>
+                                    <span className="text-[8px] font-bold text-text-muted uppercase tracking-wider">Pages</span>
+                                </div>
+                            </div>
+                        </div>
+
+                        {/* Permissions List */}
+                        {member.permissions?.length > 0 && (
+                            <div className="space-y-1.5">
+                                <span className="text-[8px] font-black text-text-muted uppercase tracking-widest ml-1">Active Permissions</span>
+                                <div className="flex flex-wrap gap-1.5">
+                                    {member.permissions.map(p => (
+                                        <span key={p} className="px-2 py-1 bg-surface-light border border-border-subtle rounded-md text-[8px] font-black text-text-muted uppercase tracking-tight">
+                                            {p}
+                                        </span>
+                                    ))}
+                                </div>
+                            </div>
+                        )}
+
+                        {/* Actions */}
+                        <div className="pt-4 border-t border-border-subtle flex gap-3">
+                            <button
+                                onClick={() => onViewAnalytics(member)}
+                                className="size-10 flex items-center justify-center bg-blue-500/10 border border-blue-500/20 text-blue-500 rounded-xl hover:bg-blue-500 hover:text-white transition-all cursor-pointer"
+                            >
+                                <TrendingUp className="size-4" />
+                            </button>
+                            <button
+                                onClick={() => onEdit(member)}
+                                className="flex-1 h-10 flex items-center justify-center gap-2 bg-primary text-black rounded-xl text-[10px] font-black uppercase tracking-widest hover:scale-[1.02] active:scale-[0.98] transition-all shadow-lg shadow-primary/20"
+                            >
+                                <Edit2 className="size-3" /> Edit Profile
+                            </button>
+                            <button
+                                onClick={() => onDelete(member)}
+                                className="size-10 flex items-center justify-center bg-red-500/10 border border-red-500/20 text-red-500 rounded-xl hover:bg-red-500 hover:text-white transition-all"
+                            >
+                                <Trash2 className="size-4" />
+                            </button>
+                        </div>
+                    </div>
+                ))}
+            </div>
+        </>
+    );
+}

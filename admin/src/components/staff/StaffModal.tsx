@@ -1,0 +1,331 @@
+import { useState, useEffect } from 'react';
+import {
+    X, ChevronDown, ShoppingBag, Truck, Utensils, Bike, Tag,
+    LayoutDashboard, Receipt, ChefHat, CreditCard, UserPlus, BarChart3, Settings
+} from 'lucide-react';
+import type { Staff } from './types';
+
+const ALL_PAGES = [
+    { id: 'dashboard', label: 'Dashboard', icon: <LayoutDashboard className="size-4" />, path: '/' },
+    { id: 'orders', label: 'Orders', icon: <Receipt className="size-4" />, path: '/orders' },
+    { id: 'kitchen', label: 'Kitchen', icon: <ChefHat className="size-4" />, path: '/kitchen' },
+    { id: 'dispatch', label: 'Dispatch', icon: <Truck className="size-4" />, path: '/dispatch' },
+    { id: 'order-taker', label: 'Order Taker', icon: <CreditCard className="size-4" />, path: '/order-taker' },
+    { id: 'tables', label: 'Tables', icon: <Utensils className="size-4" />, path: '/tables' },
+    { id: 'menu', label: 'Menu Mgmt', icon: <Utensils className="size-4" />, path: '/menu-managment' },
+    { id: 'inventory', label: 'Inventory', icon: <ShoppingBag className="size-4" />, path: '/inventory' },
+    { id: 'expenses', label: 'Expenses', icon: <Receipt className="size-4" />, path: '/expenses' },
+    { id: 'staff', label: 'Staff Admin', icon: <UserPlus className="size-4" />, path: '/staff' },
+    { id: 'analytics', label: 'Analytics', icon: <BarChart3 className="size-4" />, path: '/analytics' },
+    { id: 'settings', label: 'Settings', icon: <Settings className="size-4" />, path: '/settings' },
+];
+
+interface StaffModalProps {
+    isOpen: boolean;
+    onClose: () => void;
+    editingStaff: Staff | null;
+    categories: any[];
+    onSave: (data: any) => Promise<void>;
+    isSubmitting: boolean;
+}
+
+export default function StaffModal({ isOpen, onClose, editingStaff, categories, onSave, isSubmitting }: StaffModalProps) {
+    const [formData, setFormData] = useState({
+        email: '',
+        password: '',
+        displayName: '',
+        role: 'cashier' as Staff['role'],
+        permissions: [] as string[],
+        categoryAccess: [] as string[],
+        deliveryMethodAccess: [] as string[],
+        salaryAmount: '' as string | number,
+        salaryFrequency: 'monthly' as 'daily' | 'monthly',
+        shiftStart: '10:00',
+        shiftEnd: '22:00'
+    });
+
+    useEffect(() => {
+        if (editingStaff) {
+            setFormData({
+                email: editingStaff.email,
+                password: '',
+                displayName: editingStaff.displayName,
+                role: editingStaff.role,
+                permissions: editingStaff.permissions || [],
+                categoryAccess: editingStaff.categoryAccess || [],
+                deliveryMethodAccess: editingStaff.deliveryMethodAccess || [],
+                salaryAmount: editingStaff.salary?.amount || '',
+                salaryFrequency: editingStaff.salary?.frequency || 'monthly',
+                shiftStart: editingStaff.shiftStart || '10:00',
+                shiftEnd: editingStaff.shiftEnd || '22:00'
+            });
+        } else {
+            setFormData({
+                email: '',
+                password: '',
+                displayName: '',
+                role: 'cashier',
+                permissions: [],
+                categoryAccess: [],
+                deliveryMethodAccess: [],
+                salaryAmount: '',
+                salaryFrequency: 'monthly',
+                shiftStart: '10:00',
+                shiftEnd: '22:00'
+            });
+        }
+    }, [editingStaff, isOpen]);
+
+    const handleSubmit = (e: React.FormEvent) => {
+        e.preventDefault();
+        onSave(formData);
+    };
+
+    if (!isOpen) return null;
+
+    return (
+        <div className="fixed inset-0 z-[100] flex items-center justify-center p-4">
+            <div className="absolute inset-0 bg-dark/90 backdrop-blur-sm" onClick={onClose}></div>
+            <form onSubmit={handleSubmit} className="relative bg-surface border border-border-subtle w-full max-w-4xl max-h-[90vh] rounded-[2rem] overflow-hidden shadow-2xl animate-in zoom-in-95 duration-300 flex flex-col">
+                <div className="p-6 border-b border-border-subtle flex justify-between items-center bg-surface z-10">
+                    <h2 className="text-xl font-black text-text-main uppercase tracking-tight">
+                        {editingStaff ? 'Edit Staff Member' : 'Add New Staff Member'}
+                    </h2>
+                    <button type="button" onClick={onClose} className="text-text-muted hover:text-text-main cursor-pointer">
+                        <X className="size-6" />
+                    </button>
+                </div>
+
+                <div className="flex-1 overflow-y-auto p-6 space-y-6 no-scrollbar">
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                        {/* Details */}
+                        <div className="space-y-4">
+                            <h3 className="text-[10px] font-black text-primary uppercase tracking-widest">Account Details</h3>
+                            <div className="space-y-4">
+                                <div className="space-y-1.5">
+                                    <label className="text-[10px] font-black text-text-muted uppercase tracking-widest ml-1">Full Name</label>
+                                    <input
+                                        required
+                                        type="text"
+                                        value={formData.displayName}
+                                        onChange={(e) => setFormData({ ...formData, displayName: e.target.value })}
+                                        className="w-full bg-surface-light border border-border-subtle rounded-xl p-4 text-text-main focus:border-primary outline-none transition-all font-bold text-sm"
+                                    />
+                                </div>
+                                <div className="space-y-1.5">
+                                    <label className="text-[10px] font-black text-text-muted uppercase tracking-widest ml-1">Email Address</label>
+                                    <input
+                                        required
+                                        type="email"
+                                        disabled={!!editingStaff}
+                                        value={formData.email}
+                                        onChange={(e) => setFormData({ ...formData, email: e.target.value })}
+                                        className="w-full bg-surface-light border border-border-subtle rounded-xl p-4 text-text-main focus:border-primary outline-none transition-all font-bold text-sm disabled:opacity-40"
+                                    />
+                                </div>
+                                {!editingStaff && (
+                                    <div className="space-y-1.5">
+                                        <label className="text-[10px] font-black text-text-muted uppercase tracking-widest ml-1">Password</label>
+                                        <input
+                                            required
+                                            type="password"
+                                            value={formData.password}
+                                            onChange={(e) => setFormData({ ...formData, password: e.target.value })}
+                                            className="w-full bg-surface-light border border-border-subtle rounded-xl p-4 text-text-main focus:border-primary outline-none transition-all font-bold text-sm"
+                                        />
+                                    </div>
+                                )}
+                                <div className="space-y-1.5">
+                                    <label className="text-[10px] font-black text-text-muted uppercase tracking-widest ml-1">Role</label>
+                                    <div className="relative">
+                                        <select
+                                            value={formData.role}
+                                            onChange={(e) => setFormData({ ...formData, role: e.target.value as any })}
+                                            className="w-full bg-surface-light border border-border-subtle rounded-xl p-4 text-text-main focus:border-primary outline-none transition-all font-bold text-sm appearance-none cursor-pointer [&>option]:bg-surface [&>option]:text-text-main"
+                                        >
+                                            <option value="cashier">Standard Cashier</option>
+                                            <option value="waiter">Floor Staff / Waiter</option>
+                                            <option value="chef">Kitchen Staff / Chef</option>
+                                            <option value="rider">Delivery Personnel / Rider</option>
+                                            <option value="manager">Tactical Manager</option>
+                                            <option value="accountant">Accountant / Auditor</option>
+                                            <option value="superadmin">Grand Executive (Superadmin)</option>
+                                        </select>
+                                        <ChevronDown className="absolute right-4 top-1/2 -translate-y-1/2 size-4 text-text-muted pointer-events-none" />
+                                    </div>
+                                </div>
+                            </div>
+
+                            {/* Salary Details */}
+                            <div className="space-y-4">
+                                <h3 className="text-[10px] font-black text-primary uppercase tracking-widest">Salary Information</h3>
+                                <div className="grid grid-cols-2 gap-4">
+                                    <div className="space-y-1.5">
+                                        <label className="text-[10px] font-black text-text-muted uppercase tracking-widest ml-1">Amount (Rs)</label>
+                                        <input
+                                            type="number"
+                                            min="0"
+                                            placeholder="0"
+                                            value={formData.salaryAmount}
+                                            onChange={(e) => setFormData({ ...formData, salaryAmount: e.target.value })}
+                                            className="w-full bg-surface-light border border-border-subtle rounded-xl p-4 text-text-main focus:border-primary outline-none transition-all font-bold text-sm"
+                                        />
+                                    </div>
+                                    <div className="space-y-1.5">
+                                        <label className="text-[10px] font-black text-text-muted uppercase tracking-widest ml-1">Frequency</label>
+                                        <div className="relative">
+                                            <select
+                                                value={formData.salaryFrequency}
+                                                onChange={(e) => setFormData({ ...formData, salaryFrequency: e.target.value as 'daily' | 'monthly' })}
+                                                className="w-full bg-surface-light border border-border-subtle rounded-xl p-4 text-text-main focus:border-primary outline-none transition-all font-bold text-sm appearance-none cursor-pointer [&>option]:bg-surface [&>option]:text-text-main"
+                                            >
+                                                <option value="monthly">Monthly</option>
+                                                <option value="daily">Daily</option>
+                                            </select>
+                                            <ChevronDown className="absolute right-4 top-1/2 -translate-y-1/2 size-4 text-text-muted pointer-events-none" />
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                            <div className="space-y-4">
+                                <h3 className="text-[10px] font-black text-primary uppercase tracking-widest">Shift Timing</h3>
+                                <div className="grid grid-cols-2 gap-4">
+                                    <div className="space-y-1.5">
+                                        <label className="text-[10px] font-black text-text-muted uppercase tracking-widest ml-1">Opening (In)</label>
+                                        <input
+                                            type="time"
+                                            value={formData.shiftStart}
+                                            onChange={(e) => setFormData({ ...formData, shiftStart: e.target.value })}
+                                            className="w-full bg-surface-light border border-border-subtle rounded-xl p-4 text-text-main focus:border-primary outline-none transition-all font-bold text-sm [color-scheme:dark]"
+                                        />
+                                    </div>
+                                    <div className="space-y-1.5">
+                                        <label className="text-[10px] font-black text-text-muted uppercase tracking-widest ml-1">Closing (Out)</label>
+                                        <input
+                                            type="time"
+                                            value={formData.shiftEnd}
+                                            onChange={(e) => setFormData({ ...formData, shiftEnd: e.target.value })}
+                                            className="w-full bg-surface-light border border-border-subtle rounded-xl p-4 text-text-main focus:border-primary outline-none transition-all font-bold text-sm [color-scheme:dark]"
+                                        />
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        {/* Permissions */}
+                        <div className="space-y-4">
+                            <h3 className="text-[10px] font-black text-primary uppercase tracking-widest">Page Permissions</h3>
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                                {ALL_PAGES.map(perm => (
+                                    <button
+                                        key={perm.id}
+                                        type="button"
+                                        onClick={() => {
+                                            const current = formData.permissions;
+                                            const updated = current.includes(perm.id)
+                                                ? current.filter(p => p !== perm.id)
+                                                : [...current, perm.id];
+                                            setFormData({ ...formData, permissions: updated });
+                                        }}
+                                        className={`flex items-center gap-2.5 p-3 rounded-xl border text-[10px] font-black uppercase tracking-widest transition-all cursor-pointer ${formData.permissions.includes(perm.id)
+                                            ? 'bg-primary border-primary text-black'
+                                            : 'bg-surface-light border-border-subtle text-text-muted hover:border-primary/40'
+                                            }`}
+                                    >
+                                        <span className={formData.permissions.includes(perm.id) ? 'text-black' : 'text-primary'}>
+                                            {perm.icon}
+                                        </span>
+                                        {perm.label}
+                                    </button>
+                                ))}
+                            </div>
+                        </div>
+                    </div>
+
+                    {/* Conditional Access Row */}
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                        {/* Delivery Method Access - Only show if POS or Dispatch is selected */}
+                        {(formData.permissions.includes('order-taker') || formData.permissions.includes('dispatch')) && (
+                            <div className="space-y-4 animate-in fade-in slide-in-from-top-2">
+                                <h3 className="text-[10px] font-black text-primary uppercase tracking-widest">Delivery Method Access</h3>
+                                <div className="grid grid-cols-2 gap-2">
+                                    {[
+                                        { id: 'pickup', label: 'Takeaway', icon: <ShoppingBag className="size-4" /> },
+                                        { id: 'delivery', label: 'Delivery', icon: <Truck className="size-4" /> },
+                                        { id: 'dine_in', label: 'Dine In', icon: <Utensils className="size-4" /> },
+                                        { id: 'rider', label: 'Riders', icon: <Bike className="size-4" /> },
+                                    ].map(method => (
+                                        <button
+                                            key={method.id}
+                                            type="button"
+                                            onClick={() => {
+                                                const current = formData.deliveryMethodAccess || [];
+                                                const updated = current.includes(method.id)
+                                                    ? current.filter(id => id !== method.id)
+                                                    : [...current, method.id];
+                                                setFormData({ ...formData, deliveryMethodAccess: updated });
+                                            }}
+                                            className={`flex items-center gap-2.5 p-3 rounded-xl border text-[10px] font-black uppercase tracking-widest transition-all cursor-pointer ${formData.deliveryMethodAccess?.includes(method.id)
+                                                ? 'bg-primary border-primary text-black'
+                                                : 'bg-surface-light border-border-subtle text-text-muted hover:border-primary/40'
+                                                }`}
+                                        >
+                                            {method.icon}
+                                            {method.label}
+                                        </button>
+                                    ))}
+                                </div>
+                            </div>
+                        )}
+
+                        {/* Sector Access - Only show if Kitchen or POS is selected */}
+                        {(formData.permissions.includes('kitchen') || formData.permissions.includes('order-taker')) && (
+                            <div className="space-y-4 animate-in fade-in slide-in-from-top-2">
+                                <h3 className="text-[10px] font-black text-primary uppercase tracking-widest">Sector Access (Categories)</h3>
+                                <div className="grid grid-cols-2 gap-2">
+                                    {categories.map(cat => (
+                                        <button
+                                            key={cat.id}
+                                            type="button"
+                                            onClick={() => {
+                                                const current = formData.categoryAccess || [];
+                                                const updated = current.includes(cat.id)
+                                                    ? current.filter(id => id !== cat.id)
+                                                    : [...current, cat.id];
+                                                setFormData({ ...formData, categoryAccess: updated });
+                                            }}
+                                            className={`flex items-center gap-2.5 p-3 rounded-xl border text-[10px] font-black uppercase tracking-widest transition-all cursor-pointer ${formData.categoryAccess?.includes(cat.id)
+                                                ? 'bg-primary border-primary text-black'
+                                                : 'bg-surface-light border-border-subtle text-text-muted hover:border-primary/40'
+                                                }`}
+                                        >
+                                            <Tag className="size-3" />
+                                            <span className="truncate">{cat.label || cat.name}</span>
+                                        </button>
+                                    ))}
+                                </div>
+                            </div>
+                        )}
+                    </div>
+                </div>
+
+                <div className="p-6 border-t border-border-subtle flex justify-end gap-3 bg-dark/20 z-10 text-white">
+                    <button
+                        type="button"
+                        onClick={onClose}
+                        className="px-6 py-3 text-text-muted font-black uppercase text-[10px] tracking-widest hover:text-text-main cursor-pointer"
+                    >
+                        Cancel
+                    </button>
+                    <button
+                        type="submit"
+                        disabled={isSubmitting}
+                        className="px-8 py-3 bg-primary text-black font-black uppercase text-[10px] tracking-widest rounded-xl hover:scale-105 active:scale-95 transition-all shadow-lg shadow-primary/20 disabled:opacity-50 cursor-pointer"
+                    >
+                        {isSubmitting ? 'Saving...' : editingStaff ? 'Update Staff Member' : 'Create Staff Member'}
+                    </button>
+                </div>
+            </form>
+        </div>
+    );
+}
