@@ -65,7 +65,10 @@ export default function ConfirmationModal({
     const style = variantStyles[variant];
 
     return createPortal(
-        <div className="fixed inset-0 z-[200] flex items-center justify-center p-4">
+        <div
+            className="fixed inset-0 z-[200] flex items-center justify-center p-4"
+            onClick={(e) => e.stopPropagation()}
+        >
             {/* Backdrop */}
             <div
                 className="absolute inset-0 bg-surface/90 backdrop-blur-sm animate-in fade-in duration-200"

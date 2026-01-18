@@ -122,8 +122,8 @@ export default function StaffAnalytics({ isOpen, onClose, staff }: StaffAnalytic
         const totalHours = Math.floor(totalDurationMs / (1000 * 60 * 60));
         const totalMinutes = Math.floor((totalDurationMs % (1000 * 60 * 60)) / (1000 * 60));
 
-        return { present, absent, leave, halfDay, lates, totalHours, totalMinutes };
-    }, [records]);
+        return { present, absent, leave, halfDay, lates, totalHours, totalMinutes, earnedSalary };
+    }, [records, staff]);
 
 
 

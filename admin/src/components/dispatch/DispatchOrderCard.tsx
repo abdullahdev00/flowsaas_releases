@@ -252,6 +252,7 @@ export const DispatchOrderCard: React.FC<DispatchOrderCardProps> = ({
                                 <div className="relative">
                                     <select
                                         value={selectedRider?.id || ''}
+                                        onClick={(e) => e.stopPropagation()}
                                         onChange={(e) => {
                                             const rider = riders.find(r => r.id === e.target.value);
                                             setSelectedRider(rider);
@@ -280,7 +281,10 @@ export const DispatchOrderCard: React.FC<DispatchOrderCardProps> = ({
                                 </div>
                                 <button
                                     disabled={!selectedRider}
-                                    onClick={() => handleActionClick('out_for_delivery', 'Assign Order?', `Assign this order to ${selectedRider?.displayName || selectedRider?.name}?`)}
+                                    onClick={(e) => {
+                                        e.stopPropagation();
+                                        handleActionClick('out_for_delivery', 'Assign Order?', `Assign this order to ${selectedRider?.displayName || selectedRider?.name}?`);
+                                    }}
                                     className="w-full py-4 bg-blue-600 hover:bg-blue-500 disabled:bg-gray-700 disabled:text-gray-500 text-white font-black uppercase text-[10px] tracking-widest rounded-xl transition-all flex items-center justify-center gap-2 shadow-lg shadow-blue-600/20 cursor-pointer"
                                 >
                                     <UserCheck className="size-4" />
@@ -290,7 +294,10 @@ export const DispatchOrderCard: React.FC<DispatchOrderCardProps> = ({
                         ) : (
                             <button
                                 disabled={isLimitReached}
-                                onClick={() => handleActionClick('out_for_delivery', 'Claim Order?', 'Ready to start serving this order?')}
+                                onClick={(e) => {
+                                    e.stopPropagation();
+                                    handleActionClick('out_for_delivery', 'Claim Order?', 'Ready to start serving this order?');
+                                }}
                                 className={`w-full py-4 font-black uppercase text-[10px] tracking-widest rounded-xl transition-all flex items-center justify-center gap-2 shadow-lg cursor-pointer ${isLimitReached ? 'bg-gray-700 text-gray-500' : 'bg-blue-600 hover:bg-blue-500 text-white shadow-blue-600/20'}`}
                             >
                                 <Truck className="size-4" />
@@ -303,14 +310,20 @@ export const DispatchOrderCard: React.FC<DispatchOrderCardProps> = ({
                     <div className="grid grid-cols-2 gap-3" onClick={(e) => e.stopPropagation()}>
                         {role !== 'rider' && (
                             <button
-                                onClick={() => onUpdateStatus(order.id, 'ready')}
+                                onClick={(e) => {
+                                    e.stopPropagation();
+                                    onUpdateStatus(order.id, 'ready');
+                                }}
                                 className="py-4 bg-surface-lighter hover:bg-surface-light text-text-muted hover:text-text-main font-black uppercase text-[9px] tracking-widest rounded-xl transition-all cursor-pointer border border-border-subtle"
                             >
                                 Re-queue
                             </button>
                         )}
                         <button
-                            onClick={() => handleActionClick('completed', 'Confirm Fulfillment?', 'Confirm that the order has been completed/served.')}
+                            onClick={(e) => {
+                                e.stopPropagation();
+                                handleActionClick('completed', 'Confirm Fulfillment?', 'Confirm that the order has been completed/served.');
+                            }}
                             className={`py-4 bg-primary hover:bg-primary-light text-black font-black uppercase text-[9px] tracking-widest rounded-xl transition-all flex items-center justify-center gap-2 shadow-lg shadow-primary/20 cursor-pointer ${(role === 'rider' || role === 'staff') ? 'col-span-2' : ''}`}
                         >
                             <CheckCircle2 className="size-4" />
