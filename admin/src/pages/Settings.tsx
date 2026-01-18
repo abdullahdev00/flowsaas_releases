@@ -22,7 +22,8 @@ import {
     Calendar,
     Copy,
     CheckCircle2,
-    AlertCircle
+    AlertCircle,
+    ScrollText
 } from 'lucide-react';
 
 interface DaySchedule {
@@ -106,6 +107,9 @@ const DEFAULT_SCHEDULE: DaySchedule = {
     closingTime: '00:00'
 };
 
+// Receipt Settings moved to ReceiptArchitecture page
+
+
 const INITIAL_SETTINGS: RestaurantSettings = {
     restaurantName: 'Hafiz Sons',
     address: '123 Main St, City',
@@ -160,6 +164,8 @@ const INITIAL_SETTINGS: RestaurantSettings = {
 
 const SETTINGS_LS_KEY = 'restaurant_settings_cache';
 
+
+
 const DAYS_LIST = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'] as const;
 
 export default function Settings() {
@@ -168,6 +174,9 @@ export default function Settings() {
         const cache = localStorage.getItem(SETTINGS_LS_KEY);
         return cache ? JSON.parse(cache) : INITIAL_SETTINGS;
     });
+
+    // State management
+
 
     const [loading, setLoading] = useState(true);
     const [saving, setSaving] = useState(false);
@@ -255,6 +264,7 @@ export default function Settings() {
                 updatedAt: serverTimestamp()
             };
             await setDoc(doc(db, 'settings', 'restaurant'), dataToSave);
+
 
             // Save PIN to private document - HASHED
             if (maintenancePin) {
@@ -1057,6 +1067,27 @@ export default function Settings() {
                             </div>
                         </div>
                     ))}
+                </div>
+            </div>
+
+            {/* Receipt Configuration Link */}
+            <div className="bg-surface border border-border-subtle rounded-[1.5rem] md:rounded-[2.5rem] p-5 md:p-8 shadow-2xl relative overflow-hidden group">
+                <div className="absolute top-0 right-0 p-32 bg-primary/5 rounded-full blur-3xl group-hover:bg-primary/10 transition-all"></div>
+
+                <div className="relative z-10 flex flex-col md:flex-row items-center justify-between gap-6">
+                    <div className="flex items-center gap-4">
+                        <div className="p-4 bg-primary/10 rounded-2xl text-primary">
+                            <ScrollText className="size-8" />
+                        </div>
+                        <div>
+                            <h2 className="text-xl font-black text-text-main uppercase tracking-tight">Receipt Architecture</h2>
+                            <p className="text-sm text-text-muted mt-1 uppercase tracking-wide font-medium">Configure thermal print layouts for Deliveries, Dine-in & KOTs.</p>
+                        </div>
+                    </div>
+
+                    <a href="/receipt-settings" className="px-8 py-4 bg-primary text-black font-black uppercase tracking-widest rounded-2xl hover:scale-105 transition-all shadow-lg shadow-primary/20 flex items-center gap-2">
+                        Configure Now
+                    </a>
                 </div>
             </div>
 

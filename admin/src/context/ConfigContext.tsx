@@ -32,6 +32,7 @@ interface ConfigContextType {
         freeDeliveryMinOrder?: number;
         minimumOrderAmount?: number;
     } | null;
+    receiptSettings: any;
     loading: boolean;
 }
 
@@ -57,6 +58,7 @@ export function ConfigProvider({ children }: { children: React.ReactNode }) {
         restaurantName: 'Hafiz Sons',
     });
     const [settings, setSettings] = useState<any>(null);
+    const [receiptSettings, setReceiptSettings] = useState<any>(null);
     const [loading, setLoading] = useState(true);
 
     useEffect(() => {
@@ -74,20 +76,30 @@ export function ConfigProvider({ children }: { children: React.ReactNode }) {
             if (doc.exists()) {
                 setSettings(doc.data());
             }
+        });
+
+        // Listen to receipt settings
+        const unsubReceipt = onSnapshot(doc(db, 'settings', 'receipt'), (doc) => {
+            if (doc.exists()) {
+                setReceiptSettings(doc.data());
+            }
+            // Move loading false to here or after all initial fetches.
+            // Simplified for now assuming this is fast enough.
             setLoading(false);
         }, (error) => {
-            console.error("Settings fetch error:", error);
+            console.error("Receipt settings fetch error:", error);
             setLoading(false);
         });
 
         return () => {
             unsubConfig();
             unsubSettings();
+            unsubReceipt();
         };
     }, []);
 
     return (
-        <ConfigContext.Provider value={{ features, branding, settings, loading }}>
+        <ConfigContext.Provider value={{ features, branding, settings, receiptSettings, loading }}>
             {children}
         </ConfigContext.Provider>
     );

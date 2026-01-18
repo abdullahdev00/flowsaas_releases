@@ -13,33 +13,48 @@ import {
 export const generateThermalReceiptData = async (
     order: any,
     settings: any,
+    receiptSettings: any,
     type: 'customer' | 'kot' = 'customer'
 ): Promise<Uint8Array> => {
     const isKOT = type === 'kot';
     const restaurantName = settings?.restaurantName || 'HAFIZ SONS';
 
+    // Resolve Settings based on Order Type
+    const orderType = order.deliveryMethod === 'kiosk' ? 'on_spot' : (order.deliveryMethod || 'default');
+    const typeSettings = receiptSettings?.types?.[orderType] || receiptSettings?.types?.default || {};
+
+    // Backward compatibility or fallback to global flags if types not found
+    const showRestaurantInfo = typeSettings.showRestaurantInfo ?? receiptSettings?.showRestaurantInfo ?? true;
+    const showCustomerDetails = typeSettings.showCustomerDetails ?? receiptSettings?.showCustomerDetails ?? true;
+    const showFooter = typeSettings.showFooter ?? receiptSettings?.showFooter ?? true;
+    const footerMessage = typeSettings.footerMessage || receiptSettings?.common?.footerMessage || receiptSettings?.footerMessage || 'Thank you! Visit again.';
+    const printerWidth = receiptSettings?.printWidth === '58mm' ? 32 : 46;
+
     // Receipt generation logic
     const receipt = (
-        <Printer type="epson" width={46}>
-            {/* Header */}
-            <Text align="center" size={{ width: 2, height: 2 }} bold>
-                {isKOT ? '*** K.O.T ***' : restaurantName}
-            </Text>
+        <Printer type="epson" width={printerWidth}>
+            {/* Header - Controlled by Settings */}
+            {(showRestaurantInfo || isKOT) && (
+                <>
+                    <Text align="center" size={{ width: 2, height: 2 }} bold>
+                        {isKOT ? '*** K.O.T ***' : restaurantName}
+                    </Text>
 
-            {!isKOT && settings?.address && (
-                <Text align="center">
-                    {settings.address}
-                </Text>
+                    {!isKOT && settings?.address && (
+                        <Text align="center">
+                            {settings.address}
+                        </Text>
+                    )}
+
+                    {!isKOT && settings?.phone && (
+                        <Text align="center">
+                            PH: {settings.phone}
+                        </Text>
+                    )}
+                    <Br />
+                    <Line />
+                </>
             )}
-
-            {!isKOT && settings?.phone && (
-                <Text align="center">
-                    PH: {settings.phone}
-                </Text>
-            )}
-
-            <Br />
-            <Line />
 
             {/* Order Info */}
             <Row
@@ -57,21 +72,24 @@ export const generateThermalReceiptData = async (
                 />
             )}
 
-            {/* Customer Details for Delivery/Customer Slip */}
-            {order.contactInfo?.fullName && (
-                <Text bold={isKOT}>NAME: {order.contactInfo.fullName.toUpperCase()}</Text>
-            )}
+            {/* Customer Details - Controlled by Settings */}
+            {(showCustomerDetails || isKOT) && (
+                <>
+                    {order.contactInfo?.fullName && (
+                        <Text bold={isKOT}>NAME: {order.contactInfo.fullName.toUpperCase()}</Text>
+                    )}
 
-            {!isKOT && order.contactInfo?.phoneNumber && (
-                <Text>PHONE: {order.contactInfo.phoneNumber}</Text>
-            )}
+                    {!isKOT && order.contactInfo?.phoneNumber && (
+                        <Text>PHONE: {order.contactInfo.phoneNumber}</Text>
+                    )}
 
-            {/* Address ONLY for Delivery and NOT for KOT to save space, but KOT might need it for rider tagging */}
-            {!isKOT && order.deliveryMethod === 'delivery' && order.shippingAddress && (
-                <Text>ADDRESS: {order.shippingAddress}</Text>
-            )}
-            {!isKOT && order.deliveryMethod === 'delivery' && order.deliveryInstructions && (
-                <Text>INSTR: {order.deliveryInstructions}</Text>
+                    {!isKOT && order.deliveryMethod === 'delivery' && order.shippingAddress && (
+                        <Text>ADDRESS: {order.shippingAddress}</Text>
+                    )}
+                    {!isKOT && order.deliveryMethod === 'delivery' && order.deliveryInstructions && (
+                        <Text>INSTR: {order.deliveryInstructions}</Text>
+                    )}
+                </>
             )}
 
             <Line />
@@ -141,7 +159,9 @@ export const generateThermalReceiptData = async (
 
 
 
-                    <Text align="center">Thank you! Visit again.</Text>
+                    {showFooter ? (
+                        <Text align="center">{footerMessage}</Text>
+                    ) : null}
                     <Br />
                 </>
             )}

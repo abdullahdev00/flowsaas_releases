@@ -33,7 +33,7 @@ interface OrderDetailsModalProps {
 
 export default function OrderDetailsModal({ order: initialOrder, onClose }: OrderDetailsModalProps) {
     const { user } = useAuth();
-    const { settings } = useConfig();
+    const { settings, receiptSettings } = useConfig();
     const [order, setOrder] = useState(initialOrder);
     if (!order) return null;
     const { printOrder, activePrintType, isPrinting } = useThermalPrint();
@@ -118,7 +118,7 @@ export default function OrderDetailsModal({ order: initialOrder, onClose }: Orde
             <div className="absolute inset-0 bg-black/60 backdrop-blur-sm no-print" onClick={onClose}></div>
 
             {/* Print Friendly Component */}
-            <OrderReceipts order={order} settings={settings} printType={activePrintType} />
+            <OrderReceipts order={order} settings={settings} receiptSettings={receiptSettings} printType={activePrintType} />
 
             <div className="relative bg-surface border border-border-subtle w-full max-w-2xl rounded-2xl md:rounded-3xl overflow-hidden shadow-2xl animate-in zoom-in-95 duration-200 no-print flex flex-col max-h-[90vh]">
                 {/* Header */}

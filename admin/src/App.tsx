@@ -7,6 +7,7 @@ import Menu from './pages/Menu';
 import Customers from './pages/Customers';
 import Analytics from './pages/Analytics';
 import Settings from './pages/Settings';
+import ReceiptSettings from './pages/ReceiptSettings';
 import Deals from './pages/Deals';
 import Coupons from './pages/Coupons';
 import OrderTaker from './pages/OrderTaker';
@@ -151,6 +152,7 @@ function App() {
                         <Route path="/suppliers" element={<RouteGuard permission="expenses" feature="expenseTracking"><Suppliers /></RouteGuard>} />
                         <Route path="/staff" element={<RouteGuard permission="staff"><Staff /></RouteGuard>} />
                         <Route path="/settings" element={<RouteGuard permission="settings"><Settings /></RouteGuard>} />
+                        <Route path="/receipt-settings" element={<RouteGuard permission="settings"><ReceiptSettings /></RouteGuard>} />
                         <Route path="/display-settings" element={<RouteGuard permission="display-settings"><DisplaySettings /></RouteGuard>} />
                         <Route path="/health" element={<RouteGuard permission="settings"><DatabaseHealth /></RouteGuard>} />
                         <Route path="*" element={<NotFound />} />

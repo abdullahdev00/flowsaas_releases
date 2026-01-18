@@ -9,7 +9,7 @@ import { generateThermalReceiptData } from '../components/orders/ThermalReceipt'
  * to ensure the DOM is updated for the print dialog.
  */
 export const useThermalPrint = () => {
-    const { features, settings } = useConfig();
+    const { features, settings, receiptSettings } = useConfig();
     const [lastOrder, setLastOrder] = useState<any>(null);
     const [isPrinting, setIsPrinting] = useState(false);
     const [activePrintType, setActivePrintType] = useState<'customer' | 'kot' | 'all'>('all');
@@ -30,12 +30,12 @@ export const useThermalPrint = () => {
                         // Open Cash Drawer first
                         await openCashDrawer(port);
 
-                        const customerData = await generateThermalReceiptData(order, settings, 'customer');
+                        const customerData = await generateThermalReceiptData(order, settings, receiptSettings, 'customer');
                         await sendToPrinter(port, customerData);
                     }
 
                     if (type === 'kot' || type === 'all') {
-                        const kotData = await generateThermalReceiptData(order, settings, 'kot');
+                        const kotData = await generateThermalReceiptData(order, settings, receiptSettings, 'kot');
                         await sendToPrinter(port, kotData);
                     }
                     setIsPrinting(false);
