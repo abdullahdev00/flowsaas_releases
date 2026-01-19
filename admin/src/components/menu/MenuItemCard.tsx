@@ -77,14 +77,31 @@ export default function MenuItemCard({ item, categoryLabel, inventory, onDelete,
                     <h3 className="text-xs sm:text-base md:text-lg lg:text-xl font-black text-text-main drop-shadow-sm leading-tight tracking-tight line-clamp-1 min-w-0">{title}</h3>
                     <div className="flex flex-col items-end shrink-0">
                         <span className="text-[7px] md:text-[9px] text-text-muted font-bold uppercase tracking-tight leading-none mb-0.5">
-                            {variants && variants.length > 0 ? 'Sizes' : 'Price'}
+                            {variants && variants.length > 0 ? 'Options' : 'Profit'}
                         </span>
-                        <span className="text-xs md:text-lg lg:text-xl font-black text-primary drop-shadow-sm leading-none whitespace-nowrap">
-                            {variants && variants.length > 0
-                                ? `${variants.length} Options`
-                                : `Rs. ${price}`
-                            }
-                        </span>
+                        {variants && variants.length > 0 ? (
+                            <div className="flex flex-col items-end">
+                                <span className="text-xs md:text-lg lg:text-xl font-black text-primary drop-shadow-sm leading-none whitespace-nowrap">
+                                    {variants.length} Sizes
+                                </span>
+                                {variants.some((v: any) => v.price && v.costPrice) && (
+                                    <span className="text-[7px] md:text-[10px] font-black text-green-500 mt-1">
+                                        Max Rs. {Math.max(...variants.map((v: any) => (v.price || 0) - (v.costPrice || 0))).toFixed(0)} Prof.
+                                    </span>
+                                )}
+                            </div>
+                        ) : (
+                            <div className="flex flex-col items-end">
+                                <span className="text-xs md:text-lg lg:text-xl font-black text-primary drop-shadow-sm leading-none whitespace-nowrap">
+                                    Rs. {price}
+                                </span>
+                                {item.costPrice > 0 && (
+                                    <span className={`text-[7px] md:text-[10px] font-black mt-1 ${(price - item.costPrice) >= 0 ? 'text-green-500' : 'text-red-500'}`}>
+                                        Rs. {(price - item.costPrice).toFixed(0)} Prof.
+                                    </span>
+                                )}
+                            </div>
+                        )}
                     </div>
                 </div>
 

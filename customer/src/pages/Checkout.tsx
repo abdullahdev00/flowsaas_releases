@@ -220,6 +220,7 @@ export default function Checkout() {
                 id: item.id || '',
                 title: item.title || '',
                 price: Number(item.price) || 0,
+                costPrice: Number(item.costPrice) || 0,
                 quantity: Number(item.quantity) || 1,
                 imageUrl: item.imageUrl || '',
                 category: item.category || '',
@@ -231,10 +232,10 @@ export default function Checkout() {
                 appliedCoupon.freeItems.forEach((gift: any) => {
                     orderItems.push({
                         id: gift.id || `gift-${Math.random()}`,
-                        title: gift.title, price: 0, quantity: 1,
+                        title: gift.title, price: 0, costPrice: 0, quantity: 1,
                         imageUrl: gift.imageUrl || '', category: 'gift',
                         selectedVariant: null, isGift: true
-                    });
+                    } as any);
                 });
             }
 

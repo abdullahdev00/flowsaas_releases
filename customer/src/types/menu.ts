@@ -9,6 +9,7 @@ export interface Variant {
     label: string;
     price: number;
     isAvailable: boolean;
+    costPrice?: number;
 }
 
 export interface MenuItem {
@@ -20,6 +21,7 @@ export interface MenuItem {
     category: string; // Foreign key to Category.id
     tags?: string[];
     isAvailable: boolean;
+    costPrice?: number;
     variants?: Variant[];
     createdAt?: any;
 }

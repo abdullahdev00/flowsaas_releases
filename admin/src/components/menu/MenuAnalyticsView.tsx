@@ -1,11 +1,12 @@
 import { useMemo } from 'react';
-import { Package, ScrollText, Zap } from 'lucide-react';
+import { Package, ScrollText, Zap, TrendingUp } from 'lucide-react';
 
 interface MenuItem {
     id: string;
     title: string;
     description: string;
     price: number;
+    costPrice?: number;
     imageUrl: string;
     category: string;
     isAvailable: boolean;
@@ -19,6 +20,7 @@ interface MenuItem {
         id: string;
         label: string;
         price: number;
+        costPrice?: number;
         isAvailable: boolean;
         inventoryConfig?: {
             mode: 'none' | 'stock' | 'recipe' | 'ready';
@@ -47,26 +49,38 @@ export default function MenuAnalyticsView({ items, inventoryItems, categories }:
     const stats = useMemo(() => {
         let itemsWithTracking = 0;
         let itemsWithRecipe = 0;
+        let totalProfitMargin = 0;
+        let validItemsCount = 0;
 
         items.forEach(item => {
             if (item.variants && item.variants.length > 0) {
                 item.variants.forEach(v => {
                     if (v.inventoryConfig?.mode === 'stock' || v.inventoryConfig?.mode === 'ready') itemsWithTracking++;
                     if (v.inventoryConfig?.mode === 'recipe') itemsWithRecipe++;
+                    if (v.price > 0 && v.costPrice && v.costPrice > 0) {
+                        totalProfitMargin += ((v.price - v.costPrice) / v.price) * 100;
+                        validItemsCount++;
+                    }
                 });
             } else {
                 if (item.inventoryConfig?.mode === 'stock' || item.inventoryConfig?.mode === 'ready') itemsWithTracking++;
                 if (item.inventoryConfig?.mode === 'recipe') itemsWithRecipe++;
+                if (item.price > 0 && item.costPrice && item.costPrice > 0) {
+                    totalProfitMargin += ((item.price - item.costPrice) / item.price) * 100;
+                    validItemsCount++;
+                }
             }
         });
 
-        return { itemsWithTracking, itemsWithRecipe };
+        const avgMargin = validItemsCount > 0 ? (totalProfitMargin / validItemsCount).toFixed(1) : 0;
+
+        return { itemsWithTracking, itemsWithRecipe, avgMargin };
     }, [items]);
 
     return (
         <div className="space-y-6 animate-in fade-in slide-in-from-top-4 duration-500">
             {/* Header / Stats Mini Block */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                 <div className="bg-surface p-4 rounded-3xl border border-border-subtle shadow-sm flex items-center gap-4">
                     <div className="size-10 rounded-2xl bg-primary/10 flex items-center justify-center text-primary">
                         <Package size={20} />
@@ -83,6 +97,15 @@ export default function MenuAnalyticsView({ items, inventoryItems, categories }:
                     <div>
                         <p className="text-[10px] font-black text-text-muted uppercase tracking-widest">Recipe Based</p>
                         <p className="text-xl font-black text-text-main leading-none">{stats.itemsWithRecipe} <span className="text-xs text-text-muted font-bold">Items</span></p>
+                    </div>
+                </div>
+                <div className="bg-surface p-4 rounded-3xl border border-border-subtle shadow-sm flex items-center gap-4">
+                    <div className="size-10 rounded-2xl bg-green-500/10 flex items-center justify-center text-green-500">
+                        <TrendingUp size={20} />
+                    </div>
+                    <div>
+                        <p className="text-[10px] font-black text-text-muted uppercase tracking-widest">Avg Gross Margin</p>
+                        <p className="text-xl font-black text-text-main leading-none">{stats.avgMargin}% <span className="text-xs text-text-muted font-bold">Profit</span></p>
                     </div>
                 </div>
             </div>
@@ -128,7 +151,12 @@ export default function MenuAnalyticsView({ items, inventoryItems, categories }:
                                                 <div key={v.id} className="bg-surface-light/40 p-4 rounded-2xl border border-border-subtle/50 space-y-4">
                                                     <div className="flex items-center justify-between">
                                                         <span className="text-[10px] font-black text-text-main uppercase tracking-widest bg-surface-light px-3 py-1 rounded-lg border border-border-subtle">{v.label}</span>
-                                                        {v.inventoryConfig?.mode === 'recipe' && <ScrollText size={14} className="text-blue-500 opacity-70" />}
+                                                        <div className="text-right">
+                                                            <p className={`text-[10px] font-black ${(v.price - (v.costPrice || 0)) >= 0 ? 'text-green-500' : 'text-red-500'}`}>
+                                                                P: Rs. {(v.price - (v.costPrice || 0)).toLocaleString()}
+                                                            </p>
+                                                            <p className="text-[7px] text-text-muted font-bold uppercase tracking-widest opacity-60">Cost: Rs. {v.costPrice?.toLocaleString() || '-'}</p>
+                                                        </div>
                                                     </div>
                                                     <StockIndicator
                                                         current={v.inventoryConfig?.currentStock}
@@ -149,14 +177,28 @@ export default function MenuAnalyticsView({ items, inventoryItems, categories }:
                                             ))}
                                         </div>
                                     ) : (
-                                        <div className="space-y-6">
-                                            <div className="bg-surface-light/40 p-4 rounded-2xl border border-border-subtle/50">
-                                                <p className="text-[8px] font-black text-text-muted uppercase tracking-widest mb-3 opacity-60 ml-1">Live Inventory</p>
-                                                <StockIndicator
-                                                    current={item.inventoryConfig?.currentStock}
-                                                    total={item.inventoryConfig?.totalStock}
-                                                    mode={item.inventoryConfig?.mode}
-                                                />
+                                        <div className="space-y-4">
+                                            <div className="grid grid-cols-2 gap-4">
+                                                <div className="bg-surface-light/40 p-4 rounded-2xl border border-border-subtle/50">
+                                                    <p className="text-[8px] font-black text-text-muted uppercase tracking-widest mb-3 opacity-60 ml-1">Financials</p>
+                                                    <div className="space-y-1">
+                                                        <p className="text-[10px] font-bold text-text-main flex justify-between">Sale: <span>Rs. {item.price.toLocaleString()}</span></p>
+                                                        <p className="text-[10px] font-bold text-text-muted flex justify-between">Cost: <span>Rs. {item.costPrice?.toLocaleString() || '-'}</span></p>
+                                                        <div className="h-[1px] bg-border-subtle/30 my-2" />
+                                                        <p className={`text-xs font-black flex justify-between ${(item.price - (item.costPrice || 0)) >= 0 ? 'text-green-500' : 'text-red-500'}`}>
+                                                            Profit: <span>Rs. {(item.price - (item.costPrice || 0)).toLocaleString()}</span>
+                                                        </p>
+                                                    </div>
+                                                </div>
+                                                <div className="bg-surface-light/40 p-4 rounded-2xl border border-border-subtle/50">
+                                                    <p className="text-[8px] font-black text-text-muted uppercase tracking-widest mb-3 opacity-60 ml-1">Live Inventory</p>
+                                                    <StockIndicator
+                                                        current={item.inventoryConfig?.currentStock}
+                                                        total={item.inventoryConfig?.totalStock}
+                                                        mode={item.inventoryConfig?.mode}
+                                                        compact
+                                                    />
+                                                </div>
                                             </div>
                                             {item.inventoryConfig?.mode === 'recipe' && (
                                                 <div className="bg-blue-500/5 p-4 rounded-2xl border border-blue-500/10 space-y-3">
@@ -168,11 +210,6 @@ export default function MenuAnalyticsView({ items, inventoryItems, categories }:
                                                         ingredientMap={ingredientNameMap}
                                                         compact
                                                     />
-                                                </div>
-                                            )}
-                                            {item.inventoryConfig?.mode === 'none' && (
-                                                <div className="p-6 border border-dashed border-border-subtle rounded-3xl opacity-40 text-center">
-                                                    <p className="text-[10px] text-text-muted font-bold uppercase tracking-widest italic leading-relaxed">Inventory tracking disabled for this item</p>
                                                 </div>
                                             )}
                                         </div>
@@ -191,6 +228,7 @@ export default function MenuAnalyticsView({ items, inventoryItems, categories }:
                                 <tr className="border-b border-border-subtle bg-surface-light/30 text-nowrap">
                                     <th className="px-8 py-6 text-[10px] font-black text-text-muted uppercase tracking-widest min-w-[200px]">Menu Item Details</th>
                                     <th className="px-8 py-6 text-[10px] font-black text-text-muted uppercase tracking-widest w-[120px]">Configuration</th>
+                                    <th className="px-8 py-6 text-[10px] font-black text-text-muted uppercase tracking-widest text-center">Financial Analysis</th>
                                     <th className="px-8 py-6 text-[10px] font-black text-text-muted uppercase tracking-widest text-center">Inventory & Recipe Analysis</th>
                                 </tr>
                             </thead>
@@ -243,18 +281,52 @@ export default function MenuAnalyticsView({ items, inventoryItems, categories }:
                                                     )}
                                                 </div>
                                             </td>
+                                            <td className="px-8 py-7 align-top min-w-[150px]">
+                                                <div className="flex flex-col gap-3">
+                                                    {hasVariants ? (
+                                                        <div className="space-y-2">
+                                                            <p className="text-[8px] font-black text-text-muted uppercase tracking-widest opacity-50">Profit Range</p>
+                                                            <div className="flex items-center gap-2">
+                                                                <span className="text-[13px] font-black text-green-500">
+                                                                    Max Rs. {Math.max(...item.variants!.map(v => (v.price || 0) - (v.costPrice || 0))).toLocaleString()}
+                                                                </span>
+                                                            </div>
+                                                        </div>
+                                                    ) : (
+                                                        <div className="space-y-2">
+                                                            <div className="flex justify-between items-center text-[11px] font-bold">
+                                                                <span className="text-text-muted">Sale:</span>
+                                                                <span className="text-text-main">Rs. {item.price.toLocaleString()}</span>
+                                                            </div>
+                                                            <div className="flex justify-between items-center text-[11px] font-bold">
+                                                                <span className="text-text-muted">Cost:</span>
+                                                                <span className="text-text-main">Rs. {item.costPrice?.toLocaleString() || '-'}</span>
+                                                            </div>
+                                                            <div className="h-[1px] bg-border-subtle/30 my-1" />
+                                                            <div className={`flex justify-between items-center text-sm font-black ${(item.price - (item.costPrice || 0)) >= 0 ? 'text-green-500' : 'text-red-500'}`}>
+                                                                <span>Profit:</span>
+                                                                <span>Rs. {(item.price - (item.costPrice || 0)).toLocaleString()}</span>
+                                                            </div>
+                                                        </div>
+                                                    )}
+                                                </div>
+                                            </td>
                                             <td className="px-8 py-7 align-top">
                                                 <div className="flex flex-wrap gap-6 justify-center">
                                                     {hasVariants ? (
                                                         item.variants?.map(v => (
                                                             <div key={v.id} className="min-w-[280px] max-w-[320px] flex-1 bg-surface-light/30 p-5 rounded-[32px] border border-border-subtle/50 space-y-6 transition-all duration-300 hover:bg-surface-light/50">
                                                                 <div className="flex items-center justify-between border-b border-border-subtle/30 pb-3">
-                                                                    <span className="text-[11px] font-black text-text-main uppercase tracking-widest">{v.label}</span>
-                                                                    {v.inventoryConfig?.mode === 'recipe' && (
-                                                                        <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-blue-500/10 text-blue-500 text-[8px] font-black uppercase">
-                                                                            <ScrollText size={10} /> Recipe
-                                                                        </div>
-                                                                    )}
+                                                                    <div className="min-w-0">
+                                                                        <p className="text-[11px] font-black text-text-main uppercase tracking-widest leading-none">{v.label}</p>
+                                                                        <p className="text-[7px] text-text-muted font-bold uppercase mt-1 opacity-60">Price: Rs. {v.price.toLocaleString()}</p>
+                                                                    </div>
+                                                                    <div className="text-right">
+                                                                        <p className={`text-[12px] font-black leading-none ${(v.price - (v.costPrice || 0)) >= 0 ? 'text-green-500' : 'text-red-500'}`}>
+                                                                            Rs. {(v.price - (v.costPrice || 0)).toLocaleString()}
+                                                                        </p>
+                                                                        <p className="text-[7px] text-text-muted font-bold uppercase mt-1 opacity-60">Profit</p>
+                                                                    </div>
                                                                 </div>
                                                                 <div className="grid grid-cols-1 gap-5">
                                                                     <StockIndicator
@@ -304,7 +376,7 @@ export default function MenuAnalyticsView({ items, inventoryItems, categories }:
                                                 </div>
                                             </td>
                                         </tr>
-                                    )
+                                    );
                                 })}
                             </tbody>
                         </table>
@@ -317,7 +389,7 @@ export default function MenuAnalyticsView({ items, inventoryItems, categories }:
 
 function StockIndicator({ current, total, mode, compact }: { current?: number, total?: number, mode?: string, compact?: boolean }) {
     if (mode === 'none' || !mode) return <span className="text-[10px] text-text-muted/50 font-bold uppercase tracking-widest">—</span>;
-    if (mode === 'recipe') return <span className="text-[10px] text-blue-500/80 font-black uppercase tracking-widest italic flex items-center gap-1 italic">Deducted on Sale</span>;
+    if (mode === 'recipe') return <span className="text-[10px] text-blue-500/80 font-black uppercase tracking-widest italic flex items-center gap-1">Deducted on Sale</span>;
 
     const curr = current || 0;
     const tot = total || 0;

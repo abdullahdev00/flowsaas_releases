@@ -47,6 +47,8 @@ export const updateAnalyticsVault = async (order: any, oldStatus: string | null,
             const netAmount = (order.total || 0) - ((order.tax || 0) + (order.deliveryFee || 0) + (order.packagingCharges || 0));
             updates['totals.netAmount'] = increment(netAmount);
 
+            let totalOrderCost = 0;
+
             const paymentMethod = order.paymentMethod || 'cash';
             const deliveryMethod = order.deliveryMethod || 'pickup';
             updates[`breakdowns.payment.${paymentMethod}`] = increment(1);
@@ -58,6 +60,12 @@ export const updateAnalyticsVault = async (order: any, oldStatus: string | null,
                 const categoryId = item.category;
                 const itemRevenue = (item.price || 0) * (item.quantity || 1);
 
+                // Determine item cost price
+                const cp = item.selectedVariant?.costPrice || item.costPrice || 0;
+                const itemCost = cp * (item.quantity || 1);
+                const itemProfit = itemRevenue - itemCost;
+                totalOrderCost += itemCost;
+
                 if (itemKey) {
                     const displayName = item.selectedVariant?.label
                         ? `${item.title || 'Unknown'} (${item.selectedVariant.label})`
@@ -66,12 +74,19 @@ export const updateAnalyticsVault = async (order: any, oldStatus: string | null,
                     updates[`insights.items.${itemKey}.name`] = displayName;
                     updates[`insights.items.${itemKey}.qty`] = increment(item.quantity || 1);
                     updates[`insights.items.${itemKey}.revenue`] = increment(itemRevenue);
+                    updates[`insights.items.${itemKey}.cost`] = increment(itemCost);
+                    updates[`insights.items.${itemKey}.profit`] = increment(itemProfit);
                 }
 
                 if (categoryId) {
-                    updates[`insights.categories.${categoryId}`] = increment(itemRevenue);
+                    updates[`insights.categories_revenue.${categoryId}`] = increment(itemRevenue);
+                    updates[`insights.categories_profit.${categoryId}`] = increment(itemProfit);
                 }
             });
+
+            updates['totals.cost'] = increment(totalOrderCost);
+            updates['totals.profit'] = increment(netAmount - totalOrderCost);
+
         } else if (isMovedFromCompleted) {
             updates['totals.revenue'] = increment(-(order.total || 0));
             updates['totals.orderCount'] = increment(-1);
@@ -81,6 +96,8 @@ export const updateAnalyticsVault = async (order: any, oldStatus: string | null,
 
             const netAmount = (order.total || 0) - ((order.tax || 0) + (order.deliveryFee || 0) + (order.packagingCharges || 0));
             updates['totals.netAmount'] = increment(-netAmount);
+
+            let totalOrderCost = 0;
 
             const paymentMethod = order.paymentMethod || 'cash';
             const deliveryMethod = order.deliveryMethod || 'pickup';
@@ -93,15 +110,26 @@ export const updateAnalyticsVault = async (order: any, oldStatus: string | null,
                 const categoryId = item.category;
                 const itemRevenue = (item.price || 0) * (item.quantity || 1);
 
+                const cp = item.selectedVariant?.costPrice || item.costPrice || 0;
+                const itemCost = cp * (item.quantity || 1);
+                const itemProfit = itemRevenue - itemCost;
+                totalOrderCost += itemCost;
+
                 if (itemKey) {
                     updates[`insights.items.${itemKey}.qty`] = increment(-(item.quantity || 1));
                     updates[`insights.items.${itemKey}.revenue`] = increment(-itemRevenue);
+                    updates[`insights.items.${itemKey}.cost`] = increment(-itemCost);
+                    updates[`insights.items.${itemKey}.profit`] = increment(-itemProfit);
                 }
 
                 if (categoryId) {
-                    updates[`insights.categories.${categoryId}`] = increment(-itemRevenue);
+                    updates[`insights.categories_revenue.${categoryId}`] = increment(-itemRevenue);
+                    updates[`insights.categories_profit.${categoryId}`] = increment(-itemProfit);
                 }
             });
+
+            updates['totals.cost'] = increment(-totalOrderCost);
+            updates['totals.profit'] = increment(-(netAmount - totalOrderCost));
         }
 
         // 3. Execution using updateDoc to correctly handle nested paths

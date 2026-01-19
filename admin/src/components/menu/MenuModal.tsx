@@ -8,6 +8,7 @@ interface Variant {
     id: string;
     label: string;
     price: number;
+    costPrice: number;
     isAvailable: boolean;
     inventoryConfig?: {
         mode: 'none' | 'stock' | 'recipe' | 'ready';
@@ -29,6 +30,7 @@ export default function MenuModal({ onClose, editingItem, categories }: MenuModa
     const [formData, setFormData] = useState({
         title: editingItem?.title || '',
         price: editingItem?.price || 0,
+        costPrice: editingItem?.costPrice || 0,
         category: editingItem?.category || (categories.length > 0 ? categories[0].id : ''),
         description: editingItem?.description || '',
         imageUrl: editingItem?.imageUrl || '',
@@ -62,6 +64,7 @@ export default function MenuModal({ onClose, editingItem, categories }: MenuModa
             id: Math.random().toString(36).substr(2, 9),
             label: '',
             price: 0,
+            costPrice: 0,
             isAvailable: true,
             inventoryConfig: {
                 mode: 'none',
@@ -218,19 +221,39 @@ export default function MenuModal({ onClose, editingItem, categories }: MenuModa
 
                             <div className="grid grid-cols-2 gap-3 sm:gap-4">
                                 <div className="space-y-2">
-                                    <label className="text-[10px] font-bold text-text-muted uppercase tracking-widest ml-1">Base Price</label>
+                                    <div className="flex justify-between items-center">
+                                        <label className="text-[10px] font-bold text-text-muted uppercase tracking-widest ml-1">Base Price</label>
+                                        {formData.price > 0 && formData.costPrice > 0 && (
+                                            <span className={`text-[8px] font-black uppercase ${(formData.price - formData.costPrice) >= 0 ? 'text-green-500' : 'text-red-500'}`}>
+                                                Profit: Rs. {(formData.price - formData.costPrice).toFixed(0)}
+                                            </span>
+                                        )}
+                                    </div>
                                     <input
                                         required
                                         type="number"
                                         step="0.01"
-                                        className="w-full bg-surface-lighter border border-border-subtle rounded-xl py-2.5 sm:py-3 px-4 text-text-main text-sm focus:ring-1 focus:ring-primary outline-none placeholder:text-text-muted/50"
+                                        className="w-full bg-surface-lighter border border-border-subtle rounded-xl py-2.5 sm:py-3 px-4 text-text-main text-sm focus:ring-1 focus:ring-primary outline-none placeholder:text-text-muted/50 font-mono"
                                         value={formData.price || ''}
                                         onChange={e => {
                                             const val = e.target.value;
                                             setFormData({ ...formData, price: val === '' ? 0 : parseFloat(val) });
                                         }}
                                     />
-                                    <p className="text-[8px] text-text-muted italic mt-1">*Used if no variants are added</p>
+                                </div>
+                                <div className="space-y-2">
+                                    <label className="text-[10px] font-bold text-text-muted uppercase tracking-widest ml-1">Cost Price</label>
+                                    <input
+                                        required
+                                        type="number"
+                                        step="0.01"
+                                        className="w-full bg-surface-lighter border border-border-subtle rounded-xl py-2.5 sm:py-3 px-4 text-text-main text-sm focus:ring-1 focus:ring-primary outline-none placeholder:text-text-muted/50 font-mono"
+                                        value={formData.costPrice || ''}
+                                        onChange={e => {
+                                            const val = e.target.value;
+                                            setFormData({ ...formData, costPrice: val === '' ? 0 : parseFloat(val) });
+                                        }}
+                                    />
                                 </div>
                                 <div className="space-y-2">
                                     <label className="text-[10px] font-bold text-text-muted uppercase tracking-widest ml-1">Category</label>
@@ -494,20 +517,41 @@ export default function MenuModal({ onClose, editingItem, categories }: MenuModa
                                                     onChange={e => updateVariant(v.id, 'label', e.target.value)}
                                                 />
                                             </div>
-                                            <div className="sm:col-span-3">
+                                            <div className="sm:col-span-2">
                                                 <div className="relative">
-                                                    <span className="absolute left-3 top-1/2 -translate-y-1/2 text-[10px] font-bold text-text-muted">Rs.</span>
+                                                    <span className="absolute left-2 top-1/2 -translate-y-1/2 text-[8px] font-bold text-text-muted">Sell</span>
                                                     <input
                                                         required
                                                         type="number"
                                                         placeholder="Price"
-                                                        className="w-full bg-surface border border-border-subtle rounded-xl py-2 pl-9 pr-4 text-text-main text-xs focus:ring-1 focus:ring-primary outline-none font-mono"
+                                                        className="w-full bg-surface border border-border-subtle rounded-xl py-2 pl-8 pr-3 text-text-main text-[10px] focus:ring-1 focus:ring-primary outline-none font-mono"
                                                         value={v.price || ''}
                                                         onChange={e => updateVariant(v.id, 'price', parseFloat(e.target.value) || 0)}
                                                     />
                                                 </div>
                                             </div>
-                                            <div className="sm:col-span-3 flex items-center justify-center gap-2">
+                                            <div className="sm:col-span-2">
+                                                <div className="relative">
+                                                    <span className="absolute left-2 top-1/2 -translate-y-1/2 text-[8px] font-bold text-text-muted">Cost</span>
+                                                    <input
+                                                        required
+                                                        type="number"
+                                                        placeholder="Cost"
+                                                        className="w-full bg-surface border border-border-subtle rounded-xl py-2 pl-8 pr-3 text-text-main text-[10px] focus:ring-1 focus:ring-primary outline-none font-mono"
+                                                        value={v.costPrice || ''}
+                                                        onChange={e => updateVariant(v.id, 'costPrice', parseFloat(e.target.value) || 0)}
+                                                    />
+                                                </div>
+                                            </div>
+                                            <div className="sm:col-span-2 flex items-center justify-center gap-2">
+                                                <div className="text-center">
+                                                    <p className="text-[7px] font-black text-text-muted uppercase tracking-tighter">Profit</p>
+                                                    <p className={`text-[10px] font-black ${(v.price - v.costPrice) >= 0 ? 'text-green-500' : 'text-red-500'}`}>
+                                                        {(v.price - v.costPrice).toFixed(0)}
+                                                    </p>
+                                                </div>
+                                            </div>
+                                            <div className="sm:col-span-2 flex items-center justify-center gap-2">
                                                 <button
                                                     type="button"
                                                     onClick={() => {
@@ -517,14 +561,13 @@ export default function MenuModal({ onClose, editingItem, categories }: MenuModa
                                                             mode: current.mode === 'none' ? 'stock' : (current.mode === 'stock' ? 'recipe' : 'none')
                                                         });
                                                     }}
-                                                    className={`flex-1 flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl border text-[9px] font-black uppercase tracking-tight transition-all ${v.inventoryConfig?.mode === 'none' || !v.inventoryConfig?.mode
+                                                    className={`w-full flex items-center justify-center gap-1.5 py-2 px-1 rounded-xl border text-[8px] font-black uppercase tracking-tight transition-all ${v.inventoryConfig?.mode === 'none' || !v.inventoryConfig?.mode
                                                         ? 'bg-surface border-border-subtle text-text-muted'
                                                         : v.inventoryConfig?.mode === 'stock'
                                                             ? 'bg-blue-500/10 border-blue-500/20 text-blue-500'
                                                             : 'bg-orange-500/10 border-orange-500/20 text-orange-500'
                                                         }`}
                                                 >
-                                                    {v.inventoryConfig?.mode === 'recipe' ? <ScrollText className="w-3 h-3" /> : (v.inventoryConfig?.mode === 'stock' || v.inventoryConfig?.mode === 'ready' ? <Zap className="w-3 h-3" /> : <XCircle className="w-3 h-3" />)}
                                                     {v.inventoryConfig?.mode === 'recipe' ? 'Recipe' : (v.inventoryConfig?.mode === 'stock' || v.inventoryConfig?.mode === 'ready' ? 'Stock' : 'No Track')}
                                                 </button>
                                             </div>

@@ -13,6 +13,7 @@ interface Variant {
     id: string;
     label: string;
     price: number;
+    costPrice: number;
     isAvailable: boolean;
 }
 
@@ -20,6 +21,7 @@ interface Product {
     id: string;
     title: string;
     price: number;
+    costPrice: number;
     imageUrl: string;
     variants?: Variant[];
 }
@@ -31,6 +33,7 @@ export default function DealModal({ onClose, editingDeal }: DealModalProps) {
     const [formData, setFormData] = useState({
         title: editingDeal?.title || '',
         price: editingDeal?.price || 0,
+        costPrice: editingDeal?.costPrice || 0,
         originalPrice: editingDeal?.originalPrice || 0,
         description: editingDeal?.description || '',
         imageUrl: editingDeal?.imageUrl || '',
@@ -40,6 +43,7 @@ export default function DealModal({ onClose, editingDeal }: DealModalProps) {
             productTitle: string;
             quantity: number;
             price: number;
+            costPrice: number;
             isFree?: boolean;
             variantLabel?: string;
             variantId?: string;
@@ -53,6 +57,7 @@ export default function DealModal({ onClose, editingDeal }: DealModalProps) {
                 id: doc.id,
                 title: doc.data().title,
                 price: doc.data().price,
+                costPrice: doc.data().costPrice || 0,
                 imageUrl: doc.data().imageUrl,
                 variants: doc.data().variants || []
             })) as Product[];
@@ -61,8 +66,10 @@ export default function DealModal({ onClose, editingDeal }: DealModalProps) {
         fetchProducts();
     }, []);
 
-    const calculateOriginalPrice = (items: any[]) => {
-        return items.reduce((total, item) => total + (item.price * item.quantity), 0);
+    const calculateTotals = (items: any[]) => {
+        const originalPrice = items.reduce((total, item) => total + (item.price * item.quantity), 0);
+        const costPrice = items.reduce((total, item) => total + (item.costPrice * item.quantity), 0);
+        return { originalPrice, costPrice };
     };
 
     const handleAddItem = (product: Product, variant?: Variant) => {
@@ -84,18 +91,20 @@ export default function DealModal({ onClose, editingDeal }: DealModalProps) {
                 productTitle: product.title,
                 quantity: 1,
                 price: variant ? variant.price : product.price,
+                costPrice: variant ? variant.costPrice : product.costPrice,
                 isFree: false,
                 variantLabel: variant?.label,
                 variantId: variant?.id
             }];
         }
 
-        const newOriginalPrice = calculateOriginalPrice(newItems);
+        const totals = calculateTotals(newItems);
         setFormData({
             ...formData,
             items: newItems,
-            originalPrice: newOriginalPrice,
-            price: formData.price === 0 ? newOriginalPrice : formData.price
+            originalPrice: totals.originalPrice,
+            costPrice: totals.costPrice,
+            price: formData.price === 0 ? totals.originalPrice : formData.price
         });
     };
 
@@ -103,10 +112,12 @@ export default function DealModal({ onClose, editingDeal }: DealModalProps) {
         const newItems = formData.items.filter((i: any) =>
             variantId ? !(i.productId === productId && i.variantId === variantId) : !(i.productId === productId && !i.variantId)
         );
+        const totals = calculateTotals(newItems);
         setFormData({
             ...formData,
             items: newItems,
-            originalPrice: calculateOriginalPrice(newItems)
+            originalPrice: totals.originalPrice,
+            costPrice: totals.costPrice
         });
     };
 
@@ -118,10 +129,12 @@ export default function DealModal({ onClose, editingDeal }: DealModalProps) {
                 : (i.productId === productId && !i.variantId);
             return isMatch ? { ...i, quantity } : i;
         });
+        const totals = calculateTotals(newItems);
         setFormData({
             ...formData,
             items: newItems,
-            originalPrice: calculateOriginalPrice(newItems)
+            originalPrice: totals.originalPrice,
+            costPrice: totals.costPrice
         });
     };
 
@@ -132,10 +145,13 @@ export default function DealModal({ onClose, editingDeal }: DealModalProps) {
                 : (i.productId === productId && !i.variantId);
             return isMatch ? { ...i, isFree: !i.isFree } : i;
         });
+        const totals = calculateTotals(newItems);
         setFormData({
             ...formData,
             items: newItems,
-            originalPrice: calculateOriginalPrice(newItems)
+            originalPrice: totals.originalPrice,
+            // Cost price doesn't change if item is free for customer
+            // costPrice: totals.costPrice 
         });
     };
 
@@ -416,6 +432,34 @@ export default function DealModal({ onClose, editingDeal }: DealModalProps) {
                                             setFormData({ ...formData, price: val === '' ? 0 : parseFloat(val) });
                                         }}
                                     />
+                                </div>
+                            </div>
+
+                            <div className="grid grid-cols-2 gap-4 bg-red-500/5 p-6 rounded-3xl border border-red-500/10">
+                                <div className="space-y-1">
+                                    <div className="flex justify-between items-center">
+                                        <label className="text-[9px] font-black text-text-muted uppercase tracking-widest">Total Cost</label>
+                                        <span className={`text-[9px] font-black uppercase ${(formData.price - formData.costPrice) >= 0 ? 'text-green-500' : 'text-red-500'}`}>
+                                            Profit: Rs. {(formData.price - formData.costPrice).toFixed(0)}
+                                        </span>
+                                    </div>
+                                    <input
+                                        required
+                                        type="number"
+                                        step="0.01"
+                                        className="w-full bg-transparent border-b-2 border-red-500/30 py-1 text-2xl font-mono font-black text-text-main focus:border-red-500 outline-none transition-all placeholder:text-text-muted"
+                                        value={formData.costPrice || ''}
+                                        onChange={e => {
+                                            const val = e.target.value;
+                                            setFormData({ ...formData, costPrice: val === '' ? 0 : parseFloat(val) });
+                                        }}
+                                    />
+                                </div>
+                                <div className="space-y-1 flex flex-col justify-center">
+                                    <label className="text-[9px] font-black text-text-muted uppercase tracking-widest">Margin</label>
+                                    <p className={`text-2xl font-mono font-black ${(formData.price - formData.costPrice) >= 0 ? 'text-green-500' : 'text-red-500'}`}>
+                                        {formData.price > 0 ? (((formData.price - formData.costPrice) / formData.price) * 100).toFixed(1) : 0}%
+                                    </p>
                                 </div>
                             </div>
 

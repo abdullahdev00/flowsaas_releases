@@ -509,6 +509,7 @@ export default function OrderTaker() {
                     id: item.id,
                     title: item.title,
                     price: item.price,
+                    costPrice: item.costPrice || 0,
                     quantity: item.quantity,
                     imageUrl: item.imageUrl,
                     category: item.category,

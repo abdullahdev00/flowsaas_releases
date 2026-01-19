@@ -3,6 +3,7 @@ export interface Variant {
     label: string;
     price: number;
     isAvailable: boolean;
+    costPrice?: number;
 }
 
 export interface MenuItem {
@@ -13,6 +14,7 @@ export interface MenuItem {
     imageUrl: string;
     category: string;
     isAvailable: boolean;
+    costPrice?: number;
     items?: any[];
     variants?: Variant[];
 }

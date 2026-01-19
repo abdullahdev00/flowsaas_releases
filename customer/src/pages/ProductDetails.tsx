@@ -107,6 +107,7 @@ export default function ProductDetails() {
             id: activeItem.id,
             title: activeItem.title,
             price: selectedVariant ? selectedVariant.price : activeItem.price,
+            costPrice: selectedVariant ? selectedVariant.costPrice : activeItem.costPrice,
             imageUrl: activeItem.imageUrl,
             description: activeItem.description,
             category: activeItem.isDeal ? 'deals' : activeItem.category,

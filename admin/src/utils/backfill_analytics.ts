@@ -42,7 +42,19 @@ export const syncVaultDates = async (
         const querySnapshot = await getDocs(q);
         const allOrders = querySnapshot.docs;
 
-        if (allOrders.length === 0) return true;
+        // 1.5 Fetch current products/deals for cost fallback
+        const [prodSnap, dealSnap] = await Promise.all([
+            getDocs(collection(db, 'products')),
+            getDocs(collection(db, 'deals'))
+        ]);
+        const productsMap = prodSnap.docs.reduce((acc: any, d) => {
+            acc[d.id] = d.data();
+            return acc;
+        }, {});
+        const dealsMap = dealSnap.docs.reduce((acc: any, d) => {
+            acc[d.id] = d.data();
+            return acc;
+        }, {});
 
         // 2. Group and aggregate orders by date
         const dailyAggregates: Record<string, any> = {};
@@ -61,7 +73,7 @@ export const syncVaultDates = async (
             if (!dailyAggregates[dateId]) {
                 dailyAggregates[dateId] = {
                     metadata: { date: dateId, lastUpdated: Timestamp.now(), isVerified: false },
-                    totals: { revenue: 0, orderCount: 0, discount: 0, tax: 0, netRevenue: 0 },
+                    totals: { revenue: 0, orderCount: 0, discount: 0, tax: 0, cost: 0, profit: 0, netAmount: 0 },
                     breakdowns: {
                         status: {},
                         payment: {},
@@ -69,7 +81,8 @@ export const syncVaultDates = async (
                     },
                     insights: {
                         items: {},
-                        categories: {}
+                        categories_revenue: {},
+                        categories_profit: {}
                     }
                 };
             }
@@ -79,44 +92,70 @@ export const syncVaultDates = async (
             const method = data.deliveryMethod || 'dine_in';
             const payment = data.paymentMethod || 'cash';
 
-            agg.totals.orderCount++;
+            agg.breakdowns.status[status] = (agg.breakdowns.status[status] || 0) + 1;
+
             if (status === 'completed') {
+                agg.totals.orderCount++;
                 agg.totals.revenue += (data.total || 0);
                 agg.totals.discount += (data.discount || 0);
                 agg.totals.tax += (data.tax || 0);
-                agg.totals.netRevenue += (data.subtotal || 0);
-            }
 
-            agg.breakdowns.status[status] = (agg.breakdowns.status[status] || 0) + 1;
-            agg.breakdowns.method[method] = (agg.breakdowns.method[method] || 0) + 1;
-            agg.breakdowns.payment[payment] = (agg.breakdowns.payment[payment] || 0) + 1;
+                const netAmount = (data.total || 0) - ((data.tax || 0) + (data.deliveryFee || 0) + (data.packagingCharges || 0));
+                agg.totals.netAmount += netAmount;
 
-            if (status === 'completed' && data.items) {
-                data.items.forEach((item: any) => {
-                    const variantId = item.selectedVariant?.id || '';
-                    const itemKey = variantId ? `${item.id}-${variantId}` : item.id;
-                    const variantLabel = item.selectedVariant?.label ? ` (${item.selectedVariant.label})` : '';
-                    const displayName = `${item.title || 'Unknown'}${variantLabel}`;
+                agg.breakdowns.method[method] = (agg.breakdowns.method[method] || 0) + 1;
+                agg.breakdowns.payment[payment] = (agg.breakdowns.payment[payment] || 0) + 1;
 
-                    if (!agg.insights.items[itemKey]) {
-                        agg.insights.items[itemKey] = {
-                            name: displayName,
-                            category: item.category || 'Uncategorized',
-                            count: 0,
-                            revenue: 0,
-                            price: item.price
-                        };
-                    }
-                    agg.insights.items[itemKey].count += (item.quantity || 1);
-                    agg.insights.items[itemKey].revenue += ((item.price || 0) * (item.quantity || 1));
+                if (data.items) {
+                    let orderCost = 0;
+                    data.items.forEach((item: any) => {
+                        const variantId = item.selectedVariant?.id || '';
+                        const itemKey = variantId ? `${item.id}-${variantId}` : item.id;
+                        const variantLabel = item.selectedVariant?.label ? ` (${item.selectedVariant.label})` : '';
+                        const displayName = `${item.title || 'Unknown'}${variantLabel}`;
+                        const categoryId = item.category || 'Uncategorized';
 
-                    const catName = item.category || 'Uncategorized';
-                    if (!agg.insights.categories[catName]) {
-                        agg.insights.categories[catName] = { count: 0, revenue: 0 };
-                    }
-                    agg.insights.categories[catName].count += (item.quantity || 1);
-                    agg.insights.categories[catName].revenue += (item.price * (item.quantity || 1));
-                });
+                        const itemRevenue = (item.price || 0) * (item.quantity || 1);
+
+                        // Cost Fallback
+                        let cp = item.costPrice || item.selectedVariant?.costPrice;
+                        if (cp === undefined) {
+                            const master = productsMap[item.id] || dealsMap[item.id];
+                            if (master) {
+                                if (variantId && master.variants) {
+                                    const v = master.variants.find((v: any) => v.id === variantId);
+                                    cp = v?.costPrice || 0;
+                                } else {
+                                    cp = master.costPrice || 0;
+                                }
+                            }
+                        }
+
+                        const itemCost = (cp || 0) * (item.quantity || 1);
+                        const itemProfit = itemRevenue - itemCost;
+                        orderCost += itemCost;
+
+                        if (!agg.insights.items[itemKey]) {
+                            agg.insights.items[itemKey] = {
+                                name: displayName,
+                                qty: 0,
+                                revenue: 0,
+                                cost: 0,
+                                profit: 0
+                            };
+                        }
+                        agg.insights.items[itemKey].qty += (item.quantity || 1);
+                        agg.insights.items[itemKey].revenue += itemRevenue;
+                        agg.insights.items[itemKey].cost += itemCost;
+                        agg.insights.items[itemKey].profit += itemProfit;
+
+                        agg.insights.categories_revenue[categoryId] = (agg.insights.categories_revenue[categoryId] || 0) + itemRevenue;
+                        agg.insights.categories_profit[categoryId] = (agg.insights.categories_profit[categoryId] || 0) + itemProfit;
+                    });
+
+                    agg.totals.cost += orderCost;
+                    agg.totals.profit += (netAmount - orderCost);
+                }
             }
         });
 

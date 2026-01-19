@@ -4,7 +4,7 @@ import { db } from '../firebase';
 import {
     Calendar, ChevronDown, Wallet, Database, ShoppingCart,
     LineChart, Activity, ShieldCheck, TrendingUp,
-    TrendingDown, PieChart, Package, ArrowRight, ChevronUp, Package2
+    TrendingDown, PieChart, Package, ArrowRight, ChevronUp, Package2, BarChart3
 } from 'lucide-react';
 
 
@@ -13,6 +13,7 @@ export default function Analytics() {
     const [snapshots, setSnapshots] = useState<any[]>([]); // New: Daily snapshots from vault
     const [products, setProducts] = useState<any[]>([]);
     const [deals, setDeals] = useState<any[]>([]);
+    const [categories, setCategories] = useState<any[]>([]);
     const [loading, setLoading] = useState(true);
     const [selectedTimeRange, setSelectedTimeRange] = useState('Last 24 Hours');
     const [showFullPortfolio, setShowFullPortfolio] = useState(false);
@@ -83,11 +84,16 @@ export default function Analytics() {
             setDeals(snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() })));
         });
 
+        const unsubscribeCategories = onSnapshot(collection(db, 'categories'), (snapshot) => {
+            setCategories(snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() })));
+        });
+
         return () => {
             unsubscribeOrders();
             unsubscribeSnapshots();
             unsubscribeProducts();
             unsubscribeDeals();
+            unsubscribeCategories();
         };
     }, [selectedTimeRange]);
 
@@ -98,12 +104,24 @@ export default function Analytics() {
         const todayRevenue = completedOrders.reduce((sum, o) => sum + (o.total || 0), 0);
         const todayOrders = orders.length;
 
+        // Calculate today's profit
+        const todayProfit = completedOrders.reduce((sum, o) => {
+            const orderCost = o.items?.reduce((iSum: number, item: any) => {
+                const cp = item.selectedVariant?.costPrice || item.costPrice || 0;
+                return iSum + (cp * (item.quantity || 1));
+            }, 0) || 0;
+            const netAmount = (o.total || 0) - ((o.tax || 0) + (o.deliveryFee || 0) + (o.packagingCharges || 0));
+            return sum + (netAmount - orderCost);
+        }, 0);
+
         // Snapshot data from before today
         const histRevenue = snapshots.reduce((sum, s) => sum + (Number(s.totals?.revenue) || 0), 0);
+        const histProfit = snapshots.reduce((sum, s) => sum + (Number(s.totals?.profit) || 0), 0);
         const histOrders = snapshots.reduce((sum, s) => sum + (Number(s.totals?.orderCount) || 0), 0);
         const histCompletedCount = snapshots.reduce((sum, s) => sum + (Number(s.breakdowns?.status?.completed) || 0), 0);
 
         const totalRevenue = todayRevenue + histRevenue;
+        const totalProfit = todayProfit + histProfit;
         const totalOrdersCount = todayOrders + histOrders;
         const totalCompletedCount = completedOrders.length + histCompletedCount;
 
@@ -112,9 +130,10 @@ export default function Analytics() {
         const successRate = totalOrdersCount > 0 ? Math.round((totalCompletedCount / totalOrdersCount) * 100) : 0;
 
         return {
-            revenue: totalRevenue.toLocaleString('en-US', { minimumFractionDigits: 0 }),
+            revenue: totalRevenue.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }),
+            profit: totalProfit.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }),
             orders: totalOrdersCount.toLocaleString(),
-            avgValue: avgOrderValue.toLocaleString('en-US', { minimumFractionDigits: 0 }),
+            avgValue: avgOrderValue.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }),
             successRate: `${successRate}%`
         };
     }, [orders, snapshots]);
@@ -142,11 +161,20 @@ export default function Analytics() {
                         price: item.price || master?.price || 0,
                         sold: 0,
                         revenue: 0,
+                        cost: 0,
+                        profit: 0,
                         img: item.imageUrl || master?.imageUrl || ''
                     };
                 }
+
+                const itemRevenue = (item.price || 0) * (item.quantity || 1);
+                const cp = item.selectedVariant?.costPrice || item.costPrice || 0;
+                const itemCost = cp * (item.quantity || 1);
+
                 counts[key].sold += (item.quantity || 1);
-                counts[key].revenue += (item.price || 0) * (item.quantity || 1);
+                counts[key].revenue += itemRevenue;
+                counts[key].cost += itemCost;
+                counts[key].profit += (itemRevenue - itemCost);
             });
         });
 
@@ -168,11 +196,15 @@ export default function Analytics() {
                         price: master?.price || 0,
                         sold: 0,
                         revenue: 0,
+                        cost: 0,
+                        profit: 0,
                         img: master?.imageUrl || ''
                     };
                 }
                 counts[cleanId].sold += (data.qty || 0);
                 counts[cleanId].revenue += (data.revenue || 0);
+                counts[cleanId].cost += (data.cost || 0);
+                counts[cleanId].profit += (data.profit || 0);
             });
         });
 
@@ -180,8 +212,9 @@ export default function Analytics() {
     }, [orders, snapshots, products, deals]);
 
     const categoryStats = useMemo(() => {
-        const cats: Record<string, number> = {};
+        const cats: Record<string, { revenue: number, profit: number }> = {};
         let totalRevenue = 0;
+        let totalProfit = 0;
 
         // Today
         orders.forEach(order => {
@@ -189,26 +222,50 @@ export default function Analytics() {
             order.items?.forEach((item: any) => {
                 const cat = item.category || 'General';
                 const rev = (item.price || 0) * (item.quantity || 1);
-                cats[cat] = (cats[cat] || 0) + rev;
+                const cp = item.selectedVariant?.costPrice || item.costPrice || 0;
+                const cost = cp * (item.quantity || 1);
+                const profit = rev - cost;
+
+                if (!cats[cat]) cats[cat] = { revenue: 0, profit: 0 };
+                cats[cat].revenue += rev;
+                cats[cat].profit += profit;
                 totalRevenue += rev;
+                totalProfit += profit;
             });
         });
 
         // Historical
         snapshots.forEach(snapshot => {
-            const categories = snapshot.insights?.categories || {};
-            Object.entries(categories).forEach(([catId, revenue]) => {
-                const rev = Number(revenue) || 0;
-                cats[catId] = (cats[catId] || 0) + rev;
-                totalRevenue += rev;
+            // New structure uses categories_revenue and categories_profit
+            // Fallback to old 'categories' if needed
+            const catRevenues = snapshot.insights?.categories_revenue || snapshot.insights?.categories || {};
+            const catProfits = snapshot.insights?.categories_profit || {};
+
+            Object.entries(catRevenues).forEach(([catId, revenue]) => {
+                if (!cats[catId]) cats[catId] = { revenue: 0, profit: 0 };
+                cats[catId].revenue += (Number(revenue) || 0);
+                totalRevenue += (Number(revenue) || 0);
+            });
+
+            Object.entries(catProfits).forEach(([catId, profit]) => {
+                if (!cats[catId]) cats[catId] = { revenue: 0, profit: 0 };
+                cats[catId].profit += (Number(profit) || 0);
+                totalProfit += (Number(profit) || 0);
             });
         });
 
-        return Object.entries(cats).map(([label, rev]) => ({
-            label,
-            percent: totalRevenue > 0 ? Math.round((rev / totalRevenue) * 100) : 0
-        })).sort((a, b) => b.percent - a.percent);
-    }, [orders, snapshots]);
+        return Object.entries(cats)
+            .map(([id, data]) => {
+                const category = categories.find((c: any) => c.id === id);
+                return {
+                    label: category?.label || id,
+                    revenue: data.revenue,
+                    profit: data.profit,
+                    percent: totalRevenue > 0 ? (data.revenue / totalRevenue) * 100 : 0
+                };
+            })
+            .sort((a, b) => b.revenue - a.revenue);
+    }, [orders, snapshots, categories]);
 
     const revenueChartData = useMemo(() => {
         if (loading) return [];
@@ -303,13 +360,11 @@ export default function Analytics() {
                         </select>
                         <ChevronDown className="absolute right-4 top-1/2 -translate-y-1/2 text-text-muted pointer-events-none text-lg opacity-50" size={18} />
                     </div>
-
-
                 </div>
             </div>
 
             {/* Hyper-responsive Stat Cards Grid */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 md:gap-6">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4 md:gap-6">
                 <StatCard
                     label="Total Revenue"
                     value={`Rs. ${stats.revenue}`}
@@ -317,6 +372,14 @@ export default function Analytics() {
                     trendUp={true}
                     icon={<Wallet size={24} />}
                     bgIcon={<Wallet size={120} />}
+                />
+                <StatCard
+                    label="Estimated Profit"
+                    value={`Rs. ${stats.profit}`}
+                    trend="+12.4%"
+                    trendUp={true}
+                    icon={<Activity size={24} className="text-green-500" />}
+                    bgIcon={<BarChart3 size={120} />}
                 />
                 <StatCard
                     label="Total Orders"
@@ -327,7 +390,7 @@ export default function Analytics() {
                     bgIcon={<ShoppingCart size={120} />}
                 />
                 <StatCard
-                    label="Avg. Order Value"
+                    label="Avg. Value"
                     value={`Rs. ${stats.avgValue}`}
                     trend="+1.2%"
                     trendUp={true}
@@ -335,19 +398,19 @@ export default function Analytics() {
                     bgIcon={<Activity size={120} />}
                 />
                 <StatCard
-                    label="Order Success Rate"
+                    label="Success Rate"
                     value={stats.successRate}
                     trend="+0.4%"
                     trendUp={true}
-                    icon={<Activity size={24} />}
+                    icon={<ShieldCheck size={24} />}
                     bgIcon={<ShieldCheck size={120} />}
                 />
-            </div>
+            </div >
 
             {/* Performance Visualizations */}
-            <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+            < div className="grid grid-cols-1 lg:grid-cols-3 gap-6" >
                 {/* Revenue Momentum Chart */}
-                <div className="lg:col-span-2 bg-surface border border-border-subtle rounded-[2rem] md:rounded-[2.5rem] p-6 md:p-10 flex flex-col shadow-2xl relative overflow-hidden">
+                < div className="lg:col-span-2 bg-surface border border-border-subtle rounded-[2rem] md:rounded-[2.5rem] p-6 md:p-10 flex flex-col shadow-2xl relative overflow-hidden" >
                     <div className="absolute top-0 right-0 size-64 bg-primary/5 blur-[100px] -mr-32 -mt-32"></div>
 
                     <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-6 mb-12 relative z-10">
@@ -383,10 +446,10 @@ export default function Analytics() {
                             ))}
                         </div>
                     </div>
-                </div>
+                </div >
 
                 {/* Segment Allocation */}
-                <div className="bg-surface border border-border-subtle rounded-[2rem] md:rounded-[2.5rem] p-6 md:p-10 flex flex-col shadow-2xl relative overflow-hidden">
+                < div className="bg-surface border border-border-subtle rounded-[2rem] md:rounded-[2.5rem] p-6 md:p-10 flex flex-col shadow-2xl relative overflow-hidden" >
                     <div className="absolute bottom-0 left-0 size-64 bg-primary/5 blur-[100px] -ml-32 -mb-32"></div>
 
                     <h3 className="text-xl font-black text-text-main uppercase tracking-tight mb-8 relative z-10">Category Saturation</h3>
@@ -417,11 +480,11 @@ export default function Analytics() {
                             </div>
                         )}
                     </div>
-                </div>
-            </div>
+                </div >
+            </div >
 
             {/* High-Velocity Assets (Items) */}
-            <div className="lg:col-span-3 bg-surface border border-border-subtle rounded-[2rem] md:rounded-[2.5rem] flex flex-col overflow-hidden shadow-2xl">
+            < div className="lg:col-span-3 bg-surface border border-border-subtle rounded-[2rem] md:rounded-[2.5rem] flex flex-col overflow-hidden shadow-2xl" >
                 <div className="p-6 md:p-8 border-b border-border-subtle flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 bg-dark/20">
                     <div className="flex items-center gap-3">
                         <div className="size-8 rounded-lg bg-primary/10 border border-primary/20 flex items-center justify-center">
@@ -461,9 +524,10 @@ export default function Analytics() {
                                     name={item.name}
                                     variantLabel={item.variantLabel}
                                     category={item.category}
-                                    price={item.price.toFixed(0)}
+                                    price={item.price.toFixed(2)}
                                     sold={item.sold.toString()}
-                                    revenue={item.revenue.toFixed(0)}
+                                    revenue={item.revenue}
+                                    profit={item.profit}
                                     img={item.img}
                                 />
                             ))}
@@ -494,18 +558,23 @@ export default function Analytics() {
                                     {item.variantLabel && <span className="text-primary ml-1.5 opacity-80">[{item.variantLabel}]</span>}
                                 </p>
                                 <p className="text-text-muted text-[8px] font-black uppercase tracking-widest mt-0.5">{item.category}</p>
-                                <div className="flex items-center gap-3 mt-2">
-                                    <span className="text-primary font-black text-[10px]">Rs. {item.revenue.toFixed(0)}</span>
-                                    <span className="text-text-muted font-bold text-[8px] uppercase tracking-widest px-1.5 py-0.5 bg-surface-light rounded-md border border-border-subtle">
-                                        {item.sold} Sold
+                                <div className="flex flex-col gap-1 mt-2">
+                                    <div className="flex items-center gap-3">
+                                        <span className="text-primary font-black text-[10px]">Rev: Rs. {item.revenue.toFixed(2)}</span>
+                                        <span className={`font-black text-[10px] ${item.profit >= 0 ? 'text-green-500' : 'text-red-500'}`}>
+                                            Profit: Rs. {item.profit.toFixed(2)} ({item.revenue > 0 ? ((item.profit / item.revenue) * 100).toFixed(2) : 0}%)
+                                        </span>
+                                    </div>
+                                    <span className="text-text-muted font-bold text-[8px] uppercase tracking-widest px-1.5 py-0.5 bg-dark border border-border-subtle rounded-md w-fit">
+                                        {item.sold} Units Sold
                                     </span>
                                 </div>
                             </div>
                         </div>
                     ))}
                 </div>
-            </div>
-        </div>
+            </div >
+        </div >
     );
 }
 
@@ -557,7 +626,7 @@ function BarChartCol({ label, val1, val2, originalVal1, originalVal2, isActive, 
             {/* Value Hover Tooltip - Now outside the clipping container */}
             <div className={`absolute bottom-[calc(100%-40px)] left-1/2 -translate-x-1/2 transition-all duration-300 pointer-events-none z-30 ${isHovered ? 'opacity-100 -translate-y-2' : 'opacity-0 translate-y-2'}`}>
                 <div className="bg-black/95 backdrop-blur-md border border-white/20 text-white px-3 py-2 rounded-xl shadow-[0_10px_30px_rgba(0,0,0,0.5)] whitespace-nowrap flex flex-col items-center gap-0.5">
-                    <div className="text-primary font-black text-[10px] md:text-xs">Rs. {originalVal2.toLocaleString()}</div>
+                    <div className="text-primary font-black text-[10px] md:text-xs">Rs. {originalVal2.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</div>
                     <div className="text-gray-400 font-bold text-[8px] md:text-[9px] uppercase tracking-widest">{originalVal1} Orders</div>
                     {/* Tooltip Arrow */}
                     <div className="absolute top-full left-1/2 -translate-x-1/2 border-8 border-transparent border-t-black/95"></div>
@@ -593,7 +662,7 @@ function CategoryProgress({ label, percent, color }: any) {
         <div className="group/prog">
             <div className="flex justify-between items-end mb-3">
                 <span className="text-[10px] font-black text-text-muted uppercase tracking-[0.2em] group-hover/prog:text-text-main transition-colors">{label}</span>
-                <span className={`text-xs font-black tracking-tighter ${isPrimary ? 'text-primary' : 'text-text-main/60'}`}>{percent}%</span>
+                <span className={`text-xs font-black tracking-tighter ${isPrimary ? 'text-primary' : 'text-text-main/60'}`}>{percent.toFixed(2)}%</span>
             </div>
             <div className="w-full h-2.5 bg-dark/40 border border-border-subtle rounded-full overflow-hidden p-[2px]">
                 <div
@@ -607,7 +676,8 @@ function CategoryProgress({ label, percent, color }: any) {
     );
 }
 
-function TopItemRow({ name, variantLabel, category, price, sold, revenue, img }: any) {
+function TopItemRow({ name, variantLabel, category, price, sold, revenue, profit, img }: any) {
+    const profitMargin = revenue > 0 ? (profit / revenue) * 100 : 0;
     return (
         <tr className="group hover:bg-surface-light transition-colors border-b border-border-subtle">
             <td className="p-6 pl-8">
@@ -637,7 +707,13 @@ function TopItemRow({ name, variantLabel, category, price, sold, revenue, img }:
                 </div>
             </td>
             <td className="p-6 text-right pr-8">
-                <span className="text-primary font-black text-sm tracking-tight shadow-primary/10">Rs. {revenue}</span>
+                <div className="flex flex-col items-end">
+                    <span className="text-primary font-black text-sm tracking-tight shadow-primary/10">Rs. {revenue.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
+                    <span className={`text-[10px] font-black uppercase tracking-widest flex items-center gap-1 ${profit >= 0 ? 'text-green-500' : 'text-red-500'}`}>
+                        {profit >= 0 ? '+' : ''}Rs. {profit.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                        <span className="text-[8px] opacity-60">({profitMargin.toFixed(2)}%)</span>
+                    </span>
+                </div>
             </td>
         </tr>
     );

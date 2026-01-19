@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { db } from '../../firebase';
 import { collection, query, where, onSnapshot, runTransaction, doc, Timestamp } from 'firebase/firestore';
 import { X, TrendingUp, ArrowDownLeft, ArrowUpRight, Edit2, Trash2 } from 'lucide-react';
+import ConfirmationModal from '../ui/ConfirmationModal';
 
 interface Supplier {
     id: string;
@@ -36,6 +37,11 @@ export default function SupplierLedgerModal({ supplier, onClose }: SupplierLedge
     const [amount, setAmount] = useState('');
     const [description, setDescription] = useState('');
     const [isSubmitting, setIsSubmitting] = useState(false);
+    const [isDeletingTx, setIsDeletingTx] = useState(false);
+    const [confirmDeleteTx, setConfirmDeleteTx] = useState<{ isOpen: boolean; transaction: Transaction | null }>({
+        isOpen: false,
+        transaction: null
+    });
 
     useEffect(() => {
         const q = query(
@@ -153,9 +159,15 @@ export default function SupplierLedgerModal({ supplier, onClose }: SupplierLedge
         setDescription(tx.description);
     };
 
-    const handleDeleteTransaction = async (tx: Transaction) => {
-        if (!window.confirm("Delete this transaction? The supplier balance will be adjusted.")) return;
+    const handleDeleteTransaction = (tx: Transaction) => {
+        setConfirmDeleteTx({ isOpen: true, transaction: tx });
+    };
 
+    const confirmDeleteAction = async () => {
+        const tx = confirmDeleteTx.transaction;
+        if (!tx) return;
+
+        setIsDeletingTx(true);
         try {
             await runTransaction(db, async (transaction) => {
                 const supplierRef = doc(db, 'suppliers', supplier.id);
@@ -166,17 +178,18 @@ export default function SupplierLedgerModal({ supplier, onClose }: SupplierLedge
                 let newBalance = currentBal;
 
                 // Reverse Effect
-                // If it was BILL (+), we subtract it.
-                // If it was PAYMENT (-), we add it back.
                 if (tx.type === 'BILL') newBalance -= tx.amount;
                 else newBalance += tx.amount;
 
                 transaction.update(supplierRef, { currentBalance: newBalance });
                 transaction.delete(doc(db, 'supplier_transactions', tx.id));
             });
+            setConfirmDeleteTx({ isOpen: false, transaction: null });
         } catch (error) {
             console.error("Failed to delete transaction:", error);
             alert("Delete failed");
+        } finally {
+            setIsDeletingTx(false);
         }
     };
 
@@ -387,6 +400,17 @@ export default function SupplierLedgerModal({ supplier, onClose }: SupplierLedge
                     </div>
                 </div>
             </div>
+
+            <ConfirmationModal
+                isOpen={confirmDeleteTx.isOpen}
+                onClose={() => setConfirmDeleteTx({ isOpen: false, transaction: null })}
+                onConfirm={confirmDeleteAction}
+                isLoading={isDeletingTx}
+                title="Delete Transaction"
+                message="Are you sure you want to delete this transaction? The supplier's current balance will be automatically adjusted to reflect this change."
+                confirmText="Delete"
+                variant="danger"
+            />
         </div>
     );
 }
