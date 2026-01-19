@@ -2,7 +2,9 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
     
-    // Helper: Is the caller an authenticated Admin?
+    // --- HELPERS ---
+    
+    // Check if the user is an authenticated Admin/Staff
     function isAdmin() {
       return request.auth != null && (
         exists(/databases/$(database)/documents/admins/$(request.auth.token.email)) ||
@@ -10,72 +12,93 @@ service cloud.firestore {
       );
     }
 
-    // Helper: Is the caller the owner of this data?
+    // Check if the user owns the document (Customer)
     function isOwner(userId) {
       return request.auth != null && request.auth.uid == userId;
     }
 
-    // 1. GLOBAL ADMIN OVERRIDE
-    // Admins (Superadmin or Staff in 'admins' collection) get full access
+    // Check if the order belongs to the user
+    function isOrderOwner() {
+      return request.auth != null && resource.data.uid == request.auth.uid;
+    }
+
+    // --- 1. MASTER ADMIN OVERRIDE ---
+    // Admins get full access to everything by default
     match /{document=**} {
       allow read, write: if isAdmin();
     }
 
-    // 2. USERS COLLECTION
-    match /users/{userId} {
-      allow read: if isOwner(userId);
-      allow create: if isOwner(userId);
-      allow update: if isOwner(userId) 
-                    && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['isBlocked']);
-    }
+    // --- 2. PUBLIC / CUSTOMER APP COLLECTIONS ---
 
-    // 3. ORDERS COLLECTION
-    match /orders/{orderId} {
-      // Customers can place orders
-      allow create: if request.auth != null && request.resource.data.uid == request.auth.uid;
-      // Customers can view their own order history
-      allow read: if request.auth != null && resource.data.uid == request.auth.uid;
-      // Status updates etc. are ONLY for Admins (handled by global override)
-    }
-
-    // 4. MENU & SETTINGS (Publicly Readable)
+    // Products, Categories, Deals, Tables: Visible to everyone (Customer App)
     match /products/{docId} { allow read: if true; }
     match /categories/{docId} { allow read: if true; }
     match /deals/{docId} { allow read: if true; }
-    match /settings/{docId} { 
-      // Only allow public read for non-security docs
-      allow read: if docId != 'security';
-      
-      // Allow authenticated users to increment order counter
-      allow update: if docId == 'counters' 
-                    && request.auth != null 
-                    && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['lastOrderNumber']);
-    }
     match /tables/{docId} { allow read: if true; }
     match /display_configs/{docId} { allow read: if true; }
 
-    // 5. COUPONS
+    // Coupons: Visible to customers to apply, but only Admins can create/edit
     match /coupons/{couponId} {
-      allow read: if true; // Allow guests to see available coupons/promos
+      allow read: if true;
       // Allow customers to increment usedCount when applying a coupon
       allow update: if request.auth != null 
                     && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['usedCount']);
     }
-    
-    // 6. PROMO SECURITY (Rate Limiting)
-    match /promo_security/{userId} {
-      allow read: if isOwner(userId);
-      allow write: if isOwner(userId);
-    }
-    
-    // 7. ADMINS COLLECTION (Strictly Admin only)
-    match /admins/{email} {
-      allow read: if request.auth != null && request.auth.token.email == email;
-      // Modifications only via global isAdmin override
+
+    // --- 3. CUSTOMER DATA & ORDERS ---
+
+    // Users Collection: Private to the user
+    match /users/{userId} {
+      allow read, create: if isOwner(userId);
+      allow update: if isOwner(userId) 
+                    && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['isBlocked', 'role']);
     }
 
-    // 8. INTERNAL MANAGEMENT (Strictly Admin only)
+    // Orders Collection: Private to the customer, but admins can manage status
+    match /orders/{orderId} {
+      allow create: if request.auth != null && request.resource.data.uid == request.auth.uid;
+      allow read: if isOrderOwner();
+    }
+
+    // Promo Security: Per-user rate limiting for coupons
+    match /promo_security/{userId} {
+      allow read, write: if isOwner(userId);
+    }
+
+    // --- 4. SYSTEM SETTINGS & PLAN ---
+
+    match /settings/{docId} {
+      // Plan Security: READ only for check, WRITE locked for all (Console only)
+      match /plan {
+        allow read: if request.auth != null;
+        allow write: if false; 
+      }
+      
+      // Order Counters: Customers need to increment this during checkout
+      match /counters {
+        allow read: if true;
+        allow update: if request.auth != null 
+                      && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['lastOrderNumber']);
+      }
+
+      // Branding & Other Settings: Public read, Admin write
+      allow read: if docId != 'security';
+    }
+
+    // --- 5. INTERNAL MANAGEMENT (ADMIN ONLY) ---
+    // Note: These are also covered by the Global Admin Override (match /{document=**})
+    // But explicit rules help for clarity and defense-in-depth.
+
+    match /analytics_vault/{docId} { allow read, write: if isAdmin(); }
     match /expenses/{docId} { allow read, write: if isAdmin(); }
     match /inventory/{docId} { allow read, write: if isAdmin(); }
+    match /suppliers/{docId} { allow read, write: if isAdmin(); }
+    match /supplier_transactions/{docId} { allow read, write: if isAdmin(); }
+    match /staff_attendance/{docId} { allow read, write: if isAdmin(); }
+    
+    // Admins mapping: Only self-read for email check
+    match /admins/{email} {
+      allow read: if request.auth != null && request.auth.token.email == email;
+    }
   }
 }

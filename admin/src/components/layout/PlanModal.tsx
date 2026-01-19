@@ -1,0 +1,110 @@
+import { createPortal } from 'react-dom';
+import { usePlan } from '../../context/PlanContext';
+import { ShieldCheck, Calendar, Clock, AlertCircle, X } from 'lucide-react';
+
+interface PlanModalProps {
+    isOpen: boolean;
+    onClose: () => void;
+}
+
+export default function PlanModal({ isOpen, onClose }: PlanModalProps) {
+    const { plan, isExpired } = usePlan();
+
+    if (!isOpen) return null;
+
+    return createPortal(
+        <div className="fixed inset-0 z-[100] flex items-center justify-center p-4">
+            <div
+                className="absolute inset-0 bg-dark/90 backdrop-blur-md animate-in fade-in duration-300"
+                onClick={onClose}
+            />
+
+            <div className="relative w-full max-w-lg bg-surface border border-border-subtle rounded-[2.5rem] shadow-2xl overflow-hidden animate-in zoom-in-95 duration-300">
+                {/* Decoration */}
+                <div className="absolute top-0 right-0 size-64 bg-primary/5 blur-[80px] -mr-32 -mt-32"></div>
+                <div className="absolute bottom-0 left-0 size-64 bg-secondary/5 blur-[80px] -ml-32 -mb-32"></div>
+
+                <div className="relative z-10 p-8 md:p-10">
+                    <div className="flex justify-between items-start mb-8">
+                        <div className="flex items-center gap-4">
+                            <div className={`size-14 rounded-2xl ${isExpired ? 'bg-red-500/10 text-red-500' : 'bg-primary/10 text-primary'} border border-current/20 flex items-center justify-center shadow-inner`}>
+                                <ShieldCheck size={32} strokeWidth={2.5} />
+                            </div>
+                            <div>
+                                <h2 className="text-2xl font-black text-text-main tracking-tighter uppercase">Plan Intelligence</h2>
+                                <p className="text-[10px] text-text-muted font-bold uppercase tracking-widest">Enterprise Class Security</p>
+                            </div>
+                        </div>
+                        <button
+                            onClick={onClose}
+                            className="p-2 rounded-xl border border-border-subtle text-text-muted hover:text-text-main transition-all cursor-pointer bg-dark/20"
+                        >
+                            <X size={20} />
+                        </button>
+                    </div>
+
+                    {!plan ? (
+                        <div className="p-10 text-center opacity-30 grayscale italic">
+                            No Subscription Active
+                        </div>
+                    ) : (
+                        <div className="space-y-6">
+                            {/* Main Plan Card */}
+                            <div className="p-6 rounded-3xl bg-dark/40 border border-border-subtle relative overflow-hidden group">
+                                <div className="absolute top-0 right-0 p-4">
+                                    <span className={`px-2.5 py-1 rounded-lg text-[9px] font-black uppercase tracking-[0.1em] ${isExpired ? 'bg-red-500 text-white' : 'bg-primary text-black'}`}>
+                                        {isExpired ? 'Terminated' : 'Active'}
+                                    </span>
+                                </div>
+                                <p className="text-[9px] font-black text-text-muted uppercase tracking-[0.2em] mb-1">Active Architecture</p>
+                                <h3 className="text-3xl font-black text-text-main uppercase tracking-tight mb-2 group-hover:text-primary transition-colors">{plan.name}</h3>
+                                <p className="text-xs text-text-muted leading-relaxed">Your current deployment is optimized for efficiency and scale. Managed by Techdine.</p>
+                            </div>
+
+                            {/* Details Grid */}
+                            <div className="grid grid-cols-2 gap-4">
+                                <div className="p-5 rounded-2xl bg-surface-light border border-border-subtle">
+                                    <div className="flex items-center gap-2 mb-3 text-primary/70">
+                                        <Calendar size={14} />
+                                        <span className="text-[9px] font-black uppercase tracking-widest">Commenced</span>
+                                    </div>
+                                    <p className="text-sm font-black text-text-main font-mono">
+                                        {plan.startDate?.toDate().toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}
+                                    </p>
+                                </div>
+                                <div className="p-5 rounded-2xl bg-surface-light border border-border-subtle">
+                                    <div className="flex items-center gap-2 mb-3 text-primary/70">
+                                        <Clock size={14} />
+                                        <span className="text-[9px] font-black uppercase tracking-widest text-red-400">Expiration</span>
+                                    </div>
+                                    <p className="text-sm font-black text-text-main font-mono">
+                                        {plan.expiryDate?.toDate().toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}
+                                    </p>
+                                </div>
+                            </div>
+
+                            {isExpired && (
+                                <div className="p-5 rounded-2xl bg-red-500/10 border border-red-500/20 flex gap-4 items-center">
+                                    <AlertCircle className="text-red-500 shrink-0" size={24} />
+                                    <p className="text-[10px] text-text-main font-bold uppercase leading-relaxed tracking-wide">
+                                        Access Terminated. Please contact administrative support to renew your security clearance.
+                                    </p>
+                                </div>
+                            )}
+
+                            <div className="pt-4 flex flex-col items-center gap-2">
+                                <p className="text-[10px] text-text-muted uppercase font-black tracking-widest opacity-50">Support: 0305 4288892</p>
+                                <div className="flex items-center gap-1">
+                                    <div className="size-1 rounded-full bg-primary/40"></div>
+                                    <div className="size-1 rounded-full bg-primary"></div>
+                                    <div className="size-1 rounded-full bg-primary/40"></div>
+                                </div>
+                            </div>
+                        </div>
+                    )}
+                </div>
+            </div>
+        </div>,
+        document.body
+    );
+}

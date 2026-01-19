@@ -4,8 +4,10 @@ import { useSearch } from '../../context/SearchContext';
 import { useLocation } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import ConfirmationModal from '../ui/ConfirmationModal';
-import { Menu, Search, LogOut, Sun, Moon } from 'lucide-react';
+import { Menu, Search, LogOut, Sun, Moon, ShieldCheck } from 'lucide-react';
 import { useTheme } from '../../context/ThemeContext';
+import { usePlan } from '../../context/PlanContext';
+import PlanModal from './PlanModal';
 
 interface HeaderProps {
     onMenuClick: () => void;
@@ -15,9 +17,11 @@ export default function Header({ onMenuClick }: HeaderProps) {
     const { searchQuery, setSearchQuery } = useSearch();
     const { name, role, user, permissions } = useAuth();
     const { theme, toggleTheme } = useTheme();
+    const { plan, isExpired } = usePlan();
     const location = useLocation();
     const [isLogoutModalOpen, setIsLogoutModalOpen] = useState(false);
     const [isProfileOpen, setIsProfileOpen] = useState(false);
+    const [isPlanModalOpen, setIsPlanModalOpen] = useState(false);
 
     const staffName = name && name !== 'Admin' && name !== 'Superadmin'
         ? name
@@ -66,6 +70,15 @@ export default function Header({ onMenuClick }: HeaderProps) {
 
             {/* Right Side Actions */}
             <div className="flex items-center gap-2 md:gap-4">
+                <button
+                    onClick={() => setIsPlanModalOpen(true)}
+                    className={`p-2.5 rounded-xl border border-border-subtle ${isExpired ? 'text-red-500 bg-red-500/10' : 'text-primary bg-primary/10'} hover:bg-surface-lighter transition-all cursor-pointer shadow-sm flex items-center gap-2 group`}
+                    title="View System Plan"
+                >
+                    <ShieldCheck size={20} className="group-hover:scale-110 transition-transform" />
+                    <span className="hidden md:inline text-[9px] font-black uppercase tracking-widest">{isExpired ? 'Expired' : (plan?.name || 'Plan')}</span>
+                </button>
+
                 <button
                     onClick={toggleTheme}
                     className="p-2.5 rounded-xl bg-surface-light border border-border-subtle text-text-muted hover:text-primary hover:bg-surface-lighter transition-all cursor-pointer shadow-sm"
@@ -181,6 +194,11 @@ export default function Header({ onMenuClick }: HeaderProps) {
                 message="Are you sure you want to log out of the admin panel?"
                 confirmText="Logout Now"
                 variant="danger"
+            />
+
+            <PlanModal
+                isOpen={isPlanModalOpen}
+                onClose={() => setIsPlanModalOpen(false)}
             />
         </header>
     );

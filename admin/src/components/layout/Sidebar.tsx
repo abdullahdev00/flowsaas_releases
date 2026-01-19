@@ -72,7 +72,7 @@ export default function Sidebar({ isCollapsed, setIsCollapsed, isMobileOpen, set
                     </div>
                     {!isCollapsed && (
                         <div className="ml-3 transition-opacity duration-300 whitespace-nowrap">
-                            <h2 className="text-sm font-bold leading-none tracking-widest uppercase text-text-main">Bistro Admin</h2>
+                            <h2 className="text-sm font-bold leading-none tracking-widest uppercase text-text-main">Techdine</h2>
                             <span className="text-[10px] text-primary font-bold uppercase tracking-widest">Management</span>
                         </div>
                     )}
