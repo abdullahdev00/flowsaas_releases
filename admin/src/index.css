@@ -6,11 +6,11 @@
     --primary-light: #E5C558;
     --primary-dark: #B59020;
 
-    /* Light Mode (New) */
-    --dark: #ffffff;           /* Page Background */
-    --surface: #f8f9fa;        /* Main Card Surface */
-    --surface-light: #f1f3f5;  /* Subtle Highlights */
-    --surface-lighter: #e9ecef;/* Hover States */
+    /* Light Mode (Softer Palette) */
+    --dark: #f4f6f8;           /* Page Background (Softer) */
+    --surface: #fffffff5;        /* Main Card Surface (Pure White) */
+    --surface-light: #f8fafc;  /* Subtle Highlights */
+    --surface-lighter: #f1f5f9;/* Hover States */
     
     --text-main: #1a1a1a;
     --text-body: #495057;
@@ -20,8 +20,8 @@
     --warning: #F59E0B;
     --danger: #EF4444;
 
-    /* Light Mode Border: Very soft grey (Gray 200 -> Gray 100) */
-    --border-subtle: #f3f4f6;
+    /* Light Mode Border: Slightly more defined */
+    --border-subtle: #e2e8f0;
 
     --font-display: "Plus Jakarta Sans", sans-serif;
 }

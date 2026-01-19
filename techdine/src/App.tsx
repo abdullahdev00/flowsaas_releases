@@ -7,6 +7,8 @@ import Settings from './pages/Settings'
 import { useAuth } from './hooks/useAuth'
 import { Loader2 } from 'lucide-react'
 
+import { Layout } from './components/layout/Layout'
+
 function App() {
     const { user, loading } = useAuth()
 
@@ -23,25 +25,30 @@ function App() {
 
     const isAuthenticated = !!user;
 
+    const ProtectedRoute = ({ children }: { children: React.ReactNode }) => {
+        if (!isAuthenticated) return <Navigate to="/login" />;
+        return <Layout>{children}</Layout>;
+    };
+
     return (
         <BrowserRouter>
             <Routes>
                 <Route path="/login" element={<Login />} />
                 <Route
                     path="/dashboard"
-                    element={isAuthenticated ? <Dashboard /> : <Navigate to="/login" />}
+                    element={<ProtectedRoute><Dashboard /></ProtectedRoute>}
                 />
                 <Route
                     path="/clients"
-                    element={isAuthenticated ? <Clients /> : <Navigate to="/login" />}
+                    element={<ProtectedRoute><Clients /></ProtectedRoute>}
                 />
                 <Route
                     path="/billing"
-                    element={isAuthenticated ? <Billing /> : <Navigate to="/login" />}
+                    element={<ProtectedRoute><Billing /></ProtectedRoute>}
                 />
                 <Route
                     path="/settings"
-                    element={isAuthenticated ? <Settings /> : <Navigate to="/login" />}
+                    element={<ProtectedRoute><Settings /></ProtectedRoute>}
                 />
                 <Route path="/" element={<Navigate to="/dashboard" />} />
                 <Route path="*" element={<Navigate to="/dashboard" />} />

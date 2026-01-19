@@ -1,393 +1,450 @@
-import { useState, useEffect } from 'react'
-import { LayoutDashboard, Users, CreditCard, Box, Search, Plus, ExternalLink, MoreVertical, Shield, CheckCircle2, X, Loader2 } from 'lucide-react'
-import { motion, AnimatePresence } from 'framer-motion'
-import { Link } from 'react-router-dom'
-import { clientService, Client, ClientConfig } from '../services/clientService'
+import React, { useState, useEffect } from 'react';
+import {
+    Plus,
+    Search,
+    Zap,
+    ShieldOff,
+    MoreVertical,
+    Loader2,
+    Server,
+    CreditCard,
+    Globe,
+    Box,
+    Flame
+} from 'lucide-react';
+import { Timestamp } from 'firebase/firestore';
+import { clientService, Client } from '../services/clientService';
+import { Button } from '../components/shared/Button';
+import { Input } from '../components/shared/Input';
+import { Badge } from '../components/shared/Badge';
+import { Modal } from '../components/shared/Modal';
 
-const Clients = () => {
-    const [isModalOpen, setIsModalOpen] = useState(false)
-    const [searchQuery, setSearchQuery] = useState('')
-    const [clients, setClients] = useState<Client[]>([])
-    const [loading, setLoading] = useState(true)
-    const [submitting, setSubmitting] = useState(false)
+const Clients: React.FC = () => {
+    const [clients, setClients] = useState<Client[]>([]);
+    const [loading, setLoading] = useState(true);
+    const [isModalOpen, setIsModalOpen] = useState(false);
+    const [isEditing, setIsEditing] = useState(false);
+    const [submitting, setSubmitting] = useState(false);
+    const [searchQuery, setSearchQuery] = useState('');
+    const [actionLoading, setActionLoading] = useState<string | null>(null);
 
-    // Form State
     const [formData, setFormData] = useState({
-        name: '',
         id: '',
+        name: '',
         folderPath: '',
-        plan: 'Trial' as Client['plan'],
-        cardLast4: '',
-    })
-
-    const [config, setConfig] = useState<ClientConfig['features']>({
-        onlinePayment: false,
-        loyaltyPoints: false,
-        tableOrdering: true,
-        analytics: true,
-        inventory: false,
-        thermalPrinting: true,
-        directPrinting: false
-    })
+        versions: {
+            admin: 'v2.0.0',
+            customer: 'v1.5.0'
+        },
+        billing: {
+            fullName: '',
+            email: '',
+            address: '',
+            city: '',
+            country: 'Pakistan',
+            card: {
+                nameOnCard: '',
+                cardNumber: '',
+                expiry: '',
+                cvc: ''
+            }
+        },
+        plan: {
+            type: 'Monthly' as Client['plan']['type'],
+            price: 5000,
+            durationMonths: 1
+        },
+        firebaseConfig: {
+            apiKey: '',
+            authDomain: '',
+            projectId: '',
+            storageBucket: '',
+            messagingSenderId: '',
+            appId: '',
+            measurementId: '',
+            googleClientId: '',
+            adminSiteId: ''
+        },
+        appConfig: {
+            title: '',
+            name: '',
+            description: '',
+            themeColor: '#B8860B'
+        }
+    });
 
     useEffect(() => {
-        loadClients()
-    }, [])
+        loadClients();
+    }, []);
 
     const loadClients = async () => {
         try {
-            const data = await clientService.getAllClients()
-            setClients(data)
+            const data = await clientService.getAllClients();
+            setClients(data);
         } catch (err) {
-            console.error('Error loading clients:', err)
+            console.error('Error loading clients:', err);
         } finally {
-            setLoading(false)
+            setLoading(false);
         }
-    }
+    };
 
-    const handleAddClient = async () => {
-        if (!formData.id || !formData.name) return;
-
-        setSubmitting(true)
+    const handleAction = async () => {
+        setSubmitting(true);
         try {
-            const newClient: Client = {
+            const expiryDate = new Date();
+            expiryDate.setMonth(expiryDate.getMonth() + formData.plan.durationMonths);
+
+            const clientData: Client = {
                 ...formData,
                 status: 'active',
-                config: {
-                    features: config,
-                    branding: {
-                        primaryColor: '#10B981',
-                        secondaryColor: '#000000'
-                    }
-                }
-            } as Client;
+                plan: {
+                    ...formData.plan,
+                    startDate: Timestamp.now(),
+                    expiryDate: Timestamp.fromDate(expiryDate)
+                },
+                createdAt: Timestamp.now(),
+                updatedAt: Timestamp.now(),
+                paymentHistory: []
+            };
 
-            await clientService.createClient(newClient)
-            setIsModalOpen(false)
-            loadClients()
-            setFormData({ name: '', id: '', folderPath: '', plan: 'Trial', cardLast4: '' })
-            setConfig({
-                onlinePayment: false,
-                loyaltyPoints: false,
-                tableOrdering: true,
-                analytics: true,
-                inventory: false,
-                thermalPrinting: true,
-                directPrinting: false
-            })
+            if (isEditing) {
+                await clientService.updateClient(formData.id, clientData);
+            } else {
+                await clientService.createClient(clientData);
+            }
+
+            setIsModalOpen(false);
+            loadClients();
         } catch (err) {
-            console.error('Error creating client:', err)
-            alert('Failed to create client')
+            console.error('Action failed:', err);
         } finally {
-            setSubmitting(false)
+            setSubmitting(false);
         }
-    }
+    };
+
+    const runDeploy = async (id: string) => {
+        setActionLoading(id);
+        try {
+            await clientService.deployNode(id);
+            alert('Deployment Synchronized!');
+        } catch (err: any) {
+            alert(err.message);
+        } finally {
+            setActionLoading(null);
+            loadClients();
+        }
+    };
+
+    const runDeactivate = async (id: string) => {
+        if (!confirm('Are you sure you want to KILL this node? All access will be revoked immediately.')) return;
+        setActionLoading(id);
+        try {
+            await clientService.deactivateNode(id);
+            alert('Node Deactivated & Locked.');
+        } catch (err: any) {
+            alert(err.message);
+        } finally {
+            setActionLoading(null);
+            loadClients();
+        }
+    };
 
     const filteredClients = clients.filter(c =>
         c.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
         c.id.toLowerCase().includes(searchQuery.toLowerCase())
-    )
+    );
 
     return (
-        <div className="min-h-screen bg-dark flex">
-            {/* Sidebar */}
-            <aside className="w-64 border-r border-white/5 flex flex-col p-6 space-y-8">
-                <div className="flex items-center gap-3">
-                    <div className="w-8 h-8 rounded-lg bg-primary flex items-center justify-center">
-                        <Shield className="w-5 h-5 text-black" />
-                    </div>
-                    <span className="text-xl font-bold tracking-tight">TechDine</span>
+        <div className="space-y-12">
+            {/* Header */}
+            <div className="flex flex-col md:flex-row md:items-center justify-between gap-6">
+                <div>
+                    <h1 className="text-4xl font-bold tracking-tight">Network Nodes</h1>
+                    <p className="text-gray-500 mt-2">Managing the deployment matrix of all clusters.</p>
                 </div>
-
-                <nav className="flex-1 space-y-2">
-                    <Link to="/dashboard">
-                        <NavItem icon={LayoutDashboard} label="Dashboard" />
-                    </Link>
-                    <NavItem icon={Users} label="Clients" active />
-                    <Link to="/billing">
-                        <NavItem icon={CreditCard} label="Billing" />
-                    </Link>
-                    <Link to="/settings">
-                        <NavItem icon={Box} label="Global Config" />
-                    </Link>
-                </nav>
-
-                <div className="pt-6 border-t border-white/5">
-                    <div className="flex items-center gap-3 p-3 rounded-xl bg-white/5">
-                        <div className="w-10 h-10 rounded-lg bg-primary/20 flex items-center justify-center font-bold text-primary">A</div>
-                        <div className="flex-1 overflow-hidden">
-                            <div className="text-sm font-bold truncate">Admin</div>
-                            <div className="text-xs text-gray-500 truncate">Handler v1.0</div>
-                        </div>
-                    </div>
-                </div>
-            </aside>
-
-            {/* Main Content */}
-            <main className="flex-1 flex flex-col">
-                <header className="h-20 border-b border-white/5 flex items-center justify-between px-8 bg-dark/50 backdrop-blur-xl sticky top-0 z-10">
-                    <div className="flex items-center gap-3 px-4 py-2 bg-white/5 rounded-xl border border-white/5 w-96 transition-all focus-within:border-primary/50">
-                        <Search className="w-4 h-4 text-gray-500" />
+                <div className="flex items-center gap-4">
+                    <div className="relative group w-80">
+                        <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-500 group-focus-within:text-primary transition-colors" size={20} />
                         <input
-                            type="text"
-                            placeholder="Find a restaurant..."
+                            placeholder="Find node by ID or name..."
                             value={searchQuery}
                             onChange={(e) => setSearchQuery(e.target.value)}
-                            className="bg-transparent border-none outline-none text-sm w-full"
+                            className="w-full h-12 bg-surface border border-white/5 rounded-2xl pl-12 pr-4 outline-none focus:border-primary/30 transition-all text-sm"
                         />
                     </div>
+                    <Button leftIcon={<Plus size={20} />} onClick={() => {
+                        setIsEditing(false);
+                        setIsModalOpen(true);
+                    }}>Provision Node</Button>
+                </div>
+            </div>
 
-                    <button
-                        onClick={() => setIsModalOpen(true)}
-                        className="h-10 px-4 rounded-lg bg-primary text-black font-bold flex items-center gap-2 hover:bg-primary-light transition-colors"
-                    >
-                        <Plus className="w-5 h-5" /> Add New Client
-                    </button>
-                </header>
+            {/* Table */}
+            <div className="bg-surface border border-white/5 rounded-[2.5rem] overflow-hidden shadow-2xl">
+                <table className="w-full text-left border-collapse">
+                    <thead className="bg-white/[0.02] border-b border-white/5">
+                        <tr>
+                            <th className="px-8 py-6 text-[10px] font-bold uppercase tracking-widest text-gray-500">Node Identity</th>
+                            <th className="px-8 py-6 text-[10px] font-bold uppercase tracking-widest text-gray-500">Protocol Versions</th>
+                            <th className="px-8 py-6 text-[10px] font-bold uppercase tracking-widest text-gray-500">Subscription Status</th>
+                            <th className="px-8 py-6 text-[10px] font-bold uppercase tracking-widest text-gray-500 text-right">Command Center</th>
+                        </tr>
+                    </thead>
+                    <tbody className="divide-y divide-white/5">
+                        {loading ? (
+                            <tr>
+                                <td colSpan={4} className="p-20 text-center">
+                                    <div className="flex flex-col items-center gap-4">
+                                        <Loader2 className="w-8 h-8 animate-spin text-primary" />
+                                        <span className="text-gray-500 font-bold uppercase tracking-widest text-xs">Accessing Network Registry...</span>
+                                    </div>
+                                </td>
+                            </tr>
+                        ) : filteredClients.length === 0 ? (
+                            <tr>
+                                <td colSpan={4} className="p-20 text-center text-gray-500">No nodes found in current sector.</td>
+                            </tr>
+                        ) : filteredClients.map((client) => (
+                            <tr key={client.id} className="group hover:bg-white/[0.01] transition-colors">
+                                <td className="px-8 py-6">
+                                    <div className="flex items-center gap-5">
+                                        <div className={`w-14 h-14 rounded-2xl flex items-center justify-center font-bold text-xl border transition-all ${client.status === 'deactivated' ? 'bg-red-500/10 border-red-500/20 text-red-500' : 'bg-primary/10 border-primary/20 text-primary'}`}>
+                                            {client.name.charAt(0)}
+                                        </div>
+                                        <div>
+                                            <div className="font-bold text-lg flex items-center gap-3">
+                                                {client.name}
+                                                {client.status === 'deactivated' && <Badge variant="danger">Locked Out</Badge>}
+                                            </div>
+                                            <div className="text-xs text-gray-500 font-mono mt-1 opacity-60 flex items-center gap-2">
+                                                <Server size={12} /> {client.id}
+                                            </div>
+                                        </div>
+                                    </div>
+                                </td>
+                                <td className="px-8 py-6">
+                                    <div className="space-y-2">
+                                        <div className="flex items-center gap-2">
+                                            <Badge variant="neutral" className="bg-white/5 border-white/10 text-[9px]">Admin</Badge>
+                                            <span className="text-xs font-mono text-gray-400">{client.versions?.admin || 'v1.0.0'}</span>
+                                        </div>
+                                        <div className="flex items-center gap-2">
+                                            <Badge variant="neutral" className="bg-white/5 border-white/10 text-[9px]">Customer</Badge>
+                                            <span className="text-xs font-mono text-gray-400">{client.versions?.customer || 'v1.0.0'}</span>
+                                        </div>
+                                    </div>
+                                </td>
+                                <td className="px-8 py-6">
+                                    <div>
+                                        <div className={`text-sm font-bold ${client.status === 'deactivated' ? 'text-red-500' : 'text-white'}`}>
+                                            {client.plan?.type || 'Standard'} Plan
+                                        </div>
+                                        <div className="text-[10px] text-gray-500 uppercase font-bold tracking-widest mt-1">
+                                            Expires: {client.plan?.expiryDate ? client.plan.expiryDate.toDate().toLocaleDateString() : 'N/A'}
+                                        </div>
+                                    </div>
+                                </td>
+                                <td className="px-8 py-6">
+                                    <div className="flex items-center justify-end gap-3 translate-x-2 opacity-60 group-hover:opacity-100 group-hover:translate-x-0 transition-all">
+                                        <Button
+                                            size="sm"
+                                            variant="secondary"
+                                            className="h-9 w-9 p-0 rounded-lg"
+                                            onClick={() => {
+                                                setFormData(client as any);
+                                                setIsEditing(true);
+                                                setIsModalOpen(true);
+                                            }}
+                                        >
+                                            <MoreVertical size={16} />
+                                        </Button>
+                                        <Button
+                                            size="sm"
+                                            variant="primary"
+                                            leftIcon={<Zap size={14} />}
+                                            isLoading={actionLoading === client.id}
+                                            onClick={() => runDeploy(client.id)}
+                                        >
+                                            Deploy
+                                        </Button>
+                                        <Button
+                                            size="sm"
+                                            variant="danger"
+                                            leftIcon={<ShieldOff size={14} />}
+                                            isLoading={actionLoading === client.id}
+                                            onClick={() => runDeactivate(client.id)}
+                                        >
+                                            Kill
+                                        </Button>
+                                    </div>
+                                </td>
+                            </tr>
+                        ))}
+                    </tbody>
+                </table>
+            </div>
 
-                <div className="p-8">
-                    <div className="mb-6 flex justify-between items-end">
-                        <div className="space-y-1">
-                            <h1 className="text-2xl font-bold">Manage Restaurants</h1>
-                            <p className="text-gray-400 text-sm">Deploy and monitor all clients across the platform.</p>
+            {/* Modal */}
+            <Modal
+                isOpen={isModalOpen}
+                onClose={() => setIsModalOpen(false)}
+                title={isEditing ? 'Re-Configure Node Cluster' : 'Initialize New Node'}
+                description="Populating global registry with identity and billing metadata."
+                size="xl"
+            >
+                <div className="space-y-12">
+                    {/* Part 1: Identity & Versions */}
+                    <section className="space-y-6">
+                        <div className="flex items-center gap-3 border-b border-white/5 pb-4">
+                            <Server className="text-primary" size={20} />
+                            <h3 className="text-lg font-bold">Node Identity & Matrix</h3>
                         </div>
-                        <div className="text-sm font-mono text-gray-500 bg-white/5 p-2 rounded-lg">
-                            Active: {clients.filter(c => c.status === 'active').length} / {clients.length}
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                            <Input
+                                label="Protocol ID (Unique Key)"
+                                value={formData.id}
+                                disabled={isEditing}
+                                onChange={(e) => setFormData({ ...formData, id: e.target.value })}
+                                placeholder="e.g. sigma-node-01"
+                                icon={Globe}
+                            />
+                            <Input
+                                label="Node Display Name"
+                                value={formData.name}
+                                onChange={(e) => setFormData({ ...formData, name: e.target.value })}
+                                placeholder="e.g. Sigma Restaurant"
+                                icon={Box}
+                            />
+                            <Input
+                                label="Admin Protocol Version"
+                                value={formData.versions.admin}
+                                onChange={(e) => setFormData({ ...formData, versions: { ...formData.versions, admin: e.target.value } })}
+                                placeholder="v2.x.x"
+                            />
+                            <Input
+                                label="Customer Protocol Version"
+                                value={formData.versions.customer}
+                                onChange={(e) => setFormData({ ...formData, versions: { ...formData.versions, customer: e.target.value } })}
+                                placeholder="v1.x.x"
+                            />
                         </div>
-                    </div>
+                    </section>
 
-                    {/* Clients Table */}
-                    <div className="rounded-2xl bg-surface border border-white/5 overflow-hidden shadow-2xl">
-                        <table className="w-full text-left">
-                            <thead className="bg-white/2 border-b border-white/5">
-                                <tr>
-                                    <th className="px-6 py-4 text-xs font-bold uppercase tracking-widest text-gray-500 tabular-nums">Restaurant</th>
-                                    <th className="px-6 py-4 text-xs font-bold uppercase tracking-widest text-gray-500">Plan</th>
-                                    <th className="px-6 py-4 text-xs font-bold uppercase tracking-widest text-gray-500">Status</th>
-                                    <th className="px-6 py-4 text-xs font-bold uppercase tracking-widest text-gray-500 text-right">Actions</th>
-                                </tr>
-                            </thead>
-                            <tbody className="divide-y divide-white/5">
-                                {loading ? (
-                                    <tr>
-                                        <td colSpan={4} className="px-6 py-12 text-center text-gray-500">
-                                            <div className="flex flex-col items-center gap-4">
-                                                <Loader2 className="w-8 h-8 animate-spin text-primary" />
-                                                <div className="text-sm font-medium animate-pulse">Syncing with Empire Database...</div>
-                                            </div>
-                                        </td>
-                                    </tr>
-                                ) : filteredClients.length === 0 ? (
-                                    <tr>
-                                        <td colSpan={4} className="px-6 py-12 text-center text-gray-500">
-                                            No clients found. Start by provisioning one.
-                                        </td>
-                                    </tr>
-                                ) : filteredClients.map((client) => (
-                                    <tr key={client.id} className="hover:bg-white/[0.02] transition-colors group">
-                                        <td className="px-6 py-4">
-                                            <div className="flex items-center gap-3">
-                                                <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-primary/20 to-transparent flex items-center justify-center font-bold text-primary">
-                                                    {client.name.charAt(0)}
-                                                </div>
-                                                <div>
-                                                    <div className="font-bold">{client.name}</div>
-                                                    <div className="text-xs text-gray-500 font-mono tracking-tighter">{client.folderPath}</div>
-                                                </div>
-                                            </div>
-                                        </td>
-                                        <td className="px-6 py-4">
-                                            <span className={`px-2 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider ${client.plan === 'Pro' ? 'bg-orange-500/10 text-orange-500 border border-orange-500/20' :
-                                                client.plan === 'Enterprise' ? 'bg-purple-500/10 text-purple-500 border border-purple-500/20' :
-                                                    'bg-blue-500/10 text-blue-500 border border-blue-500/20'
-                                                }`}>
-                                                {client.plan}
-                                            </span>
-                                        </td>
-                                        <td className="px-6 py-4">
-                                            <div className="flex items-center gap-2">
-                                                <div className={`w-1.5 h-1.5 rounded-full ${client.status === 'active' ? 'bg-primary' : 'bg-gray-500'}`} />
-                                                <span className="text-sm font-medium capitalize">{client.status}</span>
-                                            </div>
-                                        </td>
-                                        <td className="px-6 py-4 text-right">
-                                            <div className="flex items-center justify-end gap-2 opacity-0 group-hover:opacity-100 transition-all transform translate-x-2 group-hover:translate-x-0">
-                                                <button title="View in Client App" className="p-2 rounded-lg hover:bg-white/5 text-gray-400 hover:text-white transition-colors">
-                                                    <ExternalLink className="w-4 h-4" />
-                                                </button>
-                                                <button title="More Actions" className="p-2 rounded-lg hover:bg-white/5 text-gray-400 hover:text-white transition-colors">
-                                                    <MoreVertical className="w-4 h-4" />
-                                                </button>
-                                            </div>
-                                        </td>
-                                    </tr>
-                                ))}
-                            </tbody>
-                        </table>
+                    {/* Part 2: Billing & Owner (Google Cloud Requirements) */}
+                    <section className="space-y-6">
+                        <div className="flex items-center gap-3 border-b border-white/5 pb-4">
+                            <CreditCard className="text-orange-500" size={20} />
+                            <h3 className="text-lg font-bold">Billing Account Matrix (Vault)</h3>
+                        </div>
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                            <Input
+                                label="Full Legal Name"
+                                value={formData.billing.fullName}
+                                onChange={(e) => setFormData({ ...formData, billing: { ...formData.billing, fullName: e.target.value } })}
+                                placeholder="Account Owner Name"
+                            />
+                            <Input
+                                label="Billing Email"
+                                value={formData.billing.email}
+                                onChange={(e) => setFormData({ ...formData, billing: { ...formData.billing, email: e.target.value } })}
+                                placeholder="billing@domain.com"
+                            />
+                            <Input
+                                label="Corporate Address"
+                                className="md:col-span-2"
+                                value={formData.billing.address}
+                                onChange={(e) => setFormData({ ...formData, billing: { ...formData.billing, address: e.target.value } })}
+                                placeholder="Street, Sector, Block"
+                            />
+                            <Input
+                                label="City"
+                                value={formData.billing.city}
+                                onChange={(e) => setFormData({ ...formData, billing: { ...formData.billing, city: e.target.value } })}
+                                placeholder="Lahore"
+                            />
+                            <Input
+                                label="Country"
+                                value={formData.billing.country}
+                                onChange={(e) => setFormData({ ...formData, billing: { ...formData.billing, country: e.target.value } })}
+                                placeholder="Pakistan"
+                            />
+                        </div>
+                        <div className="bg-white/[0.02] border border-white/5 p-8 rounded-[2rem] space-y-6">
+                            <div className="text-xs font-bold text-gray-500 uppercase tracking-widest">Card Identification</div>
+                            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                                <Input
+                                    label="Cardholder Name"
+                                    value={formData.billing.card.nameOnCard}
+                                    onChange={(e) => setFormData({ ...formData, billing: { ...formData.billing, card: { ...formData.billing.card, nameOnCard: e.target.value } } })}
+                                />
+                                <Input
+                                    label="Secure Card Number"
+                                    value={formData.billing.card.cardNumber}
+                                    onChange={(e) => setFormData({ ...formData, billing: { ...formData.billing, card: { ...formData.billing.card, cardNumber: e.target.value } } })}
+                                    placeholder="XXXX XXXX XXXX XXXX"
+                                />
+                                <Input
+                                    label="Expiry (MM/YY)"
+                                    value={formData.billing.card.expiry}
+                                    onChange={(e) => setFormData({ ...formData, billing: { ...formData.billing, card: { ...formData.billing.card, expiry: e.target.value } } })}
+                                />
+                                <Input
+                                    label="CVC / CVV"
+                                    value={formData.billing.card.cvc}
+                                    onChange={(e) => setFormData({ ...formData, billing: { ...formData.billing, card: { ...formData.billing.card, cvc: e.target.value } } })}
+                                    type="password"
+                                    maxLength={3}
+                                />
+                            </div>
+                        </div>
+                    </section>
+
+                    {/* Part 3: Firebase ENV Sync */}
+                    <section className="space-y-6">
+                        <div className="flex items-center gap-3 border-b border-white/5 pb-4">
+                            <Flame className="text-red-500" size={20} />
+                            <h3 className="text-lg font-bold">Deployment Env (Firebase)</h3>
+                        </div>
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                            {Object.keys(formData.firebaseConfig).map((key) => (
+                                <Input
+                                    key={key}
+                                    label={key.replace(/([A-Z])/g, ' $1').toUpperCase()}
+                                    value={(formData.firebaseConfig as any)[key]}
+                                    onChange={(e) => setFormData({
+                                        ...formData,
+                                        firebaseConfig: {
+                                            ...formData.firebaseConfig,
+                                            [key]: e.target.value
+                                        }
+                                    })}
+                                    className="font-mono text-[10px]"
+                                />
+                            ))}
+                        </div>
+                    </section>
+
+                    <div className="flex gap-4 pt-8">
+                        <Button
+                            className="flex-1"
+                            size="lg"
+                            isLoading={submitting}
+                            onClick={handleAction}
+                        >
+                            {isEditing ? 'Commit Configuration' : 'Initiate Node Provisioning'}
+                        </Button>
+                        <Button
+                            variant="secondary"
+                            size="lg"
+                            onClick={() => setIsModalOpen(false)}
+                        >
+                            Abort
+                        </Button>
                     </div>
                 </div>
-            </main>
-
-            {/* Client Provisioning Modal */}
-            <AnimatePresence>
-                {isModalOpen && (
-                    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-                        <motion.div
-                            initial={{ opacity: 0 }}
-                            animate={{ opacity: 1 }}
-                            exit={{ opacity: 0 }}
-                            onClick={() => !submitting && setIsModalOpen(false)}
-                            className="absolute inset-0 bg-black/80 backdrop-blur-md"
-                        />
-                        <motion.div
-                            initial={{ opacity: 0, scale: 0.95, y: 20 }}
-                            animate={{ opacity: 1, scale: 1, y: 0 }}
-                            exit={{ opacity: 0, scale: 0.95, y: 20 }}
-                            className="relative w-full max-w-3xl bg-surface border border-white/10 rounded-3xl overflow-hidden shadow-2xl flex flex-col max-h-[90vh]"
-                        >
-                            {/* Modal Header */}
-                            <div className="p-8 border-b border-white/5 flex items-center justify-between">
-                                <div className="space-y-1">
-                                    <h2 className="text-2xl font-bold flex items-center gap-3">
-                                        <div className="w-8 h-8 rounded-lg bg-primary/20 flex items-center justify-center">
-                                            <Plus className="w-5 h-5 text-primary" />
-                                        </div>
-                                        Provision New Client
-                                    </h2>
-                                    <p className="text-gray-500 text-sm">Create a new restaurant identity in the Empire.</p>
-                                </div>
-                                <button onClick={() => !submitting && setIsModalOpen(false)} className="p-2 rounded-xl hover:bg-white/5 transition-colors">
-                                    <X className="w-6 h-6" />
-                                </button>
-                            </div>
-
-                            {/* Modal Body */}
-                            <div className="p-8 space-y-8 overflow-y-auto custom-scrollbar">
-                                {/* Basic Info Grid */}
-                                <div className="grid md:grid-cols-2 gap-6">
-                                    <div className="space-y-2">
-                                        <label className="text-sm font-medium text-gray-400 ml-1">Restaurant Name</label>
-                                        <input
-                                            value={formData.name}
-                                            onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-                                            className="w-full h-12 px-4 rounded-xl bg-dark border border-white/5 focus:border-primary focus:ring-1 focus:ring-primary outline-none transition-all"
-                                            placeholder="e.g. Food Lab"
-                                        />
-                                    </div>
-                                    <div className="space-y-2">
-                                        <label className="text-sm font-medium text-gray-400 ml-1">Project Key (Unique)</label>
-                                        <input
-                                            value={formData.id}
-                                            onChange={(e) => setFormData({ ...formData, id: e.target.value })}
-                                            className="w-full h-12 px-4 rounded-xl bg-dark border border-white/5 focus:border-primary focus:ring-1 focus:ring-primary outline-none font-mono text-sm"
-                                            placeholder="e.g. foodlab"
-                                        />
-                                    </div>
-                                    <div className="space-y-2 col-span-2">
-                                        <label className="text-sm font-medium text-gray-400 ml-1">Master Folder Path</label>
-                                        <div className="relative">
-                                            <input
-                                                value={formData.folderPath}
-                                                onChange={(e) => setFormData({ ...formData, folderPath: e.target.value })}
-                                                className="w-full h-12 pl-12 pr-4 rounded-xl bg-dark border border-white/5 focus:border-primary focus:ring-1 focus:ring-primary outline-none font-mono text-sm"
-                                                placeholder="/clients/foodlab"
-                                            />
-                                            <Box className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-500" />
-                                        </div>
-                                    </div>
-                                    <div className="space-y-2">
-                                        <label className="text-sm font-medium text-gray-400 ml-1">Subscription Plan</label>
-                                        <select
-                                            value={formData.plan}
-                                            onChange={(e) => setFormData({ ...formData, plan: e.target.value as any })}
-                                            className="w-full h-12 px-4 rounded-xl bg-dark border border-white/5 focus:border-primary focus:ring-1 focus:ring-primary outline-none appearance-none capitalize cursor-pointer"
-                                        >
-                                            <option value="Trial">Trial (14 Days)</option>
-                                            <option value="Basic">Basic (Monthly)</option>
-                                            <option value="Pro">Pro (Yearly)</option>
-                                            <option value="Enterprise">Enterprise</option>
-                                        </select>
-                                    </div>
-                                    <div className="space-y-2">
-                                        <label className="text-sm font-medium text-gray-400 ml-1">Card Last 4 Digits</label>
-                                        <div className="relative">
-                                            <input
-                                                value={formData.cardLast4}
-                                                onChange={(e) => setFormData({ ...formData, cardLast4: e.target.value })}
-                                                className="w-full h-12 pl-12 pr-4 rounded-xl bg-dark border border-white/5 focus:border-primary focus:ring-1 focus:ring-primary outline-none"
-                                                placeholder="4242"
-                                                maxLength={4}
-                                            />
-                                            <CreditCard className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-500" />
-                                        </div>
-                                    </div>
-                                </div>
-
-                                {/* Feature Toggles Section */}
-                                <div className="space-y-4">
-                                    <h3 className="text-xs font-bold uppercase tracking-widest text-primary/60 ml-1 font-mono">Core Feature Gates</h3>
-                                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                                        {Object.entries(config).map(([key, value]) => (
-                                            <label key={key} className="flex items-center gap-3 p-4 rounded-2xl bg-dark/50 border border-white/5 cursor-pointer hover:bg-white/10 transition-all group">
-                                                <div className={`w-10 h-10 rounded-xl flex items-center justify-center transition-colors ${value ? 'bg-primary/20 text-primary' : 'bg-white/5 text-gray-600'}`}>
-                                                    <Shield className="w-5 h-5" />
-                                                </div>
-                                                <div className="flex-1">
-                                                    <div className="text-xs font-bold text-gray-200 capitalize">{key.replace(/([A-Z])/g, ' $1')}</div>
-                                                    <div className="text-[10px] text-gray-500">{value ? 'Subscription Active' : 'Feature Locked'}</div>
-                                                </div>
-                                                <div className={`w-10 h-6 rounded-full transition-colors relative flex items-center px-1 ${value ? 'bg-primary' : 'bg-white/10'}`}>
-                                                    <div className={`w-4 h-4 rounded-full bg-white transition-transform ${value ? 'translate-x-4' : 'translate-x-0'}`} />
-                                                    <input
-                                                        type="checkbox"
-                                                        checked={value}
-                                                        onChange={(e) => setConfig({ ...config, [key]: e.target.checked })}
-                                                        className="absolute inset-0 opacity-0 cursor-pointer"
-                                                    />
-                                                </div>
-                                            </label>
-                                        ))}
-                                    </div>
-                                </div>
-                            </div>
-
-                            {/* Modal Footer */}
-                            <div className="p-8 bg-white/[0.02] border-t border-white/5 flex gap-4">
-                                <button
-                                    onClick={handleAddClient}
-                                    disabled={submitting}
-                                    className="flex-1 h-14 rounded-2xl bg-primary text-black font-bold flex items-center justify-center gap-2 hover:bg-primary-light transition-all transform hover:scale-[1.02] active:scale-[0.98] disabled:opacity-50 disabled:scale-100"
-                                >
-                                    {submitting ? (
-                                        <Loader2 className="w-6 h-6 animate-spin" />
-                                    ) : (
-                                        <>
-                                            <CheckCircle2 className="w-6 h-6" />
-                                            Initialize Client Identification
-                                        </>
-                                    )}
-                                </button>
-                                <button
-                                    onClick={() => setIsModalOpen(false)}
-                                    disabled={submitting}
-                                    className="px-8 h-14 rounded-2xl bg-white/5 font-bold hover:bg-white/10 transition-colors disabled:opacity-50"
-                                >
-                                    Cancel
-                                </button>
-                            </div>
-                        </motion.div>
-                    </div>
-                )}
-            </AnimatePresence>
+            </Modal>
         </div>
-    )
-}
+    );
+};
 
-const NavItem = ({ icon: Icon, label, active = false }: any) => (
-    <div className={`flex items-center gap-3 px-4 py-3 rounded-xl cursor-pointer transition-all ${active ? 'bg-primary text-black font-bold shadow-lg shadow-primary/20' : 'text-gray-400 hover:bg-white/5 hover:text-white'}`}>
-        <Icon className="w-5 h-5" />
-        <span className="text-sm">{label}</span>
-    </div>
-)
-
-export default Clients
+export default Clients;
