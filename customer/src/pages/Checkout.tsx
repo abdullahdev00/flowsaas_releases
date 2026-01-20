@@ -255,10 +255,13 @@ export default function Checkout() {
             const newOrderDoc = doc(ordersRef);
             const orderId = newOrderDoc.id;
 
+            const uniqueCategories = Array.from(new Set(orderItems.map(item => (item as any).category).filter(Boolean)));
+
             const orderPayload = {
                 uid: profile.uid,
                 orderNumber,
                 items: orderItems,
+                categories: uniqueCategories,
                 subtotal: subtotal || 0,
                 discount: discount || 0,
                 appliedCoupon: appliedCoupon ? {

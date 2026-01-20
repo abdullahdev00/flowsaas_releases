@@ -497,6 +497,8 @@ export default function OrderTaker() {
                 email: user?.email || 'N/A'
             };
 
+            const uniqueCategories = Array.from(new Set(cart.map(item => item.category).filter(Boolean)));
+
             const baseOrderData = {
                 contactInfo: {
                     fullName: finalFullName,
@@ -517,6 +519,7 @@ export default function OrderTaker() {
                     notes: item.notes || "",
                     selectedVariant: item.selectedVariant || null
                 })),
+                categories: uniqueCategories,
                 subtotal,
                 tax,
                 deliveryFee,

@@ -20,6 +20,7 @@ interface KitchenOrderCardProps {
     onToggleItemReady: (orderId: string, itemIdx: number) => Promise<void>;
     onFinishAction: (orderId: string) => Promise<void>;
     isPrinted?: boolean;
+    targetTime: number;
 }
 
 export const KitchenOrderCard: React.FC<KitchenOrderCardProps> = ({
@@ -27,7 +28,8 @@ export const KitchenOrderCard: React.FC<KitchenOrderCardProps> = ({
     onUpdateStatus,
     onToggleItemReady,
     onFinishAction,
-    isPrinted = false
+    isPrinted = false,
+    targetTime
 }) => {
     const getTimeElapsed = (timestamp: any) => {
         if (!timestamp) return '0m';
@@ -38,7 +40,8 @@ export const KitchenOrderCard: React.FC<KitchenOrderCardProps> = ({
     };
 
     const waitTime = parseInt(getTimeElapsed(order.createdAt));
-    const isDelayed = waitTime > 15;
+    const isDelayed = waitTime >= targetTime;
+    const isWarning = waitTime >= (targetTime * 0.7); // Warning at 70% of target time
     const readyCount = order.items.filter(i => i.isReady).length;
     const progress = Math.round((readyCount / order.items.length) * 100);
 
@@ -74,12 +77,17 @@ export const KitchenOrderCard: React.FC<KitchenOrderCardProps> = ({
                     </div>
                 </div>
 
-                <div className={`flex flex-col items-end gap-1 ${isDelayed ? 'text-danger' : 'text-primary'}`}>
+                <div className={`flex flex-col items-end gap-1 ${isDelayed ? 'text-danger' :
+                        isWarning ? 'text-amber-500' :
+                            'text-primary'
+                    }`}>
                     <div className="flex items-center gap-1 font-black text-xl leading-none">
                         <Clock className="size-4" />
                         {getTimeElapsed(order.createdAt)}
                     </div>
-                    <span className="text-[8px] font-black uppercase tracking-widest opacity-60">Elapsed Time</span>
+                    <span className="text-[8px] font-black uppercase tracking-widest opacity-60">
+                        {isDelayed ? 'Delayed' : isWarning ? 'Status: Amber' : 'Elapsed Time'}
+                    </span>
                 </div>
             </div>
 

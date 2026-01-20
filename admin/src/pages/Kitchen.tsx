@@ -8,9 +8,11 @@ import {
     doc,
     updateDoc,
     where,
-    arrayUnion
+    arrayUnion,
+    orderBy
 } from 'firebase/firestore';
 import { KitchenHeader } from '../components/kitchen/KitchenHeader';
+import { StationCalibrationModal } from '../components/kitchen/StationCalibrationModal';
 import { KitchenSidebar } from '../components/kitchen/KitchenSidebar';
 import { useConfig } from '../context/ConfigContext';
 import { KitchenGrid } from '../components/kitchen/KitchenGrid';
@@ -32,13 +34,19 @@ export interface KitchenOrder {
     };
     inventoryProcessed?: boolean;
     inventoryProcessedAt?: any;
+    categories?: string[];
 }
 
 export default function Kitchen() {
     const { user, role, categoryAccess } = useAuth();
-    const { settings } = useConfig();
+    const { settings, features } = useConfig();
     const [orders, setOrders] = useState<KitchenOrder[]>([]);
+    const [sections, setSections] = useState<any[]>([]);
+    const [selectedSectionId, setSelectedSectionId] = useState<string | null>(() => {
+        return localStorage.getItem('kitchen_selected_section_id');
+    });
     const [loading, setLoading] = useState(true);
+    const [isCalibrating, setIsCalibrating] = useState(false);
     const [autoPrintEnabled, setAutoPrintEnabled] = useState(() => {
         return localStorage.getItem('kitchen_auto_print') === 'true';
     });
@@ -47,6 +55,9 @@ export default function Kitchen() {
     });
     const [isPrinterConnected, setIsPrinterConnected] = useState(isPrinterActive());
     const [isPrinterModalOpen, setIsPrinterModalOpen] = useState(false);
+    const [showSummary, setShowSummary] = useState(() => {
+        return localStorage.getItem('kitchen_show_summary') !== 'false'; // Default to true
+    });
     const { printOrder, lastOrder, activePrintType } = useThermalPrint();
 
     // Persisted tracking of printed orders to survive refreshes
@@ -77,10 +88,29 @@ export default function Kitchen() {
 
     useEffect(() => {
         setLoading(true);
-        const q = query(
-            collection(db, 'orders'),
-            where('status', 'in', ['pending', 'cooking'])
-        );
+
+        const buildQuery = () => {
+            let activeCategories: string[] = [];
+            if (selectedSectionId && sections.length > 0) {
+                const section = sections.find(s => s.id === selectedSectionId);
+                if (section) activeCategories = section.categories || [];
+            }
+
+            let baseQuery = query(
+                collection(db, 'orders'),
+                where('status', 'in', ['pending', 'cooking'])
+            );
+
+            // Optimization: Filter by categories at query level if possible
+            // Firestore limit is 10 for array-contains-any
+            if (activeCategories.length > 0 && activeCategories.length <= 10) {
+                baseQuery = query(baseQuery, where('categories', 'array-contains-any', activeCategories));
+            }
+
+            return baseQuery;
+        };
+
+        const q = buildQuery();
 
         const unsubscribe = onSnapshot(q, (snapshot) => {
             const ordersData = snapshot.docs.map(doc => ({
@@ -95,73 +125,100 @@ export default function Kitchen() {
                 return timeA - timeB;
             });
 
-            // 1. Detect and Handle New Arrivals
-            const currentIds = new Set(ordersData.map(o => o.id));
+            setOrders(ordersData);
+            setLoading(false);
+
+            // Process New Orders for Audio/Print
             const newOrdersToProcess = ordersData.filter(o => !processedIds.current.has(o.id));
 
             if (newOrdersToProcess.length > 0) {
-                // Mark as processed IMMEDIATELY to prevent double-processing from fast snapshots
+                // Determine which new orders actually belong to THIS section
+                const sectionItems = (order: KitchenOrder) => {
+                    let activeCategories = categoryAccess || [];
+                    if (selectedSectionId && sections.length > 0) {
+                        const section = sections.find(s => s.id === selectedSectionId);
+                        if (section) activeCategories = section.categories || [];
+                    }
+
+                    const isMasterView = !selectedSectionId;
+                    const hasFullAccess = (role === 'superadmin' && isMasterView) || (!selectedSectionId && activeCategories.length === 0);
+
+                    if (hasFullAccess) return order.items;
+                    return order.items.filter(item => !item.category || activeCategories.includes(item.category));
+                };
+
+                const relevantNewOrders = newOrdersToProcess.filter(o => sectionItems(o).length > 0);
+
+                // Mark as processed IMMEDIATELY
                 newOrdersToProcess.forEach(o => processedIds.current.add(o.id));
 
-                // Side Effects: Sound & Print
-                if (soundEnabled) {
+                // Side Effects: Sound & Print (Only for relevant orders)
+                if (soundEnabled && relevantNewOrders.length > 0) {
                     const audio = new Audio('https://assets.mixkit.co/active_storage/sfx/2869/2869-preview.mp3');
                     audio.play().catch(e => console.log('Audio playback blocked or failed:', e));
                 }
 
-                if (autoPrintEnabled) {
-                    newOrdersToProcess.forEach(order => {
+                if (autoPrintEnabled && relevantNewOrders.length > 0) {
+                    relevantNewOrders.forEach(order => {
                         printOrder(order, 'kot');
                     });
                 }
 
-                // Update state & persistence
+                // Update printed orders state
                 setPrintedOrders(prev => {
                     const next = { ...prev };
-                    newOrdersToProcess.forEach(o => {
-                        next[o.id] = autoPrintEnabled;
+                    relevantNewOrders.forEach(o => {
+                        next[o.id] = true;
                     });
-
-                    // Cleanup: Remove orders that left the kitchen
-                    Object.keys(next).forEach(id => {
-                        if (!currentIds.has(id)) {
-                            delete next[id];
-                            processedIds.current.delete(id);
-                        }
-                    });
-
                     localStorage.setItem('kitchen_printed_orders', JSON.stringify(next));
                     return next;
                 });
-            } else {
-                // Regular cleanup even if no new orders (e.g. an order was cancelled)
-                setPrintedOrders(prev => {
-                    let changed = false;
-                    const next = { ...prev };
-                    Object.keys(next).forEach(id => {
-                        if (!currentIds.has(id)) {
-                            delete next[id];
-                            processedIds.current.delete(id);
-                            changed = true;
-                        }
-                    });
-                    if (changed) {
-                        localStorage.setItem('kitchen_printed_orders', JSON.stringify(next));
-                        return next;
-                    }
-                    return prev;
-                });
             }
 
-            setOrders(ordersData);
+            // Regular cleanup for processedIds
+            const currentIds = new Set(ordersData.map(o => o.id));
+            processedIds.current.forEach(id => {
+                if (!currentIds.has(id)) {
+                    processedIds.current.delete(id);
+                }
+            });
+        }, (error) => {
+            console.error("Orders listener error:", error);
             setLoading(false);
-        }, (err) => {
-            console.error("Kitchen listener error:", err);
-            alert("Kitchen System Offline. Check index or permissions: " + err.message);
         });
 
         return () => unsubscribe();
-    }, []);
+    }, [selectedSectionId, sections, role, categoryAccess, soundEnabled, autoPrintEnabled]);
+
+    // Listen to sections
+    useEffect(() => {
+        if (!features.kitchenSections) return;
+
+        const q = query(collection(db, 'kitchen_sections'), orderBy('order', 'asc'));
+        const unsubscribe = onSnapshot(q, (snapshot) => {
+            const data = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+            setSections(data);
+        });
+
+        return () => unsubscribe();
+    }, [features.kitchenSections]);
+
+    const handleSelectSection = (id: string | null) => {
+        setSelectedSectionId(id);
+        if (id) {
+            localStorage.setItem('kitchen_selected_section_id', id);
+        } else {
+            localStorage.removeItem('kitchen_selected_section_id');
+        }
+    };
+
+    const activeTargetTime = useMemo(() => {
+        if (selectedSectionId && sections.length > 0) {
+            const section = sections.find(s => s.id === selectedSectionId);
+            if (section) return section.targetPrepTime || 15;
+        }
+        return 15; // Default master view time
+    }, [selectedSectionId, sections]);
 
     const updateStatus = async (orderId: string, newStatus: string) => {
         try {
@@ -188,7 +245,6 @@ export default function Kitchen() {
             // Trigger Inventory Deduction only on COMPLETE
             const currentOrder = orders.find(o => o.id === orderId);
             if (newStatus === 'completed' && currentOrder && !currentOrder.inventoryProcessed) {
-                // Run in background, don't await to keep UI fast
                 processOrderInventory(currentOrder).catch(err => {
                     console.error("[Inventory] Background deduction failed:", err);
                 });
@@ -241,7 +297,6 @@ export default function Kitchen() {
             if (allReady) updateData.readyBy = staffInfo;
             if (!allReady && order.status === 'pending') updateData.cookingBy = staffInfo;
 
-            // Trigger Inventory Deduction only when ALL items are ready
             if (allReady && !order.inventoryProcessed) {
                 processOrderInventory(order).catch(err => {
                     console.error("[Inventory] Background deduction failed:", err);
@@ -268,7 +323,7 @@ export default function Kitchen() {
 
             const hasFullAccess = role === 'superadmin' || !categoryAccess || categoryAccess.length === 0;
             const newItems = masterOrder.items.map((item: any) => {
-                if (hasFullAccess || !item.category || categoryAccess.includes(item.category)) {
+                if (hasFullAccess || !item.category || (categoryAccess && categoryAccess.includes(item.category))) {
                     if (!item.isReady) {
                         return {
                             ...item,
@@ -298,7 +353,6 @@ export default function Kitchen() {
 
             if (allReady) updateData.readyBy = staffInfo;
 
-            // Trigger Inventory Deduction
             if (allReady && !masterOrder.inventoryProcessed) {
                 processOrderInventory(masterOrder).catch(err => {
                     console.error("[Inventory] Background deduction failed:", err);
@@ -312,13 +366,22 @@ export default function Kitchen() {
         }
     };
 
-    // Filtered orders based on staff category access
     const visibleOrders = useMemo(() => {
-        if (role === 'superadmin' || !categoryAccess || categoryAccess.length === 0) return orders;
+        let activeCategories = categoryAccess || [];
+
+        if (selectedSectionId && sections.length > 0) {
+            const section = sections.find(s => s.id === selectedSectionId);
+            if (section) activeCategories = section.categories || [];
+        }
+
+        const isMasterView = !selectedSectionId;
+        const hasFullAccess = (role === 'superadmin' && isMasterView) || (!selectedSectionId && activeCategories.length === 0);
+
+        if (hasFullAccess) return orders;
 
         return (orders.map((order: KitchenOrder) => {
             const filteredItems = order.items.filter((item: any) =>
-                !item.category || categoryAccess.includes(item.category)
+                !item.category || activeCategories.includes(item.category)
             );
             if (filteredItems.length === 0) return null;
             return {
@@ -330,7 +393,7 @@ export default function Kitchen() {
                 _originalItemsCount: order.items.length
             };
         }).filter(Boolean) as KitchenOrder[]);
-    }, [orders, role, categoryAccess]);
+    }, [orders, role, categoryAccess, selectedSectionId, sections]);
 
     const productionSummary = useMemo(() => {
         const summary: Record<string, { title: string, quantity: number }> = {};
@@ -362,22 +425,45 @@ export default function Kitchen() {
                 orderCount={orders.length}
                 pendingCount={orders.filter(o => o.status === 'pending').length}
                 onConnectPrinter={handleConnectPrinter}
+                onOpenCalibration={() => setIsCalibrating(true)}
                 isPrinterConnected={isPrinterConnected}
+                showSummary={showSummary}
+                onToggleSummary={() => {
+                    const newValue = !showSummary;
+                    setShowSummary(newValue);
+                    localStorage.setItem('kitchen_show_summary', String(newValue));
+                }}
             />
 
-            <div className="grid grid-cols-1 lg:grid-cols-4 gap-8">
-                <KitchenSidebar productionSummary={productionSummary} />
+            <StationCalibrationModal
+                isOpen={isCalibrating}
+                onClose={() => setIsCalibrating(false)}
+                sections={sections}
+                selectedSectionId={selectedSectionId}
+                onSelectSection={handleSelectSection}
+                masterPin={settings?.maintenancePin || '1234'}
+            />
 
-                <KitchenGrid
-                    orders={visibleOrders}
-                    onUpdateStatus={updateStatus}
-                    onToggleItemReady={toggleItemReady}
-                    onFinishAction={handleFinishAction}
-                    printedOrders={printedOrders}
-                />
+            <div className="flex flex-col lg:flex-row gap-8">
+                {showSummary && (
+                    <div className="w-full lg:w-80 shrink-0">
+                        <KitchenSidebar productionSummary={productionSummary} />
+                    </div>
+                )}
+
+                <div className="flex-1">
+                    <KitchenGrid
+                        orders={visibleOrders}
+                        onUpdateStatus={updateStatus}
+                        onToggleItemReady={toggleItemReady}
+                        onFinishAction={handleFinishAction}
+                        printedOrders={printedOrders}
+                        targetTime={activeTargetTime}
+                        isSidebarVisible={showSummary}
+                    />
+                </div>
             </div>
 
-            {/* Hidden Print Template */}
             <OrderReceipts order={lastOrder} settings={settings} printType={activePrintType} />
 
             <PrinterConnectionModal

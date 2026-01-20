@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import { db } from '../firebase';
+import { useAuth } from '../context/AuthContext';
 import { doc, getDoc, setDoc, serverTimestamp } from 'firebase/firestore';
 import ConfirmationModal from '../components/ui/ConfirmationModal';
 import { hashSecurityPin } from '../utils/security';
@@ -23,8 +24,11 @@ import {
     Copy,
     CheckCircle2,
     AlertCircle,
-    ScrollText
+    ScrollText,
+    ChefHat
 } from 'lucide-react';
+import KitchenSections from '../components/settings/KitchenSections';
+import { FeatureToggle } from '../context/ConfigContext';
 
 interface DaySchedule {
     isOpen: boolean;
@@ -98,6 +102,7 @@ interface RestaurantSettings {
         maxActiveOrders: number;
     };
 
+    maintenancePin?: string;
     updatedAt?: any;
 }
 
@@ -159,7 +164,8 @@ const INITIAL_SETTINGS: RestaurantSettings = {
     dispatchSettings: {
         assignmentMode: 'rider',
         maxActiveOrders: 3
-    }
+    },
+    maintenancePin: '1234'
 };
 
 const SETTINGS_LS_KEY = 'restaurant_settings_cache';
@@ -169,6 +175,7 @@ const SETTINGS_LS_KEY = 'restaurant_settings_cache';
 const DAYS_LIST = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'] as const;
 
 export default function Settings() {
+    const { role } = useAuth();
     const [settings, setSettings] = useState<RestaurantSettings>(() => {
         // Try local cache first
         const cache = localStorage.getItem(SETTINGS_LS_KEY);
@@ -199,6 +206,9 @@ export default function Settings() {
                 if (docSnap.exists()) {
                     const fetchedData = docSnap.data() as RestaurantSettings;
                     setSettings(prev => ({ ...prev, ...fetchedData }));
+                    if (fetchedData.maintenancePin) {
+                        setMaintenancePin(fetchedData.maintenancePin);
+                    }
                     localStorage.setItem(SETTINGS_LS_KEY, JSON.stringify(fetchedData));
                 }
             } catch (err) {
@@ -259,11 +269,12 @@ export default function Settings() {
         setMessage('');
         setShowSaveConfirm(false);
         try {
-            const dataToSave = {
+            const settingsToSave = {
                 ...settings,
+                maintenancePin: maintenancePin,
                 updatedAt: serverTimestamp()
             };
-            await setDoc(doc(db, 'settings', 'restaurant'), dataToSave);
+            await setDoc(doc(db, 'settings', 'restaurant'), settingsToSave);
 
 
             // Save PIN to private document - HASHED
@@ -277,7 +288,7 @@ export default function Settings() {
             }
 
             // Sync local storage
-            localStorage.setItem(SETTINGS_LS_KEY, JSON.stringify(dataToSave));
+            localStorage.setItem(SETTINGS_LS_KEY, JSON.stringify(settingsToSave));
 
             setMessage('Settings saved successfully!');
             setTimeout(() => setMessage(''), 3000);
@@ -977,7 +988,41 @@ export default function Settings() {
                         </div>
                     </div>
 
-                    {/* Maintenance Protocol */}
+                    {role === 'superadmin' && (
+                        <div className="p-6 bg-red-500/5 rounded-2xl border border-red-500/10 space-y-6">
+                            <div className="flex items-center justify-between">
+                                <h3 className="text-red-500 font-black uppercase text-xs tracking-widest flex items-center gap-2">
+                                    <ShieldCheck className="size-4" />
+                                    Maintenance Protocol
+                                </h3>
+                                <div className="bg-red-500/10 text-red-500 text-[8px] font-black px-2 py-1 rounded-full border border-red-500/20 uppercase">
+                                    Superadmin Only
+                                </div>
+                            </div>
+
+                            <div className="space-y-4">
+                                <div className="space-y-2">
+                                    <label className="text-[10px] font-black text-text-muted uppercase tracking-widest pl-1">Master Security Pin</label>
+                                    <div className="relative group">
+                                        <div className="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none text-text-muted group-focus-within:text-primary transition-colors">
+                                            <Hash size={16} />
+                                        </div>
+                                        <input
+                                            type="password"
+                                            maxLength={6}
+                                            value={maintenancePin}
+                                            onChange={(e) => setMaintenancePin(e.target.value)}
+                                            placeholder="Enter New 4-6 Digit PIN"
+                                            className="w-full bg-surface border border-border-subtle rounded-xl py-4 pl-12 pr-4 text-text-main font-bold text-lg outline-none focus:border-red-500 transition-all placeholder:text-[10px] placeholder:font-black placeholder:uppercase placeholder:tracking-widest"
+                                        />
+                                    </div>
+                                    <p className="text-[9px] text-text-muted font-medium italic mt-1 px-1 leading-relaxed">
+                                        This PIN is required for critical operations like resetting counters, deleting logs, or changing sensitive terminal settings.
+                                    </p>
+                                </div>
+                            </div>
+                        </div>
+                    )}
                 </div>
             </div>
 
@@ -1069,6 +1114,17 @@ export default function Settings() {
                     ))}
                 </div>
             </div>
+
+            {/* Kitchen Sections */}
+            <FeatureToggle feature="kitchenSections">
+                <div className="bg-surface border border-border-subtle rounded-[1.5rem] md:rounded-[2.5rem] p-5 md:p-8 shadow-2xl relative overflow-hidden group">
+                    <div className="flex items-center gap-3 mb-6 pb-4 border-b border-border-subtle">
+                        <ChefHat className="text-primary size-6" />
+                        <h2 className="text-lg md:text-xl font-black text-text-main uppercase tracking-tight">Kitchen Workflow</h2>
+                    </div>
+                    <KitchenSections />
+                </div>
+            </FeatureToggle>
 
             {/* Receipt Configuration Link */}
             <div className="bg-surface border border-border-subtle rounded-[1.5rem] md:rounded-[2.5rem] p-5 md:p-8 shadow-2xl relative overflow-hidden group">

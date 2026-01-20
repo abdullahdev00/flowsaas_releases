@@ -1,4 +1,4 @@
-import { BarChart3, Info } from 'lucide-react';
+import { BarChart3 } from 'lucide-react';
 
 interface ProductionItem {
     title: string;
@@ -36,18 +36,6 @@ export const KitchenSidebar: React.FC<KitchenSidebarProps> = ({ productionSummar
                         ))
                     )}
                 </div>
-            </div>
-
-            <div className="bg-surface border border-primary/10 rounded-3xl p-6 flex flex-col gap-4">
-                <div className="flex items-center gap-3">
-                    <Info className="size-5 text-primary" />
-                    <span className="text-[10px] font-black text-text-main uppercase tracking-widest">Protocol Instructions</span>
-                </div>
-                <ul className="space-y-2">
-                    <li className="text-[9px] text-text-muted leading-relaxed">• Process orders in <span className="text-text-main font-bold">ASCENDING</span> chronological order.</li>
-                    <li className="text-[9px] text-text-muted leading-relaxed">• Immediate escalation for orders exceeding <span className="text-danger font-bold">15 MINUTES</span>.</li>
-                    <li className="text-[9px] text-text-muted leading-relaxed">• Verify all condiments & special instructions before marking <span className="text-primary font-bold">READY</span>.</li>
-                </ul>
             </div>
         </div>
     );

@@ -12,6 +12,7 @@ interface Features {
     kitchenDisplay: boolean;
     dispatchPanel: boolean;
     directPrinting: boolean;
+    kitchenSections: boolean;
 }
 
 interface ConfigContextType {
@@ -31,6 +32,7 @@ interface ConfigContextType {
         deliveryCharges?: number;
         freeDeliveryMinOrder?: number;
         minimumOrderAmount?: number;
+        maintenancePin?: string;
     } | null;
     receiptSettings: any;
     loading: boolean;
@@ -48,6 +50,7 @@ const DEFAULT_FEATURES: Features = {
     kitchenDisplay: true,
     dispatchPanel: true,
     directPrinting: true,
+    kitchenSections: true,
 };
 
 export function ConfigProvider({ children }: { children: React.ReactNode }) {
