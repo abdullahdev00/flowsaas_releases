@@ -1,7 +1,8 @@
 import { useState, useEffect } from 'react';
 import {
     X, ChevronDown, ShoppingBag, Truck, Utensils, Bike, Tag,
-    LayoutDashboard, Receipt, ChefHat, CreditCard, UserPlus, BarChart3, Settings
+    LayoutDashboard, Receipt, ChefHat, CreditCard, UserPlus, BarChart3, Settings,
+    Eye, EyeOff, Lock
 } from 'lucide-react';
 import type { Staff } from './types';
 
@@ -43,6 +44,8 @@ export default function StaffModal({ isOpen, onClose, editingStaff, categories, 
         shiftStart: '10:00',
         shiftEnd: '22:00'
     });
+    const [showPassword, setShowPassword] = useState(false);
+    const [errors, setErrors] = useState<Record<string, string>>({});
 
     useEffect(() => {
         if (editingStaff) {
@@ -74,11 +77,22 @@ export default function StaffModal({ isOpen, onClose, editingStaff, categories, 
                 shiftEnd: '22:00'
             });
         }
+        setErrors({});
     }, [editingStaff, isOpen]);
 
-    const handleSubmit = (e: React.FormEvent) => {
+    const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
-        onSave(formData);
+        setErrors({});
+        try {
+            await onSave(formData);
+        } catch (err: any) {
+            console.error("Staff Save Error:", err);
+            if (err.errors) {
+                setErrors(err.errors);
+            } else {
+                setErrors({ form: err.message || 'An unexpected error occurred' });
+            }
+        }
     };
 
     if (!isOpen) return null;
@@ -97,6 +111,12 @@ export default function StaffModal({ isOpen, onClose, editingStaff, categories, 
                 </div>
 
                 <div className="flex-1 overflow-y-auto p-6 space-y-6 no-scrollbar">
+                    {errors.form && (
+                        <div className="bg-red-500/10 border border-red-500/20 text-red-500 text-[10px] font-bold p-4 rounded-xl flex items-center gap-3 animate-in fade-in slide-in-from-top-2">
+                            <Lock className="size-4" />
+                            {errors.form}
+                        </div>
+                    )}
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                         {/* Details */}
                         <div className="space-y-4">
@@ -108,9 +128,13 @@ export default function StaffModal({ isOpen, onClose, editingStaff, categories, 
                                         required
                                         type="text"
                                         value={formData.displayName}
-                                        onChange={(e) => setFormData({ ...formData, displayName: e.target.value })}
-                                        className="w-full bg-surface-light border border-border-subtle rounded-xl p-4 text-text-main focus:border-primary outline-none transition-all font-bold text-sm"
+                                        onChange={(e) => {
+                                            setFormData({ ...formData, displayName: e.target.value });
+                                            setErrors({ ...errors, displayName: '' });
+                                        }}
+                                        className={`w-full bg-surface-light border rounded-xl p-4 text-text-main focus:border-primary outline-none transition-all font-bold text-sm ${errors.displayName ? 'border-red-500' : 'border-border-subtle'}`}
                                     />
+                                    {errors.displayName && <p className="text-[10px] text-red-500 font-bold mt-1 ml-1">{errors.displayName}</p>}
                                 </div>
                                 <div className="space-y-1.5">
                                     <label className="text-[10px] font-black text-text-muted uppercase tracking-widest ml-1">Email Address</label>
@@ -119,22 +143,64 @@ export default function StaffModal({ isOpen, onClose, editingStaff, categories, 
                                         type="email"
                                         disabled={!!editingStaff}
                                         value={formData.email}
-                                        onChange={(e) => setFormData({ ...formData, email: e.target.value })}
-                                        className="w-full bg-surface-light border border-border-subtle rounded-xl p-4 text-text-main focus:border-primary outline-none transition-all font-bold text-sm disabled:opacity-40"
+                                        onChange={(e) => {
+                                            setFormData({ ...formData, email: e.target.value });
+                                            setErrors({ ...errors, email: '' });
+                                        }}
+                                        className={`w-full bg-surface-light border rounded-xl p-4 text-text-main focus:border-primary outline-none transition-all font-bold text-sm disabled:opacity-40 ${errors.email ? 'border-red-500' : 'border-border-subtle'}`}
                                     />
+                                    {errors.email && <p className="text-[10px] text-red-500 font-bold mt-1 ml-1">{errors.email}</p>}
                                 </div>
-                                {!editingStaff && (
-                                    <div className="space-y-1.5">
-                                        <label className="text-[10px] font-black text-text-muted uppercase tracking-widest ml-1">Password</label>
-                                        <input
-                                            required
-                                            type="password"
-                                            value={formData.password}
-                                            onChange={(e) => setFormData({ ...formData, password: e.target.value })}
-                                            className="w-full bg-surface-light border border-border-subtle rounded-xl p-4 text-text-main focus:border-primary outline-none transition-all font-bold text-sm"
-                                        />
-                                    </div>
-                                )}
+                                <div className="space-y-1.5">
+                                    {editingStaff ? (
+                                        <div className="flex flex-col gap-2">
+                                            <button
+                                                type="button"
+                                                onClick={async () => {
+                                                    try {
+                                                        const { sendPasswordResetEmail } = await import('firebase/auth');
+                                                        const { auth } = await import('../../firebase');
+                                                        await sendPasswordResetEmail(auth, formData.email);
+                                                        alert("Password reset email sent to " + formData.email);
+                                                    } catch (err: any) {
+                                                        alert("Error: " + err.message);
+                                                    }
+                                                }}
+                                                className="w-full bg-blue-500/10 border border-blue-500/20 text-blue-500 rounded-xl p-3 text-[10px] font-black uppercase tracking-widest hover:bg-blue-500/20 transition-all cursor-pointer flex items-center justify-center gap-2"
+                                            >
+                                                <Lock className="size-3" />
+                                                Send Password Reset Email
+                                            </button>
+                                            <p className="text-[9px] text-text-muted italic px-1">
+                                                Note: For security, staff passwords can only be changed via reset email or by the user themselves.
+                                            </p>
+                                        </div>
+                                    ) : (
+                                        <>
+                                            <div className="relative">
+                                                <input
+                                                    required
+                                                    type={showPassword ? "text" : "password"}
+                                                    value={formData.password}
+                                                    onChange={(e) => {
+                                                        setFormData({ ...formData, password: e.target.value });
+                                                        setErrors({ ...errors, password: '' });
+                                                    }}
+                                                    placeholder="At least 6 characters"
+                                                    className={`w-full bg-surface-light border rounded-xl p-4 pr-12 text-text-main focus:border-primary outline-none transition-all font-bold text-sm ${errors.password ? 'border-red-500' : 'border-border-subtle'}`}
+                                                />
+                                                <button
+                                                    type="button"
+                                                    onClick={() => setShowPassword(!showPassword)}
+                                                    className="absolute right-4 top-1/2 -translate-y-1/2 text-text-muted hover:text-text-main transition-colors cursor-pointer"
+                                                >
+                                                    {showPassword ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
+                                                </button>
+                                            </div>
+                                            {errors.password && <p className="text-[10px] text-red-500 font-bold mt-1 ml-1">{errors.password}</p>}
+                                        </>
+                                    )}
+                                </div>
                                 <div className="space-y-1.5">
                                     <label className="text-[10px] font-black text-text-muted uppercase tracking-widest ml-1">Role</label>
                                     <div className="relative">

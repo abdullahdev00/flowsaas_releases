@@ -1,4 +1,4 @@
-import { Volume2, VolumeX, PlayCircle, LayoutGrid, Wallet } from 'lucide-react';
+import { Volume2, VolumeX, LayoutGrid, Wallet, Bell, BellOff } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 
 interface DispatchHeaderProps {
@@ -6,24 +6,20 @@ interface DispatchHeaderProps {
     outForDeliveryCount: number;
     soundEnabled: boolean;
     onToggleSound: () => void;
+    soundOnLimit: boolean;
+    onToggleLimitSound: () => void;
     activeTab: 'queue' | 'ledger';
     onTabChange: (tab: 'queue' | 'ledger') => void;
     showLedgerTab?: boolean;
 }
-
-const testBeep = () => {
-    const audio = new Audio('https://assets.mixkit.co/active_storage/sfx/2869/2869-preview.mp3');
-    audio.play().catch(e => {
-        console.error('Manual audio play failed:', e);
-        alert('Browser is blocking sound. Please click anywhere on the page and try again.');
-    });
-};
 
 export const DispatchHeader: React.FC<DispatchHeaderProps> = ({
     readyCount,
     outForDeliveryCount,
     soundEnabled,
     onToggleSound,
+    soundOnLimit,
+    onToggleLimitSound,
     activeTab,
     onTabChange,
     showLedgerTab = true
@@ -70,12 +66,14 @@ export const DispatchHeader: React.FC<DispatchHeaderProps> = ({
                         <div className="w-[1px] h-6 bg-border-subtle"></div>
 
                         <button
-                            onClick={testBeep}
-                            className="p-1.5 text-primary/60 hover:text-primary transition-colors flex flex-col items-center group/test"
-                            title="Test Sound"
+                            onClick={onToggleLimitSound}
+                            className={`flex items-center gap-2 p-2 rounded-xl transition-all ${soundOnLimit ? 'bg-blue-500/10 text-blue-500' : 'bg-surface-lighter text-text-muted opacity-50'}`}
+                            title={soundOnLimit ? "Beep on limit: Enabled" : "Beep on limit: Disabled"}
                         >
-                            <PlayCircle className="size-5 group-active/test:scale-90 transition-transform" />
-                            <span className="text-[7px] font-black uppercase tracking-tighter">Test</span>
+                            {soundOnLimit ? <Bell className="size-4" /> : <BellOff className="size-4" />}
+                            <span className="text-[9px] font-bold uppercase hidden sm:inline">
+                                {soundOnLimit ? 'Limit Alert' : 'Limit Silent'}
+                            </span>
                         </button>
                     </div>
 

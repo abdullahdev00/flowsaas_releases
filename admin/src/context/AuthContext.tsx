@@ -45,7 +45,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
             if (currentUser) {
                 try {
                     const idTokenResult = await currentUser.getIdTokenResult(true);
-                    const adminDoc = await getDoc(doc(db, 'admins', currentUser.email!));
+                    const adminDoc = await getDoc(doc(db, 'admins', currentUser.email!.toLowerCase()));
 
                     if (adminDoc.exists()) {
                         const data = adminDoc.data();
@@ -54,7 +54,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
                         setPermissions(data.permissions || []);
                         setCategoryAccess(data.categoryAccess || []);
                         setDeliveryMethodAccess(data.deliveryMethodAccess || []);
-                        setName(data.name || currentUser.displayName || 'Admin');
+                        setName(data.displayName || data.name || currentUser.displayName || 'Admin');
                     } else if (idTokenResult.claims.admin) {
                         setIsAdmin(true);
                         setRole('superadmin');

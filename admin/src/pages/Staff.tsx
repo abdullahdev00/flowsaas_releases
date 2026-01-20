@@ -208,11 +208,6 @@ export default function StaffManagement() {
             }
 
             if (!editingStaff) {
-                if (formData.password.length < 6) {
-                    alert("Password must be at least 6 characters");
-                    setIsSubmitting(false);
-                    return;
-                }
                 const secondaryApp = initializeApp(firebaseConfig, "Secondary");
                 const secondaryAuth = getAuth(secondaryApp);
                 await createUserWithEmailAndPassword(secondaryAuth, email, formData.password);
@@ -226,11 +221,19 @@ export default function StaffManagement() {
             setEditingStaff(null);
         } catch (err: any) {
             console.error(err);
+            let errorData: any = { message: err.message };
+
             if (err.code === 'auth/email-already-in-use') {
-                alert("This email is already registered.");
+                errorData = { errors: { email: "This email is already registered." } };
+            } else if (err.code === 'auth/weak-password') {
+                errorData = { errors: { password: "Password should be at least 6 characters." } };
+            } else if (err.code === 'auth/invalid-email') {
+                errorData = { errors: { email: "Invalid email format." } };
             } else {
-                alert("Error saving staff member: " + err.message);
+                errorData = { errors: { form: err.message } };
             }
+
+            throw errorData;
         } finally {
             setIsSubmitting(false);
         }

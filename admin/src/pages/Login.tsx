@@ -9,7 +9,9 @@ import { ShieldCheck, AlertCircle, CheckCircle, Mail, Lock, Eye, EyeOff } from '
 export default function Login() {
     const [email, setEmail] = useState('');
     const [password, setPassword] = useState('');
-    const [error, setError] = useState('');
+    const [emailError, setEmailError] = useState('');
+    const [passwordError, setPasswordError] = useState('');
+    const [formError, setFormError] = useState('');
     const [success, setSuccess] = useState('');
     const [loading, setLoading] = useState(false);
     const [rememberMe, setRememberMe] = useState(false);
@@ -31,27 +33,6 @@ export default function Login() {
         fetchSettings();
     }, []);
 
-    const handleForgotPassword = async () => {
-        if (!email) {
-            setError('Please enter your email address first.');
-            return;
-        }
-
-        setError('');
-        setSuccess('');
-        setLoading(true);
-
-        try {
-            await sendPasswordResetEmail(auth, email);
-            setSuccess('Security reset link sent to your email.');
-        } catch (err: any) {
-            console.error(err);
-            setError(err.message || 'Failed to send reset email.');
-        } finally {
-            setLoading(false);
-        }
-    };
-
     useEffect(() => {
         // Load cached credentials if they exist
         const cached = localVault.get('remembered_admin');
@@ -67,50 +48,74 @@ export default function Login() {
 
         switch (code) {
             case 'auth/invalid-email':
-                return 'Arre bhai, email ka format sahi nahi hai. Check karain.';
+                return { field: 'email', message: 'Invalid email format. Please check again.' };
             case 'auth/user-not-found':
-                return 'Is email se koi account nahi mila. Register kiya hai?';
+                return { field: 'email', message: 'No account found with this email.' };
             case 'auth/wrong-password':
-                return 'Password ghalat hai ustad! Dubara try karain.';
+                return { field: 'password', message: 'Incorrect password. Please try again.' };
             case 'auth/too-many-requests':
-                return 'Bohat zyada galtiyan! Thoray dair baad try karain, security block hai.';
+                return { field: 'form', message: 'Too many failed attempts. Access temporarily blocked for security.' };
             case 'auth/user-disabled':
-                return 'Aap ka account band (disabled) hai. Admin se rabta karain.';
+                return { field: 'email', message: 'This account has been disabled. Please contact support.' };
             case 'auth/invalid-credential':
-                return 'Email ya Password mein koi aik cheez ghalat hai. Check karain.';
+                // Keeping it general for security but in English
+                return { field: 'form', message: 'Invalid email or password. Please check your credentials.' };
+            case 'auth/internal-error':
+                return { field: 'form', message: 'Server error. Please try again later.' };
             case 'auth/network-request-failed':
-                return 'Internet ka masla lag raha hai. Apna connection check karain.';
+                return { field: 'form', message: 'Network error. Please check your internet connection.' };
             default:
-                return error.message || 'Login nahi ho saka. Apne credentials check karain.';
+                return { field: 'form', message: error.message || 'Login failed. Please try again.' };
+        }
+    };
+
+    const handleForgotPassword = async () => {
+        if (!email) {
+            setEmailError('Please enter your email address first.');
+            return;
+        }
+
+        setEmailError('');
+        setPasswordError('');
+        setFormError('');
+        setSuccess('');
+        setLoading(true);
+
+        try {
+            await sendPasswordResetEmail(auth, email);
+            setSuccess('Security reset link sent to your email.');
+        } catch (err: any) {
+            console.error(err);
+            const { message } = getFriendlyErrorMessage(err);
+            setFormError(message);
+        } finally {
+            setLoading(false);
         }
     };
 
     const handleLogin = async (e: React.FormEvent) => {
         e.preventDefault();
-        setError('');
+        setEmailError('');
+        setPasswordError('');
+        setFormError('');
+        setSuccess('');
         setLoading(true);
 
         try {
             const userCredential = await signInWithEmailAndPassword(auth, email, password);
             const user = userCredential.user;
-            console.log("Logged in as:", user.email);
 
             // Force refresh token to get latest claims
             const idTokenResult = await user.getIdTokenResult(true);
-            console.log("Admin Claim:", idTokenResult.claims.admin);
 
             const adminDoc = await getDoc(doc(db, 'admins', user.email!));
-            console.log("Firestore Admin Doc exists:", adminDoc.exists());
 
             if (!idTokenResult.claims.admin && !adminDoc.exists()) {
-                console.error("Authorization failed: No claim and no Firestore doc.");
                 await auth.signOut();
-                setError('Access Denied: You are not authorized as an admin.');
+                setFormError('Access Denied: You are not authorized as an admin.');
                 setLoading(false);
                 return;
             }
-
-            console.log("Auth success, checking permissions for redirect...");
 
             // Determine redirect path based on permissions
             let redirectPath = '/';
@@ -152,7 +157,10 @@ export default function Login() {
             navigate(redirectPath);
         } catch (err: any) {
             console.error(err);
-            setError(getFriendlyErrorMessage(err));
+            const { field, message } = getFriendlyErrorMessage(err);
+            if (field === 'email') setEmailError(message);
+            else if (field === 'password') setPasswordError(message);
+            else setFormError(message);
         } finally {
             setLoading(false);
         }
@@ -160,13 +168,11 @@ export default function Login() {
 
     return (
         <div className="min-h-screen w-full flex items-center justify-center bg-dark relative overflow-hidden">
-            {/* Background Decorative Elements */}
             <div className="absolute top-[-10%] left-[-10%] size-[500px] bg-primary/10 rounded-full blur-[120px]"></div>
             <div className="absolute bottom-[-10%] right-[-10%] size-[500px] bg-primary/5 rounded-full blur-[100px]"></div>
 
             <div className="w-full max-w-md p-8 relative z-10">
                 <div className="bg-surface/80 backdrop-blur-xl border border-border-subtle rounded-3xl p-8 shadow-2xl">
-                    {/* Header */}
                     <div className="text-center mb-10">
                         <div className="size-16 bg-primary rounded-2xl mx-auto flex items-center justify-center shadow-[0_0_30px_rgba(var(--primary),0.3)] mb-6">
                             <ShieldCheck className="text-black text-3xl font-bold" size={32} />
@@ -175,16 +181,16 @@ export default function Login() {
                         <p className="text-primary font-bold text-xs uppercase tracking-[0.2em]">Authorized Access Only</p>
                     </div>
 
-                    {error && (
-                        <div className="bg-red-500/10 border border-red-500/20 text-red-500 text-xs font-bold p-4 rounded-xl mb-6 flex items-center gap-3 animate-in fade-in slide-in-from-top-2">
-                            <AlertCircle className="text-sm" size={16} />
-                            {error}
+                    {formError && (
+                        <div className="bg-red-500/10 border border-red-500/20 text-red-500 text-[10px] font-bold p-4 rounded-xl mb-6 flex items-center gap-3 animate-in fade-in slide-in-from-top-2">
+                            <AlertCircle size={16} />
+                            {formError}
                         </div>
                     )}
 
                     {success && (
-                        <div className="bg-green-500/10 border border-green-500/20 text-green-500 text-xs font-bold p-4 rounded-xl mb-6 flex items-center gap-3 animate-in fade-in slide-in-from-top-2">
-                            <CheckCircle className="text-sm" size={16} />
+                        <div className="bg-green-500/10 border border-green-500/20 text-green-500 text-[10px] font-bold p-4 rounded-xl mb-6 flex items-center gap-3 animate-in fade-in slide-in-from-top-2">
+                            <CheckCircle size={16} />
                             {success}
                         </div>
                     )}
@@ -193,49 +199,60 @@ export default function Login() {
                         <div className="space-y-2">
                             <label className="text-[10px] font-bold text-text-muted uppercase tracking-widest ml-1">Email Address</label>
                             <div className="relative group">
-                                <Mail className="absolute left-4 top-1/2 -translate-y-1/2 text-text-muted group-focus-within:text-primary transition-colors" size={20} />
+                                <Mail className={`absolute left-4 top-1/2 -translate-y-1/2 transition-colors ${emailError ? 'text-red-500' : 'text-text-muted group-focus-within:text-primary'}`} size={20} />
                                 <input
                                     type="email"
                                     required
                                     value={email}
                                     onChange={(e) => {
                                         setEmail(e.target.value);
-                                        if (error) setError('');
-                                        if (success) setSuccess('');
+                                        setEmailError('');
+                                        setFormError('');
                                     }}
-                                    className="w-full bg-dark/50 border border-border-subtle rounded-2xl py-4 pl-12 pr-4 text-text-main placeholder-text-muted/60 focus:ring-1 focus:ring-primary focus:border-primary outline-none transition-all"
-                                    placeholder="admin@bistromoderne.com"
+                                    className={`w-full bg-dark/50 border rounded-2xl py-4 pl-12 pr-4 text-text-main placeholder-text-muted/60 focus:ring-1 outline-none transition-all ${emailError ? 'border-red-500/50 focus:ring-red-500 focus:border-red-500' : 'border-border-subtle focus:ring-primary focus:border-primary'}`}
+                                    placeholder="admin@example.com"
                                 />
                             </div>
+                            {emailError && (
+                                <p className="text-[10px] text-red-500 font-bold mt-1 ml-1 animate-in slide-in-from-top-1">
+                                    {emailError}
+                                </p>
+                            )}
                         </div>
 
                         <div className="space-y-2">
                             <label className="text-[10px] font-bold text-text-muted uppercase tracking-widest ml-1">Password</label>
                             <div className="relative group">
-                                <Lock className="absolute left-4 top-1/2 -translate-y-1/2 text-text-muted group-focus-within:text-primary transition-colors" size={20} />
+                                <Lock className={`absolute left-4 top-1/2 -translate-y-1/2 transition-colors ${passwordError ? 'text-red-500' : 'text-text-muted group-focus-within:text-primary'}`} size={20} />
                                 <input
-                                    type="text"
+                                    type={showPassword ? "text" : "password"}
                                     required
                                     value={password}
                                     onChange={(e) => {
                                         setPassword(e.target.value);
-                                        if (error) setError('');
+                                        setPasswordError('');
+                                        setFormError('');
                                     }}
-                                    className="w-full bg-dark/50 border border-border-subtle rounded-2xl py-4 pl-12 pr-12 text-text-main placeholder-text-muted/60 focus:ring-1 focus:ring-primary focus:border-primary outline-none transition-all"
+                                    className={`w-full bg-dark/50 border rounded-2xl py-4 pl-12 pr-12 text-text-main placeholder-text-muted/60 focus:ring-1 outline-none transition-all ${passwordError ? 'border-red-500/50 focus:ring-red-500 focus:border-red-500' : 'border-border-subtle focus:ring-primary focus:border-primary'}`}
                                     placeholder="••••••••"
                                 />
                                 <button
                                     type="button"
                                     onClick={() => setShowPassword(!showPassword)}
-                                    className="absolute right-4 top-1/2 -translate-y-1/2 text-text-muted hover:text-primary transition-colors cursor-pointer flex items-center justify-center p-1"
+                                    className="absolute right-4 top-1/2 -translate-y-1/2 text-text-muted hover:text-primary transition-colors cursor-pointer"
                                 >
                                     {showPassword ? <Eye size={20} /> : <EyeOff size={20} />}
                                 </button>
                             </div>
+                            {passwordError && (
+                                <p className="text-[10px] text-red-500 font-bold mt-1 ml-1 animate-in slide-in-from-top-1">
+                                    {passwordError}
+                                </p>
+                            )}
                         </div>
 
                         <div className="flex items-center justify-between px-1">
-                            <label className="flex items-center gap-2 cursor-pointer group">
+                            <label className="flex items-center gap-2 cursor-pointer group text-white">
                                 <input
                                     type="checkbox"
                                     checked={rememberMe}

@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useRef } from 'react';
 import { Lock } from 'lucide-react';
 import { db } from '../firebase';
 import {
@@ -29,10 +29,47 @@ export default function Dispatch() {
     const [dispatchSettings, setDispatchSettings] = useState<any>(null);
     const [riders, setRiders] = useState<any[]>([]);
     const [activeTab, setActiveTab] = useState<'queue' | 'ledger'>('queue');
+    const [soundOnLimit, setSoundOnLimit] = useState(() => {
+        return localStorage.getItem('dispatch_sound_limit_enabled') === 'true';
+    });
+    const isFirstLoad = useRef(true);
 
+    // 1. Fetch Dispatch Settings
     useEffect(() => {
-        // Fetch orders for queue OR ledger
-        // status in [ready, out_for_delivery] OR riderPaymentStatus == 'collected'
+        const fetchDispatchSettings = async () => {
+            try {
+                const docSnap = await getDoc(doc(db, 'settings', 'restaurant'));
+                if (docSnap.exists()) {
+                    setDispatchSettings(docSnap.data().dispatchSettings);
+                }
+            } catch (err) {
+                console.error("Error fetching settings:", err);
+            }
+        };
+        fetchDispatchSettings();
+    }, []);
+
+    // 2. Fetch Riders/Staff
+    useEffect(() => {
+        const qRiders = query(
+            collection(db, 'admins'),
+            where('role', 'in', ['rider', 'staff', 'waiter'])
+        );
+        const unsubscribeRiders = onSnapshot(qRiders, (snapshot) => {
+            const ridersData = snapshot.docs.map(doc => ({
+                id: doc.id,
+                uid: doc.id,
+                ...doc.data()
+            }));
+            setRiders(ridersData);
+        }, (err) => {
+            console.error("Riders Fetch Error:", err);
+        });
+        return () => unsubscribeRiders();
+    }, []);
+
+    // 3. Main Orders Subscription
+    useEffect(() => {
         const q = query(
             collection(db, 'orders'),
             or(
@@ -56,55 +93,63 @@ export default function Dispatch() {
             });
 
             setOrders((prev) => {
-                const previousIds = new Set(prev.map(o => o.id));
-                const hasNewOrders = ordersData.some((o: any) =>
-                    !previousIds.has(o.id) && (o.status === 'ready' || o.status === 'out_for_delivery')
-                );
+                // If this is the first snap, just set orders and don't beep
+                if (isFirstLoad.current) {
+                    isFirstLoad.current = false;
+                    return ordersData;
+                }
 
-                if (hasNewOrders && soundEnabled) {
-                    const audio = new Audio('https://assets.mixkit.co/active_storage/sfx/2869/2869-preview.mp3');
-                    audio.play().catch(e => console.log('Audio playback blocked:', e));
+                const previousIds = new Set(prev.map(o => o.id));
+                const newOrders = ordersData.filter(o => !previousIds.has(o.id));
+
+                // Sound Logic: Only beep for orders the user can actually see/claim
+                const myNewOrders = newOrders.filter((order: any) => {
+                    const isQueueOrder = order.status === 'ready' || order.status === 'out_for_delivery';
+                    if (!isQueueOrder) return false;
+
+                    // Admin/Manager hear everything
+                    if (role === 'superadmin' || role === 'manager') return true;
+
+                    // Others only hear what they have access to
+                    const method = order.deliveryMethod?.toLowerCase();
+                    let normalizedMethod = method;
+                    if (method === 'dine-in') normalizedMethod = 'dine_in';
+                    if (method === 'pickup') normalizedMethod = 'takeaway';
+                    if (method === 'kiosk') normalizedMethod = 'takeaway';
+
+                    return !deliveryMethodAccess ||
+                        deliveryMethodAccess.length === 0 ||
+                        deliveryMethodAccess.includes(normalizedMethod);
+                });
+
+                if (myNewOrders.length > 0 && soundEnabled) {
+                    const limit = dispatchSettings?.maxActiveOrders || 3;
+
+                    const myActiveCount = ordersData.filter((o: any) =>
+                        o.status === 'out_for_delivery' &&
+                        (o.riderId === user?.uid || o.riderId === user?.email)
+                    ).length;
+
+                    const isLimitReached = (role === 'rider' || role === 'staff' || role === 'waiter') && myActiveCount >= limit;
+
+                    // Beep if: Limit not reached OR user explicitly wants beeps on limit
+                    if (!isLimitReached || soundOnLimit) {
+                        const audio = new Audio('https://assets.mixkit.co/active_storage/sfx/2869/2869-preview.mp3');
+                        audio.play().catch(e => console.log('Audio playback blocked:', e));
+                    }
                 }
                 return ordersData;
             });
             setLoading(false);
+        }, (err) => {
+            console.error("Orders Fetch Error:", err);
+            setLoading(false); // Fix: Ensure loading stops even if permission denied
         });
-
-        const fetchDispatchSettings = async () => {
-            try {
-                const docSnap = await getDoc(doc(db, 'settings', 'restaurant'));
-                if (docSnap.exists()) {
-                    setDispatchSettings(docSnap.data().dispatchSettings);
-                }
-            } catch (err) {
-                console.error("Error fetching settings:", err);
-            }
-        };
-
-        const fetchRiders = () => {
-            // Fetch both riders and staff/waiters for assignment
-            const qRiders = query(
-                collection(db, 'admins'),
-                where('role', 'in', ['rider', 'staff', 'waiter'])
-            );
-            return onSnapshot(qRiders, (snapshot) => {
-                const ridersData = snapshot.docs.map(doc => ({
-                    id: doc.id,
-                    uid: doc.id,
-                    ...doc.data()
-                }));
-                setRiders(ridersData);
-            });
-        };
-
-        fetchDispatchSettings();
-        const unsubscribeRiders = fetchRiders();
 
         return () => {
             unsubscribe();
-            unsubscribeRiders();
         };
-    }, [soundEnabled]);
+    }, [soundEnabled, soundOnLimit, role, user?.uid, user?.email, dispatchSettings, deliveryMethodAccess]);
 
     const filteredOrders = useMemo(() => {
         const queueOrders = orders.filter(o => o.status === 'ready' || o.status === 'out_for_delivery');
@@ -213,7 +258,7 @@ export default function Dispatch() {
 
             const staffInfo = {
                 uid: user?.uid || 'unknown',
-                name: user?.displayName || user?.email?.split('@')[0] || 'Staff',
+                name: name || user?.displayName || user?.email?.split('@')[0] || 'Staff',
                 at: new Date()
             };
 
@@ -234,8 +279,8 @@ export default function Dispatch() {
                     updateData.riderId = assignedRider.uid || assignedRider.id;
                     updateData.riderName = assignedRider.displayName || assignedRider.name || assignedRider.email;
                 } else {
-                    // Manual claim: Use user email as the primary key for identification
-                    updateData.riderId = user?.email || staffInfo.uid;
+                    // Manual claim: Use user email as the primary key for identification (lowercased)
+                    updateData.riderId = (user?.email || staffInfo.uid).toLowerCase();
                     updateData.riderName = name || staffInfo.name;
                 }
                 updateData.pickedAt = serverTimestamp();
@@ -319,6 +364,12 @@ export default function Dispatch() {
                     const next = !soundEnabled;
                     setSoundEnabled(next);
                     localStorage.setItem('dispatch_sound_enabled', String(next));
+                }}
+                soundOnLimit={soundOnLimit}
+                onToggleLimitSound={() => {
+                    const next = !soundOnLimit;
+                    setSoundOnLimit(next);
+                    localStorage.setItem('dispatch_sound_limit_enabled', String(next));
                 }}
                 activeTab={activeTab}
                 onTabChange={setActiveTab}
