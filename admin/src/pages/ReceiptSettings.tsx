@@ -5,15 +5,17 @@ import { doc, setDoc } from 'firebase/firestore';
 import { Printer, Save, RefreshCcw } from 'lucide-react';
 import OrderReceipts from '../components/orders/OrderReceipts';
 
-type OrderType = 'delivery' | 'dine_in' | 'pickup' | 'on_spot' | 'default';
+type OrderType = 'delivery' | 'dine_in' | 'pickup' | 'kiosk' | 'default';
 
 interface ReceiptSectionSettings {
     showRestaurantInfo: boolean;
+    showOrderNumber: boolean;
     showOrderInfo: boolean;
     showCustomerDetails: boolean;
     showItems: boolean;
     showTotals: boolean;
     showFooter: boolean;
+    showQRCode: boolean;
     footerMessage: string;
 }
 
@@ -29,11 +31,13 @@ interface ReceiptSettingsData {
 
 const DEFAULT_SECTION_SETTINGS: ReceiptSectionSettings = {
     showRestaurantInfo: true,
+    showOrderNumber: true,
     showOrderInfo: true,
     showCustomerDetails: true,
     showItems: true,
     showTotals: true,
     showFooter: true,
+    showQRCode: true,
     footerMessage: '',
 };
 
@@ -47,7 +51,7 @@ const DEFAULT_SETTINGS: ReceiptSettingsData = {
         delivery: { ...DEFAULT_SECTION_SETTINGS },
         dine_in: { ...DEFAULT_SECTION_SETTINGS, showCustomerDetails: false },
         pickup: { ...DEFAULT_SECTION_SETTINGS },
-        on_spot: { ...DEFAULT_SECTION_SETTINGS, showCustomerDetails: false },
+        kiosk: { ...DEFAULT_SECTION_SETTINGS, showCustomerDetails: false },
     },
 };
 
@@ -137,9 +141,7 @@ export default function ReceiptSettings() {
     // We pass the currently edited type's settings to the preview component
     // but the preview component expects a structure.
     // Actually, `OrderReceipts` expects `receiptSettings` which contains flags.
-    // We need to verify if `OrderReceipts` can handle this complex structure.
-    // Currently, `OrderReceipts` checks `receiptSettings.showRestaurantInfo`.
-    // We will need to update `OrderReceipts` to accept a `mergedSettings` object or update it to read from `types`.
+    // We need to update `OrderReceipts` to accept a `mergedSettings` object or update it to read from `types`.
     // For now, let's create a flat "effective" settings object to pass to the preview.
     const effectiveSettings = {
         ...localSettings.types[activeTab],
@@ -150,7 +152,7 @@ export default function ReceiptSettings() {
     // Prepare mock order with correct type
     const previewOrder = {
         ...MOCK_ORDER,
-        deliveryMethod: activeTab === 'on_spot' ? 'kiosk' : activeTab,
+        deliveryMethod: activeTab === 'kiosk' ? 'kiosk' : activeTab,
         tableNumber: activeTab === 'dine_in' ? 5 : undefined,
     };
 
@@ -185,11 +187,11 @@ export default function ReceiptSettings() {
                         className={`px-6 py-3 bg-primary text-black font-black uppercase text-xs tracking-widest rounded-xl hover:bg-primary-dark transition-all cursor-pointer flex items-center gap-2 shadow-lg shadow-primary/20 ${isSaving || !hasChanges ? 'opacity-50 cursor-not-allowed' : ''}`}
                     >
                         {isSaving ? (
-                            <>One Moment...</>
+                            <>Saving...</>
                         ) : (
                             <>
                                 <Save className="w-4 h-4" />
-                                Save Configuration
+                                Save
                             </>
                         )}
                     </button>
@@ -236,7 +238,7 @@ export default function ReceiptSettings() {
 
                         {/* Tabs */}
                         <div className="flex p-1 bg-surface-lighter rounded-xl border border-border-subtle mb-8 overflow-x-auto">
-                            {(['delivery', 'dine_in', 'pickup', 'on_spot'] as OrderType[]).map(type => (
+                            {(['delivery', 'dine_in', 'pickup', 'kiosk'] as OrderType[]).map(type => (
                                 <button
                                     key={type}
                                     onClick={() => setActiveTab(type)}
@@ -244,7 +246,7 @@ export default function ReceiptSettings() {
                                         ? 'bg-primary text-black shadow-sm'
                                         : 'text-text-muted hover:text-text-main hover:bg-surface'}`}
                                 >
-                                    {type.replace('_', ' ')}
+                                    {type === 'kiosk' ? 'Counter Kiosk' : type.replace('_', ' ')}
                                 </button>
                             ))}
                         </div>
@@ -253,11 +255,13 @@ export default function ReceiptSettings() {
                         <div className="space-y-4">
                             {[
                                 { id: 'showRestaurantInfo', label: 'Restaurant Branding (Header)' },
-                                { id: 'showOrderInfo', label: 'Order Metadata (#, Date, Type)' },
+                                { id: 'showOrderNumber', label: 'Large Order ID (#001)' },
+                                { id: 'showOrderInfo', label: 'Order Metadata (Date, Type)' },
                                 { id: 'showCustomerDetails', label: 'Customer Bio & Logistics' },
                                 { id: 'showItems', label: 'Itemized Manifest' },
                                 { id: 'showTotals', label: 'Financial Summary' },
                                 { id: 'showFooter', label: 'Footer & Greeting' },
+                                { id: 'showQRCode', label: 'Scan QR Code (Footer)' },
                             ].map((item) => (
                                 <div key={item.id} className="flex items-center justify-between p-4 bg-surface-light rounded-xl border border-border-subtle hover:border-primary/30 transition-colors group">
                                     <span className="text-xs font-bold text-text-main uppercase tracking-tight group-hover:text-primary transition-colors">

@@ -5,6 +5,7 @@ import {
     Row,
     Line,
     Br,
+    QRCode,
 } from 'react-thermal-printer';
 
 /**
@@ -20,13 +21,15 @@ export const generateThermalReceiptData = async (
     const restaurantName = settings?.restaurantName || 'HAFIZ SONS';
 
     // Resolve Settings based on Order Type
-    const orderType = order.deliveryMethod === 'kiosk' ? 'on_spot' : (order.deliveryMethod || 'default');
+    const orderType = order.deliveryMethod === 'kiosk' ? 'kiosk' : (order.deliveryMethod || 'default');
     const typeSettings = receiptSettings?.types?.[orderType] || receiptSettings?.types?.default || {};
 
     // Backward compatibility or fallback to global flags if types not found
     const showRestaurantInfo = typeSettings.showRestaurantInfo ?? receiptSettings?.showRestaurantInfo ?? true;
+    const showOrderNumber = typeSettings.showOrderNumber ?? receiptSettings?.showOrderNumber ?? true;
     const showCustomerDetails = typeSettings.showCustomerDetails ?? receiptSettings?.showCustomerDetails ?? true;
     const showFooter = typeSettings.showFooter ?? receiptSettings?.showFooter ?? true;
+    const showQRCode = typeSettings.showQRCode ?? receiptSettings?.showQRCode ?? true;
     const footerMessage = typeSettings.footerMessage || receiptSettings?.common?.footerMessage || receiptSettings?.footerMessage || 'Thank you! Visit again.';
     const printerWidth = receiptSettings?.printWidth === '58mm' ? 32 : 46;
 
@@ -56,9 +59,19 @@ export const generateThermalReceiptData = async (
                 </>
             )}
 
+            {/* Large Order Number Block - Controlled by Settings */}
+            {showOrderNumber && (
+                <>
+                    <Text align="center" size={{ width: 2, height: 2 }} bold>
+                        #{order.orderNumber ? order.orderNumber.toString().padStart(3, '0') : order.id.slice(-6).toUpperCase()}
+                    </Text>
+                    <Br />
+                </>
+            )}
+
             {/* Order Info */}
             <Row
-                left={`ID: #${order.orderNumber || order.id.slice(-6).toUpperCase()}`}
+                left={`DATE: ${new Date().toLocaleDateString()}`}
                 right={new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: true })}
             />
             <Row
@@ -157,7 +170,13 @@ export const generateThermalReceiptData = async (
                     <Line />
 
 
-
+                    {showQRCode && (
+                        <>
+                            <Br />
+                            <QRCode content={order.id} align="center" />
+                            <Br />
+                        </>
+                    )}
 
                     {showFooter ? (
                         <Text align="center">{footerMessage}</Text>

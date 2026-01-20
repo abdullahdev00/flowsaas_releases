@@ -1,4 +1,5 @@
 import React from 'react';
+import { QRCodeSVG } from 'qrcode.react';
 
 interface OrderReceiptsProps {
     order: any;
@@ -47,16 +48,18 @@ export default function OrderReceipts({ order, settings, receiptSettings, printT
     const showKot = printType === 'kot' || printType === 'all';
 
     // Resolve Settings (Enhanced Logic)
-    const activeOrderType = order.deliveryMethod === 'kiosk' ? 'on_spot' : (order.deliveryMethod || 'default');
+    const activeOrderType = order.deliveryMethod === 'kiosk' ? 'kiosk' : (order.deliveryMethod || 'default');
     const typeSettings = (receiptSettings?.types && receiptSettings.types[activeOrderType]) || (receiptSettings?.types && receiptSettings.types.default) || {};
 
     const s = {
         showRestaurantInfo: typeSettings.showRestaurantInfo ?? receiptSettings?.showRestaurantInfo ?? true,
+        showOrderNumber: typeSettings.showOrderNumber ?? receiptSettings?.showOrderNumber ?? true,
         showOrderInfo: typeSettings.showOrderInfo ?? receiptSettings?.showOrderInfo ?? true,
         showCustomerDetails: typeSettings.showCustomerDetails ?? receiptSettings?.showCustomerDetails ?? true,
         showItems: typeSettings.showItems ?? receiptSettings?.showItems ?? true,
         showTotals: typeSettings.showTotals ?? receiptSettings?.showTotals ?? true,
         showFooter: typeSettings.showFooter ?? receiptSettings?.showFooter ?? true,
+        showQRCode: typeSettings.showQRCode ?? receiptSettings?.showQRCode ?? true,
         footerMessage: typeSettings.footerMessage || receiptSettings?.common?.footerMessage || receiptSettings?.footerMessage || 'Thank you! Visit again.'
     };
 
@@ -73,18 +76,17 @@ export default function OrderReceipts({ order, settings, receiptSettings, printT
                             <h1 className="text-2xl font-black uppercase m-0 leading-tight">{restaurantInfo.restaurantName}</h1>
                             <p className="text-[12px] m-0 font-bold">{restaurantInfo.address}</p>
                             <p className="text-[12px] m-0 font-bold">Tel: {restaurantInfo.phone}</p>
-                            <div className="border-t-2 border-b-2 border-black my-4 py-1">
-                                <h2 className="text-base font-black uppercase m-0 tracking-widest text-center">SALE RECEIPT</h2>
-                            </div>
+                        </div>
+                    )}
+
+                    {s.showOrderNumber && (
+                        <div className="border-t-2 border-b-2 border-black my-4 py-2 flex items-center justify-center">
+                            <span className="text-4xl font-black leading-none">#{orderNumber ? orderNumber.toString().padStart(3, '0') : '000'}</span>
                         </div>
                     )}
 
                     {s.showOrderInfo && (
                         <div className="text-[11px] mb-6 space-y-1 font-bold">
-                            <div className="flex justify-between uppercase">
-                                <span>Order No:</span>
-                                <span className="text-sm font-black">#{orderNumber ? orderNumber.toString().padStart(3, '0') : '000'}</span>
-                            </div>
                             <div className="flex justify-between">
                                 <span>Date:</span>
                                 <span>{formattedDate}</span>
@@ -189,11 +191,22 @@ export default function OrderReceipts({ order, settings, receiptSettings, printT
                         </div>
                     )}
 
-                    <div className="text-center mt-12 mb-4">
-                        {s.showFooter && (
-                            <p className="text-[10px] font-black">{s.footerMessage}</p>
+                    <div className="text-center mt-8 mb-4 flex flex-col items-center justify-center gap-4">
+                        {s.showQRCode && (
+                            <div className="bg-white p-2 border-2 border-black inline-block">
+                                <QRCodeSVG
+                                    value={id}
+                                    size={80}
+                                    level="L"
+                                    includeMargin={false}
+                                />
+                            </div>
                         )}
-                        <p className="text-[8px] font-bold uppercase mt-1">Order Ref: {id.toUpperCase()}</p>
+                        <div>
+                            {s.showFooter && (
+                                <p className="text-[10px] font-black">{s.footerMessage}</p>
+                            )}
+                        </div>
                     </div>
                 </div>
             )}

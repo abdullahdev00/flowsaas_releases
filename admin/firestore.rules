@@ -68,21 +68,17 @@ service cloud.firestore {
     // --- 4. SYSTEM SETTINGS & PLAN ---
 
     match /settings/{docId} {
-      // Plan Security: READ only for check, WRITE locked for all (Console only)
-      match /plan {
-        allow read: if request.auth != null;
-        allow write: if false; 
-      }
-      
       // Order Counters: Customers need to increment this during checkout
-      match /counters {
-        allow read: if true;
-        allow update: if request.auth != null 
-                      && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['lastOrderNumber']);
-      }
+      allow update: if docId == 'counters' 
+                    && request.auth != null 
+                    && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['lastOrderNumber']);
+
+      // Plan Security: READ only for check, WRITE locked for all (Console only)
+      allow read: if docId == 'plan' && request.auth != null;
+      allow write: if docId == 'plan' && false;
 
       // Branding & Other Settings: Public read, Admin write
-      allow read: if docId != 'security';
+      allow read: if docId != 'security' && docId != 'plan';
     }
 
     // --- 5. INTERNAL MANAGEMENT (ADMIN ONLY) ---
