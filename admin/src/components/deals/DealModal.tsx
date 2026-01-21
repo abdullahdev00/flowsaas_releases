@@ -55,10 +55,10 @@ export default function DealModal({ onClose, editingDeal }: DealModalProps) {
             const querySnapshot = await getDocs(collection(db, 'products'));
             const productsData = querySnapshot.docs.map(doc => ({
                 id: doc.id,
-                title: doc.data().title,
-                price: doc.data().price,
+                title: doc.data().title || '',
+                price: doc.data().price || 0,
                 costPrice: doc.data().costPrice || 0,
-                imageUrl: doc.data().imageUrl,
+                imageUrl: doc.data().imageUrl || '',
                 variants: doc.data().variants || []
             })) as Product[];
             setProducts(productsData);
@@ -90,11 +90,11 @@ export default function DealModal({ onClose, editingDeal }: DealModalProps) {
                 productId: product.id,
                 productTitle: product.title,
                 quantity: 1,
-                price: variant ? variant.price : product.price,
-                costPrice: variant ? variant.costPrice : product.costPrice,
+                price: variant ? (variant.price || 0) : (product.price || 0),
+                costPrice: variant ? (variant.costPrice || 0) : (product.costPrice || 0),
                 isFree: false,
-                variantLabel: variant?.label,
-                variantId: variant?.id
+                variantLabel: variant?.label || null,
+                variantId: variant?.id || null
             }];
         }
 
