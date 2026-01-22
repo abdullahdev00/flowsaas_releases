@@ -43,15 +43,15 @@ export default function StockDetailModal({ item, inventory, onClose }: StockDeta
         }
 
         // Calculate Stats for Stock/Ready
-        let current = config.currentStock || 0;
-        let total = config.stockIn || current; // Fallback to current if stockIn is missing
+        let current = config.currentStock ?? 0;
+        let total = config.totalStock ?? config.stockIn ?? current;
 
-        // Handle Legacy Ready Mode (Link to Inventory)
+        // Handle Ready Mode (Link to Inventory)
         if (config.mode === 'ready' && config.readyItemId && inventory[config.readyItemId] !== undefined) {
             current = inventory[config.readyItemId];
-            // Note: For legacy items, we might not have 'stockIn' saved perfectly, 
-            // so we use a fallback to current if it's 0 or missing.
-            total = config.stockIn || current;
+            // For linked items, the 'total' should ideally be the linked inventory's limit, 
+            // but we fallback to the product's own totalStock if it exists.
+            total = config.totalStock ?? config.stockIn ?? current;
         }
 
         const consumed = Math.max(0, total - current);

@@ -107,36 +107,58 @@ export async function processOrderInventory(order: any) {
                 const itemQty = item.quantity || 1;
 
                 if (config.mode === 'stock' || config.mode === 'ready') {
+                    let isNowAvailable = true;
+                    let nextStock = config.currentStock || 0;
+
                     if (config.mode === 'ready' && config.readyItemId) {
-                        if (inventoryRefsMap[config.readyItemId]) {
-                            const current = inventoryUpdates[config.readyItemId] || { quantityChange: 0, stockOutChange: 0 };
+                        const invDoc = inventoryDocsMap[config.readyItemId];
+                        if (invDoc) {
+                            const currentChanges = inventoryUpdates[config.readyItemId] || { quantityChange: 0, stockOutChange: 0 };
+                            const calculatedQty = (invDoc.quantity || 0) + currentChanges.quantityChange - itemQty;
+
                             inventoryUpdates[config.readyItemId] = {
-                                quantityChange: current.quantityChange - itemQty,
-                                stockOutChange: current.stockOutChange + itemQty
+                                quantityChange: currentChanges.quantityChange - itemQty,
+                                stockOutChange: currentChanges.stockOutChange + itemQty
                             };
+                            isNowAvailable = calculatedQty > 0;
                         }
                     } else {
-                        const currentQty = config.currentStock || 0;
-                        const newQty = Math.max(0, currentQty - itemQty);
-                        const isNowAvailable = newQty > 0;
-
-                        if (activeVariant) {
-                            const newVariants = pData.variants.map((v: any) => {
-                                if (v.id === activeVariant.id) {
-                                    return { ...v, isAvailable: isNowAvailable, inventoryConfig: { ...v.inventoryConfig, currentStock: newQty } };
-                                }
-                                return v;
-                            });
-                            productUpdates[item.id] = { ...pData, variants: newVariants };
-                        } else {
-                            productUpdates[item.id] = {
-                                ...pData,
-                                isAvailable: isNowAvailable,
-                                inventoryConfig: { ...pData.inventoryConfig, currentStock: newQty }
-                            };
-                        }
+                        nextStock = Math.max(0, (config.currentStock || 0) - itemQty);
+                        isNowAvailable = nextStock > 0;
+                        // Update local config ref so subsequent items in same order see updated stock
+                        config.currentStock = nextStock;
                     }
-                } else if (config.mode === 'recipe' && config.recipe) {
+
+                    if (activeVariant) {
+                        const newVariants = pData.variants.map((v: any) => {
+                            if (v.id === activeVariant.id) {
+                                return {
+                                    ...v,
+                                    isAvailable: isNowAvailable,
+                                    inventoryConfig: { ...v.inventoryConfig, currentStock: nextStock }
+                                };
+                            }
+                            return v;
+                        });
+
+                        // SMART LOGIC: If all variants of this product are now unavailable,
+                        // mark the entire product as unavailable.
+                        const anyVariantAvailable = newVariants.some((v: any) => v.isAvailable);
+
+                        productUpdates[item.id] = {
+                            ...pData,
+                            variants: newVariants,
+                            isAvailable: pData.isAvailable && anyVariantAvailable
+                        };
+                    } else {
+                        productUpdates[item.id] = {
+                            ...pData,
+                            isAvailable: isNowAvailable,
+                            inventoryConfig: { ...pData.inventoryConfig, currentStock: nextStock }
+                        };
+                    }
+                }
+                else if (config.mode === 'recipe' && config.recipe) {
                     for (const ingredient of config.recipe) {
                         if (inventoryRefsMap[ingredient.ingredientId]) {
                             const deduction = ingredient.quantity * itemQty;

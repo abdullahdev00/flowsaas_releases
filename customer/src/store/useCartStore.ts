@@ -55,15 +55,30 @@ export const useCartStore = create<CartStore>()(
                     return id === cartItemId;
                 });
 
+                const targetConfig = variant?.inventoryConfig || item.inventoryConfig;
+                const isStockTracked = targetConfig?.mode === 'stock' || targetConfig?.mode === 'ready';
+                const maxStock = targetConfig?.currentStock ?? 999;
+
                 if (existingItem) {
+                    const newQuantity = existingItem.quantity + quantity;
+                    if (isStockTracked && newQuantity > maxStock) {
+                        alert(`Only ${maxStock} units of ${item.title}${variant ? ` (${variant.label})` : ''} available in stock!`);
+                        return state;
+                    }
+
                     return {
                         items: state.items.map((i) => {
                             const id = i.selectedVariant ? `${i.id}-${i.selectedVariant.id}` : i.id;
                             return id === cartItemId
-                                ? { ...i, quantity: i.quantity + quantity, notes: notes || i.notes }
+                                ? { ...i, quantity: newQuantity, notes: notes || i.notes }
                                 : i;
                         }),
                     };
+                }
+
+                if (isStockTracked && quantity > maxStock) {
+                    alert(`Sorry, only ${maxStock} units of ${item.title}${variant ? ` (${variant.label})` : ''} available!`);
+                    return state;
                 }
 
                 return {
@@ -91,6 +106,23 @@ export const useCartStore = create<CartStore>()(
                         }),
                     };
                 }
+
+                const itemToUpdate = state.items.find((i) => {
+                    const id = i.selectedVariant ? `${i.id}-${i.selectedVariant.id}` : i.id;
+                    return id === cartItemId;
+                });
+
+                if (itemToUpdate) {
+                    const targetConfig = itemToUpdate.selectedVariant?.inventoryConfig || itemToUpdate.inventoryConfig;
+                    const isStockTracked = targetConfig?.mode === 'stock' || targetConfig?.mode === 'ready';
+                    const maxStock = targetConfig?.currentStock ?? 999;
+
+                    if (isStockTracked && quantity > maxStock) {
+                        alert(`Maximum units available: ${maxStock}`);
+                        return state;
+                    }
+                }
+
                 return {
                     items: state.items.map((i) => {
                         const id = i.selectedVariant ? `${i.id}-${i.selectedVariant.id}` : i.id;

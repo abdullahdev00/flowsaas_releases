@@ -216,7 +216,7 @@ const PosHeader: FC<PosHeaderProps> = ({
                             )}
                         </button>
 
-                        {orderType === 'dine_in' && stationConfig.requireTableForDineIn && (
+                        {orderType === 'dine_in' && stationConfig.requireTableForDineIn && tables.length > 0 && (
                             <div className="flex items-center gap-2 px-1">
                                 <span className="text-[8px] font-black text-gray-500 uppercase tracking-widest whitespace-nowrap">TABLE:</span>
                                 <div className="relative flex-1 sm:flex-none">

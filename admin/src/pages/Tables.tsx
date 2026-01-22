@@ -527,7 +527,7 @@ export default function Tables() {
                                 isOpen: true,
                                 tableId: t.id,
                                 title: "Delete Table",
-                                message: `Erase Table ${t.number} and all its data?`
+                                message: `Delete Table ${t.number} and all its data?`
                             })}
                             onEditUrl={(t) => setUrlEditModal({
                                 isOpen: true,
@@ -562,8 +562,8 @@ export default function Tables() {
                 title={confirmModal.title}
                 message={confirmModal.message}
                 isLoading={isProcessing}
-                confirmText={confirmModal.title === "Delete Table" ? "Erase" : (confirmModal.title === "Deactivate?" ? "Deactivate" : "Activate")}
-                variant={confirmModal.title === "Delete Table" ? "danger" : (confirmModal.title === "Deactivate?" ? "danger" : "primary")}
+                confirmText={confirmModal.title === "Delete Table" ? "Delete" : (confirmModal.title === "Deactivate" ? "Deactivate" : "Activate")}
+                variant={confirmModal.title === "Delete Table" ? "danger" : (confirmModal.title === "Deactivate" ? "danger" : "primary")}
             />
 
             {isDesignModalOpen && (

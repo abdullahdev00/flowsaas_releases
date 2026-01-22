@@ -1,8 +1,8 @@
 import { useState, useEffect, useRef, type FormEvent } from 'react';
 import { db } from '../../firebase';
 import { collection, addDoc, updateDoc, doc, serverTimestamp, getDocs, query, orderBy } from 'firebase/firestore';
-import { X, Image, List, Plus, CheckCircle2, XCircle, Trash2, ShieldCheck, Zap, ScrollText } from 'lucide-react';
-import { uploadToCloudinary } from '../../utils/cloudinary';
+import { X, Image, List, Plus, CheckCircle2, XCircle, Trash2, ShieldCheck, Zap, ScrollText, Link } from 'lucide-react';
+import { uploadToFirebase } from '../../utils/firebaseStorage';
 
 interface Variant {
     id: string;
@@ -96,15 +96,20 @@ export default function MenuModal({ onClose, editingItem, categories }: MenuModa
     const [isUploading, setIsUploading] = useState(false);
     const fileInputRef = useRef<HTMLInputElement>(null);
 
+    // Auto-detect if storage is available
+    const isStorageAvailable = !!import.meta.env.VITE_FIREBASE_STORAGE_BUCKET && import.meta.env.VITE_FIREBASE_STORAGE_BUCKET.trim() !== '';
+
     const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+        if (!isStorageAvailable) return;
+
         const file = e.target.files?.[0];
         if (!file) return;
 
         setIsUploading(true);
 
         try {
-            const optimizedUrl = await uploadToCloudinary(file);
-            setFormData(prev => ({ ...prev, imageUrl: optimizedUrl }));
+            const url = await uploadToFirebase(file, 'products');
+            setFormData(prev => ({ ...prev, imageUrl: url }));
         } catch (error: any) {
             alert(`Upload failed: ${error.message}`);
         } finally {
@@ -145,19 +150,24 @@ export default function MenuModal({ onClose, editingItem, categories }: MenuModa
         <div className="fixed inset-0 z-[100] flex items-center justify-center p-2 sm:p-4">
             <div className="absolute inset-0 bg-black/60 backdrop-blur-md" onClick={onClose}></div>
             <div className="relative bg-surface border border-border-subtle w-full max-w-4xl rounded-2xl sm:rounded-3xl p-4 sm:p-6 md:p-8 shadow-2xl overflow-y-auto max-h-[95vh] no-scrollbar">
-                <div className="flex justify-between items-center mb-6">
-                    <h2 className="text-lg sm:text-2xl font-black text-text-main uppercase tracking-widest">
+                <div className="flex justify-between items-center mb-4 px-1">
+                    <h2 className="text-base sm:text-xl font-black text-text-main uppercase tracking-widest leading-none">
                         {editingItem ? 'Edit Menu Item' : 'Add New Item'}
                     </h2>
-                    <button onClick={onClose} className="size-8 rounded-full bg-surface-lighter flex items-center justify-center text-text-muted hover:text-text-main transition-all cursor-pointer hover:bg-surface-light">
-                        <X className="w-5 h-5" />
+                    <button onClick={onClose} className="size-8 sm:size-10 rounded-full bg-surface-lighter flex items-center justify-center text-text-muted hover:text-red-500 transition-all cursor-pointer hover:bg-surface-light border border-border-subtle">
+                        <X className="w-4 h-4 sm:w-5 sm:h-5" />
                     </button>
                 </div>
 
                 <form onSubmit={handleSubmit} className="space-y-8">
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
                         <div className="space-y-4">
-                            <label className="text-[10px] font-bold text-text-muted uppercase tracking-widest ml-1">Product Media</label>
+                            <div className="flex items-center justify-between px-1">
+                                <label className="text-[10px] font-bold text-text-muted uppercase tracking-widest">Product Media</label>
+                                {!isStorageAvailable && (
+                                    <span className="text-[8px] font-black bg-red-500/10 text-red-500 px-2 py-0.5 rounded-full uppercase tracking-tighter">Link Only Mode</span>
+                                )}
+                            </div>
 
                             <input
                                 type="file"
@@ -168,41 +178,57 @@ export default function MenuModal({ onClose, editingItem, categories }: MenuModa
                             />
 
                             <div
-                                onClick={() => !isUploading && fileInputRef.current?.click()}
-                                className={`aspect-video md:aspect-square w-full rounded-xl sm:rounded-2xl border border-border-subtle overflow-hidden relative bg-surface-lighter group cursor-pointer hover:border-primary/50 transition-all flex items-center justify-center ${isUploading ? 'cursor-wait opacity-70' : ''}`}
+                                onClick={() => {
+                                    if (!isStorageAvailable) {
+                                        if (!formData.imageUrl) {
+                                            alert("Cloud Storage is not configured. Please paste a direct image link below.");
+                                        }
+                                        return;
+                                    }
+                                    if (!isUploading) fileInputRef.current?.click();
+                                }}
+                                className={`aspect-video md:aspect-square w-full rounded-xl sm:rounded-2xl border border-border-subtle overflow-hidden relative bg-surface-lighter group transition-all flex items-center justify-center 
+                                    ${!isStorageAvailable ? (formData.imageUrl ? 'cursor-default' : 'cursor-not-allowed') : 'cursor-pointer hover:border-primary/50'} 
+                                    ${isUploading ? 'cursor-wait opacity-70' : ''}`}
                             >
                                 {isUploading ? (
                                     <div className="flex flex-col items-center gap-3">
                                         <div className="size-10 border-2 border-primary border-t-transparent rounded-full animate-spin"></div>
-                                        <p className="text-[10px] font-black text-primary uppercase tracking-[0.2em]">Optimizing...</p>
+                                        <p className="text-[10px] font-black text-primary uppercase tracking-[0.2em]">Uploading...</p>
                                     </div>
                                 ) : formData.imageUrl ? (
                                     <>
-                                        <img src={formData.imageUrl} className="w-full h-full object-cover group-hover:opacity-40 transition-opacity" alt="Preview" />
-                                        <div className="absolute inset-0 flex flex-col items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity bg-black/40">
-                                            <Plus className="w-8 h-8 text-primary mb-2" />
-                                            <span className="text-[10px] font-bold uppercase text-white">Change Image</span>
-                                        </div>
+                                        <img src={formData.imageUrl} className="w-full h-full object-cover transition-opacity" alt="Preview" />
+                                        {isStorageAvailable && (
+                                            <div className="absolute inset-0 flex flex-col items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity bg-black/40">
+                                                <Plus className="w-8 h-8 text-primary mb-2" />
+                                                <span className="text-[10px] font-bold uppercase text-white">Change Image</span>
+                                            </div>
+                                        )}
                                     </>
                                 ) : (
-                                    <div className="absolute inset-0 flex flex-col items-center justify-center text-text-muted gap-4 group-hover:text-primary transition-colors">
-                                        <div className="size-16 rounded-full bg-surface-light flex items-center justify-center border border-border-subtle group-hover:border-primary/20">
-                                            <Image className="w-8 h-8" />
+                                    <div className="absolute inset-0 flex flex-col items-center justify-center text-text-muted gap-4 transition-colors">
+                                        <div className={`size-16 rounded-full bg-surface-light flex items-center justify-center border border-border-subtle ${isStorageAvailable ? 'group-hover:border-primary/20 group-hover:text-primary' : ''}`}>
+                                            {isStorageAvailable ? <Image className="w-8 h-8 opacity-50" /> : <Link className="w-8 h-8 opacity-20" />}
                                         </div>
-                                        <div className="text-center">
-                                            <p className="text-[11px] font-black uppercase tracking-widest">Select Image</p>
-                                            <p className="text-[9px] text-text-muted/70 mt-1 uppercase italic">Browse or Drag & Drop</p>
+                                        <div className="text-center px-4">
+                                            <p className="text-[11px] font-black uppercase tracking-widest">
+                                                {isStorageAvailable ? 'Select Image' : 'Paste Image Link'}
+                                            </p>
+                                            <p className="text-[9px] text-text-muted/70 mt-1 uppercase italic">
+                                                {isStorageAvailable ? 'Browse or Drag & Drop' : 'Direct links will preview here'}
+                                            </p>
                                         </div>
                                     </div>
                                 )}
                             </div>
                             <div className="space-y-2">
-                                <label className="text-[10px] font-bold text-text-muted uppercase tracking-widest ml-1">Image URL (Optional)</label>
+                                <label className="text-[10px] font-bold text-text-muted uppercase tracking-widest ml-1">Image URL</label>
                                 <input
                                     className="w-full bg-surface-lighter border border-border-subtle rounded-xl py-2.5 sm:py-3 px-4 text-text-main text-[11px] sm:text-xs focus:ring-1 focus:ring-primary outline-none placeholder:text-text-muted/50"
                                     value={formData.imageUrl}
                                     onChange={e => setFormData({ ...formData, imageUrl: e.target.value })}
-                                    placeholder="Upload above or paste link..."
+                                    placeholder="Paste direct image link here..."
                                 />
                             </div>
                         </div>

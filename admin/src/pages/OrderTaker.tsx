@@ -17,6 +17,7 @@ import {
 } from 'firebase/firestore';
 import { useSearch } from '../context/SearchContext';
 import { useAuth } from '../context/AuthContext';
+import { AlertTriangle, Info, CheckCircle2 } from 'lucide-react';
 
 // Components
 import MobileTabSwitcher from '../components/ordertaker/MobileTabSwitcher';
@@ -66,6 +67,12 @@ export default function OrderTaker() {
     const [editingOrderId, setEditingOrderId] = useState<string | null>(null);
     const [variantSelectionItem, setVariantSelectionItem] = useState<MenuItem | null>(null);
     const [showStationSettings, setShowStationSettings] = useState(false);
+    const [alertModal, setAlertModal] = useState<{ isOpen: boolean; title: string; message: string; type?: 'error' | 'warning' | 'success' }>({
+        isOpen: false,
+        title: '',
+        message: '',
+        type: 'warning'
+    });
 
     // Station Config (Local UI Toggles) - Persistent per browser/counter
     const [stationConfig, setStationConfig] = useState({
@@ -161,18 +168,21 @@ export default function OrderTaker() {
             }
         });
 
-        // Load Print Settings from localStorage
-        const savedSettings = localStorage.getItem('pos_print_settings');
-        if (savedSettings) {
+        // Load Station Config
+        const savedStationConfig = localStorage.getItem('pos_station_config');
+        if (savedStationConfig) {
             try {
-                const parsed = JSON.parse(savedSettings);
-                // Schema validation: only apply if it matches the new nested structure
-                if (parsed.receipt && parsed.kot) {
-                    setPrintSettings(parsed);
-                } else {
-                    console.warn("Old print settings detected, resetting to defaults.");
-                    localStorage.removeItem('pos_print_settings');
-                }
+                setStationConfig(JSON.parse(savedStationConfig));
+            } catch (e) {
+                console.error("Failed to parse station config", e);
+            }
+        }
+
+        // Load Print Settings
+        const savedPrintSettings = localStorage.getItem('pos_print_settings');
+        if (savedPrintSettings) {
+            try {
+                setPrintSettings(JSON.parse(savedPrintSettings));
             } catch (e) {
                 console.error("Failed to parse print settings", e);
             }
@@ -192,16 +202,6 @@ export default function OrderTaker() {
                 );
             setActiveOrders(active);
         });
-
-        // Load Print Settings
-        const savedPrintSettings = localStorage.getItem('pos_print_settings');
-        if (savedPrintSettings) {
-            try {
-                setPrintSettings(JSON.parse(savedPrintSettings));
-            } catch (e) {
-                console.error("Failed to parse print settings", e);
-            }
-        }
 
         const handleClickOutside = (event: MouseEvent) => {
             if (searchRef.current && !searchRef.current.contains(event.target as Node)) {
@@ -359,6 +359,10 @@ export default function OrderTaker() {
             return;
         }
 
+        const targetConfig = variant?.inventoryConfig || item.inventoryConfig;
+        const isStockTracked = targetConfig?.mode === 'stock' || targetConfig?.mode === 'ready';
+        const maxStock = targetConfig?.currentStock ?? 999;
+
         setCart(prev => {
             const cartItemId = variant ? `${item.id}-${variant.id}` : item.id;
             const existing = prev.find(i => {
@@ -367,10 +371,29 @@ export default function OrderTaker() {
             });
 
             if (existing) {
+                if (isStockTracked && existing.quantity >= maxStock) {
+                    setAlertModal({
+                        isOpen: true,
+                        title: 'Stock Limit Reached',
+                        message: `Maximum stock reached! Only ${maxStock} units of ${item.title}${variant ? ` (${variant.label})` : ''} available.`,
+                        type: 'warning'
+                    });
+                    return prev;
+                }
                 return prev.map(i => {
                     const existingId = i.selectedVariant ? `${i.id}-${i.selectedVariant.id}` : i.id;
                     return existingId === cartItemId ? { ...i, quantity: i.quantity + 1 } : i;
                 });
+            }
+
+            if (isStockTracked && maxStock <= 0) {
+                setAlertModal({
+                    isOpen: true,
+                    title: 'Out of Stock',
+                    message: `Sorry, ${item.title}${variant ? ` (${variant.label})` : ''} is out of stock!`,
+                    type: 'error'
+                });
+                return prev;
             }
 
             return [...prev, {
@@ -391,6 +414,20 @@ export default function OrderTaker() {
         setCart(prev => prev.map(i => {
             const itemKey = i.selectedVariant ? `${i.id}-${i.selectedVariant.id}` : i.id;
             if (itemKey === cartItemKey) {
+                const targetConfig = i.selectedVariant?.inventoryConfig || i.inventoryConfig;
+                const isStockTracked = targetConfig?.mode === 'stock' || targetConfig?.mode === 'ready';
+                const maxStock = targetConfig?.currentStock ?? 999;
+
+                if (delta > 0 && isStockTracked && i.quantity >= maxStock) {
+                    setAlertModal({
+                        isOpen: true,
+                        title: 'Limit Exceeded',
+                        message: `Only ${maxStock} units in stock!`,
+                        type: 'warning'
+                    });
+                    return i;
+                }
+
                 const newQty = Math.max(0, i.quantity + delta);
                 return { ...i, quantity: newQty };
             }
@@ -473,19 +510,34 @@ export default function OrderTaker() {
         const finalPhone = selectedCustomer ? selectedCustomer.phoneNumber : (formData.phoneNumber || '0000000000');
         const finalWhatsapp = selectedCustomer ? selectedCustomer.whatsappNumber : (formData.whatsappNumber || '0000000000');
 
-        if (orderType === 'dine_in' && stationConfig.requireTableForDineIn && !tableNumber) {
-            alert("Please enter Table Number for Dine-In");
+        if (orderType === 'dine_in' && stationConfig.requireTableForDineIn && tables.length > 0 && !tableNumber) {
+            setAlertModal({
+                isOpen: true,
+                title: 'Table Required',
+                message: "Please enter Table Number for Dine-In",
+                type: 'warning'
+            });
             return;
         }
 
         if (orderType === 'delivery' && !formData.address) {
-            alert("Please enter Delivery Address for Delivery order.");
+            setAlertModal({
+                isOpen: true,
+                title: 'Address Required',
+                message: "Please enter Delivery Address for Delivery order.",
+                type: 'warning'
+            });
             return;
         }
 
         const minOrderAmount = settings?.minimumOrderAmount ?? 0;
         if (subtotal < minOrderAmount) {
-            alert(`Minimum order amount is Rs. ${minOrderAmount}. Current subtotal is Rs. ${subtotal}.`);
+            setAlertModal({
+                isOpen: true,
+                title: 'Minimum Order',
+                message: `Minimum order amount is Rs. ${minOrderAmount}. Current subtotal is Rs. ${subtotal}.`,
+                type: 'error'
+            });
             return;
         }
 
@@ -760,6 +812,34 @@ export default function OrderTaker() {
                     onSelect={(variant) => variantSelectionItem && addToCart(variantSelectionItem, variant)}
                     cart={cart}
                 />
+            )}
+
+            {/* Custom Alert Modal */}
+            {alertModal.isOpen && (
+                <div className="fixed inset-0 z-[1000] flex items-center justify-center p-4 bg-dark/95 backdrop-blur-xl animate-in fade-in duration-300">
+                    <div className="w-full max-w-sm bg-surface border border-border-subtle rounded-3xl overflow-hidden shadow-2xl animate-in zoom-in-95 duration-300">
+                        <div className="p-8 text-center">
+                            <div className={`size-20 mx-auto rounded-full flex items-center justify-center mb-6 ${alertModal.type === 'error' ? 'bg-red-500/10 text-red-500' :
+                                alertModal.type === 'success' ? 'bg-green-500/10 text-green-500' :
+                                    'bg-primary/10 text-primary'
+                                }`}>
+                                {alertModal.type === 'error' ? <AlertTriangle size={40} /> :
+                                    alertModal.type === 'success' ? <CheckCircle2 size={40} /> :
+                                        <Info size={40} />}
+                            </div>
+                            <h3 className="text-xl font-black text-text-main mb-2 uppercase tracking-tight">{alertModal.title}</h3>
+                            <p className="text-sm text-text-muted font-bold leading-relaxed">{alertModal.message}</p>
+                        </div>
+                        <div className="p-6 bg-dark/40 border-t border-border-subtle">
+                            <button
+                                onClick={() => setAlertModal(prev => ({ ...prev, isOpen: false }))}
+                                className="w-full py-4 bg-primary text-black font-black uppercase text-xs tracking-[0.2em] rounded-2xl hover:bg-primary-dark transition-all shadow-xl shadow-primary/20 cursor-pointer"
+                            >
+                                Got it
+                            </button>
+                        </div>
+                    </div>
+                </div>
             )}
         </div>
     );

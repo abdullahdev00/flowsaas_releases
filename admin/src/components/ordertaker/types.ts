@@ -4,6 +4,10 @@ export interface Variant {
     price: number;
     isAvailable: boolean;
     costPrice?: number;
+    inventoryConfig?: {
+        mode: 'none' | 'stock' | 'recipe' | 'ready';
+        currentStock?: number;
+    };
 }
 
 export interface MenuItem {
@@ -17,6 +21,10 @@ export interface MenuItem {
     costPrice?: number;
     items?: any[];
     variants?: Variant[];
+    inventoryConfig?: {
+        mode: 'none' | 'stock' | 'recipe' | 'ready';
+        currentStock?: number;
+    };
 }
 
 export interface Category {

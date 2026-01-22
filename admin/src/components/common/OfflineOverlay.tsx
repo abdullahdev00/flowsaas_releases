@@ -1,59 +1,82 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { WifiOff, RefreshCw } from 'lucide-react';
 
 export default function OfflineOverlay() {
     const [isOffline, setIsOffline] = useState(!window.navigator.onLine);
     const [isChecking, setIsChecking] = useState(false);
+    const lastCheckTime = useRef(0);
+
+    const checkConnection = useCallback(async () => {
+        // Prevent overlapping checks
+        if (Date.now() - lastCheckTime.current < 2000) return;
+        lastCheckTime.current = Date.now();
+
+        try {
+            const controller = new AbortController();
+            const timeoutId = setTimeout(() => controller.abort(), 3000);
+
+            // Real-world check to detect physical WiFi off
+            await fetch('https://www.google.com/favicon.ico', {
+                mode: 'no-cors',
+                cache: 'no-store',
+                signal: controller.signal
+            });
+
+            clearTimeout(timeoutId);
+            setIsOffline(false);
+        } catch (e) {
+            // If fetch fails, we are physically offline
+            setIsOffline(true);
+        }
+    }, []);
 
     useEffect(() => {
-        const handleOnline = () => setIsOffline(false);
+        const handleOnline = () => checkConnection();
         const handleOffline = () => setIsOffline(true);
 
         window.addEventListener('online', handleOnline);
         window.addEventListener('offline', handleOffline);
 
+        // Heartbeat: Check every 3 seconds to catch physical disconnects
+        const heartbeat = setInterval(() => {
+            if (navigator.onLine) {
+                checkConnection();
+            } else {
+                setIsOffline(true);
+            }
+        }, 3000);
+
         return () => {
             window.removeEventListener('online', handleOnline);
             window.removeEventListener('offline', handleOffline);
+            clearInterval(heartbeat);
         };
-    }, []);
+    }, [checkConnection]);
 
-    const checkConnection = async () => {
+    const handleManualCheck = async () => {
         setIsChecking(true);
-        try {
-            // Try to fetch a small resource to confirm actual connectivity
-            await fetch('https://www.google.com/favicon.ico', { mode: 'no-cors', cache: 'no-store' });
-            setIsOffline(false);
-        } catch (e) {
-            setIsOffline(true);
-        } finally {
-            setIsChecking(false);
-        }
+        await checkConnection();
+        setIsChecking(false);
     };
 
     if (!isOffline) return null;
 
     return (
-        <div className="fixed inset-0 z-[99999] flex items-center justify-center p-4 bg-dark/80 backdrop-blur-md animate-in fade-in duration-500">
-            <div className="bg-surface border border-red-500/20 w-full max-w-sm rounded-[2.5rem] p-8 shadow-2xl text-center space-y-6 relative overflow-hidden">
-                {/* Background glow */}
-                <div className="absolute top-0 left-1/2 -translate-x-1/2 w-32 h-32 bg-red-600/10 blur-[60px] rounded-full"></div>
-
-                <div className="relative">
-                    <div className="size-20 bg-red-500/10 rounded-full flex items-center justify-center mx-auto mb-6 border border-red-500/20">
-                        <WifiOff className="text-4xl text-red-500 animate-pulse" size={36} />
-                    </div>
-
-                    <h3 className="text-xl font-black text-text-main uppercase tracking-tighter">Connection Lost</h3>
-                    <p className="text-[10px] text-red-500/60 uppercase font-black tracking-widest mt-1">Status: Operational Offline</p>
+        <div className="fixed inset-0 z-[99999] flex items-center justify-center p-4 bg-dark/95 backdrop-blur-md animate-in fade-in duration-300">
+            <div className="bg-surface border border-red-500/20 w-full max-w-sm rounded-[2.5rem] p-8 shadow-2xl text-center space-y-6">
+                <div className="size-20 bg-red-500/10 rounded-full flex items-center justify-center mx-auto mb-6 border border-red-500/20">
+                    <WifiOff className="text-red-500 animate-pulse" size={36} />
                 </div>
 
-                <p className="text-text-muted text-sm font-medium">
-                    It seems you're disconnected from the grid. Check your router or data connection to sync with the headquarters.
-                </p>
+                <div className="space-y-2">
+                    <h3 className="text-xl font-black text-text-main uppercase tracking-tighter">Connection Lost</h3>
+                    <p className="text-text-muted text-sm font-medium">
+                        Physical signal lost or internet is down. Attempting to reconnect...
+                    </p>
+                </div>
 
                 <button
-                    onClick={checkConnection}
+                    onClick={handleManualCheck}
                     disabled={isChecking}
                     className="w-full py-5 bg-text-main text-surface font-black uppercase text-xs tracking-[0.2em] rounded-3xl hover:bg-text-muted transition-all cursor-pointer flex items-center justify-center gap-2 group disabled:opacity-50"
                 >
@@ -62,11 +85,11 @@ export default function OfflineOverlay() {
                     ) : (
                         <RefreshCw className="text-lg group-hover:rotate-180 transition-transform duration-500" size={18} />
                     )}
-                    {isChecking ? 'Verifying Signal...' : 'Reconnect Signal'}
+                    {isChecking ? 'Verifying...' : 'Reconnect Signal'}
                 </button>
 
-                <p className="text-[8px] text-text-muted uppercase font-bold tracking-[0.2em] animate-pulse">
-                    Manual override enabled while offline
+                <p className="text-[9px] text-text-muted uppercase font-bold tracking-widest animate-pulse">
+                    Auto-Check Active (Every 3s)
                 </p>
             </div>
         </div>
