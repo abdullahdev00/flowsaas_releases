@@ -176,10 +176,10 @@ export default function DatabaseHealth() {
     return (
         <div className="flex flex-col gap-6 md:gap-8 pb-10 animate-in fade-in duration-700">
             {/* Header Section */}
-            <div className="flex flex-col xl:flex-row justify-between items-start xl:items-center gap-6">
-                <div>
-                    <h1 className="text-3xl md:text-4xl font-black text-text-main tracking-tighter uppercase mb-2">SYSTEM OPTIMIZATION</h1>
-                    <p className="text-text-muted text-xs md:text-sm font-medium italic">Maintaining database agility via verified data retention</p>
+            <div className="flex flex-col xl:flex-row justify-between items-start xl:items-center gap-6 mb-2">
+                <div className="space-y-0.5">
+                    <h1 className="text-xl md:text-2xl font-black text-text-main uppercase tracking-tight">System Security</h1>
+                    <p className="text-text-muted text-[10px] md:text-xs font-bold uppercase tracking-widest opacity-60">Verified data retention & security controls</p>
                 </div>
 
                 <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-4 w-full xl:w-auto">
@@ -188,7 +188,7 @@ export default function DatabaseHealth() {
                         <select
                             value={threshold}
                             onChange={(e) => setThreshold(Number(e.target.value))}
-                            className="appearance-none w-full bg-surface-light border border-border-subtle text-text-main text-[10px] font-black uppercase tracking-widest rounded-2xl pl-12 pr-10 py-4 focus:ring-1 focus:ring-primary/50 outline-none cursor-pointer hover:border-primary/30 transition-all shadow-xl"
+                            className="appearance-none w-full bg-surface-light border border-border-subtle text-text-main text-[10px] font-black uppercase tracking-widest rounded-full pl-12 pr-10 py-4 focus:ring-1 focus:ring-primary/50 outline-none cursor-pointer hover:border-primary/30 transition-all shadow-xl"
                         >
                             <option value={0}>View All Dates</option>
                             <option value={1}>Older than 1 Day</option>
@@ -210,10 +210,10 @@ export default function DatabaseHealth() {
                         ) : summaries.some(s => !s.isSynced) && (
                             <button
                                 onClick={handleSyncConflicts}
-                                className="flex-1 sm:flex-none flex items-center justify-center gap-3 px-6 py-4 bg-yellow-500 text-black rounded-2xl text-[10px] font-black uppercase tracking-widest hover:bg-yellow-400 transition-all cursor-pointer whitespace-nowrap shadow-xl shadow-yellow-500/10"
+                                className="flex-1 sm:flex-none flex items-center justify-center gap-3 px-6 py-4 bg-yellow-500 text-black rounded-full text-[10px] font-black uppercase tracking-widest hover:bg-yellow-400 transition-all cursor-pointer whitespace-nowrap shadow-xl shadow-yellow-500/10"
                             >
                                 <AlertTriangle className="text-sm" size={16} />
-                                Fix Sync Conflicts
+                                Fix Conflicts
                             </button>
                         )}
 
@@ -221,7 +221,7 @@ export default function DatabaseHealth() {
                             <button
                                 onClick={() => confirmPurge(undefined, true)}
                                 disabled={isPurgingAll || isSyncing !== null}
-                                className="flex-1 sm:flex-none bg-red-500 text-white px-6 py-4 rounded-2xl text-[10px] font-black uppercase tracking-widest flex items-center justify-center gap-3 hover:bg-red-600 transition-all shadow-xl shadow-red-500/20 disabled:opacity-50 cursor-pointer"
+                                className="flex-1 sm:flex-none bg-red-500 text-white px-6 py-4 rounded-full text-[10px] font-black uppercase tracking-widest flex items-center justify-center gap-3 hover:bg-red-600 transition-all shadow-xl shadow-red-500/20 disabled:opacity-50 cursor-pointer"
                             >
                                 <Rocket className="text-sm" size={16} />
                                 Optimize All
@@ -303,7 +303,7 @@ export default function DatabaseHealth() {
                                             <button
                                                 onClick={() => handleSyncSpecific(s.date)}
                                                 disabled={isSyncing !== null}
-                                                className="flex items-center justify-center gap-2 text-yellow-500 text-[9px] font-black uppercase tracking-widest bg-yellow-500/5 px-3 py-1 rounded-lg hover:bg-yellow-500/10 border border-yellow-500/20 transition-all cursor-pointer disabled:opacity-30"
+                                                className="flex items-center justify-center gap-2 text-yellow-500 text-[9px] font-black uppercase tracking-widest bg-yellow-500/5 px-3 py-1 rounded-full hover:bg-yellow-500/10 border border-yellow-500/20 transition-all cursor-pointer disabled:opacity-30"
                                             >
                                                 {isSyncing === s.date ? 'Syncing...' : 'Fix Sync'}
                                                 <RotateCw className="text-[12px] animate-spin-slow" size={14} />
@@ -324,12 +324,12 @@ export default function DatabaseHealth() {
                                             <button
                                                 disabled={!s.canPurge || isPurgingAll || isSyncing !== null}
                                                 onClick={() => confirmPurge(s.date)}
-                                                className={`px-5 py-2.5 rounded-xl text-[9px] font-black uppercase tracking-widest transition-all ${s.canPurge
+                                                className={`px-5 py-2.5 rounded-full text-[9px] font-black uppercase tracking-widest transition-all ${s.canPurge
                                                     ? 'bg-red-500/10 text-red-500 border border-red-500/20 hover:bg-red-500 hover:text-white cursor-pointer active:scale-95'
                                                     : 'bg-surface-lighter text-text-muted/40 border border-border-subtle cursor-not-allowed opacity-30'
                                                     }`}
                                             >
-                                                Optimize Data
+                                                Optimize
                                             </button>
                                         )}
                                     </td>

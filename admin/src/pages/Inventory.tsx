@@ -179,10 +179,10 @@ export default function Inventory() {
     return (
         <div className="flex flex-col gap-6 md:gap-8 pb-10 animate-in fade-in slide-in-from-bottom-4 duration-700">
             {/* Header */}
-            <div className="flex flex-col md:flex-row justify-between items-start md:items-end gap-4">
-                <div>
-                    <h1 className="text-2xl md:text-4xl lg:text-5xl font-black text-text-main tracking-tighter uppercase leading-none">Inventory Control</h1>
-                    <p className="text-text-muted text-xs md:text-sm italic font-black uppercase tracking-widest opacity-40 mt-1">Resource & Stock Management Portal</p>
+            <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 mb-2">
+                <div className="space-y-0.5">
+                    <h1 className="text-xl md:text-2xl font-black text-text-main uppercase tracking-tight leading-none">Inventory Control</h1>
+                    <p className="text-text-muted text-[10px] md:text-xs font-bold uppercase tracking-widest opacity-60">Resource & Stock Management</p>
                 </div>
                 <div className="flex flex-col sm:flex-row items-center gap-4 w-full md:w-auto">
                     <div className="relative w-full sm:w-48">

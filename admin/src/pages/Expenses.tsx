@@ -370,10 +370,10 @@ export default function Expenses() {
     return (
         <div className="flex flex-col gap-6 md:gap-8 pb-10 animate-in fade-in slide-in-from-bottom-4 duration-700">
             {/* Header */}
-            <div className="flex flex-col md:flex-row justify-between items-start md:items-end gap-4">
-                <div>
-                    <h1 className="text-2xl md:text-4xl lg:text-5xl font-black text-text-main tracking-tighter uppercase leading-none">Expense Tracker</h1>
-                    <p className="text-text-muted text-xs md:text-sm italic font-black uppercase tracking-widest opacity-40 mt-1">Operational Outflow Management</p>
+            <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 mb-2">
+                <div className="space-y-0.5">
+                    <h1 className="text-xl md:text-2xl font-black text-text-main uppercase tracking-tight leading-none">Expense Tracker</h1>
+                    <p className="text-text-muted text-[10px] md:text-xs font-bold uppercase tracking-widest opacity-60">Operational Outflow Management</p>
                 </div>
                 <div className="flex flex-wrap items-center gap-3 w-full md:w-auto">
                     <div className="relative flex-1 sm:flex-none">
@@ -627,7 +627,7 @@ export default function Expenses() {
                     <div className="relative w-full max-w-xl bg-surface border border-border-subtle rounded-[2.5rem] shadow-2xl overflow-hidden animate-in zoom-in duration-300 max-h-[90vh] flex flex-col">
                         <div className="p-5 sm:p-8 border-b border-border-subtle flex items-center justify-between bg-surface-light/20">
                             <h2 className="text-xl sm:text-2xl font-black text-text-main uppercase tracking-tighter">
-                                {editingExpense ? 'Modify Ledger' : 'Commit Outflow'}
+                                {editingExpense ? 'Edit Expense' : 'Log Expense'}
                             </h2>
                             <button onClick={() => !isSaving && setIsModalOpen(false)} className="size-10 rounded-full flex items-center justify-center text-text-muted hover:text-text-main hover:bg-surface-light transition-all cursor-pointer">
                                 <X className="size-5" />
@@ -765,7 +765,7 @@ export default function Expenses() {
                                     />
                                 </div>
                                 <div className="space-y-2">
-                                    <label className="text-[10px] font-black text-text-muted uppercase tracking-widest ml-1">Total Amount (Rs.)</label>
+                                    <label className="text-[10px] font-black text-text-muted uppercase tracking-widest ml-1">Amount</label>
                                     <input
                                         required
                                         readOnly={!!formData.linkedInventoryId}

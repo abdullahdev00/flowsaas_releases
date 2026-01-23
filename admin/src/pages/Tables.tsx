@@ -509,6 +509,26 @@ export default function Tables() {
                         <div key={i} className="h-64 bg-surface border border-border-subtle rounded-3xl"></div>
                     ))}
                 </div>
+            ) : tables.length === 0 ? (
+                <div className="flex flex-col items-center justify-center py-20 md:py-32 bg-surface rounded-[2.5rem] border border-border-subtle space-y-6 shadow-2xl relative overflow-hidden animate-in fade-in zoom-in duration-500 px-6">
+                    <div className="size-20 md:size-24 rounded-[2rem] bg-surface-light flex items-center justify-center text-text-muted rotate-3 group-hover:rotate-0 transition-transform">
+                        <LayoutGrid className="size-10 md:size-12" strokeWidth={1} />
+                    </div>
+                    <div className="text-center space-y-2">
+                        <h3 className="text-xl md:text-2xl font-black text-text-main uppercase tracking-tight">No Tables Configured</h3>
+                        <p className="text-text-muted text-xs md:text-sm max-w-sm mx-auto font-medium">Add your restaurant tables to generate unique QR codes for digital ordering and management.</p>
+                    </div>
+                    <button
+                        onClick={() => {
+                            setEditingTable(null);
+                            setIsModalOpen(true);
+                        }}
+                        className="flex items-center gap-3 bg-primary/10 hover:bg-primary/20 text-primary px-8 py-4 rounded-2xl font-black text-[10px] md:text-xs uppercase tracking-[0.2em] transition-all hover:scale-105 active:scale-95 border border-primary/20 cursor-pointer w-full sm:w-auto justify-center"
+                    >
+                        <Plus size={16} strokeWidth={3} />
+                        Add First Table
+                    </button>
+                </div>
             ) : (
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
                     {tables.map(table => (
