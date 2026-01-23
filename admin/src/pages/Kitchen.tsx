@@ -9,7 +9,9 @@ import {
     updateDoc,
     where,
     arrayUnion,
-    orderBy
+    orderBy,
+    getDoc,
+    serverTimestamp
 } from 'firebase/firestore';
 import { KitchenHeader } from '../components/kitchen/KitchenHeader';
 import { StationCalibrationModal } from '../components/kitchen/StationCalibrationModal';
@@ -229,6 +231,8 @@ export default function Kitchen() {
             };
 
             const orderRef = doc(db, 'orders', orderId);
+            const currentOrder = orders.find(o => o.id === orderId);
+
             const updateData: any = {
                 status: newStatus,
                 updatedAt: new Date(),
@@ -239,11 +243,22 @@ export default function Kitchen() {
                 })
             };
 
+            // If marking whole order as ready/completed, mark all internal items as ready too
+            if (newStatus === 'ready' || newStatus === 'completed') {
+                updateData.readyBy = staffInfo;
+                if (currentOrder && currentOrder.items) {
+                    updateData.items = currentOrder.items.map(item => ({
+                        ...item,
+                        isReady: true,
+                        readyAt: item.isReady ? (item.readyAt || new Date()) : new Date(),
+                        readyBy: item.isReady ? (item.readyBy || staffInfo) : staffInfo
+                    }));
+                }
+            }
+
             if (newStatus === 'cooking') updateData.cookingBy = staffInfo;
-            if (newStatus === 'ready') updateData.readyBy = staffInfo;
 
             // Trigger Inventory Deduction only on COMPLETE
-            const currentOrder = orders.find(o => o.id === orderId);
             if (newStatus === 'completed' && currentOrder && !currentOrder.inventoryProcessed) {
                 processOrderInventory(currentOrder).catch(err => {
                     console.error("[Inventory] Background deduction failed:", err);
@@ -312,8 +327,11 @@ export default function Kitchen() {
 
     const handleFinishAction = async (orderId: string) => {
         try {
-            const masterOrder = orders.find((o: KitchenOrder) => o.id === orderId);
-            if (!masterOrder) return;
+            const orderRef = doc(db, 'orders', orderId);
+            const docSnap = await getDoc(orderRef);
+
+            if (!docSnap.exists()) return;
+            const orderData = docSnap.data();
 
             const staffInfo = {
                 uid: user?.uid || 'unknown',
@@ -321,45 +339,38 @@ export default function Kitchen() {
                 at: new Date()
             };
 
-            const hasFullAccess = role === 'superadmin' || !categoryAccess || categoryAccess.length === 0;
-            const newItems = masterOrder.items.map((item: any) => {
-                if (hasFullAccess || !item.category || (categoryAccess && categoryAccess.includes(item.category))) {
-                    if (!item.isReady) {
-                        return {
-                            ...item,
-                            isReady: true,
-                            readyAt: new Date(),
-                            readyBy: { uid: staffInfo.uid, name: staffInfo.name }
-                        };
-                    }
-                }
-                return item;
-            });
+            // Force all items to be ready
+            const currentItems = orderData.items || [];
+            const newItems = currentItems.map((item: any) => ({
+                ...item,
+                isReady: true,
+                readyAt: item.readyAt || new Date(),
+                readyBy: item.readyBy || staffInfo
+            }));
 
-            const allReady = newItems.every((item: any) => item.isReady);
-
-            const orderRef = doc(db, 'orders', orderId);
             const updateData: any = {
                 items: newItems,
-                status: allReady ? 'ready' : masterOrder.status,
-                updatedAt: new Date(),
+                status: 'ready',
+                updatedAt: serverTimestamp(),
                 timeline: arrayUnion({
-                    status: allReady ? 'ready' : masterOrder.status,
+                    action: 'bulk_finish',
+                    status: 'ready',
                     at: new Date(),
                     user: { uid: staffInfo.uid, name: staffInfo.name },
-                    note: 'All items marked as ready (Bulk Action)'
-                })
+                    note: 'All items marked as ready (Global Finish)'
+                }),
+                readyBy: staffInfo
             };
 
-            if (allReady) updateData.readyBy = staffInfo;
+            // 1. Update DB FIRST
+            await updateDoc(orderRef, updateData);
 
-            if (allReady && !masterOrder.inventoryProcessed) {
-                processOrderInventory(masterOrder).catch(err => {
+            // 2. Then do side effects
+            if (!orderData.inventoryProcessed) {
+                processOrderInventory({ id: orderId, ...orderData, items: newItems } as any).catch(err => {
                     console.error("[Inventory] Background deduction failed:", err);
                 });
             }
-
-            await updateDoc(orderRef, updateData);
         } catch (err: any) {
             console.error("Failed to finish items:", err);
             alert("Action Failed: " + err.message);

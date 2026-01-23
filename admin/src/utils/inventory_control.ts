@@ -88,7 +88,12 @@ export async function processOrderInventory(order: any) {
             const productUpdates: Record<string, any> = {};
             const inventoryUpdates: Record<string, { quantityChange: number, stockOutChange: number }> = {};
 
-            for (const item of order.items) {
+            for (let i = 0; i < order.items.length; i++) {
+                const item = order.items[i];
+
+                // SKIP items already deducted in a previous process
+                if (item.inventoryDeducted) continue;
+
                 const pData = productUpdates[item.id] || productDocsMap[item.id];
                 if (!pData) continue;
 
@@ -103,7 +108,12 @@ export async function processOrderInventory(order: any) {
                     }
                 }
 
-                if (!config || config.mode === 'none') continue;
+                if (!config || config.mode === 'none') {
+                    // Even if no stock mode, we mark it processed so we don't check again
+                    order.items[i].inventoryDeducted = true;
+                    continue;
+                }
+
                 const itemQty = item.quantity || 1;
 
                 if (config.mode === 'stock' || config.mode === 'ready') {
@@ -141,8 +151,6 @@ export async function processOrderInventory(order: any) {
                             return v;
                         });
 
-                        // SMART LOGIC: If all variants of this product are now unavailable,
-                        // mark the entire product as unavailable.
                         const anyVariantAvailable = newVariants.some((v: any) => v.isAvailable);
 
                         productUpdates[item.id] = {
@@ -170,6 +178,10 @@ export async function processOrderInventory(order: any) {
                         }
                     }
                 }
+
+                // MARK ITEM AS DEDUCTED
+                order.items[i].inventoryDeducted = true;
+                order.items[i].inventoryDeductedAt = new Date();
             }
 
             // --- STEP 3: PERFORM ALL WRITES ---
@@ -194,8 +206,9 @@ export async function processOrderInventory(order: any) {
                 });
             }
 
-            // Mark order as processed
+            // Mark order as processed and update items with their deduction status
             transaction.update(orderRef, {
+                items: order.items, // Crucial: save the inventoryDeducted flag on items
                 inventoryProcessed: true,
                 inventoryProcessedAt: new Date()
             });

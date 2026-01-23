@@ -569,7 +569,16 @@ export default function OrderTaker() {
                     category: item.category,
                     items: item.items || null,
                     notes: item.notes || "",
-                    selectedVariant: item.selectedVariant || null
+                    selectedVariant: item.selectedVariant || null,
+                    // PRESERVE KITCHEN & INVENTORY STATUS
+                    isReady: item.isReady || false,
+                    readyAt: item.readyAt || null,
+                    readyBy: item.readyBy || null,
+                    inventoryDeducted: item.inventoryDeducted || false,
+                    inventoryDeductedAt: item.inventoryDeductedAt || null,
+                    isServed: item.isServed || false,
+                    servedAt: item.servedAt || null,
+                    servedBy: item.servedBy || null
                 })),
                 categories: uniqueCategories,
                 subtotal,
@@ -588,14 +597,17 @@ export default function OrderTaker() {
 
             if (editingOrderId) {
                 // UPDATE EXISTING ORDER
+                const newStatus = settings?.orderVerification?.staff ? 'verifying' : 'pending';
                 const orderRef = doc(db, 'orders', editingOrderId);
                 await updateDoc(orderRef, {
                     ...baseOrderData,
+                    status: newStatus,
+                    inventoryProcessed: false, // Allow inventory deduction for new items
                     timeline: arrayUnion({
                         action: 'order_updated',
                         at: new Date(),
                         user: { uid: staffDetails.uid, name: staffDetails.name },
-                        note: 'Order items/details updated via POS'
+                        note: `Order updated and status reset to ${newStatus}`
                     })
                 });
             } else {

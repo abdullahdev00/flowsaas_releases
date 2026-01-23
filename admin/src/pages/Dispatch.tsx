@@ -291,6 +291,16 @@ export default function Dispatch() {
                 updateData.completedAt = serverTimestamp();
                 updateData.completedBy = staffInfo;
 
+                // Mark all items as served when order is completed
+                if (currentOrder.items) {
+                    updateData.items = currentOrder.items.map((item: any) => ({
+                        ...item,
+                        isServed: true,
+                        servedAt: item.servedAt || new Date(),
+                        servedBy: item.servedBy || staffInfo
+                    }));
+                }
+
                 // Simple Logic: If there is an assigned rider and order is unpaid, it's a debt to the restaurant
                 if (currentOrder.riderId && currentOrder.paymentStatus !== 'paid') {
                     updateData.riderPaymentStatus = 'collected';
@@ -343,6 +353,55 @@ export default function Dispatch() {
         await handleUpdatePaymentStatus(orderId, 'paid');
     };
 
+    const handleToggleItemServed = async (orderId: string, itemIdx: number) => {
+        try {
+            const order = orders.find(o => o.id === orderId);
+            if (!order) return;
+
+            const newItems = [...order.items];
+            const isNowServed = !newItems[itemIdx].isServed;
+
+            newItems[itemIdx] = {
+                ...newItems[itemIdx],
+                isServed: isNowServed,
+                servedAt: isNowServed ? new Date() : null,
+                servedBy: isNowServed ? {
+                    uid: user?.uid || 'unknown',
+                    name: name || user?.displayName || user?.email?.split('@')[0] || 'Staff'
+                } : null
+            };
+
+            const orderRef = doc(db, 'orders', orderId);
+            const allServed = newItems.every((item: any) => item.isServed);
+
+            const updateData: any = {
+                items: newItems,
+                updatedAt: serverTimestamp(),
+                timeline: arrayUnion({
+                    action: 'item_served_toggle',
+                    at: new Date(),
+                    user: { uid: user?.uid, name: name || user?.displayName },
+                    note: `Item ${itemIdx + 1} marked as ${isNowServed ? 'served' : 'unserved'}`
+                })
+            };
+
+            // If all items are served, we might want to auto-complete the order for dine-in
+            if (allServed && order.deliveryMethod === 'dine_in') {
+                updateData.status = 'completed';
+                updateData.completedAt = serverTimestamp();
+                updateData.completedBy = {
+                    uid: user?.uid || 'unknown',
+                    name: name || user?.displayName || user?.email?.split('@')[0] || 'Staff'
+                };
+            }
+
+            await updateDoc(orderRef, updateData);
+        } catch (error) {
+            console.error("Failed to toggle item served:", error);
+            alert("Action Failed");
+        }
+    };
+
     if (role !== 'superadmin' && role !== 'manager' && role !== 'rider' && !permissions.includes('dispatch')) {
         return (
             <div className="flex items-center justify-center min-h-[60vh]">
@@ -385,6 +444,7 @@ export default function Dispatch() {
                     orders={filteredOrders}
                     onUpdateStatus={handleUpdateStatus}
                     onUpdatePaymentStatus={handleUpdatePaymentStatus}
+                    onToggleItemServed={handleToggleItemServed}
                     riders={riders}
                     dispatchSettings={dispatchSettings}
                     currentRiderActiveCount={currentRiderActiveCount}

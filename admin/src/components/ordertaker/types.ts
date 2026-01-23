@@ -52,6 +52,14 @@ export interface CartItem extends MenuItem {
     quantity: number;
     notes?: string;
     selectedVariant?: Variant;
+    isReady?: boolean;
+    readyAt?: any;
+    readyBy?: any;
+    inventoryDeducted?: boolean;
+    inventoryDeductedAt?: any;
+    isServed?: boolean;
+    servedAt?: any;
+    servedBy?: any;
 }
 
 export type OrderType = 'dine_in' | 'pickup' | 'delivery';

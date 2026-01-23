@@ -4,11 +4,13 @@ import { X, User, Phone, Check, Copy, MessageSquare, MapPin } from 'lucide-react
 interface DispatchOrderDetailsModalProps {
     order: any;
     onClose: () => void;
+    onToggleItemServed?: (orderId: string, itemIdx: number) => Promise<void>;
 }
 
-export const DispatchOrderDetailsModal: React.FC<DispatchOrderDetailsModalProps> = ({ order, onClose }) => {
+export const DispatchOrderDetailsModal: React.FC<DispatchOrderDetailsModalProps> = ({ order, onClose, onToggleItemServed }) => {
     const contactInfo = order.contactInfo;
     const [copiedId, setCopiedId] = useState<string | null>(null);
+    const [loadingItems, setLoadingItems] = useState<Record<number, boolean>>({});
 
     const copyToClipboard = (text: string, id: string) => {
         if (!text) return;
@@ -28,16 +30,17 @@ export const DispatchOrderDetailsModal: React.FC<DispatchOrderDetailsModalProps>
             <div className="absolute inset-0 bg-dark/90 backdrop-blur-md" onClick={onClose}></div>
 
             <div className="relative bg-surface border border-border-subtle w-full max-w-md rounded-[2.5rem] overflow-hidden shadow-[0_0_100px_rgba(0,0,0,0.8)] animate-in zoom-in-95 duration-300">
-                {/* Header */}
-                <div className="p-8 pb-4 flex justify-between items-start">
-                    <div>
-                        <div className="flex items-center gap-2 mb-1">
-                            <span className="text-[10px] font-black text-text-muted uppercase tracking-widest">Order Protocol</span>
-                            <span className="text-primary font-black text-xs">#{order.orderNumber || order.id.slice(-6).toUpperCase()}</span>
+                {/* Header - Simplified */}
+                <div className="p-8 pb-4 flex justify-between items-center border-b border-border-subtle/50">
+                    <div className="flex items-center gap-3">
+                        <div className="size-10 rounded-2xl bg-primary/10 flex items-center justify-center text-primary border border-primary/20">
+                            <span className="text-xs font-black">#</span>
                         </div>
-                        <h2 className="text-2xl font-black text-text-main uppercase tracking-tighter">Delivery Intelligence</h2>
+                        <h2 className="text-2xl font-black text-text-main tracking-tighter">
+                            {order.orderNumber || order.id.slice(-6).toUpperCase()}
+                        </h2>
                     </div>
-                    <button onClick={onClose} className="size-10 flex items-center justify-center bg-surface-light rounded-full text-text-muted hover:text-text-main transition-colors cursor-pointer">
+                    <button onClick={onClose} className="size-10 flex items-center justify-center bg-surface-light rounded-full text-text-muted hover:text-text-main transition-colors cursor-pointer border border-border-subtle">
                         <X className="size-5" />
                     </button>
                 </div>
@@ -57,39 +60,43 @@ export const DispatchOrderDetailsModal: React.FC<DispatchOrderDetailsModalProps>
                             </div>
 
                             <div className="grid grid-cols-2 gap-3">
-                                {/* Call Button */}
+                                {/* Call Button - Resized */}
                                 <div className="relative group">
                                     <a
                                         href={`tel:${phone}`}
-                                        className="flex flex-col items-center justify-center gap-2 bg-green-500/10 hover:bg-green-500/20 border border-green-500/20 p-5 rounded-3xl transition-all h-full"
+                                        className="flex items-center gap-3 bg-green-500/10 hover:bg-green-500/20 border border-green-500/20 p-4 rounded-2xl transition-all"
                                     >
-                                        <Phone className="size-8 text-green-500 group-hover:scale-110 transition-transform" />
-                                        <span className="text-[10px] font-black text-green-500 uppercase tracking-widest">Call Now</span>
+                                        <div className="size-8 rounded-xl bg-green-500 flex items-center justify-center text-white shadow-lg shadow-green-500/20">
+                                            <Phone className="size-4" />
+                                        </div>
+                                        <span className="text-[10px] font-black text-green-500 uppercase tracking-widest">Call</span>
                                     </a>
                                     <button
                                         onClick={() => copyToClipboard(phone || '', 'phone')}
-                                        className="absolute top-2 right-2 size-7 bg-surface backdrop-blur-md rounded-lg flex items-center justify-center text-green-500/50 hover:text-green-500 transition-colors cursor-pointer border border-border-subtle"
+                                        className="absolute top-2 right-2 size-6 bg-surface/50 backdrop-blur-md rounded-lg flex items-center justify-center text-green-500/50 hover:text-green-500 transition-colors cursor-pointer border border-border-subtle"
                                     >
-                                        {copiedId === 'phone' ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
+                                        {copiedId === 'phone' ? <Check className="size-3" /> : <Copy className="size-3" />}
                                     </button>
                                 </div>
 
-                                {/* WhatsApp Button */}
+                                {/* WhatsApp Button - Resized */}
                                 <div className="relative group">
                                     <a
                                         href={`https://wa.me/${whatsapp?.replace(/\D/g, '')}`}
                                         target="_blank"
                                         rel="noopener noreferrer"
-                                        className="flex flex-col items-center justify-center gap-2 bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/20 p-5 rounded-3xl transition-all h-full"
+                                        className="flex items-center gap-3 bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/20 p-4 rounded-2xl transition-all"
                                     >
-                                        <MessageSquare className="size-8 text-emerald-500 group-hover:scale-110 transition-transform" />
-                                        <span className="text-[10px] font-black text-emerald-500 uppercase tracking-widest">WhatsApp</span>
+                                        <div className="size-8 rounded-xl bg-emerald-500 flex items-center justify-center text-white shadow-lg shadow-emerald-500/20">
+                                            <MessageSquare className="size-4" />
+                                        </div>
+                                        <span className="text-[10px] font-black text-emerald-500 uppercase tracking-widest">Chat</span>
                                     </a>
                                     <button
                                         onClick={() => copyToClipboard(whatsapp || '', 'wa')}
-                                        className="absolute top-2 right-2 size-7 bg-surface backdrop-blur-md rounded-lg flex items-center justify-center text-emerald-500/50 hover:text-emerald-500 transition-colors cursor-pointer border border-border-subtle"
+                                        className="absolute top-2 right-2 size-6 bg-surface/50 backdrop-blur-md rounded-lg flex items-center justify-center text-emerald-500/50 hover:text-emerald-500 transition-colors cursor-pointer border border-border-subtle"
                                     >
-                                        {copiedId === 'wa' ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
+                                        {copiedId === 'wa' ? <Check className="size-3" /> : <Copy className="size-3" />}
                                     </button>
                                 </div>
                             </div>
@@ -121,6 +128,78 @@ export const DispatchOrderDetailsModal: React.FC<DispatchOrderDetailsModalProps>
                             <div className="bg-surface-light p-3 rounded-2xl border border-border-subtle text-center">
                                 <span className="text-[8px] text-text-muted font-black uppercase tracking-widest block mb-1">Type</span>
                                 <span className="text-[9px] font-black text-text-main uppercase tracking-tighter">{order.deliveryMethod}</span>
+                            </div>
+                        </div>
+
+                        {/* Items Intelligence - Serve Tracking */}
+                        <div className="space-y-4">
+                            <div className="flex items-center justify-between border-b border-border-subtle pb-3">
+                                <span className="text-[10px] font-black text-text-muted uppercase tracking-[0.2em]">Assembly Manifest</span>
+                                <span className="text-[9px] font-black text-primary uppercase tracking-widest animate-pulse">Live Tracking</span>
+                            </div>
+
+                            <div className="space-y-2">
+                                {order.items.map((item: any, idx: number) => (
+                                    <div
+                                        key={idx}
+                                        className={`p-4 rounded-3xl border transition-all flex items-center justify-between gap-4 ${item.isServed
+                                            ? 'bg-green-500/5 border-green-500/20 shadow-[0_0_20px_rgba(34,197,94,0.05)]'
+                                            : item.isReady
+                                                ? 'bg-primary/5 border-primary/20'
+                                                : 'bg-surface-light border-border-subtle'
+                                            }`}
+                                    >
+                                        <div className="flex items-center gap-3">
+                                            <div className={`size-8 rounded-xl flex items-center justify-center font-black text-xs border ${item.isServed
+                                                ? 'bg-green-500 border-green-600 text-white'
+                                                : 'bg-surface border-border-subtle text-text-main'
+                                                }`}>
+                                                {item.quantity}x
+                                            </div>
+                                            <div className="flex flex-col">
+                                                <span className={`text-xs font-black uppercase tracking-tight ${item.isServed ? 'text-green-500' : 'text-text-main'}`}>
+                                                    {item.title}
+                                                </span>
+                                                {item.selectedVariant && (
+                                                    <span className="text-[8px] font-black text-text-muted uppercase tracking-widest">
+                                                        {item.selectedVariant.label}
+                                                    </span>
+                                                )}
+                                            </div>
+                                        </div>
+
+                                        <button
+                                            disabled={!item.isReady || loadingItems[idx] || !order.riderId}
+                                            onClick={async (e) => {
+                                                e.stopPropagation();
+                                                setLoadingItems(prev => ({ ...prev, [idx]: true }));
+                                                try {
+                                                    await onToggleItemServed?.(order.id, idx);
+                                                } finally {
+                                                    setLoadingItems(prev => ({ ...prev, [idx]: false }));
+                                                }
+                                            }}
+                                            className={`px-4 py-2 rounded-xl text-[8px] font-black uppercase tracking-widest transition-all cursor-pointer flex items-center justify-center min-w-[100px] ${item.isServed
+                                                ? 'bg-green-500 text-white shadow-lg shadow-green-500/20'
+                                                : (item.isReady && order.riderId)
+                                                    ? 'bg-primary text-black hover:scale-105 active:scale-95 shadow-lg shadow-primary/20'
+                                                    : 'bg-surface-lighter text-text-muted opacity-50 cursor-not-allowed'
+                                                } ${loadingItems[idx] ? 'animate-pulse' : ''}`}
+                                        >
+                                            {loadingItems[idx] ? (
+                                                <div className="size-3 border-2 border-current border-t-transparent rounded-full animate-spin"></div>
+                                            ) : item.isServed ? (
+                                                'Served'
+                                            ) : !order.riderId ? (
+                                                'Claim Order First'
+                                            ) : item.isReady ? (
+                                                'Deliver Now'
+                                            ) : (
+                                                'Cooking...'
+                                            )}
+                                        </button>
+                                    </div>
+                                ))}
                             </div>
                         </div>
                     </div>

@@ -30,6 +30,7 @@ interface DispatchOrderCardProps {
     order: DispatchOrder;
     onUpdateStatus: (orderId: string, newStatus: string, assignedRider?: any) => Promise<void>;
     onUpdatePaymentStatus: (orderId: string, newPaymentStatus: 'paid' | 'unpaid') => Promise<void>;
+    onToggleItemServed?: (orderId: string, itemIdx: number) => Promise<void>;
     riders?: any[];
     dispatchSettings?: any;
     currentRiderActiveCount?: number;
@@ -39,6 +40,7 @@ export const DispatchOrderCard: React.FC<DispatchOrderCardProps> = ({
     order,
     onUpdateStatus,
     onUpdatePaymentStatus,
+    onToggleItemServed,
     riders = [],
     dispatchSettings,
     currentRiderActiveCount = 0
@@ -327,7 +329,7 @@ export const DispatchOrderCard: React.FC<DispatchOrderCardProps> = ({
                             className={`py-4 bg-primary hover:bg-primary-light text-black font-black uppercase text-[9px] tracking-widest rounded-xl transition-all flex items-center justify-center gap-2 shadow-lg shadow-primary/20 cursor-pointer ${(role === 'rider' || role === 'staff') ? 'col-span-2' : ''}`}
                         >
                             <CheckCircle2 className="size-4" />
-                            Mark Completed
+                            {order.deliveryMethod === 'dine_in' || order.deliveryMethod === 'dine-in' ? 'Mark Served' : 'Mark Completed'}
                         </button>
                     </div>
                 )}
@@ -348,6 +350,7 @@ export const DispatchOrderCard: React.FC<DispatchOrderCardProps> = ({
                 <DispatchOrderDetailsModal
                     order={order}
                     onClose={() => setIsDetailModalOpen(false)}
+                    onToggleItemServed={onToggleItemServed}
                 />
             )}
         </div>

@@ -1,3 +1,4 @@
+import React, { useState } from 'react';
 import { Printer, Clock, X, Check, Flame, CheckCircle2 } from 'lucide-react';
 import { Timestamp } from 'firebase/firestore';
 
@@ -31,6 +32,10 @@ export const KitchenOrderCard: React.FC<KitchenOrderCardProps> = ({
     isPrinted = false,
     targetTime
 }) => {
+    const [loadingItems, setLoadingItems] = useState<Record<number, boolean>>({});
+    const [isBulkLoading, setIsBulkLoading] = useState(false);
+    const [isStatusLoading, setIsStatusLoading] = useState(false);
+
     const getTimeElapsed = (timestamp: any) => {
         if (!timestamp) return '0m';
         const now = new Date();
@@ -78,8 +83,8 @@ export const KitchenOrderCard: React.FC<KitchenOrderCardProps> = ({
                 </div>
 
                 <div className={`flex flex-col items-end gap-1 ${isDelayed ? 'text-danger' :
-                        isWarning ? 'text-amber-500' :
-                            'text-primary'
+                    isWarning ? 'text-amber-500' :
+                        'text-primary'
                     }`}>
                     <div className="flex items-center gap-1 font-black text-xl leading-none">
                         <Clock className="size-4" />
@@ -103,53 +108,93 @@ export const KitchenOrderCard: React.FC<KitchenOrderCardProps> = ({
 
             {/* Items List */}
             <div className="p-6 flex-1 space-y-4 max-h-[300px] overflow-y-auto no-scrollbar">
-                {order.items.map((item: any, idx: number) => (
-                    <div
-                        key={idx}
-                        className={`flex items-center gap-4 group/item transition-all ${item.isReady ? 'opacity-40 grayscale' : 'opacity-100'}`}
-                    >
-                        <button
-                            onClick={() => onToggleItemReady(order.id, item._originalIndex ?? idx)}
-                            className={`size-10 rounded-xl flex items-center justify-center transition-all cursor-pointer ${item.isReady
-                                ? 'bg-danger/10 text-danger border border-danger/20 hover:bg-danger hover:text-white'
-                                : 'bg-primary/10 text-primary border border-primary/20 hover:bg-primary hover:text-black'
-                                }`}
-                            title={item.isReady ? "Recall Item" : "Mark as Ready"}
+                {order.items.map((item: any, idx: number) => {
+                    const originalIdx = item._originalIndex ?? idx;
+                    const isLoading = loadingItems[originalIdx];
+                    return (
+                        <div
+                            key={idx}
+                            className={`flex items-center gap-4 group/item transition-all ${item.isReady ? 'opacity-40 grayscale' : 'opacity-100'}`}
                         >
-                            {item.isReady ? <X className="size-5" /> : <Check className="size-5" />}
-                        </button>
+                            <button
+                                disabled={isLoading || item.isServed}
+                                onClick={async () => {
+                                    setLoadingItems(prev => ({ ...prev, [originalIdx]: true }));
+                                    try {
+                                        await onToggleItemReady(order.id, originalIdx);
+                                    } finally {
+                                        setLoadingItems(prev => ({ ...prev, [originalIdx]: false }));
+                                    }
+                                }}
+                                className={`size-10 rounded-xl flex items-center justify-center transition-all cursor-pointer ${item.isServed
+                                    ? 'bg-green-500/10 text-green-500 border border-green-500/20 cursor-default shadow-none'
+                                    : item.isReady
+                                        ? 'bg-danger/10 text-danger border border-danger/20 hover:bg-danger hover:text-white'
+                                        : 'bg-primary/10 text-primary border border-primary/20 hover:bg-primary hover:text-black'
+                                    } ${isLoading ? 'animate-pulse' : ''}`}
+                                title={item.isServed ? "Item Already Served" : item.isReady ? "Recall Item" : "Mark as Ready"}
+                            >
+                                {isLoading ? (
+                                    <div className="size-4 border-2 border-primary border-t-transparent rounded-full animate-spin"></div>
+                                ) : item.isServed ? (
+                                    <CheckCircle2 className="size-5" />
+                                ) : item.isReady ? (
+                                    <X className="size-5" />
+                                ) : (
+                                    <Check className="size-5" />
+                                )}
+                            </button>
 
-                        <div className="flex items-start gap-4 flex-1">
-                            <div className={`size-8 min-w-[32px] rounded-lg border flex items-center justify-center font-black text-sm italic transition-all ${item.isReady ? 'bg-primary border-primary text-black' : 'bg-surface-light border-border-subtle text-primary'}`}>
-                                {item.quantity}x
-                            </div>
-                            <div className="flex flex-col">
-                                <span className={`text-sm font-black text-text-main uppercase leading-tight tracking-wide ${item.isReady ? 'line-through decoration-primary/50' : ''}`}>{item.title}</span>
-                                {item.selectedVariant && (
-                                    <span className="text-[9px] text-primary/70 font-black uppercase tracking-widest mt-0.5">
-                                        Size: {item.selectedVariant.label}
-                                    </span>
-                                )}
-                                {item.instructions && (
-                                    <span className="text-[10px] text-danger font-black uppercase mt-1 italic tracking-tighter">
-                                        Note: {item.instructions}
-                                    </span>
-                                )}
+                            <div className="flex items-start gap-4 flex-1">
+                                <div className={`size-8 min-w-[32px] rounded-lg border flex items-center justify-center font-black text-sm italic transition-all ${item.isReady ? 'bg-primary border-primary text-black' : 'bg-surface-light border-border-subtle text-primary'}`}>
+                                    {item.quantity}x
+                                </div>
+                                <div className="flex flex-col">
+                                    <div className="flex items-center gap-2">
+                                        <span className={`text-sm font-black text-text-main uppercase leading-tight tracking-wide ${item.isReady ? 'line-through decoration-primary/50' : ''}`}>
+                                            {item.title}
+                                        </span>
+                                        {item.isServed && (
+                                            <span className="bg-green-500 text-white text-[8px] font-black uppercase px-2 py-0.5 rounded-full animate-pulse tracking-tighter shadow-sm shadow-green-500/20">
+                                                Served
+                                            </span>
+                                        )}
+                                    </div>
+                                    {item.selectedVariant && (
+                                        <span className="text-[9px] text-primary/70 font-black uppercase tracking-widest mt-0.5">
+                                            Size: {item.selectedVariant.label}
+                                        </span>
+                                    )}
+                                    {item.instructions && (
+                                        <span className="text-[10px] text-danger font-black uppercase mt-1 italic tracking-tighter">
+                                            Note: {item.instructions}
+                                        </span>
+                                    )}
+                                </div>
                             </div>
                         </div>
-                    </div>
-                ))}
+                    );
+                })}
             </div>
 
             {/* Footer Actions */}
             <div className="p-5 bg-surface-light/30 border-t border-border-subtle grid grid-cols-2 gap-3">
                 {order.status === 'pending' ? (
                     <button
-                        onClick={() => onUpdateStatus(order.id, 'cooking')}
+                        disabled={isStatusLoading}
+                        onClick={async () => {
+                            setIsStatusLoading(true);
+                            try { await onUpdateStatus(order.id, 'cooking'); }
+                            finally { setIsStatusLoading(false); }
+                        }}
                         className="col-span-2 py-3 bg-surface-lighter hover:bg-surface-light hover:border-border-subtle text-text-main font-black uppercase text-[10px] tracking-widest rounded-xl border border-border-subtle transition-all flex items-center justify-center gap-2 group cursor-pointer shadow-sm"
                     >
-                        <Flame className="size-4 text-primary group-hover:rotate-12 transition-transform" />
-                        Start Preparation
+                        {isStatusLoading ? (
+                            <div className="size-4 border-2 border-primary border-t-transparent rounded-full animate-spin"></div>
+                        ) : (
+                            <Flame className="size-4 text-primary group-hover:rotate-12 transition-transform" />
+                        )}
+                        {isStatusLoading ? 'Syncing...' : 'Start Preparation'}
                     </button>
                 ) : (
                     <>
@@ -160,17 +205,33 @@ export const KitchenOrderCard: React.FC<KitchenOrderCardProps> = ({
                             </span>
                         </div>
                         <button
-                            onClick={() => onUpdateStatus(order.id, 'pending')}
-                            className="py-3 bg-surface-lighter hover:bg-surface-light text-text-muted hover:text-text-main font-black uppercase text-[9px] tracking-widest rounded-xl transition-all cursor-pointer border border-border-subtle"
+                            disabled={isStatusLoading}
+                            onClick={async () => {
+                                setIsStatusLoading(true);
+                                try { await onUpdateStatus(order.id, 'pending'); }
+                                finally { setIsStatusLoading(false); }
+                            }}
+                            className="py-3 bg-surface-lighter hover:bg-surface-light text-text-muted hover:text-text-main font-black uppercase text-[9px] tracking-widest rounded-xl transition-all cursor-pointer border border-border-subtle flex items-center justify-center"
                         >
-                            Recall
+                            {isStatusLoading ? (
+                                <div className="size-3 border-2 border-gray-400 border-t-transparent rounded-full animate-spin"></div>
+                            ) : 'Recall'}
                         </button>
                         <button
-                            onClick={() => onFinishAction(order.id)}
+                            disabled={isBulkLoading}
+                            onClick={async () => {
+                                setIsBulkLoading(true);
+                                try { await onFinishAction(order.id); }
+                                finally { setIsBulkLoading(false); }
+                            }}
                             className="py-3 bg-primary hover:bg-primary-light text-black font-black uppercase text-[9px] tracking-widest rounded-xl transition-all flex items-center justify-center gap-2 shadow-lg shadow-primary/20 cursor-pointer"
                         >
-                            <CheckCircle2 className="size-4" />
-                            Finish
+                            {isBulkLoading ? (
+                                <div className="size-4 border-2 border-black border-t-transparent rounded-full animate-spin"></div>
+                            ) : (
+                                <CheckCircle2 className="size-4" />
+                            )}
+                            {isBulkLoading ? 'Processing' : (order.deliveryMethod === 'dine_in' || order.deliveryMethod === 'dine-in' ? 'Mark Served' : 'Finish')}
                         </button>
                     </>
                 )}
