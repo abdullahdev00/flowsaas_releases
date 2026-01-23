@@ -244,8 +244,11 @@ export default function Dispatch() {
 
     const handleUpdateStatus = async (orderId: string, newStatus: string, assignedRider?: any) => {
         try {
-            const currentOrder = orders.find(o => o.id === orderId);
-            if (!currentOrder) return;
+            const orderRef = doc(db, 'orders', orderId);
+            const docSnap = await getDoc(orderRef);
+
+            if (!docSnap.exists()) return;
+            const orderData = docSnap.data();
 
             if (role === 'rider' && newStatus === 'out_for_delivery') {
                 const activeDeliveries = ridersActiveCounts[user?.uid || ''] || 0;
@@ -275,11 +278,9 @@ export default function Dispatch() {
             if (newStatus === 'out_for_delivery') {
                 updateData.dispatchedBy = staffInfo;
                 if (assignedRider) {
-                    // Admin assignment: riderId is the rider email (from riders list)
                     updateData.riderId = assignedRider.uid || assignedRider.id;
                     updateData.riderName = assignedRider.displayName || assignedRider.name || assignedRider.email;
                 } else {
-                    // Manual claim: Use user email as the primary key for identification (lowercased)
                     updateData.riderId = (user?.email || staffInfo.uid).toLowerCase();
                     updateData.riderName = name || staffInfo.name;
                 }
@@ -291,29 +292,36 @@ export default function Dispatch() {
                 updateData.completedAt = serverTimestamp();
                 updateData.completedBy = staffInfo;
 
-                // Mark all items as served when order is completed
-                if (currentOrder.items) {
-                    updateData.items = currentOrder.items.map((item: any) => ({
-                        ...item,
-                        isServed: true,
-                        servedAt: item.servedAt || new Date(),
-                        servedBy: item.servedBy || staffInfo
-                    }));
-                }
+                // Selective Serving: Only mark READY items as SERVED
+                const currentItems = orderData.items || [];
+                updateData.items = currentItems.map((item: any) => {
+                    const isReady = item.isReady === true || String(item.isReady).toLowerCase() === 'true';
+                    if (isReady) {
+                        return {
+                            ...item,
+                            isServed: true,
+                            servedAt: item.servedAt || new Date(),
+                            servedBy: item.servedBy || staffInfo
+                        };
+                    }
+                    return item;
+                });
 
                 // Simple Logic: If there is an assigned rider and order is unpaid, it's a debt to the restaurant
-                if (currentOrder.riderId && currentOrder.paymentStatus !== 'paid') {
+                if (orderData.riderId && orderData.paymentStatus !== 'paid') {
                     updateData.riderPaymentStatus = 'collected';
                 } else {
                     updateData.riderPaymentStatus = 'settled';
                 }
             }
 
-            if (currentOrder) {
-                await updateAnalyticsVault(currentOrder, currentOrder.status, newStatus);
-            }
+            await updateDoc(orderRef, updateData);
 
-            await updateDoc(doc(db, 'orders', orderId), updateData);
+            if (orderData) {
+                updateAnalyticsVault({ id: orderId, ...orderData, status: newStatus }, orderData.status, newStatus).catch(err => {
+                    console.error("[Analytics] Vault update failed:", err);
+                });
+            }
         } catch (error) {
             console.error(error);
             alert("Failed to update status.");
