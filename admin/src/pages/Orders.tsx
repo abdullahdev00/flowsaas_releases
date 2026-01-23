@@ -33,6 +33,7 @@ export default function Orders() {
     const [selectedMethod, setSelectedMethod] = useState('All');
     const [selectedStatus, setSelectedStatus] = useState('All');
     const [selectedTimeRange, setSelectedTimeRange] = useState('Last 24 Hours');
+    const [selectedPaymentStatus, setSelectedPaymentStatus] = useState('All');
     const { searchQuery } = useSearch();
     const [selectedOrder, setSelectedOrder] = useState<any | null>(null);
     const [isPrinterModalOpen, setIsPrinterModalOpen] = useState(false);
@@ -190,7 +191,11 @@ export default function Orders() {
             const filterStatus = selectedStatus?.toLowerCase() || '';
             const matchesStatus = selectedStatus === 'All' || orderStatus === filterStatus;
 
-            if (!matchesMethod || !matchesStatus) return false;
+            const orderPaymentStatus = (order.paymentStatus || 'unpaid').toLowerCase();
+            const filterPaymentStatus = selectedPaymentStatus.toLowerCase();
+            const matchesPayment = selectedPaymentStatus === 'All' || orderPaymentStatus === filterPaymentStatus;
+
+            if (!matchesMethod || !matchesStatus || !matchesPayment) return false;
 
             if (!query) return true;
 
@@ -221,7 +226,7 @@ export default function Orders() {
                 total.includes(query) ||
                 matchesItems;
         });
-    }, [orders, selectedMethod, selectedStatus, searchQuery]);
+    }, [orders, selectedMethod, selectedStatus, selectedPaymentStatus, searchQuery]);
 
     const stats = useMemo(() => {
         return orders.reduce((acc, order) => {
@@ -397,6 +402,8 @@ export default function Orders() {
                     onStatusChange={setSelectedStatus}
                     selectedTimeRange={selectedTimeRange}
                     onTimeRangeChange={setSelectedTimeRange}
+                    selectedPaymentStatus={selectedPaymentStatus}
+                    onPaymentStatusChange={(status: string) => setSelectedPaymentStatus(status)}
                 />
 
                 {/* Table Header (Desktop Only) */}
