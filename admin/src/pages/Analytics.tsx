@@ -367,7 +367,7 @@ export default function Analytics() {
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4 md:gap-6">
                 <StatCard
                     label="Total Revenue"
-                    value={`Rs. ${stats.revenue}`}
+                    value={stats.revenue}
                     trend="+18.2%"
                     trendUp={true}
                     icon={<Wallet size={24} />}
@@ -375,7 +375,7 @@ export default function Analytics() {
                 />
                 <StatCard
                     label="Estimated Profit"
-                    value={`Rs. ${stats.profit}`}
+                    value={stats.profit}
                     trend="+12.4%"
                     trendUp={true}
                     icon={<Activity size={24} className="text-green-500" />}
@@ -391,7 +391,7 @@ export default function Analytics() {
                 />
                 <StatCard
                     label="Avg. Value"
-                    value={`Rs. ${stats.avgValue}`}
+                    value={stats.avgValue}
                     trend="+1.2%"
                     trendUp={true}
                     icon={<LineChart size={24} />}
@@ -560,9 +560,9 @@ export default function Analytics() {
                                 <p className="text-text-muted text-[8px] font-black uppercase tracking-widest mt-0.5">{item.category}</p>
                                 <div className="flex flex-col gap-1 mt-2">
                                     <div className="flex items-center gap-3">
-                                        <span className="text-primary font-black text-[10px]">Rev: Rs. {item.revenue.toFixed(2)}</span>
+                                        <span className="text-primary font-black text-[10px]">Rev: {item.revenue.toFixed(2)}</span>
                                         <span className={`font-black text-[10px] ${item.profit >= 0 ? 'text-green-500' : 'text-red-500'}`}>
-                                            Profit: Rs. {item.profit.toFixed(2)} ({item.revenue > 0 ? ((item.profit / item.revenue) * 100).toFixed(2) : 0}%)
+                                            Profit: {item.profit.toFixed(2)} ({item.revenue > 0 ? ((item.profit / item.revenue) * 100).toFixed(2) : 0}%)
                                         </span>
                                     </div>
                                     <span className="text-text-muted font-bold text-[8px] uppercase tracking-widest px-1.5 py-0.5 bg-dark border border-border-subtle rounded-md w-fit">
@@ -595,7 +595,7 @@ function StatCard({ label, value, trend, trendUp, icon, bgIcon }: any) {
                     </div>
                     <div>
                         <p className="text-text-muted text-[9px] font-black uppercase tracking-[0.25em] mb-1.5">{label}</p>
-                        <h3 className="text-2xl md:text-3xl font-black text-text-main tracking-tight group-hover:text-primary transition-colors">{value}</h3>
+                        <h3 className="text-xl sm:text-2xl md:text-3xl font-black text-text-main tracking-tight group-hover:text-primary transition-colors truncate" title={value}>{value}</h3>
                     </div>
                 </div>
 
@@ -626,7 +626,7 @@ function BarChartCol({ label, val1, val2, originalVal1, originalVal2, isActive, 
             {/* Value Hover Tooltip - Now outside the clipping container */}
             <div className={`absolute bottom-[calc(100%-40px)] left-1/2 -translate-x-1/2 transition-all duration-300 pointer-events-none z-30 ${isHovered ? 'opacity-100 -translate-y-2' : 'opacity-0 translate-y-2'}`}>
                 <div className="bg-black/95 backdrop-blur-md border border-white/20 text-white px-3 py-2 rounded-xl shadow-[0_10px_30px_rgba(0,0,0,0.5)] whitespace-nowrap flex flex-col items-center gap-0.5">
-                    <div className="text-primary font-black text-[10px] md:text-xs">Rs. {originalVal2.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</div>
+                    <div className="text-primary font-black text-[10px] md:text-xs">{originalVal2.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</div>
                     <div className="text-gray-400 font-bold text-[8px] md:text-[9px] uppercase tracking-widest">{originalVal1} Orders</div>
                     {/* Tooltip Arrow */}
                     <div className="absolute top-full left-1/2 -translate-x-1/2 border-8 border-transparent border-t-black/95"></div>
@@ -699,7 +699,7 @@ function TopItemRow({ name, variantLabel, category, price, sold, revenue, profit
                     {category}
                 </span>
             </td>
-            <td className="p-6 text-text-main/80 font-black text-xs font-mono">Rs. {price}</td>
+            <td className="p-6 text-text-main/80 font-black text-xs font-mono">{price}</td>
             <td className="p-6">
                 <div className="flex items-center gap-2">
                     <span className="text-text-muted font-black text-xs">{sold}</span>
@@ -708,9 +708,9 @@ function TopItemRow({ name, variantLabel, category, price, sold, revenue, profit
             </td>
             <td className="p-6 text-right pr-8">
                 <div className="flex flex-col items-end">
-                    <span className="text-primary font-black text-sm tracking-tight shadow-primary/10">Rs. {revenue.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
+                    <span className="text-primary font-black text-sm tracking-tight shadow-primary/10">{revenue.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
                     <span className={`text-[10px] font-black uppercase tracking-widest flex items-center gap-1 ${profit >= 0 ? 'text-green-500' : 'text-red-500'}`}>
-                        {profit >= 0 ? '+' : ''}Rs. {profit.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                        {profit >= 0 ? '+' : ''}{profit.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                         <span className="text-[8px] opacity-60">({profitMargin.toFixed(2)}%)</span>
                     </span>
                 </div>
