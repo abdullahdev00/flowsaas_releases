@@ -1,5 +1,5 @@
 import type { FC } from 'react';
-import { X, LayoutGrid, Monitor, CheckCircle2, Circle, Wallet } from 'lucide-react';
+import { X, LayoutGrid, Monitor, CheckCircle2, Circle, Wallet, Utensils, ShoppingBag, Bike } from 'lucide-react';
 
 interface StationSettingsModalProps {
     isOpen: boolean;
@@ -7,12 +7,25 @@ interface StationSettingsModalProps {
     config: {
         requireTableForDineIn: boolean;
         defaultPaymentPaid: boolean;
+        defaultOrderType: 'dine_in' | 'pickup' | 'delivery' | 'kiosk';
     };
     onSave: (config: any) => void;
+    deliveryMethodAccess?: string[];
 }
 
-const StationSettingsModal: FC<StationSettingsModalProps> = ({ isOpen, onClose, config, onSave }) => {
+const StationSettingsModal: FC<StationSettingsModalProps> = ({ isOpen, onClose, config, onSave, deliveryMethodAccess }) => {
     if (!isOpen) return null;
+
+    const orderTypes = [
+        { id: 'dine_in', label: 'Dine-In', icon: Utensils },
+        { id: 'pickup', label: 'Pickup', icon: ShoppingBag },
+        { id: 'delivery', label: 'Delivery', icon: Bike }
+    ].filter(type => {
+        if (deliveryMethodAccess && deliveryMethodAccess.length > 0) {
+            return deliveryMethodAccess.includes(type.id);
+        }
+        return true;
+    });
 
     return (
         <div className="fixed inset-0 z-[300] flex items-center justify-center p-4 bg-dark/80 backdrop-blur-sm animate-in fade-in duration-200" onClick={onClose}>
@@ -30,36 +43,57 @@ const StationSettingsModal: FC<StationSettingsModalProps> = ({ isOpen, onClose, 
                     </button>
                 </div>
 
-                <div className="p-6 space-y-4">
-                    <p className="text-[10px] font-black text-text-muted uppercase tracking-[0.2em] mb-4">Local Interface Settings</p>
+                <div className="p-6 space-y-6">
+                    <div>
+                        <p className="text-[10px] font-black text-text-muted uppercase tracking-[0.2em] mb-4">Default Order Type</p>
+                        <div className="grid grid-cols-3 gap-2">
+                            {orderTypes.map((type) => (
+                                <button
+                                    key={type.id}
+                                    onClick={() => onSave({ ...config, defaultOrderType: type.id })}
+                                    className={`flex flex-col items-center gap-2 p-3 rounded-2xl border transition-all cursor-pointer ${config.defaultOrderType === type.id
+                                        ? 'bg-primary/20 border-primary text-primary'
+                                        : 'bg-surface-light border-border-subtle text-text-muted hover:border-primary/30'
+                                        }`}
+                                >
+                                    <type.icon size={20} />
+                                    <span className="text-[9px] font-black uppercase tracking-wider">{type.label}</span>
+                                </button>
+                            ))}
+                        </div>
+                    </div>
 
-                    <button
-                        onClick={() => onSave({ ...config, requireTableForDineIn: !config.requireTableForDineIn })}
-                        className="w-full flex items-center gap-4 p-4 rounded-2xl bg-surface-light border border-border-subtle hover:border-primary/30 transition-all group cursor-pointer"
-                    >
-                        <div className={`size-12 rounded-xl flex items-center justify-center shrink-0 transition-colors ${config.requireTableForDineIn ? 'bg-primary text-black' : 'bg-surface-lighter text-text-muted'}`}>
-                            <LayoutGrid size={24} />
-                        </div>
-                        <div className="flex-1 text-left">
-                            <h4 className="text-text-main font-bold text-sm uppercase">Table Selection</h4>
-                            <p className="text-[10px] text-text-muted uppercase tracking-wider">Required for Dine-in orders</p>
-                        </div>
-                        {config.requireTableForDineIn ? <CheckCircle2 className="text-primary" /> : <Circle className="text-text-muted" />}
-                    </button>
+                    <div className="space-y-3">
+                        <p className="text-[10px] font-black text-text-muted uppercase tracking-[0.2em] mb-4">Interface Behavior</p>
 
-                    <button
-                        onClick={() => onSave({ ...config, defaultPaymentPaid: !config.defaultPaymentPaid })}
-                        className="w-full flex items-center gap-4 p-4 rounded-2xl bg-surface-light border border-border-subtle hover:border-primary/30 transition-all group cursor-pointer"
-                    >
-                        <div className={`size-12 rounded-xl flex items-center justify-center shrink-0 transition-colors ${config.defaultPaymentPaid ? 'bg-green-500 text-white' : 'bg-surface-lighter text-text-muted'}`}>
-                            <Wallet size={24} />
-                        </div>
-                        <div className="flex-1 text-left">
-                            <h4 className="text-text-main font-bold text-sm uppercase">Default Payment</h4>
-                            <p className="text-[10px] text-text-muted uppercase tracking-wider">New orders as {config.defaultPaymentPaid ? 'Paid' : 'Unpaid'}</p>
-                        </div>
-                        {config.defaultPaymentPaid ? <CheckCircle2 className="text-green-500" /> : <Circle className="text-text-muted" />}
-                    </button>
+                        <button
+                            onClick={() => onSave({ ...config, requireTableForDineIn: !config.requireTableForDineIn })}
+                            className="w-full flex items-center gap-4 p-4 rounded-2xl bg-surface-light border border-border-subtle hover:border-primary/30 transition-all group cursor-pointer"
+                        >
+                            <div className={`size-12 rounded-xl flex items-center justify-center shrink-0 transition-colors ${config.requireTableForDineIn ? 'bg-primary text-black' : 'bg-surface-lighter text-text-muted'}`}>
+                                <LayoutGrid size={24} />
+                            </div>
+                            <div className="flex-1 text-left">
+                                <h4 className="text-text-main font-bold text-sm uppercase">Table Selection</h4>
+                                <p className="text-[10px] text-text-muted uppercase tracking-wider">Required for Dine-in orders</p>
+                            </div>
+                            {config.requireTableForDineIn ? <CheckCircle2 className="text-primary" /> : <Circle className="text-text-muted" />}
+                        </button>
+
+                        <button
+                            onClick={() => onSave({ ...config, defaultPaymentPaid: !config.defaultPaymentPaid })}
+                            className="w-full flex items-center gap-4 p-4 rounded-2xl bg-surface-light border border-border-subtle hover:border-primary/30 transition-all group cursor-pointer"
+                        >
+                            <div className={`size-12 rounded-xl flex items-center justify-center shrink-0 transition-colors ${config.defaultPaymentPaid ? 'bg-green-500 text-white' : 'bg-surface-lighter text-text-muted'}`}>
+                                <Wallet size={24} />
+                            </div>
+                            <div className="flex-1 text-left">
+                                <h4 className="text-text-main font-bold text-sm uppercase">Default Payment</h4>
+                                <p className="text-[10px] text-text-muted uppercase tracking-wider">New orders as {config.defaultPaymentPaid ? 'Paid' : 'Unpaid'}</p>
+                            </div>
+                            {config.defaultPaymentPaid ? <CheckCircle2 className="text-green-500" /> : <Circle className="text-text-muted" />}
+                        </button>
+                    </div>
                 </div>
 
                 <div className="p-6 bg-dark/20 border-t border-border-subtle">

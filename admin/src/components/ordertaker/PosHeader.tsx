@@ -57,6 +57,7 @@ interface PosHeaderProps {
     };
     onOpenSettings: () => void;
     restaurantSettings: any;
+    deliveryMethodAccess?: string[];
 }
 
 const PosHeader: FC<PosHeaderProps> = ({
@@ -89,7 +90,8 @@ const PosHeader: FC<PosHeaderProps> = ({
     setIsDetailsHidden,
     stationConfig,
     onOpenSettings,
-    restaurantSettings
+    restaurantSettings,
+    deliveryMethodAccess
 }) => {
     const [focusedIndex, setFocusedIndex] = useState(-1);
 
@@ -172,8 +174,18 @@ const PosHeader: FC<PosHeaderProps> = ({
                         { id: 'pickup', label: 'Pickup', icon: ShoppingBag, key: 'pickup' },
                         { id: 'delivery', label: 'Delivery', icon: Bike, key: 'delivery' }
                     ].filter(type => {
-                        if (!restaurantSettings?.orderMethods) return true;
-                        return restaurantSettings.orderMethods[type.key as keyof typeof restaurantSettings.orderMethods];
+                        // 1. Check Global Restaurant Settings
+                        const isMethodEnabled = !restaurantSettings?.orderMethods ||
+                            restaurantSettings.orderMethods[type.key as keyof typeof restaurantSettings.orderMethods];
+
+                        if (!isMethodEnabled) return false;
+
+                        // 2. Check Staff Permissions (if restricted)
+                        if (deliveryMethodAccess && deliveryMethodAccess.length > 0) {
+                            return deliveryMethodAccess.includes(type.id);
+                        }
+
+                        return true;
                     }).map(type => (
                         <button
                             key={type.id}

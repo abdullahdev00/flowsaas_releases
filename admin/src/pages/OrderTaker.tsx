@@ -39,7 +39,7 @@ import type { MenuItem, Category, Customer, Table, CartItem, OrderType, Variant 
 
 export default function OrderTaker() {
     const { searchQuery } = useSearch();
-    const { user } = useAuth();
+    const { user, deliveryMethodAccess } = useAuth();
     const { settings: globalSettings, receiptSettings } = useConfig();
     const [menuItems, setMenuItems] = useState<MenuItem[]>([]);
 
@@ -78,6 +78,7 @@ export default function OrderTaker() {
     const [stationConfig, setStationConfig] = useState({
         requireTableForDineIn: true,
         defaultPaymentPaid: false,
+        defaultOrderType: 'dine_in' as OrderType
     });
 
     // Print Settings State
@@ -99,7 +100,10 @@ export default function OrderTaker() {
     const searchRef = useRef<HTMLDivElement>(null);
     const [activeTab, setActiveTab] = useState<'menu' | 'cart'>('menu');
     const [isFullScreen, setIsFullScreen] = useState(false);
-    const [isDetailsHidden, setIsDetailsHidden] = useState(false);
+    const [isDetailsHidden, setIsDetailsHidden] = useState(() => {
+        const saved = localStorage.getItem('pos_details_hidden');
+        return saved === 'true';
+    });
 
     // Lock scroll when full screen
     useEffect(() => {
@@ -112,6 +116,11 @@ export default function OrderTaker() {
             document.body.style.overflow = 'unset';
         };
     }, [isFullScreen]);
+
+    // Persist details hidden state
+    useEffect(() => {
+        localStorage.setItem('pos_details_hidden', isDetailsHidden.toString());
+    }, [isDetailsHidden]);
 
     useEffect(() => {
         const qProducts = query(collection(db, 'products'), orderBy('category', 'asc'));
@@ -175,8 +184,11 @@ export default function OrderTaker() {
             try {
                 const parsed = JSON.parse(savedStationConfig);
                 setStationConfig(parsed);
-                // Also set initial isPaid based on default
+                // Also set initial isPaid and orderType based on defaults
                 setIsPaid(parsed.defaultPaymentPaid || false);
+                if (parsed.defaultOrderType) {
+                    setOrderType(parsed.defaultOrderType);
+                }
             } catch (e) {
                 console.error("Failed to parse station config", e);
             }
@@ -494,6 +506,9 @@ export default function OrderTaker() {
         // If cart is empty, apply the new default immediately for the next order
         if (cart.length === 0) {
             setIsPaid(newConfig.defaultPaymentPaid);
+            if (newConfig.defaultOrderType) {
+                setOrderType(newConfig.defaultOrderType);
+            }
         }
     };
 
@@ -698,6 +713,7 @@ export default function OrderTaker() {
             setSelectedCustomer(null);
             setFormData({ fullName: '', phoneNumber: '', whatsappNumber: '', address: '' });
             setIsPaid(stationConfig.defaultPaymentPaid);
+            setOrderType(stationConfig.defaultOrderType || 'dine_in');
             setIsPlacing(false);
             setTimeout(() => setOrderSuccess(false), 3000);
             setActiveTab('menu');
@@ -757,6 +773,7 @@ export default function OrderTaker() {
                     stationConfig={stationConfig}
                     onOpenSettings={() => setShowStationSettings(true)}
                     restaurantSettings={settings}
+                    deliveryMethodAccess={deliveryMethodAccess}
                 />
 
                 <ProductMenu
@@ -823,6 +840,7 @@ export default function OrderTaker() {
                 onClose={() => setShowStationSettings(false)}
                 config={stationConfig}
                 onSave={handleSaveStationConfig}
+                deliveryMethodAccess={deliveryMethodAccess}
             />
 
             {variantSelectionItem && (
