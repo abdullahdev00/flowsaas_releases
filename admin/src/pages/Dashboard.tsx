@@ -7,8 +7,8 @@ import {
 } from 'lucide-react';
 
 export default function Dashboard() {
-    const [todayOrders, setTodayOrders] = useState<any[]>([]);
     const [recentOrders, setRecentOrders] = useState<any[]>([]);
+    const [last24hOrders, setLast24hOrders] = useState<any[]>([]);
     const [products, setProducts] = useState<any[]>([]);
     const [deals, setDeals] = useState<any[]>([]);
     const [yesterdayStats, setYesterdayStats] = useState<any>(null);
@@ -20,6 +20,7 @@ export default function Dashboard() {
         const now = new Date();
         const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
         const startOfYesterday = new Date(startOfToday.getTime() - 24 * 60 * 60 * 1000);
+        const startOf24h = new Date(now.getTime() - 24 * 60 * 60 * 1000);
 
         const dateToId = (d: Date) => {
             return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -33,14 +34,14 @@ export default function Dashboard() {
             }
         });
 
-        // 2. Today's Orders for LIVE Stats (Limited to today only)
-        const todayQuery = query(
+        // 2. Trailing 24h Orders for LIVE Stats
+        const trailing24hQuery = query(
             collection(db, 'orders'),
-            where('createdAt', '>=', Timestamp.fromDate(startOfToday)),
+            where('createdAt', '>=', Timestamp.fromDate(startOf24h)),
             orderBy('createdAt', 'desc')
         );
-        const unsubscribeToday = onSnapshot(todayQuery, (snapshot) => {
-            setTodayOrders(snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() })));
+        const unsubscribe24h = onSnapshot(trailing24hQuery, (snapshot) => {
+            setLast24hOrders(snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() })));
             setLoading(false);
         });
 
@@ -63,7 +64,7 @@ export default function Dashboard() {
         });
 
         return () => {
-            unsubscribeToday();
+            unsubscribe24h();
             unsubscribeRecent();
             unsubscribeProducts();
             unsubscribeDeals();
@@ -74,31 +75,28 @@ export default function Dashboard() {
     const stats = useMemo(() => {
         const now = new Date();
 
-        // Calculate Today's Unprocessed from Today's items
-        const unprocessedLast24h = todayOrders.filter(o => {
+        // Calculate Unprocessed from last 24h
+        const unprocessedLast24h = last24hOrders.filter((o: any) => {
             return o.status === 'pending' || o.status === 'verifying';
         }).length;
 
         const activeRevenueStatuses = ['completed', 'preparing', 'shipped', 'ready', 'out_for_delivery', 'cooking'];
-        const todaySales = todayOrders.filter(o => activeRevenueStatuses.includes(o.status)).reduce((sum, o) => sum + (o.total || 0), 0);
+        const rollingSales = last24hOrders.filter((o: any) => activeRevenueStatuses.includes(o.status)).reduce((sum: number, o: any) => sum + (o.total || 0), 0);
 
-        // Use Vault for yesterday's stats (Scalable)
+        // Use Vault for yesterday's stats (for trend comparison)
         const yesterdaySales = Number(yesterdayStats?.totals?.revenue) || 0;
-        const salesTrend = yesterdaySales > 0 ? Math.round(((todaySales - yesterdaySales) / yesterdaySales) * 100) : 0;
+        const salesTrend = yesterdaySales > 0 ? Math.round(((rollingSales - yesterdaySales) / yesterdaySales) * 100) : 0;
 
-        // Active Operations (Overall Health from today's orders)
+        // Active Operations (Overall Health from orders in the system)
         const activeStatuses = ['cooking', 'verifying', 'ready', 'preparing', 'shipped', 'out_for_delivery'];
-        const activeCount = todayOrders.filter(o => activeStatuses.includes(o.status)).length;
+        const activeCount = last24hOrders.filter((o: any) => activeStatuses.includes(o.status)).length;
 
         // Dynamic 24-Hour Velocity Chart (Order Counts)
         const segments = [20, 16, 12, 8, 4, 0].map(hoursAgo => {
             const end = new Date(now.getTime() - (hoursAgo * 60 * 60 * 1000));
             const start = new Date(end.getTime() - (4 * 60 * 60 * 1000));
 
-            // Note: Since we only have today's orders in todayOrders, 
-            // the segments for > 24h might be empty unless we fetch more.
-            // But for a Daily Dashboard, today's velocity is what matters most.
-            const count = todayOrders.filter(o => {
+            const count = last24hOrders.filter((o: any) => {
                 const time = (o.createdAt?.seconds) ? o.createdAt.seconds * 1000 : Date.now();
                 return time >= start.getTime() && time < end.getTime();
             }).length;
@@ -112,14 +110,14 @@ export default function Dashboard() {
         }));
 
         return {
-            todayRevenue: `${todaySales.toLocaleString('en-US', { minimumFractionDigits: 0 })}`,
-            todaySalesTrend: salesTrend >= 0 ? `+${salesTrend}% from yesterday` : `${salesTrend}% from yesterday`,
+            revenue: `${rollingSales.toLocaleString('en-US', { minimumFractionDigits: 0 })}`,
+            trend: salesTrend >= 0 ? `+${salesTrend}% from yesterday` : `${salesTrend}% from yesterday`,
             unprocessed: unprocessedLast24h,
-            todayVol: todayOrders.length,
+            volume: last24hOrders.length,
             activeNow: activeCount,
             hourlyData: chartData
         };
-    }, [todayOrders, yesterdayStats]);
+    }, [last24hOrders, yesterdayStats]);
 
 
 
@@ -127,7 +125,7 @@ export default function Dashboard() {
         const itemCounts: any = {};
         const itemRegistry: any = {}; // To store the latest title/image seen in orders as fallback
 
-        todayOrders.forEach(order => {
+        last24hOrders.forEach(order => {
             order.items?.forEach((item: any) => {
                 const id = item.id;
                 itemCounts[id] = (itemCounts[id] || 0) + (item.quantity || 1);
@@ -157,7 +155,7 @@ export default function Dashboard() {
             })
             .sort((a, b) => b.count - a.count)
             .slice(0, 3);
-    }, [todayOrders, products, deals]);
+    }, [last24hOrders, products, deals]);
 
     if (loading) {
         return (
@@ -195,9 +193,9 @@ export default function Dashboard() {
                 <StatCard
                     icon={<Wallet size={48} />}
                     iconLabel={<DollarSign size={16} />}
-                    label="Today's Revenue"
-                    value={`Rs. ${stats.todayRevenue}`}
-                    trend={stats.todaySalesTrend}
+                    label="24h Revenue"
+                    value={`Rs. ${stats.revenue}`}
+                    trend={stats.trend}
                     color="primary"
                 />
                 <StatCard
@@ -211,9 +209,9 @@ export default function Dashboard() {
                 <StatCard
                     icon={<ClipboardList size={48} />}
                     iconLabel={<Zap size={16} />}
-                    label="Today's Vol"
-                    value={stats.todayVol.toString()}
-                    trend="Orders Received Today"
+                    label="24h Volume"
+                    value={stats.volume.toString()}
+                    trend="Orders in Last 24h"
                     color="orange-500"
                 />
                 <StatCard
