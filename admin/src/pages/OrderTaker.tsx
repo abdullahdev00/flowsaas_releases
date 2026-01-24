@@ -77,6 +77,7 @@ export default function OrderTaker() {
     // Station Config (Local UI Toggles) - Persistent per browser/counter
     const [stationConfig, setStationConfig] = useState({
         requireTableForDineIn: true,
+        defaultPaymentPaid: false,
     });
 
     // Print Settings State
@@ -172,7 +173,10 @@ export default function OrderTaker() {
         const savedStationConfig = localStorage.getItem('pos_station_config');
         if (savedStationConfig) {
             try {
-                setStationConfig(JSON.parse(savedStationConfig));
+                const parsed = JSON.parse(savedStationConfig);
+                setStationConfig(parsed);
+                // Also set initial isPaid based on default
+                setIsPaid(parsed.defaultPaymentPaid || false);
             } catch (e) {
                 console.error("Failed to parse station config", e);
             }
@@ -487,6 +491,10 @@ export default function OrderTaker() {
     const handleSaveStationConfig = (newConfig: any) => {
         setStationConfig(newConfig);
         localStorage.setItem('pos_station_config', JSON.stringify(newConfig));
+        // If cart is empty, apply the new default immediately for the next order
+        if (cart.length === 0) {
+            setIsPaid(newConfig.defaultPaymentPaid);
+        }
     };
 
     const handleManualPrint = (order: any) => {
@@ -689,7 +697,7 @@ export default function OrderTaker() {
             setTableNumber('');
             setSelectedCustomer(null);
             setFormData({ fullName: '', phoneNumber: '', whatsappNumber: '', address: '' });
-            setIsPaid(false);
+            setIsPaid(stationConfig.defaultPaymentPaid);
             setIsPlacing(false);
             setTimeout(() => setOrderSuccess(false), 3000);
             setActiveTab('menu');
