@@ -1,95 +1,133 @@
 import { useState, useEffect, useMemo } from 'react';
-import { collection, query, onSnapshot, orderBy } from 'firebase/firestore';
+import { collection, query, onSnapshot, orderBy, doc, Timestamp, where, limit } from 'firebase/firestore';
 import { db } from '../firebase';
 import {
-    Calendar, Wallet, DollarSign, Receipt, ShoppingBag, Users, User,
-    Calculator, LineChart, Star, TrendingUp,
-    Utensils
+    Calendar, Wallet, DollarSign, Receipt, ShoppingBag, Users, LineChart, Star, TrendingUp,
+    Utensils, ClipboardList, Activity, Zap, RefreshCw
 } from 'lucide-react';
 
 export default function Dashboard() {
-    const [orders, setOrders] = useState<any[]>([]);
-    const [users, setUsers] = useState<any[]>([]);
+    const [todayOrders, setTodayOrders] = useState<any[]>([]);
+    const [recentOrders, setRecentOrders] = useState<any[]>([]);
     const [products, setProducts] = useState<any[]>([]);
     const [deals, setDeals] = useState<any[]>([]);
+    const [yesterdayStats, setYesterdayStats] = useState<any>(null);
     const [loading, setLoading] = useState(true);
 
     useEffect(() => {
         setLoading(true);
 
-        // Listen to all orders for stats
-        const ordersQuery = query(collection(db, 'orders'), orderBy('createdAt', 'desc'));
-        const unsubscribeOrders = onSnapshot(ordersQuery, (snapshot) => {
-            setOrders(snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() })));
+        const now = new Date();
+        const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+        const startOfYesterday = new Date(startOfToday.getTime() - 24 * 60 * 60 * 1000);
+
+        const dateToId = (d: Date) => {
+            return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+        };
+
+        // 1. Fetch Yesterday's Stats from Vault (Fixed: 1 Read)
+        const yesterdayId = dateToId(startOfYesterday);
+        const unsubscribeVault = onSnapshot(doc(db, 'analytics_vault', yesterdayId), (docSnap) => {
+            if (docSnap.exists()) {
+                setYesterdayStats(docSnap.data());
+            }
+        });
+
+        // 2. Today's Orders for LIVE Stats (Limited to today only)
+        const todayQuery = query(
+            collection(db, 'orders'),
+            where('createdAt', '>=', Timestamp.fromDate(startOfToday)),
+            orderBy('createdAt', 'desc')
+        );
+        const unsubscribeToday = onSnapshot(todayQuery, (snapshot) => {
+            setTodayOrders(snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() })));
             setLoading(false);
         });
 
-        // Listen to users
-        const usersQuery = query(collection(db, 'users'));
-        const unsubscribeUsers = onSnapshot(usersQuery, (snapshot) => {
-            setUsers(snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() })));
+        // 3. Recent Orders for Table (Fixed: 5 Reads ONLY)
+        const recentQuery = query(
+            collection(db, 'orders'),
+            orderBy('createdAt', 'desc'),
+            limit(5)
+        );
+        const unsubscribeRecent = onSnapshot(recentQuery, (snapshot) => {
+            setRecentOrders(snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() })));
         });
 
-        // Listen to products for names/images
-        const productsQuery = query(collection(db, 'products'));
-        const unsubscribeProducts = onSnapshot(productsQuery, (snapshot) => {
+        const unsubscribeProducts = onSnapshot(query(collection(db, 'products')), (snapshot) => {
             setProducts(snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() })));
         });
 
-        // Listen to deals
-        const dealsQuery = query(collection(db, 'deals'));
-        const unsubscribeDeals = onSnapshot(dealsQuery, (snapshot) => {
+        const unsubscribeDeals = onSnapshot(query(collection(db, 'deals')), (snapshot) => {
             setDeals(snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() })));
         });
 
         return () => {
-            unsubscribeOrders();
-            unsubscribeUsers();
+            unsubscribeToday();
+            unsubscribeRecent();
             unsubscribeProducts();
             unsubscribeDeals();
+            unsubscribeVault();
         };
     }, []);
 
     const stats = useMemo(() => {
         const now = new Date();
-        const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
 
-        const todayOrders = orders.filter(o => o.createdAt?.seconds * 1000 >= startOfToday.getTime());
-        const totalSales = orders.filter(o => o.status === 'completed').reduce((sum, o) => sum + (o.total || 0), 0);
-        const todaySales = todayOrders.filter(o => o.status === 'completed').reduce((sum, o) => sum + (o.total || 0), 0);
-        const newOrdersCount = orders.filter(o => o.status === 'pending').length;
+        // Calculate Today's Unprocessed from Today's items
+        const unprocessedLast24h = todayOrders.filter(o => {
+            return o.status === 'pending' || o.status === 'verifying';
+        }).length;
 
-        // Calculate trend (simplified)
-        const yesterdayStart = new Date(startOfToday.getTime() - 24 * 60 * 60 * 1000);
-        const yesterdaySales = orders.filter(o => {
-            const time = o.createdAt?.seconds * 1000;
-            return time >= yesterdayStart.getTime() && time < startOfToday.getTime() && o.status === 'completed';
-        }).reduce((sum, o) => sum + (o.total || 0), 0);
+        const activeRevenueStatuses = ['completed', 'preparing', 'shipped', 'ready', 'out_for_delivery', 'cooking'];
+        const todaySales = todayOrders.filter(o => activeRevenueStatuses.includes(o.status)).reduce((sum, o) => sum + (o.total || 0), 0);
 
+        // Use Vault for yesterday's stats (Scalable)
+        const yesterdaySales = Number(yesterdayStats?.totals?.revenue) || 0;
         const salesTrend = yesterdaySales > 0 ? Math.round(((todaySales - yesterdaySales) / yesterdaySales) * 100) : 0;
-        const completedOrders = orders.filter(o => o.status === 'completed');
-        const avgOrder = completedOrders.length > 0 ? totalSales / completedOrders.length : 0;
+
+        // Active Operations (Overall Health from today's orders)
+        const activeStatuses = ['cooking', 'verifying', 'ready', 'preparing', 'shipped', 'out_for_delivery'];
+        const activeCount = todayOrders.filter(o => activeStatuses.includes(o.status)).length;
+
+        // Dynamic 24-Hour Velocity Chart (Order Counts)
+        const segments = [20, 16, 12, 8, 4, 0].map(hoursAgo => {
+            const end = new Date(now.getTime() - (hoursAgo * 60 * 60 * 1000));
+            const start = new Date(end.getTime() - (4 * 60 * 60 * 1000));
+
+            // Note: Since we only have today's orders in todayOrders, 
+            // the segments for > 24h might be empty unless we fetch more.
+            // But for a Daily Dashboard, today's velocity is what matters most.
+            const count = todayOrders.filter(o => {
+                const time = (o.createdAt?.seconds) ? o.createdAt.seconds * 1000 : Date.now();
+                return time >= start.getTime() && time < end.getTime();
+            }).length;
+            return count;
+        });
+
+        const maxSeg = Math.max(...segments, 1);
+        const chartData = segments.map(val => ({
+            height: `${Math.max((val / maxSeg) * 100, 10)}%`,
+            highlight: val === maxSeg && val > 0
+        }));
 
         return {
-            totalSales: totalSales.toLocaleString('en-US', { minimumFractionDigits: 0 }),
+            todayRevenue: `${todaySales.toLocaleString('en-US', { minimumFractionDigits: 0 })}`,
             todaySalesTrend: salesTrend >= 0 ? `+${salesTrend}% from yesterday` : `${salesTrend}% from yesterday`,
-            newOrders: newOrdersCount,
-            pendingOrdersMsg: `${orders.filter(o => o.status === 'shipped' || o.status === 'preparing').length} in progress`,
-            totalCustomers: users.length,
-            newCustomersMsg: `${users.filter(u => (new Date().getTime() - (u.createdAt?.seconds * 1000 || 0)) < 86400000).length} new today`,
-            avgOrder: `Rs. ${avgOrder.toFixed(0)}`,
+            unprocessed: unprocessedLast24h,
+            todayVol: todayOrders.length,
+            activeNow: activeCount,
+            hourlyData: chartData
         };
-    }, [orders, users]);
+    }, [todayOrders, yesterdayStats]);
 
-    const liveOrders = useMemo(() => {
-        return orders.slice(0, 5); // Show latest 5 orders
-    }, [orders]);
+
 
     const trendingItems = useMemo(() => {
         const itemCounts: any = {};
         const itemRegistry: any = {}; // To store the latest title/image seen in orders as fallback
 
-        orders.forEach(order => {
+        todayOrders.forEach(order => {
             order.items?.forEach((item: any) => {
                 const id = item.id;
                 itemCounts[id] = (itemCounts[id] || 0) + (item.quantity || 1);
@@ -119,7 +157,7 @@ export default function Dashboard() {
             })
             .sort((a, b) => b.count - a.count)
             .slice(0, 3);
-    }, [orders, products, deals]);
+    }, [todayOrders, products, deals]);
 
     if (loading) {
         return (
@@ -142,7 +180,7 @@ export default function Dashboard() {
             <div className="flex flex-col md:flex-row justify-between items-start md:items-end gap-6">
                 <div className="space-y-1">
                     <h1 className="text-2xl md:text-3xl font-black text-text-main uppercase tracking-tight">Daily Overview</h1>
-                    <p className="text-text-muted text-xs md:text-sm">Real-time performance at Bistro Moderne.</p>
+                    <p className="text-text-muted text-xs md:text-sm">Real-time performance at Hafiz Sons.</p>
                 </div>
                 <div className="flex items-center gap-3 w-full md:w-auto">
                     <div className="flex-1 md:flex-none flex items-center gap-2 px-4 py-3 bg-surface border border-border-subtle rounded-2xl text-[10px] md:text-xs font-black text-text-main uppercase tracking-widest">
@@ -157,8 +195,8 @@ export default function Dashboard() {
                 <StatCard
                     icon={<Wallet size={48} />}
                     iconLabel={<DollarSign size={16} />}
-                    label="Revenue"
-                    value={stats.totalSales}
+                    label="Today's Revenue"
+                    value={`Rs. ${stats.todayRevenue}`}
                     trend={stats.todaySalesTrend}
                     color="primary"
                 />
@@ -166,24 +204,24 @@ export default function Dashboard() {
                     icon={<ShoppingBag size={48} />}
                     iconLabel={<Receipt size={16} />}
                     label="Unprocessed"
-                    value={stats.newOrders.toString()}
-                    trend={stats.pendingOrdersMsg}
+                    value={stats.unprocessed.toString()}
+                    trend="Last 24 Hours Only"
                     color="blue-500"
                 />
                 <StatCard
-                    icon={<Users size={48} />}
-                    iconLabel={<User size={16} />}
-                    label="Customers"
-                    value={stats.totalCustomers.toString()}
-                    trend={stats.newCustomersMsg}
+                    icon={<ClipboardList size={48} />}
+                    iconLabel={<Zap size={16} />}
+                    label="Today's Vol"
+                    value={stats.todayVol.toString()}
+                    trend="Orders Received Today"
                     color="orange-500"
                 />
                 <StatCard
-                    icon={<LineChart size={48} />}
-                    iconLabel={<Calculator size={16} />}
-                    label="Avg Transaction"
-                    value={stats.avgOrder}
-                    trend="Per Completed Order"
+                    icon={<Activity size={48} />}
+                    iconLabel={<RefreshCw size={16} />}
+                    label="Active Now"
+                    value={stats.activeNow.toString()}
+                    trend="Live Operations"
                     color="primary"
                 />
             </div>
@@ -210,14 +248,14 @@ export default function Dashboard() {
                                 </tr>
                             </thead>
                             <tbody className="text-sm divide-y divide-border-subtle">
-                                {liveOrders.map(order => (
+                                {recentOrders.map(order => (
                                     <OrderRow
                                         key={order.id}
                                         id={order.orderNumber ? `#${order.orderNumber.toString().padStart(3, '0')}` : `#${order.id.slice(-6).toUpperCase()}`}
                                         customer={order.contactInfo?.fullName || order.customerName || 'Guest Customer'}
                                         subtitle={order.deliveryMethod === 'dine_in' ? 'Dine In' : order.deliveryMethod?.toUpperCase() || 'Web Order'}
                                         items={order.items?.map((i: any) => `${i.quantity}x ${i.title}`).join(', ') || 'No items'}
-                                        amount={`Rs. ${(order.total || 0).toFixed(0)}`}
+                                        amount={`${(order.total || 0).toFixed(0)}`}
                                         status={order.status.replace('_', ' ')}
                                         statusColor={
                                             order.status === 'pending' ? 'primary' :
@@ -229,7 +267,7 @@ export default function Dashboard() {
                                         image={order.items?.[0]?.imageUrl || ''}
                                     />
                                 ))}
-                                {liveOrders.length === 0 && (
+                                {recentOrders.length === 0 && (
                                     <tr>
                                         <td colSpan={4} className="p-12 text-center text-gray-500 font-bold uppercase text-xs tracking-widest">No orders found.</td>
                                     </tr>
@@ -259,17 +297,14 @@ export default function Dashboard() {
                             <div className="text-[10px] text-text-muted font-bold uppercase tracking-widest">Hourly</div>
                         </div>
                         <div className="flex-1 flex items-end justify-between gap-2 min-h-[150px] mb-4">
-                            <Bar height="40%" delay="0s" />
-                            <Bar height="65%" delay="0.1s" />
-                            <Bar height="50%" delay="0.2s" />
-                            <Bar height="85%" delay="0.3s" />
-                            <Bar height="60%" delay="0.4s" />
-                            <Bar height="95%" delay="0.5s" highlight />
+                            {stats.hourlyData.map((data, idx) => (
+                                <Bar key={idx} height={data.height} delay={`${idx * 0.05}s`} highlight={data.highlight} />
+                            ))}
                         </div>
                         <div className="flex justify-between text-[8px] text-text-muted uppercase font-black tracking-widest">
-                            <span>Morning</span>
-                            <span>Noon</span>
-                            <span>Evening</span>
+                            <span>Earlier</span>
+                            <span>Mid Day</span>
+                            <span>Recent</span>
                         </div>
                     </div>
                 </div>
@@ -315,9 +350,9 @@ function StatCard({ icon, iconLabel, label, value, trend, color, isRating }: any
                 </div>
                 <div>
                     <h3 className="text-xl md:text-2xl lg:text-3xl font-black text-text-main tracking-tight">{value}</h3>
-                    <p className={`text-[9px] md:text-[10px] ${isRating ? 'text-primary' : 'text-green-600'} flex items-center gap-1 mt-1 font-black uppercase tracking-wider`}>
+                    <p className={`text-[9px] md:text-[10px] ${isRating ? 'text-primary' : (trend?.toString().includes('-') ? 'text-red-500' : 'text-green-600')} flex items-center gap-1 mt-1 font-black uppercase tracking-wider`}>
                         <span className={`text-xs md:text-sm ${isRating ? 'filled' : ''}`}>
-                            {isRating ? <Star size={12} /> : <TrendingUp size={12} />}
+                            {isRating ? <Star size={12} /> : (trend?.toString().includes('-') ? <TrendingUp size={12} className="rotate-180" /> : <TrendingUp size={12} />)}
                         </span>
                         {trend}
                     </p>

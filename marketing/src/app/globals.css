@@ -1,0 +1,65 @@
+@import "tailwindcss";
+
+@theme {
+  --color-brand-dark: #0F1711;
+  --color-brand-accent: #D9F99D;
+  --color-brand-surface: #1A241C;
+  --color-brand-border: rgba(217, 249, 157, 0.1);
+  --color-brand-text-muted: #A1A1AA;
+}
+
+:root {
+  --background: #0F1711;
+  --foreground: #ffffff;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  background: var(--background);
+  color: var(--foreground);
+  scroll-behavior: smooth;
+  margin: 0;
+  padding: 0;
+}
+
+body {
+  font-family: var(--font-inter), system-ui, -apple-system, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+h1, h2, h3, h4, h5, h6 {
+  font-family: var(--font-outfit), sans-serif;
+}
+
+/* Custom Utilities */
+.glass-morphism {
+  background: rgba(26, 36, 28, 0.7);
+  backdrop-filter: blur(12px);
+  border: 1px solid rgba(217, 249, 157, 0.1);
+}
+
+.text-gradient {
+  background: linear-gradient(135deg, #ffffff 0%, #A1A1AA 100%);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+.accent-gradient {
+  background: linear-gradient(135deg, #D9F99D 0%, #B4D36A 100%);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+/* Section Spacing */
+section {
+  position: relative;
+  z-index: 1;
+}
+
+.perspective-1000 {
+  perspective: 1000px;
+}
