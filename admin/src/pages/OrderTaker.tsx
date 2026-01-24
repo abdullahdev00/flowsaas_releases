@@ -17,7 +17,7 @@ import {
 } from 'firebase/firestore';
 import { useSearch } from '../context/SearchContext';
 import { useAuth } from '../context/AuthContext';
-import { AlertTriangle, Info, CheckCircle2 } from 'lucide-react';
+import { AlertTriangle, Info, CheckCircle2, Settings as SettingsIcon } from 'lucide-react';
 
 // Components
 import MobileTabSwitcher from '../components/ordertaker/MobileTabSwitcher';
@@ -39,7 +39,7 @@ import type { MenuItem, Category, Customer, Table, CartItem, OrderType, Variant 
 
 export default function OrderTaker() {
     const { searchQuery } = useSearch();
-    const { user, deliveryMethodAccess } = useAuth();
+    const { user, deliveryMethodAccess, categoryAccess } = useAuth();
     const { settings: globalSettings, receiptSettings } = useConfig();
     const [menuItems, setMenuItems] = useState<MenuItem[]>([]);
 
@@ -78,7 +78,9 @@ export default function OrderTaker() {
     const [stationConfig, setStationConfig] = useState({
         requireTableForDineIn: true,
         defaultPaymentPaid: false,
-        defaultOrderType: 'dine_in' as OrderType
+        defaultOrderType: 'dine_in' as OrderType,
+        hideHeader: false,
+        hideCategories: false,
     });
 
     // Print Settings State
@@ -237,13 +239,35 @@ export default function OrderTaker() {
         };
     }, []);
 
+    const filteredCategories = useMemo(() => {
+        if (!categoryAccess || categoryAccess.length === 0) return categories;
+        return categories.filter(cat =>
+            cat.id === 'deals' ||
+            cat.label.toLowerCase() === 'deals' ||
+            categoryAccess.includes(cat.id) ||
+            categoryAccess.includes(cat.label)
+        );
+    }, [categories, categoryAccess]);
+
     const filteredItems = useMemo(() => {
         return menuItems.filter(item => {
+            // 1. Check Category Permission (Always allow deals)
+            const isDeal = item.category === 'deals';
+            const hasCategoryAccess = isDeal ||
+                !categoryAccess ||
+                categoryAccess.length === 0 ||
+                categoryAccess.includes(item.category) ||
+                // Check if item's category ID is in access list (fallback if names used)
+                categories.find(c => c.label === item.category && categoryAccess.includes(c.id));
+
+            if (!hasCategoryAccess) return false;
+
+            // 2. Base Filters
             const matchesCategory = selectedCategory === 'all' || item.category === selectedCategory;
             const matchesSearch = item.title.toLowerCase().includes(searchQuery.toLowerCase());
             return matchesCategory && matchesSearch;
         });
-    }, [menuItems, selectedCategory, searchQuery]);
+    }, [menuItems, selectedCategory, searchQuery, categoryAccess, categories]);
 
     const handleSearchCustomers = async (queryStr: string) => {
         const normalizedQuery = queryStr.trim();
@@ -741,47 +765,58 @@ export default function OrderTaker() {
             />
 
             {/* Products Side */}
-            <div className={`flex flex-col gap-2 lg:gap-6 overflow-hidden px-2 lg:px-0 min-w-0 ${activeTab === 'cart' ? 'hidden lg:flex' : 'flex'}`}>
-                <PosHeader
-                    orderType={orderType}
-                    setOrderType={setOrderType}
-                    tableNumber={tableNumber}
-                    setTableNumber={setTableNumber}
-                    tables={tables}
-                    selectedCustomer={selectedCustomer}
-                    setSelectedCustomer={setSelectedCustomer}
-                    customerSearchQuery={customerSearchQuery}
-                    setCustomerSearchQuery={setCustomerSearchQuery}
-                    onSearchCustomers={handleSearchCustomers}
-                    isCustomerLoading={isCustomerLoading}
-                    hasSearched={hasSearched}
-                    setHasSearched={setHasSearched}
-                    showCustomerSearch={showCustomerSearch}
-                    setShowCustomerSearch={setShowCustomerSearch}
-                    filteredCustomers={filteredCustomers}
-                    formData={formData}
-                    setFormData={setFormData}
-                    searchRef={searchRef as React.RefObject<HTMLDivElement>}
-                    onShowActiveOrders={() => setShowActiveOrdersModal(true)}
-                    activeOrdersCount={activeOrders.length}
-                    isEditing={!!editingOrderId}
-                    onCancelEdit={handleCancelEdit}
-                    isFullScreen={isFullScreen}
-                    setIsFullScreen={setIsFullScreen}
-                    isDetailsHidden={isDetailsHidden}
-                    setIsDetailsHidden={setIsDetailsHidden}
-                    stationConfig={stationConfig}
-                    onOpenSettings={() => setShowStationSettings(true)}
-                    restaurantSettings={settings}
-                    deliveryMethodAccess={deliveryMethodAccess}
-                />
+            <div className={`flex flex-col gap-2 lg:gap-6 overflow-hidden px-2 lg:px-0 min-w-0 ${activeTab === 'cart' ? 'hidden lg:flex' : 'flex'} relative`}>
+                {!stationConfig.hideHeader ? (
+                    <PosHeader
+                        orderType={orderType}
+                        setOrderType={setOrderType}
+                        tableNumber={tableNumber}
+                        setTableNumber={setTableNumber}
+                        tables={tables}
+                        selectedCustomer={selectedCustomer}
+                        setSelectedCustomer={setSelectedCustomer}
+                        customerSearchQuery={customerSearchQuery}
+                        setCustomerSearchQuery={setCustomerSearchQuery}
+                        onSearchCustomers={handleSearchCustomers}
+                        isCustomerLoading={isCustomerLoading}
+                        hasSearched={hasSearched}
+                        setHasSearched={setHasSearched}
+                        showCustomerSearch={showCustomerSearch}
+                        setShowCustomerSearch={setShowCustomerSearch}
+                        filteredCustomers={filteredCustomers}
+                        formData={formData}
+                        setFormData={setFormData}
+                        searchRef={searchRef as React.RefObject<HTMLDivElement>}
+                        onShowActiveOrders={() => setShowActiveOrdersModal(true)}
+                        activeOrdersCount={activeOrders.length}
+                        isEditing={!!editingOrderId}
+                        onCancelEdit={handleCancelEdit}
+                        isFullScreen={isFullScreen}
+                        setIsFullScreen={setIsFullScreen}
+                        isDetailsHidden={isDetailsHidden}
+                        setIsDetailsHidden={setIsDetailsHidden}
+                        stationConfig={stationConfig}
+                        onOpenSettings={() => setShowStationSettings(true)}
+                        restaurantSettings={settings}
+                        deliveryMethodAccess={deliveryMethodAccess}
+                    />
+                ) : (
+                    <button
+                        onClick={() => setShowStationSettings(true)}
+                        className="absolute top-2 right-2 z-50 size-10 bg-primary/20 backdrop-blur-md border border-primary/20 rounded-full flex items-center justify-center text-primary hover:bg-primary/30 transition-all cursor-pointer shadow-xl shadow-primary/10"
+                        title="Open Station Settings (Header Hidden)"
+                    >
+                        <SettingsIcon size={20} className="animate-pulse" />
+                    </button>
+                )}
 
                 <ProductMenu
-                    categories={categories}
+                    categories={filteredCategories}
                     selectedCategory={selectedCategory}
                     setSelectedCategory={setSelectedCategory}
                     filteredItems={filteredItems}
                     addToCart={addToCart}
+                    hideCategories={stationConfig.hideCategories}
                 />
             </div>
 

@@ -1,5 +1,5 @@
 import type { FC } from 'react';
-import { X, LayoutGrid, Monitor, CheckCircle2, Circle, Wallet, Utensils, ShoppingBag, Bike } from 'lucide-react';
+import { X, LayoutGrid, Monitor, CheckCircle2, Circle, Wallet, Utensils, ShoppingBag, Bike, Eye, EyeOff } from 'lucide-react';
 
 interface StationSettingsModalProps {
     isOpen: boolean;
@@ -8,6 +8,8 @@ interface StationSettingsModalProps {
         requireTableForDineIn: boolean;
         defaultPaymentPaid: boolean;
         defaultOrderType: 'dine_in' | 'pickup' | 'delivery' | 'kiosk';
+        hideHeader: boolean;
+        hideCategories: boolean;
     };
     onSave: (config: any) => void;
     deliveryMethodAccess?: string[];
@@ -43,7 +45,7 @@ const StationSettingsModal: FC<StationSettingsModalProps> = ({ isOpen, onClose, 
                     </button>
                 </div>
 
-                <div className="p-6 space-y-6">
+                <div className="p-6 space-y-6 max-h-[70vh] overflow-y-auto no-scrollbar">
                     <div>
                         <p className="text-[10px] font-black text-text-muted uppercase tracking-[0.2em] mb-4">Default Order Type</p>
                         <div className="grid grid-cols-3 gap-2">
@@ -60,6 +62,26 @@ const StationSettingsModal: FC<StationSettingsModalProps> = ({ isOpen, onClose, 
                                     <span className="text-[9px] font-black uppercase tracking-wider">{type.label}</span>
                                 </button>
                             ))}
+                        </div>
+                    </div>
+
+                    <div className="space-y-3">
+                        <p className="text-[10px] font-black text-text-muted uppercase tracking-[0.2em] mb-4">UI Layout</p>
+                        <div className="grid grid-cols-2 gap-3">
+                            <button
+                                onClick={() => onSave({ ...config, hideHeader: !config.hideHeader })}
+                                className={`flex items-center gap-3 p-3.5 rounded-2xl border transition-all cursor-pointer ${config.hideHeader ? 'bg-red-500/10 border-red-500/20 text-red-500' : 'bg-surface-light border-border-subtle text-text-muted'}`}
+                            >
+                                {config.hideHeader ? <EyeOff size={18} /> : <Eye size={18} />}
+                                <span className="text-[10px] font-black uppercase tracking-wider">{config.hideHeader ? 'Header Hidden' : 'Show Header'}</span>
+                            </button>
+                            <button
+                                onClick={() => onSave({ ...config, hideCategories: !config.hideCategories })}
+                                className={`flex items-center gap-3 p-3.5 rounded-2xl border transition-all cursor-pointer ${config.hideCategories ? 'bg-red-500/10 border-red-500/20 text-red-500' : 'bg-surface-light border-border-subtle text-text-muted'}`}
+                            >
+                                {config.hideCategories ? <EyeOff size={18} /> : <Eye size={18} />}
+                                <span className="text-[10px] font-black uppercase tracking-wider">{config.hideCategories ? 'Cats. Hidden' : 'Show Cats.'}</span>
+                            </button>
                         </div>
                     </div>
 
@@ -88,7 +110,7 @@ const StationSettingsModal: FC<StationSettingsModalProps> = ({ isOpen, onClose, 
                                 <Wallet size={24} />
                             </div>
                             <div className="flex-1 text-left">
-                                <h4 className="text-text-main font-bold text-sm uppercase">Default Payment</h4>
+                                <h4 className="text-text-main font-bold text-sm uppercase">Table Selection</h4>
                                 <p className="text-[10px] text-text-muted uppercase tracking-wider">New orders as {config.defaultPaymentPaid ? 'Paid' : 'Unpaid'}</p>
                             </div>
                             {config.defaultPaymentPaid ? <CheckCircle2 className="text-green-500" /> : <Circle className="text-text-muted" />}
