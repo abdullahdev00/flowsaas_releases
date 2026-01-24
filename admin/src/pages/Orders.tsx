@@ -362,8 +362,8 @@ export default function Orders() {
             {/* Page Header - Compact & Responsive */}
             <div className="px-1 flex items-end justify-between gap-4">
                 <div>
-                    <h1 className="text-xl md:text-4xl lg:text-5xl font-black text-text-main tracking-tighter uppercase leading-none">Order Log</h1>
-                    <p className="text-text-muted text-[8px] md:text-sm italic font-black uppercase tracking-widest opacity-60 mt-1">Real-time Transaction Matrix</p>
+                    <h1 className="text-2xl md:text-3xl font-black text-text-main uppercase tracking-tight">Order Log</h1>
+                    <p className="text-text-muted text-xs md:text-sm">Real-time Transaction Matrix</p>
                 </div>
 
 
