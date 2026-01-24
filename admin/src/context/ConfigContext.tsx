@@ -33,6 +33,7 @@ interface ConfigContextType {
         freeDeliveryMinOrder?: number;
         minimumOrderAmount?: number;
         maintenancePin?: string;
+        isOpen?: boolean;
     } | null;
     receiptSettings: any;
     loading: boolean;

@@ -8,6 +8,7 @@ import { Menu, Search, LogOut, Sun, Moon, ShieldCheck } from 'lucide-react';
 import { useTheme } from '../../context/ThemeContext';
 import { usePlan } from '../../context/PlanContext';
 import PlanModal from './PlanModal';
+import { useConfig } from '../../context/ConfigContext';
 
 interface HeaderProps {
     onMenuClick: () => void;
@@ -22,6 +23,8 @@ export default function Header({ onMenuClick }: HeaderProps) {
     const [isLogoutModalOpen, setIsLogoutModalOpen] = useState(false);
     const [isProfileOpen, setIsProfileOpen] = useState(false);
     const [isPlanModalOpen, setIsPlanModalOpen] = useState(false);
+    const { settings } = useConfig();
+    const isShopOpen = settings?.isOpen ?? false;
 
     const staffName = name && name !== 'Admin' && name !== 'Superadmin'
         ? name
@@ -100,11 +103,11 @@ export default function Header({ onMenuClick }: HeaderProps) {
                                 {role || 'Staff'}
                             </span>
                         </div>
-                        <div className="size-9 md:size-10 rounded-xl md:rounded-full bg-primary/10 border border-primary/20 flex items-center justify-center ring-2 ring-primary/0 group-hover/avatar:ring-primary/40 group-hover/avatar:border-primary/40 transition-all ring-offset-2 ring-offset-dark overflow-hidden">
+                        <div className={`size-9 md:size-10 rounded-xl md:rounded-full bg-primary/10 border border-primary/20 flex items-center justify-center ring-2 transition-all ring-offset-2 ring-offset-dark overflow-hidden ${isShopOpen ? 'ring-green-500 border-green-500/40' : 'ring-red-500 border-red-500/40'}`}>
                             {user?.photoURL ? (
                                 <img src={user.photoURL} alt={staffName} className="size-full object-cover" />
                             ) : (
-                                <span className="text-primary font-black md:text-lg uppercase">
+                                <span className={`font-black md:text-lg uppercase ${isShopOpen ? 'text-green-500' : 'text-red-500'}`}>
                                     {staffName.charAt(0)}
                                 </span>
                             )}
@@ -122,12 +125,18 @@ export default function Header({ onMenuClick }: HeaderProps) {
                                 {/* Profile Header */}
                                 <div className="p-6 bg-primary/5 border-b border-border-subtle">
                                     <div className="flex items-center gap-4">
-                                        <div className="size-14 rounded-2xl bg-primary/10 border border-primary/20 flex items-center justify-center text-primary text-xl font-black uppercase shadow-inner">
+                                        <div className={`size-14 rounded-2xl bg-primary/10 border border-primary/20 flex items-center justify-center text-xl font-black uppercase shadow-inner ${isShopOpen ? 'text-green-500 border-green-500/20' : 'text-red-500 border-red-500/20'}`}>
                                             {staffName.charAt(0)}
                                         </div>
                                         <div className="flex flex-col min-w-0">
-                                            <h4 className="text-sm font-black text-text-main uppercase truncate leading-tight">{staffName}</h4>
+                                            <div className="flex items-center gap-2">
+                                                <h4 className="text-sm font-black text-text-main uppercase truncate leading-tight">{staffName}</h4>
+                                                <span className={`size-1.5 rounded-full shrink-0 ${isShopOpen ? 'bg-green-500 animate-pulse' : 'bg-red-500'}`}></span>
+                                            </div>
                                             <p className="text-[10px] text-text-muted truncate mt-0.5">{user?.email}</p>
+                                            <div className={`mt-1.5 inline-flex items-center px-1.5 py-0.5 rounded-md text-[8px] font-black uppercase tracking-widest border ${isShopOpen ? 'bg-green-500/10 text-green-500 border-green-500/20' : 'bg-red-500/10 text-red-500 border-red-500/20'}`}>
+                                                Shop {isShopOpen ? 'OPEN' : 'CLOSED'}
+                                            </div>
                                         </div>
                                     </div>
                                 </div>
