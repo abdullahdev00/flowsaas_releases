@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import {
-    X, ChevronDown, ShoppingBag, Truck, Utensils, Bike, Tag,
+    X, ChevronDown, ShoppingBag, Truck, Utensils, Smartphone, Tag,
     LayoutDashboard, Receipt, ChefHat, CreditCard, UserPlus, BarChart3, Settings,
     Eye, EyeOff, Lock
 } from 'lucide-react';
@@ -319,7 +319,7 @@ export default function StaffModal({ isOpen, onClose, editingStaff, categories, 
                                         { id: 'pickup', label: 'Takeaway', icon: <ShoppingBag className="size-4" /> },
                                         { id: 'delivery', label: 'Delivery', icon: <Truck className="size-4" /> },
                                         { id: 'dine_in', label: 'Dine In', icon: <Utensils className="size-4" /> },
-                                        { id: 'rider', label: 'Riders', icon: <Bike className="size-4" /> },
+                                        { id: 'kiosk', label: 'Self Kiosk', icon: <Smartphone className="size-4" /> },
                                     ].map(method => (
                                         <button
                                             key={method.id}

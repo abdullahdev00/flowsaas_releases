@@ -62,4 +62,4 @@ export interface CartItem extends MenuItem {
     servedBy?: any;
 }
 
-export type OrderType = 'dine_in' | 'pickup' | 'delivery';
+export type OrderType = 'dine_in' | 'pickup' | 'delivery' | 'kiosk';
