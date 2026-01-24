@@ -2,49 +2,65 @@ import { useState, useEffect, useCallback, useRef } from 'react';
 import { WifiOff, RefreshCw } from 'lucide-react';
 
 export default function OfflineOverlay() {
-    const [isOffline, setIsOffline] = useState(!window.navigator.onLine);
+    const [isOffline, setIsOffline] = useState(false);
     const [isChecking, setIsChecking] = useState(false);
+    const failureCount = useRef(0);
     const lastCheckTime = useRef(0);
 
     const checkConnection = useCallback(async () => {
-        // Prevent overlapping checks
-        if (Date.now() - lastCheckTime.current < 2000) return;
+        // Prevent overlapping checks - limit to once every 5 seconds for heartbeat
+        if (Date.now() - lastCheckTime.current < 5000) return;
         lastCheckTime.current = Date.now();
+
+        // If navigateur says we are offline, trust it immediately
+        if (!window.navigator.onLine) {
+            failureCount.current = Math.max(failureCount.current + 1, 3);
+            setIsOffline(true);
+            return;
+        }
 
         try {
             const controller = new AbortController();
-            const timeoutId = setTimeout(() => controller.abort(), 3000);
+            // Increased timeout to 5s to be more forgiving for slow internet
+            const timeoutId = setTimeout(() => controller.abort(), 5000);
 
-            // Real-world check to detect physical WiFi off
-            await fetch('https://www.google.com/favicon.ico', {
+            // Using cloudflare's cdn-cgi as an alternative or just a reliable endpoint
+            await fetch('https://1.1.1.1/cdn-cgi/trace', {
                 mode: 'no-cors',
                 cache: 'no-store',
                 signal: controller.signal
             });
 
             clearTimeout(timeoutId);
+            failureCount.current = 0; // Reset on success
             setIsOffline(false);
         } catch (e) {
-            // If fetch fails, we are physically offline
-            setIsOffline(true);
+            // Only show overlay if we fail 3 times in a row
+            failureCount.current += 1;
+            if (failureCount.current >= 3) {
+                setIsOffline(true);
+            }
         }
     }, []);
 
     useEffect(() => {
-        const handleOnline = () => checkConnection();
-        const handleOffline = () => setIsOffline(true);
+        const handleOnline = () => {
+            // When browser says online, verify before hiding
+            checkConnection();
+        };
+        const handleOffline = () => {
+            // When browser says offline, show it faster but still verify
+            failureCount.current = 3;
+            setIsOffline(true);
+        };
 
         window.addEventListener('online', handleOnline);
         window.addEventListener('offline', handleOffline);
 
-        // Heartbeat: Check every 3 seconds to catch physical disconnects
+        // Heartbeat: Check every 10 seconds (slower is better for slow connections)
         const heartbeat = setInterval(() => {
-            if (navigator.onLine) {
-                checkConnection();
-            } else {
-                setIsOffline(true);
-            }
-        }, 3000);
+            checkConnection();
+        }, 10000);
 
         return () => {
             window.removeEventListener('online', handleOnline);
@@ -55,6 +71,8 @@ export default function OfflineOverlay() {
 
     const handleManualCheck = async () => {
         setIsChecking(true);
+        // Force reset counter for manual check
+        failureCount.current = 0;
         await checkConnection();
         setIsChecking(false);
     };
