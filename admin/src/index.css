@@ -135,71 +135,70 @@
     animation: growUp 1s ease-out forwards;
 }
 
+/* Printing logic */
 @media print {
-    /* Standardized Thermal Page Rules */
     @page {
-        size: 80mm auto;
-        margin: 0mm;
+        margin: 0 !important;
+        size: auto;
     }
 
-    /* Step 1: Hide the entire visual surface safely */
-    body {
-        visibility: hidden !important;
-        background: white !important;
+    /* Force all layout parents to be transparent and 100% height */
+    html, body, #root, #root > div {
+        background: #fff !important;
         margin: 0 !important;
         padding: 0 !important;
         height: auto !important;
-        width: 80mm !important;
+        min-height: 0 !important;
+        width: 100% !important;
         overflow: visible !important;
     }
 
-    /* Step 2: Snap the receipt to the very top/left of the FIRST page */
-    .receipt-container {
-        visibility: visible !important;
-        display: block !important;
-        position: fixed !important; /* Fixed ensures it snaps to current viewport/page */
-        top: 0 !important;
-        left: 0 !important;
-        width: 80mm !important;
-        padding: 4mm !important;
-        margin: 0 !important;
-        background: white !important;
-        color: black !important;
-        z-index: 99999 !important;
-        font-family: 'Courier New', Courier, monospace !important;
-        font-size: 10pt !important;
-        line-height: 1.2 !important;
+    /* Hide ALL elements globally */
+    body * {
+        visibility: hidden !important;
     }
 
-    /* Force all children to be visible */
+    /* Surgical show for the receipt and its content */
+    .receipt-container, 
     .receipt-container * {
         visibility: visible !important;
     }
 
-    /* Step 3: Prevent blank pages from hidden #root content */
-    #root {
+    /* Force show the print-only container and pull it to the top */
+    .receipt-container {
+        display: block !important;
         position: absolute !important;
         top: 0 !important;
         left: 0 !important;
-        height: 0 !important;
-        overflow: hidden !important;
+        width: 100% !important;
+        max-width: 79mm !important; /* Perfect for 80mm with 0.5mm wiggle room */
+        padding: 4mm 2mm !important;
+        background: #fff !important;
+        color: #000 !important;
+        z-index: 999999 !important;
+        box-sizing: border-box !important;
     }
 
-    /* Table & Font Corrections */
+    /* Override the global print-only display:none */
+    .print-only {
+        display: block !important;
+    }
+
+    /* Ensure tables stay as tables */
     .receipt-container table {
         width: 100% !important;
         border-collapse: collapse !important;
+        display: table !important;
     }
 
-    /* High contrast for thermal heads */
+    /* Standard high-contrast bits */
     * {
         -webkit-print-color-adjust: exact !important;
         print-color-adjust: exact !important;
-        text-shadow: none !important;
-        box-shadow: none !important;
     }
 }
 
+/* Global utility */
 .print-only {
     display: none;
 }
