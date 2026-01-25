@@ -1,0 +1,419 @@
+import { useState, useEffect } from 'react';
+import { db } from '../../firebase';
+import {
+    collection,
+    addDoc,
+    doc,
+    updateDoc,
+    serverTimestamp,
+    query,
+    orderBy,
+    onSnapshot,
+    limit,
+    increment,
+    where,
+    getDocs,
+    writeBatch,
+    startAfter,
+    type QueryDocumentSnapshot,
+    type DocumentData
+} from 'firebase/firestore';
+import {
+    CheckCircle2,
+    TrendingDown,
+    History,
+    SearchX,
+    Trash2,
+    ChevronDown,
+    Calendar,
+    BadgeCheck
+} from 'lucide-react';
+import { format, startOfDay, endOfDay, subDays } from 'date-fns';
+import type { Staff } from './types';
+import { useAuth } from '../../context/AuthContext';
+import ConfirmationModal from '../ui/ConfirmationModal';
+
+interface StaffCashReconciliationProps {
+    staffList: Staff[];
+    loading: boolean;
+}
+
+type TimeFilter = 'all' | 'today' | 'yesterday' | 'week';
+
+export default function StaffCashReconciliation({ staffList, loading }: StaffCashReconciliationProps) {
+    const { user: currentUser } = useAuth();
+    const [settlements, setSettlements] = useState<any[]>([]);
+    const [isSettling, setIsSettling] = useState<string | null>(null);
+    const [partialAmounts, setPartialAmounts] = useState<Record<string, string>>({});
+
+    // Pagination & Filter State
+    const [filter, setFilter] = useState<TimeFilter>('all');
+    const [isClearingHistory, setIsClearingHistory] = useState(false);
+    const [lastDoc, setLastDoc] = useState<QueryDocumentSnapshot<DocumentData> | null>(null);
+    const [hasMore, setHasMore] = useState(true);
+    const [isFetchingMore, setIsFetchingMore] = useState(false);
+
+    // Confirmation State
+    const [confirmModal, setConfirmModal] = useState<{
+        isOpen: boolean;
+        staff: Staff | null;
+        amount: number;
+        type: 'settle' | 'clear';
+    }>({
+        isOpen: false,
+        staff: null,
+        amount: 0,
+        type: 'settle'
+    });
+
+    // Calculate Totals
+    const totalCashInField = staffList.reduce((acc, staff) => acc + (staff.walletBalance || 0), 0);
+    const staffWithCash = staffList.filter(s => (s.walletBalance || 0) > 0);
+
+    // Fetch Recent Settlements with Filter
+    useEffect(() => {
+        let q = query(collection(db, 'cash_settlements'), orderBy('settledAt', 'desc'), limit(15));
+
+        if (filter !== 'all') {
+            const now = new Date();
+            let start, end;
+            if (filter === 'today') {
+                start = startOfDay(now);
+                end = endOfDay(now);
+            } else if (filter === 'yesterday') {
+                const yesterday = subDays(now, 1);
+                start = startOfDay(yesterday);
+                end = endOfDay(yesterday);
+            } else if (filter === 'week') {
+                start = startOfDay(subDays(now, 7));
+                end = endOfDay(now);
+            }
+            if (start && end) {
+                q = query(
+                    collection(db, 'cash_settlements'),
+                    where('settledAt', '>=', start),
+                    where('settledAt', '<=', end),
+                    orderBy('settledAt', 'desc'),
+                    limit(15)
+                );
+            }
+        }
+
+        const unsubscribe = onSnapshot(q, (snapshot) => {
+            const list = snapshot.docs.map(doc => ({
+                id: doc.id,
+                ...doc.data()
+            }));
+            setSettlements(list);
+            setLastDoc(snapshot.docs[snapshot.docs.length - 1] || null);
+            setHasMore(snapshot.docs.length === 15);
+        });
+        return () => unsubscribe();
+    }, [filter]);
+
+    const handleLoadMore = async () => {
+        if (!lastDoc || isFetchingMore) return;
+        setIsFetchingMore(true);
+
+        let q = query(
+            collection(db, 'cash_settlements'),
+            orderBy('settledAt', 'desc'),
+            startAfter(lastDoc),
+            limit(15)
+        );
+
+        // Apply same filters if any
+        if (filter !== 'all') {
+            // Redundant but necessary for startAfter consistency in filter mode
+            // Note: startAfter for range queries can be tricky, but here we order by settledAt desc
+        }
+
+        try {
+            const snapshot = await getDocs(q);
+            const list = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+            setSettlements(prev => [...prev, ...list]);
+            setLastDoc(snapshot.docs[snapshot.docs.length - 1] || null);
+            setHasMore(snapshot.docs.length === 15);
+        } catch (error) {
+            console.error(error);
+        } finally {
+            setIsFetchingMore(false);
+        }
+    };
+
+    const handleClearHistory = async () => {
+        setConfirmModal({
+            isOpen: true,
+            staff: null,
+            amount: 0,
+            type: 'clear'
+        });
+    };
+
+    const performClear = async () => {
+        setIsClearingHistory(true);
+        try {
+            const q = query(collection(db, 'cash_settlements'), limit(500));
+            const snapshot = await getDocs(q);
+            const batch = writeBatch(db);
+            snapshot.docs.forEach((doc) => batch.delete(doc.ref));
+            await batch.commit();
+            setConfirmModal({ isOpen: false, staff: null, amount: 0, type: 'settle' });
+        } catch (error) {
+            console.error(error);
+        } finally {
+            setIsClearingHistory(false);
+        }
+    };
+
+    const openConfirmModal = (staff: Staff) => {
+        const fullAmount = staff.walletBalance || 0;
+        const inputAmount = Number(partialAmounts[staff.id]) || fullAmount;
+
+        if (inputAmount <= 0) return;
+        if (inputAmount > fullAmount) {
+            alert(`Cannot collect more than ${fullAmount.toLocaleString()}`);
+            return;
+        }
+
+        setConfirmModal({
+            isOpen: true,
+            staff,
+            amount: inputAmount,
+            type: 'settle'
+        });
+    };
+
+    const handleSettle = async () => {
+        const { staff, amount } = confirmModal;
+        if (!staff || amount <= 0) return;
+
+        setIsSettling(staff.id);
+
+        try {
+            await addDoc(collection(db, 'cash_settlements'), {
+                staffId: staff.id,
+                staffName: staff.displayName,
+                staffEmail: staff.email,
+                amount: amount,
+                settledAt: serverTimestamp(),
+                settledBy: {
+                    uid: currentUser?.uid,
+                    name: currentUser?.displayName || 'Admin'
+                },
+                status: 'completed'
+            });
+
+            const staffRef = doc(db, 'admins', staff.id);
+            await updateDoc(staffRef, {
+                walletBalance: increment(-amount),
+                lastSettledAt: serverTimestamp()
+            });
+
+            setPartialAmounts(prev => {
+                const updated = { ...prev };
+                delete updated[staff.id];
+                return updated;
+            });
+
+        } catch (error) {
+            console.error("Settlement Error:", error);
+        } finally {
+            setIsSettling(null);
+            setConfirmModal({ isOpen: false, staff: null, amount: 0, type: 'settle' });
+        }
+    };
+
+    if (loading) return (
+        <div className="flex flex-col items-center justify-center py-20 animate-pulse">
+            <div className="size-10 rounded-full border-2 border-primary border-t-transparent animate-spin mb-4"></div>
+            <p className="text-[10px] font-black uppercase tracking-[0.3em] text-primary">Synchronizing Wallets...</p>
+        </div>
+    );
+
+    return (
+        <div className="space-y-8 animate-in fade-in duration-700">
+            {/* 🏆 COMPACT HERO STATS */}
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                <div className="relative group overflow-hidden rounded-3xl border border-white/5 bg-surface p-6 shadow-xl leading-none">
+                    <div className="relative z-10">
+                        <p className="text-[9px] font-black uppercase tracking-[0.2em] text-text-muted opacity-50 mb-4">Total in field</p>
+                        <h2 className="text-2xl font-black text-text-main tracking-tighter">
+                            {totalCashInField.toLocaleString()}
+                        </h2>
+                        <div className="mt-4 flex items-center gap-2 px-2 py-1 bg-green-500/5 border border-green-500/10 rounded-lg w-fit">
+                            <TrendingDown size={12} className="text-green-500" />
+                            <span className="text-[8px] font-black text-green-500 uppercase tracking-widest">Active Total</span>
+                        </div>
+                    </div>
+                </div>
+
+                <div className="relative group overflow-hidden rounded-3xl border border-white/5 bg-surface p-6 shadow-xl leading-none">
+                    <div className="relative z-10">
+                        <p className="text-[9px] font-black uppercase tracking-[0.2em] text-text-muted opacity-50 mb-4">Collectors</p>
+                        <h2 className="text-2xl font-black text-text-main tracking-tighter">
+                            {staffWithCash.length}
+                        </h2>
+                        <p className="mt-4 text-[8px] font-black text-text-muted uppercase tracking-widest opacity-40">
+                            Holding Personnel
+                        </p>
+                    </div>
+                </div>
+
+                <div className="hidden lg:flex relative rounded-3xl border border-border-subtle bg-dark/20 p-6 flex-col justify-center">
+                    <p className="text-[9px] font-bold text-text-muted uppercase tracking-[0.1em] leading-relaxed opacity-60">
+                        Collect balances (full or partial) from staff. Real-time ledger updates automatically.
+                    </p>
+                </div>
+            </div>
+
+            <div className="grid grid-cols-1 xl:grid-cols-12 gap-10 items-start">
+
+                {/* 💳 LEFT: PENDING HANDOVERS */}
+                <div className="xl:col-span-7 space-y-6">
+                    <header className="flex items-center justify-between px-2">
+                        <h3 className="text-xs font-black uppercase text-primary tracking-[0.2em] flex items-center gap-3">
+                            <span className="size-2 bg-primary rounded-full animate-pulse"></span>
+                            Awaiting Handover
+                        </h3>
+                    </header>
+
+                    {staffWithCash.length === 0 ? (
+                        <div className="bg-surface/50 border-2 border-dashed border-border-subtle rounded-3xl p-16 text-center">
+                            <SearchX size={24} className="mx-auto text-text-muted/20 mb-4" />
+                            <p className="text-[9px] text-text-muted font-bold uppercase tracking-[0.2em] opacity-40">All collection wallets are at zero.</p>
+                        </div>
+                    ) : (
+                        <div className="grid grid-cols-1 gap-3">
+                            {staffWithCash.map((staff) => (
+                                <div key={staff.id} className="group relative bg-surface border border-border-subtle rounded-3xl p-4 hover:border-primary/30 transition-all duration-300 shadow-sm hover:shadow-xl">
+                                    <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+                                        <div className="flex items-center gap-4">
+                                            <div className="size-10 rounded-xl bg-dark border border-border-subtle flex items-center justify-center text-primary font-black text-base transition-transform group-hover:scale-105">
+                                                {staff.displayName[0].toUpperCase()}
+                                            </div>
+                                            <div className="flex flex-col">
+                                                <h4 className="font-black text-text-main uppercase text-xs truncate group-hover:text-primary transition-colors">{staff.displayName}</h4>
+                                                <p className="text-[8px] text-text-muted font-bold uppercase tracking-widest opacity-50">{staff.role}</p>
+                                            </div>
+                                        </div>
+
+                                        <div className="flex items-center justify-between md:justify-end gap-4">
+                                            <div className="flex flex-col md:items-end">
+                                                <p className="text-[7px] font-bold text-text-muted uppercase mb-0.5 opacity-40">Wallet Balance</p>
+                                                <span className="text-lg font-black text-text-main tracking-tighter">{staff.walletBalance?.toLocaleString()}</span>
+                                            </div>
+
+                                            <div className="flex items-center gap-2 bg-dark/40 p-1.5 rounded-xl border border-white/5 shadow-inner">
+                                                <input
+                                                    type="number"
+                                                    placeholder={staff.walletBalance?.toString()}
+                                                    value={partialAmounts[staff.id] || ''}
+                                                    onChange={(e) => setPartialAmounts(prev => ({ ...prev, [staff.id]: e.target.value }))}
+                                                    className="w-20 bg-transparent border-none outline-none text-right px-2 text-xs font-black text-primary placeholder:opacity-30"
+                                                />
+                                                <button
+                                                    disabled={isSettling === staff.id}
+                                                    onClick={() => openConfirmModal(staff)}
+                                                    className="h-8 px-4 bg-primary text-black rounded-lg text-[9px] font-black uppercase tracking-widest hover:bg-primary-dark transition-all flex items-center gap-2 cursor-pointer disabled:opacity-50"
+                                                >
+                                                    {isSettling === staff.id ? <div className="size-3 border-2 border-black border-t-transparent rounded-full animate-spin"></div> : <CheckCircle2 size={12} />}
+                                                    Collect
+                                                </button>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            ))}
+                        </div>
+                    )}
+                </div>
+
+                {/* 📜 RIGHT: HISTORY WITH FILTERS */}
+                <div className="xl:col-span-5 space-y-6">
+                    <header className="flex flex-col gap-4 px-2">
+                        <div className="flex items-center justify-between">
+                            <div className="flex items-center gap-2">
+                                <History size={16} className="text-text-muted" />
+                                <h3 className="text-xs font-black uppercase text-text-muted tracking-widest">Recent Activity</h3>
+                            </div>
+                            <button
+                                onClick={handleClearHistory}
+                                className="flex items-center gap-2 text-[9px] font-black text-red-500/60 uppercase tracking-widest hover:text-red-500 transition-colors cursor-pointer"
+                            >
+                                <Trash2 size={12} /> Clear Logs
+                            </button>
+                        </div>
+
+                        {/* Filters Dropdown/Tabs */}
+                        <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1">
+                            {(['all', 'today', 'yesterday', 'week'] as TimeFilter[]).map((t) => (
+                                <button
+                                    key={t}
+                                    onClick={() => setFilter(t)}
+                                    className={`px-3 py-1.5 rounded-lg text-[8px] font-black uppercase tracking-widest transition-all cursor-pointer whitespace-nowrap border ${filter === t
+                                        ? 'bg-primary border-primary text-black shadow-lg shadow-primary/10'
+                                        : 'bg-surface border-border-subtle text-text-muted hover:border-text-muted/30'}`}
+                                >
+                                    {t === 'week' ? 'Last 7 Days' : t}
+                                </button>
+                            ))}
+                        </div>
+                    </header>
+
+                    <div className="bg-surface border border-border-subtle rounded-3xl overflow-hidden shadow-xl">
+                        <div className="divide-y border-border-subtle">
+                            {settlements.map((s) => (
+                                <div key={s.id} className="p-4 hover:bg-dark/40 transition-all duration-300">
+                                    <div className="flex items-center justify-between mb-2">
+                                        <span className="text-[10px] font-black text-text-main uppercase">{s.staffName}</span>
+                                        <span className="text-sm font-black text-green-500 tracking-tighter">+{s.amount?.toLocaleString()}</span>
+                                    </div>
+                                    <div className="flex items-center justify-between text-[8px]">
+                                        <div className="flex items-center gap-1.5 text-text-muted/60 font-bold uppercase tracking-widest">
+                                            <Calendar size={10} />
+                                            {s.settledAt ? format(s.settledAt.toDate(), 'dd MMM • hh:mm a') : 'Now'}
+                                        </div>
+                                        <div className="text-primary/60 font-black uppercase tracking-[0.1em] flex items-center gap-1">
+                                            <BadgeCheck size={10} /> {s.settledBy?.name?.split(' ')[0]}
+                                        </div>
+                                    </div>
+                                </div>
+                            ))}
+
+                            {settlements.length === 0 && (
+                                <div className="p-12 text-center opacity-40 italic text-[9px] font-black uppercase tracking-widest">No history found.</div>
+                            )}
+                        </div>
+
+                        {hasMore && (
+                            <button
+                                onClick={handleLoadMore}
+                                disabled={isFetchingMore}
+                                className="w-full p-4 bg-dark/20 text-[9px] font-black uppercase text-text-muted tracking-widest hover:bg-dark transition-colors cursor-pointer border-t border-border-subtle flex items-center justify-center gap-2"
+                            >
+                                {isFetchingMore ? <div className="size-3 border-2 border-text-muted border-t-transparent rounded-full animate-spin"></div> : <ChevronDown size={14} />}
+                                Load More History
+                            </button>
+                        )}
+                    </div>
+                </div>
+            </div>
+
+            {/* Confirmation Modal for Settle or Clear */}
+            <ConfirmationModal
+                isOpen={confirmModal.isOpen}
+                onClose={() => setConfirmModal({ isOpen: false, staff: null, amount: 0, type: 'settle' })}
+                onConfirm={confirmModal.type === 'settle' ? handleSettle : performClear}
+                title={confirmModal.type === 'settle' ? "Confirm Receipt" : "Clear All History"}
+                message={confirmModal.type === 'settle'
+                    ? `Are you sure you received ${confirmModal.amount.toLocaleString()} from ${confirmModal.staff?.displayName}?`
+                    : "This will permanently delete ALL settlement history logs. Do you want to proceed?"
+                }
+                confirmText={confirmModal.type === 'settle' ? "Confirm" : (isClearingHistory ? "Clearing..." : "Delete All")}
+                variant={confirmModal.type === 'settle' ? "primary" : "danger"}
+                isLoading={confirmModal.type === 'settle' ? (isSettling === confirmModal.staff?.id) : isClearingHistory}
+            />
+        </div>
+    );
+}

@@ -20,7 +20,7 @@ import {
     History,
     Receipt
 } from 'lucide-react';
-import { doc, updateDoc, arrayUnion, serverTimestamp } from 'firebase/firestore';
+import { doc, updateDoc, arrayUnion, serverTimestamp, increment } from 'firebase/firestore';
 import { useAuth } from '../../context/AuthContext';
 import OrderReceipts from './OrderReceipts';
 import { useThermalPrint } from '../../hooks/useThermalPrint';
@@ -97,6 +97,14 @@ export default function OrderDetailsModal({ order: initialOrder, onClose }: Orde
                 updatedAt: serverTimestamp(),
                 timeline: arrayUnion(timelineEntry)
             });
+
+            // 1.5 Update Staff Wallet Balance
+            if (user?.email) {
+                const staffRef = doc(db, 'admins', user.email.toLowerCase());
+                await updateDoc(staffRef, {
+                    walletBalance: increment(newStatus === 'paid' ? (total || 0) : -(total || 0))
+                });
+            }
 
             // 2. Sync history locally as well
             setOrder((prev: any) => ({

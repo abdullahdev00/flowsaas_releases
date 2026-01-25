@@ -16,7 +16,7 @@ interface HeaderProps {
 
 export default function Header({ onMenuClick }: HeaderProps) {
     const { searchQuery, setSearchQuery } = useSearch();
-    const { name, role, user, permissions } = useAuth();
+    const { name, role, user, permissions, walletBalance } = useAuth();
     const { theme, toggleTheme } = useTheme();
     const { plan, isExpired } = usePlan();
     const location = useLocation();
@@ -148,6 +148,12 @@ export default function Header({ onMenuClick }: HeaderProps) {
                                             <span className="text-[9px] font-black text-text-muted uppercase tracking-widest">Access Level</span>
                                             <span className="px-2 py-0.5 bg-primary/10 text-primary border border-primary/20 rounded-md text-[9px] font-black uppercase">
                                                 {role || 'Standard'}
+                                            </span>
+                                        </div>
+                                        <div className="flex items-center justify-between">
+                                            <span className="text-[9px] font-black text-text-muted uppercase tracking-widest">Handover Due</span>
+                                            <span className={`px-2 py-0.5 rounded-md text-[10px] font-black tracking-tighter ${walletBalance > 0 ? 'bg-green-500/10 text-green-500 border border-green-500/20' : 'bg-surface-light text-text-muted'}`}>
+                                                {walletBalance?.toLocaleString()}
                                             </span>
                                         </div>
                                         <div className="pt-3 border-t border-border-subtle/50">

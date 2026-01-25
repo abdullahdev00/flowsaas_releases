@@ -13,7 +13,8 @@ import {
     runTransaction,
     where,
     limit,
-    getDocs
+    getDocs,
+    increment
 } from 'firebase/firestore';
 import { useSearch } from '../context/SearchContext';
 import { useAuth } from '../context/AuthContext';
@@ -726,6 +727,14 @@ export default function OrderTaker() {
                     if (tableToUpdate) {
                         updateDoc(doc(db, 'tables', tableToUpdate.id), { status: 'occupied' }).catch(console.error);
                     }
+                }
+
+                // 2.5 Update Staff Wallet Balance
+                if (isPaid && user?.email) {
+                    const staffRef = doc(db, 'admins', user.email.toLowerCase());
+                    await updateDoc(staffRef, {
+                        walletBalance: increment(total || 0)
+                    });
                 }
             }
 

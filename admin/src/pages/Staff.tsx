@@ -31,7 +31,9 @@ import StaffList from '../components/staff/StaffList';
 import StaffAttendance from '../components/staff/StaffAttendance';
 import StaffModal from '../components/staff/StaffModal';
 import StaffAnalytics from '../components/staff/StaffAnalytics';
+import StaffCashReconciliation from '../components/staff/StaffCashReconciliation';
 import type { Staff, AttendanceRecord } from '../components/staff/types';
+import { Banknote } from 'lucide-react';
 
 // IDs for superadmin permission assignment
 const ALL_PAGE_IDS = [
@@ -48,8 +50,8 @@ export default function StaffManagement() {
     const [categories, setCategories] = useState<any[]>([]);
     const [loading, setLoading] = useState(true);
 
-    // View Toggle: false = Directory, true = Attendance
-    const [isAttendanceView, setIsAttendanceView] = useState(false);
+    // View Toggle: 'directory' | 'attendance' | 'cash'
+    const [currentView, setCurrentView] = useState<'directory' | 'attendance' | 'cash'>('directory');
 
     // Attendance State
     const [selectedDate, setSelectedDate] = useState(new Date());
@@ -307,10 +309,10 @@ export default function StaffManagement() {
 
                 <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 w-full md:w-auto">
                     {/* View Toggle */}
-                    <div className="relative flex items-center bg-surface border border-border-subtle p-1 rounded-2xl md:w-auto h-14 md:h-auto">
+                    <div className="relative flex items-center bg-surface border border-border-subtle p-1 rounded-2xl md:w-auto h-14 md:h-auto overflow-x-auto no-scrollbar">
                         <button
-                            onClick={() => setIsAttendanceView(false)}
-                            className={`flex-1 md:flex-none flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all z-10 cursor-pointer ${!isAttendanceView
+                            onClick={() => setCurrentView('directory')}
+                            className={`flex-1 md:flex-none flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all z-10 cursor-pointer whitespace-nowrap ${currentView === 'directory'
                                 ? 'bg-primary text-black shadow-lg shadow-primary/20'
                                 : 'text-text-muted hover:text-text-main'
                                 }`}
@@ -319,8 +321,8 @@ export default function StaffManagement() {
                             <span className="md:hidden lg:inline">Directory</span>
                         </button>
                         <button
-                            onClick={() => setIsAttendanceView(true)}
-                            className={`flex-1 md:flex-none flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all z-10 cursor-pointer ${isAttendanceView
+                            onClick={() => setCurrentView('attendance')}
+                            className={`flex-1 md:flex-none flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all z-10 cursor-pointer whitespace-nowrap ${currentView === 'attendance'
                                 ? 'bg-primary text-black shadow-lg shadow-primary/20'
                                 : 'text-text-muted hover:text-text-main'
                                 }`}
@@ -328,6 +330,18 @@ export default function StaffManagement() {
                             <Calendar className="size-4" />
                             <span className="md:hidden lg:inline">Attendance</span>
                         </button>
+                        {role === 'superadmin' && (
+                            <button
+                                onClick={() => setCurrentView('cash')}
+                                className={`flex-1 md:flex-none flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all z-10 cursor-pointer whitespace-nowrap ${currentView === 'cash'
+                                    ? 'bg-primary text-black shadow-lg shadow-primary/20'
+                                    : 'text-text-muted hover:text-text-main'
+                                    }`}
+                            >
+                                <Banknote className="size-4" />
+                                <span className="md:hidden lg:inline">Cash Trace</span>
+                            </button>
+                        )}
                     </div>
 
                     <button
@@ -344,7 +358,7 @@ export default function StaffManagement() {
             </div>
 
             {/* Content Area */}
-            {isAttendanceView ? (
+            {currentView === 'attendance' ? (
                 <StaffAttendance
                     staffList={filteredStaff}
                     loading={loading}
@@ -354,6 +368,11 @@ export default function StaffManagement() {
                     attendanceStats={attendanceStats}
                     onMarkAttendance={handleMarkAttendance}
                     onCheckOut={handleCheckOut}
+                />
+            ) : currentView === 'cash' ? (
+                <StaffCashReconciliation
+                    staffList={filteredStaff}
+                    loading={loading}
                 />
             ) : (
                 <StaffList

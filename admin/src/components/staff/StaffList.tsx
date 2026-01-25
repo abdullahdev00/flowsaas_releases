@@ -1,5 +1,6 @@
 import { Edit2, Trash2, SearchX, TrendingUp } from 'lucide-react';
 import type { Staff } from './types';
+import { useAuth } from '../../context/AuthContext';
 
 interface StaffListProps {
     staffList: Staff[];
@@ -10,6 +11,8 @@ interface StaffListProps {
 }
 
 export default function StaffList({ staffList, loading, onEdit, onDelete, onViewAnalytics }: StaffListProps) {
+    const { role } = useAuth();
+    const isSuperAdmin = role === 'superadmin';
 
     const getRoleBadgeColor = (role: string) => {
         switch (role) {
@@ -50,8 +53,9 @@ export default function StaffList({ staffList, loading, onEdit, onDelete, onView
                 <table className="w-full text-left border-collapse">
                     <thead>
                         <tr className="bg-dark/20 border-b border-border-subtle text-[10px] font-black uppercase tracking-widest text-text-muted">
-                            <th className="p-6 pl-10">Name / Email</th>
+                            <th className="p-6">Name / Email</th>
                             <th className="p-6">Role</th>
+                            {isSuperAdmin && <th className="p-6 text-primary">Cash in Hand</th>}
                             <th className="p-6">Salary</th>
                             <th className="p-6">Permissions</th>
                             <th className="p-6 text-right pr-10">Actions</th>
@@ -76,6 +80,18 @@ export default function StaffList({ staffList, loading, onEdit, onDelete, onView
                                         {member.role}
                                     </span>
                                 </td>
+                                {isSuperAdmin && (
+                                    <td className="p-6">
+                                        <div className="flex flex-col">
+                                            <span className={`text-sm font-black tracking-tighter ${member.walletBalance && member.walletBalance > 0 ? 'text-green-500' : 'text-text-muted'}`}>
+                                                {(member.walletBalance || 0).toLocaleString()}
+                                            </span>
+                                            {member.walletBalance && member.walletBalance > 0 && (
+                                                <span className="text-[7px] font-black uppercase text-text-muted tracking-[0.2em] opacity-40 leading-none">Unsettled</span>
+                                            )}
+                                        </div>
+                                    </td>
+                                )}
                                 <td className="p-6">
                                     {member.salary?.amount ? (
                                         <div className="flex flex-col">
@@ -149,6 +165,15 @@ export default function StaffList({ staffList, loading, onEdit, onDelete, onView
                             </span>
                         </div>
 
+                        {isSuperAdmin && (
+                            <div className="mt-2 flex items-center justify-between bg-dark/30 p-2.5 rounded-xl border border-border-subtle">
+                                <span className="text-[9px] font-black text-text-muted uppercase tracking-widest">In Wallet</span>
+                                <span className={`text-sm font-black tracking-tighter ${member.walletBalance && member.walletBalance > 0 ? 'text-green-500' : 'text-text-muted'}`}>
+                                    {(member.walletBalance || 0).toLocaleString()}
+                                </span>
+                            </div>
+                        )}
+
                         {/* Salary & Permissions Grid */}
                         <div className="grid grid-cols-2 gap-3">
                             <div className="bg-surface-light/50 border border-border-subtle rounded-xl p-3 flex flex-col gap-1">
@@ -163,10 +188,12 @@ export default function StaffList({ staffList, loading, onEdit, onDelete, onView
                                 )}
                             </div>
                             <div className="bg-surface-light/50 border border-border-subtle rounded-xl p-3 flex flex-col gap-1">
-                                <span className="text-[8px] font-black text-text-muted uppercase tracking-widest">Access</span>
+                                <span className="text-[8px] font-black text-text-muted uppercase tracking-widest">{isSuperAdmin ? 'Handover' : 'Access'}</span>
                                 <div className="flex items-center gap-1">
-                                    <span className="text-sm font-black text-text-main">{member.permissions?.length || 0}</span>
-                                    <span className="text-[8px] font-bold text-text-muted uppercase tracking-wider">Pages</span>
+                                    <span className={`text-sm font-black ${isSuperAdmin && member.walletBalance && member.walletBalance > 0 ? 'text-green-500' : 'text-text-main'}`}>
+                                        {isSuperAdmin ? (member.walletBalance || 0).toLocaleString() : (member.permissions?.length || 0)}
+                                    </span>
+                                    {!isSuperAdmin && <span className="text-[8px] font-bold text-text-muted uppercase tracking-wider">Pages</span>}
                                 </div>
                             </div>
                         </div>
@@ -206,9 +233,10 @@ export default function StaffList({ staffList, loading, onEdit, onDelete, onView
                                 <Trash2 className="size-4" />
                             </button>
                         </div>
-                    </div>
-                ))}
-            </div>
+                    </div >
+                ))
+                }
+            </div >
         </>
     );
 }
