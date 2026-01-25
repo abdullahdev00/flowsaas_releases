@@ -33,6 +33,7 @@ import OrderReceipts from '../components/orders/OrderReceipts';
 import { useThermalPrint } from '../hooks/useThermalPrint';
 import { useConfig } from '../context/ConfigContext';
 import { updateAnalyticsVault } from '../utils/analytics_vault';
+import { useNotificationStore } from '../store/useNotificationStore';
 
 // Types
 import type { MenuItem, Category, Customer, Table, CartItem, OrderType, Variant } from '../components/ordertaker/types';
@@ -48,6 +49,7 @@ export default function OrderTaker() {
     const [searchCache, setSearchCache] = useState<Record<string, Customer[]>>({});
     const [hasSearched, setHasSearched] = useState(false);
     const [tables, setTables] = useState<Table[]>([]);
+    const { addNotification } = useNotificationStore();
     const [selectedCategory, setSelectedCategory] = useState('all');
     const [settings, setSettings] = useState<any>(null);
 
@@ -80,7 +82,8 @@ export default function OrderTaker() {
 
     const [printSettings, setPrintSettings] = useState<any>({
         receipt: { dine_in: true, pickup: true, delivery: true, kiosk: true },
-        kot: { dine_in: false, pickup: false, delivery: false, kiosk: false }
+        kot: { dine_in: false, pickup: false, delivery: false, kiosk: false },
+        printOnUpdate: true
     });
     const [showPrintSettings, setShowPrintSettings] = useState(false);
     const { lastOrder: lastPlacedOrder, printOrder: handlePrint, activePrintType } = useThermalPrint();
@@ -148,7 +151,14 @@ export default function OrderTaker() {
         });
 
         const unsubActiveOrders = onSnapshot(qActiveOrders, (snapshot) => {
-            setActiveOrders(snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() })).filter((o: any) => o.status !== 'completed' && o.status !== 'cancelled'));
+            const orders = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+            // Filter: Superadmin sees everything, staff only sees their own orders
+            const filtered = orders.filter((o: any) =>
+                o.status !== 'completed' &&
+                o.status !== 'cancelled' &&
+                (role === 'superadmin' || o.processedBy?.uid === user?.uid)
+            );
+            setActiveOrders(filtered);
         });
 
         const savedStationConfig = localStorage.getItem('pos_station_config');
@@ -304,6 +314,7 @@ export default function OrderTaker() {
                 uid: selectedCustomer?.id || null,
                 items: cart.map(i => ({
                     id: i.id, title: i.title, price: i.price, quantity: i.quantity,
+                    costPrice: i.costPrice || 0, // ADDED THIS LINE
                     imageUrl: i.imageUrl || "", category: i.category || "",
                     selectedVariant: i.selectedVariant || null, isReady: i.isReady || false,
                     inventoryDeducted: i.inventoryDeducted || false
@@ -320,7 +331,12 @@ export default function OrderTaker() {
             const sR = printSettings.receipt[orderType as keyof typeof printSettings.receipt];
             const sK = printSettings.kot[orderType as keyof typeof printSettings.kot];
             const printObj = { ...baseOrderData, orderNumber: confirmedNumber, id: editingOrderId || 'order-' + Date.now(), createdAt: new Date() };
-            if (sR || sK) handlePrint(printObj, sR && sK ? 'all' : sR ? 'customer' : 'kot');
+
+            // Check if we should print (Always on new, Conditional on update)
+            const shouldPrint = !editingOrderId || printSettings.printOnUpdate;
+            if (shouldPrint && (sR || sK)) {
+                handlePrint(printObj, sR && sK ? 'all' : sR ? 'customer' : 'kot');
+            }
 
             setCart([]); setOrderSuccess(true); setTimeout(() => setOrderSuccess(false), 2000);
             setEditingOrderId(null); setOriginalOrder(null); setTableNumber('');
@@ -337,7 +353,8 @@ export default function OrderTaker() {
 
                     if (editingOrderId) {
                         await updateDoc(orderSnapshot, { ...finalOrderData, timeline: arrayUnion({ action: 'order_updated', at: new Date(), user: { uid: staff.uid, name: staff.name } }) });
-                        updateAnalyticsVault(finalOrderData, originalOrder, 'updated').catch(() => { });
+                        // Pass full originalOrder to allow recalculation of the delta
+                        updateAnalyticsVault(finalOrderData, originalOrder || null, finalOrderData.status).catch(() => { });
                     } else {
                         await setDoc(orderSnapshot, { ...finalOrderData, createdAt: serverTimestamp(), timeline: [{ status: finalOrderData.status, at: new Date(), user: { uid: staff.uid, name: staff.name } }] });
                         updateAnalyticsVault(finalOrderData, null, finalOrderData.status).catch(() => { });
@@ -351,7 +368,22 @@ export default function OrderTaker() {
                         const amt = editingOrderId ? (total - (originalOrder?.total || 0)) : total;
                         if (amt !== 0) updateDoc(doc(db, 'admins', user.email.toLowerCase()), { walletBalance: increment(amt) }).catch(() => { });
                     }
-                } catch (e) { console.error("BG Save Error:", e); }
+
+                    // Push success notification for background sync
+                    addNotification({
+                        title: `Order #${confirmedNumber} Synced`,
+                        message: `Order successfully saved to cloud. Total: Rs. ${total}`,
+                        type: 'success'
+                    });
+                } catch (e) {
+                    console.error("BG Save Error:", e);
+                    addNotification({
+                        title: `Sync Failed: #${confirmedNumber}`,
+                        message: `Check your internet. Database was not updated.`,
+                        type: 'error',
+                        persistent: true
+                    });
+                }
             };
             saveToDb();
 

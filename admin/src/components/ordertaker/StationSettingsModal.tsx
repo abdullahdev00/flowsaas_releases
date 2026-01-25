@@ -110,7 +110,7 @@ const StationSettingsModal: FC<StationSettingsModalProps> = ({ isOpen, onClose, 
                                 <Wallet size={24} />
                             </div>
                             <div className="flex-1 text-left">
-                                <h4 className="text-text-main font-bold text-sm uppercase">Table Selection</h4>
+                                <h4 className="text-text-main font-bold text-sm uppercase">Payment Status</h4>
                                 <p className="text-[10px] text-text-muted uppercase tracking-wider">New orders as {config.defaultPaymentPaid ? 'Paid' : 'Unpaid'}</p>
                             </div>
                             {config.defaultPaymentPaid ? <CheckCircle2 className="text-green-500" /> : <Circle className="text-text-muted" />}

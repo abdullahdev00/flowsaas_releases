@@ -1,7 +1,7 @@
 import React from 'react';
 import { useConfig } from '../../context/ConfigContext';
 import { connectSerial, connectUSB } from '../../utils/printer';
-import { X, Utensils, ShoppingBag, Bike, Smartphone, Usb } from 'lucide-react';
+import { X, Utensils, ShoppingBag, Bike, Smartphone, Usb, RefreshCw } from 'lucide-react';
 
 export interface PrintSettings {
     receipt: {
@@ -16,6 +16,7 @@ export interface PrintSettings {
         delivery: boolean;
         kiosk: boolean;
     };
+    printOnUpdate: boolean;
 }
 
 interface PrintSettingsModalProps {
@@ -125,6 +126,29 @@ export const PrintSettingsModal: React.FC<PrintSettingsModalProps> = ({
                                     </label>
                                 </div>
                             ))}
+                        </div>
+                    </div>
+
+                    {/* Update Protocol Section */}
+                    <div>
+                        <div className="flex items-center gap-2 mb-4">
+                            <span className="size-1.5 bg-blue-500 rounded-full animate-pulse"></span>
+                            <p className="text-[11px] text-text-main font-black uppercase tracking-[0.2em]">Update Protocol</p>
+                        </div>
+                        <div className="flex items-center justify-between p-4 bg-surface-light border border-border-subtle rounded-2xl">
+                            <div className="flex items-center gap-3">
+                                <RefreshCw className="text-text-muted w-[18px] h-[18px]" />
+                                <span className="text-[10px] font-black text-text-muted uppercase tracking-widest">Re-print on Order Update</span>
+                            </div>
+                            <label className="relative inline-flex items-center cursor-pointer">
+                                <input
+                                    type="checkbox"
+                                    checked={localSettings.printOnUpdate}
+                                    onChange={() => setLocalSettings(prev => ({ ...prev, printOnUpdate: !prev.printOnUpdate }))}
+                                    className="sr-only peer"
+                                />
+                                <div className="w-9 h-5 bg-surface-lighter rounded-full peer peer-checked:after:translate-x-full after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-text-muted after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-blue-500 peer-checked:after:bg-white border border-border-subtle"></div>
+                            </label>
                         </div>
                     </div>
 

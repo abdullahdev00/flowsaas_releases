@@ -20,8 +20,16 @@ import {
     ShieldCheck,
     Clock,
     Timer,
-    CheckCircle2
+    CheckCircle2,
+    Bell,
+    Trash2,
+    Info,
+    AlertTriangle,
+    X,
+    Volume2,
+    VolumeX
 } from 'lucide-react';
+import { useNotificationStore } from '../../store/useNotificationStore';
 
 interface HeaderProps {
     onMenuClick: () => void;
@@ -40,6 +48,9 @@ export default function Header({ onMenuClick }: HeaderProps) {
     const { settings } = useConfig();
     const isShopOpen = settings?.isOpen ?? false;
     const [todayAttendance, setTodayAttendance] = useState<any>(null);
+    const { notifications, markAsRead, clearAll, removeNotification, unreadCount, isMuted, toggleMute } = useNotificationStore();
+    const [isNotificationOpen, setIsNotificationOpen] = useState(false);
+    const count = unreadCount();
 
     // Listen to today's attendance for the logged-in user
     useEffect(() => {
@@ -115,6 +126,119 @@ export default function Header({ onMenuClick }: HeaderProps) {
                 >
                     {theme === 'light' ? <Moon size={20} /> : <Sun size={20} />}
                 </button>
+
+                {/* Notifications Bell */}
+                <div className="relative">
+                    <button
+                        onClick={() => setIsNotificationOpen(!isNotificationOpen)}
+                        className={`p-2.5 rounded-xl bg-surface-light border border-border-subtle text-text-muted hover:text-primary hover:bg-surface-lighter transition-all cursor-pointer shadow-sm relative group`}
+                        title="Notifications"
+                    >
+                        <Bell size={20} className={`${count > 0 ? 'animate-bounce' : ''} group-hover:scale-110 transition-transform`} />
+                        {count > 0 && (
+                            <span className="absolute -top-1 -right-1 size-5 bg-red-500 text-white text-[10px] font-black rounded-full flex items-center justify-center border-2 border-dark animate-in zoom-in">
+                                {count > 9 ? '9+' : count}
+                            </span>
+                        )}
+                    </button>
+
+                    {isNotificationOpen && (
+                        <>
+                            <div className="fixed inset-0 z-10" onClick={() => setIsNotificationOpen(false)}></div>
+                            <div className="absolute right-0 mt-4 w-80 md:w-96 bg-surface/95 backdrop-blur-2xl border border-border-subtle rounded-3xl shadow-2xl z-20 overflow-hidden animate-in fade-in slide-in-from-top-4 duration-300">
+                                <div className="p-5 border-b border-border-subtle flex items-center justify-between bg-primary/5">
+                                    <div className="flex items-center gap-2">
+                                        <Bell size={18} className="text-primary" />
+                                        <h4 className="text-xs font-black text-text-main uppercase tracking-widest">Alerts</h4>
+                                    </div>
+                                    <div className="flex items-center gap-3">
+                                        <button
+                                            onClick={(e) => { e.stopPropagation(); toggleMute(); }}
+                                            className={`p-2 rounded-xl transition-all cursor-pointer ${isMuted ? 'bg-red-500/10 text-red-500' : 'bg-primary/10 text-primary'} hover:scale-110`}
+                                            title={isMuted ? "Unmute Alerts" : "Mute Alerts"}
+                                        >
+                                            {isMuted ? <VolumeX size={18} /> : <Volume2 size={18} />}
+                                        </button>
+                                        {notifications.length > 0 && (
+                                            <button
+                                                onClick={(e) => { e.stopPropagation(); clearAll(); }}
+                                                className="p-2 text-text-muted hover:text-red-500 hover:bg-red-500/10 rounded-xl transition-all cursor-pointer hover:scale-110"
+                                                title="Clear All Notifications"
+                                            >
+                                                <Trash2 size={20} />
+                                            </button>
+                                        )}
+                                    </div>
+                                </div>
+
+                                <div className="max-h-[400px] overflow-y-auto no-scrollbar">
+                                    {notifications.length === 0 ? (
+                                        <div className="p-12 text-center flex flex-col items-center gap-4">
+                                            <div className="size-16 rounded-full bg-surface-light flex items-center justify-center text-text-muted/20">
+                                                <Bell size={32} />
+                                            </div>
+                                            <div>
+                                                <p className="text-[10px] font-black text-text-main uppercase tracking-widest">Everything is synced</p>
+                                                <p className="text-[9px] text-text-muted mt-1 font-bold uppercase tracking-wider">No new alerts at the moment</p>
+                                            </div>
+                                        </div>
+                                    ) : (
+                                        <div className="divide-y divide-border-subtle/50">
+                                            {notifications.map((n) => (
+                                                <div
+                                                    key={n.id}
+                                                    className={`p-4 hover:bg-surface-lighter transition-colors relative group/item cursor-default ${!n.isRead ? 'bg-primary/[0.02]' : ''}`}
+                                                    onClick={() => !n.isRead && markAsRead(n.id)}
+                                                >
+                                                    <div className="flex gap-4">
+                                                        <div className={`size-10 rounded-xl shrink-0 flex items-center justify-center border ${n.type === 'error' ? 'bg-red-500/10 text-red-500 border-red-500/20' :
+                                                            n.type === 'success' ? 'bg-green-500/10 text-green-500 border-green-500/20' :
+                                                                n.type === 'warning' ? 'bg-yellow-500/10 text-yellow-500 border-yellow-500/20' :
+                                                                    'bg-primary/10 text-primary border-primary/20'
+                                                            }`}>
+                                                            {n.type === 'error' ? <AlertTriangle size={18} /> :
+                                                                n.type === 'success' ? <CheckCircle2 size={18} /> :
+                                                                    n.type === 'warning' ? <AlertTriangle size={18} /> :
+                                                                        <Info size={18} />}
+                                                        </div>
+                                                        <div className="flex-1 min-w-0 pr-6">
+                                                            <div className="flex items-center justify-between gap-2">
+                                                                <h5 className={`text-[11px] font-black uppercase tracking-tight truncate ${!n.isRead ? 'text-text-main' : 'text-text-muted'}`}>
+                                                                    {n.title}
+                                                                </h5>
+                                                                <span className="text-[8px] font-bold text-text-muted uppercase whitespace-nowrap">
+                                                                    {format(n.timestamp, 'HH:mm')}
+                                                                </span>
+                                                            </div>
+                                                            <p className="text-[10px] text-text-muted font-medium mt-1 leading-relaxed line-clamp-2 italic">
+                                                                {n.message}
+                                                            </p>
+                                                        </div>
+                                                    </div>
+                                                    <button
+                                                        onClick={(e) => { e.stopPropagation(); removeNotification(n.id); }}
+                                                        className="absolute top-4 right-4 p-1 rounded-lg text-text-muted hover:text-red-500 hover:bg-red-500/10 opacity-0 group-hover/item:opacity-100 transition-all cursor-pointer"
+                                                    >
+                                                        <X size={12} />
+                                                    </button>
+                                                    {!n.isRead && (
+                                                        <div className="absolute left-1 top-1/2 -translate-y-1/2 w-1 h-8 bg-primary rounded-full"></div>
+                                                    )}
+                                                </div>
+                                            ))}
+                                        </div>
+                                    )}
+                                </div>
+
+                                {notifications.length > 0 && (
+                                    <div className="p-3 bg-dark/20 border-t border-border-subtle text-center">
+                                        <p className="text-[8px] font-black text-text-muted uppercase tracking-[0.2em]">End of feed</p>
+                                    </div>
+                                )}
+                            </div>
+                        </>
+                    )}
+                </div>
 
                 <div className="relative group">
                     <button
