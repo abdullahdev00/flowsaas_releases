@@ -42,11 +42,12 @@ export default defineConfig(({ mode }) => {
           ]
         },
         devOptions: {
-          enabled: true,
+          enabled: false, // Turn off PWA in dev to stop console noise and speed up reloads
           type: 'module'
         },
         workbox: {
           maximumFileSizeToCacheInBytes: 5 * 1024 * 1024, // 5MB
+          navigateFallbackDenylist: [/^\/api\/.*/, /^https:\/\/firestore\.googleapis\.com\/.*/, /^https:\/\/1\.1\.1\.1\/.*/],
           runtimeCaching: [
             {
               urlPattern: /^https:\/\/res\.cloudinary\.com\/.*/i,

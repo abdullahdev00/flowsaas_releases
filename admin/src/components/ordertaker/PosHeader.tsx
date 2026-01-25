@@ -233,6 +233,9 @@ const PosHeader: FC<PosHeaderProps> = ({
                                 <span className="text-[8px] font-black text-gray-500 uppercase tracking-widest whitespace-nowrap">TABLE:</span>
                                 <div className="relative flex-1 sm:flex-none">
                                     <select
+                                        id="table-number-select"
+                                        name="tableNumber"
+                                        aria-label="Select Table Number"
                                         value={tableNumber}
                                         disabled={isEditing}
                                         onChange={(e) => setTableNumber(e.target.value)}
@@ -301,6 +304,9 @@ const PosHeader: FC<PosHeaderProps> = ({
                                 {isCustomerLoading ? <Loader2 className="animate-spin text-primary" size={16} /> : <Search size={16} />}
                             </div>
                             <input
+                                id="customer-search-input"
+                                name="customerSearch"
+                                aria-label="Search Customers"
                                 type="text"
                                 value={selectedCustomer ? selectedCustomer.displayName : customerSearchQuery}
                                 onChange={(e) => handleInputChange(e.target.value)}
@@ -379,6 +385,9 @@ const PosHeader: FC<PosHeaderProps> = ({
                     <div className="flex flex-col gap-2.5">
                         <div className="flex flex-col sm:flex-row gap-2.5">
                             <input
+                                id="customer-fullname"
+                                name="fullName"
+                                aria-label="Customer Full Name"
                                 type="text"
                                 placeholder="Full Name"
                                 value={formData.fullName}
@@ -386,6 +395,9 @@ const PosHeader: FC<PosHeaderProps> = ({
                                 className="w-full sm:w-1/2 bg-dark/40 border border-border-subtle rounded-2xl px-4 py-3.5 lg:py-4.5 text-[10px] lg:text-sm text-text-main focus:border-primary outline-none transition-all"
                             />
                             <input
+                                id="customer-phone"
+                                name="phoneNumber"
+                                aria-label="Customer Phone Number"
                                 type="text"
                                 placeholder="Phone Number"
                                 value={formData.phoneNumber}
@@ -398,6 +410,9 @@ const PosHeader: FC<PosHeaderProps> = ({
                             <div className="relative group">
                                 <MapPin className="absolute left-3 top-1/2 -translate-y-1/2 text-text-muted w-[18px] h-[18px] group-focus-within:text-primary transition-colors" />
                                 <input
+                                    id="delivery-address"
+                                    name="address"
+                                    aria-label="Delivery Address"
                                     type="text"
                                     placeholder="Full Delivery Address"
                                     value={formData.address}

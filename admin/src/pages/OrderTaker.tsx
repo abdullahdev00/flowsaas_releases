@@ -63,6 +63,7 @@ export default function OrderTaker() {
     const [activeOrders, setActiveOrders] = useState<any[]>([]);
     const [showActiveOrdersModal, setShowActiveOrdersModal] = useState(false);
     const [editingOrderId, setEditingOrderId] = useState<string | null>(null);
+    const [originalOrder, setOriginalOrder] = useState<any>(null);
     const [variantSelectionItem, setVariantSelectionItem] = useState<MenuItem | null>(null);
     const [showStationSettings, setShowStationSettings] = useState(false);
     const [alertModal, setAlertModal] = useState<{ isOpen: boolean; title: string; message: string; type?: 'error' | 'warning' | 'success' }>({
@@ -105,7 +106,13 @@ export default function OrderTaker() {
         const qCategories = query(collection(db, 'categories'), orderBy('order', 'asc'));
         const qDeals = query(collection(db, 'deals'), orderBy('createdAt', 'desc'));
         const qTables = query(collection(db, 'tables'), orderBy('number', 'asc'));
-        const qActiveOrders = query(collection(db, 'orders'), orderBy('createdAt', 'desc'));
+        const last24h = new Date(Date.now() - 24 * 60 * 60 * 1000);
+        const qActiveOrders = query(
+            collection(db, 'orders'),
+            where('createdAt', '>=', last24h),
+            orderBy('createdAt', 'desc'),
+            limit(100)
+        );
 
         const unsubProducts = onSnapshot(qProducts, (snapshot) => {
             const items = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() })) as MenuItem[];
@@ -237,12 +244,18 @@ export default function OrderTaker() {
     const total = subtotal + tax + deliveryFee + packagingCharges;
 
     const handleEditOrder = (o: any) => {
-        setEditingOrderId(o.id); setCart(o.items.map((i: any) => ({ ...i, id: i.id || Math.random().toString() }))); setOrderType(o.deliveryMethod); setTableNumber(o.tableNumber || '');
+        setEditingOrderId(o.id);
+        setOriginalOrder(o);
+        setCart(o.items.map((i: any) => ({ ...i, id: i.id || Math.random().toString() })));
+        setOrderType(o.deliveryMethod);
+        setTableNumber(o.tableNumber || '');
         setFormData({ fullName: o.contactInfo.fullName, phoneNumber: o.contactInfo.phoneNumber, whatsappNumber: o.contactInfo.whatsappNumber || '', address: o.shippingAddress || '' });
-        setIsPaid(o.paymentStatus === 'paid'); setShowActiveOrdersModal(false); setActiveTab('cart');
+        setIsPaid(o.paymentStatus === 'paid');
+        setShowActiveOrdersModal(false);
+        setActiveTab('cart');
     };
 
-    const handleCancelEdit = () => { setEditingOrderId(null); setCart([]); setTableNumber(''); setFormData({ fullName: '', phoneNumber: '', whatsappNumber: '', address: '' }); setIsPaid(false); };
+    const handleCancelEdit = () => { setEditingOrderId(null); setOriginalOrder(null); setCart([]); setTableNumber(''); setFormData({ fullName: '', phoneNumber: '', whatsappNumber: '', address: '' }); setIsPaid(false); };
     const handleSavePrintSettings = (s: any) => { setPrintSettings(s); localStorage.setItem('pos_print_settings', JSON.stringify(s)); setShowPrintSettings(false); };
     const handleSaveStationConfig = (c: any) => { setStationConfig(c); localStorage.setItem('pos_station_config', JSON.stringify(c)); if (cart.length === 0) { setIsPaid(c.defaultPaymentPaid); if (c.defaultOrderType) setOrderType(c.defaultOrderType); } };
     const handleManualPrint = (o: any) => {
@@ -254,93 +267,94 @@ export default function OrderTaker() {
 
     const handlePlaceOrder = async () => {
         if (cart.length === 0) return;
-        const numberPromise = runTransaction(db, async (t) => {
-            const docRef = doc(db, 'settings', 'counters');
-            const snap = await t.get(docRef);
-            let n = 1; if (snap.exists()) n = (snap.data().lastOrderNumber || 0) + 1;
-            t.set(docRef, { lastOrderNumber: n }, { merge: true });
-            return n.toString().padStart(3, '0');
-        }).catch(() => Math.floor(100 + Math.random() * 899).toString());
+        const startTime = performance.now();
+        console.log("%c🛡️ [Safe-Hybrid Mode] Starting Order Process...", "color: #3b82f6; font-weight: bold;");
 
         if (orderType === 'dine_in' && stationConfig.requireTableForDineIn && tables.length > 0 && !tableNumber) { setAlertModal({ isOpen: true, title: 'Table Required', message: "Enter Table Number" }); return; }
         if (orderType === 'delivery' && !formData.address) { setAlertModal({ isOpen: true, title: 'Address Required', message: "Enter Address" }); return; }
         if (subtotal < (settings?.minimumOrderAmount ?? 0)) { setAlertModal({ isOpen: true, title: 'Minimum Order', message: `Min Rs. ${settings?.minimumOrderAmount} required.` }); return; }
 
         setIsPlacing(true);
+
         try {
             const staff = { uid: user?.uid || 'unknown', name: user?.displayName || user?.email?.split('@')[0] || 'Staff', email: user?.email || 'N/A' };
             const finalFullName = selectedCustomer ? selectedCustomer.displayName : (formData.fullName || 'Counter Customer');
             const finalPhone = selectedCustomer ? selectedCustomer.phoneNumber : (formData.phoneNumber || '0000000000');
             const finalWhatsapp = selectedCustomer ? selectedCustomer.whatsappNumber : (formData.whatsappNumber || '0000000000');
-            const baseOrder = {
+
+            // SECURITY: Get REAL number (Block for safety)
+            const getFinalNumber = async () => {
+                if (!navigator.onLine) return predictedOrderNumber || 'OFF-' + Date.now().toString().slice(-4);
+                try {
+                    const counterRef = doc(db, 'settings', 'counters');
+                    return await runTransaction(db, async (t) => {
+                        const snap = await t.get(counterRef);
+                        let n = 1; if (snap.exists()) n = (snap.data().lastOrderNumber || 0) + 1;
+                        t.set(counterRef, { lastOrderNumber: n }, { merge: true });
+                        return n.toString().padStart(3, '0');
+                    });
+                } catch (err) { return predictedOrderNumber || 'ERR-' + Math.floor(Math.random() * 900); }
+            };
+
+            const confirmedNumber = editingOrderId ? originalOrder?.orderNumber : await getFinalNumber();
+
+            const baseOrderData = {
                 contactInfo: { fullName: finalFullName, phoneNumber: finalPhone, whatsappNumber: finalWhatsapp },
                 shippingAddress: orderType === 'delivery' ? formData.address : (orderType === 'dine_in' ? `Table No: ${tableNumber}` : 'Pickup at Counter'),
                 uid: selectedCustomer?.id || null,
                 items: cart.map(i => ({
-                    id: i.id,
-                    title: i.title,
-                    price: i.price,
-                    quantity: i.quantity,
-                    imageUrl: i.imageUrl || "",
-                    category: i.category || "",
-                    selectedVariant: i.selectedVariant || null,
-                    isReady: i.isReady || false,
+                    id: i.id, title: i.title, price: i.price, quantity: i.quantity,
+                    imageUrl: i.imageUrl || "", category: i.category || "",
+                    selectedVariant: i.selectedVariant || null, isReady: i.isReady || false,
                     inventoryDeducted: i.inventoryDeducted || false
                 })),
                 categories: Array.from(new Set(cart.map(i => i.category).filter(Boolean))),
                 subtotal, tax, deliveryFee, packagingCharges, total,
                 paymentStatus: isPaid ? 'paid' : 'unpaid',
-                paymentMethod: 'cash',
-                deliveryMethod: orderType,
-                orderType,
+                paymentMethod: 'cash', deliveryMethod: orderType, orderType,
                 tableNumber: orderType === 'dine_in' ? tableNumber : null,
                 updatedAt: serverTimestamp()
             };
 
-            const orderNumber = await numberPromise;
+            // Trigger Print & Clear UI (After confirmed number)
+            const sR = printSettings.receipt[orderType as keyof typeof printSettings.receipt];
+            const sK = printSettings.kot[orderType as keyof typeof printSettings.kot];
+            const printObj = { ...baseOrderData, orderNumber: confirmedNumber, id: editingOrderId || 'order-' + Date.now(), createdAt: new Date() };
+            if (sR || sK) handlePrint(printObj, sR && sK ? 'all' : sR ? 'customer' : 'kot');
 
-            if (editingOrderId) {
-                const newStatus = settings?.orderVerification?.staff ? 'verifying' : 'pending';
-                await updateDoc(doc(db, 'orders', editingOrderId), { ...baseOrder, status: newStatus, inventoryProcessed: false, timeline: arrayUnion({ action: 'order_updated', at: new Date(), user: { uid: staff.uid, name: staff.name } }) });
-            } else {
-                const orderSnapshot = doc(collection(db, 'orders'));
-                const orderId = orderSnapshot.id;
-                const orderData = { ...baseOrder, orderNumber, status: settings?.orderVerification?.staff ? 'verifying' : 'pending', source: 'order-taker-pos', processedBy: staff, timeline: [{ status: settings?.orderVerification?.staff ? 'verifying' : 'pending', at: new Date(), user: { uid: staff.uid, name: staff.name } }], createdAt: serverTimestamp() };
+            setCart([]); setOrderSuccess(true); setTimeout(() => setOrderSuccess(false), 2000);
+            setEditingOrderId(null); setOriginalOrder(null); setTableNumber('');
+            setSelectedCustomer(null); setFormData({ fullName: '', phoneNumber: '', whatsappNumber: '', address: '' });
+            setIsPlacing(false); setActiveTab('menu');
 
-                // 1. TRIGGER PRINT IMMEDIATELY
-                const sR = printSettings.receipt[orderType as keyof typeof printSettings.receipt];
-                const sK = printSettings.kot[orderType as keyof typeof printSettings.kot];
-                if (sR || sK) handlePrint({ ...orderData, id: orderId, createdAt: new Date() }, sR && sK ? 'all' : sR ? 'customer' : 'kot');
+            console.log(`%c🏁 Order Safe-Processed in ${((performance.now() - startTime) / 1000).toFixed(2)}s`, "color: #10b981; font-weight: bold;");
 
-                // 2. FIRE BACKGROUND TASKS (Don't wait)
-                const bg = async () => {
-                    try {
-                        await setDoc(orderSnapshot, orderData);
-                        updateAnalyticsVault(orderData, null, orderData.status).catch(() => { });
-                        if (orderType === 'dine_in') {
+            // Save to DB in background
+            const saveToDb = async () => {
+                try {
+                    const orderSnapshot = editingOrderId ? doc(db, 'orders', editingOrderId) : doc(collection(db, 'orders'));
+                    const finalOrderData = { ...baseOrderData, orderNumber: confirmedNumber, status: settings?.orderVerification?.staff ? 'verifying' : 'pending', source: 'order-taker-pos', processedBy: staff };
+
+                    if (editingOrderId) {
+                        await updateDoc(orderSnapshot, { ...finalOrderData, timeline: arrayUnion({ action: 'order_updated', at: new Date(), user: { uid: staff.uid, name: staff.name } }) });
+                        updateAnalyticsVault(finalOrderData, originalOrder, 'updated').catch(() => { });
+                    } else {
+                        await setDoc(orderSnapshot, { ...finalOrderData, createdAt: serverTimestamp(), timeline: [{ status: finalOrderData.status, at: new Date(), user: { uid: staff.uid, name: staff.name } }] });
+                        updateAnalyticsVault(finalOrderData, null, finalOrderData.status).catch(() => { });
+                        if (orderType === 'dine_in' && tableNumber) {
                             const t = tables.find(tbl => tbl.number === tableNumber);
                             if (t) updateDoc(doc(db, 'tables', t.id), { status: 'occupied' }).catch(() => { });
                         }
-                        if (isPaid && user?.email && role !== 'superadmin') updateDoc(doc(db, 'admins', user.email.toLowerCase()), { walletBalance: increment(total || 0) }).catch(() => { });
-                    } catch (e) {
-                        console.error("Background save failed:", e);
                     }
-                };
-                bg();
-            }
 
-            // 3. INSTANT UI RESET
-            setCart([]);
-            setOrderSuccess(true);
-            setTimeout(() => setOrderSuccess(false), 2000);
-            setEditingOrderId(null);
-            setTableNumber('');
-            setSelectedCustomer(null);
-            setFormData({ fullName: '', phoneNumber: '', whatsappNumber: '', address: '' });
-            setIsPaid(stationConfig.defaultPaymentPaid);
-            setOrderType(stationConfig.defaultOrderType || 'dine_in');
-            setIsPlacing(false);
-            setActiveTab('menu');
+                    if (isPaid && user?.email && role !== 'superadmin') {
+                        const amt = editingOrderId ? (total - (originalOrder?.total || 0)) : total;
+                        if (amt !== 0) updateDoc(doc(db, 'admins', user.email.toLowerCase()), { walletBalance: increment(amt) }).catch(() => { });
+                    }
+                } catch (e) { console.error("BG Save Error:", e); }
+            };
+            saveToDb();
+
         } catch (err) {
             setIsPlacing(false);
             console.error(err);
