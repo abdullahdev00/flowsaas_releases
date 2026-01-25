@@ -109,13 +109,20 @@ export default function OrderTaker() {
         const qCategories = query(collection(db, 'categories'), orderBy('order', 'asc'));
         const qDeals = query(collection(db, 'deals'), orderBy('createdAt', 'desc'));
         const qTables = query(collection(db, 'tables'), orderBy('number', 'asc'));
-        const last24h = new Date(Date.now() - 24 * 60 * 60 * 1000);
-        const qActiveOrders = query(
-            collection(db, 'orders'),
-            where('createdAt', '>=', last24h),
-            orderBy('createdAt', 'desc'),
-            limit(100)
-        );
+        const qActiveOrders = role === 'superadmin'
+            ? query(
+                collection(db, 'orders'),
+                where('status', 'in', ['pending', 'preparing', 'verifying', 'on_the_way', 'ready']),
+                orderBy('createdAt', 'desc'),
+                limit(50)
+            )
+            : query(
+                collection(db, 'orders'),
+                where('processedBy.uid', '==', user?.uid),
+                where('status', 'in', ['pending', 'preparing', 'verifying', 'on_the_way', 'ready']),
+                orderBy('createdAt', 'desc'),
+                limit(50)
+            );
 
         const unsubProducts = onSnapshot(qProducts, (snapshot) => {
             const items = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() })) as MenuItem[];
@@ -152,13 +159,7 @@ export default function OrderTaker() {
 
         const unsubActiveOrders = onSnapshot(qActiveOrders, (snapshot) => {
             const orders = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
-            // Filter: Superadmin sees everything, staff only sees their own orders
-            const filtered = orders.filter((o: any) =>
-                o.status !== 'completed' &&
-                o.status !== 'cancelled' &&
-                (role === 'superadmin' || o.processedBy?.uid === user?.uid)
-            );
-            setActiveOrders(filtered);
+            setActiveOrders(orders);
         });
 
         const savedStationConfig = localStorage.getItem('pos_station_config');

@@ -7,7 +7,8 @@ import {
     Utensils,
     ShoppingBag,
     Bike,
-    LayoutGrid
+    LayoutGrid,
+    Search
 } from 'lucide-react';
 
 interface ActiveOrdersModalProps {
@@ -19,10 +20,22 @@ interface ActiveOrdersModalProps {
 
 const ActiveOrdersModal: FC<ActiveOrdersModalProps> = ({ orders, onClose, onEdit, onPrint }) => {
     const [filter, setFilter] = useState<'all' | 'dine_in' | 'pickup' | 'delivery'>('all');
+    const [searchQuery, setSearchQuery] = useState('');
+    const [isSearchOpen, setIsSearchOpen] = useState(false);
 
     const filteredOrders = orders.filter(order => {
-        if (filter === 'all') return true;
-        return order.deliveryMethod === filter;
+        // Method Category Filter
+        const matchesFilter = filter === 'all' || order.deliveryMethod === filter;
+        if (!matchesFilter) return false;
+
+        // Search Filter
+        if (!searchQuery.trim()) return true;
+        const s = searchQuery.toLowerCase();
+        const orderNum = (order.orderNumber || '').toString();
+        const customer = (order.contactInfo?.fullName || '').toLowerCase();
+        const table = (order.tableNumber || '').toString();
+
+        return orderNum.includes(s) || customer.includes(s) || (table && `table ${table}`.includes(s)) || table.includes(s);
     });
 
     const filterTabs = [
@@ -47,10 +60,33 @@ const ActiveOrdersModal: FC<ActiveOrdersModalProps> = ({ orders, onClose, onEdit
                             <History className="text-primary w-6 h-6" />
                             Active Orders
                         </h2>
-                        <button onClick={onClose} className="size-10 rounded-full hover:bg-surface-light flex items-center justify-center text-text-muted transition-colors cursor-pointer">
-                            <X className="w-5 h-5" />
-                        </button>
+                        <div className="flex items-center gap-2">
+                            <button
+                                onClick={() => { setIsSearchOpen(!isSearchOpen); if (isSearchOpen) setSearchQuery(''); }}
+                                className={`size-10 rounded-full flex items-center justify-center transition-all cursor-pointer ${isSearchOpen ? 'bg-primary text-black' : 'hover:bg-surface-light text-text-muted'}`}
+                                title="Search Orders"
+                            >
+                                <Search size={18} />
+                            </button>
+                            <button onClick={onClose} className="size-10 rounded-full hover:bg-surface-light flex items-center justify-center text-text-muted transition-colors cursor-pointer">
+                                <X className="w-5 h-5" />
+                            </button>
+                        </div>
                     </div>
+
+                    {isSearchOpen && (
+                        <div className="relative animate-in slide-in-from-top-2 duration-300">
+                            <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-text-muted" size={16} />
+                            <input
+                                autoFocus
+                                type="text"
+                                value={searchQuery}
+                                onChange={(e) => setSearchQuery(e.target.value)}
+                                placeholder="Search Name, Table or Order #..."
+                                className="w-full bg-dark/40 border border-border-subtle rounded-2xl py-3.5 pl-12 pr-4 text-xs font-bold text-text-main placeholder:text-text-muted/50 focus:ring-1 focus:ring-primary focus:border-primary outline-none transition-all shadow-inner"
+                            />
+                        </div>
+                    )}
 
                     {/* Local Filter Tabs */}
                     <div className="flex bg-dark/40 p-1 rounded-2xl border border-border-subtle w-full">
