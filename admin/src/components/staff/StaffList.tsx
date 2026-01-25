@@ -86,9 +86,6 @@ export default function StaffList({ staffList, loading, onEdit, onDelete, onView
                                             <span className={`text-sm font-black tracking-tighter ${member.walletBalance && member.walletBalance > 0 ? 'text-green-500' : 'text-text-muted'}`}>
                                                 {(member.walletBalance || 0).toLocaleString()}
                                             </span>
-                                            {member.walletBalance && member.walletBalance > 0 && (
-                                                <span className="text-[7px] font-black uppercase text-text-muted tracking-[0.2em] opacity-40 leading-none">Unsettled</span>
-                                            )}
                                         </div>
                                     </td>
                                 )}

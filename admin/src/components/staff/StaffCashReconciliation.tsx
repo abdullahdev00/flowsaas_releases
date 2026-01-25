@@ -15,6 +15,7 @@ import {
     getDocs,
     writeBatch,
     startAfter,
+    deleteDoc,
     type QueryDocumentSnapshot,
     type DocumentData
 } from 'firebase/firestore';
@@ -26,7 +27,8 @@ import {
     Trash2,
     ChevronDown,
     Calendar,
-    BadgeCheck
+    BadgeCheck,
+    XCircle
 } from 'lucide-react';
 import { format, startOfDay, endOfDay, subDays } from 'date-fns';
 import type { Staff } from './types';
@@ -40,16 +42,21 @@ interface StaffCashReconciliationProps {
 
 type TimeFilter = 'all' | 'today' | 'yesterday' | 'week';
 
+// Persistence State (Simple Caching)
+let cachedSettlements: any[] | null = null;
+let cachedLastDoc: QueryDocumentSnapshot<DocumentData> | null = null;
+let cachedFilter: TimeFilter = 'all';
+
 export default function StaffCashReconciliation({ staffList, loading }: StaffCashReconciliationProps) {
     const { user: currentUser } = useAuth();
-    const [settlements, setSettlements] = useState<any[]>([]);
+    const [settlements, setSettlements] = useState<any[]>(cachedSettlements || []);
     const [isSettling, setIsSettling] = useState<string | null>(null);
     const [partialAmounts, setPartialAmounts] = useState<Record<string, string>>({});
 
     // Pagination & Filter State
-    const [filter, setFilter] = useState<TimeFilter>('all');
+    const [filter, setFilter] = useState<TimeFilter>(cachedFilter);
     const [isClearingHistory, setIsClearingHistory] = useState(false);
-    const [lastDoc, setLastDoc] = useState<QueryDocumentSnapshot<DocumentData> | null>(null);
+    const [lastDoc, setLastDoc] = useState<QueryDocumentSnapshot<DocumentData> | null>(cachedLastDoc);
     const [hasMore, setHasMore] = useState(true);
     const [isFetchingMore, setIsFetchingMore] = useState(false);
 
@@ -57,11 +64,13 @@ export default function StaffCashReconciliation({ staffList, loading }: StaffCas
     const [confirmModal, setConfirmModal] = useState<{
         isOpen: boolean;
         staff: Staff | null;
+        logId: string | null;
         amount: number;
-        type: 'settle' | 'clear';
+        type: 'settle' | 'clear' | 'delete_single';
     }>({
         isOpen: false,
         staff: null,
+        logId: null,
         amount: 0,
         type: 'settle'
     });
@@ -70,9 +79,12 @@ export default function StaffCashReconciliation({ staffList, loading }: StaffCas
     const totalCashInField = staffList.reduce((acc, staff) => acc + (staff.walletBalance || 0), 0);
     const staffWithCash = staffList.filter(s => (s.walletBalance || 0) > 0);
 
-    // Fetch Recent Settlements with Filter
+    // Fetch Recent Settlements with Filter (Caching & Triggered)
     useEffect(() => {
-        let q = query(collection(db, 'cash_settlements'), orderBy('settledAt', 'desc'), limit(15));
+        // Only fetch if not cached or filter changed
+        if (cachedSettlements && filter === cachedFilter) return;
+
+        let q = query(collection(db, 'cash_settlements'), orderBy('settledAt', 'desc'), limit(10));
 
         if (filter !== 'all') {
             const now = new Date();
@@ -94,7 +106,7 @@ export default function StaffCashReconciliation({ staffList, loading }: StaffCas
                     where('settledAt', '>=', start),
                     where('settledAt', '<=', end),
                     orderBy('settledAt', 'desc'),
-                    limit(15)
+                    limit(10)
                 );
             }
         }
@@ -105,8 +117,12 @@ export default function StaffCashReconciliation({ staffList, loading }: StaffCas
                 ...doc.data()
             }));
             setSettlements(list);
-            setLastDoc(snapshot.docs[snapshot.docs.length - 1] || null);
-            setHasMore(snapshot.docs.length === 15);
+            cachedSettlements = list;
+            const last = snapshot.docs[snapshot.docs.length - 1] || null;
+            setLastDoc(last);
+            cachedLastDoc = last;
+            cachedFilter = filter;
+            setHasMore(snapshot.docs.length === 10);
         });
         return () => unsubscribe();
     }, [filter]);
@@ -119,21 +135,43 @@ export default function StaffCashReconciliation({ staffList, loading }: StaffCas
             collection(db, 'cash_settlements'),
             orderBy('settledAt', 'desc'),
             startAfter(lastDoc),
-            limit(15)
+            limit(10)
         );
-
-        // Apply same filters if any
-        if (filter !== 'all') {
-            // Redundant but necessary for startAfter consistency in filter mode
-            // Note: startAfter for range queries can be tricky, but here we order by settledAt desc
-        }
 
         try {
             const snapshot = await getDocs(q);
             const list = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
-            setSettlements(prev => [...prev, ...list]);
-            setLastDoc(snapshot.docs[snapshot.docs.length - 1] || null);
-            setHasMore(snapshot.docs.length === 15);
+            const newList = [...settlements, ...list];
+            setSettlements(newList);
+            cachedSettlements = newList;
+            const last = snapshot.docs[snapshot.docs.length - 1] || null;
+            setLastDoc(last);
+            cachedLastDoc = last;
+            setHasMore(snapshot.docs.length === 10);
+        } catch (error) {
+            console.error(error);
+        } finally {
+            setIsFetchingMore(false);
+        }
+    };
+
+    const handleDeleteSingle = async (logId: string) => {
+        setConfirmModal({
+            isOpen: true,
+            staff: null,
+            logId: logId,
+            amount: 0,
+            type: 'delete_single'
+        });
+    };
+
+    const performDeleteSingle = async () => {
+        if (!confirmModal.logId) return;
+        setIsFetchingMore(true);
+        try {
+            await deleteDoc(doc(db, 'cash_settlements', confirmModal.logId));
+            setSettlements(prev => prev.filter(s => s.id !== confirmModal.logId));
+            setConfirmModal({ isOpen: false, staff: null, logId: null, amount: 0, type: 'settle' });
         } catch (error) {
             console.error(error);
         } finally {
@@ -145,6 +183,7 @@ export default function StaffCashReconciliation({ staffList, loading }: StaffCas
         setConfirmModal({
             isOpen: true,
             staff: null,
+            logId: null,
             amount: 0,
             type: 'clear'
         });
@@ -158,7 +197,9 @@ export default function StaffCashReconciliation({ staffList, loading }: StaffCas
             const batch = writeBatch(db);
             snapshot.docs.forEach((doc) => batch.delete(doc.ref));
             await batch.commit();
-            setConfirmModal({ isOpen: false, staff: null, amount: 0, type: 'settle' });
+            setSettlements([]);
+            cachedSettlements = [];
+            setConfirmModal({ isOpen: false, staff: null, logId: null, amount: 0, type: 'settle' });
         } catch (error) {
             console.error(error);
         } finally {
@@ -179,6 +220,7 @@ export default function StaffCashReconciliation({ staffList, loading }: StaffCas
         setConfirmModal({
             isOpen: true,
             staff,
+            logId: null,
             amount: inputAmount,
             type: 'settle'
         });
@@ -189,6 +231,7 @@ export default function StaffCashReconciliation({ staffList, loading }: StaffCas
         if (!staff || amount <= 0) return;
 
         setIsSettling(staff.id);
+        setConfirmModal(prev => ({ ...prev, isOpen: false }));
 
         try {
             await addDoc(collection(db, 'cash_settlements'), {
@@ -220,7 +263,7 @@ export default function StaffCashReconciliation({ staffList, loading }: StaffCas
             console.error("Settlement Error:", error);
         } finally {
             setIsSettling(null);
-            setConfirmModal({ isOpen: false, staff: null, amount: 0, type: 'settle' });
+            setConfirmModal({ isOpen: false, staff: null, logId: null, amount: 0, type: 'settle' });
         }
     };
 
@@ -262,7 +305,7 @@ export default function StaffCashReconciliation({ staffList, loading }: StaffCas
 
                 <div className="hidden lg:flex relative rounded-3xl border border-border-subtle bg-dark/20 p-6 flex-col justify-center">
                     <p className="text-[9px] font-bold text-text-muted uppercase tracking-[0.1em] leading-relaxed opacity-60">
-                        Collect balances (full or partial) from staff. Real-time ledger updates automatically.
+                        Manage cash handovers with real-time logs and individual record management.
                     </p>
                 </div>
             </div>
@@ -341,11 +384,10 @@ export default function StaffCashReconciliation({ staffList, loading }: StaffCas
                                 onClick={handleClearHistory}
                                 className="flex items-center gap-2 text-[9px] font-black text-red-500/60 uppercase tracking-widest hover:text-red-500 transition-colors cursor-pointer"
                             >
-                                <Trash2 size={12} /> Clear Logs
+                                <Trash2 size={12} /> Clear All
                             </button>
                         </div>
 
-                        {/* Filters Dropdown/Tabs */}
                         <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1">
                             {(['all', 'today', 'yesterday', 'week'] as TimeFilter[]).map((t) => (
                                 <button
@@ -364,8 +406,15 @@ export default function StaffCashReconciliation({ staffList, loading }: StaffCas
                     <div className="bg-surface border border-border-subtle rounded-3xl overflow-hidden shadow-xl">
                         <div className="divide-y border-border-subtle">
                             {settlements.map((s) => (
-                                <div key={s.id} className="p-4 hover:bg-dark/40 transition-all duration-300">
-                                    <div className="flex items-center justify-between mb-2">
+                                <div key={s.id} className="group p-4 hover:bg-dark/40 transition-all duration-300 relative">
+                                    <button
+                                        onClick={() => handleDeleteSingle(s.id)}
+                                        className="absolute top-4 right-4 text-text-muted/40 hover:text-red-500 transition-all cursor-pointer"
+                                    >
+                                        <XCircle size={14} />
+                                    </button>
+
+                                    <div className="flex items-center justify-between mb-2 pr-6">
                                         <span className="text-[10px] font-black text-text-main uppercase">{s.staffName}</span>
                                         <span className="text-sm font-black text-green-500 tracking-tighter">+{s.amount?.toLocaleString()}</span>
                                     </div>
@@ -386,7 +435,7 @@ export default function StaffCashReconciliation({ staffList, loading }: StaffCas
                             )}
                         </div>
 
-                        {hasMore && (
+                        {hasMore && settlements.length > 0 && (
                             <button
                                 onClick={handleLoadMore}
                                 disabled={isFetchingMore}
@@ -400,19 +449,23 @@ export default function StaffCashReconciliation({ staffList, loading }: StaffCas
                 </div>
             </div>
 
-            {/* Confirmation Modal for Settle or Clear */}
             <ConfirmationModal
                 isOpen={confirmModal.isOpen}
-                onClose={() => setConfirmModal({ isOpen: false, staff: null, amount: 0, type: 'settle' })}
-                onConfirm={confirmModal.type === 'settle' ? handleSettle : performClear}
-                title={confirmModal.type === 'settle' ? "Confirm Receipt" : "Clear All History"}
-                message={confirmModal.type === 'settle'
-                    ? `Are you sure you received ${confirmModal.amount.toLocaleString()} from ${confirmModal.staff?.displayName}?`
-                    : "This will permanently delete ALL settlement history logs. Do you want to proceed?"
+                onClose={() => setConfirmModal({ isOpen: false, staff: null, logId: null, amount: 0, type: 'settle' })}
+                onConfirm={confirmModal.type === 'settle' ? handleSettle : confirmModal.type === 'clear' ? performClear : performDeleteSingle}
+                title={confirmModal.type === 'settle' ? "Confirm Receipt" : confirmModal.type === 'clear' ? "Clear All History" : "Delete Record"}
+                message={
+                    confirmModal.type === 'settle' ? `Are you sure you received ${confirmModal.amount.toLocaleString()} from ${confirmModal.staff?.displayName}?` :
+                        confirmModal.type === 'clear' ? "This will permanently delete ALL settlement logs. Proceed?" :
+                            "Are you sure you want to delete this specific settlement record?"
                 }
-                confirmText={confirmModal.type === 'settle' ? "Confirm" : (isClearingHistory ? "Clearing..." : "Delete All")}
+                confirmText={
+                    confirmModal.type === 'settle' ? "Confirm" :
+                        confirmModal.type === 'clear' ? (isClearingHistory ? "Clearing..." : "Delete All") :
+                            "Delete Record"
+                }
                 variant={confirmModal.type === 'settle' ? "primary" : "danger"}
-                isLoading={confirmModal.type === 'settle' ? (isSettling === confirmModal.staff?.id) : isClearingHistory}
+                isLoading={confirmModal.type === 'settle' ? (isSettling === confirmModal.staff?.id) : (isClearingHistory || isFetchingMore)}
             />
         </div>
     );

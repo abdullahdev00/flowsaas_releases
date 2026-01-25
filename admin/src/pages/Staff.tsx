@@ -23,7 +23,8 @@ import {
     UserPlus,
     Lock,
     Calendar,
-    Users
+    Users,
+    Banknote
 } from 'lucide-react';
 import { format } from 'date-fns';
 
@@ -33,7 +34,6 @@ import StaffModal from '../components/staff/StaffModal';
 import StaffAnalytics from '../components/staff/StaffAnalytics';
 import StaffCashReconciliation from '../components/staff/StaffCashReconciliation';
 import type { Staff, AttendanceRecord } from '../components/staff/types';
-import { Banknote } from 'lucide-react';
 
 // IDs for superadmin permission assignment
 const ALL_PAGE_IDS = [
