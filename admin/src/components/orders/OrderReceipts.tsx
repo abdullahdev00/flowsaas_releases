@@ -72,26 +72,26 @@ export default function OrderReceipts({ order, settings, receiptSettings, printT
                 <div className={`${showKot ? 'mb-12 border-b-2 border-dashed border-black pb-12' : ''}`}>
                     {/* Header - Controlled by Settings */}
                     {s.showRestaurantInfo && (
-                        <div className="text-center mb-6">
+                        <div className="text-center mb-4">
                             <h1 className="text-xl font-black uppercase m-0 leading-tight">{restaurantInfo.restaurantName}</h1>
-                            <p className="text-[11px] m-0 font-bold">{restaurantInfo.address}</p>
-                            <p className="text-[11px] m-0 font-bold">Tel: {restaurantInfo.phone}</p>
+                            <p className="text-[12px] m-0 font-bold">{restaurantInfo.address}</p>
+                            <p className="text-[12px] m-0 font-bold">Tel: {restaurantInfo.phone}</p>
                         </div>
                     )}
 
                     {s.showOrderNumber && (
-                        <div className="border-t-2 border-b-2 border-black my-4 py-2 flex items-center justify-center">
-                            <span className="text-4xl font-black leading-none">#{orderNumber ? orderNumber.toString().padStart(3, '0') : '000'}</span>
+                        <div className="border-t-2 border-b-2 border-black my-2 py-1 flex items-center justify-center">
+                            <span className="text-3xl font-black leading-none">#{orderNumber ? orderNumber.toString().padStart(3, '0') : '000'}</span>
                         </div>
                     )}
 
                     {s.showOrderInfo && (
-                        <div className="text-[12px] mb-6 space-y-1.5 font-bold">
+                        <div className="text-sm mb-3 space-y-1 font-bold">
                             <div className="flex justify-between gap-2">
                                 <span className="shrink-0">Date:</span>
                                 <span className="text-right">{formattedDate}</span>
                             </div>
-                            <div className="flex justify-between gap-2 text-sm font-black uppercase border-y border-black py-1.5">
+                            <div className="flex justify-between gap-2 text-[15px] font-black uppercase border-b border-black py-1">
                                 <span className="shrink-0">Type:</span>
                                 <span className="text-right">
                                     {deliveryMethod?.replace('_', ' ')}
@@ -103,39 +103,39 @@ export default function OrderReceipts({ order, settings, receiptSettings, printT
 
                     {/* Customer Info - Controlled by Settings */}
                     {s.showCustomerDetails && (
-                        <div className="mb-4 text-[12px] border-b border-black pb-4">
-                            <p className="font-black uppercase text-xs">{contactInfo?.fullName}</p>
+                        <div className="mb-3 text-sm border-b border-black pb-2">
+                            <p className="font-black uppercase text-[14px]">{contactInfo?.fullName}</p>
                             <p className="font-bold">{contactInfo?.phoneNumber}</p>
                             {deliveryMethod === 'delivery' && (
-                                <p className="mt-1 font-bold uppercase leading-tight text-[11px]">{shippingAddress}</p>
+                                <p className="mt-1 font-bold uppercase leading-tight text-[12px]">{shippingAddress}</p>
                             )}
                         </div>
                     )}
 
                     {s.showItems && (
-                        <div className="mb-6">
-                            <table className="w-full text-left text-[12px] border-collapse">
+                        <div className="mb-4">
+                            <table className="w-full text-left text-sm border-collapse">
                                 <thead>
                                     <tr className="border-b-2 border-black">
-                                        <th className="py-2.5 font-black uppercase">Item</th>
-                                        <th className="py-2.5 text-center font-black w-8">Qty</th>
-                                        <th className="py-2.5 text-right font-black w-14">Total</th>
+                                        <th className="py-1.5 font-black uppercase">Item</th>
+                                        <th className="py-1.5 text-center font-black w-8">Qty</th>
+                                        <th className="py-1.5 text-right font-black w-16">Total</th>
                                     </tr>
                                 </thead>
                                 <tbody>
                                     {items.map((item: any, idx: number) => (
                                         <React.Fragment key={idx}>
                                             <tr className="border-b border-black">
-                                                <td className="py-2.5 pr-2 align-top">
-                                                    <span className="font-black uppercase leading-tight block text-[11px] break-words">{item.title}</span>
-                                                    {item.selectedVariant && <span className="text-[10px] block font-bold">- SIZE: {item.selectedVariant.label}</span>}
+                                                <td className="py-1.5 pr-2 align-top">
+                                                    <span className="font-black uppercase leading-tight block text-[13px] break-words">{item.title}</span>
+                                                    {item.selectedVariant && <span className="text-[11px] block font-bold">- SIZE: {item.selectedVariant.label}</span>}
                                                 </td>
-                                                <td className="py-2.5 text-center align-top font-black text-sm">{item.quantity}</td>
-                                                <td className="py-2.5 text-right align-top font-black">{(item.price * item.quantity).toFixed(0)}</td>
+                                                <td className="py-1.5 text-center align-top font-black text-[15px]">{item.quantity}</td>
+                                                <td className="py-1.5 text-right align-top font-black text-[15px]">{(item.price * item.quantity).toFixed(0)}</td>
                                             </tr>
                                             {item.category === 'deals' && item.items && item.items.map((sub: any, sIdx: number) => (
                                                 <tr key={`sub-${sIdx}`} className="bg-white">
-                                                    <td colSpan={3} className="py-1.5 pl-4 text-[10px] font-black uppercase italic">
+                                                    <td colSpan={3} className="py-1 pl-4 text-[11px] font-black uppercase italic">
                                                         + {sub.productTitle} (x{sub.quantity})
                                                     </td>
                                                 </tr>
@@ -177,9 +177,9 @@ export default function OrderReceipts({ order, settings, receiptSettings, printT
                                     <span>{tax?.toFixed(0)}</span>
                                 </div>
                             )}
-                            <div className="flex justify-between border-t-2 border-black pt-2 !mt-4 font-black">
-                                <span className="text-sm uppercase tracking-tighter shrink-0">TOTAL:</span>
-                                <span className="text-base text-right">Rs. {total?.toFixed(0)}</span>
+                            <div className="flex justify-between border-t-2 border-black pt-1.5 !mt-3 font-black">
+                                <span className="text-base uppercase tracking-tighter shrink-0">TOTAL:</span>
+                                <span className="text-lg text-right">Rs. {total?.toFixed(0)}</span>
                             </div>
                         </div>
                     )}
