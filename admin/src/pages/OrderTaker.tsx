@@ -349,9 +349,17 @@ export default function OrderTaker() {
     };
 
     return (
-        <div className={`${isFullScreen ? 'fixed inset-0 z-[9999] bg-dark p-2 lg:p-6 grid grid-cols-1 lg:grid-cols-[1fr_350px] xxl:grid-cols-[1fr_450px] h-screen w-screen' : 'grid grid-cols-1 lg:grid-cols-[1fr_350px] xxl:grid-cols-[1fr_400px] h-full lg:h-[calc(100vh-120px)] pb-10 lg:pb-0'} gap-2 lg:gap-6 animate-in fade-in slide-in-from-bottom-4 duration-700 w-full max-w-full overflow-hidden no-scrollbar`}>
+        <div className={`
+            ${isFullScreen
+                ? 'fixed inset-0 z-[9999] bg-dark p-2 lg:p-6 grid grid-cols-1 lg:grid-cols-[1fr_350px] xxl:grid-cols-[1fr_450px] h-screen w-screen'
+                : 'flex flex-col lg:grid lg:grid-cols-[1fr_350px] xxl:grid-cols-[1fr_400px] h-full lg:h-[calc(100vh-120px)] pb-10 lg:pb-0'
+            } 
+            gap-2 lg:gap-6 animate-in fade-in slide-in-from-bottom-4 duration-700 w-full max-w-full overflow-hidden no-scrollbar
+        `}>
             <MobileTabSwitcher activeTab={activeTab} setActiveTab={setActiveTab} cartCount={cart.length} />
-            <div className={`flex flex-col gap-2 lg:gap-6 overflow-hidden px-2 lg:px-0 min-w-0 ${activeTab === 'cart' ? 'hidden lg:flex' : 'flex'} relative`}>
+
+            {/* Products Side */}
+            <div className={`flex-1 lg:flex-none flex flex-col gap-2 lg:gap-6 overflow-hidden px-2 lg:px-0 min-w-0 ${activeTab === 'cart' ? 'hidden lg:flex' : 'flex'} relative`}>
                 {!stationConfig.hideHeader ? (
                     <PosHeader orderType={orderType} setOrderType={setOrderType} tableNumber={tableNumber} setTableNumber={setTableNumber} tables={tables} selectedCustomer={selectedCustomer} setSelectedCustomer={setSelectedCustomer} customerSearchQuery={customerSearchQuery} setCustomerSearchQuery={setCustomerSearchQuery} onSearchCustomers={handleSearchCustomers} isCustomerLoading={isCustomerLoading} hasSearched={hasSearched} setHasSearched={setHasSearched} showCustomerSearch={showCustomerSearch} setShowCustomerSearch={setShowCustomerSearch} filteredCustomers={allCustomers} formData={formData} setFormData={setFormData} searchRef={searchRef as React.RefObject<HTMLDivElement>} onShowActiveOrders={() => setShowActiveOrdersModal(true)} activeOrdersCount={activeOrders.length} isEditing={!!editingOrderId} onCancelEdit={handleCancelEdit} isFullScreen={isFullScreen} setIsFullScreen={setIsFullScreen} isDetailsHidden={isDetailsHidden} setIsDetailsHidden={setIsDetailsHidden} stationConfig={stationConfig} onOpenSettings={() => setShowStationSettings(true)} restaurantSettings={settings} deliveryMethodAccess={deliveryMethodAccess} />
                 ) : (
@@ -359,7 +367,7 @@ export default function OrderTaker() {
                 )}
                 <ProductMenu categories={filteredCategories} selectedCategory={selectedCategory} setSelectedCategory={setSelectedCategory} filteredItems={filteredItems} addToCart={addToCart} hideCategories={stationConfig.hideCategories} />
             </div>
-            <div className={`w-full lg:w-auto bg-surface rounded-2xl lg:rounded-[2.5rem] border border-border-subtle flex flex-col overflow-hidden shadow-2xl relative ${activeTab === 'menu' ? 'hidden lg:flex' : 'flex'}`}>
+            <div className={`flex-1 lg:flex-none w-full lg:w-auto bg-surface rounded-2xl lg:rounded-[2.5rem] border border-border-subtle flex flex-col overflow-hidden shadow-2xl relative ${activeTab === 'menu' ? 'hidden lg:flex' : 'flex'}`}>
                 <CartSection cart={cart} setCart={setCart} updateQuantity={updateQuantity} addToCart={addToCart} orderType={orderType} tableNumber={tableNumber} subtotal={subtotal} tax={tax} taxPercentage={settings?.taxPercentage ?? 0} deliveryFee={deliveryFee} packagingCharges={packagingCharges} total={total} handlePlaceOrder={handlePlaceOrder} isPlacing={isPlacing} orderSuccess={orderSuccess} isPaid={isPaid} setIsPaid={setIsPaid} isEditing={!!editingOrderId} onOpenPrintSettings={() => setShowPrintSettings(true)} predictedOrderNumber={predictedOrderNumber} />
             </div>
             <OrderReceipts order={lastPlacedOrder} settings={settings || globalSettings} receiptSettings={receiptSettings} printType={activePrintType} />
