@@ -44,13 +44,15 @@ export const PrintSettingsModal: React.FC<PrintSettingsModalProps> = ({
     if (!isOpen) return null;
 
     const toggle = (category: 'receipt' | 'kot', key: keyof PrintSettings['receipt']) => {
-        setLocalSettings(prev => ({
-            ...prev,
+        const newSettings = {
+            ...localSettings,
             [category]: {
-                ...prev[category],
-                [key]: !prev[category][key]
+                ...localSettings[category],
+                [key]: !localSettings[category][key]
             }
-        }));
+        };
+        setLocalSettings(newSettings);
+        onSave(newSettings);
     };
 
     const orderTypes = [
@@ -144,7 +146,11 @@ export const PrintSettingsModal: React.FC<PrintSettingsModalProps> = ({
                                 <input
                                     type="checkbox"
                                     checked={localSettings.printOnUpdate}
-                                    onChange={() => setLocalSettings(prev => ({ ...prev, printOnUpdate: !prev.printOnUpdate }))}
+                                    onChange={() => {
+                                        const newSettings = { ...localSettings, printOnUpdate: !localSettings.printOnUpdate };
+                                        setLocalSettings(newSettings);
+                                        onSave(newSettings);
+                                    }}
                                     className="sr-only peer"
                                 />
                                 <div className="w-9 h-5 bg-surface-lighter rounded-full peer peer-checked:after:translate-x-full after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-text-muted after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-blue-500 peer-checked:after:bg-white border border-border-subtle"></div>
@@ -206,13 +212,8 @@ export const PrintSettingsModal: React.FC<PrintSettingsModalProps> = ({
                 </div>
 
                 <div className="p-8 pt-2">
-                    <button
-                        onClick={() => onSave(localSettings)}
-                        className="w-full py-5 bg-primary text-black font-black uppercase text-xs tracking-[0.2em] rounded-3xl shadow-lg shadow-primary/20 hover:scale-[1.02] active:scale-95 transition-all cursor-pointer"
-                    >
-                        Save Configuration
-                    </button>
-                    <p className="text-[8px] text-text-muted/80 text-center mt-4 uppercase font-bold tracking-[0.2em]">Settings saved per terminal session</p>
+                    <p className="text-[10px] text-primary/80 text-center mt-2 uppercase font-black animate-pulse tracking-[0.2em]">✨ Settings Auto-Saved</p>
+                    <p className="text-[8px] text-text-muted/80 text-center mt-4 uppercase font-bold tracking-[0.2em]">Changes affect this terminal immediately</p>
                 </div>
             </div>
         </div>

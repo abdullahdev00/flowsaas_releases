@@ -259,7 +259,7 @@ export default function OrderTaker() {
     };
 
     const handleCancelEdit = () => { setEditingOrderId(null); setOriginalOrder(null); setCart([]); setTableNumber(''); setFormData({ fullName: '', phoneNumber: '', whatsappNumber: '', address: '' }); setIsPaid(false); };
-    const handleSavePrintSettings = (s: any) => { setPrintSettings(s); localStorage.setItem('pos_print_settings', JSON.stringify(s)); setShowPrintSettings(false); };
+    const handleSavePrintSettings = (s: any) => { setPrintSettings(s); localStorage.setItem('pos_print_settings', JSON.stringify(s)); };
     const handleSaveStationConfig = (c: any) => { setStationConfig(c); localStorage.setItem('pos_station_config', JSON.stringify(c)); if (cart.length === 0) { setIsPaid(c.defaultPaymentPaid); if (c.defaultOrderType) setOrderType(c.defaultOrderType); } };
     const handleManualPrint = (o: any) => {
         const type = o.deliveryMethod || o.orderType || 'dine_in';
