@@ -31,6 +31,7 @@ interface CartSectionProps {
     setIsPaid: (val: boolean) => void;
     isEditing?: boolean;
     onOpenPrintSettings: () => void;
+    predictedOrderNumber?: string;
 }
 
 const CartSection: FC<CartSectionProps> = ({
@@ -52,7 +53,8 @@ const CartSection: FC<CartSectionProps> = ({
     isPaid,
     setIsPaid,
     isEditing,
-    onOpenPrintSettings
+    onOpenPrintSettings,
+    predictedOrderNumber
 }) => {
     return (
         <div className="flex flex-col h-full">
@@ -214,7 +216,7 @@ const CartSection: FC<CartSectionProps> = ({
                 <button
                     onClick={handlePlaceOrder}
                     disabled={cart.length === 0 || isPlacing}
-                    className={`w-full py-3 lg:py-5 rounded-xl lg:rounded-2xl font-black uppercase tracking-[0.2em] text-[10px] lg:text-sm transition-all flex items-center justify-center gap-2 relative overflow-hidden group/btn ${orderSuccess
+                    className={`w-full py-3 lg:py-5 rounded-xl lg:rounded-2xl font-black uppercase tracking-[0.2em] text-[10px] lg:text-sm transition-all flex flex-col items-center justify-center gap-0.5 relative overflow-hidden group/btn ${orderSuccess
                         ? 'bg-green-500 text-white'
                         : 'bg-primary text-black hover:scale-[1.02] shadow-[0_10px_30px_rgba(212,175,55,0.2)] active:scale-95'
                         } disabled:opacity-30 cursor-pointer`}
@@ -224,7 +226,12 @@ const CartSection: FC<CartSectionProps> = ({
                     ) : orderSuccess ? (
                         "ORDER PLACED"
                     ) : (
-                        isEditing ? "SAVE UPDATED ORDER" : "PLACE & PRINT"
+                        <>
+                            <span>{isEditing ? "SAVE UPDATED ORDER" : "PLACE & PRINT"}</span>
+                            {!isEditing && predictedOrderNumber && (
+                                <span className="text-[7px] lg:text-[9px] opacity-60 font-bold tracking-widest">NEXT: #{predictedOrderNumber}</span>
+                            )}
+                        </>
                     )}
                 </button>
             </div>

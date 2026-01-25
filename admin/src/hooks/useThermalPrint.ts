@@ -14,7 +14,7 @@ export const useThermalPrint = () => {
     const [isPrinting, setIsPrinting] = useState(false);
     const [activePrintType, setActivePrintType] = useState<'customer' | 'kot' | 'all'>('all');
 
-    const printOrder = async (order: any, type: 'customer' | 'kot' | 'all' = 'all', delay: number = 500) => {
+    const printOrder = async (order: any, type: 'customer' | 'kot' | 'all' = 'all', delay: number = 50) => {
         if (!order) return;
 
         setLastOrder(order);
@@ -47,6 +47,7 @@ export const useThermalPrint = () => {
         }
 
         // Fallback to standard browser printing
+        // We need a tiny delay (50ms) to allow React to render the OrderReceipts component with the new data
         setTimeout(() => {
             window.print();
             setIsPrinting(false);
