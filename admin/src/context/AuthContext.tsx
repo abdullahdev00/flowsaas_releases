@@ -13,6 +13,8 @@ interface AuthContextType {
     loading: boolean;
     name: string | null;
     walletBalance: number;
+    shiftStart: string | null;
+    shiftEnd: string | null;
 }
 
 const AuthContext = createContext<AuthContextType>({
@@ -24,7 +26,9 @@ const AuthContext = createContext<AuthContextType>({
     deliveryMethodAccess: [],
     loading: true,
     name: null,
-    walletBalance: 0
+    walletBalance: 0,
+    shiftStart: null,
+    shiftEnd: null
 });
 
 export const useAuth = () => useContext(AuthContext);
@@ -39,6 +43,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const [loading, setLoading] = useState(true);
     const [name, setName] = useState<string | null>(null);
     const [walletBalance, setWalletBalance] = useState(0);
+    const [shiftStart, setShiftStart] = useState<string | null>(null);
+    const [shiftEnd, setShiftEnd] = useState<string | null>(null);
 
     useEffect(() => {
         let authUnsubscribe: () => void;
@@ -61,6 +67,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
                         setDeliveryMethodAccess(data.deliveryMethodAccess || []);
                         setName(data.displayName || data.name || currentUser.displayName || 'Admin');
                         setWalletBalance(data.walletBalance || 0);
+                        setShiftStart(data.shiftStart || '10:00');
+                        setShiftEnd(data.shiftEnd || '22:00');
                     } else {
                         // Handle case where user is authenticated but no doc exists (fallback to claims)
                         currentUser.getIdTokenResult().then(token => {
@@ -72,10 +80,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
                                 setDeliveryMethodAccess([]);
                                 setName(currentUser.displayName || 'Superadmin');
                                 setWalletBalance(0);
+                                setShiftStart(null);
+                                setShiftEnd(null);
                             } else {
                                 setIsAdmin(false);
                                 setRole(null);
                                 setWalletBalance(0);
+                                setShiftStart(null);
+                                setShiftEnd(null);
                             }
                         });
                     }
@@ -90,6 +102,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
                 setPermissions([]);
                 setName(null);
                 setWalletBalance(0);
+                setShiftStart(null);
+                setShiftEnd(null);
                 setLoading(false);
             }
         });
@@ -101,7 +115,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }, []);
 
     return (
-        <AuthContext.Provider value={{ user, isAdmin, role, permissions, categoryAccess, deliveryMethodAccess, loading, name, walletBalance }}>
+        <AuthContext.Provider value={{
+            user, isAdmin, role, permissions, categoryAccess, deliveryMethodAccess,
+            loading, name, walletBalance, shiftStart, shiftEnd
+        }}>
             {children}
         </AuthContext.Provider>
     );

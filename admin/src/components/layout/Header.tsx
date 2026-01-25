@@ -4,11 +4,24 @@ import { useSearch } from '../../context/SearchContext';
 import { useLocation } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import ConfirmationModal from '../ui/ConfirmationModal';
-import { Menu, Search, LogOut, Sun, Moon, ShieldCheck } from 'lucide-react';
+import { doc, setDoc, serverTimestamp } from 'firebase/firestore';
+import { format } from 'date-fns';
+import { useConfig } from '../../context/ConfigContext';
 import { useTheme } from '../../context/ThemeContext';
 import { usePlan } from '../../context/PlanContext';
 import PlanModal from './PlanModal';
-import { useConfig } from '../../context/ConfigContext';
+import { db } from '../../firebase';
+import {
+    Menu,
+    Search,
+    LogOut,
+    Sun,
+    Moon,
+    ShieldCheck,
+    Clock,
+    Timer,
+    CheckCircle2
+} from 'lucide-react';
 
 interface HeaderProps {
     onMenuClick: () => void;
@@ -16,8 +29,9 @@ interface HeaderProps {
 
 export default function Header({ onMenuClick }: HeaderProps) {
     const { searchQuery, setSearchQuery } = useSearch();
-    const { name, role, user, permissions, walletBalance } = useAuth();
+    const { name, role, user, permissions, walletBalance, shiftStart, shiftEnd } = useAuth();
     const { theme, toggleTheme } = useTheme();
+    const [isCheckingOut, setIsCheckingOut] = useState(false);
     const { plan, isExpired } = usePlan();
     const location = useLocation();
     const [isLogoutModalOpen, setIsLogoutModalOpen] = useState(false);
@@ -156,6 +170,71 @@ export default function Header({ onMenuClick }: HeaderProps) {
                                                 {walletBalance?.toLocaleString()}
                                             </span>
                                         </div>
+
+                                        {/* Shift Timing & Self Check-out */}
+                                        {shiftStart && shiftEnd && (
+                                            <div className="pt-3 border-t border-border-subtle/50 space-y-3">
+                                                <div className="flex items-center justify-between">
+                                                    <div className="flex items-center gap-1.5">
+                                                        <Timer size={12} className="text-primary opacity-60" />
+                                                        <span className="text-[9px] font-black text-text-muted uppercase tracking-widest">Shift Hours</span>
+                                                    </div>
+                                                    <span className="text-[10px] font-black text-text-main tracking-tighter uppercase whitespace-nowrap">
+                                                        {shiftStart} — {shiftEnd}
+                                                    </span>
+                                                </div>
+
+                                                {(() => {
+                                                    const now = new Date();
+                                                    const [endH, endM] = shiftEnd.split(':').map(Number);
+                                                    const endTime = new Date();
+                                                    endTime.setHours(endH, endM, 0, 0);
+
+                                                    if (now > endTime) {
+                                                        return (
+                                                            <button
+                                                                onClick={async (e) => {
+                                                                    e.stopPropagation();
+                                                                    if (isCheckingOut) return;
+                                                                    setIsCheckingOut(true);
+                                                                    try {
+                                                                        const dateStr = format(new Date(), 'yyyy-MM-dd');
+                                                                        const docId = `${user?.email?.toLowerCase()}_${dateStr}`;
+                                                                        await setDoc(doc(db, 'staff_attendance', docId), {
+                                                                            checkOutTime: serverTimestamp()
+                                                                        }, { merge: true });
+                                                                        alert("Check-out successful! Alhumdullilah.");
+                                                                        setIsProfileOpen(false);
+                                                                    } catch (err) {
+                                                                        console.error(err);
+                                                                        alert("Check-out failed. Please try again.");
+                                                                    } finally {
+                                                                        setIsCheckingOut(false);
+                                                                    }
+                                                                }}
+                                                                disabled={isCheckingOut}
+                                                                className="w-full flex items-center justify-center gap-2 py-2.5 rounded-xl bg-green-500/10 hover:bg-green-500 text-green-500 hover:text-white border border-green-500/20 transition-all duration-300 cursor-pointer shadow-lg shadow-green-500/5 group/checkout"
+                                                            >
+                                                                {isCheckingOut ? (
+                                                                    <div className="size-3 border-2 border-current border-t-transparent rounded-full animate-spin"></div>
+                                                                ) : (
+                                                                    <>
+                                                                        <CheckCircle2 size={12} className="group-hover/checkout:scale-110 transition-transform" />
+                                                                        <span className="text-[9px] font-black uppercase tracking-widest">Self Check-out</span>
+                                                                    </>
+                                                                )}
+                                                            </button>
+                                                        );
+                                                    }
+                                                    return (
+                                                        <div className="flex items-center gap-2 px-3 py-2 bg-surface-light border border-border-subtle rounded-xl opacity-60">
+                                                            <Clock size={12} className="text-text-muted" />
+                                                            <span className="text-[8px] font-black text-text-muted uppercase tracking-widest">Duty in progress</span>
+                                                        </div>
+                                                    );
+                                                })()}
+                                            </div>
+                                        )}
                                         <div className="pt-3 border-t border-border-subtle/50">
                                             <span className="text-[9px] font-black text-text-muted uppercase tracking-widest block mb-2">Active Permissions</span>
                                             <div className="flex flex-wrap gap-1.5">
