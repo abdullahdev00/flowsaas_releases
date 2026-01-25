@@ -93,7 +93,6 @@ export default function OrderTaker() {
     const [activeTab, setActiveTab] = useState<'menu' | 'cart'>('menu');
     const [isFullScreen, setIsFullScreen] = useState(false);
     const [isDetailsHidden, setIsDetailsHidden] = useState(() => localStorage.getItem('pos_details_hidden') === 'true');
-    const [predictedOrderNumber, setPredictedOrderNumber] = useState('...');
 
     useEffect(() => {
         document.body.style.overflow = isFullScreen ? 'hidden' : 'unset';
@@ -150,13 +149,6 @@ export default function OrderTaker() {
 
         const unsubSettings = onSnapshot(doc(db, 'settings', 'restaurant'), (doc) => { if (doc.exists()) setSettings(doc.data()); });
 
-        const unsubCounters = onSnapshot(doc(db, 'settings', 'counters'), (snapshot) => {
-            if (snapshot.exists()) {
-                const next = (snapshot.data().lastOrderNumber || 0) + 1;
-                setPredictedOrderNumber(next.toString().padStart(3, '0'));
-            }
-        });
-
         const unsubActiveOrders = onSnapshot(qActiveOrders, (snapshot) => {
             const orders = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
             setActiveOrders(orders);
@@ -179,7 +171,7 @@ export default function OrderTaker() {
         document.addEventListener('mousedown', handleClickOutside);
 
         return () => {
-            unsubProducts(); unsubDeals(); unsubCategories(); unsubTables(); unsubSettings(); unsubCounters(); unsubActiveOrders();
+            unsubProducts(); unsubDeals(); unsubCategories(); unsubTables(); unsubSettings(); unsubActiveOrders();
             document.removeEventListener('mousedown', handleClickOutside);
         };
     }, []);
@@ -295,7 +287,7 @@ export default function OrderTaker() {
 
             // SECURITY: Get REAL number (Block for safety)
             const getFinalNumber = async () => {
-                if (!navigator.onLine) return predictedOrderNumber || 'OFF-' + Date.now().toString().slice(-4);
+                if (!navigator.onLine) return 'OFF-' + Date.now().toString().slice(-4);
                 try {
                     const counterRef = doc(db, 'settings', 'counters');
                     return await runTransaction(db, async (t) => {
@@ -304,7 +296,7 @@ export default function OrderTaker() {
                         t.set(counterRef, { lastOrderNumber: n }, { merge: true });
                         return n.toString().padStart(3, '0');
                     });
-                } catch (err) { return predictedOrderNumber || 'ERR-' + Math.floor(Math.random() * 900); }
+                } catch (err) { return 'ERR-' + Math.floor(Math.random() * 900); }
             };
 
             const confirmedNumber = editingOrderId ? originalOrder?.orderNumber : await getFinalNumber();
@@ -415,7 +407,7 @@ export default function OrderTaker() {
                 <ProductMenu categories={filteredCategories} selectedCategory={selectedCategory} setSelectedCategory={setSelectedCategory} filteredItems={filteredItems} addToCart={addToCart} hideCategories={stationConfig.hideCategories} />
             </div>
             <div className={`flex-1 lg:flex-none w-full lg:w-auto bg-surface rounded-2xl lg:rounded-[2.5rem] border border-border-subtle flex flex-col overflow-hidden shadow-2xl relative ${activeTab === 'menu' ? 'hidden lg:flex' : 'flex'}`}>
-                <CartSection cart={cart} setCart={setCart} updateQuantity={updateQuantity} addToCart={addToCart} orderType={orderType} tableNumber={tableNumber} subtotal={subtotal} tax={tax} taxPercentage={settings?.taxPercentage ?? 0} deliveryFee={deliveryFee} packagingCharges={packagingCharges} total={total} handlePlaceOrder={handlePlaceOrder} isPlacing={isPlacing} orderSuccess={orderSuccess} isPaid={isPaid} setIsPaid={setIsPaid} isEditing={!!editingOrderId} onOpenPrintSettings={() => setShowPrintSettings(true)} predictedOrderNumber={predictedOrderNumber} />
+                <CartSection cart={cart} setCart={setCart} updateQuantity={updateQuantity} addToCart={addToCart} orderType={orderType} tableNumber={tableNumber} subtotal={subtotal} tax={tax} taxPercentage={settings?.taxPercentage ?? 0} deliveryFee={deliveryFee} packagingCharges={packagingCharges} total={total} handlePlaceOrder={handlePlaceOrder} isPlacing={isPlacing} orderSuccess={orderSuccess} isPaid={isPaid} setIsPaid={setIsPaid} isEditing={!!editingOrderId} onOpenPrintSettings={() => setShowPrintSettings(true)} />
             </div>
             <OrderReceipts order={lastPlacedOrder} settings={settings || globalSettings} receiptSettings={receiptSettings} printType={activePrintType} />
             <PrintSettingsModal isOpen={showPrintSettings} onClose={() => setShowPrintSettings(false)} settings={printSettings} onSave={handleSavePrintSettings} />

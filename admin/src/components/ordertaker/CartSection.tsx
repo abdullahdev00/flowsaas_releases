@@ -1,7 +1,6 @@
 import type { FC } from 'react';
 import {
     Edit,
-    ShoppingCart,
     Trash2,
     Settings,
     Utensils,
@@ -31,7 +30,6 @@ interface CartSectionProps {
     setIsPaid: (val: boolean) => void;
     isEditing?: boolean;
     onOpenPrintSettings: () => void;
-    predictedOrderNumber?: string;
 }
 
 const CartSection: FC<CartSectionProps> = ({
@@ -53,59 +51,54 @@ const CartSection: FC<CartSectionProps> = ({
     isPaid,
     setIsPaid,
     isEditing,
-    onOpenPrintSettings,
-    predictedOrderNumber
+    onOpenPrintSettings
 }) => {
     return (
         <div className="flex flex-col h-full">
-            <div className="p-2 lg:p-7 border-b border-border-subtle bg-gradient-to-b from-primary/5 to-transparent">
-                <div className="flex items-center justify-between mb-1.5">
-                    <h3 className="text-text-main font-black uppercase tracking-widest flex items-center gap-1.5 text-[8.5px] lg:text-sm">
-                        <span className="p-1 rounded-lg bg-primary/10 text-primary">
-                            {isEditing ? (
-                                <Edit className="block w-[13px] h-[13px] lg:w-4 lg:h-4" />
+            <div className="p-3 lg:p-4 border-b border-border-subtle bg-gradient-to-b from-primary/5 to-transparent flex items-center justify-between gap-4">
+                <div className="flex items-center gap-2 min-w-0">
+                    <div className="flex items-center gap-2 px-3 py-2 rounded-xl bg-primary/10 border border-primary/20 shrink-0 shadow-lg shadow-primary/5">
+                        <span className="text-primary">
+                            {orderType === 'dine_in' ? (
+                                <Utensils className="w-3.5 h-3.5 lg:w-4 lg:h-4" />
+                            ) : orderType === 'pickup' ? (
+                                <ShoppingBag className="w-3.5 h-3.5 lg:w-4 lg:h-4" />
                             ) : (
-                                <ShoppingCart className="block w-[13px] h-[13px] lg:w-4 lg:h-4" />
+                                <Bike className="w-3.5 h-3.5 lg:w-4 lg:h-4" />
                             )}
                         </span>
-                        {isEditing ? 'Updating Order' : 'Active Order'}
-                    </h3>
-                    <div className="flex items-center gap-2 lg:gap-3">
-                        {cart.length > 0 && (
-                            <button
-                                onClick={() => setCart([])}
-                                title="Clear Cart"
-                                className="size-9 lg:size-11 rounded-2xl border border-red-500/20 text-red-500 hover:bg-red-500 hover:text-white transition-all flex items-center justify-center cursor-pointer shadow-lg shadow-red-500/5 active:scale-95 bg-red-500/5 group/clear"
-                            >
-                                <Trash2 className="w-4 h-4 lg:w-5 lg:h-5 group-hover/clear:rotate-12 transition-transform" />
-                            </button>
-                        )}
-                        <button
-                            onClick={onOpenPrintSettings}
-                            title="Print Settings"
-                            className="size-9 lg:size-11 rounded-2xl border border-border-subtle text-text-muted hover:text-text-main hover:border-primary/40 transition-all flex items-center justify-center cursor-pointer shadow-lg shadow-black/5 active:scale-95 bg-surface-light group/sets"
-                        >
-                            <Settings className="w-4 h-4 lg:w-5 lg:h-5 group-hover/sets:rotate-90 transition-transform duration-500" />
-                        </button>
+                        <h3 className="text-primary font-black uppercase tracking-widest text-[9px] lg:text-xs truncate">
+                            {orderType.replace('_', ' ')}
+                            {orderType === 'dine_in' && tableNumber && (
+                                <span className="text-text-main ml-1.5 pl-1.5 border-l border-primary/20">T-{tableNumber}</span>
+                            )}
+                        </h3>
                     </div>
-
+                    {isEditing && (
+                        <div className="flex items-center gap-1.5 px-2 py-1 bg-orange-500/10 border border-orange-500/20 rounded-lg animate-pulse">
+                            <Edit className="w-2.5 h-2.5 text-orange-500" />
+                            <span className="text-[8px] font-black text-orange-500 uppercase tracking-tighter">Editing</span>
+                        </div>
+                    )}
                 </div>
 
-                {/* Order Type Badge */}
-                <div className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-lg bg-primary/5 border border-primary/20">
-                    <span className="text-primary">
-                        {orderType === 'dine_in' ? (
-                            <Utensils className="w-2.5 h-2.5" />
-                        ) : orderType === 'pickup' ? (
-                            <ShoppingBag className="w-2.5 h-2.5" />
-                        ) : (
-                            <Bike className="w-2.5 h-2.5" />
-                        )}
-                    </span>
-                    <span className="text-[7px] font-black text-primary uppercase tracking-widest">{orderType.replace('_', ' ')}</span>
-                    {orderType === 'dine_in' && tableNumber && (
-                        <span className="ml-1 pl-1 border-l border-primary/20 text-text-main font-bold text-[7px]">T-{tableNumber}</span>
+                <div className="flex items-center gap-2 lg:gap-3 shrink-0">
+                    {cart.length > 0 && (
+                        <button
+                            onClick={() => setCart([])}
+                            title="Clear Cart"
+                            className="size-9 lg:size-11 rounded-2xl border border-red-500/20 text-red-500 hover:bg-red-500 hover:text-white transition-all flex items-center justify-center cursor-pointer shadow-lg shadow-red-500/5 active:scale-95 bg-red-500/5 group/clear"
+                        >
+                            <Trash2 className="w-4 h-4 lg:w-5 lg:h-5" />
+                        </button>
                     )}
+                    <button
+                        onClick={onOpenPrintSettings}
+                        title="Print Settings"
+                        className="size-9 lg:size-11 rounded-2xl border border-border-subtle text-text-muted hover:text-text-main hover:border-primary/40 transition-all flex items-center justify-center cursor-pointer shadow-lg shadow-black/5 active:scale-95 bg-surface-light"
+                    >
+                        <Settings className="w-4 h-4 lg:w-5 lg:h-5" />
+                    </button>
                 </div>
             </div>
 
@@ -169,10 +162,12 @@ const CartSection: FC<CartSectionProps> = ({
                         <span>Subtotal</span>
                         <span className="text-text-main font-mono">Rs. {subtotal.toFixed(0)}</span>
                     </div>
-                    <div className="flex justify-between text-[7.5px] lg:text-[11px] text-text-muted font-bold uppercase tracking-wider">
-                        <span>Tax ({taxPercentage}%)</span>
-                        <span className="text-text-main font-mono">Rs. {tax.toFixed(0)}</span>
-                    </div>
+                    {tax > 0 && (
+                        <div className="flex justify-between text-[7.5px] lg:text-[11px] text-text-muted font-bold uppercase tracking-wider">
+                            <span>Tax ({taxPercentage}%)</span>
+                            <span className="text-text-main font-mono">Rs. {tax.toFixed(0)}</span>
+                        </div>
+                    )}
                     {deliveryFee > 0 && (
                         <div className="flex justify-between text-[7.5px] lg:text-[11px] text-text-muted font-bold uppercase tracking-wider">
                             <span>Delivery Fee</span>
@@ -226,12 +221,7 @@ const CartSection: FC<CartSectionProps> = ({
                     ) : orderSuccess ? (
                         "ORDER PLACED"
                     ) : (
-                        <>
-                            <span>{isEditing ? "SAVE UPDATED ORDER" : "PLACE & PRINT"}</span>
-                            {!isEditing && predictedOrderNumber && (
-                                <span className="text-[7px] lg:text-[9px] opacity-60 font-bold tracking-widest">NEXT: #{predictedOrderNumber}</span>
-                            )}
-                        </>
+                        <span>{isEditing ? "SAVE UPDATED ORDER" : "PLACE & PRINT"}</span>
                     )}
                 </button>
             </div>
