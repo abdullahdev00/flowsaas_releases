@@ -1,10 +1,10 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { auth } from '../../firebase';
 import { useSearch } from '../../context/SearchContext';
 import { useLocation } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import ConfirmationModal from '../ui/ConfirmationModal';
-import { doc, setDoc, serverTimestamp } from 'firebase/firestore';
+import { doc, setDoc, serverTimestamp, onSnapshot } from 'firebase/firestore';
 import { format } from 'date-fns';
 import { useConfig } from '../../context/ConfigContext';
 import { useTheme } from '../../context/ThemeContext';
@@ -39,6 +39,18 @@ export default function Header({ onMenuClick }: HeaderProps) {
     const [isPlanModalOpen, setIsPlanModalOpen] = useState(false);
     const { settings } = useConfig();
     const isShopOpen = settings?.isOpen ?? false;
+    const [todayAttendance, setTodayAttendance] = useState<any>(null);
+
+    // Listen to today's attendance for the logged-in user
+    useEffect(() => {
+        if (!user?.email) return;
+        const dateStr = format(new Date(), 'yyyy-MM-dd');
+        const docId = `${user.email.toLowerCase()}_${dateStr}`;
+        const unsub = onSnapshot(doc(db, 'staff_attendance', docId), (snap) => {
+            setTodayAttendance(snap.exists() ? snap.data() : null);
+        });
+        return () => unsub();
+    }, [user?.email]);
 
     const staffName = name && name !== 'Admin' && name !== 'Superadmin'
         ? name
@@ -185,11 +197,36 @@ export default function Header({ onMenuClick }: HeaderProps) {
                                                 </div>
 
                                                 {(() => {
+                                                    // 1. Check if checked in
+                                                    if (!todayAttendance) {
+                                                        return (
+                                                            <div className="flex items-center gap-2 px-3 py-2 bg-yellow-500/5 border border-yellow-500/20 rounded-xl">
+                                                                <Clock size={12} className="text-yellow-500" />
+                                                                <span className="text-[8px] font-black text-yellow-600 uppercase tracking-widest leading-tight">
+                                                                    Check-in Required <br /> (From Staff Page)
+                                                                </span>
+                                                            </div>
+                                                        );
+                                                    }
+
+                                                    // 2. Check if already checked out
+                                                    if (todayAttendance.checkOutTime) {
+                                                        return (
+                                                            <div className="flex items-center gap-2 px-3 py-2 bg-green-500/5 border border-green-500/20 rounded-xl">
+                                                                <CheckCircle2 size={12} className="text-green-500" />
+                                                                <span className="text-[8px] font-black text-green-500 uppercase tracking-widest">
+                                                                    Shift Completed ✓
+                                                                </span>
+                                                            </div>
+                                                        );
+                                                    }
+
                                                     const now = new Date();
                                                     const [endH, endM] = shiftEnd.split(':').map(Number);
                                                     const endTime = new Date();
                                                     endTime.setHours(endH, endM, 0, 0);
 
+                                                    // 3. Past shift time? Allow checkout
                                                     if (now > endTime) {
                                                         return (
                                                             <button
@@ -226,6 +263,8 @@ export default function Header({ onMenuClick }: HeaderProps) {
                                                             </button>
                                                         );
                                                     }
+
+                                                    // 4. Before shift end
                                                     return (
                                                         <div className="flex items-center gap-2 px-3 py-2 bg-surface-light border border-border-subtle rounded-xl opacity-60">
                                                             <Clock size={12} className="text-text-muted" />
