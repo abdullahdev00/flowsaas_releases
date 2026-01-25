@@ -176,15 +176,17 @@ export default function Header({ onMenuClick }: HeaderProps) {
                                                 {role || 'Standard'}
                                             </span>
                                         </div>
-                                        <div className="flex items-center justify-between">
-                                            <span className="text-[9px] font-black text-text-muted uppercase tracking-widest">Handover Due</span>
-                                            <span className={`px-2 py-0.5 rounded-md text-[10px] font-black tracking-tighter ${walletBalance > 0 ? 'bg-green-500/10 text-green-500 border border-green-500/20' : 'bg-surface-light text-text-muted'}`}>
-                                                {walletBalance?.toLocaleString()}
-                                            </span>
-                                        </div>
+                                        {role !== 'superadmin' && (
+                                            <div className="flex items-center justify-between">
+                                                <span className="text-[9px] font-black text-text-muted uppercase tracking-widest">Handover Due</span>
+                                                <span className={`px-2 py-0.5 rounded-md text-[10px] font-black tracking-tighter ${walletBalance > 0 ? 'bg-green-500/10 text-green-500 border border-green-500/20' : 'bg-surface-light text-text-muted'}`}>
+                                                    {walletBalance?.toLocaleString()}
+                                                </span>
+                                            </div>
+                                        )}
 
                                         {/* Shift Timing & Self Check-out */}
-                                        {shiftStart && shiftEnd && (
+                                        {role !== 'superadmin' && shiftStart && shiftEnd && (
                                             <div className="pt-3 border-t border-border-subtle/50 space-y-3">
                                                 <div className="flex items-center justify-between">
                                                     <div className="flex items-center gap-1.5">

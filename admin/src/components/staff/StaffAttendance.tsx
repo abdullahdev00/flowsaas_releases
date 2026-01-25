@@ -1,4 +1,5 @@
-import { ChevronLeft, ChevronRight, CheckCircle2, XCircle, AlertCircle, Clock, CreditCard, Briefcase } from 'lucide-react';
+import { useState } from 'react';
+import { ChevronLeft, ChevronRight, CheckCircle2, XCircle, AlertCircle, Clock, CreditCard, Briefcase, Loader2 } from 'lucide-react';
 import { format } from 'date-fns';
 import type { Staff, AttendanceRecord } from './types';
 
@@ -23,6 +24,22 @@ export default function StaffAttendance({
     onMarkAttendance,
     onCheckOut
 }: StaffAttendanceProps) {
+    const [processingIds, setProcessingIds] = useState<Set<string>>(new Set());
+
+    const handleCheckOutInternal = async (staff: Staff) => {
+        setProcessingIds(prev => new Set(prev).add(staff.id));
+        try {
+            await onCheckOut(staff);
+        } catch (error) {
+            console.error("Check-out error:", error);
+        } finally {
+            setProcessingIds(prev => {
+                const next = new Set(prev);
+                next.delete(staff.id);
+                return next;
+            });
+        }
+    };
 
     const getRoleBadgeColor = (role: string) => {
         switch (role) {
@@ -208,11 +225,16 @@ export default function StaffAttendance({
                                     {/* Checkout Button - Full width on mobile if present */}
                                     {(record?.status === 'present' || record?.status === 'half-day') && !record.checkOutTime && (
                                         <button
-                                            onClick={() => onCheckOut(member)}
-                                            className="cursor-pointer w-full md:w-auto h-12 md:h-10 flex items-center justify-center gap-2 px-6 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all bg-orange-500 text-black shadow-lg shadow-orange-500/20 hover:bg-orange-600 animate-in zoom-in-95"
+                                            onClick={() => handleCheckOutInternal(member)}
+                                            disabled={processingIds.has(member.id)}
+                                            className="cursor-pointer w-full md:w-auto h-12 md:h-10 flex items-center justify-center gap-2 px-6 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all bg-orange-500 text-black shadow-lg shadow-orange-500/20 hover:bg-orange-600 animate-in zoom-in-95 disabled:opacity-50 disabled:cursor-not-allowed"
                                         >
-                                            <CreditCard className="size-4" />
-                                            Check Out Now
+                                            {processingIds.has(member.id) ? (
+                                                <Loader2 className="size-4 animate-spin" />
+                                            ) : (
+                                                <CreditCard className="size-4" />
+                                            )}
+                                            {processingIds.has(member.id) ? 'Processing...' : 'Check Out Now'}
                                         </button>
                                     )}
                                 </div>

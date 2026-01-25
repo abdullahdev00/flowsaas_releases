@@ -40,7 +40,7 @@ import type { MenuItem, Category, Customer, Table, CartItem, OrderType, Variant 
 
 export default function OrderTaker() {
     const { searchQuery } = useSearch();
-    const { user, deliveryMethodAccess, categoryAccess } = useAuth();
+    const { user, deliveryMethodAccess, categoryAccess, role } = useAuth();
     const { settings: globalSettings, receiptSettings } = useConfig();
     const [menuItems, setMenuItems] = useState<MenuItem[]>([]);
 
@@ -730,7 +730,7 @@ export default function OrderTaker() {
                 }
 
                 // 2.5 Update Staff Wallet Balance
-                if (isPaid && user?.email) {
+                if (isPaid && user?.email && role !== 'superadmin') {
                     const staffRef = doc(db, 'admins', user.email.toLowerCase());
                     await updateDoc(staffRef, {
                         walletBalance: increment(total || 0)

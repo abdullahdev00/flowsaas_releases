@@ -360,7 +360,7 @@ export default function StaffManagement() {
             {/* Content Area */}
             {currentView === 'attendance' ? (
                 <StaffAttendance
-                    staffList={filteredStaff}
+                    staffList={filteredStaff.filter(s => s.role !== 'superadmin')}
                     loading={loading}
                     selectedDate={selectedDate}
                     setSelectedDate={setSelectedDate}
@@ -371,7 +371,7 @@ export default function StaffManagement() {
                 />
             ) : currentView === 'cash' ? (
                 <StaffCashReconciliation
-                    staffList={filteredStaff}
+                    staffList={filteredStaff.filter(s => s.role !== 'superadmin')}
                     loading={loading}
                 />
             ) : (
