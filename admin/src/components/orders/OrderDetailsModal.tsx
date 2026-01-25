@@ -114,11 +114,11 @@ export default function OrderDetailsModal({ order: initialOrder, onClose }: Orde
     };
 
     return (
-        <div className="fixed inset-0 z-[150] flex items-center justify-center p-4">
-            <div className="absolute inset-0 bg-black/60 backdrop-blur-sm no-print" onClick={onClose}></div>
-
-            {/* Print Friendly Component */}
+        <div className="fixed inset-0 z-[150] flex items-center justify-center p-4 print:block print:p-0">
+            {/* Print Friendly Component - Moved to top and absolute */}
             <OrderReceipts order={order} settings={settings} receiptSettings={receiptSettings} printType={activePrintType} />
+
+            <div className="absolute inset-0 bg-black/60 backdrop-blur-sm no-print" onClick={onClose}></div>
 
             <div className="relative bg-surface border border-border-subtle w-full max-w-2xl rounded-2xl md:rounded-3xl overflow-hidden shadow-2xl animate-in zoom-in-95 duration-200 no-print flex flex-col max-h-[90vh]">
                 {/* Header */}
