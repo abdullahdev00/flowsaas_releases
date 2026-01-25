@@ -110,14 +110,16 @@ export default function Header({ onMenuClick }: HeaderProps) {
 
             {/* Right Side Actions */}
             <div className="flex items-center gap-2 md:gap-4">
-                <button
-                    onClick={() => setIsPlanModalOpen(true)}
-                    className={`p-2.5 rounded-xl border border-border-subtle ${isExpired ? 'text-red-500 bg-red-500/10' : 'text-primary bg-primary/10'} hover:bg-surface-lighter transition-all cursor-pointer shadow-sm flex items-center gap-2 group`}
-                    title="View System Plan"
-                >
-                    <ShieldCheck size={20} className="group-hover:scale-110 transition-transform" />
-                    <span className="hidden md:inline text-[9px] font-black uppercase tracking-widest">{isExpired ? 'Expired' : (plan?.name || 'Plan')}</span>
-                </button>
+                {role === 'superadmin' && (
+                    <button
+                        onClick={() => setIsPlanModalOpen(true)}
+                        className={`p-2.5 rounded-xl border border-border-subtle ${isExpired ? 'text-red-500 bg-red-500/10' : 'text-primary bg-primary/10'} hover:bg-surface-lighter transition-all cursor-pointer shadow-sm flex items-center gap-2 group`}
+                        title="View System Plan"
+                    >
+                        <ShieldCheck size={20} className="group-hover:scale-110 transition-transform" />
+                        <span className="hidden md:inline text-[9px] font-black uppercase tracking-widest">{isExpired ? 'Expired' : (plan?.name || 'Plan')}</span>
+                    </button>
+                )}
 
                 <button
                     onClick={toggleTheme}
