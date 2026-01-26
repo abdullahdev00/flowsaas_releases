@@ -92,18 +92,33 @@ export default function OrderDetailsModal({ order: initialOrder, onClose }: Orde
                 user: { uid: staffInfo.uid, name: staffInfo.name }
             };
 
+            const isPaid = newStatus === 'paid';
+
             await updateDoc(orderRef, {
                 paymentStatus: newStatus,
+                riderPaymentStatus: isPaid ? 'settled' : 'pending',
                 updatedAt: serverTimestamp(),
                 timeline: arrayUnion(timelineEntry)
             });
 
-            // 1.5 Update Staff Wallet Balance
+            // 1.5 Wallet Allocation & Handover Logic
             if (user?.email) {
-                const staffRef = doc(db, 'admins', user.email.toLowerCase());
-                await updateDoc(staffRef, {
-                    walletBalance: increment(newStatus === 'paid' ? (total || 0) : -(total || 0))
+                const adminRef = doc(db, 'admins', user.email.toLowerCase());
+                const amount = Number(total || 0);
+                const isPaid = newStatus === 'paid';
+
+                // 1. Mark Admin's hand as carrying the cash (+ on Paid, - on Unpaid)
+                await updateDoc(adminRef, {
+                    walletBalance: increment(isPaid ? amount : -amount)
                 });
+
+                // 2. Clear Staff/Rider debt automatically (Handover)
+                if (order.riderId && order.riderId.toLowerCase() !== user.email.toLowerCase()) {
+                    const riderRef = doc(db, 'admins', order.riderId.toLowerCase());
+                    await updateDoc(riderRef, {
+                        walletBalance: increment(isPaid ? -amount : amount)
+                    });
+                }
             }
 
             // 2. Sync history locally as well

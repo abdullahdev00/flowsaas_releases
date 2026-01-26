@@ -224,25 +224,41 @@ export const DispatchOrderCard: React.FC<DispatchOrderCardProps> = ({
             </div>
 
             {/* Payment Status Bar */}
-            <div className={`px-6 py-3 flex items-center justify-between border-t border-border-subtle ${order.paymentStatus === 'paid' ? 'bg-green-500/10' : 'bg-red-500/10'}`}>
-                <div className="flex items-center gap-2">
-                    <span className={`size-2 rounded-full ${order.paymentStatus === 'paid' ? 'bg-green-500 animate-pulse' : 'bg-red-500 animate-pulse'}`}></span>
-                    <span className={`text-[10px] font-black uppercase tracking-widest ${order.paymentStatus === 'paid' ? 'text-green-500' : 'text-red-500'}`}>
-                        {order.paymentStatus === 'paid' ? 'Paid' : 'Unpaid'}
-                    </span>
-                </div>
-                {role !== 'rider' && (
-                    <button
-                        onClick={(e) => {
-                            e.stopPropagation();
-                            handlePaymentClick(order.paymentStatus === 'paid' ? 'unpaid' : 'paid');
-                        }}
-                        className="text-[9px] font-black uppercase tracking-tighter text-text-muted hover:text-text-main transition-colors cursor-pointer"
-                    >
-                        {order.paymentStatus === 'paid' ? 'Mark as Unpaid' : 'Mark as Paid'}
-                    </button>
-                )}
-            </div>
+            {(() => {
+                const userRole = (role || '').toLowerCase();
+                const isAuthorizedForPayment = ['superadmin', 'admin', 'manager', 'general_manager', 'floor_captain', 'accountant', 'cashier'].includes(userRole);
+
+                if (isAuthorizedForPayment) {
+                    return (
+                        <div className={`px-6 py-3 flex items-center justify-between border-t border-border-subtle ${order.paymentStatus === 'paid' ? 'bg-green-500/10' : 'bg-red-500/10'}`}>
+                            <div className="flex items-center gap-2">
+                                <span className={`size-2 rounded-full ${order.paymentStatus === 'paid' ? 'bg-green-500 animate-pulse' : 'bg-red-500 animate-pulse'}`}></span>
+                                <span className={`text-[10px] font-black uppercase tracking-widest ${order.paymentStatus === 'paid' ? 'text-green-500' : 'text-red-500'}`}>
+                                    {order.paymentStatus === 'paid' ? 'Paid' : 'Unpaid'}
+                                </span>
+                            </div>
+                            <button
+                                onClick={(e) => {
+                                    e.stopPropagation();
+                                    handlePaymentClick(order.paymentStatus === 'paid' ? 'unpaid' : 'paid');
+                                }}
+                                className="text-[9px] font-black uppercase tracking-tighter text-text-muted hover:text-text-main transition-colors cursor-pointer"
+                            >
+                                {order.paymentStatus === 'paid' ? 'Mark as Unpaid' : 'Mark as Paid'}
+                            </button>
+                        </div>
+                    );
+                }
+
+                return (
+                    <div className={`px-6 py-3 flex items-center gap-2 border-t border-border-subtle ${order.paymentStatus === 'paid' ? 'bg-green-500/10' : 'bg-red-500/10'}`}>
+                        <span className={`size-2 rounded-full ${order.paymentStatus === 'paid' ? 'bg-green-500 animate-pulse' : 'bg-red-500 animate-pulse'}`}></span>
+                        <span className={`text-[10px] font-black uppercase tracking-widest ${order.paymentStatus === 'paid' ? 'text-green-500' : 'text-red-500'}`}>
+                            {order.paymentStatus === 'paid' ? 'Paid' : 'Unpaid'}
+                        </span>
+                    </div>
+                );
+            })()}
 
             {/* Actions */}
             <div className="p-5 bg-surface-lighter/50 border-t border-border-subtle">
@@ -317,7 +333,7 @@ export const DispatchOrderCard: React.FC<DispatchOrderCardProps> = ({
                 ) : (
                     /* Active Service Logic */
                     <div className="grid grid-cols-2 gap-3" onClick={(e) => e.stopPropagation()}>
-                        {role !== 'rider' && (
+                        {['superadmin', 'admin', 'manager', 'general_manager', 'floor_captain', 'accountant', 'cashier'].includes((role || '').toLowerCase()) && (
                             <button
                                 onClick={(e) => {
                                     e.stopPropagation();
@@ -333,7 +349,7 @@ export const DispatchOrderCard: React.FC<DispatchOrderCardProps> = ({
                                 e.stopPropagation();
                                 handleActionClick('completed', 'Confirm Fulfillment?', 'Confirm that the order has been completed/served.');
                             }}
-                            className={`py-4 bg-primary hover:bg-primary-light text-black font-black uppercase text-[9px] tracking-widest rounded-xl transition-all flex items-center justify-center gap-2 shadow-lg shadow-primary/20 cursor-pointer ${(role === 'rider' || role === 'staff') ? 'col-span-2' : ''}`}
+                            className={`py-4 bg-primary hover:bg-primary-light text-black font-black uppercase text-[9px] tracking-widest rounded-xl transition-all flex items-center justify-center gap-2 shadow-lg shadow-primary/20 cursor-pointer ${(['superadmin', 'admin', 'manager', 'general_manager', 'floor_captain', 'accountant', 'cashier'].includes((role || '').toLowerCase())) ? '' : 'col-span-2'}`}
                         >
                             <CheckCircle2 className="size-4" />
                             {order.deliveryMethod === 'dine_in' || order.deliveryMethod === 'dine-in' ? 'Mark Served' : 'Mark Completed'}

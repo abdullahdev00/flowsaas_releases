@@ -207,6 +207,9 @@ export default function Dispatch() {
         const myEmail = user?.email;
 
         return orders.filter(o => {
+            // CRITICAL: If the order is already marked as PAID, it is no longer a debt/transit cash
+            if (o.paymentStatus === 'paid') return false;
+
             const hasDebt = o.riderPaymentStatus === 'collected' || o.riderPaymentStatus === 'pending';
             if (!hasDebt) return false;
 
@@ -283,14 +286,16 @@ export default function Dispatch() {
             if (newStatus === 'out_for_delivery') {
                 updateData.dispatchedBy = staffInfo;
                 if (assignedRider) {
-                    updateData.riderId = assignedRider.uid || assignedRider.id;
+                    // CRITICAL: We use Email because 'admins' collection is keyed by email
+                    updateData.riderId = (assignedRider.id || assignedRider.email || assignedRider.uid).toLowerCase();
                     updateData.riderName = assignedRider.displayName || assignedRider.name || assignedRider.email;
                 } else {
                     updateData.riderId = (user?.email || staffInfo.uid).toLowerCase();
                     updateData.riderName = name || staffInfo.name;
                 }
                 updateData.pickedAt = serverTimestamp();
-                updateData.riderPaymentStatus = 'pending';
+                // If it's already paid (online/prepaid), mark as settled immediately
+                updateData.riderPaymentStatus = orderData.paymentStatus === 'paid' ? 'settled' : 'pending';
             }
 
             if (newStatus === 'completed') {
@@ -370,35 +375,24 @@ export default function Dispatch() {
 
             await updateDoc(doc(db, 'orders', orderId), updateData);
 
-            // Update Staff Wallet Balance (The one taking the cash)
+            // Wallet Allocation & Handover Logic
             if (user?.email) {
-                const staffRef = doc(db, 'admins', user.email.toLowerCase());
-                await updateDoc(staffRef, {
-                    walletBalance: increment(newPaymentStatus === 'paid' ? (order.total || 0) : -(order.total || 0))
+                const adminRef = doc(db, 'admins', user.email.toLowerCase());
+                const amount = Number(order.total || 0);
+                const isPaid = newPaymentStatus === 'paid';
+
+                // 1. Mark Admin's hand as carrying the cash (+ on Paid, - on Unpaid)
+                await updateDoc(adminRef, {
+                    walletBalance: increment(isPaid ? amount : -amount)
                 });
-            }
 
-            // If there's a rider who had collected this cash, decrement their wallet
-            if (order.riderId && order.riderPaymentStatus === 'collected' && newPaymentStatus === 'paid') {
-                try {
+                // 2. Clear Staff/Rider debt automatically (Handover)
+                // If a rider exists and is NOT the admin doing the marking
+                if (order.riderId && order.riderId.toLowerCase() !== user.email.toLowerCase()) {
                     const riderRef = doc(db, 'admins', order.riderId.toLowerCase());
                     await updateDoc(riderRef, {
-                        walletBalance: increment(-(order.total || 0))
+                        walletBalance: increment(isPaid ? -amount : amount)
                     });
-                } catch (rErr) {
-                    console.error("[Wallet] Rider balance adjust failed:", rErr);
-                }
-            }
-
-            // Reverse Logic: If moving back to unpaid, and it was previously collected by a rider
-            if (order.riderId && newPaymentStatus === 'unpaid' && order.riderPaymentStatus === 'settled') {
-                try {
-                    const riderRef = doc(db, 'admins', order.riderId.toLowerCase());
-                    await updateDoc(riderRef, {
-                        walletBalance: increment(order.total || 0)
-                    });
-                } catch (rErr) {
-                    console.error("[Wallet] Rider balance reverse failed:", rErr);
                 }
             }
         } catch (error) {

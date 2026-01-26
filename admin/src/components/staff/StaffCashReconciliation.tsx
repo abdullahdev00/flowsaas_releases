@@ -248,10 +248,21 @@ export default function StaffCashReconciliation({ staffList, loading }: StaffCas
             });
 
             const staffRef = doc(db, 'admins', staff.id);
+            const currentBalance = staff.walletBalance || 0;
+            const finalDecrement = Math.min(amount, currentBalance); // Ensure we don't go below zero
+
             await updateDoc(staffRef, {
-                walletBalance: increment(-amount),
+                walletBalance: increment(-finalDecrement),
                 lastSettledAt: serverTimestamp()
             });
+
+            // ALSO: Increment Current Admin's wallet since they are receiving the cash
+            if (currentUser?.email) {
+                const adminRef = doc(db, 'admins', currentUser.email.toLowerCase());
+                await updateDoc(adminRef, {
+                    walletBalance: increment(finalDecrement)
+                });
+            }
 
             setPartialAmounts(prev => {
                 const updated = { ...prev };
