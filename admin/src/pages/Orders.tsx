@@ -25,6 +25,8 @@ import OrderCardMobile from '../components/orders/OrderCardMobile';
 import OrderDetailsModal from '../components/orders/OrderDetailsModal';
 import OrderSkeleton from '../components/orders/OrderSkeleton';
 import ConfirmationModal from '../components/ui/ConfirmationModal';
+import OrderReceipts from '../components/orders/OrderReceipts';
+import { useConfig } from '../context/ConfigContext';
 import { updateAnalyticsVault } from '../utils/analytics_vault';
 import { processOrderInventory } from '../utils/inventory_control';
 import { useKeyboardShortcuts } from '../hooks/useKeyboardShortcuts';
@@ -43,6 +45,7 @@ export default function Orders() {
 
     const [printerStatus, setPrinterStatus] = useState(isPrinterActive());
     const { user } = useAuth();
+    const { settings, receiptSettings } = useConfig();
 
     // Confirmation Modal State
     const [confirmAction, setConfirmAction] = useState<{
@@ -64,7 +67,7 @@ export default function Orders() {
     const [limitCount, setLimitCount] = useState(20);
     const [hasMore, setHasMore] = useState(true);
     const [selectedIndex, setSelectedIndex] = useState(0);
-    const { printOrder } = useThermalPrint();
+    const { printOrder, lastOrder, activePrintType, isPrinting } = useThermalPrint();
 
     // Reset pagination when time range changes
     useEffect(() => {
@@ -524,6 +527,15 @@ export default function Orders() {
                     />
                 )
             }
+
+            {isPrinting && (
+                <OrderReceipts
+                    order={lastOrder}
+                    settings={settings}
+                    receiptSettings={receiptSettings}
+                    printType={activePrintType}
+                />
+            )}
 
             {/* Cancel Confirmation */}
             <ConfirmationModal

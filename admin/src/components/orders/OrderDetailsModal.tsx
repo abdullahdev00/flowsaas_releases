@@ -25,6 +25,7 @@ import { useAuth } from '../../context/AuthContext';
 import OrderReceipts from './OrderReceipts';
 import { useThermalPrint } from '../../hooks/useThermalPrint';
 import { useConfig } from '../../context/ConfigContext';
+import { useKeyboardShortcuts } from '../../hooks/useKeyboardShortcuts';
 
 interface OrderDetailsModalProps {
     order: any;
@@ -136,10 +137,16 @@ export default function OrderDetailsModal({ order: initialOrder, onClose }: Orde
         }
     };
 
+    useKeyboardShortcuts({
+        'escape': onClose,
+        'ctrl+p': () => handlePrint('customer'),
+        'ctrl+k': () => handlePrint('kot')
+    });
+
     return (
         <div className="fixed inset-0 z-[150] flex items-center justify-center p-4 print:block print:p-0">
-            {/* Print Friendly Component - Moved to top and absolute */}
-            <OrderReceipts order={order} settings={settings} receiptSettings={receiptSettings} printType={activePrintType} />
+            {/* Print Friendly Component - Only render when actively printing to avoid duplication */}
+            {isPrinting && <OrderReceipts order={order} settings={settings} receiptSettings={receiptSettings} printType={activePrintType} />}
 
             <div className="absolute inset-0 bg-black/60 backdrop-blur-sm no-print" onClick={onClose}></div>
 
