@@ -24,8 +24,8 @@ export default function OfflineOverlay() {
             // Increased timeout to 5s to be more forgiving for slow internet
             const timeoutId = setTimeout(() => controller.abort(), 5000);
 
-            // Using cloudflare's cdn-cgi as an alternative or just a reliable endpoint
-            await fetch('https://1.1.1.1/cdn-cgi/trace', {
+            // Using Google's favicon as a reliable, non-blocked endpoint
+            await fetch('https://www.google.com/favicon.ico', {
                 mode: 'no-cors',
                 cache: 'no-store',
                 signal: controller.signal

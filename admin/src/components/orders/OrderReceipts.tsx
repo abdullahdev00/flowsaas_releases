@@ -212,7 +212,7 @@ export default function OrderReceipts({ order, settings, receiptSettings, printT
             )}
 
             {/* SPACER IF BOTH */}
-            {showCustomer && showKot && <div className="page-break h-10"></div>}
+            {showCustomer && showKot && <div className="page-break"></div>}
 
             {/* 2. KOT (KITCHEN ORDER TICKET) */}
             {showKot && (

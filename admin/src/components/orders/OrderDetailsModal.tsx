@@ -308,22 +308,22 @@ export default function OrderDetailsModal({ order: initialOrder, onClose }: Orde
                                 <div className="space-y-3">
                                     {items.map((item: any, idx: number) => (
                                         <div key={idx} className="bg-surface-light p-4 rounded-xl border border-border-subtle space-y-3">
-                                            <div className="flex justify-between items-center">
-                                                <div className="flex items-center gap-3">
+                                            <div className="flex justify-between items-center gap-4">
+                                                <div className="flex items-center gap-3 min-w-0 flex-1 text-left">
                                                     <div className={`size-8 rounded-lg flex items-center justify-center font-black text-xs shrink-0 ${item.isGift ? 'bg-primary text-black' : 'bg-surface text-primary border border-primary/20'}`}>
                                                         {item.isGift ? (
                                                             <Gift className="w-4 h-4" />
                                                         ) : item.quantity}
                                                     </div>
-                                                    <div className="min-w-0">
+                                                    <div className="min-w-0 flex-1">
                                                         <div className="flex items-center gap-2">
-                                                            <span className="text-xs md:text-sm text-text-main font-black uppercase tracking-tight truncate">{item.title}</span>
+                                                            <span className="text-xs md:text-sm text-text-main font-black uppercase tracking-tight truncate block">{item.title}</span>
                                                             {item.isGift && (
                                                                 <span className="text-[7px] font-black bg-primary text-black px-1.5 py-0.5 rounded uppercase tracking-widest">Free</span>
                                                             )}
                                                         </div>
                                                         {item.selectedVariant && (
-                                                            <span className="block text-[8px] font-black text-primary/70 uppercase tracking-widest mt-0.5">
+                                                            <span className="block text-[8px] font-black text-primary/70 uppercase tracking-widest mt-0.5 truncate">
                                                                 Type: {item.selectedVariant.label}
                                                             </span>
                                                         )}
@@ -332,7 +332,7 @@ export default function OrderDetailsModal({ order: initialOrder, onClose }: Orde
                                                         )}
                                                     </div>
                                                 </div>
-                                                <span className={`text-xs font-black tracking-widest ${item.isGift ? 'text-green-500' : 'text-text-muted'}`}>
+                                                <span className={`text-xs font-black tracking-widest shrink-0 ${item.isGift ? 'text-green-500' : 'text-text-muted'}`}>
                                                     {item.isGift ? '0' : (item.price * item.quantity).toFixed(0)}
                                                 </span>
                                             </div>
@@ -369,14 +369,18 @@ export default function OrderDetailsModal({ order: initialOrder, onClose }: Orde
                                             <span>{(discount && discount > 0) ? `-${discount.toFixed(0)}` : '0'}</span>
                                         </div>
                                     )}
-                                    <div className="flex justify-between text-[10px] text-text-muted uppercase font-black tracking-widest">
-                                        <span>Logistics Fee</span>
-                                        <span>{deliveryFee?.toFixed(0)}</span>
-                                    </div>
-                                    <div className="flex justify-between text-[10px] text-text-muted uppercase font-black tracking-widest">
-                                        <span>Taxation</span>
-                                        <span>{tax?.toFixed(0)}</span>
-                                    </div>
+                                    {deliveryFee > 0 && (
+                                        <div className="flex justify-between text-[10px] text-text-muted uppercase font-black tracking-widest">
+                                            <span>Logistics Fee</span>
+                                            <span>{deliveryFee?.toFixed(0)}</span>
+                                        </div>
+                                    )}
+                                    {tax > 0 && (
+                                        <div className="flex justify-between text-[10px] text-text-muted uppercase font-black tracking-widest">
+                                            <span>Taxation</span>
+                                            <span>{tax?.toFixed(0)}</span>
+                                        </div>
+                                    )}
                                     {packagingCharges > 0 && (
                                         <div className="flex justify-between text-[10px] text-text-muted uppercase font-black tracking-widest">
                                             <span>Packaging Allocation</span>
