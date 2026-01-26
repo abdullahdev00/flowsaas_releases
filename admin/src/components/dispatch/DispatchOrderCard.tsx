@@ -305,15 +305,24 @@ export const DispatchOrderCard: React.FC<DispatchOrderCardProps> = ({
                                     <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 size-4 text-text-muted pointer-events-none" />
                                 </div>
                                 <button
-                                    disabled={!selectedRider}
-                                    onClick={(e) => {
+                                    disabled={!selectedRider || isUpdating}
+                                    onClick={async (e) => {
                                         e.stopPropagation();
-                                        handleActionClick('out_for_delivery', 'Assign Order?', `Assign this order to ${selectedRider?.displayName || selectedRider?.name}?`);
+                                        setIsUpdating(true);
+                                        try {
+                                            await onUpdateStatus(order.id, 'out_for_delivery', selectedRider);
+                                        } finally {
+                                            setIsUpdating(false);
+                                        }
                                     }}
                                     className="w-full py-4 bg-blue-600 hover:bg-blue-500 disabled:bg-gray-700 disabled:text-gray-500 text-white font-black uppercase text-[10px] tracking-widest rounded-xl transition-all flex items-center justify-center gap-2 shadow-lg shadow-blue-600/20 cursor-pointer"
                                 >
-                                    <UserCheck className="size-4" />
-                                    Assign to Staff
+                                    {isUpdating ? (
+                                        <div className="size-4 border-2 border-white/30 border-t-white rounded-full animate-spin"></div>
+                                    ) : (
+                                        <UserCheck className="size-4" />
+                                    )}
+                                    {isUpdating ? 'Assigning...' : 'Assign to Staff'}
                                 </button>
                             </div>
                         ) : (

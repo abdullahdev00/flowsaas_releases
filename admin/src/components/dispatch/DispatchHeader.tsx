@@ -41,7 +41,7 @@ export const DispatchHeader: React.FC<DispatchHeaderProps> = ({
                             <span className="text-[10px] font-black text-primary uppercase tracking-widest">{staffName}</span>
                         </div>
                     </div>
-                    <h1 className="text-3xl md:text-5xl font-black text-text-main tracking-tighter uppercase leading-none">
+                    <h1 className="text-xl md:text-3xl font-black text-text-main tracking-tighter uppercase leading-none">
                         Dispatch <span className="text-blue-500 italic">Terminal</span>
                     </h1>
                     <p className="text-text-muted text-[10px] md:text-xs italic font-black uppercase tracking-[0.3em] mt-2 flex items-center gap-2">

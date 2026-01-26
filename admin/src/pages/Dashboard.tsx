@@ -194,7 +194,7 @@ export default function Dashboard() {
                     icon={<Wallet size={48} />}
                     iconLabel={<DollarSign size={16} />}
                     label="24h Revenue"
-                    value={`Rs. ${stats.revenue}`}
+                    value={`${stats.revenue}`}
                     trend={stats.trend}
                     color="primary"
                 />

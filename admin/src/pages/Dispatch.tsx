@@ -12,7 +12,8 @@ import {
     arrayUnion,
     getDoc,
     or,
-    increment
+    increment,
+    runTransaction
 } from 'firebase/firestore';
 import { useAuth } from '../context/AuthContext';
 import { DispatchHeader } from '../components/dispatch/DispatchHeader';
@@ -253,19 +254,64 @@ export default function Dispatch() {
     const handleUpdateStatus = async (orderId: string, newStatus: string, assignedRider?: any) => {
         try {
             const orderRef = doc(db, 'orders', orderId);
-            const docSnap = await getDoc(orderRef);
 
+            // Use Transaction for Out for Delivery to prevent race conditions
+            if (newStatus === 'out_for_delivery') {
+                await runTransaction(db, async (transaction) => {
+                    const freshSnap = await transaction.get(orderRef);
+                    if (!freshSnap.exists()) throw "Order not found";
+                    const freshData = freshSnap.data();
+
+                    // Check if already claimed by someone else
+                    if (freshData.status === 'out_for_delivery' || freshData.riderId) {
+                        throw `Order already picked by ${freshData.riderName || 'another staff'}`;
+                    }
+
+                    // Check limits for riders
+                    if (role === 'rider' || role === 'staff') {
+                        const activeDeliveries = ridersActiveCounts[user?.uid || ''] || 0;
+                        const limit = dispatchSettings?.maxActiveOrders || 3;
+                        if (activeDeliveries >= limit) {
+                            throw `Limit reached! You can only have ${limit} active deliveries.`;
+                        }
+                    }
+
+                    const staffInfo = {
+                        uid: user?.uid || 'unknown',
+                        name: name || user?.displayName || user?.email?.split('@')[0] || 'Staff',
+                        at: new Date()
+                    };
+
+                    const updateData: any = {
+                        status: newStatus,
+                        updatedAt: serverTimestamp(),
+                        timeline: arrayUnion({
+                            status: newStatus,
+                            at: new Date(),
+                            user: staffInfo
+                        }),
+                        dispatchedBy: staffInfo,
+                        pickedAt: serverTimestamp(),
+                        riderPaymentStatus: freshData.paymentStatus === 'paid' ? 'settled' : 'pending'
+                    };
+
+                    if (assignedRider) {
+                        updateData.riderId = (assignedRider.id || assignedRider.email || assignedRider.uid).toLowerCase();
+                        updateData.riderName = assignedRider.displayName || assignedRider.name || assignedRider.email;
+                    } else {
+                        updateData.riderId = (user?.email || staffInfo.uid).toLowerCase();
+                        updateData.riderName = name || staffInfo.name;
+                    }
+
+                    transaction.update(orderRef, updateData);
+                });
+                return; // End of transaction logic
+            }
+
+            // Normal update for other statuses (Ready, Completed, etc)
+            const docSnap = await getDoc(orderRef);
             if (!docSnap.exists()) return;
             const orderData = docSnap.data();
-
-            if (role === 'rider' && newStatus === 'out_for_delivery') {
-                const activeDeliveries = ridersActiveCounts[user?.uid || ''] || 0;
-                const limit = dispatchSettings?.maxActiveOrders || 3;
-                if (activeDeliveries >= limit) {
-                    alert(`Limit reached! You can only have ${limit} active deliveries at a time.`);
-                    return;
-                }
-            }
 
             const staffInfo = {
                 uid: user?.uid || 'unknown',
@@ -283,26 +329,10 @@ export default function Dispatch() {
                 })
             };
 
-            if (newStatus === 'out_for_delivery') {
-                updateData.dispatchedBy = staffInfo;
-                if (assignedRider) {
-                    // CRITICAL: We use Email because 'admins' collection is keyed by email
-                    updateData.riderId = (assignedRider.id || assignedRider.email || assignedRider.uid).toLowerCase();
-                    updateData.riderName = assignedRider.displayName || assignedRider.name || assignedRider.email;
-                } else {
-                    updateData.riderId = (user?.email || staffInfo.uid).toLowerCase();
-                    updateData.riderName = name || staffInfo.name;
-                }
-                updateData.pickedAt = serverTimestamp();
-                // If it's already paid (online/prepaid), mark as settled immediately
-                updateData.riderPaymentStatus = orderData.paymentStatus === 'paid' ? 'settled' : 'pending';
-            }
-
             if (newStatus === 'completed') {
                 updateData.completedAt = serverTimestamp();
                 updateData.completedBy = staffInfo;
 
-                // Selective Serving: Only mark READY items as SERVED
                 const currentItems = orderData.items || [];
                 updateData.items = currentItems.map((item: any) => {
                     const isReady = item.isReady === true || String(item.isReady).toLowerCase() === 'true';
@@ -317,11 +347,8 @@ export default function Dispatch() {
                     return item;
                 });
 
-                // Simple Logic: If there is an assigned rider and order is unpaid, it's a debt to the restaurant
                 if (orderData.riderId && orderData.paymentStatus !== 'paid') {
                     updateData.riderPaymentStatus = 'collected';
-
-                    // Increment Rider Wallet
                     try {
                         const riderRef = doc(db, 'admins', orderData.riderId.toLowerCase());
                         await updateDoc(riderRef, {
