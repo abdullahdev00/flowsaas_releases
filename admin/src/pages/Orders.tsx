@@ -27,6 +27,8 @@ import OrderSkeleton from '../components/orders/OrderSkeleton';
 import ConfirmationModal from '../components/ui/ConfirmationModal';
 import { updateAnalyticsVault } from '../utils/analytics_vault';
 import { processOrderInventory } from '../utils/inventory_control';
+import { useKeyboardShortcuts } from '../hooks/useKeyboardShortcuts';
+import { useThermalPrint } from '../hooks/useThermalPrint';
 
 export default function Orders() {
     const [orders, setOrders] = useState<any[]>([]);
@@ -61,12 +63,15 @@ export default function Orders() {
 
     const [limitCount, setLimitCount] = useState(20);
     const [hasMore, setHasMore] = useState(true);
+    const [selectedIndex, setSelectedIndex] = useState(0);
+    const { printOrder } = useThermalPrint();
 
     // Reset pagination when time range changes
     useEffect(() => {
         setLimitCount(20);
         setHasMore(true);
-    }, [selectedTimeRange]);
+        setSelectedIndex(0);
+    }, [selectedTimeRange, selectedMethod, selectedStatus]);
 
     useEffect(() => {
         setLoading(true);
@@ -229,6 +234,37 @@ export default function Orders() {
                 matchesItems;
         });
     }, [orders, selectedMethod, selectedStatus, selectedPaymentStatus, searchQuery]);
+
+    // Keyboard Shortcuts
+    useKeyboardShortcuts({
+        'arrowdown': () => setSelectedIndex(prev => Math.min(prev + 1, filteredOrders.length - 1)),
+        'arrowup': () => setSelectedIndex(prev => Math.max(prev - 1, 0)),
+        'enter': () => {
+            const selected = filteredOrders[selectedIndex];
+            if (selected) setSelectedOrder(selected);
+        },
+        'ctrl+p': () => {
+            const selected = filteredOrders[selectedIndex];
+            if (selected) printOrder(selected, 'customer');
+        },
+        'ctrl+k': () => {
+            const selected = filteredOrders[selectedIndex];
+            if (selected) printOrder(selected, 'kot');
+        },
+        'alt+1': () => setSelectedMethod('All'),
+        'alt+2': () => setSelectedMethod('Delivery'),
+        'alt+3': () => setSelectedMethod('Pickup'),
+        'alt+4': () => setSelectedMethod('Dine In'),
+        'alt+5': () => setSelectedMethod('Kiosk'),
+        'ctrl+f': () => {
+            const searchInput = document.querySelector('input[placeholder*="Search"]') as HTMLInputElement;
+            searchInput?.focus();
+        },
+        'escape': () => {
+            if (selectedOrder) setSelectedOrder(null);
+            if (confirmAction.isOpen) setConfirmAction(prev => ({ ...prev, isOpen: false }));
+        }
+    });
 
     const stats = useMemo(() => {
         return orders.reduce((acc, order) => {
@@ -439,8 +475,8 @@ export default function Orders() {
                             <p className="text-[10px] font-black uppercase tracking-[0.2em] text-text-muted">Zero Transactions Found</p>
                         </div>
                     ) : (
-                        filteredOrders.map(order => (
-                            <div key={order.id} className="w-full">
+                        filteredOrders.map((order, index) => (
+                            <div key={order.id} className={`w-full transition-all duration-300 ${index === selectedIndex ? 'ring-2 ring-primary ring-inset bg-primary/5' : ''}`}>
                                 <div className="hidden lg:block">
                                     <OrderListItem
                                         order={order}
@@ -448,7 +484,7 @@ export default function Orders() {
                                         onViewDetails={setSelectedOrder}
                                     />
                                 </div>
-                                <div className="block lg:hidden">
+                                <div className="block lg:hidden" onMouseEnter={() => setSelectedIndex(index)}>
                                     <OrderCardMobile
                                         order={order}
                                         onStatusChange={handleStatusChangeClick}

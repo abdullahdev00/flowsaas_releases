@@ -27,15 +27,17 @@ import {
     AlertTriangle,
     X,
     Volume2,
-    VolumeX
+    VolumeX,
+    Keyboard
 } from 'lucide-react';
 import { useNotificationStore } from '../../store/useNotificationStore';
 
 interface HeaderProps {
     onMenuClick: () => void;
+    onOpenShortcuts: () => void;
 }
 
-export default function Header({ onMenuClick }: HeaderProps) {
+export default function Header({ onMenuClick, onOpenShortcuts }: HeaderProps) {
     const { searchQuery, setSearchQuery } = useSearch();
     const { name, role, user, permissions, walletBalance, shiftStart, shiftEnd } = useAuth();
     const { theme, toggleTheme } = useTheme();
@@ -120,6 +122,14 @@ export default function Header({ onMenuClick }: HeaderProps) {
                         <span className="hidden md:inline text-[9px] font-black uppercase tracking-widest">{isExpired ? 'Expired' : (plan?.name || 'Plan')}</span>
                     </button>
                 )}
+
+                <button
+                    onClick={onOpenShortcuts}
+                    className="hidden md:flex p-2.5 rounded-xl bg-surface-light border border-border-subtle text-text-muted hover:text-primary hover:bg-surface-lighter transition-all cursor-pointer shadow-sm group"
+                    title="Keyboard Shortcuts (?)"
+                >
+                    <Keyboard size={20} className="group-hover:scale-110 transition-transform" />
+                </button>
 
                 <button
                     onClick={toggleTheme}

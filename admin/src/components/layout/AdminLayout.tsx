@@ -2,10 +2,22 @@ import React, { useState } from 'react';
 import Sidebar from './Sidebar';
 import Header from './Header';
 import Footer from './Footer';
+import { useKeyboardShortcuts } from '../../hooks/useKeyboardShortcuts';
+import { useTheme } from '../../context/ThemeContext';
+import { ShortcutsHelpModal } from '../ordertaker/ShortcutsHelpModal';
 
 export default function AdminLayout({ children }: { children: React.ReactNode }) {
     const [isCollapsed, setIsCollapsed] = useState(true);
     const [isMobileOpen, setIsMobileOpen] = useState(false);
+    const [isShortcutsOpen, setIsShortcutsOpen] = useState(false);
+    const { toggleTheme } = useTheme();
+
+    useKeyboardShortcuts({
+        'alt+b': () => setIsCollapsed(!isCollapsed),
+        'alt+t': () => toggleTheme(),
+        'alt+l': () => { if (window.confirm("Logout?")) window.location.href = '/logout'; },
+        '?': () => setIsShortcutsOpen(true)
+    });
 
     return (
         <div className="relative flex min-h-screen w-full bg-dark text-text-main selection:bg-primary/30 overflow-x-hidden">
@@ -31,7 +43,10 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
             <div className={`flex-1 flex flex-col min-h-screen transition-all duration-300 print-reset ${isCollapsed ? 'lg:pl-20' : 'lg:pl-64'}`}>
                 {/* Header Component */}
                 <div className="no-print sticky top-0 z-30">
-                    <Header onMenuClick={() => setIsMobileOpen(true)} />
+                    <Header
+                        onMenuClick={() => setIsMobileOpen(true)}
+                        onOpenShortcuts={() => setIsShortcutsOpen(true)}
+                    />
                 </div>
 
                 {/* Content */}
@@ -44,6 +59,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
                     <Footer />
                 </div>
             </div>
+            <ShortcutsHelpModal isOpen={isShortcutsOpen} onClose={() => setIsShortcutsOpen(false)} />
         </div>
     );
 }

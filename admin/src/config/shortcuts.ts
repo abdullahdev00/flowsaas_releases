@@ -1,34 +1,53 @@
 export interface ShortcutConfig {
     key: string;
     description: string;
-    category: 'Ordering' | 'Navigation' | 'System';
+    category: 'Ordering' | 'Navigation' | 'System' | 'Management';
     ctrl?: boolean;
     alt?: boolean;
     shift?: boolean;
 }
 
-export const POS_SHORTCUTS: ShortcutConfig[] = [
-    // Ordering
-    { key: '/', description: 'Focus Search Bar', category: 'Ordering' },
-    { key: 'Enter', description: 'Place Order / Submit', category: 'Ordering', ctrl: true },
-    { key: 'Escape', description: 'Clear Cart / Cancel', category: 'Ordering' },
-    { key: 'p', description: 'Print Customer Receipt', category: 'Ordering', ctrl: true },
-    { key: 'k', description: 'Print KOT (Kitchen)', category: 'Ordering', ctrl: true },
+export const GLOBAL_SHORTCUTS: Record<string, ShortcutConfig[]> = {
+    'Order Taker': [
+        { key: '/', description: 'Focus Search Bar', category: 'Ordering' },
+        { key: 'Enter', description: 'Place Order / Submit', category: 'Ordering', ctrl: true },
+        { key: 'Escape', description: 'Clear Cart / Cancel', category: 'Ordering' },
+        { key: 'p', description: 'Print Customer Receipt', category: 'Ordering', ctrl: true },
+        { key: 'k', description: 'Print KOT (Kitchen)', category: 'Ordering', ctrl: true },
+        { key: '1', description: 'Switch to Dine-In', category: 'Navigation', alt: true },
+        { key: '2', description: 'Switch to Pickup', category: 'Navigation', alt: true },
+        { key: '3', description: 'Switch to Delivery', category: 'Navigation', alt: true },
+        { key: 'f', description: 'Toggle Fullscreen', category: 'System', alt: true },
+        { key: 'h', description: 'Hide/Show Customer Info', category: 'System', alt: true },
+        { key: 's', description: 'Station Settings', category: 'System', alt: true },
+        { key: 'a', description: 'Show Active Orders', category: 'Navigation', alt: true },
+        { key: 'n', description: 'Focus Full Name', category: 'Ordering', alt: true },
+        { key: 'm', description: 'Focus Phone Number', category: 'Ordering', alt: true },
+        { key: 'd', description: 'Focus Delivery Address', category: 'Ordering', alt: true },
+    ],
+    'Orders': [
+        { key: 'ArrowUp', description: 'Navigate Up', category: 'Navigation' },
+        { key: 'ArrowDown', description: 'Navigate Down', category: 'Navigation' },
+        { key: 'Enter', description: 'View Order Details', category: 'Ordering' },
+        { key: 'p', description: 'Print Receipt', category: 'Management', ctrl: true },
+        { key: 'k', description: 'Print KOT', category: 'Management', ctrl: true },
+        { key: '1', description: 'Filter: All Orders', category: 'Navigation', alt: true },
+        { key: '2', description: 'Filter: Delivery', category: 'Navigation', alt: true },
+        { key: '3', description: 'Filter: Pickup', category: 'Navigation', alt: true },
+        { key: '4', description: 'Filter: Dine-In', category: 'Navigation', alt: true },
+        { key: '5', description: 'Filter: Kiosk', category: 'Navigation', alt: true },
+    ],
+    'Dispatch': [
+        { key: 'q', description: 'Switch to Queue', category: 'Navigation' },
+        { key: 'l', description: 'Switch to Ledger', category: 'Navigation' },
+        { key: 'f', description: 'Toggle Sound Alerts', category: 'System', alt: true },
+    ],
+    'System': [
+        { key: '?', description: 'Global Shortcut Help', category: 'System' },
+        { key: 'b', description: 'Toggle Sidebar', category: 'System', alt: true },
+        { key: 't', description: 'Theme Toggle', category: 'System', alt: true },
+    ]
+};
 
-    // Navigation (Switch Tabs)
-    { key: '1', description: 'Switch to Dine-In', category: 'Navigation', alt: true },
-    { key: '2', description: 'Switch to Pickup', category: 'Navigation', alt: true },
-    { key: '3', description: 'Switch to Delivery', category: 'Navigation', alt: true },
-    { key: 'a', description: 'Show Active Orders', category: 'Navigation', alt: true },
-
-    // System
-    { key: 'f', description: 'Toggle Fullscreen', category: 'System', alt: true },
-    { key: 'h', description: 'Hide/Show Customer Info', category: 'System', alt: true },
-    { key: 's', description: 'Station Settings', category: 'System', alt: true },
-    { key: '?', description: 'Show Shortcuts Help', category: 'System' },
-
-    // Field Navigation
-    { key: 'n', description: 'Focus Full Name', category: 'Ordering', alt: true },
-    { key: 'm', description: 'Focus Phone Number', category: 'Ordering', alt: true },
-    { key: 'd', description: 'Focus Delivery Address', category: 'Ordering', alt: true },
-];
+// For backward compatibility while refactoring
+export const POS_SHORTCUTS = GLOBAL_SHORTCUTS['Order Taker'];
