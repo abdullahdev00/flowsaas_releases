@@ -15,7 +15,8 @@ import {
     MapPin,
     ChevronDown,
     Loader2,
-    Settings
+    Settings,
+    Keyboard
 } from 'lucide-react';
 import type { OrderType, Table, Customer } from './types';
 
@@ -56,6 +57,7 @@ interface PosHeaderProps {
         requireTableForDineIn: boolean;
     };
     onOpenSettings: () => void;
+    onOpenShortcuts: () => void;
     restaurantSettings: any;
     deliveryMethodAccess?: string[];
 }
@@ -90,6 +92,7 @@ const PosHeader: FC<PosHeaderProps> = ({
     setIsDetailsHidden,
     stationConfig,
     onOpenSettings,
+    onOpenShortcuts,
     restaurantSettings,
     deliveryMethodAccess
 }) => {
@@ -112,6 +115,23 @@ const PosHeader: FC<PosHeaderProps> = ({
         }));
     };
 
+    const handleFieldNavigation = (e: React.KeyboardEvent<HTMLInputElement>, prevId?: string, nextId?: string) => {
+        const input = e.currentTarget;
+        const isAtEnd = input.selectionStart === input.value.length;
+        const isAtStart = input.selectionStart === 0;
+
+        if (e.key === 'ArrowRight' && isAtEnd && nextId) {
+            e.preventDefault();
+            document.getElementById(nextId)?.focus();
+        } else if (e.key === 'ArrowLeft' && isAtStart && prevId) {
+            e.preventDefault();
+            document.getElementById(prevId)?.focus();
+        } else if (e.key === 'Enter' && nextId) {
+            e.preventDefault();
+            document.getElementById(nextId)?.focus();
+        }
+    };
+
     const handleKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
         if (e.key === 'ArrowDown') {
             e.preventDefault();
@@ -123,9 +143,14 @@ const PosHeader: FC<PosHeaderProps> = ({
             e.preventDefault();
             if (focusedIndex >= 0 && filteredCustomers[focusedIndex]) {
                 handleSelectCustomer(filteredCustomers[focusedIndex]);
-            } else {
+            } else if (customerSearchQuery) {
                 onSearchCustomers(customerSearchQuery);
+            } else {
+                // If search is empty, move to next field
+                document.getElementById('customer-fullname')?.focus();
             }
+        } else if (e.key === 'ArrowRight' && !customerSearchQuery) {
+            document.getElementById('customer-fullname')?.focus();
         } else if (e.key === 'Escape') {
             setShowCustomerSearch(false);
             setFocusedIndex(-1);
@@ -273,6 +298,14 @@ const PosHeader: FC<PosHeaderProps> = ({
                     </button>
 
                     <button
+                        onClick={onOpenShortcuts}
+                        title="Keyboard Shortcuts"
+                        className="flex items-center justify-center p-2.5 lg:p-3.5 transition-all cursor-pointer border-r border-border-subtle text-text-muted hover:text-primary hover:bg-surface-light group"
+                    >
+                        <Keyboard className="w-4 h-4 lg:w-[18px] lg:h-[18px] group-hover:scale-110 transition-transform" />
+                    </button>
+
+                    <button
                         onClick={() => setIsDetailsHidden(!isDetailsHidden)}
                         title={isDetailsHidden ? "Show Details" : "Hide Details"}
                         className={`flex items-center justify-center p-2.5 lg:p-3.5 transition-all cursor-pointer border-r border-border-subtle ${isDetailsHidden
@@ -392,6 +425,7 @@ const PosHeader: FC<PosHeaderProps> = ({
                                 placeholder="Full Name"
                                 value={formData.fullName}
                                 onChange={(e) => setFormData({ ...formData, fullName: e.target.value })}
+                                onKeyDown={(e) => handleFieldNavigation(e, 'customer-search-input', 'customer-phone')}
                                 className="w-full sm:w-1/2 bg-dark/40 border border-border-subtle rounded-2xl px-4 py-3.5 lg:py-4.5 text-[10px] lg:text-sm text-text-main focus:border-primary outline-none transition-all"
                             />
                             <input
@@ -402,6 +436,7 @@ const PosHeader: FC<PosHeaderProps> = ({
                                 placeholder="Phone Number"
                                 value={formData.phoneNumber}
                                 onChange={(e) => setFormData({ ...formData, phoneNumber: e.target.value })}
+                                onKeyDown={(e) => handleFieldNavigation(e, 'customer-fullname', orderType === 'delivery' ? 'delivery-address' : undefined)}
                                 className="w-full sm:w-1/2 bg-dark/40 border border-border-subtle rounded-2xl px-4 py-3.5 lg:py-4.5 text-[10px] lg:text-sm text-text-main focus:border-primary outline-none transition-all"
                             />
                         </div>
@@ -417,6 +452,7 @@ const PosHeader: FC<PosHeaderProps> = ({
                                     placeholder="Full Delivery Address"
                                     value={formData.address}
                                     onChange={(e) => setFormData({ ...formData, address: e.target.value })}
+                                    onKeyDown={(e) => handleFieldNavigation(e, 'customer-phone', undefined)}
                                     className="w-full bg-dark/40 border border-border-subtle rounded-2xl py-3.5 lg:py-4.5 pl-10 pr-4 text-[10px] lg:text-sm text-text-main focus:border-primary outline-none transition-all"
                                 />
                             </div>

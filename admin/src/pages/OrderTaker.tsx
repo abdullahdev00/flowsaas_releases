@@ -34,6 +34,8 @@ import { useThermalPrint } from '../hooks/useThermalPrint';
 import { useConfig } from '../context/ConfigContext';
 import { updateAnalyticsVault } from '../utils/analytics_vault';
 import { useNotificationStore } from '../store/useNotificationStore';
+import { useKeyboardShortcuts } from '../hooks/useKeyboardShortcuts';
+import { ShortcutsHelpModal } from '../components/ordertaker/ShortcutsHelpModal';
 
 // Types
 import type { MenuItem, Category, Customer, Table, CartItem, OrderType, Variant } from '../components/ordertaker/types';
@@ -86,6 +88,7 @@ export default function OrderTaker() {
         printOnUpdate: true
     });
     const [showPrintSettings, setShowPrintSettings] = useState(false);
+    const [showShortcutsHelp, setShowShortcutsHelp] = useState(false);
     const { lastOrder: lastPlacedOrder, printOrder: handlePrint, activePrintType } = useThermalPrint();
 
     const [formData, setFormData] = useState({ fullName: '', phoneNumber: '', whatsappNumber: '', address: '' });
@@ -93,6 +96,47 @@ export default function OrderTaker() {
     const [activeTab, setActiveTab] = useState<'menu' | 'cart'>('menu');
     const [isFullScreen, setIsFullScreen] = useState(false);
     const [isDetailsHidden, setIsDetailsHidden] = useState(() => localStorage.getItem('pos_details_hidden') === 'true');
+
+    // KEYBOARD SHORTCUTS IMPLEMENTATION
+    useKeyboardShortcuts({
+        '/': () => document.getElementById('customer-search-input')?.focus(),
+        'ctrl+enter': () => !isPlacing && cart.length > 0 && handlePlaceOrder(),
+        'escape': () => {
+            if (showActiveOrdersModal) setShowActiveOrdersModal(false);
+            else if (showStationSettings) setShowStationSettings(false);
+            else if (showPrintSettings) setShowPrintSettings(false);
+            else if (showShortcutsHelp) setShowShortcutsHelp(false);
+            else if (variantSelectionItem) setVariantSelectionItem(null);
+            else if (cart.length > 0) {
+                setCart([]);
+            }
+        },
+        'alt+1': () => {
+            if (!deliveryMethodAccess || deliveryMethodAccess.length === 0 || deliveryMethodAccess.includes('dine_in')) {
+                setOrderType('dine_in');
+            }
+        },
+        'alt+2': () => {
+            if (!deliveryMethodAccess || deliveryMethodAccess.length === 0 || deliveryMethodAccess.includes('pickup')) {
+                setOrderType('pickup');
+            }
+        },
+        'alt+3': () => {
+            if (!deliveryMethodAccess || deliveryMethodAccess.length === 0 || deliveryMethodAccess.includes('delivery')) {
+                setOrderType('delivery');
+            }
+        },
+        'alt+f': () => setIsFullScreen(!isFullScreen),
+        'alt+h': () => setIsDetailsHidden(!isDetailsHidden),
+        'alt+s': () => setShowStationSettings(true),
+        'alt+a': () => setShowActiveOrdersModal(true),
+        'alt+n': () => document.getElementById('customer-fullname')?.focus(),
+        'alt+m': () => document.getElementById('customer-phone')?.focus(),
+        'alt+d': () => document.getElementById('delivery-address')?.focus(),
+        '?': () => setShowShortcutsHelp(true),
+        'ctrl+p': () => activeOrders.length > 0 && handleManualPrint(activeOrders[0], 'customer'),
+        'ctrl+k': () => activeOrders.length > 0 && handleManualPrint(activeOrders[0], 'kot')
+    });
 
     useEffect(() => {
         document.body.style.overflow = isFullScreen ? 'hidden' : 'unset';
@@ -261,7 +305,11 @@ export default function OrderTaker() {
     const handleCancelEdit = () => { setEditingOrderId(null); setOriginalOrder(null); setCart([]); setTableNumber(''); setFormData({ fullName: '', phoneNumber: '', whatsappNumber: '', address: '' }); setIsPaid(false); };
     const handleSavePrintSettings = (s: any) => { setPrintSettings(s); localStorage.setItem('pos_print_settings', JSON.stringify(s)); };
     const handleSaveStationConfig = (c: any) => { setStationConfig(c); localStorage.setItem('pos_station_config', JSON.stringify(c)); if (cart.length === 0) { setIsPaid(c.defaultPaymentPaid); if (c.defaultOrderType) setOrderType(c.defaultOrderType); } };
-    const handleManualPrint = (o: any) => {
+    const handleManualPrint = (o: any, forceTarget?: 'customer' | 'kot' | 'all') => {
+        if (forceTarget) {
+            handlePrint(o, forceTarget);
+            return;
+        }
         const type = o.deliveryMethod || o.orderType || 'dine_in';
         const sR = printSettings.receipt[type as keyof typeof printSettings.receipt];
         const sK = printSettings.kot[type as keyof typeof printSettings.kot];
@@ -400,7 +448,40 @@ export default function OrderTaker() {
             {/* Products Side */}
             <div className={`flex-1 lg:flex-none flex flex-col gap-2 lg:gap-6 overflow-hidden px-2 lg:px-0 min-w-0 ${activeTab === 'cart' ? 'hidden lg:flex' : 'flex'} relative`}>
                 {!stationConfig.hideHeader ? (
-                    <PosHeader orderType={orderType} setOrderType={setOrderType} tableNumber={tableNumber} setTableNumber={setTableNumber} tables={tables} selectedCustomer={selectedCustomer} setSelectedCustomer={setSelectedCustomer} customerSearchQuery={customerSearchQuery} setCustomerSearchQuery={setCustomerSearchQuery} onSearchCustomers={handleSearchCustomers} isCustomerLoading={isCustomerLoading} hasSearched={hasSearched} setHasSearched={setHasSearched} showCustomerSearch={showCustomerSearch} setShowCustomerSearch={setShowCustomerSearch} filteredCustomers={allCustomers} formData={formData} setFormData={setFormData} searchRef={searchRef as React.RefObject<HTMLDivElement>} onShowActiveOrders={() => setShowActiveOrdersModal(true)} activeOrdersCount={activeOrders.length} isEditing={!!editingOrderId} onCancelEdit={handleCancelEdit} isFullScreen={isFullScreen} setIsFullScreen={setIsFullScreen} isDetailsHidden={isDetailsHidden} setIsDetailsHidden={setIsDetailsHidden} stationConfig={stationConfig} onOpenSettings={() => setShowStationSettings(true)} restaurantSettings={settings} deliveryMethodAccess={deliveryMethodAccess} />
+                    <PosHeader
+                        orderType={orderType}
+                        setOrderType={setOrderType}
+                        tableNumber={tableNumber}
+                        setTableNumber={setTableNumber}
+                        tables={tables}
+                        selectedCustomer={selectedCustomer}
+                        setSelectedCustomer={setSelectedCustomer}
+                        customerSearchQuery={customerSearchQuery}
+                        setCustomerSearchQuery={setCustomerSearchQuery}
+                        onSearchCustomers={handleSearchCustomers}
+                        isCustomerLoading={isCustomerLoading}
+                        hasSearched={hasSearched}
+                        setHasSearched={setHasSearched}
+                        showCustomerSearch={showCustomerSearch}
+                        setShowCustomerSearch={setShowCustomerSearch}
+                        filteredCustomers={allCustomers}
+                        formData={formData}
+                        setFormData={setFormData}
+                        searchRef={searchRef as React.RefObject<HTMLDivElement>}
+                        onShowActiveOrders={() => setShowActiveOrdersModal(true)}
+                        activeOrdersCount={activeOrders.length}
+                        isEditing={!!editingOrderId}
+                        onCancelEdit={handleCancelEdit}
+                        isFullScreen={isFullScreen}
+                        setIsFullScreen={setIsFullScreen}
+                        isDetailsHidden={isDetailsHidden}
+                        setIsDetailsHidden={setIsDetailsHidden}
+                        stationConfig={stationConfig}
+                        onOpenSettings={() => setShowStationSettings(true)}
+                        onOpenShortcuts={() => setShowShortcutsHelp(true)}
+                        restaurantSettings={settings}
+                        deliveryMethodAccess={deliveryMethodAccess}
+                    />
                 ) : (
                     <button onClick={() => setShowStationSettings(true)} className="absolute top-2 right-2 z-50 size-10 bg-primary/20 backdrop-blur-md border border-primary/20 rounded-full flex items-center justify-center text-primary hover:bg-primary/30 transition-all cursor-pointer shadow-xl shadow-primary/10" title="Open Station Settings (Header Hidden)"><SettingsIcon size={20} className="animate-pulse" /></button>
                 )}
@@ -413,6 +494,7 @@ export default function OrderTaker() {
             <PrintSettingsModal isOpen={showPrintSettings} onClose={() => setShowPrintSettings(false)} settings={printSettings} onSave={handleSavePrintSettings} />
             {showActiveOrdersModal && <ActiveOrdersModal orders={activeOrders} onClose={() => setShowActiveOrdersModal(false)} onEdit={handleEditOrder} onPrint={handleManualPrint} />}
             <StationSettingsModal isOpen={showStationSettings} onClose={() => setShowStationSettings(false)} config={stationConfig} onSave={handleSaveStationConfig} deliveryMethodAccess={deliveryMethodAccess} />
+            <ShortcutsHelpModal isOpen={showShortcutsHelp} onClose={() => setShowShortcutsHelp(false)} />
             {variantSelectionItem && <VariantSelectionModal item={variantSelectionItem} onClose={() => setVariantSelectionItem(null)} onSelect={(v) => variantSelectionItem && addToCart(variantSelectionItem, v)} cart={cart} />}
             {alertModal.isOpen && (
                 <div className="fixed inset-0 z-[1000] flex items-center justify-center p-4 bg-dark/95 backdrop-blur-xl animate-in fade-in duration-300">
