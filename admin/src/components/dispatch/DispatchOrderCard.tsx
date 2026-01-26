@@ -4,6 +4,7 @@ import { Timestamp } from 'firebase/firestore';
 import ConfirmationModal from '../ui/ConfirmationModal';
 import { DispatchOrderDetailsModal } from './DispatchOrderDetailsModal';
 import { useAuth } from '../../context/AuthContext';
+import { useKeyboardShortcuts } from '../../hooks/useKeyboardShortcuts';
 
 interface DispatchOrder {
     id: string;
@@ -34,6 +35,7 @@ interface DispatchOrderCardProps {
     riders?: any[];
     dispatchSettings?: any;
     currentRiderActiveCount?: number;
+    isFocused?: boolean;
 }
 
 export const DispatchOrderCard: React.FC<DispatchOrderCardProps> = ({
@@ -43,7 +45,8 @@ export const DispatchOrderCard: React.FC<DispatchOrderCardProps> = ({
     onToggleItemServed,
     riders = [],
     dispatchSettings,
-    currentRiderActiveCount = 0
+    currentRiderActiveCount = 0,
+    isFocused = false
 }) => {
     const { user, role } = useAuth();
     const [confirmModal, setConfirmModal] = useState<{
@@ -63,6 +66,37 @@ export const DispatchOrderCard: React.FC<DispatchOrderCardProps> = ({
     const [isDetailModalOpen, setIsDetailModalOpen] = useState(false);
     const [isUpdating, setIsUpdating] = useState(false);
     const [selectedRider, setSelectedRider] = useState<any>(null);
+    const selectRef = React.useRef<HTMLSelectElement>(null);
+
+    // Keyboard shortcuts for the FOCUSED card
+    useKeyboardShortcuts({
+        'enter': () => {
+            if (!isFocused || isDetailModalOpen) return;
+            if (order.status === 'ready' && selectedRider) {
+                handleConfirm(); // If rider selected, assign
+            } else {
+                setIsDetailModalOpen(true); // Otherwise open details
+            }
+        },
+        'alt+r': () => {
+            if (!isFocused) return;
+            selectRef.current?.focus();
+        },
+        'escape': () => {
+            if (isDetailModalOpen) setIsDetailModalOpen(false);
+        }
+    });
+
+    // Listen for keyboard-triggered detail view
+    React.useEffect(() => {
+        const handler = (e: any) => {
+            if (e.detail === order.id) {
+                setIsDetailModalOpen(true);
+            }
+        };
+        window.addEventListener('dispatch-open-details', handler);
+        return () => window.removeEventListener('dispatch-open-details', handler);
+    }, [order.id]);
 
     const getTimeElapsed = (timestamp: any) => {
         if (!timestamp) return '0m';
@@ -120,7 +154,7 @@ export const DispatchOrderCard: React.FC<DispatchOrderCardProps> = ({
         <div
             onClick={() => setIsDetailModalOpen(true)}
             className={`bg-surface border rounded-3xl overflow-hidden flex flex-col transition-all duration-500 hover:shadow-2xl hover:shadow-primary/5 cursor-pointer ${order.status === 'out_for_delivery' ? 'border-blue-500/40' : 'border-border-subtle'
-                } ${isDelayed ? 'ring-1 ring-danger/30' : ''} ${isMyOrder ? 'ring-2 ring-primary/50 shadow-xl shadow-primary/10 scale-[1.02]' : ''}`}
+                } ${isDelayed ? 'ring-1 ring-danger/30' : ''} ${isMyOrder ? 'ring-2 ring-primary/50 shadow-xl shadow-primary/10' : ''} ${isFocused ? 'ring-2 ring-primary scale-[1.02] shadow-2xl shadow-primary/20 z-10' : ''}`}
         >
             {/* Order Header */}
             <div className={`p-5 flex justify-between items-start ${order.status === 'out_for_delivery' ? 'bg-blue-500/5' : isMyOrder ? 'bg-primary/5' : 'bg-surface-lighter/50'
@@ -269,13 +303,14 @@ export const DispatchOrderCard: React.FC<DispatchOrderCardProps> = ({
                             <div className="space-y-2">
                                 <div className="relative">
                                     <select
+                                        ref={selectRef}
                                         value={selectedRider?.id || ''}
                                         onClick={(e) => e.stopPropagation()}
                                         onChange={(e) => {
                                             const rider = riders.find(r => r.id === e.target.value);
                                             setSelectedRider(rider);
                                         }}
-                                        className="w-full bg-surface border border-border-subtle rounded-xl px-4 py-3 text-[10px] font-black uppercase appearance-none outline-none focus:border-blue-500 transition-all text-text-main"
+                                        className="w-full bg-surface border border-border-subtle rounded-xl px-4 py-3 text-[10px] font-black uppercase appearance-none outline-none focus:border-primary focus:ring-2 focus:ring-primary/20 transition-all text-text-main"
                                     >
                                         <option value="">Select Staff/Waiter</option>
                                         {riders.filter(r => {

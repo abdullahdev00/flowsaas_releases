@@ -9,6 +9,7 @@ interface DispatchGridProps {
     riders?: any[];
     dispatchSettings?: any;
     currentRiderActiveCount?: number;
+    selectedIndex?: number;
 }
 
 export const DispatchGrid: React.FC<DispatchGridProps> = ({
@@ -18,7 +19,8 @@ export const DispatchGrid: React.FC<DispatchGridProps> = ({
     onToggleItemServed,
     riders = [],
     dispatchSettings,
-    currentRiderActiveCount = 0
+    currentRiderActiveCount = 0,
+    selectedIndex = -1
 }) => {
     if (orders.length === 0) {
         return (
@@ -31,7 +33,7 @@ export const DispatchGrid: React.FC<DispatchGridProps> = ({
 
     return (
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 gap-6">
-            {orders.map(order => (
+            {orders.map((order, index) => (
                 <DispatchOrderCard
                     key={order.id}
                     order={order}
@@ -41,6 +43,7 @@ export const DispatchGrid: React.FC<DispatchGridProps> = ({
                     riders={riders}
                     dispatchSettings={dispatchSettings}
                     currentRiderActiveCount={currentRiderActiveCount}
+                    isFocused={index === selectedIndex}
                 />
             ))}
         </div>

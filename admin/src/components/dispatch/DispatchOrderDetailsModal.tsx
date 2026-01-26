@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { createPortal } from 'react-dom';
 import { X, User, Phone, Check, Copy, MessageSquare, MapPin } from 'lucide-react';
 
 interface DispatchOrderDetailsModalProps {
@@ -22,9 +23,9 @@ export const DispatchOrderDetailsModal: React.FC<DispatchOrderDetailsModalProps>
     const phone = contactInfo?.phone || contactInfo?.phoneNumber;
     const whatsapp = contactInfo?.whatsappNumber || phone;
 
-    return (
+    return createPortal(
         <div
-            className="fixed inset-0 z-[200] flex items-center justify-center p-4"
+            className="fixed inset-0 z-[1000] flex items-center justify-center p-4"
             onClick={(e) => e.stopPropagation()}
         >
             <div className="absolute inset-0 bg-dark/90 backdrop-blur-md" onClick={onClose}></div>
@@ -214,6 +215,7 @@ export const DispatchOrderDetailsModal: React.FC<DispatchOrderDetailsModalProps>
                     </button>
                 </div>
             </div>
-        </div>
+        </div>,
+        document.body
     );
 };

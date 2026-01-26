@@ -38,9 +38,13 @@ export const GLOBAL_SHORTCUTS: Record<string, ShortcutConfig[]> = {
         { key: '5', description: 'Filter: Kiosk', category: 'Navigation', alt: true },
     ],
     'Dispatch': [
-        { key: 'q', description: 'Switch to Queue', category: 'Navigation' },
-        { key: 'l', description: 'Switch to Ledger', category: 'Navigation' },
-        { key: 'f', description: 'Toggle Sound Alerts', category: 'System', alt: true },
+        { key: 'ArrowUp', description: 'Navigate Up', category: 'Navigation' },
+        { key: 'ArrowDown', description: 'Navigate Down', category: 'Navigation' },
+        { key: 'Enter', description: 'View Order Details', category: 'Ordering' },
+        { key: 'q', description: 'Switch to Queue', category: 'Navigation', alt: true },
+        { key: 'c', description: 'Switch to Ledger', category: 'Navigation', alt: true },
+        { key: 's', description: 'Toggle Sound Alerts', category: 'System', alt: true },
+        { key: 'f', description: 'Toggle Limit Sound', category: 'System', alt: true },
     ],
     'System': [
         { key: '?', description: 'Global Shortcut Help', category: 'System' },

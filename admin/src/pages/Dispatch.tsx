@@ -20,6 +20,7 @@ import { DispatchHeader } from '../components/dispatch/DispatchHeader';
 import { DispatchGrid } from '../components/dispatch/DispatchGrid';
 import { RiderLedger } from '../components/dispatch/RiderLedger';
 import { updateAnalyticsVault } from '../utils/analytics_vault';
+import { useKeyboardShortcuts } from '../hooks/useKeyboardShortcuts';
 
 export default function Dispatch() {
     const { user, role, permissions, deliveryMethodAccess, name } = useAuth();
@@ -34,6 +35,7 @@ export default function Dispatch() {
     const [soundOnLimit, setSoundOnLimit] = useState(() => {
         return localStorage.getItem('dispatch_sound_limit_enabled') === 'true';
     });
+    const [selectedIndex, setSelectedIndex] = useState(0);
     const isFirstLoad = useRef(true);
 
     // 1. Fetch Dispatch Settings
@@ -186,6 +188,40 @@ export default function Dispatch() {
             return false;
         });
     }, [orders, role, user?.email, user?.uid, deliveryMethodAccess, dispatchSettings]);
+
+    // Reset index when tab or filtered orders change
+    useEffect(() => {
+        setSelectedIndex(0);
+    }, [activeTab, filteredOrders.length]);
+
+    // Keyboard Shortcuts
+    useKeyboardShortcuts({
+        'alt+q': () => setActiveTab('queue'),
+        'alt+c': () => setActiveTab('ledger'),
+        'arrowdown': () => setSelectedIndex(prev => Math.min(prev + 1, activeTab === 'queue' ? filteredOrders.length - 1 : ledgerOrders.length - 1)),
+        'arrowup': () => setSelectedIndex(prev => Math.max(prev - 1, 0)),
+        'enter': () => {
+            const list = activeTab === 'queue' ? filteredOrders : ledgerOrders;
+            const selected = list[selectedIndex];
+            if (selected) {
+                // We'll rely on the card to handle its own focus if we pass props, 
+                // but for Enter we want to open something.
+                // For simplified UX, let's just trigger detail view
+                const event = new CustomEvent('dispatch-open-details', { detail: selected.id });
+                window.dispatchEvent(event);
+            }
+        },
+        'alt+s': () => {
+            const next = !soundEnabled;
+            setSoundEnabled(next);
+            localStorage.setItem('dispatch_sound_enabled', String(next));
+        },
+        'alt+f': () => {
+            const next = !soundOnLimit;
+            setSoundOnLimit(next);
+            localStorage.setItem('dispatch_sound_limit_enabled', String(next));
+        }
+    });
 
     const ridersActiveCounts = useMemo(() => {
         const counts: Record<string, number> = {};
@@ -527,6 +563,7 @@ export default function Dispatch() {
                     riders={riders}
                     dispatchSettings={dispatchSettings}
                     currentRiderActiveCount={currentRiderActiveCount}
+                    selectedIndex={selectedIndex}
                 />
             ) : (
                 <RiderLedger

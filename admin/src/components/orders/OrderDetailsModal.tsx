@@ -453,7 +453,7 @@ export default function OrderDetailsModal({ order: initialOrder, onClose }: Orde
                             className={`flex-1 md:flex-none flex items-center justify-center gap-2 px-5 py-3 bg-surface border border-border-subtle text-text-main rounded-xl font-black uppercase tracking-widest hover:bg-surface-lighter transition-all text-[10px] cursor-pointer ${isPrinting ? 'opacity-50' : ''}`}
                         >
                             <Receipt className="w-4 h-4" />
-                            Bistro SLIP
+                            Receipt
                         </button>
                         <button
                             disabled={isPrinting}
