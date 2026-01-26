@@ -2,7 +2,7 @@ export interface Staff {
     id: string;
     email: string;
     displayName: string;
-    role: 'superadmin' | 'manager' | 'cashier' | 'waiter' | 'chef' | 'rider' | 'accountant';
+    role: string;
     permissions: string[];
     categoryAccess?: string[];
     deliveryMethodAccess?: string[];

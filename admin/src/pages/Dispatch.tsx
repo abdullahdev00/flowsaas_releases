@@ -11,7 +11,8 @@ import {
     serverTimestamp,
     arrayUnion,
     getDoc,
-    or
+    or,
+    increment
 } from 'firebase/firestore';
 import { useAuth } from '../context/AuthContext';
 import { DispatchHeader } from '../components/dispatch/DispatchHeader';
@@ -51,10 +52,7 @@ export default function Dispatch() {
 
     // 2. Fetch Riders/Staff
     useEffect(() => {
-        const qRiders = query(
-            collection(db, 'admins'),
-            where('role', 'in', ['rider', 'staff', 'waiter'])
-        );
+        const qRiders = collection(db, 'admins');
         const unsubscribeRiders = onSnapshot(qRiders, (snapshot) => {
             const ridersData = snapshot.docs.map(doc => ({
                 id: doc.id,
@@ -108,14 +106,14 @@ export default function Dispatch() {
                     if (!isQueueOrder) return false;
 
                     // Admin/Manager hear everything
-                    if (role === 'superadmin' || role === 'manager') return true;
+                    if (role === 'superadmin' || role === 'admin' || role === 'manager') return true;
 
                     // Others only hear what they have access to
                     const method = order.deliveryMethod?.toLowerCase();
                     let normalizedMethod = method;
-                    if (method === 'dine-in') normalizedMethod = 'dine_in';
-                    if (method === 'pickup') normalizedMethod = 'takeaway';
-                    if (method === 'kiosk') normalizedMethod = 'takeaway';
+                    if (method === 'dine-in' || method === 'dine_in') normalizedMethod = 'dine_in';
+                    if (method === 'pickup' || method === 'takeaway') normalizedMethod = 'pickup';
+                    if (method === 'kiosk') normalizedMethod = 'pickup';
 
                     return !deliveryMethodAccess ||
                         deliveryMethodAccess.length === 0 ||
@@ -155,7 +153,7 @@ export default function Dispatch() {
         const queueOrders = orders.filter(o => o.status === 'ready' || o.status === 'out_for_delivery');
 
         // Admins and Managers see everything in the queue
-        if (role === 'superadmin' || role === 'manager') return queueOrders;
+        if (role === 'superadmin' || role === 'admin' || role === 'manager') return queueOrders;
 
         // Staff/Riders level filtering - STRICT ISOLATION
         const myEmail = user?.email;
@@ -168,9 +166,16 @@ export default function Dispatch() {
 
             // 2. Unassigned 'ready' orders (Global Queue - available for anyone to claim)
             if (order.status === 'ready' && !order.riderId) {
+                // Normalize method for check
+                const method = order.deliveryMethod?.toLowerCase();
+                let normalizedMethod = method;
+                if (method === 'dine-in' || method === 'dine_in') normalizedMethod = 'dine_in';
+                if (method === 'pickup' || method === 'takeaway') normalizedMethod = 'pickup';
+                if (method === 'kiosk') normalizedMethod = 'pickup';
+
                 const hasMethodAccess = !deliveryMethodAccess ||
                     deliveryMethodAccess.length === 0 ||
-                    deliveryMethodAccess.includes(order.deliveryMethod);
+                    deliveryMethodAccess.includes(normalizedMethod);
 
                 if (hasMethodAccess && dispatchSettings?.assignmentMode === 'rider') {
                     return true;
@@ -206,7 +211,7 @@ export default function Dispatch() {
             if (!hasDebt) return false;
 
             // Admin/Manager see all debt
-            if (role === 'superadmin' || role === 'manager') return true;
+            if (role === 'superadmin' || role === 'admin' || role === 'manager') return true;
 
             // Staff see their own debt (Match by UID or Email)
             const isMyDebt = (myUid && o.riderId === myUid) || (myEmail && o.riderId === myEmail);
@@ -215,7 +220,7 @@ export default function Dispatch() {
     }, [orders, role, user]);
 
     const ledgerRiders = useMemo(() => {
-        if (role === 'superadmin' || role === 'manager') return riders;
+        if (role === 'superadmin' || role === 'admin' || role === 'manager') return riders;
 
         const staffName = name && name !== 'Admin' && name !== 'Superadmin'
             ? name
@@ -310,6 +315,16 @@ export default function Dispatch() {
                 // Simple Logic: If there is an assigned rider and order is unpaid, it's a debt to the restaurant
                 if (orderData.riderId && orderData.paymentStatus !== 'paid') {
                     updateData.riderPaymentStatus = 'collected';
+
+                    // Increment Rider Wallet
+                    try {
+                        const riderRef = doc(db, 'admins', orderData.riderId.toLowerCase());
+                        await updateDoc(riderRef, {
+                            walletBalance: increment(orderData.total || 0)
+                        });
+                    } catch (err) {
+                        console.error("[Wallet] Failed to increment rider wallet:", err);
+                    }
                 } else {
                     updateData.riderPaymentStatus = 'settled';
                 }
@@ -335,6 +350,9 @@ export default function Dispatch() {
                 name: user?.displayName || user?.email?.split('@')[0] || 'Staff'
             };
 
+            const order = orders.find(o => o.id === orderId);
+            if (!order) return;
+
             const updateData: any = {
                 paymentStatus: newPaymentStatus,
                 updatedAt: serverTimestamp(),
@@ -351,6 +369,38 @@ export default function Dispatch() {
             }
 
             await updateDoc(doc(db, 'orders', orderId), updateData);
+
+            // Update Staff Wallet Balance (The one taking the cash)
+            if (user?.email) {
+                const staffRef = doc(db, 'admins', user.email.toLowerCase());
+                await updateDoc(staffRef, {
+                    walletBalance: increment(newPaymentStatus === 'paid' ? (order.total || 0) : -(order.total || 0))
+                });
+            }
+
+            // If there's a rider who had collected this cash, decrement their wallet
+            if (order.riderId && order.riderPaymentStatus === 'collected' && newPaymentStatus === 'paid') {
+                try {
+                    const riderRef = doc(db, 'admins', order.riderId.toLowerCase());
+                    await updateDoc(riderRef, {
+                        walletBalance: increment(-(order.total || 0))
+                    });
+                } catch (rErr) {
+                    console.error("[Wallet] Rider balance adjust failed:", rErr);
+                }
+            }
+
+            // Reverse Logic: If moving back to unpaid, and it was previously collected by a rider
+            if (order.riderId && newPaymentStatus === 'unpaid' && order.riderPaymentStatus === 'settled') {
+                try {
+                    const riderRef = doc(db, 'admins', order.riderId.toLowerCase());
+                    await updateDoc(riderRef, {
+                        walletBalance: increment(order.total || 0)
+                    });
+                } catch (rErr) {
+                    console.error("[Wallet] Rider balance reverse failed:", rErr);
+                }
+            }
         } catch (error) {
             console.error(error);
             alert("Failed to update payment.");
@@ -410,7 +460,7 @@ export default function Dispatch() {
         }
     };
 
-    if (role !== 'superadmin' && role !== 'manager' && role !== 'rider' && !permissions.includes('dispatch')) {
+    if (role !== 'superadmin' && role !== 'admin' && role !== 'manager' && role !== 'rider' && !permissions.includes('dispatch')) {
         return (
             <div className="flex items-center justify-center min-h-[60vh]">
                 <div className="text-center">

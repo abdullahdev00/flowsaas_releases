@@ -15,6 +15,7 @@ import {
 } from 'firebase/firestore';
 import { ClipboardList, Printer } from 'lucide-react';
 import { useSearch } from '../context/SearchContext';
+import { useAuth } from '../context/AuthContext';
 import { isPrinterActive } from '../utils/printer';
 import { PrinterConnectionModal } from '../components/common/PrinterConnectionModal';
 import OrderStats from '../components/orders/OrderStats';
@@ -39,6 +40,7 @@ export default function Orders() {
     const [isPrinterModalOpen, setIsPrinterModalOpen] = useState(false);
 
     const [printerStatus, setPrinterStatus] = useState(isPrinterActive());
+    const { user } = useAuth();
 
     // Confirmation Modal State
     const [confirmAction, setConfirmAction] = useState<{
@@ -282,6 +284,18 @@ export default function Orders() {
             // 2. Perform Firebase Operations
             if (currentOrder.status === 'waiting_payment' && activeStatuses.includes(newStatus)) {
                 updateData.paymentStatus = 'paid';
+
+                // Track cash handover to current staff
+                if (user?.email) {
+                    try {
+                        const staffRef = doc(db, 'admins', user.email.toLowerCase());
+                        await updateDoc(staffRef, {
+                            walletBalance: increment(currentOrder.total || 0)
+                        });
+                    } catch (wErr) {
+                        console.error("[Wallet] Quick pay balance update failed:", wErr);
+                    }
+                }
             }
 
             // Stat tracking: If moved to completed, increment user's total spent
@@ -370,11 +384,10 @@ export default function Orders() {
                 {/* Action Buttons */}
                 <div className="flex gap-2">
 
-
                     {/* Printer Setup Button */}
                     <button
                         onClick={() => setIsPrinterModalOpen(true)}
-                        className={`flex items-center gap-2 px-3 py-2 rounded-xl transition-all border ${printerStatus ? 'bg-green-500/10 border-green-500/20 text-green-500 shadow-[0_0_15px_rgba(34,197,94,0.1)]' : 'bg-primary/10 border-primary/20 text-primary'}`}
+                        className={`flex items-center gap-2 px-3 py-2 rounded-xl cursor-pointer transition-all border ${printerStatus ? 'bg-green-500/10 border-green-500/20 text-green-500 shadow-[0_0_15px_rgba(34,197,94,0.1)]' : 'bg-primary/10 border-primary/20 text-primary'}`}
                     >
                         <Printer className="w-5 h-5 md:w-6 md:h-6" />
                         <span className="text-[10px] font-black uppercase hidden sm:inline">
@@ -391,7 +404,7 @@ export default function Orders() {
                 <OrderStats {...stats} />
             </div>
 
-            {/* Orders Table Container */}
+            {/* Main Content Area */}
             <div className="lg:bg-surface lg:border lg:border-border-subtle lg:shadow-2xl overflow-hidden flex flex-col no-print relative w-full min-w-0">
                 <div className="absolute top-0 left-0 w-1 h-full bg-primary opacity-5"></div>
 

@@ -144,7 +144,7 @@ export const DispatchOrderCard: React.FC<DispatchOrderCardProps> = ({
                             </div>
                         ) : order.deliveryMethod === 'takeaway' || order.deliveryMethod === 'pickup' ? (
                             <div className="bg-purple-500/20 text-purple-400 text-[9px] font-black uppercase px-2 py-0.5 rounded-full border border-purple-500/20">
-                                {order.deliveryMethod === 'pickup' ? 'Pickup' : 'Takeaway'}
+                                {order.deliveryMethod === 'pickup' || order.deliveryMethod === 'takeaway' ? 'Pickup' : 'Takeaway'}
                             </div>
                         ) : (
                             <div className="bg-blue-500/20 text-blue-400 text-[9px] font-black uppercase px-2 py-0.5 rounded-full border border-blue-500/20">
@@ -263,16 +263,23 @@ export const DispatchOrderCard: React.FC<DispatchOrderCardProps> = ({
                                     >
                                         <option value="">Select Staff/Waiter</option>
                                         {riders.filter(r => {
-                                            // If Superadmin/Manager or empty access array, they can do EVERYTHING
-                                            if (r.role === 'superadmin' || r.role === 'manager') return true;
+                                            // 1. MUST have 'dispatch' permission to be an assignable staff/rider
+                                            const hasDispatchPermission = r.permissions?.includes('dispatch');
+                                            if (!hasDispatchPermission) return false;
+
+                                            // 2. EXCLUDE high-level management from being assignable riders
+                                            const isManagement = ['superadmin', 'admin', 'manager'].includes(r.role?.toLowerCase());
+                                            if (isManagement) return false;
+
+                                            // 3. CHECK Delivery Method Access
                                             if (!r.deliveryMethodAccess || r.deliveryMethodAccess.length === 0) return true;
 
-                                            // Normalize delivery method to match access keys
+                                            // Normalize delivery method to match access keys (must match StaffModal IDs)
                                             const method = order.deliveryMethod?.toLowerCase();
                                             let normalizedMethod = method;
-                                            if (method === 'dine-in') normalizedMethod = 'dine_in';
-                                            if (method === 'pickup') normalizedMethod = 'takeaway';
-                                            if (method === 'kiosk') normalizedMethod = 'takeaway';
+                                            if (method === 'dine-in' || method === 'dine_in') normalizedMethod = 'dine_in';
+                                            if (method === 'pickup' || method === 'takeaway') normalizedMethod = 'pickup';
+                                            if (method === 'kiosk') normalizedMethod = 'pickup';
 
                                             return r.deliveryMethodAccess.includes(normalizedMethod);
                                         }).map(r => (

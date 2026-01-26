@@ -286,7 +286,7 @@ export default function StaffManagement() {
         s.email?.toLowerCase().includes(searchQuery.toLowerCase())
     );
 
-    if (role !== 'superadmin' && !loading) {
+    if (role !== 'superadmin' && role !== 'admin' && !loading) {
         return (
             <div className="flex flex-col items-center justify-center py-20 text-center">
                 <div className="size-20 rounded-full bg-red-500/10 flex items-center justify-center mb-6">

@@ -17,6 +17,7 @@ import { KitchenHeader } from '../components/kitchen/KitchenHeader';
 import { StationCalibrationModal } from '../components/kitchen/StationCalibrationModal';
 import { KitchenSidebar } from '../components/kitchen/KitchenSidebar';
 import { useConfig } from '../context/ConfigContext';
+import { useSearch } from '../context/SearchContext';
 import { KitchenGrid } from '../components/kitchen/KitchenGrid';
 import OrderReceipts from '../components/orders/OrderReceipts';
 import { useThermalPrint } from '../hooks/useThermalPrint';
@@ -42,6 +43,7 @@ export interface KitchenOrder {
 export default function Kitchen() {
     const { user, role, categoryAccess } = useAuth();
     const { settings, features } = useConfig();
+    const { searchQuery } = useSearch();
     const [orders, setOrders] = useState<KitchenOrder[]>([]);
     const [sections, setSections] = useState<any[]>([]);
     const [selectedSectionId, setSelectedSectionId] = useState<string | null>(() => {
@@ -388,23 +390,38 @@ export default function Kitchen() {
         const isMasterView = !selectedSectionId;
         const hasFullAccess = (role === 'superadmin' && isMasterView) || (!selectedSectionId && activeCategories.length === 0);
 
-        if (hasFullAccess) return orders;
+        let filteredResults: KitchenOrder[] = [];
 
-        return (orders.map((order: KitchenOrder) => {
-            const filteredItems = order.items.filter((item: any) =>
-                !item.category || activeCategories.includes(item.category)
+        if (hasFullAccess) {
+            filteredResults = orders;
+        } else {
+            filteredResults = orders.map((order: KitchenOrder) => {
+                const filteredItems = order.items.filter((item: any) =>
+                    !item.category || activeCategories.includes(item.category)
+                );
+                if (filteredItems.length === 0) return null;
+                return {
+                    ...order,
+                    items: filteredItems.map(item => {
+                        const originalIndex = order.items.findIndex((i: any) => i === item);
+                        return { ...item, _originalIndex: originalIndex };
+                    }),
+                    _originalItemsCount: order.items.length
+                };
+            }).filter(Boolean) as KitchenOrder[];
+        }
+
+        // Apply Search Filter
+        if (searchQuery.trim()) {
+            const query = searchQuery.toLowerCase().trim();
+            return filteredResults.filter(o =>
+                o.id.toLowerCase().includes(query) ||
+                (o as any).orderNumber?.toString().toLowerCase().includes(query)
             );
-            if (filteredItems.length === 0) return null;
-            return {
-                ...order,
-                items: filteredItems.map(item => {
-                    const originalIndex = order.items.findIndex((i: any) => i === item);
-                    return { ...item, _originalIndex: originalIndex };
-                }),
-                _originalItemsCount: order.items.length
-            };
-        }).filter(Boolean) as KitchenOrder[]);
-    }, [orders, role, categoryAccess, selectedSectionId, sections]);
+        }
+
+        return filteredResults;
+    }, [orders, role, categoryAccess, selectedSectionId, sections, searchQuery]);
 
     const productionSummary = useMemo(() => {
         const summary: Record<string, { title: string, quantity: number }> = {};

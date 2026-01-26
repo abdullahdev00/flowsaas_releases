@@ -12,18 +12,22 @@ interface StaffListProps {
 
 export default function StaffList({ staffList, loading, onEdit, onDelete, onViewAnalytics }: StaffListProps) {
     const { role } = useAuth();
-    const isSuperAdmin = role === 'superadmin';
+    const isPrivileged = role === 'superadmin' || role === 'admin';
 
     const getRoleBadgeColor = (role: string) => {
-        switch (role) {
+        switch (role.toLowerCase()) {
             case 'superadmin': return 'bg-red-500/10 text-red-500 border-red-500/20';
+            case 'admin': return 'bg-rose-500/10 text-rose-500 border-rose-500/20';
+            case 'general_manager': return 'bg-blue-600/10 text-blue-600 border-blue-600/20';
             case 'manager': return 'bg-blue-500/10 text-blue-500 border-blue-500/20';
+            case 'floor_captain': return 'bg-indigo-500/10 text-indigo-500 border-indigo-500/20';
+            case 'accountant': return 'bg-yellow-500/10 text-yellow-500 border-yellow-500/20';
             case 'cashier': return 'bg-green-500/10 text-green-500 border-green-500/20';
             case 'waiter': return 'bg-orange-500/10 text-orange-500 border-orange-500/20';
             case 'chef': return 'bg-purple-500/10 text-purple-500 border-purple-500/20';
             case 'rider': return 'bg-teal-500/10 text-teal-500 border-teal-500/20';
-            case 'accountant': return 'bg-yellow-500/10 text-yellow-500 border-yellow-500/20';
-            default: return 'bg-gray-500/10 text-gray-500 border-gray-500/20';
+            case 'security': return 'bg-zinc-500/10 text-zinc-500 border-zinc-500/20';
+            default: return 'bg-primary/10 text-primary border-primary/20';
         }
     };
 
@@ -55,7 +59,7 @@ export default function StaffList({ staffList, loading, onEdit, onDelete, onView
                         <tr className="bg-dark/20 border-b border-border-subtle text-[10px] font-black uppercase tracking-widest text-text-muted">
                             <th className="p-6">Name / Email</th>
                             <th className="p-6">Role</th>
-                            {isSuperAdmin && <th className="p-6 text-primary">Cash in Hand</th>}
+                            {isPrivileged && <th className="p-6 text-primary">Cash in Hand</th>}
                             <th className="p-6">Salary</th>
                             <th className="p-6">Permissions</th>
                             <th className="p-6 text-right pr-10">Actions</th>
@@ -80,7 +84,7 @@ export default function StaffList({ staffList, loading, onEdit, onDelete, onView
                                         {member.role}
                                     </span>
                                 </td>
-                                {isSuperAdmin && (
+                                {isPrivileged && (
                                     <td className="p-6">
                                         <div className="flex flex-col">
                                             <span className={`text-sm font-black tracking-tighter ${member.walletBalance && member.walletBalance > 0 ? 'text-green-500' : 'text-text-muted'}`}>
@@ -162,7 +166,7 @@ export default function StaffList({ staffList, loading, onEdit, onDelete, onView
                             </span>
                         </div>
 
-                        {isSuperAdmin && (
+                        {isPrivileged && (
                             <div className="mt-2 flex items-center justify-between bg-dark/30 p-2.5 rounded-xl border border-border-subtle">
                                 <span className="text-[9px] font-black text-text-muted uppercase tracking-widest">In Wallet</span>
                                 <span className={`text-sm font-black tracking-tighter ${member.walletBalance && member.walletBalance > 0 ? 'text-green-500' : 'text-text-muted'}`}>
@@ -185,12 +189,11 @@ export default function StaffList({ staffList, loading, onEdit, onDelete, onView
                                 )}
                             </div>
                             <div className="bg-surface-light/50 border border-border-subtle rounded-xl p-3 flex flex-col gap-1">
-                                <span className="text-[8px] font-black text-text-muted uppercase tracking-widest">{isSuperAdmin ? 'Handover' : 'Access'}</span>
                                 <div className="flex items-center gap-1">
-                                    <span className={`text-sm font-black ${isSuperAdmin && member.walletBalance && member.walletBalance > 0 ? 'text-green-500' : 'text-text-main'}`}>
-                                        {isSuperAdmin ? (member.walletBalance || 0).toLocaleString() : (member.permissions?.length || 0)}
+                                    <span className={`text-sm font-black ${isPrivileged && member.walletBalance && member.walletBalance > 0 ? 'text-green-500' : 'text-text-main'}`}>
+                                        {isPrivileged ? (member.walletBalance || 0).toLocaleString() : (member.permissions?.length || 0)}
                                     </span>
-                                    {!isSuperAdmin && <span className="text-[8px] font-bold text-text-muted uppercase tracking-wider">Pages</span>}
+                                    {!isPrivileged && <span className="text-[8px] font-bold text-text-muted uppercase tracking-wider">Pages</span>}
                                 </div>
                             </div>
                         </div>

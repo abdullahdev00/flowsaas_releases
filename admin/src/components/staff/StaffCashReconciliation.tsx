@@ -76,7 +76,7 @@ export default function StaffCashReconciliation({ staffList, loading }: StaffCas
     });
 
     // Calculate Totals
-    const totalCashInField = staffList.reduce((acc, staff) => acc + (staff.walletBalance || 0), 0);
+    const totalCashInField = staffList.reduce((acc, staff) => acc + (Number(staff.walletBalance) || 0), 0);
     const staffWithCash = staffList.filter(s => (s.walletBalance || 0) > 0);
 
     // Fetch Recent Settlements with Filter (Caching & Triggered)

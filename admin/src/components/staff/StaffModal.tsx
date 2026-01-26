@@ -45,15 +45,20 @@ export default function StaffModal({ isOpen, onClose, editingStaff, categories, 
         shiftEnd: '22:00'
     });
     const [showPassword, setShowPassword] = useState(false);
+    const [isCustomRole, setIsCustomRole] = useState(false);
+    const [customRoleValue, setCustomRoleValue] = useState('');
     const [errors, setErrors] = useState<Record<string, string>>({});
 
     useEffect(() => {
         if (editingStaff) {
+            const predefinedRoles = ['cashier', 'waiter', 'chef', 'rider', 'manager', 'accountant', 'superadmin', 'admin', 'general_manager', 'floor_captain', 'security'];
+            const isCustom = !predefinedRoles.includes(editingStaff.role);
+
             setFormData({
                 email: editingStaff.email,
                 password: '',
                 displayName: editingStaff.displayName,
-                role: editingStaff.role,
+                role: (isCustom ? 'other' : editingStaff.role) as any,
                 permissions: editingStaff.permissions || [],
                 categoryAccess: editingStaff.categoryAccess || [],
                 deliveryMethodAccess: editingStaff.deliveryMethodAccess || [],
@@ -62,6 +67,14 @@ export default function StaffModal({ isOpen, onClose, editingStaff, categories, 
                 shiftStart: editingStaff.shiftStart || '10:00',
                 shiftEnd: editingStaff.shiftEnd || '22:00'
             });
+
+            if (isCustom) {
+                setIsCustomRole(true);
+                setCustomRoleValue(editingStaff.role);
+            } else {
+                setIsCustomRole(false);
+                setCustomRoleValue('');
+            }
         } else {
             setFormData({
                 email: '',
@@ -76,6 +89,8 @@ export default function StaffModal({ isOpen, onClose, editingStaff, categories, 
                 shiftStart: '10:00',
                 shiftEnd: '22:00'
             });
+            setIsCustomRole(false);
+            setCustomRoleValue('');
         }
         setErrors({});
     }, [editingStaff, isOpen]);
@@ -84,7 +99,22 @@ export default function StaffModal({ isOpen, onClose, editingStaff, categories, 
         e.preventDefault();
         setErrors({});
         try {
-            await onSave(formData);
+            // Determine final role
+            let finalRole = formData.role;
+            if (isCustomRole) {
+                const trimmedValue = customRoleValue.trim();
+                if (!trimmedValue) {
+                    setErrors({ role: "Please specify a custom role" });
+                    return;
+                }
+                finalRole = trimmedValue;
+            }
+
+            const submissionData = {
+                ...formData,
+                role: finalRole
+            };
+            await onSave(submissionData);
         } catch (err: any) {
             console.error("Staff Save Error:", err);
             if (err.errors) {
@@ -202,24 +232,53 @@ export default function StaffModal({ isOpen, onClose, editingStaff, categories, 
                                     )}
                                 </div>
                                 <div className="space-y-1.5">
-                                    <label className="text-[10px] font-black text-text-muted uppercase tracking-widest ml-1">Role</label>
+                                    <label className="text-[10px] font-black text-text-muted uppercase tracking-widest ml-1">Account Role</label>
                                     <div className="relative">
                                         <select
                                             value={formData.role}
-                                            onChange={(e) => setFormData({ ...formData, role: e.target.value as any })}
+                                            onChange={(e) => {
+                                                const val = e.target.value;
+                                                setFormData({ ...formData, role: val as any });
+                                                setIsCustomRole(val === 'other');
+                                            }}
                                             className="w-full bg-surface-light border border-border-subtle rounded-xl p-4 text-text-main focus:border-primary outline-none transition-all font-bold text-sm appearance-none cursor-pointer [&>option]:bg-surface [&>option]:text-text-main"
                                         >
-                                            <option value="cashier">Standard Cashier</option>
-                                            <option value="waiter">Floor Staff / Waiter</option>
-                                            <option value="chef">Kitchen Staff / Chef</option>
-                                            <option value="rider">Delivery Personnel / Rider</option>
-                                            <option value="manager">Tactical Manager</option>
-                                            <option value="accountant">Accountant / Auditor</option>
-                                            <option value="superadmin">Grand Executive (Superadmin)</option>
+                                            <optgroup label="Standard Roles">
+                                                <option value="cashier">Standard Cashier</option>
+                                                <option value="waiter">Floor Staff / Waiter</option>
+                                                <option value="chef">Kitchen Staff / Chef</option>
+                                                <option value="rider">Delivery Personnel / Rider</option>
+                                            </optgroup>
+                                            <optgroup label="Management">
+                                                <option value="admin">Restaurant Admin</option>
+                                                <option value="manager">Tactical Manager</option>
+                                                <option value="general_manager">General Manager</option>
+                                                <option value="floor_captain">Floor Captain</option>
+                                                <option value="accountant">Accountant / Auditor</option>
+                                                <option value="superadmin">Grand Executive (Superadmin)</option>
+                                            </optgroup>
+                                            <optgroup label="Other">
+                                                <option value="security">Security Personnel</option>
+                                                <option value="other">Custom Role (Type below)</option>
+                                            </optgroup>
                                         </select>
                                         <ChevronDown className="absolute right-4 top-1/2 -translate-y-1/2 size-4 text-text-muted pointer-events-none" />
                                     </div>
                                 </div>
+
+                                {isCustomRole && (
+                                    <div className="space-y-1.5 animate-in slide-in-from-top-2 duration-300">
+                                        <label className="text-[10px] font-black text-primary uppercase tracking-widest ml-1">Define Custom Role</label>
+                                        <input
+                                            required
+                                            type="text"
+                                            placeholder="e.g. Head Roaster, Barista, etc."
+                                            value={customRoleValue}
+                                            onChange={(e) => setCustomRoleValue(e.target.value)}
+                                            className="w-full bg-surface-light border border-primary/30 rounded-xl p-4 text-text-main focus:border-primary outline-none transition-all font-bold text-sm"
+                                        />
+                                    </div>
+                                )}
                             </div>
 
                             {/* Salary Details */}
@@ -316,7 +375,7 @@ export default function StaffModal({ isOpen, onClose, editingStaff, categories, 
                                 <h3 className="text-[10px] font-black text-primary uppercase tracking-widest">Delivery Method Access</h3>
                                 <div className="grid grid-cols-2 gap-2">
                                     {[
-                                        { id: 'pickup', label: 'Takeaway', icon: <ShoppingBag className="size-4" /> },
+                                        { id: 'pickup', label: 'Pickup', icon: <ShoppingBag className="size-4" /> },
                                         { id: 'delivery', label: 'Delivery', icon: <Truck className="size-4" /> },
                                         { id: 'dine_in', label: 'Dine In', icon: <Utensils className="size-4" /> },
                                         { id: 'kiosk', label: 'Self Kiosk', icon: <Smartphone className="size-4" /> },

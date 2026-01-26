@@ -46,7 +46,7 @@ export const RiderLedger: React.FC<RiderLedgerProps> = ({ orders, riders, onSett
         };
     }).filter(r => {
         // ADMIN/MANAGER see all riders with active debt
-        if (role === 'superadmin' || role === 'manager') {
+        if (role === 'superadmin' || role === 'admin' || role === 'manager') {
             return r.totalDue > 0;
         }
         // STAFF/RIDER: Always show their own wallet (Match by Email or UID)
@@ -109,7 +109,7 @@ export const RiderLedger: React.FC<RiderLedgerProps> = ({ orders, riders, onSett
                                             Rs. {rider.totalDue.toLocaleString()}
                                         </span>
                                     </div>
-                                    {(role === 'superadmin' || role === 'manager') && (
+                                    {(role === 'superadmin' || role === 'admin' || role === 'manager') && (
                                         <button
                                             onClick={() => setSettleAllConfirm({ isOpen: true, rider })}
                                             className="px-4 py-2.5 bg-orange-500/10 hover:bg-orange-500 text-orange-500 hover:text-white border border-orange-500/20 rounded-xl transition-all text-[10px] font-black uppercase tracking-wider cursor-pointer"
@@ -142,7 +142,7 @@ export const RiderLedger: React.FC<RiderLedgerProps> = ({ orders, riders, onSett
                                                     {order.riderPaymentStatus === 'pending' ? 'Transit' : 'Cash'}
                                                 </div>
 
-                                                {(role === 'superadmin' || role === 'manager') && (
+                                                {(role === 'superadmin' || role === 'admin' || role === 'manager') && (
                                                     <button
                                                         onClick={() => onSettle(order.id)}
                                                         className="size-8 flex items-center justify-center bg-orange-500/10 hover:bg-orange-500 text-orange-500 hover:text-white rounded-lg transition-all cursor-pointer border border-orange-500/20"
