@@ -268,11 +268,17 @@ export default function Kitchen() {
             const updateData: any = {
                 items: projectedItems,
                 status: newStatus,
-                updatedAt: new Date(),
+                updatedAt: serverTimestamp(),
                 timeline: arrayUnion({
-                    status: newStatus,
-                    at: new Date(),
-                    user: { uid: staffInfo.uid, name: staffInfo.name }
+                    action: 'status_change',
+                    value: newStatus,
+                    at: new Date().toISOString(),
+                    user: {
+                        uid: staffInfo.uid,
+                        name: staffInfo.name,
+                        email: user?.email || '',
+                        role: 'chef'
+                    }
                 })
             };
 

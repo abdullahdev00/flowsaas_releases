@@ -7,6 +7,7 @@ interface DispatchGridProps {
     onUpdatePaymentStatus: (orderId: string, newPaymentStatus: 'paid' | 'unpaid') => Promise<void>;
     onToggleItemServed?: (orderId: string, itemIdx: number) => Promise<void>;
     riders?: any[];
+    ridersActiveCounts?: Record<string, number>;
     dispatchSettings?: any;
     currentRiderActiveCount?: number;
     selectedIndex?: number;
@@ -18,6 +19,7 @@ export const DispatchGrid: React.FC<DispatchGridProps> = ({
     onUpdatePaymentStatus,
     onToggleItemServed,
     riders = [],
+    ridersActiveCounts = {},
     dispatchSettings,
     currentRiderActiveCount = 0,
     selectedIndex = -1
@@ -41,6 +43,7 @@ export const DispatchGrid: React.FC<DispatchGridProps> = ({
                     onUpdatePaymentStatus={onUpdatePaymentStatus}
                     onToggleItemServed={onToggleItemServed}
                     riders={riders}
+                    ridersActiveCounts={ridersActiveCounts}
                     dispatchSettings={dispatchSettings}
                     currentRiderActiveCount={currentRiderActiveCount}
                     isFocused={index === selectedIndex}

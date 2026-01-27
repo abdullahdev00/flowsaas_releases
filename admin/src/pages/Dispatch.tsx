@@ -359,9 +359,15 @@ export default function Dispatch() {
                 status: newStatus,
                 updatedAt: serverTimestamp(),
                 timeline: arrayUnion({
-                    status: newStatus,
-                    at: new Date(),
-                    user: staffInfo
+                    action: 'status_change',
+                    value: newStatus,
+                    at: new Date().toISOString(),
+                    user: {
+                        uid: staffInfo.uid,
+                        name: staffInfo.name,
+                        email: user?.email || '',
+                        role: 'dispatcher'
+                    }
                 })
             };
 
@@ -426,9 +432,14 @@ export default function Dispatch() {
                 updatedAt: serverTimestamp(),
                 timeline: arrayUnion({
                     action: 'payment_status_change',
-                    at: new Date(),
-                    user: staffInfo,
-                    value: newPaymentStatus
+                    value: newPaymentStatus,
+                    at: new Date().toISOString(),
+                    user: {
+                        uid: staffInfo.uid,
+                        name: staffInfo.name,
+                        email: user?.email || '',
+                        role: 'dispatcher'
+                    }
                 })
             };
 
@@ -561,6 +572,7 @@ export default function Dispatch() {
                     onUpdatePaymentStatus={handleUpdatePaymentStatus}
                     onToggleItemServed={handleToggleItemServed}
                     riders={riders}
+                    ridersActiveCounts={ridersActiveCounts}
                     dispatchSettings={dispatchSettings}
                     currentRiderActiveCount={currentRiderActiveCount}
                     selectedIndex={selectedIndex}

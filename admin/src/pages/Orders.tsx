@@ -13,7 +13,7 @@ import {
     increment,
     getDocs
 } from 'firebase/firestore';
-import { ClipboardList, Printer } from 'lucide-react';
+import { ClipboardList, Printer, ChartPie, List } from 'lucide-react';
 import { useSearch } from '../context/SearchContext';
 import { useAuth } from '../context/AuthContext';
 import { isPrinterActive } from '../utils/printer';
@@ -31,6 +31,8 @@ import { updateAnalyticsVault } from '../utils/analytics_vault';
 import { processOrderInventory } from '../utils/inventory_control';
 import { useKeyboardShortcuts } from '../hooks/useKeyboardShortcuts';
 import { useThermalPrint } from '../hooks/useThermalPrint';
+import OrderAnalytics from '../components/orders/OrderAnalytics';
+import { arrayUnion, serverTimestamp } from 'firebase/firestore';
 
 export default function Orders() {
     const [orders, setOrders] = useState<any[]>([]);
@@ -44,7 +46,7 @@ export default function Orders() {
     const [isPrinterModalOpen, setIsPrinterModalOpen] = useState(false);
 
     const [printerStatus, setPrinterStatus] = useState(isPrinterActive());
-    const { user } = useAuth();
+    const { user, name, role } = useAuth();
     const { settings, receiptSettings } = useConfig();
 
     // Confirmation Modal State
@@ -68,6 +70,7 @@ export default function Orders() {
     const [hasMore, setHasMore] = useState(true);
     const [selectedIndex, setSelectedIndex] = useState(0);
     const { printOrder, lastOrder, activePrintType, isPrinting } = useThermalPrint();
+    const [showAnalytics, setShowAnalytics] = useState(false);
 
     // Reset pagination when time range changes
     useEffect(() => {
@@ -304,7 +307,18 @@ export default function Orders() {
 
             const updateData: any = {
                 status: newStatus,
-                updatedAt: new Date()
+                updatedAt: serverTimestamp()
+            };
+
+            const timelineEntry = {
+                action: 'status_change',
+                value: newStatus,
+                at: new Date().toISOString(),
+                user: {
+                    name: name || user?.displayName || user?.email || 'Admin',
+                    email: user?.email || '',
+                    role: role || 'admin'
+                }
             };
 
             // 1. OPTIMISTIC UPDATE: Update UI immediately
@@ -323,6 +337,19 @@ export default function Orders() {
             // 2. Perform Firebase Operations
             if (currentOrder.status === 'waiting_payment' && activeStatuses.includes(newStatus)) {
                 updateData.paymentStatus = 'paid';
+                updateData.timeline = arrayUnion(
+                    { ...timelineEntry, at: new Date().toISOString() },
+                    {
+                        action: 'payment_status_change',
+                        value: 'paid',
+                        at: new Date().toISOString(),
+                        user: {
+                            name: name || user?.displayName || user?.email || 'Admin',
+                            email: user?.email || '',
+                            role: role || 'admin'
+                        }
+                    }
+                );
 
                 // Track cash handover to current staff
                 if (user?.email) {
@@ -335,6 +362,8 @@ export default function Orders() {
                         console.error("[Wallet] Quick pay balance update failed:", wErr);
                     }
                 }
+            } else {
+                updateData.timeline = arrayUnion({ ...timelineEntry, at: new Date().toISOString() });
             }
 
             // Stat tracking: If moved to completed, increment user's total spent
@@ -422,6 +451,15 @@ export default function Orders() {
 
                 {/* Action Buttons */}
                 <div className="flex gap-2">
+                    <button
+                        onClick={() => setShowAnalytics(!showAnalytics)}
+                        className={`flex items-center gap-2 px-3 py-2 rounded-xl cursor-pointer transition-all border ${showAnalytics ? 'bg-primary text-white border-primary shadow-lg shadow-primary/20' : 'bg-surface-light border-border-subtle text-text-muted hover:text-primary hover:border-primary/50'}`}
+                    >
+                        {showAnalytics ? <List size={20} /> : <ChartPie size={20} />}
+                        <span className="text-[10px] font-black uppercase hidden sm:inline">
+                            {showAnalytics ? 'View Logs' : 'Analytics'}
+                        </span>
+                    </button>
 
                     {/* Printer Setup Button */}
                     <button
@@ -444,10 +482,10 @@ export default function Orders() {
             </div>
 
             {/* Main Content Area */}
-            <div className="lg:bg-surface lg:border lg:border-border-subtle lg:shadow-2xl overflow-hidden flex flex-col no-print relative w-full min-w-0">
+            <div className={`lg:bg-surface lg:border lg:border-border-subtle lg:shadow-2xl overflow-hidden flex flex-col no-print relative w-full min-w-0 ${showAnalytics ? 'lg:border-none lg:bg-transparent lg:shadow-none' : ''}`}>
                 <div className="absolute top-0 left-0 w-1 h-full bg-primary opacity-5"></div>
 
-                <OrderFilters
+                {!showAnalytics && <OrderFilters
                     selectedMethod={selectedMethod}
                     onMethodChange={setSelectedMethod}
                     selectedStatus={selectedStatus}
@@ -455,78 +493,86 @@ export default function Orders() {
                     selectedTimeRange={selectedTimeRange}
                     onTimeRangeChange={setSelectedTimeRange}
                     selectedPaymentStatus={selectedPaymentStatus}
-                    onPaymentStatusChange={(status: string) => setSelectedPaymentStatus(status)}
-                />
+                    onPaymentStatusChange={setSelectedPaymentStatus}
+                />}
 
-                {/* Table Header (Desktop Only) */}
-                <div className="hidden lg:grid grid-cols-12 gap-4 px-8 py-5 bg-surface-lighter border-b border-border-subtle text-[9px] font-black uppercase tracking-[0.2em] text-text-muted">
-                    <div className="lg:col-span-1">ID</div>
-                    <div className="lg:col-span-3">Entity Profile</div>
-                    <div className="lg:col-span-2">Protocol</div>
-                    <div className="lg:col-span-2">Timestamp</div>
-                    <div className="lg:col-span-2">Valuation</div>
-                    <div className="lg:col-span-2 text-right">Fulfillment</div>
-                </div>
-
-                {/* Table Body */}
-                <div className="lg:divide-y lg:divide-border-subtle min-h-[400px] flex flex-col gap-4 lg:gap-0 p-3 lg:p-0">
-                    {loading ? (
-                        <OrderSkeleton />
-                    ) : filteredOrders.length === 0 ? (
-                        <div className="flex flex-col items-center justify-center py-20 opacity-30 grayscale">
-                            <ClipboardList className="w-12 h-12 mb-3" />
-                            <p className="text-[10px] font-black uppercase tracking-[0.2em] text-text-muted">Zero Transactions Found</p>
+                {showAnalytics ? (
+                    <div className="p-1">
+                        <OrderAnalytics
+                            orders={filteredOrders}
+                            onOrderClick={setSelectedOrder}
+                        />
+                    </div>
+                ) : (
+                    <div className="flex flex-col h-full overflow-hidden">
+                        <div className="hidden lg:grid grid-cols-12 gap-4 px-8 py-5 bg-surface-lighter border-b border-border-subtle text-[9px] font-black uppercase tracking-[0.2em] text-text-muted">
+                            <div className="lg:col-span-1">ID</div>
+                            <div className="lg:col-span-3">Entity Profile</div>
+                            <div className="lg:col-span-2">Protocol</div>
+                            <div className="lg:col-span-2">Timestamp</div>
+                            <div className="lg:col-span-2">Valuation</div>
+                            <div className="lg:col-span-2 text-right">Fulfillment</div>
                         </div>
-                    ) : (
-                        filteredOrders.map((order, index) => (
-                            <div key={order.id} className={`w-full transition-all duration-300 ${index === selectedIndex ? 'ring-2 ring-primary ring-inset bg-primary/5' : ''}`}>
-                                <div className="hidden lg:block">
-                                    <OrderListItem
-                                        order={order}
-                                        onStatusChange={handleStatusChangeClick}
-                                        onViewDetails={setSelectedOrder}
-                                    />
+
+                        {/* Table Body */}
+                        <div className="lg:divide-y lg:divide-border-subtle min-h-[400px] flex flex-col gap-4 lg:gap-0 p-3 lg:p-0">
+                            {loading ? (
+                                <OrderSkeleton />
+                            ) : filteredOrders.length === 0 ? (
+                                <div className="flex flex-col items-center justify-center py-20 opacity-30 grayscale">
+                                    <ClipboardList className="w-12 h-12 mb-3" />
+                                    <p className="text-[10px] font-black uppercase tracking-[0.2em] text-text-muted">Zero Transactions Found</p>
                                 </div>
-                                <div className="block lg:hidden" onMouseEnter={() => setSelectedIndex(index)}>
-                                    <OrderCardMobile
-                                        order={order}
-                                        onStatusChange={handleStatusChangeClick}
-                                        onViewDetails={setSelectedOrder}
-                                    />
-                                </div>
-                            </div>
-                        ))
-                    )}
-                </div>
+                            ) : (
+                                filteredOrders.map((order, index) => (
+                                    <div key={order.id} className={`w-full transition-all duration-300 ${index === selectedIndex ? 'ring-2 ring-primary ring-inset bg-primary/5' : ''}`}>
+                                        <div className="hidden lg:block">
+                                            <OrderListItem
+                                                order={order}
+                                                onStatusChange={handleStatusChangeClick}
+                                                onViewDetails={setSelectedOrder}
+                                            />
+                                        </div>
+                                        <div className="block lg:hidden" onMouseEnter={() => setSelectedIndex(index)}>
+                                            <OrderCardMobile
+                                                order={order}
+                                                onStatusChange={handleStatusChangeClick}
+                                                onViewDetails={setSelectedOrder}
+                                            />
+                                        </div>
+                                    </div>
+                                ))
+                            )}
+                        </div>
 
-                {/* Record Counter & Pagination */}
-                <div className="px-4 md:px-8 py-4 md:py-6 border-t border-border-subtle flex flex-col md:flex-row justify-between items-center gap-4 bg-surface-lighter">
-                    <p className="text-[10px] font-black uppercase tracking-widest text-text-muted italic">
-                        Indexing <span className="text-primary">{filteredOrders.length}</span> active records
-                    </p>
+                        {/* Record Counter & Pagination */}
+                        <div className="px-4 md:px-8 py-4 md:py-6 border-t border-border-subtle flex flex-col md:flex-row justify-between items-center gap-4 bg-surface-lighter">
+                            <p className="text-[10px] font-black uppercase tracking-widest text-text-muted italic">
+                                Indexing <span className="text-primary">{filteredOrders.length}</span> active records
+                            </p>
 
 
-                    {hasMore && (
-                        <button
-                            onClick={handleLoadMore}
-                            disabled={loading}
-                            className="px-6 py-2 bg-surface-light hover:bg-surface-lighter border border-border-subtle rounded-xl text-[10px] font-black uppercase tracking-widest text-text-main transition-all active:scale-95 disabled:opacity-50"
-                        >
-                            {loading ? 'Processing...' : 'Load More Records'}
-                        </button>
-                    )}
-                </div>
+                            {hasMore && (
+                                <button
+                                    onClick={handleLoadMore}
+                                    disabled={loading}
+                                    className="px-6 py-2 bg-surface-light hover:bg-surface-lighter border border-border-subtle rounded-xl text-[10px] font-black uppercase tracking-widest text-text-main transition-all active:scale-95 disabled:opacity-50"
+                                >
+                                    {loading ? 'Processing...' : 'Load More Records'}
+                                </button>
+                            )}
+                        </div>
+                    </div>
+                )}
             </div>
 
             {/* Details Modal */}
-            {
-                selectedOrder && (
-                    <OrderDetailsModal
-                        order={selectedOrder}
-                        onClose={() => setSelectedOrder(null)}
-                    />
-                )
-            }
+            {selectedOrder && (
+                <OrderDetailsModal
+                    order={selectedOrder}
+                    onClose={() => setSelectedOrder(null)}
+                />
+            )}
 
             {isPrinting && (
                 <OrderReceipts
@@ -571,6 +617,6 @@ export default function Orders() {
                 }}
                 title="Orders Matrix"
             />
-        </div >
+        </div>
     );
 }

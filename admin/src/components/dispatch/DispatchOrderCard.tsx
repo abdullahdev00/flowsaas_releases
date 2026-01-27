@@ -25,6 +25,7 @@ interface DispatchOrder {
     riderId?: string;
     riderName?: string;
     riderPaymentStatus?: 'pending' | 'collected' | 'settled';
+    timeline?: any[];
 }
 
 interface DispatchOrderCardProps {
@@ -33,6 +34,7 @@ interface DispatchOrderCardProps {
     onUpdatePaymentStatus: (orderId: string, newPaymentStatus: 'paid' | 'unpaid') => Promise<void>;
     onToggleItemServed?: (orderId: string, itemIdx: number) => Promise<void>;
     riders?: any[];
+    ridersActiveCounts?: Record<string, number>;
     dispatchSettings?: any;
     currentRiderActiveCount?: number;
     isFocused?: boolean;
@@ -44,6 +46,7 @@ export const DispatchOrderCard: React.FC<DispatchOrderCardProps> = ({
     onUpdatePaymentStatus,
     onToggleItemServed,
     riders = [],
+    ridersActiveCounts = {},
     dispatchSettings,
     currentRiderActiveCount = 0,
     isFocused = false
@@ -262,7 +265,11 @@ export const DispatchOrderCard: React.FC<DispatchOrderCardProps> = ({
                 const userRole = (role || '').toLowerCase();
                 const isAuthorizedForPayment = ['superadmin', 'admin', 'manager', 'general_manager', 'floor_captain', 'accountant', 'cashier'].includes(userRole);
 
-                if (isAuthorizedForPayment) {
+                // IMPORTANT: If paid at order punch (Order Taker), we lock it for Dispatchers
+                // We now check for the specific note 'Paid at Counter' that we add in OrderTaker.tsx
+                const isPaidAtCounter = order.paymentStatus === 'paid' && order.timeline?.some((t: any) => t.action === 'payment_status_change' && t.value === 'paid' && t.note === 'Paid at Counter');
+
+                if (isAuthorizedForPayment && !isPaidAtCounter) {
                     return (
                         <div className={`px-6 py-3 flex items-center justify-between border-t border-border-subtle ${order.paymentStatus === 'paid' ? 'bg-green-500/10' : 'bg-red-500/10'}`}>
                             <div className="flex items-center gap-2">
@@ -288,7 +295,7 @@ export const DispatchOrderCard: React.FC<DispatchOrderCardProps> = ({
                     <div className={`px-6 py-3 flex items-center gap-2 border-t border-border-subtle ${order.paymentStatus === 'paid' ? 'bg-green-500/10' : 'bg-red-500/10'}`}>
                         <span className={`size-2 rounded-full ${order.paymentStatus === 'paid' ? 'bg-green-500 animate-pulse' : 'bg-red-500 animate-pulse'}`}></span>
                         <span className={`text-[10px] font-black uppercase tracking-widest ${order.paymentStatus === 'paid' ? 'text-green-500' : 'text-red-500'}`}>
-                            {order.paymentStatus === 'paid' ? 'Paid' : 'Unpaid'}
+                            {order.paymentStatus === 'paid' ? (isPaidAtCounter ? 'Paid at Counter' : 'Paid') : 'Unpaid'}
                         </span>
                     </div>
                 );
@@ -314,18 +321,14 @@ export const DispatchOrderCard: React.FC<DispatchOrderCardProps> = ({
                                     >
                                         <option value="">Select Staff/Waiter</option>
                                         {riders.filter(r => {
-                                            // 1. MUST have 'dispatch' permission to be an assignable staff/rider
+                                            // 1. MUST have 'dispatch' permission
                                             const hasDispatchPermission = r.permissions?.includes('dispatch');
                                             if (!hasDispatchPermission) return false;
 
-                                            // 2. EXCLUDE high-level management from being assignable riders
-                                            const isManagement = ['superadmin', 'admin', 'manager'].includes(r.role?.toLowerCase());
-                                            if (isManagement) return false;
-
-                                            // 3. CHECK Delivery Method Access
+                                            // 2. CHECK Delivery Method Access
                                             if (!r.deliveryMethodAccess || r.deliveryMethodAccess.length === 0) return true;
 
-                                            // Normalize delivery method to match access keys (must match StaffModal IDs)
+                                            // Normalize delivery method to match access keys
                                             const method = order.deliveryMethod?.toLowerCase();
                                             let normalizedMethod = method;
                                             if (method === 'dine-in' || method === 'dine_in') normalizedMethod = 'dine_in';
@@ -333,9 +336,15 @@ export const DispatchOrderCard: React.FC<DispatchOrderCardProps> = ({
                                             if (method === 'kiosk') normalizedMethod = 'pickup';
 
                                             return r.deliveryMethodAccess.includes(normalizedMethod);
-                                        }).map(r => (
-                                            <option key={r.id} value={r.id}>{r.displayName || r.name || r.email}</option>
-                                        ))}
+                                        }).map(r => {
+                                            const activeCount = ridersActiveCounts[r.id] || ridersActiveCounts[r.uid] || 0;
+                                            const isMe = r.id === user?.email || r.uid === user?.uid;
+                                            return (
+                                                <option key={r.id || r.uid} value={r.id}>
+                                                    {r.displayName || r.name || r.email} {isMe ? '(Me)' : ''} — {activeCount} Active
+                                                </option>
+                                            );
+                                        })}
                                     </select>
                                     <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 size-4 text-text-muted pointer-events-none" />
                                 </div>

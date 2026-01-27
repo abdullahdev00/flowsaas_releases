@@ -392,12 +392,61 @@ export default function OrderTaker() {
                     const orderSnapshot = editingOrderId ? doc(db, 'orders', editingOrderId) : doc(collection(db, 'orders'));
                     const finalOrderData = { ...baseOrderData, orderNumber: confirmedNumber, status: settings?.orderVerification?.staff ? 'verifying' : 'pending', source: 'order-taker-pos', processedBy: staff };
 
+                    const timelineUser = {
+                        uid: staff.uid,
+                        name: staff.name,
+                        email: user?.email || '',
+                        role: role || 'staff'
+                    };
+
                     if (editingOrderId) {
-                        await updateDoc(orderSnapshot, { ...finalOrderData, timeline: arrayUnion({ action: 'order_updated', at: new Date(), user: { uid: staff.uid, name: staff.name } }) });
-                        // Pass full originalOrder to allow recalculation of the delta
+                        const timelineEntries: any[] = [{
+                            action: 'order_updated',
+                            value: 'Order Items Modified',
+                            at: new Date().toISOString(),
+                            user: timelineUser
+                        }];
+
+                        // Log payment if it changed to paid during edit
+                        if (isPaid && originalOrder?.paymentStatus !== 'paid') {
+                            timelineEntries.push({
+                                action: 'payment_status_change',
+                                value: 'paid',
+                                at: new Date().toISOString(),
+                                user: timelineUser,
+                                note: 'Paid at Counter'
+                            });
+                        }
+
+                        await updateDoc(orderSnapshot, {
+                            ...finalOrderData,
+                            timeline: arrayUnion(...timelineEntries)
+                        });
                         updateAnalyticsVault(finalOrderData, originalOrder || null, finalOrderData.status).catch(() => { });
                     } else {
-                        await setDoc(orderSnapshot, { ...finalOrderData, createdAt: serverTimestamp(), timeline: [{ status: finalOrderData.status, at: new Date(), user: { uid: staff.uid, name: staff.name } }] });
+                        const initialTimeline: any[] = [{
+                            action: 'order_placed',
+                            value: finalOrderData.status,
+                            at: new Date().toISOString(),
+                            user: timelineUser
+                        }];
+
+                        // Add explicit payment entry for Analytics/Audit if paid at counter
+                        if (isPaid) {
+                            initialTimeline.push({
+                                action: 'payment_status_change',
+                                value: 'paid',
+                                at: new Date().toISOString(),
+                                user: timelineUser,
+                                note: 'Paid at Counter'
+                            });
+                        }
+
+                        await setDoc(orderSnapshot, {
+                            ...finalOrderData,
+                            createdAt: serverTimestamp(),
+                            timeline: initialTimeline
+                        });
                         updateAnalyticsVault(finalOrderData, null, finalOrderData.status).catch(() => { });
                         if (orderType === 'dine_in' && tableNumber) {
                             const t = tables.find(tbl => tbl.number === tableNumber);
