@@ -13,6 +13,7 @@ interface Features {
     dispatchPanel: boolean;
     directPrinting: boolean;
     kitchenSections: boolean;
+    speechSearch: boolean;
 }
 
 interface ConfigContextType {
@@ -52,6 +53,7 @@ const DEFAULT_FEATURES: Features = {
     dispatchPanel: true,
     directPrinting: true,
     kitchenSections: true,
+    speechSearch: true,
 };
 
 export function ConfigProvider({ children }: { children: React.ReactNode }) {

@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { auth } from '../../firebase';
 import { useSearch } from '../../context/SearchContext';
 import { useLocation } from 'react-router-dom';
@@ -28,7 +28,9 @@ import {
     X,
     Volume2,
     VolumeX,
-    Keyboard
+    Keyboard,
+    Mic,
+    MicOff
 } from 'lucide-react';
 import { useNotificationStore } from '../../store/useNotificationStore';
 
@@ -53,6 +55,59 @@ export default function Header({ onMenuClick, onOpenShortcuts }: HeaderProps) {
     const { notifications, markAsRead, clearAll, removeNotification, unreadCount, isMuted, toggleMute } = useNotificationStore();
     const [isNotificationOpen, setIsNotificationOpen] = useState(false);
     const count = unreadCount();
+
+    const { features } = useConfig();
+    const [isListening, setIsListening] = useState(false);
+    const [speechSupported, setSpeechSupported] = useState(false);
+
+    // Initial check for speech support
+    useEffect(() => {
+        if ('webkitSpeechRecognition' in window || 'SpeechRecognition' in window) {
+            setSpeechSupported(true);
+        }
+    }, []);
+
+    const recognitionRef = useRef<any>(null);
+
+    const startListening = () => {
+        if (isListening && recognitionRef.current) {
+            recognitionRef.current.stop();
+            return;
+        }
+
+        const SpeechRecognition = (window as any).webkitSpeechRecognition || (window as any).SpeechRecognition;
+        if (!SpeechRecognition) return;
+
+        const recognition = new SpeechRecognition();
+        recognitionRef.current = recognition;
+        recognition.lang = 'en-US';
+        recognition.interimResults = false;
+        recognition.maxAlternatives = 1;
+
+        recognition.onstart = () => {
+            setIsListening(true);
+        };
+
+        recognition.onresult = (event: any) => {
+            let transcript = event.results[0][0].transcript;
+            // Clean up common speech artifacts like trailing periods
+            transcript = transcript.replace(/\.$/, '').trim();
+            setSearchQuery(transcript);
+            setIsListening(false);
+        };
+
+        recognition.onerror = (event: any) => {
+            console.error('Speech recognition error:', event.error);
+            setIsListening(false);
+        };
+
+        recognition.onend = () => {
+            setIsListening(false);
+            recognitionRef.current = null;
+        };
+
+        recognition.start();
+    };
 
     // Listen to today's attendance for the logged-in user
     useEffect(() => {
@@ -101,12 +156,39 @@ export default function Header({ onMenuClick, onOpenShortcuts }: HeaderProps) {
                 <div className="flex flex-1 min-w-0 sm:min-w-[200px] md:min-w-[400px] max-w-2xl relative group">
                     <Search className="absolute left-3 md:left-4 top-1/2 -translate-y-1/2 text-text-muted group-focus-within:text-primary transition-colors text-lg md:text-xl" size={20} />
                     <input
-                        className="w-full bg-surface-light border border-border-subtle rounded-xl md:rounded-2xl py-2 md:py-2.5 pl-10 md:pl-12 pr-3 md:pr-4 text-[10px] md:text-sm text-text-main placeholder-text-muted/50 focus:ring-1 focus:ring-primary focus:border-primary/50 outline-none transition-all group-hover:bg-surface-lighter"
+                        className={`w-full bg-surface-light border border-border-subtle rounded-xl md:rounded-2xl py-2 md:py-2.5 pl-10 md:pl-12 text-[10px] md:text-sm text-text-main placeholder-text-muted/50 focus:ring-1 focus:ring-primary focus:border-primary/50 outline-none transition-all group-hover:bg-surface-lighter ${features.speechSearch && speechSupported && searchQuery ? 'pr-20 md:pr-24' : 'pr-12 md:pr-14'}`}
                         placeholder={getPlaceholder()}
                         type="text"
                         value={searchQuery}
                         onChange={(e) => setSearchQuery(e.target.value)}
                     />
+                    <div className="absolute right-2 md:right-3 top-1/2 -translate-y-1/2 flex items-center gap-1">
+                        {searchQuery && (
+                            <button
+                                onClick={() => setSearchQuery('')}
+                                className="p-1.5 md:p-2 text-text-muted hover:text-red-500 hover:bg-red-500/10 rounded-lg md:rounded-xl transition-all cursor-pointer group/clear"
+                                title="Clear Search"
+                            >
+                                <X size={16} className="group-hover/clear:scale-110 transition-transform" />
+                            </button>
+                        )}
+                        {features.speechSearch && speechSupported && (
+                            <button
+                                onClick={startListening}
+                                className={`p-1.5 md:p-2 rounded-lg md:rounded-xl transition-all ${isListening
+                                    ? 'bg-primary text-white shadow-lg shadow-primary/20 animate-pulse'
+                                    : 'text-text-muted hover:text-primary hover:bg-primary/10'
+                                    } cursor-pointer group/mic`}
+                                title={isListening ? "Stop Listening" : "Voice Search"}
+                            >
+                                {isListening ? (
+                                    <MicOff size={18} />
+                                ) : (
+                                    <Mic size={18} className="group-hover/mic:scale-110 transition-transform" />
+                                )}
+                            </button>
+                        )}
+                    </div>
                 </div>
             </div>
 
