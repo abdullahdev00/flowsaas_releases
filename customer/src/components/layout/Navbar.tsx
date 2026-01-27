@@ -8,6 +8,7 @@ import { useSettingsStore } from '../../store/useSettingsStore';
 import { usePWAStore } from '../../store/usePWAStore';
 import ConfirmationModal from '../ui/ConfirmationModal';
 import { Download, ShoppingCart, User, LogIn, Menu, X, Armchair, CreditCard, Ban } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
 
 export default function Navbar() {
     const [isScrolled, setIsScrolled] = useState(false);
@@ -23,6 +24,7 @@ export default function Navbar() {
     const { settings, isTableActive } = useSettingsStore();
     const oneTapRef = useRef<GoogleOneTapRef>(null);
     const [isClearTableModalOpen, setIsClearTableModalOpen] = useState(false);
+    const navigate = useNavigate();
 
     const isDineInOff = settings?.orderMethods?.dineIn === false;
     const isCounterOff = settings?.orderMethods?.counter === false;
@@ -80,9 +82,7 @@ export default function Navbar() {
     const handleLogin = (e: React.MouseEvent) => {
         e.preventDefault();
         e.stopPropagation();
-        if (oneTapRef.current) {
-            oneTapRef.current.manualPrompt();
-        }
+        navigate('/signin');
     };
 
     const isActive = (path: string) => location.pathname === path;
@@ -222,9 +222,10 @@ export default function Navbar() {
                     <Link to="/" className={`text-lg font-bold transition-colors tracking-wide text-center py-3 block ${showSolidNav ? 'text-main hover:text-primary' : 'text-white/90 hover:text-primary'}`} onClick={() => setIsMobileMenuOpen(false)}>Home</Link>
                     <Link to="/menu" className={`text-lg font-bold transition-colors tracking-wide text-center py-3 block ${showSolidNav ? 'text-main hover:text-primary' : 'text-white/90 hover:text-primary'}`} onClick={() => setIsMobileMenuOpen(false)}>Menu</Link>
                     <Link to="/about" className={`text-lg font-bold transition-colors tracking-wide text-center py-3 block ${showSolidNav ? 'text-main hover:text-primary' : 'text-white/90 hover:text-primary'}`} onClick={() => setIsMobileMenuOpen(false)}>About Us</Link>
+                    {!user && (
+                        <Link to="/signin" className={`text-lg font-bold transition-colors tracking-wide text-center py-3 block ${showSolidNav ? 'text-main hover:text-primary' : 'text-white/90 hover:text-primary'}`} onClick={() => setIsMobileMenuOpen(false)}>Sign In</Link>
+                    )}
                 </div>
-
-
             </header >
         </>
     );

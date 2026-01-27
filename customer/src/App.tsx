@@ -13,6 +13,7 @@ const Profile = lazy(() => import('./pages/Profile'));
 const ProductDetails = lazy(() => import('./pages/ProductDetails'));
 const OrderSuccessPage = lazy(() => import('./pages/OrderSuccessPage'));
 const NotFound = lazy(() => import('./pages/NotFound'));
+const SignIn = lazy(() => import('./pages/SignIn'));
 import { useSettingsStore } from './store/useSettingsStore';
 import { usePWAStore } from './store/usePWAStore';
 import { useCartStore } from './store/useCartStore';
@@ -91,6 +92,7 @@ function AppContent() {
             <Route path="/cart" element={<Cart />} />
             <Route path="/checkout" element={<Checkout />} />
             <Route path="/profile" element={<Profile />} />
+            <Route path="/signin" element={<SignIn />} />
             <Route path="/order-success/:orderId" element={<OrderSuccessPage />} />
             <Route path="*" element={<NotFound />} />
           </Routes>

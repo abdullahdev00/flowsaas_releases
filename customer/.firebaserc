@@ -14,6 +14,13 @@
           "resturant-project-de4ec"
         ]
       }
+    },
+    "happy-food-609ef": {
+      "hosting": {
+        "customer-app": [
+          "happy-food-609ef"
+        ]
+      }
     }
   },
   "etags": {}
