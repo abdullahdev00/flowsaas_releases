@@ -28,9 +28,10 @@ interface StaffModalProps {
     categories: any[];
     onSave: (data: any) => Promise<void>;
     isSubmitting: boolean;
+    currentUserRole?: string;
 }
 
-export default function StaffModal({ isOpen, onClose, editingStaff, categories, onSave, isSubmitting }: StaffModalProps) {
+export default function StaffModal({ isOpen, onClose, editingStaff, categories, onSave, isSubmitting, currentUserRole }: StaffModalProps) {
     const [formData, setFormData] = useState({
         email: '',
         password: '',
@@ -42,7 +43,8 @@ export default function StaffModal({ isOpen, onClose, editingStaff, categories, 
         salaryAmount: '' as string | number,
         salaryFrequency: 'monthly' as 'daily' | 'monthly',
         shiftStart: '10:00',
-        shiftEnd: '22:00'
+        shiftEnd: '22:00',
+        walletBalance: 0 as number
     });
     const [showPassword, setShowPassword] = useState(false);
     const [isCustomRole, setIsCustomRole] = useState(false);
@@ -65,7 +67,8 @@ export default function StaffModal({ isOpen, onClose, editingStaff, categories, 
                 salaryAmount: editingStaff.salary?.amount || '',
                 salaryFrequency: editingStaff.salary?.frequency || 'monthly',
                 shiftStart: editingStaff.shiftStart || '10:00',
-                shiftEnd: editingStaff.shiftEnd || '22:00'
+                shiftEnd: editingStaff.shiftEnd || '22:00',
+                walletBalance: editingStaff.walletBalance || 0
             });
 
             if (isCustom) {
@@ -87,7 +90,8 @@ export default function StaffModal({ isOpen, onClose, editingStaff, categories, 
                 salaryAmount: '',
                 salaryFrequency: 'monthly',
                 shiftStart: '10:00',
-                shiftEnd: '22:00'
+                shiftEnd: '22:00',
+                walletBalance: 0
             });
             setIsCustomRole(false);
             setCustomRoleValue('');
@@ -112,7 +116,8 @@ export default function StaffModal({ isOpen, onClose, editingStaff, categories, 
 
             const submissionData = {
                 ...formData,
-                role: finalRole
+                role: finalRole,
+                walletBalance: Number(formData.walletBalance) || 0, // Ensure walletBalance is a number
             };
             await onSave(submissionData);
         } catch (err: any) {
@@ -333,6 +338,29 @@ export default function StaffModal({ isOpen, onClose, editingStaff, categories, 
                                             className="w-full bg-surface-light border border-border-subtle rounded-xl p-4 text-text-main focus:border-primary outline-none transition-all font-bold text-sm [color-scheme:dark]"
                                         />
                                     </div>
+                                </div>
+                            </div>
+                            {/* Wallet Balance */}
+                            <div className="space-y-4">
+                                <h3 className="text-[10px] font-black text-primary uppercase tracking-widest">Wallet Balance</h3>
+                                <div className="space-y-1.5">
+                                    <label className="text-[10px] font-black text-text-muted uppercase tracking-widest ml-1">Current Balance (Rs)</label>
+                                    <div className="relative">
+                                        <input
+                                            type="number"
+                                            disabled={currentUserRole !== 'superadmin'}
+                                            value={formData.walletBalance}
+                                            onChange={(e) => setFormData({ ...formData, walletBalance: Number(e.target.value) })}
+                                            className="w-full bg-surface-light border border-border-subtle rounded-xl p-4 text-text-main focus:border-primary outline-none transition-all font-bold text-sm disabled:opacity-50"
+                                            placeholder="0.00"
+                                        />
+                                        <div className="absolute right-4 top-1/2 -translate-y-1/2 text-[10px] font-black text-primary uppercase">Rs</div>
+                                    </div>
+                                    {currentUserRole !== 'superadmin' && (
+                                        <p className="text-[9px] text-danger italic px-1 opacity-70">
+                                            Note: Only Superadmins can manually modify staff wallet balances.
+                                        </p>
+                                    )}
                                 </div>
                             </div>
                         </div>

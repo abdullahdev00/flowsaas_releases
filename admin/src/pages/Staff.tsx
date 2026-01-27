@@ -201,6 +201,7 @@ export default function StaffManagement() {
                 },
                 shiftStart: formData.shiftStart || '10:00',
                 shiftEnd: formData.shiftEnd || '22:00',
+                walletBalance: Number(formData.walletBalance) || 0,
                 updatedAt: serverTimestamp(),
                 createdAt: editingStaff?.createdAt || serverTimestamp()
             };
@@ -403,6 +404,7 @@ export default function StaffManagement() {
                 categories={categories}
                 onSave={handleSaveStaff}
                 isSubmitting={isSubmitting}
+                currentUserRole={role || undefined}
             />
 
             <ConfirmationModal

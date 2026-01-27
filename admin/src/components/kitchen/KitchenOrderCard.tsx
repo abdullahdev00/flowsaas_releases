@@ -13,6 +13,8 @@ interface KitchenOrder {
     contactInfo?: {
         fullName: string;
     };
+    _originalItemsCount?: number;
+    _globalReadyCount?: number;
 }
 
 interface KitchenOrderCardProps {
@@ -49,6 +51,13 @@ export const KitchenOrderCard: React.FC<KitchenOrderCardProps> = ({
     const isWarning = waitTime >= (targetTime * 0.7); // Warning at 70% of target time
     const readyCount = order.items.filter(i => i.isReady).length;
     const progress = Math.round((readyCount / order.items.length) * 100);
+
+    // Cross-section check
+    const isSectionFinished = readyCount === order.items.length;
+    const isWaitingForOthers = isSectionFinished &&
+        order._originalItemsCount !== undefined &&
+        order._globalReadyCount !== undefined &&
+        order._globalReadyCount < order._originalItemsCount;
 
     return (
         <div
@@ -198,12 +207,19 @@ export const KitchenOrderCard: React.FC<KitchenOrderCardProps> = ({
                     </button>
                 ) : (
                     <>
-                        <div className="col-span-2 flex items-center justify-center py-2 bg-primary/10 rounded-xl mb-1">
-                            <span className="text-[8px] font-black text-primary uppercase tracking-[0.3em] flex items-center gap-2">
-                                <span className="size-1 bg-primary rounded-full animate-ping"></span>
-                                In Production
+                        <div className={`col-span-2 flex items-center justify-center py-2 rounded-xl mb-1 ${isWaitingForOthers ? 'bg-blue-500/10' : 'bg-primary/10'}`}>
+                            <span className={`text-[8px] font-black uppercase tracking-[0.3em] flex items-center gap-2 ${isWaitingForOthers ? 'text-blue-400' : 'text-primary'}`}>
+                                <span className={`size-1 rounded-full animate-ping ${isWaitingForOthers ? 'bg-blue-400' : 'bg-primary'}`}></span>
+                                {isWaitingForOthers ? 'Ready - Pending Others' : 'In Production'}
                             </span>
                         </div>
+                        {isWaitingForOthers && (
+                            <div className="col-span-2 px-4 py-2 bg-blue-500/5 border border-blue-500/20 rounded-xl mb-2 text-center">
+                                <p className="text-[9px] font-black text-blue-500/80 uppercase tracking-tight">
+                                    Your section is clear. Waiting for other chefs to finish.
+                                </p>
+                            </div>
+                        )}
                         <button
                             disabled={isStatusLoading}
                             onClick={async () => {
@@ -231,7 +247,7 @@ export const KitchenOrderCard: React.FC<KitchenOrderCardProps> = ({
                             ) : (
                                 <CheckCircle2 className="size-4" />
                             )}
-                            {isBulkLoading ? 'Processing' : (order.deliveryMethod === 'dine_in' || order.deliveryMethod === 'dine-in' ? 'Mark Served' : 'Finish')}
+                            {isBulkLoading ? 'Processing' : 'Mark Ready'}
                         </button>
                     </>
                 )}

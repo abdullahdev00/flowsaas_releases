@@ -10,7 +10,6 @@ import {
     where,
     arrayUnion,
     orderBy,
-    getDoc,
     serverTimestamp
 } from 'firebase/firestore';
 import { KitchenHeader } from '../components/kitchen/KitchenHeader';
@@ -38,6 +37,8 @@ export interface KitchenOrder {
     inventoryProcessed?: boolean;
     inventoryProcessedAt?: any;
     categories?: string[];
+    _originalItemsCount?: number;
+    _globalReadyCount?: number;
 }
 
 export default function Kitchen() {
@@ -62,6 +63,7 @@ export default function Kitchen() {
     const [showSummary, setShowSummary] = useState(() => {
         return localStorage.getItem('kitchen_show_summary') !== 'false'; // Default to true
     });
+    const [ghostOrders, setGhostOrders] = useState<KitchenOrder[]>([]);
     const { printOrder, lastOrder, activePrintType } = useThermalPrint();
 
     // Persisted tracking of printed orders to survive refreshes
@@ -207,6 +209,15 @@ export default function Kitchen() {
         return () => unsubscribe();
     }, [features.kitchenSections]);
 
+    const activeCategories = useMemo(() => {
+        let cats = categoryAccess || [];
+        if (selectedSectionId && sections.length > 0) {
+            const section = sections.find(s => s.id === selectedSectionId);
+            if (section) cats = section.categories || [];
+        }
+        return cats;
+    }, [categoryAccess, selectedSectionId, sections]);
+
     const handleSelectSection = (id: string | null) => {
         setSelectedSectionId(id);
         if (id) {
@@ -225,6 +236,9 @@ export default function Kitchen() {
     }, [selectedSectionId, sections]);
 
     const updateStatus = async (orderId: string, newStatus: string) => {
+        const currentOrder = orders.find(o => o.id === orderId);
+        if (!currentOrder) return;
+
         try {
             const staffInfo = {
                 uid: user?.uid || 'unknown',
@@ -233,9 +247,26 @@ export default function Kitchen() {
             };
 
             const orderRef = doc(db, 'orders', orderId);
-            const currentOrder = orders.find(o => o.id === orderId);
+
+            // Project the new state immediately
+            const isReadyNow = newStatus === 'ready' || newStatus === 'completed';
+            let projectedItems = [...currentOrder.items];
+            if (isReadyNow) {
+                projectedItems = projectedItems.map(item => ({
+                    ...item,
+                    isReady: true,
+                    readyAt: new Date(),
+                    readyBy: staffInfo
+                }));
+            }
+
+            // ADD TO GHOSTS BEFORE NETWORK CALL TO PREVENT DISAPPEARING
+            if (isReadyNow) {
+                setGhostOrders(prev => [...prev, { ...currentOrder, status: 'ready', items: projectedItems } as KitchenOrder]);
+            }
 
             const updateData: any = {
+                items: projectedItems,
                 status: newStatus,
                 updatedAt: new Date(),
                 timeline: arrayUnion({
@@ -245,39 +276,42 @@ export default function Kitchen() {
                 })
             };
 
-            // If marking whole order as ready/completed, mark all internal items as ready too
-            if (newStatus === 'ready' || newStatus === 'completed') {
-                updateData.readyBy = staffInfo;
-                if (currentOrder && currentOrder.items) {
-                    updateData.items = currentOrder.items.map(item => ({
-                        ...item,
-                        isReady: true,
-                        readyAt: item.isReady ? (item.readyAt || new Date()) : new Date(),
-                        readyBy: item.isReady ? (item.readyBy || staffInfo) : staffInfo
-                    }));
-                }
-            }
-
+            if (isReadyNow) updateData.readyBy = staffInfo;
             if (newStatus === 'cooking') updateData.cookingBy = staffInfo;
 
             // Trigger Inventory Deduction only on COMPLETE
-            if (newStatus === 'completed' && currentOrder && !currentOrder.inventoryProcessed) {
+            if (newStatus === 'completed' && !currentOrder.inventoryProcessed) {
                 processOrderInventory(currentOrder).catch(err => {
                     console.error("[Inventory] Background deduction failed:", err);
                 });
             }
 
+            // PERFORM SYNC
             await updateDoc(orderRef, updateData);
+
+            // CLEAR GHOST AFTER SUCCESS
+            if (isReadyNow) {
+                setTimeout(() => {
+                    setGhostOrders(prev => prev.filter(o => o.id !== orderId));
+                }, 1500);
+            }
         } catch (err: any) {
+            setGhostOrders(prev => prev.filter(o => o.id !== orderId));
             console.error("Failed to update status:", err);
             alert("Action Failed: " + err.message);
         }
     };
 
     const toggleItemReady = async (orderId: string, itemIdx: number) => {
+        const order = orders.find((o: KitchenOrder) => o.id === orderId);
+        if (!order) return;
+
         try {
-            const order = orders.find((o: KitchenOrder) => o.id === orderId);
-            if (!order) return;
+            const staffInfo = {
+                uid: user?.uid || 'unknown',
+                name: user?.displayName || user?.email?.split('@')[0] || 'Kitchen Staff',
+                at: new Date()
+            };
 
             const newItems = [...order.items];
             newItems[itemIdx] = {
@@ -285,20 +319,19 @@ export default function Kitchen() {
                 isReady: !newItems[itemIdx].isReady,
                 readyAt: !newItems[itemIdx].isReady ? new Date() : null,
                 readyBy: !newItems[itemIdx].isReady ? {
-                    uid: user?.uid || 'unknown',
-                    name: user?.displayName || user?.email?.split('@')[0] || 'Kitchen Staff'
+                    uid: staffInfo.uid,
+                    name: staffInfo.name
                 } : null
             };
 
-            const orderRef = doc(db, 'orders', orderId);
             const allReady = newItems.every((item: any) => item.isReady);
 
-            const staffInfo = {
-                uid: user?.uid || 'unknown',
-                name: user?.displayName || user?.email?.split('@')[0] || 'Kitchen Staff',
-                at: new Date()
-            };
+            // PROJECT AND GHOST BEFORE NETWORK CALL IF BECOMING READY
+            if (allReady) {
+                setGhostOrders(prev => [...prev, { ...order, status: 'ready', items: newItems } as KitchenOrder]);
+            }
 
+            const orderRef = doc(db, 'orders', orderId);
             const updateData: any = {
                 items: newItems,
                 status: allReady ? 'ready' : (order.status === 'pending' ? 'cooking' : order.status),
@@ -315,113 +348,149 @@ export default function Kitchen() {
             if (!allReady && order.status === 'pending') updateData.cookingBy = staffInfo;
 
             if (allReady && !order.inventoryProcessed) {
-                processOrderInventory(order).catch(err => {
+                processOrderInventory({ ...order, items: newItems } as any).catch(err => {
                     console.error("[Inventory] Background deduction failed:", err);
                 });
             }
 
+            // WAIT FOR FIREBASE RESPONSE
             await updateDoc(orderRef, updateData);
+
+            // DISMISS AFTER SUCCESS + DELAY
+            if (allReady) {
+                setTimeout(() => {
+                    setGhostOrders(prev => prev.filter(o => o.id !== orderId));
+                }, 1500);
+            }
         } catch (err: any) {
+            setGhostOrders(prev => prev.filter(o => o.id !== orderId));
             console.error("Failed to toggle item ready:", err);
             alert("Action Failed: " + err.message);
         }
     };
 
     const handleFinishAction = async (orderId: string) => {
+        const orderData = orders.find(o => o.id === orderId);
+        if (!orderData) return;
+
         try {
-            const orderRef = doc(db, 'orders', orderId);
-            const docSnap = await getDoc(orderRef);
-
-            if (!docSnap.exists()) return;
-            const orderData = docSnap.data();
-
             const staffInfo = {
                 uid: user?.uid || 'unknown',
                 name: user?.displayName || user?.email?.split('@')[0] || 'Kitchen Staff',
                 at: new Date()
             };
 
-            // Force all items to be ready
             const currentItems = orderData.items || [];
-            const newItems = currentItems.map((item: any) => ({
-                ...item,
-                isReady: true,
-                readyAt: item.readyAt || new Date(),
-                readyBy: item.readyBy || staffInfo
-            }));
+            const newItems = currentItems.map((item: any) => {
+                const itemCategory = item.category || '';
+                const belongsToThisSection = activeCategories.length === 0 || activeCategories.includes(itemCategory);
+                if (belongsToThisSection) {
+                    return {
+                        ...item,
+                        isReady: true,
+                        readyAt: item.readyAt || new Date(),
+                        readyBy: item.readyBy || staffInfo
+                    };
+                }
+                return item;
+            });
 
+            const isFinishedGlobally = newItems.every((item: any) => item.isReady);
+
+            // PROJECT AND GHOST BEFORE NETWORK CALL IF BECOMING READY
+            if (isFinishedGlobally) {
+                setGhostOrders(prev => [...prev, { ...orderData, status: 'ready', items: newItems } as KitchenOrder]);
+            }
+
+            const orderRef = doc(db, 'orders', orderId);
             const updateData: any = {
                 items: newItems,
-                status: 'ready',
+                status: isFinishedGlobally ? 'ready' : 'cooking',
                 updatedAt: serverTimestamp(),
                 timeline: arrayUnion({
-                    action: 'bulk_finish',
-                    status: 'ready',
+                    action: 'section_finish',
+                    status: isFinishedGlobally ? 'ready' : 'cooking',
                     at: new Date(),
                     user: { uid: staffInfo.uid, name: staffInfo.name },
-                    note: 'All items marked as ready (Global Finish)'
-                }),
-                readyBy: staffInfo
+                    note: isFinishedGlobally
+                        ? 'All items marked as ready (Order Completed)'
+                        : `Section items completed (${activeCategories.join(', ') || 'All'})`
+                })
             };
 
-            // 1. Update DB FIRST
+            if (isFinishedGlobally) updateData.readyBy = staffInfo;
+
+            // UPDATE DB AND WAIT
             await updateDoc(orderRef, updateData);
 
-            // 2. Then do side effects
-            if (!orderData.inventoryProcessed) {
-                processOrderInventory({ id: orderId, ...orderData, items: newItems } as any).catch(err => {
+            if (isFinishedGlobally) {
+                setTimeout(() => {
+                    setGhostOrders(prev => prev.filter(o => o.id !== orderId));
+                }, 1500);
+            }
+
+            if (isFinishedGlobally && !orderData.inventoryProcessed) {
+                processOrderInventory({ ...orderData, items: newItems } as any).catch(err => {
                     console.error("[Inventory] Background deduction failed:", err);
                 });
             }
         } catch (err: any) {
+            setGhostOrders(prev => prev.filter(o => o.id !== orderId));
             console.error("Failed to finish items:", err);
             alert("Action Failed: " + err.message);
         }
     };
 
     const visibleOrders = useMemo(() => {
-        let activeCategories = categoryAccess || [];
-
-        if (selectedSectionId && sections.length > 0) {
-            const section = sections.find(s => s.id === selectedSectionId);
-            if (section) activeCategories = section.categories || [];
-        }
-
         const isMasterView = !selectedSectionId;
         const hasFullAccess = (role === 'superadmin' && isMasterView) || (!selectedSectionId && activeCategories.length === 0);
 
+        // 1. Combine snapshot orders and ghost orders (handling sync transition)
+        const snapshotIds = new Set(orders.map(o => o.id));
+        const uniqueGhosts = ghostOrders.filter(o => !snapshotIds.has(o.id));
+        const combinedOrders = [...orders, ...uniqueGhosts];
+
         let filteredResults: KitchenOrder[] = [];
 
+        // 2. Apply Section Filtering to ALL combined orders
         if (hasFullAccess) {
-            filteredResults = orders;
+            filteredResults = combinedOrders.map(o => ({
+                ...o,
+                _originalItemsCount: o.items.length,
+                _globalReadyCount: o.items.filter((i: any) => i.isReady).length
+            }));
         } else {
-            filteredResults = orders.map((order: KitchenOrder) => {
+            filteredResults = combinedOrders.map((order: KitchenOrder) => {
                 const filteredItems = order.items.filter((item: any) =>
                     !item.category || activeCategories.includes(item.category)
                 );
+
                 if (filteredItems.length === 0) return null;
+
+                const globalReadyCount = order.items.filter((i: any) => i.isReady).length;
                 return {
                     ...order,
                     items: filteredItems.map(item => {
                         const originalIndex = order.items.findIndex((i: any) => i === item);
                         return { ...item, _originalIndex: originalIndex };
                     }),
-                    _originalItemsCount: order.items.length
+                    _originalItemsCount: order.items.length,
+                    _globalReadyCount: globalReadyCount
                 };
             }).filter(Boolean) as KitchenOrder[];
         }
 
-        // Apply Search Filter
+        // 3. Apply Search Filter
         if (searchQuery.trim()) {
-            const query = searchQuery.toLowerCase().trim();
+            const queryVal = searchQuery.toLowerCase().trim();
             return filteredResults.filter(o =>
-                o.id.toLowerCase().includes(query) ||
-                (o as any).orderNumber?.toString().toLowerCase().includes(query)
+                o.id.toLowerCase().includes(queryVal) ||
+                (o as any).orderNumber?.toString().toLowerCase().includes(queryVal)
             );
         }
 
         return filteredResults;
-    }, [orders, role, categoryAccess, selectedSectionId, sections, searchQuery]);
+    }, [orders, role, activeCategories, selectedSectionId, searchQuery, ghostOrders]);
 
     const productionSummary = useMemo(() => {
         const summary: Record<string, { title: string, quantity: number }> = {};
