@@ -33,6 +33,8 @@ import { ThemeProvider } from './context/ThemeContext';
 import { PlanProvider } from './context/PlanContext';
 import PlanGuard from './components/auth/PlanGuard';
 import OfflineOverlay from './components/common/OfflineOverlay';
+import InventoryWatcher from './components/layout/InventoryWatcher';
+import NotificationToasts from './components/layout/NotificationToasts';
 
 const ColorInjector = () => {
   const { branding } = useConfig();
@@ -133,6 +135,8 @@ function App() {
               <SearchProvider>
                 <ColorInjector />
                 <OfflineOverlay />
+                <InventoryWatcher />
+                <NotificationToasts />
                 <Routes>
                   <Route path="/login" element={<Login />} />
                   <Route path="/*" element={

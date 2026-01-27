@@ -30,7 +30,10 @@ import {
     VolumeX,
     Keyboard,
     Mic,
-    MicOff
+    MicOff,
+    Settings2,
+    ToggleLeft,
+    ToggleRight
 } from 'lucide-react';
 import { useNotificationStore } from '../../store/useNotificationStore';
 
@@ -52,8 +55,19 @@ export default function Header({ onMenuClick, onOpenShortcuts }: HeaderProps) {
     const { settings } = useConfig();
     const isShopOpen = settings?.isOpen ?? false;
     const [todayAttendance, setTodayAttendance] = useState<any>(null);
-    const { notifications, markAsRead, clearAll, removeNotification, unreadCount, isMuted, toggleMute } = useNotificationStore();
     const [isNotificationOpen, setIsNotificationOpen] = useState(false);
+    const [showNotificationSettings, setShowNotificationSettings] = useState(false);
+    const {
+        notifications,
+        markAsRead,
+        clearAll,
+        removeNotification,
+        unreadCount,
+        isMuted,
+        toggleMute,
+        settings: notificationSettings,
+        updateSettings
+    } = useNotificationStore();
     const count = unreadCount();
 
     const { features } = useConfig();
@@ -247,13 +261,20 @@ export default function Header({ onMenuClick, onOpenShortcuts }: HeaderProps) {
                                     </div>
                                     <div className="flex items-center gap-3">
                                         <button
+                                            onClick={(e) => { e.stopPropagation(); setShowNotificationSettings(!showNotificationSettings); }}
+                                            className={`p-2 rounded-xl transition-all cursor-pointer ${showNotificationSettings ? 'bg-primary text-white' : 'bg-primary/10 text-primary'} hover:scale-110`}
+                                            title="Notification Settings"
+                                        >
+                                            <Settings2 size={18} />
+                                        </button>
+                                        <button
                                             onClick={(e) => { e.stopPropagation(); toggleMute(); }}
                                             className={`p-2 rounded-xl transition-all cursor-pointer ${isMuted ? 'bg-red-500/10 text-red-500' : 'bg-primary/10 text-primary'} hover:scale-110`}
                                             title={isMuted ? "Unmute Alerts" : "Mute Alerts"}
                                         >
                                             {isMuted ? <VolumeX size={18} /> : <Volume2 size={18} />}
                                         </button>
-                                        {notifications.length > 0 && (
+                                        {notifications.length > 0 && !showNotificationSettings && (
                                             <button
                                                 onClick={(e) => { e.stopPropagation(); clearAll(); }}
                                                 className="p-2 text-text-muted hover:text-red-500 hover:bg-red-500/10 rounded-xl transition-all cursor-pointer hover:scale-110"
@@ -265,64 +286,109 @@ export default function Header({ onMenuClick, onOpenShortcuts }: HeaderProps) {
                                     </div>
                                 </div>
 
-                                <div className="max-h-[400px] overflow-y-auto no-scrollbar">
-                                    {notifications.length === 0 ? (
-                                        <div className="p-12 text-center flex flex-col items-center gap-4">
-                                            <div className="size-16 rounded-full bg-surface-light flex items-center justify-center text-text-muted/20">
-                                                <Bell size={32} />
-                                            </div>
-                                            <div>
-                                                <p className="text-[10px] font-black text-text-main uppercase tracking-widest">Everything is synced</p>
-                                                <p className="text-[9px] text-text-muted mt-1 font-bold uppercase tracking-wider">No new alerts at the moment</p>
-                                            </div>
-                                        </div>
-                                    ) : (
-                                        <div className="divide-y divide-border-subtle/50">
-                                            {notifications.map((n) => (
-                                                <div
-                                                    key={n.id}
-                                                    className={`p-4 hover:bg-surface-lighter transition-colors relative group/item cursor-default ${!n.isRead ? 'bg-primary/[0.02]' : ''}`}
-                                                    onClick={() => !n.isRead && markAsRead(n.id)}
-                                                >
-                                                    <div className="flex gap-4">
-                                                        <div className={`size-10 rounded-xl shrink-0 flex items-center justify-center border ${n.type === 'error' ? 'bg-red-500/10 text-red-500 border-red-500/20' :
-                                                            n.type === 'success' ? 'bg-green-500/10 text-green-500 border-green-500/20' :
-                                                                n.type === 'warning' ? 'bg-yellow-500/10 text-yellow-500 border-yellow-500/20' :
-                                                                    'bg-primary/10 text-primary border-primary/20'
-                                                            }`}>
-                                                            {n.type === 'error' ? <AlertTriangle size={18} /> :
-                                                                n.type === 'success' ? <CheckCircle2 size={18} /> :
-                                                                    n.type === 'warning' ? <AlertTriangle size={18} /> :
-                                                                        <Info size={18} />}
-                                                        </div>
-                                                        <div className="flex-1 min-w-0 pr-6">
-                                                            <div className="flex items-center justify-between gap-2">
-                                                                <h5 className={`text-[11px] font-black uppercase tracking-tight truncate ${!n.isRead ? 'text-text-main' : 'text-text-muted'}`}>
-                                                                    {n.title}
-                                                                </h5>
-                                                                <span className="text-[8px] font-bold text-text-muted uppercase whitespace-nowrap">
-                                                                    {format(n.timestamp, 'HH:mm')}
-                                                                </span>
-                                                            </div>
-                                                            <p className="text-[10px] text-text-muted font-medium mt-1 leading-relaxed line-clamp-2 italic">
-                                                                {n.message}
-                                                            </p>
-                                                        </div>
-                                                    </div>
+                                {showNotificationSettings ? (
+                                    <div className="p-6 space-y-6 animate-in slide-in-from-right-4 duration-300">
+                                        <div className="space-y-4">
+                                            <h5 className="text-[10px] font-black text-text-muted uppercase tracking-widest border-b border-border-subtle pb-2">Toast Preferences</h5>
+
+                                            {[
+                                                { key: 'showErrorToasts', label: 'Critical / Error Alerts', color: 'text-red-500' },
+                                                { key: 'showWarningToasts', label: 'Warning / Stock Alerts', color: 'text-yellow-500' },
+                                                { key: 'showSuccessToasts', label: 'Success Messages', color: 'text-green-500' },
+                                                { key: 'showInfoToasts', label: 'Information Popups', color: 'text-primary' },
+                                            ].map((item) => (
+                                                <div key={item.key} className="flex items-center justify-between group">
+                                                    <span className={`text-[11px] font-bold uppercase tracking-tight ${item.color}`}>{item.label}</span>
                                                     <button
-                                                        onClick={(e) => { e.stopPropagation(); removeNotification(n.id); }}
-                                                        className="absolute top-4 right-4 p-1 rounded-lg text-text-muted hover:text-red-500 hover:bg-red-500/10 opacity-0 group-hover/item:opacity-100 transition-all cursor-pointer"
+                                                        onClick={(e) => {
+                                                            e.stopPropagation();
+                                                            updateSettings({ [item.key]: !notificationSettings[item.key as keyof typeof notificationSettings] });
+                                                        }}
+                                                        className="cursor-pointer transition-transform active:scale-90"
                                                     >
-                                                        <X size={12} />
+                                                        {notificationSettings[item.key as keyof typeof notificationSettings] ? (
+                                                            <ToggleRight className="text-primary" size={28} />
+                                                        ) : (
+                                                            <ToggleLeft className="text-text-muted opacity-40" size={28} />
+                                                        )}
                                                     </button>
-                                                    {!n.isRead && (
-                                                        <div className="absolute left-1 top-1/2 -translate-y-1/2 w-1 h-8 bg-primary rounded-full"></div>
-                                                    )}
                                                 </div>
                                             ))}
                                         </div>
-                                    )}
-                                </div>
+
+                                        <div className="pt-4 border-t border-border-subtle/50">
+                                            <p className="text-[9px] text-text-muted font-bold leading-relaxed italic">
+                                                * Note: Critical inventory alerts are always saved in the feed even if popups are disabled.
+                                            </p>
+                                        </div>
+
+                                        <button
+                                            onClick={() => setShowNotificationSettings(false)}
+                                            className="w-full py-3 bg-primary/10 text-primary border border-primary/20 rounded-2xl text-[10px] font-black uppercase tracking-widest hover:bg-primary hover:text-white transition-all"
+                                        >
+                                            Back to Alerts
+                                        </button>
+                                    </div>
+                                ) : (
+                                    <div className="max-h-[400px] overflow-y-auto no-scrollbar">
+                                        {notifications.length === 0 ? (
+                                            <div className="p-12 text-center flex flex-col items-center gap-4">
+                                                <div className="size-16 rounded-full bg-surface-light flex items-center justify-center text-text-muted/20">
+                                                    <Bell size={32} />
+                                                </div>
+                                                <div>
+                                                    <p className="text-[10px] font-black text-text-main uppercase tracking-widest">Everything is synced</p>
+                                                    <p className="text-[9px] text-text-muted mt-1 font-bold uppercase tracking-wider">No new alerts at the moment</p>
+                                                </div>
+                                            </div>
+                                        ) : (
+                                            <div className="divide-y divide-border-subtle/50">
+                                                {notifications.map((n) => (
+                                                    <div
+                                                        key={n.id}
+                                                        className={`p-4 hover:bg-surface-lighter transition-colors relative group/item cursor-default ${!n.isRead ? 'bg-primary/[0.02]' : ''}`}
+                                                        onClick={() => !n.isRead && markAsRead(n.id)}
+                                                    >
+                                                        <div className="flex gap-4">
+                                                            <div className={`size-10 rounded-xl shrink-0 flex items-center justify-center border ${n.type === 'error' ? 'bg-red-500/10 text-red-500 border-red-500/20' :
+                                                                n.type === 'success' ? 'bg-green-500/10 text-green-500 border-green-500/20' :
+                                                                    n.type === 'warning' ? 'bg-yellow-500/10 text-yellow-500 border-yellow-500/20' :
+                                                                        'bg-primary/10 text-primary border-primary/20'
+                                                                }`}>
+                                                                {n.type === 'error' ? <AlertTriangle size={18} /> :
+                                                                    n.type === 'success' ? <CheckCircle2 size={18} /> :
+                                                                        n.type === 'warning' ? <AlertTriangle size={18} /> :
+                                                                            <Info size={18} />}
+                                                            </div>
+                                                            <div className="flex-1 min-w-0 pr-6">
+                                                                <div className="flex items-center justify-between gap-2">
+                                                                    <h5 className={`text-[11px] font-black uppercase tracking-tight truncate ${!n.isRead ? 'text-text-main' : 'text-text-muted'}`}>
+                                                                        {n.title}
+                                                                    </h5>
+                                                                    <span className="text-[8px] font-bold text-text-muted uppercase whitespace-nowrap">
+                                                                        {format(n.timestamp, 'HH:mm')}
+                                                                    </span>
+                                                                </div>
+                                                                <p className="text-[10px] text-text-muted font-medium mt-1 leading-relaxed line-clamp-2 italic">
+                                                                    {n.message}
+                                                                </p>
+                                                            </div>
+                                                        </div>
+                                                        <button
+                                                            onClick={(e) => { e.stopPropagation(); removeNotification(n.id); }}
+                                                            className="absolute top-4 right-4 p-1 rounded-lg text-text-muted hover:text-red-500 hover:bg-red-500/10 opacity-0 group-hover/item:opacity-100 transition-all cursor-pointer"
+                                                        >
+                                                            <X size={12} />
+                                                        </button>
+                                                        {!n.isRead && (
+                                                            <div className="absolute left-1 top-1/2 -translate-y-1/2 w-1 h-8 bg-primary rounded-full"></div>
+                                                        )}
+                                                    </div>
+                                                ))}
+                                            </div>
+                                        )}
+                                    </div>
+                                )}
 
                                 {notifications.length > 0 && (
                                     <div className="p-3 bg-dark/20 border-t border-border-subtle text-center">
