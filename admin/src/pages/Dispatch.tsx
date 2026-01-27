@@ -451,9 +451,23 @@ export default function Dispatch() {
 
             // Wallet Allocation & Handover Logic
             if (user?.email) {
-                const adminRef = doc(db, 'admins', user.email.toLowerCase());
                 const amount = Number(order.total || 0);
                 const isPaid = newPaymentStatus === 'paid';
+
+                let targetAdminEmail = user.email.toLowerCase();
+
+                if (!isPaid) {
+                    // Intelligent Reversal: Find who last marked it as paid
+                    const lastPaidEntry = [...(order.timeline || [])]
+                        .reverse()
+                        .find((t: any) => t.action === 'payment_status_change' && t.value === 'paid');
+
+                    if (lastPaidEntry?.user?.email) {
+                        targetAdminEmail = lastPaidEntry.user.email.toLowerCase();
+                    }
+                }
+
+                const adminRef = doc(db, 'admins', targetAdminEmail);
 
                 // 1. Mark Admin's hand as carrying the cash (+ on Paid, - on Unpaid)
                 await updateDoc(adminRef, {
@@ -462,7 +476,7 @@ export default function Dispatch() {
 
                 // 2. Clear Staff/Rider debt automatically (Handover)
                 // If a rider exists and is NOT the admin doing the marking
-                if (order.riderId && order.riderId.toLowerCase() !== user.email.toLowerCase()) {
+                if (order.riderId && order.riderId.toLowerCase() !== targetAdminEmail) {
                     const riderRef = doc(db, 'admins', order.riderId.toLowerCase());
                     await updateDoc(riderRef, {
                         walletBalance: increment(isPaid ? -amount : amount)

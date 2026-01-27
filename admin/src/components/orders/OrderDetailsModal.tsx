@@ -33,7 +33,7 @@ interface OrderDetailsModalProps {
 }
 
 export default function OrderDetailsModal({ order: initialOrder, onClose }: OrderDetailsModalProps) {
-    const { user } = useAuth();
+    const { user, role } = useAuth();
     const { settings, receiptSettings } = useConfig();
     const [order, setOrder] = useState(initialOrder);
     if (!order) return null;
@@ -90,7 +90,12 @@ export default function OrderDetailsModal({ order: initialOrder, onClose }: Orde
                 action: 'payment_status_change',
                 value: newStatus,
                 at: new Date(),
-                user: { uid: staffInfo.uid, name: staffInfo.name }
+                user: {
+                    uid: staffInfo.uid,
+                    name: staffInfo.name,
+                    email: user?.email || '',
+                    role: role || 'unknown'
+                }
             };
 
             const isPaid = newStatus === 'paid';
@@ -104,9 +109,23 @@ export default function OrderDetailsModal({ order: initialOrder, onClose }: Orde
 
             // 1.5 Wallet Allocation & Handover Logic
             if (user?.email) {
-                const adminRef = doc(db, 'admins', user.email.toLowerCase());
                 const amount = Number(total || 0);
                 const isPaid = newStatus === 'paid';
+
+                let targetAdminEmail = user.email.toLowerCase();
+
+                if (!isPaid) {
+                    // Intelligent Reversal: Find who last marked it as paid
+                    const lastPaidEntry = [...(order.timeline || [])]
+                        .reverse()
+                        .find((t: any) => t.action === 'payment_status_change' && t.value === 'paid');
+
+                    if (lastPaidEntry?.user?.email) {
+                        targetAdminEmail = lastPaidEntry.user.email.toLowerCase();
+                    }
+                }
+
+                const adminRef = doc(db, 'admins', targetAdminEmail);
 
                 // 1. Mark Admin's hand as carrying the cash (+ on Paid, - on Unpaid)
                 await updateDoc(adminRef, {
