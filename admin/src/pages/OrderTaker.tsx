@@ -360,9 +360,16 @@ export default function OrderTaker() {
 
                     const newQty = i.quantity;
                     const oldQty = originalItem?.quantity || 0;
+                    const wasReady = originalItem?.isReady === true;
+                    const wasServed = originalItem?.isServed === true;
 
-                    // Logic: If quantity increased, it's not "fully ready" anymore
+                    // Logic: If quantity increased, it's not "fully ready" or "fully served" anymore
                     const finalIsReady = newQty > oldQty ? false : (i.isReady || false);
+                    const finalIsServed = newQty > oldQty ? false : (i.isServed || false);
+
+                    // Correctly track what was ALREADY done
+                    const alreadyReady = originalItem?.readyQuantity || (wasReady ? oldQty : 0);
+                    const alreadyServed = originalItem?.servedQuantity || (wasServed ? oldQty : 0);
 
                     return {
                         id: i.id,
@@ -374,9 +381,11 @@ export default function OrderTaker() {
                         category: i.category || "",
                         selectedVariant: i.selectedVariant || null,
                         isReady: finalIsReady,
-                        readyQuantity: i.readyQuantity || (finalIsReady ? newQty : oldQty),
+                        readyQuantity: alreadyReady,
                         inventoryDeducted: i.inventoryDeducted || false,
-                        deductedQuantity: i.deductedQuantity || oldQty // Track what we already subtracted
+                        deductedQuantity: i.deductedQuantity || oldQty, // Track what we already subtracted
+                        isServed: finalIsServed,
+                        servedQuantity: alreadyServed // Carry over previously served count
                     };
                 }),
                 categories: Array.from(new Set(cart.map(i => i.category).filter(Boolean))),

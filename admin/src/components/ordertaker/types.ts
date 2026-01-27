@@ -60,6 +60,7 @@ export interface CartItem extends MenuItem {
     inventoryDeductedAt?: any;
     deductedQuantity?: number; // Internal counter for stock deduction
     isServed?: boolean;
+    servedQuantity?: number; // Internal counter for partial serving
     servedAt?: any;
     servedBy?: any;
 }

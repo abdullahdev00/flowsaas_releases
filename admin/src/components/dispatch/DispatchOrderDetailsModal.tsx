@@ -155,7 +155,10 @@ export const DispatchOrderDetailsModal: React.FC<DispatchOrderDetailsModalProps>
                                                 ? 'bg-green-500 border-green-600 text-white'
                                                 : 'bg-surface border-border-subtle text-text-main'
                                                 }`}>
-                                                {item.quantity}x
+                                                {item.servedQuantity && item.servedQuantity < item.quantity
+                                                    ? `${item.servedQuantity} / ${item.quantity}`
+                                                    : `${item.quantity}x`
+                                                }
                                             </div>
                                             <div className="flex flex-col">
                                                 <span className={`text-xs font-black uppercase tracking-tight ${item.isServed ? 'text-green-500' : 'text-text-main'}`}>
@@ -194,7 +197,7 @@ export const DispatchOrderDetailsModal: React.FC<DispatchOrderDetailsModalProps>
                                             ) : !order.riderId ? (
                                                 'Claim Order First'
                                             ) : item.isReady ? (
-                                                'Deliver Now'
+                                                (item.servedQuantity || 0) > 0 ? 'Deliver Next' : 'Deliver Now'
                                             ) : (
                                                 'Cooking...'
                                             )}

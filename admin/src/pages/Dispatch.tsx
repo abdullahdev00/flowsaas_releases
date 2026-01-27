@@ -377,16 +377,13 @@ export default function Dispatch() {
 
                 const currentItems = orderData.items || [];
                 updateData.items = currentItems.map((item: any) => {
-                    const isReady = item.isReady === true || String(item.isReady).toLowerCase() === 'true';
-                    if (isReady) {
-                        return {
-                            ...item,
-                            isServed: true,
-                            servedAt: item.servedAt || new Date(),
-                            servedBy: item.servedBy || staffInfo
-                        };
-                    }
-                    return item;
+                    return {
+                        ...item,
+                        isServed: true,
+                        servedQuantity: item.quantity || 1, // Set to full quantity
+                        servedAt: item.servedAt || new Date(),
+                        servedBy: item.servedBy || staffInfo
+                    };
                 });
 
                 if (orderData.riderId && orderData.paymentStatus !== 'paid') {
@@ -499,13 +496,17 @@ export default function Dispatch() {
             if (!order) return;
 
             const newItems = [...order.items];
-            const isNowServed = !newItems[itemIdx].isServed;
+            const item = newItems[itemIdx];
+            const currentServed = item.servedQuantity || (item.isServed ? item.quantity : 0);
+            const nextServed = currentServed < item.quantity ? currentServed + 1 : 0;
+            const isNowServed = nextServed === item.quantity;
 
             newItems[itemIdx] = {
-                ...newItems[itemIdx],
+                ...item,
                 isServed: isNowServed,
-                servedAt: isNowServed ? new Date() : null,
-                servedBy: isNowServed ? {
+                servedQuantity: nextServed,
+                servedAt: nextServed > 0 ? new Date() : null,
+                servedBy: nextServed > 0 ? {
                     uid: user?.uid || 'unknown',
                     name: name || user?.displayName || user?.email?.split('@')[0] || 'Staff'
                 } : null
