@@ -26,11 +26,15 @@ export async function processOrderInventory(order: any) {
             if (!orderDoc.exists()) return;
 
             const currentData = orderDoc.data();
-            // Check if there are ANY items that actually need deduction
-            const hasPendingItems = currentData.items?.some((item: any) => !item.inventoryDeducted);
+            // Check if there are ANY items where (quantity > deductedQuantity)
+            const hasPendingQuantity = currentData.items?.some((item: any) => {
+                const currentQty = item.quantity || 0;
+                const deductedQty = item.deductedQuantity || 0;
+                return currentQty > deductedQty;
+            });
 
-            if (!hasPendingItems) {
-                console.log(`[Inventory] Skipping order ${order.id} - all items already deducted.`);
+            if (!hasPendingQuantity) {
+                console.log(`[Inventory] Skipping order ${order.id} - all quantities already deducted.`);
                 return;
             }
 
@@ -93,8 +97,12 @@ export async function processOrderInventory(order: any) {
             for (let i = 0; i < order.items.length; i++) {
                 const item = order.items[i];
 
-                // SKIP items already deducted in a previous process
-                if (item.inventoryDeducted) continue;
+                const currentQty = item.quantity || 1;
+                const alreadyDeducted = item.deductedQuantity || 0;
+                const delta = currentQty - alreadyDeducted;
+
+                // SKIP if no new quantity to deduct
+                if (delta <= 0) continue;
 
                 const pData = productUpdates[item.id] || productDocsMap[item.id];
                 if (!pData) continue;
@@ -116,7 +124,7 @@ export async function processOrderInventory(order: any) {
                     continue;
                 }
 
-                const itemQty = item.quantity || 1;
+                const itemQty = delta; // We only deduct the new additional amount
 
                 if (config.mode === 'stock' || config.mode === 'ready') {
                     let isNowAvailable = true;
@@ -181,8 +189,9 @@ export async function processOrderInventory(order: any) {
                     }
                 }
 
-                // MARK ITEM AS DEDUCTED
-                order.items[i].inventoryDeducted = true;
+                // UPDATE ITEM TRACKING
+                order.items[i].deductedQuantity = currentQty;
+                order.items[i].inventoryDeducted = true; // Legacy support
                 order.items[i].inventoryDeductedAt = new Date();
             }
 

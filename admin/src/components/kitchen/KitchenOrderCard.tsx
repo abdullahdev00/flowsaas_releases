@@ -155,8 +155,11 @@ export const KitchenOrderCard: React.FC<KitchenOrderCardProps> = ({
                             </button>
 
                             <div className="flex items-start gap-4 flex-1">
-                                <div className={`size-8 min-w-[32px] rounded-lg border flex items-center justify-center font-black text-sm italic transition-all ${item.isReady ? 'bg-primary border-primary text-black' : 'bg-surface-light border-border-subtle text-primary'}`}>
-                                    {item.quantity}x
+                                <div className={`px-2 min-w-[32px] h-8 rounded-lg border flex items-center justify-center font-black text-xs italic transition-all ${item.isReady ? 'bg-primary border-primary text-black' : 'bg-surface-light border-border-subtle text-primary'}`}>
+                                    {item.readyQuantity && item.readyQuantity < item.quantity
+                                        ? `${item.readyQuantity} / ${item.quantity}`
+                                        : `${item.quantity}x`
+                                    }
                                 </div>
                                 <div className="flex flex-col">
                                     <div className="flex items-center gap-2">

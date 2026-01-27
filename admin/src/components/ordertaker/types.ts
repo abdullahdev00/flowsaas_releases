@@ -53,10 +53,12 @@ export interface CartItem extends MenuItem {
     notes?: string;
     selectedVariant?: Variant;
     isReady?: boolean;
+    readyQuantity?: number; // Internal counter for partial readiness
     readyAt?: any;
     readyBy?: any;
     inventoryDeducted?: boolean;
     inventoryDeductedAt?: any;
+    deductedQuantity?: number; // Internal counter for stock deduction
     isServed?: boolean;
     servedAt?: any;
     servedBy?: any;

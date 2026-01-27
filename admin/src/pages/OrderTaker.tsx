@@ -353,13 +353,32 @@ export default function OrderTaker() {
                 contactInfo: { fullName: finalFullName, phoneNumber: finalPhone, whatsappNumber: finalWhatsapp },
                 shippingAddress: orderType === 'delivery' ? formData.address : (orderType === 'dine_in' ? `Table No: ${tableNumber}` : 'Pickup at Counter'),
                 uid: selectedCustomer?.id || null,
-                items: cart.map(i => ({
-                    id: i.id, title: i.title, price: i.price, quantity: i.quantity,
-                    costPrice: i.costPrice || 0, // ADDED THIS LINE
-                    imageUrl: i.imageUrl || "", category: i.category || "",
-                    selectedVariant: i.selectedVariant || null, isReady: i.isReady || false,
-                    inventoryDeducted: i.inventoryDeducted || false
-                })),
+                items: cart.map(i => {
+                    const originalItem = originalOrder?.items?.find((oi: any) =>
+                        oi.id === i.id && (oi.selectedVariant?.id === i.selectedVariant?.id)
+                    );
+
+                    const newQty = i.quantity;
+                    const oldQty = originalItem?.quantity || 0;
+
+                    // Logic: If quantity increased, it's not "fully ready" anymore
+                    const finalIsReady = newQty > oldQty ? false : (i.isReady || false);
+
+                    return {
+                        id: i.id,
+                        title: i.title,
+                        price: i.price,
+                        quantity: newQty,
+                        costPrice: i.costPrice || 0,
+                        imageUrl: i.imageUrl || "",
+                        category: i.category || "",
+                        selectedVariant: i.selectedVariant || null,
+                        isReady: finalIsReady,
+                        readyQuantity: i.readyQuantity || (finalIsReady ? newQty : oldQty),
+                        inventoryDeducted: i.inventoryDeducted || false,
+                        deductedQuantity: i.deductedQuantity || oldQty // Track what we already subtracted
+                    };
+                }),
                 categories: Array.from(new Set(cart.map(i => i.category).filter(Boolean))),
                 subtotal, tax, deliveryFee, packagingCharges, total,
                 paymentStatus: isPaid ? 'paid' : 'unpaid',
