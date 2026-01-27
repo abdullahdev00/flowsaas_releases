@@ -1,5 +1,6 @@
 
 import { X, BarChart3, Package, ShoppingCart, ArrowDownToLine, Info } from 'lucide-react';
+import { useConfig } from '../../context/ConfigContext';
 
 interface StockDetailModalProps {
     item: any;
@@ -8,6 +9,7 @@ interface StockDetailModalProps {
 }
 
 export default function StockDetailModal({ item, inventory, onClose }: StockDetailModalProps) {
+    const { branding } = useConfig();
     const renderStockStats = (config: any, label?: string) => {
         if (!config || config.mode === 'none') {
             return (
@@ -168,7 +170,7 @@ export default function StockDetailModal({ item, inventory, onClose }: StockDeta
 
                 {/* Bottom Bar */}
                 <div className="p-6 bg-surface-lighter/50 border-t border-border-subtle text-center">
-                    <p className="text-[8px] font-black text-text-muted uppercase tracking-[0.3em]">Hafiz Sons • Powered by TechDine Intelligence</p>
+                    <p className="text-[8px] font-black text-text-muted uppercase tracking-[0.3em]">{branding.restaurantName} • Powered by TechDine Intelligence</p>
                 </div>
             </div>
         </div>

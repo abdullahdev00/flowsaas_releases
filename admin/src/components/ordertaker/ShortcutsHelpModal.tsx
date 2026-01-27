@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { X, Keyboard, ChevronDown, ChevronUp } from 'lucide-react';
 import { useLocation } from 'react-router-dom';
 import { GLOBAL_SHORTCUTS } from '../../config/shortcuts';
+import { useConfig } from '../../context/ConfigContext';
 
 interface ShortcutsHelpModalProps {
     isOpen: boolean;
@@ -12,6 +13,7 @@ interface ShortcutsHelpModalProps {
 export const ShortcutsHelpModal: React.FC<ShortcutsHelpModalProps> = ({ isOpen, onClose }) => {
     const location = useLocation();
     const [expandedSections, setExpandedSections] = useState<Record<string, boolean>>({});
+    const { branding } = useConfig();
 
     // Determine current page context
     const getCurrentPage = () => {
@@ -111,7 +113,7 @@ export const ShortcutsHelpModal: React.FC<ShortcutsHelpModalProps> = ({ isOpen, 
 
                 {/* Footer */}
                 <div className="p-6 bg-dark/40 border-t border-border-subtle text-center">
-                    <p className="text-[8px] text-text-muted font-black uppercase tracking-widest opacity-30 italic">Hafiz Sons POS Operations — Efficiency First</p>
+                    <p className="text-[8px] text-text-muted font-black uppercase tracking-widest opacity-30 italic">{branding.restaurantName} POS Operations — Efficiency First</p>
                 </div>
             </div>
         </div>,

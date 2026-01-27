@@ -10,6 +10,7 @@ import {
     LayoutGrid,
     Search
 } from 'lucide-react';
+import { useConfig } from '../../context/ConfigContext';
 
 interface ActiveOrdersModalProps {
     orders: any[];
@@ -24,6 +25,7 @@ const ActiveOrdersModal: FC<ActiveOrdersModalProps> = ({ orders, onClose, onEdit
     const [isSearchOpen, setIsSearchOpen] = useState(false);
     const [selectedIndex, setSelectedIndex] = useState(0);
     const searchInputRef = useRef<HTMLInputElement>(null);
+    const { branding } = useConfig();
 
     const filteredOrders = orders.filter(order => {
         const matchesFilter = filter === 'all' || order.deliveryMethod === filter;
@@ -188,8 +190,8 @@ const ActiveOrdersModal: FC<ActiveOrdersModalProps> = ({ orders, onClose, onEdit
                             <div
                                 key={order.id}
                                 className={`border rounded-2xl p-4 flex items-center justify-between group transition-all duration-300 ${index === selectedIndex
-                                        ? 'bg-primary/10 border-primary ring-1 ring-primary/30 shadow-lg shadow-primary/5 translate-x-1'
-                                        : 'bg-surface-light border-border-subtle hover:bg-surface-lighter'
+                                    ? 'bg-primary/10 border-primary ring-1 ring-primary/30 shadow-lg shadow-primary/5 translate-x-1'
+                                    : 'bg-surface-light border-border-subtle hover:bg-surface-lighter'
                                     }`}
                                 onMouseEnter={() => setSelectedIndex(index)}
                             >
@@ -241,7 +243,7 @@ const ActiveOrdersModal: FC<ActiveOrdersModalProps> = ({ orders, onClose, onEdit
                 </div>
 
                 <div className="p-4 bg-dark/20 border-t border-border-subtle text-center">
-                    <p className="text-[8px] text-text-muted font-black uppercase tracking-[0.3em]">Hafiz Sons POS Terminal — Filtered View</p>
+                    <p className="text-[8px] text-text-muted font-black uppercase tracking-[0.3em]">{branding.restaurantName} POS Terminal — Filtered View</p>
                 </div>
             </div>
         </div>

@@ -28,11 +28,14 @@ import {
     ChevronDown,
     Calendar,
     BadgeCheck,
-    XCircle
+    XCircle,
+    FileDown
 } from 'lucide-react';
 import { format, startOfDay, endOfDay, subDays } from 'date-fns';
 import type { Staff } from './types';
 import { useAuth } from '../../context/AuthContext';
+import { useConfig } from '../../context/ConfigContext';
+import { generateCashTracePDF, generatePendingCashPDF } from '../../services/pdf/cashTraceReport';
 import ConfirmationModal from '../ui/ConfirmationModal';
 
 interface StaffCashReconciliationProps {
@@ -49,6 +52,7 @@ let cachedFilter: TimeFilter = 'all';
 
 export default function StaffCashReconciliation({ staffList, loading }: StaffCashReconciliationProps) {
     const { user: currentUser } = useAuth();
+    const { branding } = useConfig();
     const [settlements, setSettlements] = useState<any[]>(cachedSettlements || []);
     const [isSettling, setIsSettling] = useState<string | null>(null);
     const [partialAmounts, setPartialAmounts] = useState<Record<string, string>>({});
@@ -153,6 +157,33 @@ export default function StaffCashReconciliation({ staffList, loading }: StaffCas
         } finally {
             setIsFetchingMore(false);
         }
+    };
+
+    const handleExportPDF = () => {
+        generateCashTracePDF(settlements, {
+            restaurantName: branding.restaurantName,
+            primaryColor: branding.primaryColor,
+            filter: filter
+        });
+    };
+
+    const handleExportPendingPDF = () => {
+        const staffDataForPDF = staffWithCash.map(staff => {
+            const todaySettled = settlements
+                .filter(s => s.staffId === staff.id && s.settledAt && startOfDay(new Date()).getTime() <= (s.settledAt.toDate?.().getTime() || 0))
+                .reduce((acc, s) => acc + (Number(s.amount) || 0), 0);
+
+            return {
+                ...staff,
+                settledToday: todaySettled
+            };
+        });
+
+        generatePendingCashPDF(staffDataForPDF, {
+            restaurantName: branding.restaurantName,
+            primaryColor: branding.primaryColor,
+            filter: 'outstanding'
+        });
     };
 
     const handleDeleteSingle = async (logId: string) => {
@@ -330,6 +361,13 @@ export default function StaffCashReconciliation({ staffList, loading }: StaffCas
                             <span className="size-2 bg-primary rounded-full animate-pulse"></span>
                             Awaiting Handover
                         </h3>
+                        <button
+                            onClick={handleExportPendingPDF}
+                            disabled={staffWithCash.length === 0}
+                            className="flex items-center gap-2 text-[9px] font-black text-primary/60 uppercase tracking-widest hover:text-primary transition-colors cursor-pointer disabled:opacity-30"
+                        >
+                            <FileDown size={12} /> Outstanding PDF
+                        </button>
                     </header>
 
                     {staffWithCash.length === 0 ? (
@@ -356,24 +394,47 @@ export default function StaffCashReconciliation({ staffList, loading }: StaffCas
                                             <div className="flex flex-col md:items-end">
                                                 <p className="text-[7px] font-bold text-text-muted uppercase mb-0.5 opacity-40">Wallet Balance</p>
                                                 <span className="text-lg font-black text-text-main tracking-tighter">{staff.walletBalance?.toLocaleString()}</span>
+                                                {(() => {
+                                                    const todaySettled = settlements
+                                                        .filter(s => s.staffId === staff.id && s.settledAt && startOfDay(new Date()).getTime() <= (s.settledAt.toDate?.().getTime() || 0))
+                                                        .reduce((acc, s) => acc + (Number(s.amount) || 0), 0);
+
+                                                    return todaySettled > 0 ? (
+                                                        <span className="text-[7px] font-black text-green-500 uppercase tracking-widest mt-1">
+                                                            Already Settled: {todaySettled.toLocaleString()}
+                                                        </span>
+                                                    ) : null;
+                                                })()}
                                             </div>
 
-                                            <div className="flex items-center gap-2 bg-dark/40 p-1.5 rounded-xl border border-white/5 shadow-inner">
-                                                <input
-                                                    type="number"
-                                                    placeholder={staff.walletBalance?.toString()}
-                                                    value={partialAmounts[staff.id] || ''}
-                                                    onChange={(e) => setPartialAmounts(prev => ({ ...prev, [staff.id]: e.target.value }))}
-                                                    className="w-20 bg-transparent border-none outline-none text-right px-2 text-xs font-black text-primary placeholder:opacity-30"
-                                                />
-                                                <button
-                                                    disabled={isSettling === staff.id}
-                                                    onClick={() => openConfirmModal(staff)}
-                                                    className="h-8 px-4 bg-primary text-black rounded-lg text-[9px] font-black uppercase tracking-widest hover:bg-primary-dark transition-all flex items-center gap-2 cursor-pointer disabled:opacity-50"
-                                                >
-                                                    {isSettling === staff.id ? <div className="size-3 border-2 border-black border-t-transparent rounded-full animate-spin"></div> : <CheckCircle2 size={12} />}
-                                                    Collect
-                                                </button>
+                                            <div className="flex flex-col items-end gap-1">
+                                                <div className="flex items-center gap-2 bg-dark/40 p-1.5 rounded-xl border border-white/5 shadow-inner">
+                                                    <div className="flex flex-col px-2">
+                                                        <span className="text-[7px] text-text-muted font-bold uppercase tracking-widest opacity-40">Amount Collected</span>
+                                                        <input
+                                                            type="number"
+                                                            placeholder={staff.walletBalance?.toString()}
+                                                            value={partialAmounts[staff.id] || ''}
+                                                            onChange={(e) => setPartialAmounts(prev => ({ ...prev, [staff.id]: e.target.value }))}
+                                                            className="w-24 bg-transparent border-none outline-none text-right text-xs font-black text-primary placeholder:opacity-30"
+                                                        />
+                                                    </div>
+                                                    <button
+                                                        disabled={isSettling === staff.id}
+                                                        onClick={() => openConfirmModal(staff)}
+                                                        className="h-8 px-4 bg-primary text-black rounded-lg text-[9px] font-black uppercase tracking-widest hover:bg-primary-dark transition-all flex items-center gap-2 cursor-pointer disabled:opacity-50"
+                                                    >
+                                                        {isSettling === staff.id ? <div className="size-3 border-2 border-black border-t-transparent rounded-full animate-spin"></div> : <CheckCircle2 size={12} />}
+                                                        Collect
+                                                    </button>
+                                                </div>
+                                                {partialAmounts[staff.id] && Number(partialAmounts[staff.id]) > 0 && (
+                                                    <p className="text-[8px] font-black text-text-muted uppercase tracking-widest px-2">
+                                                        Remaining: <span className="text-text-main">
+                                                            {((staff.walletBalance || 0) - Number(partialAmounts[staff.id])).toLocaleString()}
+                                                        </span>
+                                                    </p>
+                                                )}
                                             </div>
                                         </div>
                                     </div>
@@ -391,12 +452,21 @@ export default function StaffCashReconciliation({ staffList, loading }: StaffCas
                                 <History size={16} className="text-text-muted" />
                                 <h3 className="text-xs font-black uppercase text-text-muted tracking-widest">Recent Activity</h3>
                             </div>
-                            <button
-                                onClick={handleClearHistory}
-                                className="flex items-center gap-2 text-[9px] font-black text-red-500/60 uppercase tracking-widest hover:text-red-500 transition-colors cursor-pointer"
-                            >
-                                <Trash2 size={12} /> Clear All
-                            </button>
+                            <div className="flex items-center gap-4">
+                                <button
+                                    onClick={handleExportPDF}
+                                    disabled={settlements.length === 0}
+                                    className="flex items-center gap-2 text-[9px] font-black text-primary uppercase tracking-widest hover:text-primary-dark transition-colors cursor-pointer disabled:opacity-30 disabled:cursor-not-allowed"
+                                >
+                                    <FileDown size={12} /> Export PDF
+                                </button>
+                                <button
+                                    onClick={handleClearHistory}
+                                    className="flex items-center gap-2 text-[9px] font-black text-red-500/60 uppercase tracking-widest hover:text-red-500 transition-colors cursor-pointer"
+                                >
+                                    <Trash2 size={12} /> Clear All
+                                </button>
+                            </div>
                         </div>
 
                         <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1">

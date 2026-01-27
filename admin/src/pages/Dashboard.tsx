@@ -5,6 +5,7 @@ import {
     Calendar, Wallet, DollarSign, Receipt, ShoppingBag, Users, LineChart, Star, TrendingUp,
     Utensils, ClipboardList, Activity, Zap, RefreshCw
 } from 'lucide-react';
+import { useConfig } from '../context/ConfigContext';
 
 export default function Dashboard() {
     const [recentOrders, setRecentOrders] = useState<any[]>([]);
@@ -13,6 +14,7 @@ export default function Dashboard() {
     const [deals, setDeals] = useState<any[]>([]);
     const [yesterdayStats, setYesterdayStats] = useState<any>(null);
     const [loading, setLoading] = useState(true);
+    const { branding } = useConfig();
 
     useEffect(() => {
         setLoading(true);
@@ -178,7 +180,7 @@ export default function Dashboard() {
             <div className="flex flex-col md:flex-row justify-between items-start md:items-end gap-6">
                 <div className="space-y-1">
                     <h1 className="text-2xl md:text-3xl font-black text-text-main uppercase tracking-tight">Daily Overview</h1>
-                    <p className="text-text-muted text-xs md:text-sm">Real-time performance at Hafiz Sons.</p>
+                    <p className="text-text-muted text-xs md:text-sm">Real-time performance at {branding.restaurantName}.</p>
                 </div>
                 <div className="flex items-center gap-3 w-full md:w-auto">
                     <div className="flex-1 md:flex-none flex items-center gap-2 px-4 py-3 bg-surface border border-border-subtle rounded-2xl text-[10px] md:text-xs font-black text-text-main uppercase tracking-widest">
