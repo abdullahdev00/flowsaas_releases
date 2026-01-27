@@ -31,6 +31,7 @@ import {
     Keyboard,
     Mic,
     MicOff,
+    MoreVertical,
     Settings2,
     ToggleLeft,
     ToggleRight
@@ -56,6 +57,7 @@ export default function Header({ onMenuClick, onOpenShortcuts }: HeaderProps) {
     const isShopOpen = settings?.isOpen ?? false;
     const [todayAttendance, setTodayAttendance] = useState<any>(null);
     const [isNotificationOpen, setIsNotificationOpen] = useState(false);
+    const [isMoreMenuOpen, setIsMoreMenuOpen] = useState(false);
     const [showNotificationSettings, setShowNotificationSettings] = useState(false);
     const {
         notifications,
@@ -72,6 +74,7 @@ export default function Header({ onMenuClick, onOpenShortcuts }: HeaderProps) {
 
     const { features } = useConfig();
     const [isListening, setIsListening] = useState(false);
+    const [isAutomationMode, setIsAutomationMode] = useState(false);
     const [speechSupported, setSpeechSupported] = useState(false);
 
     // Initial check for speech support
@@ -82,10 +85,19 @@ export default function Header({ onMenuClick, onOpenShortcuts }: HeaderProps) {
     }, []);
 
     const recognitionRef = useRef<any>(null);
+    const automationRef = useRef(false);
 
-    const startListening = () => {
+    // Sync ref with state
+    useEffect(() => {
+        automationRef.current = isAutomationMode;
+    }, [isAutomationMode]);
+
+    const startListening = (forceAuto?: boolean) => {
+        const modeAtStart = forceAuto !== undefined ? forceAuto : automationRef.current;
+
         if (isListening && recognitionRef.current) {
             recognitionRef.current.stop();
+            if (forceAuto === undefined) setIsAutomationMode(false);
             return;
         }
 
@@ -96,6 +108,7 @@ export default function Header({ onMenuClick, onOpenShortcuts }: HeaderProps) {
         recognitionRef.current = recognition;
         recognition.lang = 'en-US';
         recognition.interimResults = false;
+        recognition.continuous = modeAtStart;
         recognition.maxAlternatives = 1;
 
         recognition.onstart = () => {
@@ -103,24 +116,73 @@ export default function Header({ onMenuClick, onOpenShortcuts }: HeaderProps) {
         };
 
         recognition.onresult = (event: any) => {
-            let transcript = event.results[0][0].transcript;
-            // Clean up common speech artifacts like trailing periods
-            transcript = transcript.replace(/\.$/, '').trim();
-            setSearchQuery(transcript);
-            setIsListening(false);
+            const currentMode = automationRef.current;
+            const resultIndex = currentMode ? event.results.length - 1 : 0;
+            let transcript = event.results[resultIndex][0].transcript.toLowerCase().trim();
+
+            if (currentMode) {
+                // Command: Clear/Safa/Khatam/Saaf
+                if (transcript === 'clear' || transcript === 'safa' || transcript === 'khatam' || transcript === 'saaf') {
+                    setSearchQuery('');
+                    return;
+                }
+
+                // Strictly filter digits only. If No digits, do NOTHING.
+                const digits = transcript.replace(/\D/g, '');
+                if (digits && digits.length > 0) {
+                    setSearchQuery(digits);
+                }
+                // Important: If it was just "hello", we do nothing.
+            } else {
+                transcript = transcript.replace(/\.$/, '').trim();
+                setSearchQuery(transcript);
+                setIsListening(false);
+                recognition.stop();
+            }
         };
 
         recognition.onerror = (event: any) => {
             console.error('Speech recognition error:', event.error);
-            setIsListening(false);
+            if (event.error !== 'no-speech') {
+                setIsListening(false);
+                setIsAutomationMode(false);
+            }
         };
 
         recognition.onend = () => {
-            setIsListening(false);
-            recognitionRef.current = null;
+            // Auto-restart if in automation mode and still "listening" state is true
+            if (automationRef.current && isListening) {
+                try {
+                    recognition.start();
+                } catch (e) {
+                    setIsListening(false);
+                }
+            } else {
+                setIsListening(false);
+                recognitionRef.current = null;
+            }
         };
 
         recognition.start();
+    };
+
+    // Toggle Automation Mode
+    const toggleAutomation = () => {
+        const nextState = !isAutomationMode;
+        setIsAutomationMode(nextState);
+        automationRef.current = nextState;
+
+        // If turning ON, start immediately
+        if (nextState) {
+            if (!isListening) {
+                startListening(true);
+            }
+        } else {
+            // If turning OFF, stop if listening
+            if (isListening && recognitionRef.current) {
+                recognitionRef.current.stop();
+            }
+        }
     };
 
     // Listen to today's attendance for the logged-in user
@@ -187,218 +249,300 @@ export default function Header({ onMenuClick, onOpenShortcuts }: HeaderProps) {
                             </button>
                         )}
                         {features.speechSearch && speechSupported && (
-                            <button
-                                onClick={startListening}
-                                className={`p-1.5 md:p-2 rounded-lg md:rounded-xl transition-all ${isListening
-                                    ? 'bg-primary text-white shadow-lg shadow-primary/20 animate-pulse'
-                                    : 'text-text-muted hover:text-primary hover:bg-primary/10'
-                                    } cursor-pointer group/mic`}
-                                title={isListening ? "Stop Listening" : "Voice Search"}
-                            >
-                                {isListening ? (
-                                    <MicOff size={18} />
-                                ) : (
-                                    <Mic size={18} className="group-hover/mic:scale-110 transition-transform" />
-                                )}
-                            </button>
+                            <div className="flex items-center bg-surface border border-border-subtle rounded-xl overflow-hidden p-0.5">
+                                <button
+                                    onClick={toggleAutomation}
+                                    className={`px-2 py-1.5 rounded-lg transition-all flex items-center gap-1.5 ${isAutomationMode
+                                        ? 'bg-primary text-white shadow-inner'
+                                        : 'text-text-muted hover:text-primary hover:bg-primary/10'
+                                        } cursor-pointer group/auto`}
+                                    title={isAutomationMode ? "Disable Hands-Free" : "Enable Hands-Free Automation"}
+                                >
+                                    <Timer size={14} className={isAutomationMode ? 'animate-spin' : ''} />
+                                    <span className="text-[8px] font-black uppercase tracking-tighter hidden md:inline">Hands-Free</span>
+                                </button>
+                                <div className="w-[1px] h-4 bg-border-subtle mx-0.5" />
+                                <button
+                                    onClick={() => startListening()}
+                                    className={`p-1.5 md:p-2 rounded-lg md:rounded-xl transition-all ${isListening && !isAutomationMode
+                                        ? 'bg-primary text-white shadow-lg shadow-primary/20 animate-pulse'
+                                        : (isListening && isAutomationMode)
+                                            ? 'text-primary animate-pulse'
+                                            : 'text-text-muted hover:text-primary hover:bg-primary/10'
+                                        } cursor-pointer group/mic`}
+                                    title={isListening ? "Stop Listening" : "Voice Search"}
+                                >
+                                    {isListening ? (
+                                        <MicOff size={18} />
+                                    ) : (
+                                        <Mic size={18} className="group-hover/mic:scale-110 transition-transform" />
+                                    )}
+                                </button>
+                            </div>
                         )}
                     </div>
                 </div>
             </div>
 
             {/* Right Side Actions */}
-            <div className="flex items-center gap-2 md:gap-4">
-                {role === 'superadmin' && (
+            <div className="flex items-center gap-2 md:gap-4 relative">
+
+                {/* Desktop Actions - Hidden on Mobile */}
+                <div className="hidden md:flex items-center gap-2 md:gap-4">
+                    {role === 'superadmin' && (
+                        <button
+                            onClick={() => setIsPlanModalOpen(true)}
+                            className={`p-2.5 rounded-xl border border-border-subtle ${isExpired ? 'text-red-500 bg-red-500/10' : 'text-primary bg-primary/10'} hover:bg-surface-lighter transition-all cursor-pointer shadow-sm flex items-center gap-2 group`}
+                            title="View System Plan"
+                        >
+                            <ShieldCheck size={20} className="group-hover:scale-110 transition-transform" />
+                            <span className="hidden md:inline text-[9px] font-black uppercase tracking-widest">{isExpired ? 'Expired' : (plan?.name || 'Plan')}</span>
+                        </button>
+                    )}
+
                     <button
-                        onClick={() => setIsPlanModalOpen(true)}
-                        className={`p-2.5 rounded-xl border border-border-subtle ${isExpired ? 'text-red-500 bg-red-500/10' : 'text-primary bg-primary/10'} hover:bg-surface-lighter transition-all cursor-pointer shadow-sm flex items-center gap-2 group`}
-                        title="View System Plan"
+                        onClick={onOpenShortcuts}
+                        className="p-2.5 rounded-xl bg-surface-light border border-border-subtle text-text-muted hover:text-primary hover:bg-surface-lighter transition-all cursor-pointer shadow-sm group"
+                        title="Keyboard Shortcuts (?)"
                     >
-                        <ShieldCheck size={20} className="group-hover:scale-110 transition-transform" />
-                        <span className="hidden md:inline text-[9px] font-black uppercase tracking-widest">{isExpired ? 'Expired' : (plan?.name || 'Plan')}</span>
+                        <Keyboard size={20} className="group-hover:scale-110 transition-transform" />
                     </button>
-                )}
 
-                <button
-                    onClick={onOpenShortcuts}
-                    className="hidden md:flex p-2.5 rounded-xl bg-surface-light border border-border-subtle text-text-muted hover:text-primary hover:bg-surface-lighter transition-all cursor-pointer shadow-sm group"
-                    title="Keyboard Shortcuts (?)"
-                >
-                    <Keyboard size={20} className="group-hover:scale-110 transition-transform" />
-                </button>
+                    <button
+                        onClick={toggleTheme}
+                        className="p-2.5 rounded-xl bg-surface-light border border-border-subtle text-text-muted hover:text-primary hover:bg-surface-lighter transition-all cursor-pointer shadow-sm"
+                        title={`Switch to ${theme === 'light' ? 'dark' : 'light'} mode`}
+                    >
+                        {theme === 'light' ? <Moon size={20} /> : <Sun size={20} />}
+                    </button>
 
-                <button
-                    onClick={toggleTheme}
-                    className="p-2.5 rounded-xl bg-surface-light border border-border-subtle text-text-muted hover:text-primary hover:bg-surface-lighter transition-all cursor-pointer shadow-sm"
-                    title={`Switch to ${theme === 'light' ? 'dark' : 'light'} mode`}
-                >
-                    {theme === 'light' ? <Moon size={20} /> : <Sun size={20} />}
-                </button>
-
-                {/* Notifications Bell */}
-                <div className="relative">
+                    {/* Notifications Bell (Desktop) */}
                     <button
                         onClick={() => setIsNotificationOpen(!isNotificationOpen)}
                         className={`p-2.5 rounded-xl bg-surface-light border border-border-subtle text-text-muted hover:text-primary hover:bg-surface-lighter transition-all cursor-pointer shadow-sm relative group`}
                         title="Notifications"
                     >
-                        <Bell size={20} className={`${count > 0 ? 'animate-bounce' : ''} group-hover:scale-110 transition-transform`} />
+                        < Bell size={20} className={`${count > 0 ? 'animate-bounce' : ''} group-hover:scale-110 transition-transform`} />
                         {count > 0 && (
                             <span className="absolute -top-1 -right-1 size-5 bg-red-500 text-white text-[10px] font-black rounded-full flex items-center justify-center border-2 border-dark animate-in zoom-in">
                                 {count > 9 ? '9+' : count}
                             </span>
                         )}
                     </button>
+                </div>
 
-                    {isNotificationOpen && (
+
+                {/* Mobile "More" Menu - 3 Dot Action */}
+                <div className="md:hidden relative">
+                    <button
+                        onClick={() => setIsMoreMenuOpen(!isMoreMenuOpen)}
+                        className={`p-2.5 rounded-xl bg-surface-light border border-border-subtle text-text-muted hover:text-primary hover:bg-surface-lighter transition-all cursor-pointer shadow-sm relative`}
+                    >
+                        <MoreVertical size={20} />
+                        {count > 0 && (
+                            <span className="absolute -top-1 -right-1 size-3 bg-red-500 rounded-full border-2 border-dark animate-pulse"></span>
+                        )}
+                    </button>
+
+                    {isMoreMenuOpen && (
                         <>
-                            <div className="fixed inset-0 z-10" onClick={() => setIsNotificationOpen(false)}></div>
-                            <div className="absolute right-0 mt-4 w-80 md:w-96 bg-surface/95 backdrop-blur-2xl border border-border-subtle rounded-3xl shadow-2xl z-20 overflow-hidden animate-in fade-in slide-in-from-top-4 duration-300">
-                                <div className="p-5 border-b border-border-subtle flex items-center justify-between bg-primary/5">
-                                    <div className="flex items-center gap-2">
-                                        <Bell size={18} className="text-primary" />
-                                        <h4 className="text-xs font-black text-text-main uppercase tracking-widest">Alerts</h4>
-                                    </div>
-                                    <div className="flex items-center gap-3">
+                            <div className="fixed inset-0 z-10" onClick={() => setIsMoreMenuOpen(false)}></div>
+                            <div className="absolute right-0 mt-4 w-48 bg-surface/95 backdrop-blur-2xl border border-border-subtle rounded-3xl shadow-2xl z-50 overflow-hidden animate-in fade-in slide-in-from-top-4 duration-300">
+                                <div className="p-2 space-y-1">
+                                    {role === 'superadmin' && (
                                         <button
-                                            onClick={(e) => { e.stopPropagation(); setShowNotificationSettings(!showNotificationSettings); }}
-                                            className={`p-2 rounded-xl transition-all cursor-pointer ${showNotificationSettings ? 'bg-primary text-white' : 'bg-primary/10 text-primary'} hover:scale-110`}
-                                            title="Notification Settings"
+                                            onClick={() => { setIsPlanModalOpen(true); setIsMoreMenuOpen(false); }}
+                                            className="w-full flex items-center gap-3 p-3 rounded-2xl hover:bg-primary/10 text-text-muted hover:text-primary transition-all text-xs font-black uppercase tracking-widest"
                                         >
-                                            <Settings2 size={18} />
+                                            <ShieldCheck size={18} />
+                                            <span>{isExpired ? 'Expired' : 'Plan'}</span>
                                         </button>
-                                        <button
-                                            onClick={(e) => { e.stopPropagation(); toggleMute(); }}
-                                            className={`p-2 rounded-xl transition-all cursor-pointer ${isMuted ? 'bg-red-500/10 text-red-500' : 'bg-primary/10 text-primary'} hover:scale-110`}
-                                            title={isMuted ? "Unmute Alerts" : "Mute Alerts"}
-                                        >
-                                            {isMuted ? <VolumeX size={18} /> : <Volume2 size={18} />}
-                                        </button>
-                                        {notifications.length > 0 && !showNotificationSettings && (
-                                            <button
-                                                onClick={(e) => { e.stopPropagation(); clearAll(); }}
-                                                className="p-2 text-text-muted hover:text-red-500 hover:bg-red-500/10 rounded-xl transition-all cursor-pointer hover:scale-110"
-                                                title="Clear All Notifications"
-                                            >
-                                                <Trash2 size={20} />
-                                            </button>
+                                    )}
+
+                                    <button
+                                        onClick={() => { toggleTheme(); setIsMoreMenuOpen(false); }}
+                                        className="w-full flex items-center gap-3 p-3 rounded-2xl hover:bg-primary/10 text-text-muted hover:text-primary transition-all text-xs font-black uppercase tracking-widest"
+                                    >
+                                        {theme === 'light' ? <Moon size={18} /> : <Sun size={18} />}
+                                        <span>{theme === 'light' ? 'Dark Mode' : 'Light Mode'}</span>
+                                    </button>
+
+                                    <button
+                                        onClick={() => { setIsNotificationOpen(true); setIsMoreMenuOpen(false); }}
+                                        className="w-full flex items-center justify-between p-3 rounded-2xl hover:bg-primary/10 text-text-muted hover:text-primary transition-all text-xs font-black uppercase tracking-widest"
+                                    >
+                                        <div className="flex items-center gap-3">
+                                            <Bell size={18} />
+                                            <span>Alerts</span>
+                                        </div>
+                                        {count > 0 && (
+                                            <span className="bg-red-500 text-white text-[9px] px-1.5 py-0.5 rounded-full font-black">{count}</span>
                                         )}
-                                    </div>
+                                    </button>
+
+                                    <button
+                                        onClick={() => { onOpenShortcuts(); setIsMoreMenuOpen(false); }}
+                                        className="w-full flex items-center gap-3 p-3 rounded-2xl hover:bg-primary/10 text-text-muted hover:text-primary transition-all text-xs font-black uppercase tracking-widest"
+                                    >
+                                        <Keyboard size={18} />
+                                        <span>Shortcuts</span>
+                                    </button>
                                 </div>
-
-                                {showNotificationSettings ? (
-                                    <div className="p-6 space-y-6 animate-in slide-in-from-right-4 duration-300">
-                                        <div className="space-y-4">
-                                            <h5 className="text-[10px] font-black text-text-muted uppercase tracking-widest border-b border-border-subtle pb-2">Toast Preferences</h5>
-
-                                            {[
-                                                { key: 'showErrorToasts', label: 'Critical / Error Alerts', color: 'text-red-500' },
-                                                { key: 'showWarningToasts', label: 'Warning / Stock Alerts', color: 'text-yellow-500' },
-                                                { key: 'showSuccessToasts', label: 'Success Messages', color: 'text-green-500' },
-                                                { key: 'showInfoToasts', label: 'Information Popups', color: 'text-primary' },
-                                            ].map((item) => (
-                                                <div key={item.key} className="flex items-center justify-between group">
-                                                    <span className={`text-[11px] font-bold uppercase tracking-tight ${item.color}`}>{item.label}</span>
-                                                    <button
-                                                        onClick={(e) => {
-                                                            e.stopPropagation();
-                                                            updateSettings({ [item.key]: !notificationSettings[item.key as keyof typeof notificationSettings] });
-                                                        }}
-                                                        className="cursor-pointer transition-transform active:scale-90"
-                                                    >
-                                                        {notificationSettings[item.key as keyof typeof notificationSettings] ? (
-                                                            <ToggleRight className="text-primary" size={28} />
-                                                        ) : (
-                                                            <ToggleLeft className="text-text-muted opacity-40" size={28} />
-                                                        )}
-                                                    </button>
-                                                </div>
-                                            ))}
-                                        </div>
-
-                                        <div className="pt-4 border-t border-border-subtle/50">
-                                            <p className="text-[9px] text-text-muted font-bold leading-relaxed italic">
-                                                * Note: Critical inventory alerts are always saved in the feed even if popups are disabled.
-                                            </p>
-                                        </div>
-
-                                        <button
-                                            onClick={() => setShowNotificationSettings(false)}
-                                            className="w-full py-3 bg-primary/10 text-primary border border-primary/20 rounded-2xl text-[10px] font-black uppercase tracking-widest hover:bg-primary hover:text-white transition-all"
-                                        >
-                                            Back to Alerts
-                                        </button>
-                                    </div>
-                                ) : (
-                                    <div className="max-h-[400px] overflow-y-auto no-scrollbar">
-                                        {notifications.length === 0 ? (
-                                            <div className="p-12 text-center flex flex-col items-center gap-4">
-                                                <div className="size-16 rounded-full bg-surface-light flex items-center justify-center text-text-muted/20">
-                                                    <Bell size={32} />
-                                                </div>
-                                                <div>
-                                                    <p className="text-[10px] font-black text-text-main uppercase tracking-widest">Everything is synced</p>
-                                                    <p className="text-[9px] text-text-muted mt-1 font-bold uppercase tracking-wider">No new alerts at the moment</p>
-                                                </div>
-                                            </div>
-                                        ) : (
-                                            <div className="divide-y divide-border-subtle/50">
-                                                {notifications.map((n) => (
-                                                    <div
-                                                        key={n.id}
-                                                        className={`p-4 hover:bg-surface-lighter transition-colors relative group/item cursor-default ${!n.isRead ? 'bg-primary/[0.02]' : ''}`}
-                                                        onClick={() => !n.isRead && markAsRead(n.id)}
-                                                    >
-                                                        <div className="flex gap-4">
-                                                            <div className={`size-10 rounded-xl shrink-0 flex items-center justify-center border ${n.type === 'error' ? 'bg-red-500/10 text-red-500 border-red-500/20' :
-                                                                n.type === 'success' ? 'bg-green-500/10 text-green-500 border-green-500/20' :
-                                                                    n.type === 'warning' ? 'bg-yellow-500/10 text-yellow-500 border-yellow-500/20' :
-                                                                        'bg-primary/10 text-primary border-primary/20'
-                                                                }`}>
-                                                                {n.type === 'error' ? <AlertTriangle size={18} /> :
-                                                                    n.type === 'success' ? <CheckCircle2 size={18} /> :
-                                                                        n.type === 'warning' ? <AlertTriangle size={18} /> :
-                                                                            <Info size={18} />}
-                                                            </div>
-                                                            <div className="flex-1 min-w-0 pr-6">
-                                                                <div className="flex items-center justify-between gap-2">
-                                                                    <h5 className={`text-[11px] font-black uppercase tracking-tight truncate ${!n.isRead ? 'text-text-main' : 'text-text-muted'}`}>
-                                                                        {n.title}
-                                                                    </h5>
-                                                                    <span className="text-[8px] font-bold text-text-muted uppercase whitespace-nowrap">
-                                                                        {format(n.timestamp, 'HH:mm')}
-                                                                    </span>
-                                                                </div>
-                                                                <p className="text-[10px] text-text-muted font-medium mt-1 leading-relaxed line-clamp-2 italic">
-                                                                    {n.message}
-                                                                </p>
-                                                            </div>
-                                                        </div>
-                                                        <button
-                                                            onClick={(e) => { e.stopPropagation(); removeNotification(n.id); }}
-                                                            className="absolute top-4 right-4 p-1 rounded-lg text-text-muted hover:text-red-500 hover:bg-red-500/10 opacity-0 group-hover/item:opacity-100 transition-all cursor-pointer"
-                                                        >
-                                                            <X size={12} />
-                                                        </button>
-                                                        {!n.isRead && (
-                                                            <div className="absolute left-1 top-1/2 -translate-y-1/2 w-1 h-8 bg-primary rounded-full"></div>
-                                                        )}
-                                                    </div>
-                                                ))}
-                                            </div>
-                                        )}
-                                    </div>
-                                )}
-
-                                {notifications.length > 0 && (
-                                    <div className="p-3 bg-dark/20 border-t border-border-subtle text-center">
-                                        <p className="text-[8px] font-black text-text-muted uppercase tracking-[0.2em]">End of feed</p>
-                                    </div>
-                                )}
                             </div>
                         </>
                     )}
                 </div>
+
+
+                {/* Shared Notification Dropdown Logic */}
+                {isNotificationOpen && (
+                    <>
+                        <div className="fixed inset-0 z-50" onClick={() => setIsNotificationOpen(false)}></div>
+                        <div className="absolute right-0 top-full mt-4 w-80 md:w-96 bg-surface/95 backdrop-blur-2xl border border-border-subtle rounded-3xl shadow-2xl z-[60] overflow-hidden animate-in fade-in slide-in-from-top-4 duration-300">
+                            <div className="p-5 border-b border-border-subtle flex items-center justify-between bg-primary/5">
+                                <div className="flex items-center gap-2">
+                                    <Bell size={18} className="text-primary" />
+                                    <h4 className="text-xs font-black text-text-main uppercase tracking-widest">Alerts</h4>
+                                </div>
+                                <div className="flex items-center gap-3">
+                                    <button
+                                        onClick={(e) => { e.stopPropagation(); setShowNotificationSettings(!showNotificationSettings); }}
+                                        className={`p-2 rounded-xl transition-all cursor-pointer ${showNotificationSettings ? 'bg-primary text-white' : 'bg-primary/10 text-primary'} hover:scale-110`}
+                                        title="Notification Settings"
+                                    >
+                                        <Settings2 size={18} />
+                                    </button>
+                                    <button
+                                        onClick={(e) => { e.stopPropagation(); toggleMute(); }}
+                                        className={`p-2 rounded-xl transition-all cursor-pointer ${isMuted ? 'bg-red-500/10 text-red-500' : 'bg-primary/10 text-primary'} hover:scale-110`}
+                                        title={isMuted ? "Unmute Alerts" : "Mute Alerts"}
+                                    >
+                                        {isMuted ? <VolumeX size={18} /> : <Volume2 size={18} />}
+                                    </button>
+                                    {notifications.length > 0 && !showNotificationSettings && (
+                                        <button
+                                            onClick={(e) => { e.stopPropagation(); clearAll(); }}
+                                            className="p-2 text-text-muted hover:text-red-500 hover:bg-red-500/10 rounded-xl transition-all cursor-pointer hover:scale-110"
+                                            title="Clear All Notifications"
+                                        >
+                                            <Trash2 size={20} />
+                                        </button>
+                                    )}
+                                </div>
+                            </div>
+
+                            {showNotificationSettings ? (
+                                <div className="p-6 space-y-6 animate-in slide-in-from-right-4 duration-300">
+                                    <div className="space-y-4">
+                                        <h5 className="text-[10px] font-black text-text-muted uppercase tracking-widest border-b border-border-subtle pb-2">Toast Preferences</h5>
+
+                                        {[
+                                            { key: 'showErrorToasts', label: 'Critical / Error Alerts', color: 'text-red-500' },
+                                            { key: 'showWarningToasts', label: 'Warning / Stock Alerts', color: 'text-yellow-500' },
+                                            { key: 'showSuccessToasts', label: 'Success Messages', color: 'text-green-500' },
+                                            { key: 'showInfoToasts', label: 'Information Popups', color: 'text-primary' },
+                                        ].map((item) => (
+                                            <div key={item.key} className="flex items-center justify-between group">
+                                                <span className={`text-[11px] font-bold uppercase tracking-tight ${item.color}`}>{item.label}</span>
+                                                <button
+                                                    onClick={(e) => {
+                                                        e.stopPropagation();
+                                                        updateSettings({ [item.key]: !notificationSettings[item.key as keyof typeof notificationSettings] });
+                                                    }}
+                                                    className="cursor-pointer transition-transform active:scale-90"
+                                                >
+                                                    {notificationSettings[item.key as keyof typeof notificationSettings] ? (
+                                                        <ToggleRight className="text-primary" size={28} />
+                                                    ) : (
+                                                        <ToggleLeft className="text-text-muted opacity-40" size={28} />
+                                                    )}
+                                                </button>
+                                            </div>
+                                        ))}
+                                    </div>
+
+                                    <div className="pt-4 border-t border-border-subtle/50">
+                                        <p className="text-[9px] text-text-muted font-bold leading-relaxed italic">
+                                            * Note: Critical inventory alerts are always saved in the feed even if popups are disabled.
+                                        </p>
+                                    </div>
+
+                                    <button
+                                        onClick={() => setShowNotificationSettings(false)}
+                                        className="w-full py-3 bg-primary/10 text-primary border border-primary/20 rounded-2xl text-[10px] font-black uppercase tracking-widest hover:bg-primary hover:text-white transition-all"
+                                    >
+                                        Back to Alerts
+                                    </button>
+                                </div>
+                            ) : (
+                                <div className="max-h-[400px] overflow-y-auto no-scrollbar">
+                                    {notifications.length === 0 ? (
+                                        <div className="p-12 text-center flex flex-col items-center gap-4">
+                                            <div className="size-16 rounded-full bg-surface-light flex items-center justify-center text-text-muted/20">
+                                                <Bell size={32} />
+                                            </div>
+                                            <div>
+                                                <p className="text-[10px] font-black text-text-main uppercase tracking-widest">Everything is synced</p>
+                                                <p className="text-[9px] text-text-muted mt-1 font-bold uppercase tracking-wider">No new alerts at the moment</p>
+                                            </div>
+                                        </div>
+                                    ) : (
+                                        <div className="divide-y divide-border-subtle/50">
+                                            {notifications.map((n) => (
+                                                <div
+                                                    key={n.id}
+                                                    className={`p-4 hover:bg-surface-lighter transition-colors relative group/item cursor-default ${!n.isRead ? 'bg-primary/[0.02]' : ''}`}
+                                                    onClick={() => !n.isRead && markAsRead(n.id)}
+                                                >
+                                                    <div className="flex gap-4">
+                                                        <div className={`size-10 rounded-xl shrink-0 flex items-center justify-center border ${n.type === 'error' ? 'bg-red-500/10 text-red-500 border-red-500/20' :
+                                                            n.type === 'success' ? 'bg-green-500/10 text-green-500 border-green-500/20' :
+                                                                n.type === 'warning' ? 'bg-yellow-500/10 text-yellow-500 border-yellow-500/20' :
+                                                                    'bg-primary/10 text-primary border-primary/20'
+                                                            }`}>
+                                                            {n.type === 'error' ? <AlertTriangle size={18} /> :
+                                                                n.type === 'success' ? <CheckCircle2 size={18} /> :
+                                                                    n.type === 'warning' ? <AlertTriangle size={18} /> :
+                                                                        <Info size={18} />}
+                                                        </div>
+                                                        <div className="flex-1 min-w-0 pr-6">
+                                                            <div className="flex items-center justify-between gap-2">
+                                                                <h5 className={`text-[11px] font-black uppercase tracking-tight truncate ${!n.isRead ? 'text-text-main' : 'text-text-muted'}`}>
+                                                                    {n.title}
+                                                                </h5>
+                                                                <span className="text-[8px] font-bold text-text-muted uppercase whitespace-nowrap">
+                                                                    {format(n.timestamp, 'HH:mm')}
+                                                                </span>
+                                                            </div>
+                                                            <p className="text-[10px] text-text-muted font-medium mt-1 leading-relaxed line-clamp-2 italic">
+                                                                {n.message}
+                                                            </p>
+                                                        </div>
+                                                    </div>
+                                                    <button
+                                                        onClick={(e) => { e.stopPropagation(); removeNotification(n.id); }}
+                                                        className="absolute top-4 right-4 p-1 rounded-lg text-text-muted hover:text-red-500 hover:bg-red-500/10 opacity-0 group-hover/item:opacity-100 transition-all cursor-pointer"
+                                                    >
+                                                        <X size={12} />
+                                                    </button>
+                                                    {!n.isRead && (
+                                                        <div className="absolute left-1 top-1/2 -translate-y-1/2 w-1 h-8 bg-primary rounded-full"></div>
+                                                    )}
+                                                </div>
+                                            ))}
+                                        </div>
+                                    )}
+                                </div>
+                            )}
+
+                            {notifications.length > 0 && (
+                                <div className="p-3 bg-dark/20 border-t border-border-subtle text-center">
+                                    <p className="text-[8px] font-black text-text-muted uppercase tracking-[0.2em]">End of feed</p>
+                                </div>
+                            )}
+                        </div>
+                    </>
+                )}
 
                 <div className="relative group">
                     <button
@@ -622,3 +766,4 @@ export default function Header({ onMenuClick, onOpenShortcuts }: HeaderProps) {
         </header>
     );
 }
+
