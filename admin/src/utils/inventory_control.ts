@@ -18,17 +18,19 @@ export interface InventoryLog {
  * This is designed to be called when an order is first processed in the kitchen or marked ready.
  */
 export async function processOrderInventory(order: any) {
-    if (!order || !order.id || order.inventoryProcessed) {
-        console.log(`[Inventory] Skipping order ${order?.id} - already processed or invalid.`);
-        return;
-    }
-
     try {
         await runTransaction(db, async (transaction) => {
             const orderRef = doc(db, 'orders', order.id);
             const orderDoc = await transaction.get(orderRef);
 
-            if (!orderDoc.exists() || orderDoc.data().inventoryProcessed) {
+            if (!orderDoc.exists()) return;
+
+            const currentData = orderDoc.data();
+            // Check if there are ANY items that actually need deduction
+            const hasPendingItems = currentData.items?.some((item: any) => !item.inventoryDeducted);
+
+            if (!hasPendingItems) {
+                console.log(`[Inventory] Skipping order ${order.id} - all items already deducted.`);
                 return;
             }
 

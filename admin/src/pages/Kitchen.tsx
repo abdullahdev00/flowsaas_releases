@@ -286,7 +286,8 @@ export default function Kitchen() {
             if (newStatus === 'cooking') updateData.cookingBy = staffInfo;
 
             // Trigger Inventory Deduction only on COMPLETE
-            if (newStatus === 'completed' && !currentOrder.inventoryProcessed) {
+            const hasPendingInventory = projectedItems.some((i: any) => !i.inventoryDeducted);
+            if (newStatus === 'completed' && hasPendingInventory) {
                 processOrderInventory(currentOrder).catch(err => {
                     console.error("[Inventory] Background deduction failed:", err);
                 });
@@ -353,7 +354,7 @@ export default function Kitchen() {
             if (allReady) updateData.readyBy = staffInfo;
             if (!allReady && order.status === 'pending') updateData.cookingBy = staffInfo;
 
-            if (allReady && !order.inventoryProcessed) {
+            if (allReady && newItems.some((i: any) => !i.inventoryDeducted)) {
                 processOrderInventory({ ...order, items: newItems } as any).catch(err => {
                     console.error("[Inventory] Background deduction failed:", err);
                 });
@@ -435,7 +436,7 @@ export default function Kitchen() {
                 }, 1500);
             }
 
-            if (isFinishedGlobally && !orderData.inventoryProcessed) {
+            if (isFinishedGlobally && newItems.some((i: any) => !i.inventoryDeducted)) {
                 processOrderInventory({ ...orderData, items: newItems } as any).catch(err => {
                     console.error("[Inventory] Background deduction failed:", err);
                 });

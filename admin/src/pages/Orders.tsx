@@ -392,8 +392,9 @@ export default function Orders() {
             }
 
             // Inventory - Background Execution
-            // Trigger ONLY on 'completed' and id not already processed
-            if (newStatus === 'completed' && !currentOrder.inventoryProcessed) {
+            // Trigger ONLY on 'completed' and any item not already processed
+            const hasPendingInventory = currentOrder.items?.some((i: any) => !i.inventoryDeducted);
+            if (newStatus === 'completed' && hasPendingInventory) {
                 processOrderInventory(currentOrder).catch(invErr => {
                     console.error("[Inventory] Background deduction failed:", invErr);
                 });
