@@ -13,7 +13,8 @@ import {
     increment,
     getDocs
 } from 'firebase/firestore';
-import { ClipboardList, Printer, ChartPie, List } from 'lucide-react';
+import { ClipboardList, Printer, ChartPie, List, FileDown } from 'lucide-react';
+import { generateOrderLogPDF } from '../services/pdf/orderLogReport';
 import { useSearch } from '../context/SearchContext';
 import { useAuth } from '../context/AuthContext';
 import { isPrinterActive } from '../utils/printer';
@@ -47,7 +48,7 @@ export default function Orders() {
 
     const [printerStatus, setPrinterStatus] = useState(isPrinterActive());
     const { user, name, role } = useAuth();
-    const { settings, receiptSettings } = useConfig();
+    const { settings, receiptSettings, branding } = useConfig();
 
     // Confirmation Modal State
     const [confirmAction, setConfirmAction] = useState<{
@@ -439,6 +440,16 @@ export default function Orders() {
         }
     };
 
+    const handleExportPDF = () => {
+        generateOrderLogPDF(filteredOrders, {
+            restaurantName: branding?.restaurantName || 'Hafiz Sons',
+            primaryColor: branding?.primaryColor || '#D4AF37',
+            filterMethod: selectedMethod,
+            filterStatus: selectedStatus,
+            timeRange: selectedTimeRange
+        });
+    };
+
     return (
         <div className="flex flex-col gap-4 md:gap-8 pb-10 w-full max-w-full overflow-x-hidden animate-in fade-in slide-in-from-bottom-4 duration-700">
             {/* Page Header - Compact & Responsive */}
@@ -458,6 +469,17 @@ export default function Orders() {
                         {showAnalytics ? <List size={20} /> : <ChartPie size={20} />}
                         <span className="text-[10px] font-black uppercase hidden sm:inline">
                             {showAnalytics ? 'View Logs' : 'Analytics'}
+                        </span>
+                    </button>
+
+                    <button
+                        onClick={handleExportPDF}
+                        disabled={filteredOrders.length === 0}
+                        className="flex items-center gap-2 px-3 py-2 rounded-xl cursor-pointer transition-all border bg-surface-light border-border-subtle text-text-muted hover:text-primary hover:border-primary/50 disabled:opacity-30"
+                    >
+                        <FileDown size={20} />
+                        <span className="text-[10px] font-black uppercase hidden sm:inline">
+                            Export PDF
                         </span>
                     </button>
 
