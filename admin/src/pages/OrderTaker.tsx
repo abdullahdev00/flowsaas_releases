@@ -400,23 +400,19 @@ export default function OrderTaker() {
                     };
 
                     if (editingOrderId) {
+                        // Log consolidated status change during edit
+                        const currentPaymentStatus = isPaid ? 'paid' : 'unpaid';
+                        const paymentChanged = currentPaymentStatus !== originalOrder?.paymentStatus;
+
                         const timelineEntries: any[] = [{
                             action: 'order_updated',
-                            value: 'Order Items Modified',
+                            value: paymentChanged
+                                ? `Modified & Marked ${isPaid ? 'Paid' : 'Unpaid'}`
+                                : 'Order Items Modified',
                             at: new Date().toISOString(),
-                            user: timelineUser
+                            user: timelineUser,
+                            note: paymentChanged ? (isPaid ? 'Paid at Counter' : 'Reversed to Unpaid') : ''
                         }];
-
-                        // Log payment if it changed to paid during edit
-                        if (isPaid && originalOrder?.paymentStatus !== 'paid') {
-                            timelineEntries.push({
-                                action: 'payment_status_change',
-                                value: 'paid',
-                                at: new Date().toISOString(),
-                                user: timelineUser,
-                                note: 'Paid at Counter'
-                            });
-                        }
 
                         await updateDoc(orderSnapshot, {
                             ...finalOrderData,
@@ -454,9 +450,24 @@ export default function OrderTaker() {
                         }
                     }
 
-                    if (isPaid && user?.email && role !== 'superadmin') {
-                        const amt = editingOrderId ? (total - (originalOrder?.total || 0)) : total;
-                        if (amt !== 0) updateDoc(doc(db, 'admins', user.email.toLowerCase()), { walletBalance: increment(amt) }).catch(() => { });
+                    if (user?.email && role !== 'superadmin') {
+                        const prevStatus = originalOrder?.paymentStatus || 'unpaid';
+
+
+                        let amt = 0;
+                        if (!editingOrderId) {
+                            amt = isPaid ? total : 0;
+                        } else {
+                            const oldPaid = prevStatus === 'paid' ? (originalOrder?.total || 0) : 0;
+                            const newPaid = isPaid ? total : 0;
+                            amt = newPaid - oldPaid;
+                        }
+
+                        if (amt !== 0) {
+                            updateDoc(doc(db, 'admins', user.email.toLowerCase()), {
+                                walletBalance: increment(amt)
+                            }).catch(err => console.error("[Wallet] Reversal Error:", err));
+                        }
                     }
 
                     // Push success notification for background sync
