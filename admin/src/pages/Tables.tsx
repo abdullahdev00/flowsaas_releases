@@ -1,4 +1,5 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
+
 import { QRCodeSVG } from 'qrcode.react';
 import { db } from '../firebase';
 import {
@@ -21,10 +22,14 @@ import TableFormModal from '../components/tables/TableFormModal';
 import UrlEditModal from '../components/tables/UrlEditModal';
 import DomainConfig from '../components/tables/DomainConfig';
 import QRDesignModal from '../components/tables/QRDesignModal';
-import { LayoutGrid, QrCode, Image as ImageIcon, Copy, Paintbrush, Plus, Loader2 } from 'lucide-react';
+import { LayoutGrid, QrCode, Image as ImageIcon, Copy, Paintbrush, Plus, Loader2, SearchX } from 'lucide-react';
+import { useSearch } from '../context/SearchContext';
+
 
 export default function Tables() {
+    const { searchQuery } = useSearch();
     const [tables, setTables] = useState<Table[]>(() => {
+
         const cached = localStorage.getItem('tables_cache');
         return cached ? JSON.parse(cached) : [];
     });
@@ -100,6 +105,17 @@ export default function Tables() {
 
         return () => unsubscribe();
     }, []);
+
+    const filteredTables = useMemo(() => {
+        if (!searchQuery.trim()) return tables;
+        const query = searchQuery.toLowerCase().trim();
+        return tables.filter(table =>
+            table.number.toLowerCase().includes(query) ||
+            table.status.toLowerCase().includes(query) ||
+            table.capacity.toString().includes(query)
+        );
+    }, [tables, searchQuery]);
+
 
     const getEncryptedUrl = (number: string) => {
         const token = btoa(`hs-table-${number}`);
@@ -529,9 +545,31 @@ export default function Tables() {
                         Add First Table
                     </button>
                 </div>
+            ) : filteredTables.length === 0 ? (
+                <div className="flex flex-col items-center justify-center py-20 md:py-32 bg-surface rounded-[2.5rem] border border-border-subtle space-y-6 shadow-2xl relative overflow-hidden animate-in fade-in zoom-in duration-500 px-6">
+                    <div className="size-20 md:size-24 rounded-[2rem] bg-surface-light flex items-center justify-center text-text-muted rotate-3">
+                        <SearchX className="size-10 md:size-12" strokeWidth={1} />
+                    </div>
+                    <div className="text-center space-y-2">
+                        <h3 className="text-xl md:text-2xl font-black text-text-main uppercase tracking-tight">No Matching Tables</h3>
+                        <p className="text-text-muted text-xs md:text-sm max-w-sm mx-auto font-medium">
+                            We couldn't find any tables matching "{searchQuery}". Try a different search term.
+                        </p>
+                    </div>
+                    <button
+                        onClick={() => {
+                            setEditingTable(null);
+                            setIsModalOpen(true);
+                        }}
+                        className="flex items-center gap-3 bg-primary/10 hover:bg-primary/20 text-primary px-8 py-4 rounded-2xl font-black text-[10px] md:text-xs uppercase tracking-[0.2em] transition-all hover:scale-105 active:scale-95 border border-primary/20 cursor-pointer w-full sm:w-auto justify-center"
+                    >
+                        <Plus size={16} strokeWidth={3} />
+                        Add New Table
+                    </button>
+                </div>
             ) : (
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
-                    {tables.map(table => (
+                    {filteredTables.map(table => (
                         <TableCard
                             key={table.id}
                             table={table}
@@ -560,6 +598,7 @@ export default function Tables() {
                     ))}
                 </div>
             )}
+
 
             <TableFormModal
                 isOpen={isModalOpen}
