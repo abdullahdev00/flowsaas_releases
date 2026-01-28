@@ -14,6 +14,13 @@
           "foodlab-f677f-admin"
         ]
       }
+    },
+    "happy-food-609ef": {
+      "hosting": {
+        "admin-app": [
+          "happyfood-admin"
+        ]
+      }
     }
   },
   "etags": {}

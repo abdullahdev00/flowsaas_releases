@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect } from 'react';
 import { db } from '../../firebase';
 import { collection, onSnapshot } from 'firebase/firestore';
 import { useNotificationStore } from '../../store/useNotificationStore';
@@ -7,7 +7,6 @@ import { useAuth } from '../../context/AuthContext';
 export default function InventoryWatcher() {
     const { addNotification } = useNotificationStore();
     const { role, permissions } = useAuth();
-    const notifiedRef = useRef<Set<string>>(new Set());
 
     // HELPER: Check if current user should receive inventory/kitchen alerts
     const canSeeInventoryAlerts = () => {
@@ -43,49 +42,36 @@ export default function InventoryWatcher() {
                 // Check Expiry
                 if (expiry && expiry < now) {
                     const key = `${id}_expired`;
-                    if (!notifiedRef.current.has(key)) {
-                        addNotification({
-                            title: 'Inventory Expired',
-                            message: `The item "${name}" has expired.`,
-                            type: 'error',
-                            persistent: true
-                        });
-                        notifiedRef.current.add(key);
-                    }
+                    addNotification({
+                        id: key,
+                        title: 'Inventory Expired',
+                        message: `The item "${name}" has expired.`,
+                        type: 'error',
+                        persistent: true
+                    });
                 }
 
                 // Out of Stock
                 if (qty <= 0) {
                     const key = `${id}_out`;
-                    if (!notifiedRef.current.has(key)) {
-                        addNotification({
-                            title: 'Asset Depleted',
-                            message: `"${name}" is out of stock (0 ${data.unit || 'units'}).`,
-                            type: 'error',
-                            persistent: true // Ensure it stays in feed
-                        });
-                        notifiedRef.current.add(key);
-                    }
-                    notifiedRef.current.delete(`${id}_low`);
+                    addNotification({
+                        id: key,
+                        title: 'Asset Depleted',
+                        message: `"${name}" is out of stock (0 ${data.unit || 'units'}).`,
+                        type: 'error',
+                        persistent: true
+                    });
                 }
                 // Low Stock
                 else if (qty <= min) {
                     const key = `${id}_low`;
-                    if (!notifiedRef.current.has(key)) {
-                        addNotification({
-                            title: 'Low Stock Alert',
-                            message: `"${name}" is low (${qty} ${data.unit || 'units'} left).`,
-                            type: 'warning',
-                            persistent: true // Changed to TRUE to show in count/feed
-                        });
-                        notifiedRef.current.add(key);
-                    }
-                    notifiedRef.current.delete(`${id}_out`);
-                }
-                // Clear flags if recovered
-                else {
-                    notifiedRef.current.delete(`${id}_low`);
-                    notifiedRef.current.delete(`${id}_out`);
+                    addNotification({
+                        id: key,
+                        title: 'Low Stock Alert',
+                        message: `"${name}" is low (${qty} ${data.unit || 'units'} left).`,
+                        type: 'warning',
+                        persistent: true
+                    });
                 }
             });
         });
@@ -105,31 +91,22 @@ export default function InventoryWatcher() {
 
                         if (qty <= 0) {
                             const key = `${prefix}_out`;
-                            if (!notifiedRef.current.has(key)) {
-                                addNotification({
-                                    title: 'Product Out of Stock',
-                                    message: `"${itemName}" is sold out.`,
-                                    type: 'error',
-                                    persistent: true
-                                });
-                                notifiedRef.current.add(key);
-                            }
-                            notifiedRef.current.delete(`${prefix}_low`);
+                            addNotification({
+                                id: key,
+                                title: 'Product Out of Stock',
+                                message: `"${itemName}" is sold out.`,
+                                type: 'error',
+                                persistent: true
+                            });
                         } else if (qty <= threshold) {
                             const key = `${prefix}_low`;
-                            if (!notifiedRef.current.has(key)) {
-                                addNotification({
-                                    title: 'Stock Warning',
-                                    message: `"${itemName}" is low (${qty} remaining).`,
-                                    type: 'warning',
-                                    persistent: true
-                                });
-                                notifiedRef.current.add(key);
-                            }
-                            notifiedRef.current.delete(`${prefix}_out`);
-                        } else {
-                            notifiedRef.current.delete(`${prefix}_low`);
-                            notifiedRef.current.delete(`${prefix}_out`);
+                            addNotification({
+                                id: key,
+                                title: 'Stock Warning',
+                                message: `"${itemName}" is low (${qty} remaining).`,
+                                type: 'warning',
+                                persistent: true
+                            });
                         }
                     }
                 };
