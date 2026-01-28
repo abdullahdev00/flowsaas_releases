@@ -21,9 +21,13 @@ import { DispatchGrid } from '../components/dispatch/DispatchGrid';
 import { RiderLedger } from '../components/dispatch/RiderLedger';
 import { updateAnalyticsVault } from '../utils/analytics_vault';
 import { useKeyboardShortcuts } from '../hooks/useKeyboardShortcuts';
+import { useSearch } from '../context/SearchContext';
+
 
 export default function Dispatch() {
+    const { searchQuery } = useSearch();
     const { user, role, permissions, deliveryMethodAccess, name } = useAuth();
+
     const [orders, setOrders] = useState<any[]>([]);
     const [loading, setLoading] = useState(true);
     const [soundEnabled, setSoundEnabled] = useState(() => {
@@ -155,39 +159,58 @@ export default function Dispatch() {
     const filteredOrders = useMemo(() => {
         const queueOrders = orders.filter(o => o.status === 'ready' || o.status === 'out_for_delivery');
 
-        // Admins and Managers see everything in the queue
-        if (role === 'superadmin' || role === 'admin' || role === 'manager') return queueOrders;
+        // 1. Base Visibility Filtering (Strict Isolation)
+        let results = [];
+        if (role === 'superadmin' || role === 'admin' || role === 'manager') {
+            results = queueOrders;
+        } else {
+            const myEmail = user?.email;
+            const myUid = user?.uid;
 
-        // Staff/Riders level filtering - STRICT ISOLATION
-        const myEmail = user?.email;
-        const myUid = user?.uid;
+            results = queueOrders.filter(order => {
+                const isAssignedToMe = (myEmail && order.riderId === myEmail) || (myUid && order.riderId === myUid);
+                if (isAssignedToMe) return true;
 
-        return queueOrders.filter(order => {
-            // 1. If explicitly assigned to ME (Check both Email and UID for safety)
-            const isAssignedToMe = (myEmail && order.riderId === myEmail) || (myUid && order.riderId === myUid);
-            if (isAssignedToMe) return true;
+                if (order.status === 'ready' && !order.riderId) {
+                    const method = order.deliveryMethod?.toLowerCase();
+                    let normalizedMethod = method;
+                    if (method === 'dine-in' || method === 'dine_in') normalizedMethod = 'dine_in';
+                    if (method === 'pickup' || method === 'takeaway') normalizedMethod = 'pickup';
+                    if (method === 'kiosk') normalizedMethod = 'pickup';
 
-            // 2. Unassigned 'ready' orders (Global Queue - available for anyone to claim)
-            if (order.status === 'ready' && !order.riderId) {
-                // Normalize method for check
-                const method = order.deliveryMethod?.toLowerCase();
-                let normalizedMethod = method;
-                if (method === 'dine-in' || method === 'dine_in') normalizedMethod = 'dine_in';
-                if (method === 'pickup' || method === 'takeaway') normalizedMethod = 'pickup';
-                if (method === 'kiosk') normalizedMethod = 'pickup';
+                    const hasMethodAccess = !deliveryMethodAccess ||
+                        deliveryMethodAccess.length === 0 ||
+                        deliveryMethodAccess.includes(normalizedMethod);
 
-                const hasMethodAccess = !deliveryMethodAccess ||
-                    deliveryMethodAccess.length === 0 ||
-                    deliveryMethodAccess.includes(normalizedMethod);
-
-                if (hasMethodAccess && dispatchSettings?.assignmentMode === 'rider') {
-                    return true;
+                    if (hasMethodAccess && dispatchSettings?.assignmentMode === 'rider') {
+                        return true;
+                    }
                 }
-            }
+                return false;
+            });
+        }
 
-            return false;
-        });
-    }, [orders, role, user?.email, user?.uid, deliveryMethodAccess, dispatchSettings]);
+        // 2. Search Filtering Logic
+        if (searchQuery.trim()) {
+            const query = searchQuery.toLowerCase().trim();
+            results = results.filter(order => {
+                const orderNum = order.orderNumber?.toString() || '';
+                const customerName = order.contactInfo?.fullName?.toLowerCase() || '';
+                const phone = order.contactInfo?.phoneNumber?.toLowerCase() || '';
+                const rider = order.riderName?.toLowerCase() || '';
+
+                return order.id.toLowerCase().includes(query) ||
+                    orderNum.includes(query) ||
+                    customerName.includes(query) ||
+                    phone.includes(query) ||
+                    rider.includes(query);
+            });
+        }
+
+        return results;
+    }, [orders, role, user?.email, user?.uid, deliveryMethodAccess, dispatchSettings, searchQuery]);
+
+
 
     // Reset index when tab or filtered orders change
     useEffect(() => {
@@ -243,7 +266,7 @@ export default function Dispatch() {
         const myUid = user?.uid;
         const myEmail = user?.email;
 
-        return orders.filter(o => {
+        let results = orders.filter(o => {
             // CRITICAL: If the order is already marked as PAID, it is no longer a debt/transit cash
             if (o.paymentStatus === 'paid') return false;
 
@@ -257,7 +280,27 @@ export default function Dispatch() {
             const isMyDebt = (myUid && o.riderId === myUid) || (myEmail && o.riderId === myEmail);
             return isMyDebt;
         });
-    }, [orders, role, user]);
+
+        if (searchQuery.trim()) {
+            const query = searchQuery.toLowerCase().trim();
+            results = results.filter(order => {
+                const orderNum = order.orderNumber?.toString() || '';
+                const customerName = order.contactInfo?.fullName?.toLowerCase() || '';
+                const phone = order.contactInfo?.phoneNumber?.toLowerCase() || '';
+                const rider = order.riderName?.toLowerCase() || '';
+
+                return order.id.toLowerCase().includes(query) ||
+                    orderNum.includes(query) ||
+                    customerName.includes(query) ||
+                    phone.includes(query) ||
+                    rider.includes(query);
+            });
+        }
+
+        return results;
+    }, [orders, role, user, searchQuery]);
+
+
 
     const ledgerRiders = useMemo(() => {
         if (role === 'superadmin' || role === 'admin' || role === 'manager') return riders;
