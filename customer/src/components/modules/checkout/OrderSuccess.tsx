@@ -1,6 +1,6 @@
 import { Link } from 'react-router-dom';
 import { Check, Armchair, Banknote, Store, Truck } from 'lucide-react';
-import Barcode from 'react-barcode';
+import QRCode from "react-qr-code";
 
 interface OrderSuccessProps {
     orderId: string;
@@ -50,20 +50,17 @@ export default function OrderSuccess({ orderId, orderNumber, deliveryMethod, tab
                     <div className="w-full h-px border-t-2 border-dashed border-dark/10 relative z-10 px-4"></div>
                 </div>
 
-                {/* Bottom Section (Barcode Area) */}
+                {/* Bottom Section (Qrcode Area) */}
                 <div className="bg-surface rounded-b-[24px] md:rounded-b-[32px] p-6 md:p-8 border border-dark/5 relative -mt-[1px]">
                     <div className="flex flex-col items-center gap-6 md:gap-8">
-                        {/* High-Visibility Barcode Section */}
-                        <div className="w-full bg-white p-2 md:p-2 rounded-3xl flex flex-col items-center justify-center shadow-xl border border-dark/5 overflow-hidden">
-                            <div className="w-full flex justify-center">
-                                <Barcode
+                        {/* High-Visibility QR Code Section */}
+                        <div className="w-full bg-white p-6 md:p-8 rounded-3xl flex flex-col items-center justify-center shadow-xl border border-dark/5 overflow-hidden">
+                            <div className="w-full flex justify-center aspect-square max-w-[200px]">
+                                <QRCode
+                                    size={256}
+                                    style={{ height: "auto", maxWidth: "100%", width: "100%" }}
                                     value={orderId}
-                                    width={2}
-                                    height={140}
-                                    background="#ffffff"
-                                    lineColor="#000000"
-                                    margin={0}
-                                    displayValue={false}
+                                    viewBox={`0 0 256 256`}
                                 />
                             </div>
                         </div>
