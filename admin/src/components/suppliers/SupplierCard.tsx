@@ -80,7 +80,7 @@ export default function SupplierCard({ supplier, onClick, onEdit, onDelete }: Su
                     <div className="flex items-center justify-between">
                         <span className={`text-2xl font-black tracking-tighter ${isPayable ? 'text-red-500' : isAdvance ? 'text-green-500' : 'text-text-main'
                             }`}>
-                            Rs. {Math.abs(supplier.currentBalance).toLocaleString()}
+                            {Math.abs(supplier.currentBalance).toLocaleString()}
                         </span>
                         <div className={`flex items-center gap-1 text-[10px] font-black uppercase px-2 py-1 rounded-full ${isPayable ? 'bg-red-500/10 text-red-500' : isAdvance ? 'bg-green-500/10 text-green-500' : 'bg-surface-light text-text-muted'
                             }`}>

@@ -36,7 +36,6 @@ import { updateAnalyticsVault } from '../utils/analytics_vault';
 import { useNotificationStore } from '../store/useNotificationStore';
 import { useKeyboardShortcuts } from '../hooks/useKeyboardShortcuts';
 import { ShortcutsHelpModal } from '../components/ordertaker/ShortcutsHelpModal';
-import { fbrService } from '../services/fbr';
 
 // Types
 import type { MenuItem, Category, Customer, Table, CartItem, OrderType, Variant } from '../components/ordertaker/types';
@@ -44,7 +43,7 @@ import type { MenuItem, Category, Customer, Table, CartItem, OrderType, Variant 
 export default function OrderTaker() {
     const { searchQuery } = useSearch();
     const { user, deliveryMethodAccess, categoryAccess, role } = useAuth();
-    const { features, settings: globalSettings, receiptSettings } = useConfig();
+    const { settings: globalSettings, receiptSettings } = useConfig();
     const [menuItems, setMenuItems] = useState<MenuItem[]>([]);
     const [categories, setCategories] = useState<Category[]>([]);
     const [allCustomers, setAllCustomers] = useState<Customer[]>([]);
@@ -506,12 +505,6 @@ export default function OrderTaker() {
                         type: 'success'
                     });
 
-                    // Trigger FBR Sync if enabled globally AND locally for this restaurant
-                    if (features?.fbrIntegration && globalSettings?.fbrSettings?.enabled) {
-                        fbrService.syncOrder(orderSnapshot.id).catch(err => {
-                            console.error("[FBR] Sync Error during placement:", err);
-                        });
-                    }
                 } catch (e) {
                     console.error("BG Save Error:", e);
                     addNotification({
@@ -534,7 +527,7 @@ export default function OrderTaker() {
     return (
         <div className={`
             ${isFullScreen
-                ? 'fixed inset-0 z-[9999] bg-dark p-2 lg:p-6 grid grid-cols-1 lg:grid-cols-[1fr_350px] xxl:grid-cols-[1fr_450px] h-screen w-screen'
+                ? 'fixed inset-0 z-[9999] bg-dark p-2 lg:p-6 flex flex-col lg:grid lg:grid-cols-[1fr_350px] xxl:grid-cols-[1fr_450px] h-screen w-screen'
                 : 'flex flex-col lg:grid lg:grid-cols-[1fr_350px] xxl:grid-cols-[1fr_400px] h-full lg:h-[calc(100vh-120px)] pb-10 lg:pb-0'
             } 
             gap-2 lg:gap-6 animate-in fade-in slide-in-from-bottom-4 duration-700 w-full max-w-full overflow-hidden no-scrollbar
@@ -574,7 +567,6 @@ export default function OrderTaker() {
                         setIsDetailsHidden={setIsDetailsHidden}
                         stationConfig={stationConfig}
                         onOpenSettings={() => setShowStationSettings(true)}
-                        onOpenShortcuts={() => setShowShortcutsHelp(true)}
                         restaurantSettings={settings}
                         deliveryMethodAccess={deliveryMethodAccess}
                     />

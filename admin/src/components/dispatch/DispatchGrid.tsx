@@ -36,18 +36,19 @@ export const DispatchGrid: React.FC<DispatchGridProps> = ({
     return (
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 gap-6">
             {orders.map((order, index) => (
-                <DispatchOrderCard
-                    key={order.id}
-                    order={order}
-                    onUpdateStatus={onUpdateStatus}
-                    onUpdatePaymentStatus={onUpdatePaymentStatus}
-                    onToggleItemServed={onToggleItemServed}
-                    riders={riders}
-                    ridersActiveCounts={ridersActiveCounts}
-                    dispatchSettings={dispatchSettings}
-                    currentRiderActiveCount={currentRiderActiveCount}
-                    isFocused={index === selectedIndex}
-                />
+                <div key={order.id} id={`dispatch-order-${index}`}>
+                    <DispatchOrderCard
+                        order={order}
+                        onUpdateStatus={onUpdateStatus}
+                        onUpdatePaymentStatus={onUpdatePaymentStatus}
+                        onToggleItemServed={onToggleItemServed}
+                        riders={riders}
+                        ridersActiveCounts={ridersActiveCounts}
+                        dispatchSettings={dispatchSettings}
+                        currentRiderActiveCount={currentRiderActiveCount}
+                        isFocused={index === selectedIndex}
+                    />
+                </div>
             ))}
         </div>
     );

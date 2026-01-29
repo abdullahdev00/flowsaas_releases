@@ -246,6 +246,17 @@ export default function Dispatch() {
         }
     });
 
+    // Auto-scroll to selected index
+    useEffect(() => {
+        const selectedElement = document.getElementById(`dispatch-order-${selectedIndex}`);
+        if (selectedElement) {
+            selectedElement.scrollIntoView({
+                behavior: 'smooth',
+                block: 'nearest',
+            });
+        }
+    }, [selectedIndex, activeTab]);
+
     const ridersActiveCounts = useMemo(() => {
         const counts: Record<string, number> = {};
         orders.forEach(o => {

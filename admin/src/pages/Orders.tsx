@@ -273,6 +273,17 @@ export default function Orders() {
         }
     });
 
+    // Auto-scroll to selected index
+    useEffect(() => {
+        const selectedElement = document.getElementById(`order-row-${selectedIndex}`);
+        if (selectedElement) {
+            selectedElement.scrollIntoView({
+                behavior: 'smooth',
+                block: 'nearest',
+            });
+        }
+    }, [selectedIndex]);
+
     const stats = useMemo(() => {
         return orders.reduce((acc, order) => {
             if (order.status === 'waiting_payment') acc.waitingPayment++;
@@ -548,7 +559,11 @@ export default function Orders() {
                                 </div>
                             ) : (
                                 filteredOrders.map((order, index) => (
-                                    <div key={order.id} className={`w-full transition-all duration-300 ${index === selectedIndex ? 'ring-2 ring-primary ring-inset bg-primary/5' : ''}`}>
+                                    <div
+                                        key={order.id}
+                                        id={`order-row-${index}`}
+                                        className={`w-full transition-all duration-300 ${index === selectedIndex ? 'ring-2 ring-primary ring-inset bg-primary/5' : ''}`}
+                                    >
                                         <div className="hidden lg:block">
                                             <OrderListItem
                                                 order={order}

@@ -210,36 +210,35 @@ export default function SupplierLedgerModal({ supplier, onClose }: SupplierLedge
     return (
         <div className="fixed inset-0 z-[100] flex items-center justify-center p-4">
             <div className="absolute inset-0 bg-dark/90 backdrop-blur-md cursor-pointer" onClick={onClose}></div>
-            <div className="relative w-full max-w-4xl bg-surface border border-border-subtle rounded-[2.5rem] shadow-2xl overflow-hidden flex flex-col h-[90vh] animate-in zoom-in duration-300">
+            <div className="relative w-full max-w-4xl bg-surface border border-border-subtle rounded-[2rem] sm:rounded-[2.5rem] shadow-2xl overflow-hidden flex flex-col h-auto max-h-[90vh] sm:h-[90vh] animate-in zoom-in duration-300">
 
                 {/* Header Section */}
-                <div className="p-6 sm:p-8 border-b border-border-subtle bg-surface-light/20 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 shrink-0">
-                    <div>
-                        <h2 className="text-3xl font-black text-text-main uppercase tracking-tighter leading-none">{supplier.name}</h2>
-                        <p className="text-[10px] font-black uppercase tracking-widest text-text-muted mt-1">Transaction Ledger</p>
+                <div className="p-5 sm:p-8 border-b border-border-subtle bg-surface-light/20 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 shrink-0 relative">
+                    <div className="pr-10 sm:pr-0">
+                        <h2 className="text-xl sm:text-3xl font-black text-text-main uppercase tracking-tighter leading-tight sm:leading-none truncate max-w-[200px] sm:max-w-none">{supplier.name}</h2>
+                        <p className="text-[8px] sm:text-[10px] font-black uppercase tracking-widest text-text-muted mt-0.5 sm:mt-1">Transaction Ledger</p>
                     </div>
 
-                    <div className="flex items-center gap-6">
-                        <div className="text-right">
-                            <p className="text-[9px] font-black uppercase tracking-widest text-text-muted mb-1">Net Payable</p>
-                            <div className={`text-2xl font-black tracking-tighter ${currentBalance > 0 ? 'text-red-500' : currentBalance < 0 ? 'text-green-500' : 'text-text-main'}`}>
-                                Rs. {Math.abs(currentBalance).toLocaleString()}
-                                <span className="text-xs ml-1 opacity-60">
+                    <div className="flex items-center justify-between sm:justify-end w-full sm:w-auto gap-6 sm:gap-8">
+                        <div className="text-left sm:text-right">
+                            <p className="text-[8px] sm:text-[9px] font-black uppercase tracking-widest text-text-muted mb-0.5 sm:mb-1">Net Payable</p>
+                            <div className={`text-xl sm:text-2xl font-black tracking-tighter ${currentBalance > 0 ? 'text-red-500' : currentBalance < 0 ? 'text-green-500' : 'text-text-main'}`}>
+                                {Math.abs(currentBalance).toLocaleString()}
+                                <span className="text-[10px] sm:text-xs ml-1 opacity-60">
                                     {currentBalance > 0 ? 'DR' : currentBalance < 0 ? 'CR' : ''}
                                 </span>
                             </div>
                         </div>
-                        <button onClick={onClose} className="size-10 rounded-full flex items-center justify-center text-text-muted hover:text-text-main hover:bg-surface-light transition-all cursor-pointer">
-                            <X size={24} />
+                        <button onClick={onClose} className="absolute top-4 right-4 sm:relative sm:top-0 sm:right-0 size-10 rounded-full flex items-center justify-center text-text-muted hover:text-text-main hover:bg-surface-light transition-all cursor-pointer">
+                            <X size={20} />
                         </button>
                     </div>
                 </div>
 
                 {/* Content Area */}
-                <div className="flex-1 overflow-hidden flex flex-col md:flex-row">
-
+                <div className="flex-1 overflow-y-auto flex flex-col md:flex-row">
                     {/* Left: Transaction History */}
-                    <div className="flex-1 overflow-y-auto custom-scrollbar p-6 flex flex-col bg-surface">
+                    <div className="flex-1 overflow-y-auto custom-scrollbar p-5 sm:p-6 flex flex-col bg-surface min-h-0">
                         <div className="flex-1 space-y-3">
                             {loading ? (
                                 <div className="text-center py-20 opacity-50">Loading History...</div>
@@ -256,25 +255,25 @@ export default function SupplierLedgerModal({ supplier, onClose }: SupplierLedge
                                         <div key={tx.id} className={`group flex items-center justify-between p-4 rounded-2xl border transition-all cursor-pointer ${editingTransaction?.id === tx.id ? 'bg-primary/5 border-primary' : 'bg-surface-light border-border-subtle hover:border-primary/20'
                                             }`}>
                                             <div className="flex items-center gap-4">
-                                                <div className={`size-10 rounded-full flex items-center justify-center border ${tx.type === 'BILL' ? 'bg-red-500/10 border-red-500/20 text-red-500' : 'bg-green-500/10 border-green-500/20 text-green-500'
+                                                <div className={`size-8 sm:size-10 rounded-full flex items-center justify-center border shrink-0 ${tx.type === 'BILL' ? 'bg-red-500/10 border-red-500/20 text-red-500' : 'bg-green-500/10 border-green-500/20 text-green-500'
                                                     }`}>
-                                                    {tx.type === 'BILL' ? <ArrowDownLeft size={18} /> : <ArrowUpRight size={18} />}
+                                                    {tx.type === 'BILL' ? <ArrowDownLeft size={16} /> : <ArrowUpRight size={16} />}
                                                 </div>
-                                                <div>
-                                                    <p className="font-bold text-sm text-text-main">{tx.description}</p>
-                                                    <p className="text-[10px] text-text-muted font-bold uppercase tracking-widest">
-                                                        {tx.date?.toDate().toLocaleString()}
+                                                <div className="min-w-0">
+                                                    <p className="font-bold text-xs sm:text-sm text-text-main truncate">{tx.description}</p>
+                                                    <p className="text-[8px] sm:text-[10px] text-text-muted font-bold uppercase tracking-widest">
+                                                        {tx.date?.toDate().toLocaleDateString()} • {tx.date?.toDate().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                                                     </p>
                                                 </div>
                                             </div>
 
                                             <div className="flex items-center gap-4">
                                                 <div className={`text-right font-black ${tx.type === 'BILL' ? 'text-red-500' : 'text-green-500'}`}>
-                                                    {tx.type === 'BILL' ? '+' : '-'} Rs. {tx.amount.toLocaleString()}
+                                                    {tx.type === 'BILL' ? '+' : '-'} {tx.amount.toLocaleString()}
                                                 </div>
 
                                                 {/* Edit/Delete Actions */}
-                                                <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                                                <div className="flex items-center gap-1 transition-opacity">
                                                     <button
                                                         onClick={(e) => { e.stopPropagation(); handleEditClick(tx); }}
                                                         className="size-7 rounded-full bg-surface border border-border-subtle flex items-center justify-center text-text-muted hover:text-primary hover:border-primary transition-all"
@@ -320,32 +319,32 @@ export default function SupplierLedgerModal({ supplier, onClose }: SupplierLedge
                     </div>
 
                     {/* Right: Actions Panel */}
-                    <div className="w-full md:w-80 border-t md:border-t-0 md:border-l border-border-subtle bg-surface-light/10 p-6 flex flex-col gap-4 shrink-0">
+                    <div className="w-full md:w-80 border-t md:border-t-0 md:border-l border-border-subtle bg-surface-light/10 p-4 sm:p-6 flex flex-row md:flex-col gap-3 sm:gap-4 shrink-0 overflow-x-auto no-scrollbar">
                         {!isAddingParams && !editingTransaction ? (
                             <>
                                 <button
                                     onClick={() => setIsAddingParams({ type: 'BILL' })}
-                                    className="w-full p-6 rounded-3xl bg-red-500/5 border border-red-500/20 hover:bg-red-500/10 hover:border-red-500/40 transition-all group text-left relative overflow-hidden cursor-pointer"
+                                    className="flex-1 md:flex-none p-4 sm:p-6 rounded-2xl sm:rounded-3xl bg-red-500/5 border border-red-500/20 hover:bg-red-500/10 hover:border-red-500/40 transition-all group text-left relative overflow-hidden cursor-pointer min-w-[140px]"
                                 >
                                     <div className="relative z-10">
-                                        <div className="flex items-center justify-between mb-2 text-red-500">
-                                            <h3 className="font-black uppercase tracking-wider">Add Bill</h3>
-                                            <ArrowDownLeft size={20} />
+                                        <div className="flex items-center justify-between mb-1 sm:mb-2 text-red-500">
+                                            <h3 className="font-black uppercase tracking-wider text-[10px] sm:text-xs">Add Bill</h3>
+                                            <ArrowDownLeft size={16} />
                                         </div>
-                                        <p className="text-[10px] text-text-muted font-medium">Record new purchase/debt from {supplier.name}. Increases payable.</p>
+                                        <p className="text-[8px] sm:text-[10px] text-text-muted font-medium line-clamp-2 sm:line-clamp-none">Increases payable amount.</p>
                                     </div>
                                 </button>
 
                                 <button
                                     onClick={() => setIsAddingParams({ type: 'PAYMENT' })}
-                                    className="w-full p-6 rounded-3xl bg-green-500/5 border border-green-500/20 hover:bg-green-500/10 hover:border-green-500/40 transition-all group text-left relative overflow-hidden cursor-pointer"
+                                    className="flex-1 md:flex-none p-4 sm:p-6 rounded-2xl sm:rounded-3xl bg-green-500/5 border border-green-500/20 hover:bg-green-500/10 hover:border-green-500/40 transition-all group text-left relative overflow-hidden cursor-pointer min-w-[140px]"
                                 >
                                     <div className="relative z-10">
-                                        <div className="flex items-center justify-between mb-2 text-green-500">
-                                            <h3 className="font-black uppercase tracking-wider">Make Payment</h3>
-                                            <ArrowUpRight size={20} />
+                                        <div className="flex items-center justify-between mb-1 sm:mb-2 text-green-500">
+                                            <h3 className="font-black uppercase tracking-wider text-[10px] sm:text-xs">Payment</h3>
+                                            <ArrowUpRight size={16} />
                                         </div>
-                                        <p className="text-[10px] text-text-muted font-medium">Record outgoing cash/bank transfer. Reduces payable.</p>
+                                        <p className="text-[8px] sm:text-[10px] text-text-muted font-medium line-clamp-2 sm:line-clamp-none">Reduces payable amount.</p>
                                     </div>
                                 </button>
                             </>
@@ -363,7 +362,7 @@ export default function SupplierLedgerModal({ supplier, onClose }: SupplierLedge
 
                                 <div className="space-y-4 flex-1">
                                     <div className="space-y-2">
-                                        <label className="text-[10px] font-black text-text-muted uppercase tracking-widest ml-1">Amount (Rs)</label>
+                                        <label className="text-[10px] font-black text-text-muted uppercase tracking-widest ml-1">Amount</label>
                                         <input
                                             autoFocus
                                             type="number"

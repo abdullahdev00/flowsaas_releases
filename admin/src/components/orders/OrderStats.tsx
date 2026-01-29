@@ -10,7 +10,7 @@ interface OrderStatsProps {
 
 export default function OrderStats({ waitingPayment, newOrders, inKitchen, ready, returned }: OrderStatsProps) {
     return (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 md:gap-6 w-full max-w-full">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 md:gap-6 w-full max-w-full px-1 md:px-0">
             <OrderStatCard
                 icon={<Wallet className="w-5 h-5 md:w-6 md:h-6" />}
                 count={waitingPayment.toString()}
@@ -97,18 +97,20 @@ function OrderStatCard({ icon, count, label, badge, color }: any) {
     const styles = allStyles[color] || allStyles.primary;
 
     return (
-        <div className="bg-surface p-2.5 md:p-6 rounded-xl md:rounded-3xl border border-border-subtle relative overflow-hidden group hover:border-primary/30 transition-all flex flex-col justify-between min-h-[100px] md:min-h-[160px] min-w-0 w-full">
-            <div className="flex justify-between items-start">
-                <div className={`p-1.5 md:p-3 ${styles.bg} rounded-lg md:rounded-xl ${styles.text} border ${styles.border}`}>
+        <div className="bg-surface p-4 md:p-6 rounded-[1.25rem] md:rounded-3xl border border-border-subtle relative overflow-hidden group hover:border-primary/30 transition-all flex flex-row md:flex-col items-center md:items-start justify-between min-h-[70px] md:min-h-[160px] min-w-0 w-full gap-4">
+            <div className="flex items-center gap-4 flex-1">
+                <div className={`p-2.5 md:p-3 ${styles.bg} rounded-xl md:rounded-xl ${styles.text} border ${styles.border} shrink-0`}>
                     {icon}
                 </div>
-                <span className={`text-[7px] md:text-[10px] font-black uppercase tracking-widest ${styles.tagText} ${styles.tagBg} px-1.5 py-0.5 rounded-lg`}>
+                <div className="flex flex-col">
+                    <h3 className="text-xl md:text-4xl font-black text-text-main tracking-tight leading-none mb-0.5 md:mb-1">{count}</h3>
+                    <p className="text-text-muted text-[10px] md:text-sm font-black uppercase tracking-widest leading-none">{label}</p>
+                </div>
+            </div>
+            <div className="shrink-0 flex items-center gap-2">
+                <span className={`text-[9px] md:text-[10px] font-black uppercase tracking-widest ${styles.tagText} ${styles.tagBg} px-2 py-1 rounded-lg whitespace-nowrap`}>
                     {badge}
                 </span>
-            </div>
-            <div className="mt-2 md:mt-3">
-                <h3 className="text-lg md:text-4xl font-black text-text-main tracking-tight leading-none mb-0.5 md:mb-1">{count}</h3>
-                <p className="text-text-muted text-[8px] md:text-sm font-black uppercase tracking-widest leading-none">{label}</p>
             </div>
             <div className={`absolute bottom-0 left-0 w-full h-1 ${styles.bar} opacity-20 group-hover:opacity-100 transition-all`}></div>
         </div>

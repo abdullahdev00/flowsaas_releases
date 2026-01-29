@@ -23,6 +23,7 @@ import { useThermalPrint } from '../hooks/useThermalPrint';
 import { isPrinterActive } from '../utils/printer';
 import { PrinterConnectionModal } from '../components/common/PrinterConnectionModal';
 import { processOrderInventory } from '../utils/inventory_control';
+import { useKeyboardShortcuts } from '../hooks/useKeyboardShortcuts';
 
 export interface KitchenOrder {
     id: string;
@@ -64,6 +65,7 @@ export default function Kitchen() {
         return localStorage.getItem('kitchen_show_summary') !== 'false'; // Default to true
     });
     const [ghostOrders, setGhostOrders] = useState<KitchenOrder[]>([]);
+    const [selectedIndex, setSelectedIndex] = useState(0);
     const { printOrder, lastOrder, activePrintType } = useThermalPrint();
 
     // Persisted tracking of printed orders to survive refreshes
@@ -514,6 +516,38 @@ export default function Kitchen() {
         return Object.values(summary).sort((a, b) => b.quantity - a.quantity);
     }, [visibleOrders]);
 
+    // Keyboard Shortcuts
+    useKeyboardShortcuts({
+        'arrowdown': () => setSelectedIndex(prev => Math.min(prev + 1, visibleOrders.length - 1)),
+        'arrowup': () => setSelectedIndex(prev => Math.max(prev - 1, 0)),
+        'enter': () => {
+            const selected = visibleOrders[selectedIndex];
+            if (selected) {
+                if (selected.status === 'pending') {
+                    updateStatus(selected.id, 'cooking');
+                } else {
+                    handleFinishAction(selected.id);
+                }
+            }
+        }
+    });
+
+    // Reset index when orders change
+    useEffect(() => {
+        setSelectedIndex(0);
+    }, [visibleOrders.length, selectedSectionId]);
+
+    // Auto-scroll to selected index
+    useEffect(() => {
+        const selectedElement = document.getElementById(`kitchen-order-${selectedIndex}`);
+        if (selectedElement) {
+            selectedElement.scrollIntoView({
+                behavior: 'smooth',
+                block: 'nearest',
+            });
+        }
+    }, [selectedIndex]);
+
     if (loading) {
         return (
             <div className="flex flex-col items-center justify-center h-[70vh] gap-4">
@@ -564,6 +598,7 @@ export default function Kitchen() {
                         printedOrders={printedOrders}
                         targetTime={activeTargetTime}
                         isSidebarVisible={showSummary}
+                        selectedIndex={selectedIndex}
                     />
                 </div>
             </div>

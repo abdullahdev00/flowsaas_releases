@@ -1,4 +1,5 @@
-import { useState, type FC, type RefObject, type KeyboardEvent } from 'react';
+import { useState, useCallback, type FC, type RefObject, type KeyboardEvent } from 'react';
+import { useSpeechToText } from '../../hooks/useSpeechToText';
 import {
     Utensils,
     ShoppingBag,
@@ -16,7 +17,8 @@ import {
     ChevronDown,
     Loader2,
     Settings,
-    Keyboard
+    Mic,
+    MicOff
 } from 'lucide-react';
 import type { OrderType, Table, Customer } from './types';
 
@@ -57,7 +59,6 @@ interface PosHeaderProps {
         requireTableForDineIn: boolean;
     };
     onOpenSettings: () => void;
-    onOpenShortcuts: () => void;
     restaurantSettings: any;
     deliveryMethodAccess?: string[];
 }
@@ -92,11 +93,60 @@ const PosHeader: FC<PosHeaderProps> = ({
     setIsDetailsHidden,
     stationConfig,
     onOpenSettings,
-    onOpenShortcuts,
     restaurantSettings,
     deliveryMethodAccess
 }) => {
     const [focusedIndex, setFocusedIndex] = useState(-1);
+    const [activeSpeechField, setActiveSpeechField] = useState<string | null>(null);
+
+    const handleInputChange = (val: string) => {
+        setCustomerSearchQuery(val);
+        setFocusedIndex(-1);
+        setHasSearched(false);
+
+        const cleanVal = val.trim();
+        if (!cleanVal) {
+            setShowCustomerSearch(false);
+            return;
+        }
+
+        const isNumeric = /^\+?[\d\s-]+$/.test(cleanVal);
+        if (isNumeric) {
+            let clean = cleanVal.replace(/[\s-+]/g, '');
+            if (clean.startsWith('92')) clean = '0' + clean.slice(2);
+            if (clean.length === 11) {
+                onSearchCustomers(clean);
+            }
+        } else if (cleanVal.length >= 4) {
+            onSearchCustomers(cleanVal);
+        }
+    };
+
+    const handleSpeechResult = useCallback((transcript: string, isFinal: boolean) => {
+        if (!isFinal || !activeSpeechField) return;
+
+        if (activeSpeechField === 'search') {
+            handleInputChange(transcript);
+        } else if (activeSpeechField === 'fullName') {
+            setFormData({ ...formData, fullName: transcript });
+        } else if (activeSpeechField === 'phoneNumber') {
+            // Clean phone number: remove non-digits
+            const digits = transcript.replace(/\D/g, '');
+            setFormData({ ...formData, phoneNumber: digits });
+        } else if (activeSpeechField === 'address') {
+            setFormData({ ...formData, address: transcript });
+        }
+
+        setActiveSpeechField(null);
+    }, [activeSpeechField, formData, setFormData]);
+
+    const { isListening, isSupported, startListening } = useSpeechToText(handleSpeechResult);
+
+    const triggerSpeech = (field: string) => {
+        setActiveSpeechField(field);
+        startListening();
+    };
+
 
     const handleSelectCustomer = (customer: Customer) => {
         setSelectedCustomer(customer);
@@ -164,29 +214,6 @@ const PosHeader: FC<PosHeaderProps> = ({
                 whatsappNumber: '',
                 address: ''
             }));
-        }
-    };
-
-    const handleInputChange = (val: string) => {
-        setCustomerSearchQuery(val);
-        setFocusedIndex(-1);
-        setHasSearched(false);
-
-        const cleanVal = val.trim();
-        if (!cleanVal) {
-            setShowCustomerSearch(false);
-            return;
-        }
-
-        const isNumeric = /^\+?[\d\s-]+$/.test(cleanVal);
-        if (isNumeric) {
-            let clean = cleanVal.replace(/[\s-+]/g, '');
-            if (clean.startsWith('92')) clean = '0' + clean.slice(2);
-            if (clean.length === 11) {
-                onSearchCustomers(clean);
-            }
-        } else if (cleanVal.length >= 4) {
-            onSearchCustomers(cleanVal);
         }
     };
 
@@ -297,13 +324,6 @@ const PosHeader: FC<PosHeaderProps> = ({
                         <Settings className="w-4 h-4 lg:w-[18px] lg:h-[18px]" />
                     </button>
 
-                    <button
-                        onClick={onOpenShortcuts}
-                        title="Keyboard Shortcuts"
-                        className="flex items-center justify-center p-2.5 lg:p-3.5 transition-all cursor-pointer border-r border-border-subtle text-text-muted hover:text-primary hover:bg-surface-light group"
-                    >
-                        <Keyboard className="w-4 h-4 lg:w-[18px] lg:h-[18px] group-hover:scale-110 transition-transform" />
-                    </button>
 
                     <button
                         onClick={() => setIsDetailsHidden(!isDetailsHidden)}
@@ -348,7 +368,16 @@ const PosHeader: FC<PosHeaderProps> = ({
                                 placeholder="Lookup Name (3+ chars) or Phone (03...)"
                                 className="w-full bg-dark/40 border border-border-subtle rounded-2xl py-3.5 lg:py-4.5 pl-10 pr-20 text-[10px] lg:text-sm text-text-main placeholder-text-muted focus:border-primary outline-none transition-all"
                             />
-                            <div className="absolute right-2 flex items-center gap-1">
+                            <div className="absolute right-2 flex items-center gap-1 z-10">
+                                {isSupported && (
+                                    <button
+                                        onClick={() => triggerSpeech('search')}
+                                        className={`p-2 rounded-xl transition-all cursor-pointer ${isListening && activeSpeechField === 'search' ? 'bg-red-500 text-white animate-pulse' : 'bg-primary/10 text-primary hover:bg-primary/20'}`}
+                                        title="Voice Search"
+                                    >
+                                        {isListening && activeSpeechField === 'search' ? <MicOff size={16} /> : <Mic size={16} />}
+                                    </button>
+                                )}
                                 {customerSearchQuery && (
                                     <button
                                         onClick={() => {
@@ -417,28 +446,50 @@ const PosHeader: FC<PosHeaderProps> = ({
 
                     <div className="flex flex-col gap-2.5">
                         <div className="flex flex-col sm:flex-row gap-2.5">
-                            <input
-                                id="customer-fullname"
-                                name="fullName"
-                                aria-label="Customer Full Name"
-                                type="text"
-                                placeholder="Full Name"
-                                value={formData.fullName}
-                                onChange={(e) => setFormData({ ...formData, fullName: e.target.value })}
-                                onKeyDown={(e) => handleFieldNavigation(e, 'customer-search-input', 'customer-phone')}
-                                className="w-full sm:w-1/2 bg-dark/40 border border-border-subtle rounded-2xl px-4 py-3.5 lg:py-4.5 text-[10px] lg:text-sm text-text-main focus:border-primary outline-none transition-all"
-                            />
-                            <input
-                                id="customer-phone"
-                                name="phoneNumber"
-                                aria-label="Customer Phone Number"
-                                type="text"
-                                placeholder="Phone Number"
-                                value={formData.phoneNumber}
-                                onChange={(e) => setFormData({ ...formData, phoneNumber: e.target.value })}
-                                onKeyDown={(e) => handleFieldNavigation(e, 'customer-fullname', orderType === 'delivery' ? 'delivery-address' : undefined)}
-                                className="w-full sm:w-1/2 bg-dark/40 border border-border-subtle rounded-2xl px-4 py-3.5 lg:py-4.5 text-[10px] lg:text-sm text-text-main focus:border-primary outline-none transition-all"
-                            />
+                            <div className="relative w-full sm:w-1/2">
+                                <input
+                                    id="customer-fullname"
+                                    name="fullName"
+                                    aria-label="Customer Full Name"
+                                    type="text"
+                                    placeholder="Full Name"
+                                    value={formData.fullName}
+                                    onChange={(e) => setFormData({ ...formData, fullName: e.target.value })}
+                                    onKeyDown={(e) => handleFieldNavigation(e, 'customer-search-input', 'customer-phone')}
+                                    className="w-full bg-dark/40 border border-border-subtle rounded-2xl px-4 py-3.5 lg:py-4.5 text-[10px] lg:text-sm text-text-main focus:border-primary outline-none transition-all pr-12"
+                                />
+                                {isSupported && (
+                                    <button
+                                        onClick={() => triggerSpeech('fullName')}
+                                        className={`absolute right-3 top-1/2 -translate-y-1/2 p-2 rounded-xl transition-all cursor-pointer ${isListening && activeSpeechField === 'fullName' ? 'bg-red-500 text-white animate-pulse' : 'text-text-muted hover:text-primary'}`}
+                                        title="Voice Input"
+                                    >
+                                        {isListening && activeSpeechField === 'fullName' ? <MicOff size={14} /> : <Mic size={14} />}
+                                    </button>
+                                )}
+                            </div>
+                            <div className="relative w-full sm:w-1/2">
+                                <input
+                                    id="customer-phone"
+                                    name="phoneNumber"
+                                    aria-label="Customer Phone Number"
+                                    type="text"
+                                    placeholder="Phone Number"
+                                    value={formData.phoneNumber}
+                                    onChange={(e) => setFormData({ ...formData, phoneNumber: e.target.value })}
+                                    onKeyDown={(e) => handleFieldNavigation(e, 'customer-fullname', orderType === 'delivery' ? 'delivery-address' : undefined)}
+                                    className="w-full bg-dark/40 border border-border-subtle rounded-2xl px-4 py-3.5 lg:py-4.5 text-[10px] lg:text-sm text-text-main focus:border-primary outline-none transition-all pr-12"
+                                />
+                                {isSupported && (
+                                    <button
+                                        onClick={() => triggerSpeech('phoneNumber')}
+                                        className={`absolute right-3 top-1/2 -translate-y-1/2 p-2 rounded-xl transition-all cursor-pointer ${isListening && activeSpeechField === 'phoneNumber' ? 'bg-red-500 text-white animate-pulse' : 'text-text-muted hover:text-primary'}`}
+                                        title="Voice Input"
+                                    >
+                                        {isListening && activeSpeechField === 'phoneNumber' ? <MicOff size={14} /> : <Mic size={14} />}
+                                    </button>
+                                )}
+                            </div>
                         </div>
 
                         {orderType === 'delivery' && (
@@ -453,8 +504,17 @@ const PosHeader: FC<PosHeaderProps> = ({
                                     value={formData.address}
                                     onChange={(e) => setFormData({ ...formData, address: e.target.value })}
                                     onKeyDown={(e) => handleFieldNavigation(e, 'customer-phone', undefined)}
-                                    className="w-full bg-dark/40 border border-border-subtle rounded-2xl py-3.5 lg:py-4.5 pl-10 pr-4 text-[10px] lg:text-sm text-text-main focus:border-primary outline-none transition-all"
+                                    className="w-full bg-dark/40 border border-border-subtle rounded-2xl py-3.5 lg:py-4.5 pl-10 pr-12 text-[10px] lg:text-sm text-text-main focus:border-primary outline-none transition-all"
                                 />
+                                {isSupported && (
+                                    <button
+                                        onClick={() => triggerSpeech('address')}
+                                        className={`absolute right-3 top-1/2 -translate-y-1/2 p-2 rounded-xl transition-all cursor-pointer ${isListening && activeSpeechField === 'address' ? 'bg-red-500 text-white animate-pulse' : 'text-text-muted hover:text-primary'}`}
+                                        title="Voice Input"
+                                    >
+                                        {isListening && activeSpeechField === 'address' ? <MicOff size={14} /> : <Mic size={14} />}
+                                    </button>
+                                )}
                             </div>
                         )}
                     </div>

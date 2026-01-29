@@ -55,9 +55,9 @@ const CartSection: FC<CartSectionProps> = ({
 }) => {
     return (
         <div className="flex flex-col h-full">
-            <div className="p-3 lg:p-4 border-b border-border-subtle bg-gradient-to-b from-primary/5 to-transparent flex items-center justify-between gap-4">
+            <div className="p-2 lg:p-4 border-b border-border-subtle bg-gradient-to-b from-primary/5 to-transparent flex items-center justify-between gap-4">
                 <div className="flex items-center gap-2 min-w-0">
-                    <div className="flex items-center gap-2 px-3 py-2 rounded-xl bg-primary/10 border border-primary/20 shrink-0 shadow-lg shadow-primary/5">
+                    <div className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg lg:rounded-xl bg-primary/10 border border-primary/20 shrink-0 shadow-lg shadow-primary/5">
                         <span className="text-primary">
                             {orderType === 'dine_in' ? (
                                 <Utensils className="w-3.5 h-3.5 lg:w-4 lg:h-4" />
@@ -157,8 +157,8 @@ const CartSection: FC<CartSectionProps> = ({
             </div>
 
             <div className="p-2 lg:p-8 bg-surface-lighter border-t border-border-subtle space-y-2.5 lg:space-y-6">
-                <div className="space-y-1 lg:space-y-3">
-                    <div className="flex justify-between text-[7.5px] lg:text-[11px] text-text-muted font-bold uppercase tracking-wider">
+                <div className="space-y-0.5 lg:space-y-3">
+                    <div className="flex justify-between text-[8px] lg:text-[11px] text-text-muted font-bold uppercase tracking-wider">
                         <span>Subtotal</span>
                         <span className="text-text-main font-mono">Rs. {subtotal.toFixed(0)}</span>
                     </div>
@@ -180,14 +180,14 @@ const CartSection: FC<CartSectionProps> = ({
                             <span className="text-text-main font-mono">Rs. {packagingCharges.toFixed(0)}</span>
                         </div>
                     )}
-                    <div className="flex justify-between items-center py-2 px-1 bg-surface rounded-lg border border-border-subtle">
+                    <div className="flex justify-between items-center py-1.5 px-2 bg-dark/20 rounded-lg border border-border-subtle/50">
                         <div className="flex flex-col">
-                            <span className="text-[7px] text-text-muted font-bold uppercase tracking-widest leading-none mb-1">Payment Status</span>
-                            <span className={`text-[8px] font-black uppercase tracking-widest leading-none ${isPaid ? 'text-green-500' : 'text-orange-500'}`}>
-                                {isPaid ? 'Paid / Settled' : 'Unpaid / Cash on Delivery'}
+                            <span className="text-[6px] text-text-muted font-black uppercase tracking-widest leading-none mb-0.5">Payment Status</span>
+                            <span className={`text-[8px] font-black uppercase tracking-tight leading-none ${isPaid ? 'text-green-500' : 'text-orange-500'}`}>
+                                {isPaid ? 'Paid / Settled' : 'Unpaid / COD'}
                             </span>
                         </div>
-                        <label className="relative inline-flex items-center cursor-pointer group">
+                        <label className="relative inline-flex items-center cursor-pointer group scale-90 origin-right">
                             <input
                                 type="checkbox"
                                 checked={isPaid}
@@ -199,12 +199,11 @@ const CartSection: FC<CartSectionProps> = ({
                     </div>
 
                     <div className="h-px bg-border-subtle my-0.5 lg:my-2"></div>
-                    <div className="flex justify-between items-end leading-none">
-                        <div>
-                            <span className="text-text-muted font-bold uppercase tracking-widest text-[6px] lg:text-[9px]">Total</span>
-                            <p className="text-primary font-black uppercase tracking-tighter text-[7.5px] lg:text-xs">Payable</p>
+                    <div className="flex justify-between items-baseline leading-none mt-0.5">
+                        <div className="flex flex-col">
+                            <span className="text-text-muted font-bold uppercase tracking-widest text-[7px] lg:text-[9px]">Grand Total</span>
                         </div>
-                        <span className="text-sm lg:text-3xl font-black text-text-main font-mono tracking-tighter">Rs. {total.toFixed(0)}</span>
+                        <span className="text-lg lg:text-3xl font-black text-primary font-mono tracking-tighter shadow-sm">Rs. {total.toFixed(0)}</span>
                     </div>
                 </div>
 

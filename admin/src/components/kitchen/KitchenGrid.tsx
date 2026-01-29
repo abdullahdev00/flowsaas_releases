@@ -21,6 +21,7 @@ interface KitchenGridProps {
     printedOrders?: Record<string, boolean>;
     targetTime: number;
     isSidebarVisible: boolean;
+    selectedIndex?: number;
 }
 
 export const KitchenGrid: React.FC<KitchenGridProps> = ({
@@ -30,7 +31,8 @@ export const KitchenGrid: React.FC<KitchenGridProps> = ({
     onFinishAction,
     printedOrders = {},
     targetTime,
-    isSidebarVisible
+    isSidebarVisible,
+    selectedIndex = -1
 }) => {
     return (
         <div className="w-full">
@@ -38,16 +40,18 @@ export const KitchenGrid: React.FC<KitchenGridProps> = ({
                 ? 'xl:grid-cols-2 2xl:grid-cols-3'
                 : 'xl:grid-cols-3 2xl:grid-cols-4'
                 }`}>
-                {orders.map((order) => (
-                    <KitchenOrderCard
-                        key={order.id}
-                        order={order}
-                        onUpdateStatus={onUpdateStatus}
-                        onToggleItemReady={onToggleItemReady}
-                        onFinishAction={onFinishAction}
-                        isPrinted={!!printedOrders[order.id]}
-                        targetTime={targetTime}
-                    />
+                {orders.map((order, index) => (
+                    <div key={order.id} id={`kitchen-order-${index}`}>
+                        <KitchenOrderCard
+                            order={order}
+                            onUpdateStatus={onUpdateStatus}
+                            onToggleItemReady={onToggleItemReady}
+                            onFinishAction={onFinishAction}
+                            isPrinted={!!printedOrders[order.id]}
+                            targetTime={targetTime}
+                            isFocused={index === selectedIndex}
+                        />
+                    </div>
                 ))}
 
                 {orders.length === 0 && (

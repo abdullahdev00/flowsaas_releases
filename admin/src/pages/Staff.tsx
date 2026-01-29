@@ -310,39 +310,41 @@ export default function StaffManagement() {
 
                 <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 w-full md:w-auto">
                     {/* View Toggle */}
-                    <div className="relative flex items-center bg-surface border border-border-subtle p-1 rounded-2xl md:w-auto h-14 md:h-auto overflow-x-auto no-scrollbar">
-                        <button
-                            onClick={() => setCurrentView('directory')}
-                            className={`flex-1 md:flex-none flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all z-10 cursor-pointer whitespace-nowrap ${currentView === 'directory'
-                                ? 'bg-primary text-black shadow-lg shadow-primary/20'
-                                : 'text-text-muted hover:text-text-main'
-                                }`}
-                        >
-                            <Users className="size-4" />
-                            <span className="md:hidden lg:inline">Directory</span>
-                        </button>
-                        <button
-                            onClick={() => setCurrentView('attendance')}
-                            className={`flex-1 md:flex-none flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all z-10 cursor-pointer whitespace-nowrap ${currentView === 'attendance'
-                                ? 'bg-primary text-black shadow-lg shadow-primary/20'
-                                : 'text-text-muted hover:text-text-main'
-                                }`}
-                        >
-                            <Calendar className="size-4" />
-                            <span className="md:hidden lg:inline">Attendance</span>
-                        </button>
-                        {role === 'superadmin' && (
+                    <div className="relative flex-1 sm:flex-none">
+                        <div className="flex items-center bg-surface border border-border-subtle p-1 rounded-2xl overflow-x-auto no-scrollbar scroll-smooth w-full md:w-auto max-w-[calc(100vw-2rem)]">
                             <button
-                                onClick={() => setCurrentView('cash')}
-                                className={`flex-1 md:flex-none flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all z-10 cursor-pointer whitespace-nowrap ${currentView === 'cash'
+                                onClick={() => setCurrentView('directory')}
+                                className={`flex-none flex items-center justify-center gap-2 px-5 sm:px-6 py-2.5 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all z-10 cursor-pointer whitespace-nowrap ${currentView === 'directory'
                                     ? 'bg-primary text-black shadow-lg shadow-primary/20'
-                                    : 'text-text-muted hover:text-text-main'
+                                    : 'text-text-muted hover:text-text-main hover:bg-surface-light'
                                     }`}
                             >
-                                <Banknote className="size-4" />
-                                <span className="md:hidden lg:inline">Cash Trace</span>
+                                <Users className="size-4" />
+                                <span>Directory</span>
                             </button>
-                        )}
+                            <button
+                                onClick={() => setCurrentView('attendance')}
+                                className={`flex-none flex items-center justify-center gap-2 px-5 sm:px-6 py-2.5 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all z-10 cursor-pointer whitespace-nowrap ${currentView === 'attendance'
+                                    ? 'bg-primary text-black shadow-lg shadow-primary/20'
+                                    : 'text-text-muted hover:text-text-main hover:bg-surface-light'
+                                    }`}
+                            >
+                                <Calendar className="size-4" />
+                                <span>Attendance</span>
+                            </button>
+                            {role === 'superadmin' && (
+                                <button
+                                    onClick={() => setCurrentView('cash')}
+                                    className={`flex-none flex items-center justify-center gap-2 px-5 sm:px-6 py-2.5 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all z-10 cursor-pointer whitespace-nowrap ${currentView === 'cash'
+                                        ? 'bg-primary text-black shadow-lg shadow-primary/20'
+                                        : 'text-text-muted hover:text-text-main hover:bg-surface-light'
+                                        }`}
+                                >
+                                    <Banknote className="size-4" />
+                                    <span>Cash Trace</span>
+                                </button>
+                            )}
+                        </div>
                     </div>
 
                     <button
@@ -350,10 +352,10 @@ export default function StaffManagement() {
                             setEditingStaff(null);
                             setIsModalOpen(true);
                         }}
-                        className="bg-primary text-black px-6 py-4 md:py-3 rounded-2xl font-black uppercase tracking-widest text-xs hover:scale-[1.02] active:scale-[0.98] transition-all shadow-xl shadow-primary/20 flex items-center justify-center gap-2 cursor-pointer"
+                        className="bg-primary text-black px-6 py-3.5 md:py-3 rounded-2xl font-black uppercase tracking-widest text-xs hover:scale-[1.02] active:scale-[0.98] transition-all shadow-xl shadow-primary/20 flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap"
                     >
                         <UserPlus className="size-4" />
-                        <span className="whitespace-nowrap">Add Staff</span>
+                        <span>Add Staff</span>
                     </button>
                 </div>
             </div>

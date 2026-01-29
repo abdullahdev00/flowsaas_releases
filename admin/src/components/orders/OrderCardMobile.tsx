@@ -77,65 +77,65 @@ export default function OrderCardMobile({ order, onStatusChange, onViewDetails }
     return (
         <div
             onClick={() => onViewDetails(order)}
-            className="relative bg-surface/40 backdrop-blur-md border border-border-subtle rounded-2xl p-4 flex flex-col gap-4 active:scale-[0.98] transition-all overflow-hidden group"
+            className="relative bg-surface/40 backdrop-blur-md border border-border-subtle rounded-xl md:rounded-2xl p-3 md:p-4 flex flex-col gap-3 md:gap-4 active:scale-[0.98] transition-all overflow-hidden group"
         >
             {/* Status Accent Line */}
             <div className={`absolute left-0 top-0 bottom-0 w-1 ${styles.dot} opacity-40 shadow-[0_0_10px_currentColor]`}></div>
 
             {/* Card Header: ID & Status */}
-            <div className="flex justify-between items-center">
-                <div className="flex items-center gap-2">
-                    <span className="text-[10px] font-mono font-black text-text-muted bg-surface-light px-2 py-0.5 rounded-lg border border-border-subtle tracking-wider">
+            <div className="flex justify-between items-center gap-2">
+                <div className="flex items-center gap-1.5 min-w-0">
+                    <span className="text-[9px] font-mono font-black text-text-muted bg-surface-light px-1.5 py-0.5 rounded-lg border border-border-subtle tracking-wider truncate">
                         #{order.orderNumber ? order.orderNumber.toString().padStart(3, '0') : id.slice(-4).toUpperCase()}
                     </span>
-                    <div className={`px-2 py-0.5 rounded-lg ${styles.bg} border ${styles.border} flex items-center gap-1.5`}>
-                        <div className={`size-1.5 rounded-full ${styles.dot} ${status !== 'completed' && 'animate-pulse'}`}></div>
-                        <span className={`text-[9px] font-black uppercase tracking-wider ${styles.text}`}>{status}</span>
+                    <div className={`px-1.5 py-0.5 rounded-lg ${styles.bg} border ${styles.border} flex items-center gap-1 shrink-0`}>
+                        <div className={`size-1 rounded-full ${styles.dot} ${status !== 'completed' && 'animate-pulse'}`}></div>
+                        <span className={`text-[8px] font-black uppercase tracking-wider ${styles.text}`}>{status}</span>
                     </div>
                 </div>
-                <div className="text-right">
-                    <span className="text-[9px] text-text-muted font-black uppercase tracking-widest leading-none block mb-0.5">Registry</span>
-                    <span className="text-[11px] text-text-main font-black leading-none">{formattedTime}</span>
+                <div className="text-right shrink-0">
+                    <span className="text-[8px] text-text-muted font-black uppercase tracking-tight leading-none block mb-0.5 opacity-60">Registry</span>
+                    <span className="text-[10px] text-text-main font-black leading-none">{formattedTime}</span>
                 </div>
             </div>
 
             {/* Body: Client & Total */}
             <div className="flex justify-between items-start gap-3">
-                <div className="min-w-0">
-                    <h4 className="text-text-main font-black text-base tracking-tight truncate mb-1">
+                <div className="min-w-0 flex-1">
+                    <h4 className="text-text-main font-black text-sm md:text-base tracking-tight truncate mb-0.5">
                         {order.contactInfo?.fullName || 'Guest Customer'}
                     </h4>
-                    <p className="text-text-muted text-[10px] font-medium leading-tight line-clamp-2 italic">
+                    <p className="text-text-muted text-[10px] font-medium leading-[1.2] line-clamp-2 italic opacity-80">
                         {itemsSummary}
                     </p>
                 </div>
                 <div className="flex flex-col items-end shrink-0">
-                    <span className="text-[8px] text-text-muted/80 font-black uppercase tracking-widest leading-none mb-1">Financials</span>
-                    <span className="text-primary font-black text-lg tracking-tighter leading-none">
+                    <span className="text-[8px] text-text-muted/80 font-black uppercase tracking-tight leading-none mb-1 opacity-60">Financials</span>
+                    <span className="text-primary font-black text-base md:text-lg tracking-tighter leading-none">
                         Rs. {total.toLocaleString()}
                     </span>
                 </div>
             </div>
 
             {/* Meta Row: Logistics & Source */}
-            <div className="grid grid-cols-2 gap-2 mt-1">
-                <div className="bg-surface-light border border-border-subtle rounded-xl p-2 flex items-center gap-2">
-                    <div className="size-7 rounded-lg bg-surface-lighter flex items-center justify-center text-text-muted">
-                        {deliveryMethod === 'delivery' ? <Bike className="w-5 h-5" /> :
-                            deliveryMethod === 'dine_in' ? <Utensils className="w-5 h-5" /> : <ShoppingBag className="w-5 h-5" />}
+            <div className="grid grid-cols-1 min-[420px]:grid-cols-2 gap-2 mt-0.5">
+                <div className="bg-surface-light border border-border-subtle rounded-xl p-1.5 md:p-2 flex items-center gap-2">
+                    <div className="size-6 md:size-7 rounded-lg bg-surface-lighter flex items-center justify-center text-text-muted">
+                        {deliveryMethod === 'delivery' ? <Bike className="w-4 h-4 md:w-5 md:h-5" /> :
+                            deliveryMethod === 'dine_in' ? <Utensils className="w-4 h-4 md:w-5 md:h-5" /> : <ShoppingBag className="w-4 h-4 md:w-5 md:h-5" />}
                     </div>
-                    <div className="flex flex-col min-w-0">
+                    <div className="flex flex-col min-w-0 overflow-hidden">
                         <span className="text-[7px] text-text-muted font-black uppercase tracking-wider leading-none mb-0.5">Logistic</span>
                         <span className="text-[10px] text-text-main font-bold uppercase truncate leading-none">
                             {deliveryMethod === 'dine_in' ? 'Dine In' : deliveryMethod}
                         </span>
                     </div>
                 </div>
-                <div className="bg-surface-light border border-border-subtle rounded-xl p-2 flex items-center gap-2">
-                    <div className="size-7 rounded-lg bg-surface-lighter flex items-center justify-center text-text-muted">
-                        <Share2 className="w-5 h-5" />
+                <div className="bg-surface-light border border-border-subtle rounded-xl p-1.5 md:p-2 flex items-center gap-2">
+                    <div className="size-6 md:size-7 rounded-lg bg-surface-lighter flex items-center justify-center text-text-muted">
+                        <Share2 className="w-4 h-4 md:w-5 md:h-5" />
                     </div>
-                    <div className="flex flex-col min-w-0">
+                    <div className="flex flex-col min-w-0 overflow-hidden">
                         <span className="text-[7px] text-text-muted font-black uppercase tracking-wider leading-none mb-0.5">Channel</span>
                         <span className="text-[10px] text-text-main font-bold uppercase truncate leading-none">
                             {source === 'order-taker-pos' ? 'POS System' : 'Web App'}
@@ -151,7 +151,7 @@ export default function OrderCardMobile({ order, onStatusChange, onViewDetails }
                         <select
                             value={status}
                             onChange={(e) => onStatusChange(id, e.target.value)}
-                            className={`w-full bg-surface-light border ${styles.border} ${styles.text} text-[10px] font-black uppercase tracking-widest rounded-xl px-4 py-3 outline-none focus:ring-1 focus:ring-primary/50 cursor-pointer appearance-none transition-all`}
+                            className={`w-full bg-surface-light border ${styles.border} ${styles.text} text-[10px] font-black uppercase tracking-wider rounded-xl px-3 md:px-4 py-3 outline-none focus:ring-1 focus:ring-primary/50 cursor-pointer appearance-none transition-all`}
                         >
                             <option value="waiting_payment" className="bg-surface">Waiting Payment</option>
                             <option value="verifying" className="bg-surface">Verifying</option>
