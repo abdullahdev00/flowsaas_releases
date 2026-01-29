@@ -14,6 +14,7 @@ interface Features {
     directPrinting: boolean;
     kitchenSections: boolean;
     speechSearch: boolean;
+    fbrIntegration: boolean;
 }
 
 interface ConfigContextType {
@@ -35,6 +36,16 @@ interface ConfigContextType {
         minimumOrderAmount?: number;
         maintenancePin?: string;
         isOpen?: boolean;
+        fbrSettings?: {
+            enabled: boolean;
+            ntn: string;
+            strn: string;
+            posId: string;
+            licenseKey: string;
+            baseUrl: string;
+            isSandbox: boolean;
+            taxPercentage: number;
+        };
     } | null;
     receiptSettings: any;
     loading: boolean;
@@ -54,6 +65,7 @@ const DEFAULT_FEATURES: Features = {
     directPrinting: true,
     kitchenSections: true,
     speechSearch: true,
+    fbrIntegration: true,
 };
 
 export function ConfigProvider({ children }: { children: React.ReactNode }) {

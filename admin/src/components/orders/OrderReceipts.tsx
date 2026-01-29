@@ -91,6 +91,18 @@ export default function OrderReceipts({ order, settings, receiptSettings, printT
                                 <span className="shrink-0">Date:</span>
                                 <span className="text-right">{formattedDate}</span>
                             </div>
+                            {settings?.fbrSettings?.enabled && (
+                                <>
+                                    <div className="flex justify-between gap-2 text-[12px]">
+                                        <span className="shrink-0">NTN:</span>
+                                        <span className="text-right">{settings.fbrSettings.ntn}</span>
+                                    </div>
+                                    <div className="flex justify-between gap-2 text-[12px]">
+                                        <span className="shrink-0">STRN:</span>
+                                        <span className="text-right">{settings.fbrSettings.strn}</span>
+                                    </div>
+                                </>
+                            )}
                             <div className="flex justify-between gap-2 text-[15px] font-black uppercase border-b border-black py-1">
                                 <span className="shrink-0">Type:</span>
                                 <span className="text-right">
@@ -191,8 +203,37 @@ export default function OrderReceipts({ order, settings, receiptSettings, printT
                         </div>
                     )}
 
+                    {/* FBR Compliance Section */}
+                    {order.fbr_invoice_number && (
+                        <div className="mt-6 border-t font-bold text-center pt-4">
+                            <p className="text-sm uppercase font-black">*** FBR Fiscal Invoice ***</p>
+                            <div className="flex justify-between text-xs mt-2">
+                                <span>FBR INVOICE:</span>
+                                <span>{order.fbr_invoice_number}</span>
+                            </div>
+                            <div className="flex justify-between text-xs">
+                                <span>POS ID:</span>
+                                <span>{settings?.fbrSettings?.posId || 'N/A'}</span>
+                            </div>
+                            {order.fbr_qr_data && (
+                                <div className="flex flex-col items-center justify-center mt-4 gap-2">
+                                    <div className="bg-white p-2 border-2 border-black inline-block">
+                                        <QRCodeSVG
+                                            value={order.fbr_qr_data}
+                                            size={100}
+                                            level="L"
+                                            includeMargin={false}
+                                        />
+                                    </div>
+                                    <p className="text-[10px] uppercase">Verify via FBR Tax Asaan App</p>
+                                </div>
+                            )}
+                            <div className="border-b-2 border-dashed border-black mt-4"></div>
+                        </div>
+                    )}
+
                     <div className="text-center mt-8 mb-4 flex flex-col items-center justify-center gap-4">
-                        {s.showQRCode && (
+                        {s.showQRCode && !order.fbr_invoice_number && (
                             <div className="bg-white p-2 border-2 border-black inline-block">
                                 <QRCodeSVG
                                     value={id}

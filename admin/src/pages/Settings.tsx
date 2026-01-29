@@ -103,6 +103,16 @@ interface RestaurantSettings {
     };
 
     maintenancePin?: string;
+    fbrSettings?: {
+        enabled: boolean;
+        ntn: string;
+        strn: string;
+        posId: string;
+        licenseKey: string;
+        baseUrl: string;
+        isSandbox: boolean;
+        taxPercentage: number;
+    };
     updatedAt?: any;
 }
 
@@ -165,7 +175,17 @@ const INITIAL_SETTINGS: RestaurantSettings = {
         assignmentMode: 'rider',
         maxActiveOrders: 3
     },
-    maintenancePin: '1234'
+    maintenancePin: '1234',
+    fbrSettings: {
+        enabled: false,
+        ntn: '',
+        strn: '',
+        posId: '',
+        licenseKey: '',
+        baseUrl: 'https://gw.fbr.gov.pk/di_data/v1/di/validateinvoicedata_sb',
+        isSandbox: true,
+        taxPercentage: 13
+    }
 };
 
 const SETTINGS_LS_KEY = 'restaurant_settings_cache';
@@ -801,6 +821,140 @@ export default function Settings() {
                     </button>
                 </div>
             </div>
+
+            {/* FBR Compliance */}
+            <FeatureToggle feature="fbrIntegration">
+                <div className="bg-surface border border-border-subtle rounded-[1.5rem] md:rounded-[2.5rem] p-5 md:p-8 shadow-2xl">
+                    <div className="flex flex-col md:flex-row md:items-center justify-between mb-6 pb-4 border-b border-border-subtle gap-4">
+                        <div className="flex items-center gap-3">
+                            <ShieldCheck className="text-primary size-6" />
+                            <h2 className="text-lg md:text-xl font-black text-text-main uppercase tracking-tight">FBR Compliance (Pakistan)</h2>
+                        </div>
+                        <button
+                            type="button"
+                            onClick={() => setSettings({
+                                ...settings,
+                                fbrSettings: { ...settings.fbrSettings!, enabled: !settings.fbrSettings?.enabled }
+                            })}
+                            className={`px-6 py-3 rounded-2xl border transition-all cursor-pointer flex items-center justify-center gap-2 group ${settings.fbrSettings?.enabled
+                                ? 'bg-primary text-black border-primary shadow-lg shadow-primary/20'
+                                : 'bg-surface-light border-border-subtle text-text-muted opacity-60 hover:opacity-100'
+                                }`}
+                        >
+                            <div className={`size-2 rounded-full animate-pulse ${settings.fbrSettings?.enabled ? 'bg-black' : 'bg-text-muted'}`} />
+                            <span className="text-[10px] md:text-xs font-black uppercase tracking-widest">
+                                {settings.fbrSettings?.enabled ? 'FBR Sync Active' : 'FBR Sync Disabled'}
+                            </span>
+                        </button>
+                    </div>
+
+                    <div className={`grid grid-cols-1 md:grid-cols-2 gap-6 transition-all duration-500 ${!settings.fbrSettings?.enabled ? 'opacity-40 pointer-events-none grayscale' : ''}`}>
+                        <div className="space-y-4">
+                            <div className="grid grid-cols-2 gap-4">
+                                <div className="space-y-2">
+                                    <label className="text-[10px] font-black text-text-muted uppercase tracking-widest pl-1">NTN</label>
+                                    <input
+                                        type="text"
+                                        placeholder="NTN Number"
+                                        value={settings.fbrSettings?.ntn || ''}
+                                        onChange={(e) => setSettings({
+                                            ...settings,
+                                            fbrSettings: { ...settings.fbrSettings!, ntn: e.target.value }
+                                        })}
+                                        className="w-full bg-surface-light border border-border-subtle rounded-2xl p-4 text-text-main focus:border-primary outline-none transition-all font-bold text-sm"
+                                    />
+                                </div>
+                                <div className="space-y-2">
+                                    <label className="text-[10px] font-black text-text-muted uppercase tracking-widest pl-1">STRN</label>
+                                    <input
+                                        type="text"
+                                        placeholder="Sales Tax Reg No"
+                                        value={settings.fbrSettings?.strn || ''}
+                                        onChange={(e) => setSettings({
+                                            ...settings,
+                                            fbrSettings: { ...settings.fbrSettings!, strn: e.target.value }
+                                        })}
+                                        className="w-full bg-surface-light border border-border-subtle rounded-2xl p-4 text-text-main focus:border-primary outline-none transition-all font-bold text-sm"
+                                    />
+                                </div>
+                            </div>
+                            <div className="space-y-2">
+                                <label className="text-[10px] font-black text-text-muted uppercase tracking-widest pl-1">POS ID</label>
+                                <input
+                                    type="text"
+                                    placeholder="Enter FBR POS ID"
+                                    value={settings.fbrSettings?.posId || ''}
+                                    onChange={(e) => setSettings({
+                                        ...settings,
+                                        fbrSettings: { ...settings.fbrSettings!, posId: e.target.value }
+                                    })}
+                                    className="w-full bg-surface-light border border-border-subtle rounded-2xl p-4 text-text-main focus:border-primary outline-none transition-all font-bold text-sm"
+                                />
+                            </div>
+                        </div>
+
+                        <div className="space-y-4">
+                            <div className="space-y-2">
+                                <label className="text-[10px] font-black text-text-muted uppercase tracking-widest pl-1">FBR License Key</label>
+                                <input
+                                    type="password"
+                                    placeholder="Enter Secret License Key"
+                                    value={settings.fbrSettings?.licenseKey || ''}
+                                    onChange={(e) => setSettings({
+                                        ...settings,
+                                        fbrSettings: { ...settings.fbrSettings!, licenseKey: e.target.value }
+                                    })}
+                                    className="w-full bg-surface-light border border-border-subtle rounded-2xl p-4 text-text-main focus:border-primary outline-none transition-all font-bold text-sm"
+                                />
+                            </div>
+                            <div className="grid grid-cols-2 gap-4">
+                                <div className="space-y-2">
+                                    <label className="text-[10px] font-black text-text-muted uppercase tracking-widest pl-1">FBR GST (%)</label>
+                                    <input
+                                        type="number"
+                                        value={settings.fbrSettings?.taxPercentage || 13}
+                                        onChange={(e) => setSettings({
+                                            ...settings,
+                                            fbrSettings: { ...settings.fbrSettings!, taxPercentage: parseFloat(e.target.value) }
+                                        })}
+                                        className="w-full bg-surface-light border border-border-subtle rounded-2xl p-4 text-text-main focus:border-primary outline-none transition-all font-bold text-sm"
+                                    />
+                                </div>
+                                <div className="space-y-2">
+                                    <label className="text-[10px] font-black text-text-muted uppercase tracking-widest pl-1">Mode</label>
+                                    <button
+                                        type="button"
+                                        onClick={() => setSettings({
+                                            ...settings,
+                                            fbrSettings: {
+                                                ...settings.fbrSettings!,
+                                                isSandbox: !settings.fbrSettings?.isSandbox,
+                                                baseUrl: !settings.fbrSettings?.isSandbox
+                                                    ? 'https://gw.fbr.gov.pk/di_data/v1/di/validateinvoicedata_sb'
+                                                    : 'https://esp.fbr.gov.pk:8244/FBR/v1/api/Live/PostData'
+                                            }
+                                        })}
+                                        className={`w-full p-4 rounded-2xl border text-[10px] font-black uppercase tracking-widest transition-all ${settings.fbrSettings?.isSandbox
+                                            ? 'bg-orange-500/10 border-orange-500/20 text-orange-500'
+                                            : 'bg-green-500/10 border-green-500/20 text-green-500'
+                                            }`}
+                                    >
+                                        {settings.fbrSettings?.isSandbox ? 'Sandbox (Testing)' : 'Production (Live)'}
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    {settings.fbrSettings?.isSandbox && (
+                        <div className="mt-6 p-4 bg-orange-500/5 rounded-2xl border border-orange-500/10 border-dashed">
+                            <p className="text-[9px] text-orange-500/80 font-black uppercase tracking-widest text-center leading-relaxed flex items-center justify-center gap-2">
+                                <AlertCircle className="size-3" />
+                                DEV TIP: Use Sandbox for testing invoices. Production pushes real data to FBR.
+                            </p>
+                        </div>
+                    )}
+                </div>
+            </FeatureToggle>
 
             {/* Operational Protocol */}
             <div className="bg-surface border border-border-subtle rounded-[1.5rem] md:rounded-[2.5rem] p-5 md:p-8 shadow-2xl">

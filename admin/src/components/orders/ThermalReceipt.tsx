@@ -74,6 +74,12 @@ export const generateThermalReceiptData = async (
                 left={`DATE: ${new Date().toLocaleDateString()}`}
                 right={new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: true })}
             />
+            {settings?.fbrSettings?.enabled && (
+                <>
+                    <Row left="NTN:" right={settings.fbrSettings.ntn} />
+                    <Row left="STRN:" right={settings.fbrSettings.strn} />
+                </>
+            )}
             <Row
                 left={`TYPE: ${order.deliveryMethod?.toUpperCase()}`}
                 right={order.tableNumber ? `TABLE: ${order.tableNumber}` : ''}
@@ -169,8 +175,27 @@ export const generateThermalReceiptData = async (
                     />
                     <Line />
 
+                    {/* FBR Compliance Section */}
+                    {order.fbr_invoice_number && (
+                        <>
+                            <Br />
+                            <Text align="center" bold>*** FBR FISCAL INVOICE ***</Text>
+                            <Row left="FBR INVOICE:" right={order.fbr_invoice_number} />
+                            <Row left="POS ID:" right={settings?.fbrSettings?.posId || 'N/A'} />
+                            {order.fbr_qr_data && (
+                                <>
+                                    <Br />
+                                    <QRCode content={order.fbr_qr_data} align="center" />
+                                    <Br />
+                                </>
+                            )}
+                            <Text align="center" size={{ width: 1, height: 1 }}>Verify at FBR Tax Asaan App</Text>
+                            <Line />
+                        </>
+                    )}
 
-                    {showQRCode && (
+
+                    {showQRCode && !order.fbr_invoice_number && (
                         <>
                             <Br />
                             <QRCode content={order.id} align="center" />

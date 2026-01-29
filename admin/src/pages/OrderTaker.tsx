@@ -36,6 +36,7 @@ import { updateAnalyticsVault } from '../utils/analytics_vault';
 import { useNotificationStore } from '../store/useNotificationStore';
 import { useKeyboardShortcuts } from '../hooks/useKeyboardShortcuts';
 import { ShortcutsHelpModal } from '../components/ordertaker/ShortcutsHelpModal';
+import { fbrService } from '../services/fbr';
 
 // Types
 import type { MenuItem, Category, Customer, Table, CartItem, OrderType, Variant } from '../components/ordertaker/types';
@@ -43,7 +44,7 @@ import type { MenuItem, Category, Customer, Table, CartItem, OrderType, Variant 
 export default function OrderTaker() {
     const { searchQuery } = useSearch();
     const { user, deliveryMethodAccess, categoryAccess, role } = useAuth();
-    const { settings: globalSettings, receiptSettings } = useConfig();
+    const { features, settings: globalSettings, receiptSettings } = useConfig();
     const [menuItems, setMenuItems] = useState<MenuItem[]>([]);
     const [categories, setCategories] = useState<Category[]>([]);
     const [allCustomers, setAllCustomers] = useState<Customer[]>([]);
@@ -504,6 +505,13 @@ export default function OrderTaker() {
                         message: `Order successfully saved to cloud. Total: Rs. ${total}`,
                         type: 'success'
                     });
+
+                    // Trigger FBR Sync if enabled globally AND locally for this restaurant
+                    if (features?.fbrIntegration && globalSettings?.fbrSettings?.enabled) {
+                        fbrService.syncOrder(orderSnapshot.id).catch(err => {
+                            console.error("[FBR] Sync Error during placement:", err);
+                        });
+                    }
                 } catch (e) {
                     console.error("BG Save Error:", e);
                     addNotification({
