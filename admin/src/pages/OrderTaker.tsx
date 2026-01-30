@@ -198,15 +198,33 @@ export default function OrderTaker() {
             setActiveOrders(orders);
         });
 
+        // Load station config and handle permission-based defaults
         const savedStationConfig = localStorage.getItem('pos_station_config');
+        let initialOrderType: OrderType = 'dine_in';
+        let initialPaid = false;
+
         if (savedStationConfig) {
             try {
                 const parsed = JSON.parse(savedStationConfig);
                 setStationConfig(parsed);
-                setIsPaid(parsed.defaultPaymentPaid || false);
-                if (parsed.defaultOrderType) setOrderType(parsed.defaultOrderType);
+                initialPaid = parsed.defaultPaymentPaid || false;
+                if (parsed.defaultOrderType) initialOrderType = parsed.defaultOrderType;
             } catch (e) { }
         }
+
+        // Validate initial order type against permissions
+        const checkAccess = (type: string) => !deliveryMethodAccess || deliveryMethodAccess.length === 0 || deliveryMethodAccess.includes(type);
+
+        if (!checkAccess(initialOrderType)) {
+            if (checkAccess('dine_in')) {
+                initialOrderType = 'dine_in';
+            } else if (deliveryMethodAccess && deliveryMethodAccess.length > 0) {
+                initialOrderType = deliveryMethodAccess[0] as OrderType;
+            }
+        }
+
+        setOrderType(initialOrderType);
+        setIsPaid(initialPaid);
 
         const savedPrintSettings = localStorage.getItem('pos_print_settings');
         if (savedPrintSettings) { try { setPrintSettings(JSON.parse(savedPrintSettings)); } catch (e) { } }
@@ -219,6 +237,38 @@ export default function OrderTaker() {
             document.removeEventListener('mousedown', handleClickOutside);
         };
     }, []);
+
+    // Reactive Permission Check for Order Type
+    // Automatically adjusts active order type and station defaults if permissions change
+    useEffect(() => {
+        const checkAccess = (type: string) => !deliveryMethodAccess || deliveryMethodAccess.length === 0 || deliveryMethodAccess.includes(type);
+
+        // 1. Validate Active Order Type
+        if (!checkAccess(orderType)) {
+            let nextType: OrderType = 'dine_in';
+            if (!checkAccess('dine_in')) {
+                if (deliveryMethodAccess && deliveryMethodAccess.length > 0) {
+                    nextType = deliveryMethodAccess[0] as OrderType;
+                } else {
+                    nextType = 'pickup'; // Absolute fallback
+                }
+            }
+            setOrderType(nextType);
+        }
+
+        // 2. Validate Station Config Default
+        if (!checkAccess(stationConfig.defaultOrderType)) {
+            let nextDefault: OrderType = 'dine_in';
+            if (!checkAccess('dine_in')) {
+                if (deliveryMethodAccess && deliveryMethodAccess.length > 0) {
+                    nextDefault = deliveryMethodAccess[0] as OrderType;
+                } else {
+                    nextDefault = 'pickup';
+                }
+            }
+            setStationConfig(prev => ({ ...prev, defaultOrderType: nextDefault }));
+        }
+    }, [deliveryMethodAccess, orderType, stationConfig.defaultOrderType]);
 
     const filteredCategories = useMemo(() => {
         if (!categoryAccess || categoryAccess.length === 0) return categories;
@@ -324,6 +374,17 @@ export default function OrderTaker() {
         if (orderType === 'dine_in' && stationConfig.requireTableForDineIn && tables.length > 0 && !tableNumber) { setAlertModal({ isOpen: true, title: 'Table Required', message: "Enter Table Number" }); return; }
         if (orderType === 'delivery' && !formData.address) { setAlertModal({ isOpen: true, title: 'Address Required', message: "Enter Address" }); return; }
         if (subtotal < (settings?.minimumOrderAmount ?? 0)) { setAlertModal({ isOpen: true, title: 'Minimum Order', message: `Min Rs. ${settings?.minimumOrderAmount} required.` }); return; }
+
+        // Permission Validation for Order Type
+        if (deliveryMethodAccess && deliveryMethodAccess.length > 0 && !deliveryMethodAccess.includes(orderType)) {
+            setAlertModal({
+                isOpen: true,
+                title: 'Access Denied',
+                message: `You do not have permission to place ${orderType.replace('_', ' ')} orders.`,
+                type: 'error'
+            });
+            return;
+        }
 
         setIsPlacing(true);
 
