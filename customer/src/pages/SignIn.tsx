@@ -34,53 +34,66 @@ export default function SignIn() {
             const userRef = doc(db, 'users', user.uid);
             const userSnap = await getDoc(userRef);
 
-            if (!userSnap.exists() && user.email) {
+            if (user.email) {
                 const emailNormalized = user.email.toLowerCase();
-                const usersRef = collection(db, 'users');
-                const emailQuery = query(usersRef, where('email', '==', emailNormalized), limit(1));
-                const emailSnap = await getDocs(emailQuery);
 
-                if (!emailSnap.empty) {
-                    const existingDoc = emailSnap.docs[0];
-                    const existingData = existingDoc.data();
-                    const oldUid = existingDoc.id;
+                if (!userSnap.exists()) {
+                    const usersRef = collection(db, 'users');
+                    const emailQuery = query(usersRef, where('email', '==', emailNormalized), limit(1));
+                    const emailSnap = await getDocs(emailQuery);
 
-                    await setDoc(userRef, {
-                        ...existingData,
-                        uid: user.uid,
-                        email: emailNormalized,
-                        displayName: user.displayName || existingData.displayName,
-                        photoURL: user.photoURL || existingData.photoURL,
-                        updatedAt: serverTimestamp(),
-                    });
+                    if (!emailSnap.empty) {
+                        const existingDoc = emailSnap.docs[0];
+                        const existingData = existingDoc.data();
+                        const oldUid = existingDoc.id;
 
-                    try {
-                        const ordersRef = collection(db, 'orders');
-                        const ordersQuery = query(ordersRef, where('uid', '==', oldUid));
-                        const ordersSnap = await getDocs(ordersQuery);
+                        await setDoc(userRef, {
+                            ...existingData,
+                            uid: user.uid,
+                            email: emailNormalized,
+                            displayName: user.displayName || existingData.displayName,
+                            photoURL: user.photoURL || existingData.photoURL,
+                            updatedAt: serverTimestamp(),
+                        });
 
-                        if (!ordersSnap.empty) {
-                            const batch = writeBatch(db);
-                            ordersSnap.docs.forEach((orderDoc) => {
-                                batch.update(orderDoc.ref, { uid: user.uid });
-                            });
-                            await batch.commit();
+                        try {
+                            const ordersRef = collection(db, 'orders');
+                            const ordersQuery = query(ordersRef, where('uid', '==', oldUid));
+                            const ordersSnap = await getDocs(ordersQuery);
+
+                            if (!ordersSnap.empty) {
+                                const batch = writeBatch(db);
+                                ordersSnap.docs.forEach((orderDoc) => {
+                                    batch.update(orderDoc.ref, { uid: user.uid });
+                                });
+                                await batch.commit();
+                            }
+                        } catch (err) {
+                            console.error("Migration error:", err);
                         }
-                    } catch (err) {
-                        console.error("Migration error:", err);
-                    }
 
-                    await deleteDoc(existingDoc.ref);
+                        await deleteDoc(existingDoc.ref);
+                    } else {
+                        await setDoc(userRef, {
+                            uid: user.uid,
+                            email: emailNormalized,
+                            displayName: user.displayName || emailNormalized.split('@')[0],
+                            photoURL: user.photoURL || null,
+                            createdAt: serverTimestamp(),
+                            favorites: [],
+                            addresses: []
+                        });
+                    }
                 } else {
-                    await setDoc(userRef, {
-                        uid: user.uid,
-                        email: emailNormalized,
-                        displayName: user.displayName || emailNormalized.split('@')[0],
-                        photoURL: user.photoURL || null,
-                        createdAt: serverTimestamp(),
-                        favorites: [],
-                        addresses: []
-                    });
+                    // Document exists but might be missing email or createdAt
+                    const data = userSnap.data();
+                    if (!data.email || !data.createdAt) {
+                        await setDoc(userRef, {
+                            email: emailNormalized,
+                            createdAt: data.createdAt || serverTimestamp(),
+                            updatedAt: serverTimestamp()
+                        }, { merge: true });
+                    }
                 }
             }
         } catch (error) {

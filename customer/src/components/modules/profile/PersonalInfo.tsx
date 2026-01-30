@@ -1,6 +1,6 @@
 import { useState, useEffect, useMemo } from 'react';
 import { updateProfile } from 'firebase/auth';
-import { doc, updateDoc } from 'firebase/firestore';
+import { doc, setDoc } from 'firebase/firestore';
 import { auth, db } from '../../../lib/firebase';
 import { useAuthStore } from '../../../store/useAuthStore';
 import { useUserProfileStore } from '../../../store/useUserProfileStore';
@@ -62,17 +62,23 @@ export default function PersonalInfo() {
         setMessage(null);
         setSuccess(false);
 
-        // Pakistani Phone Regex Validation
-        const cleanPhone = phoneNumber.replace(/[\s-]/g, '');
-        const cleanWhatsapp = whatsappNumber.replace(/[\s-]/g, '');
+        // Lebanese/Pakistani Phone Cleaning (Remove any non-digit characters)
+        let cleanPhone = phoneNumber.replace(/\D/g, '');
+        let cleanWhatsapp = whatsappNumber.replace(/\D/g, '');
 
-        if (phoneNumber && !pakPhoneRegex.test(cleanPhone)) {
-            setMessage({ type: 'error', text: "Please enter a valid Pakistani phone number (e.g., 03001234567)" });
+        // Normalize if it starts with 92 (Pakistan)
+        if (cleanPhone.startsWith('92')) cleanPhone = '0' + cleanPhone.slice(2);
+        if (cleanWhatsapp.startsWith('92')) cleanWhatsapp = '0' + cleanWhatsapp.slice(2);
+
+        if (cleanPhone && !pakPhoneRegex.test(cleanPhone)) {
+            setMessage({ type: 'error', text: "Please enter a valid phone number (e.g., 03001234567)" });
+            setLoading(false);
             return;
         }
 
-        if (whatsappNumber && !pakPhoneRegex.test(cleanWhatsapp)) {
-            setMessage({ type: 'error', text: "Please enter a valid Pakistani WhatsApp number (e.g., 03001234567)" });
+        if (cleanWhatsapp && !pakPhoneRegex.test(cleanWhatsapp)) {
+            setMessage({ type: 'error', text: "Please enter a valid WhatsApp number (e.g., 03001234567)" });
+            setLoading(false);
             return;
         }
 
@@ -89,19 +95,32 @@ export default function PersonalInfo() {
             }
 
             // 2. Update Firestore Document (Name, Phone & WhatsApp)
+            // Using setDoc with merge: true to ensure document is created if it doesn't exist
             const userRef = doc(db, "users", user.uid);
-            await updateDoc(userRef, {
+
+            // We include email to ensure it's never missing
+            // We only set createdAt if it doesn't exist in our current profile state
+            const updateData: any = {
                 displayName: displayName,
+                email: user.email,
                 phoneNumber: cleanPhone,
                 whatsappNumber: cleanWhatsapp,
                 updatedAt: new Date()
-            });
+            };
+
+            if (!profile?.createdAt) {
+                updateData.createdAt = new Date(); // Fallback joined date if missing
+            }
+
+            await setDoc(userRef, updateData, { merge: true });
 
             // 3. Update local profile store
             updateLocalProfile({
                 displayName: displayName,
+                email: user.email || "",
                 phoneNumber: cleanPhone,
                 whatsappNumber: cleanWhatsapp,
+                ...(!profile?.createdAt && { createdAt: new Date() } as any)
             });
 
             // Update initial values to reflect saved state

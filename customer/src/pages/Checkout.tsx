@@ -326,9 +326,19 @@ export default function Checkout() {
                 });
 
                 // 5.2 Profile Update
-                const profileChanged = formData.fullName !== profile.displayName || formData.phoneNumber !== profile.phoneNumber || formData.whatsappNumber !== profile.whatsappNumber;
+                const profileChanged = formData.fullName !== profile.displayName || formData.phoneNumber !== profile.phoneNumber || formData.whatsappNumber !== profile.whatsappNumber || !profile.email;
                 if (profileChanged) {
-                    const updates = { displayName: formData.fullName, phoneNumber: formData.phoneNumber, whatsappNumber: formData.whatsappNumber };
+                    const updates: any = {
+                        displayName: formData.fullName,
+                        phoneNumber: formData.phoneNumber,
+                        whatsappNumber: formData.whatsappNumber,
+                        email: profile.email || auth.currentUser?.email
+                    };
+
+                    if (!profile.createdAt) {
+                        updates.createdAt = serverTimestamp();
+                    }
+
                     backgroundPromises.push({
                         name: 'Profile Update',
                         promise: setDoc(doc(db, 'users', profile.uid), updates, { merge: true }).then(() => updateProfile(updates))
@@ -345,7 +355,7 @@ export default function Checkout() {
                 if (appliedCoupon) {
                     backgroundPromises.push({ name: 'Coupon Usage', promise: updateDoc(doc(db, 'coupons', appliedCoupon.id), { usedCount: increment(1) }) });
                 }
-                backgroundPromises.push({ name: 'User Order Count', promise: updateDoc(doc(db, 'users', profile.uid), { totalOrders: increment(1) }) });
+                backgroundPromises.push({ name: 'User Order Count', promise: setDoc(doc(db, 'users', profile.uid), { totalOrders: increment(1) }, { merge: true }) });
 
                 await Promise.allSettled(backgroundPromises.map(p => p.promise));
             };

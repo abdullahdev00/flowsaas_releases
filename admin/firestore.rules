@@ -49,9 +49,17 @@ service cloud.firestore {
 
     // Users Collection: Private to the user
     match /users/{userId} {
-      allow read, create: if isOwner(userId);
+      allow read: if isOwner(userId);
+      // Allow user to query themselves by email during sign-in sync
+      allow list: if request.auth != null && request.query.limit <= 1; 
+
+      allow create: if isOwner(userId) 
+                    && (!request.resource.data.keys().hasAny(['isBlocked', 'role']) 
+                        || (request.resource.data.role == 'customer' && request.resource.data.isBlocked == false))
+                    && request.resource.data.email == request.auth.token.email; // Ensure email matches auth
+      
       allow update: if isOwner(userId) 
-                    && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['isBlocked', 'role']);
+                    && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['isBlocked', 'role', 'createdAt', 'email']);
     }
 
     // Orders Collection: Private to the customer, but admins can manage status
