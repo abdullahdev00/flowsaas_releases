@@ -53,7 +53,7 @@ const VariantSelectionModal: FC<VariantSelectionModalProps> = ({ item, onClose, 
                                 )}
                                 <div className="flex flex-col items-start">
                                     <span className="font-black uppercase tracking-widest text-xs text-text-main group-hover:text-primary transition-colors">{variant.label}</span>
-                                    <span className="font-mono font-bold text-text-muted mt-1">Rs. {variant.price.toFixed(0)}</span>
+                                    <span className="font-mono font-bold text-text-muted mt-1">{variant.price.toFixed(0)}</span>
                                     {!variant.isAvailable && <span className="text-[7px] font-black text-red-500 uppercase mt-1 tracking-tighter">Temporarily Unavailable</span>}
                                 </div>
                                 <div className={`size-10 rounded-xl flex items-center justify-center transition-all bg-surface-lighter group-hover:bg-primary group-hover:text-black group-active:scale-90`}>

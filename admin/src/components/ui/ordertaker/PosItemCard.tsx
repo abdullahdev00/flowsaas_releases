@@ -36,7 +36,7 @@ const PosItemCard: FC<PosItemCardProps> = ({ item, addToCart, viewMode }) => {
                         {item.title}
                     </h4>
                     <p className="text-primary font-black text-[9px] lg:text-xs">
-                        {item.variants && item.variants.length > 0 ? 'Options Available' : `Rs. ${item.price.toFixed(0)}`}
+                        {item.variants && item.variants.length > 0 ? 'Options Available' : `${item.price.toFixed(0)}`}
                     </p>
                 </div>
                 <div className={`size-8 rounded-lg flex items-center justify-center transition-all ${isAdded
@@ -72,7 +72,7 @@ const PosItemCard: FC<PosItemCardProps> = ({ item, addToCart, viewMode }) => {
                             {item.title}
                         </p>
                         <p className="text-primary font-black text-[7.5px] lg:text-[10px]">
-                            {item.variants && item.variants.length > 0 ? 'Options Available' : `Rs. ${item.price.toFixed(0)}`}
+                            {item.variants && item.variants.length > 0 ? 'Options Available' : `${item.price.toFixed(0)}`}
                         </p>
                     </div>
                 </div>

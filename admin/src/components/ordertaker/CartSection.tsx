@@ -122,7 +122,7 @@ const CartSection: FC<CartSectionProps> = ({
                                     <h5 className="text-text-main font-bold text-[8.5px] lg:text-xs truncate uppercase leading-none mb-0.5">
                                         {item.title} {item.selectedVariant && <span className="text-primary/70 text-[7px] lg:text-[9px]">({item.selectedVariant.label})</span>}
                                     </h5>
-                                    <p className="text-primary font-black text-[7px] lg:text-[10px]">Rs. {item.price.toFixed(0)}</p>
+                                    <p className="text-primary font-black text-[9px] lg:text-[11px]">{item.price.toFixed(0)}</p>
                                 </div>
                                 <div className="flex items-center bg-surface-lighter p-1 lg:p-1.5 rounded-lg border border-border-subtle gap-1 lg:gap-2">
                                     <button
@@ -160,24 +160,24 @@ const CartSection: FC<CartSectionProps> = ({
                 <div className="space-y-0.5 lg:space-y-3">
                     <div className="flex justify-between text-[8px] lg:text-[11px] text-text-muted font-bold uppercase tracking-wider">
                         <span>Subtotal</span>
-                        <span className="text-text-main font-mono">Rs. {subtotal.toFixed(0)}</span>
+                        <span className="text-text-main font-mono">{subtotal.toFixed(0)}</span>
                     </div>
                     {tax > 0 && (
                         <div className="flex justify-between text-[7.5px] lg:text-[11px] text-text-muted font-bold uppercase tracking-wider">
                             <span>Tax ({taxPercentage}%)</span>
-                            <span className="text-text-main font-mono">Rs. {tax.toFixed(0)}</span>
+                            <span className="text-text-main font-mono">{tax.toFixed(0)}</span>
                         </div>
                     )}
                     {deliveryFee > 0 && (
                         <div className="flex justify-between text-[7.5px] lg:text-[11px] text-text-muted font-bold uppercase tracking-wider">
                             <span>Delivery Fee</span>
-                            <span className="text-text-main font-mono">Rs. {deliveryFee.toFixed(0)}</span>
+                            <span className="text-text-main font-mono">{deliveryFee.toFixed(0)}</span>
                         </div>
                     )}
                     {packagingCharges > 0 && (
                         <div className="flex justify-between text-[7.5px] lg:text-[11px] text-text-muted font-bold uppercase tracking-wider">
                             <span>Packaging</span>
-                            <span className="text-text-main font-mono">Rs. {packagingCharges.toFixed(0)}</span>
+                            <span className="text-text-main font-mono">{packagingCharges.toFixed(0)}</span>
                         </div>
                     )}
                     <div className="flex justify-between items-center py-1.5 px-2 bg-dark/20 rounded-lg border border-border-subtle/50">
@@ -201,9 +201,9 @@ const CartSection: FC<CartSectionProps> = ({
                     <div className="h-px bg-border-subtle my-0.5 lg:my-2"></div>
                     <div className="flex justify-between items-baseline leading-none mt-0.5">
                         <div className="flex flex-col">
-                            <span className="text-text-muted font-bold uppercase tracking-widest text-[7px] lg:text-[9px]">Grand Total</span>
+                            <span className="text-text-muted font-bold uppercase tracking-widest text-[7px] lg:text-[9px]">Grand Total (PKR)</span>
                         </div>
-                        <span className="text-lg lg:text-3xl font-black text-primary font-mono tracking-tighter shadow-sm">Rs. {total.toFixed(0)}</span>
+                        <span className="text-lg lg:text-3xl font-black text-primary font-mono tracking-tighter shadow-sm">{total.toFixed(0)}</span>
                     </div>
                 </div>
 
