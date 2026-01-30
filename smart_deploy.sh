@@ -1,10 +1,12 @@
+# firebase login:use [EMAIL_ADDRESS]
+
 #!/bin/bash
 
 # 🚀 ANTI-GRAVITY ULTIMATE DEPLOYER (v2.0)
 # Purpose: Professional Multi-Tenant Deployment for Firebase
 
 # --- 🛠 CONFIGURATION ---
-CLIENT_PATH="clients/hafizsons"
+CLIENT_PATH="clients/happyfood"
 # ------------------------
 
 # Colors for better visibility
