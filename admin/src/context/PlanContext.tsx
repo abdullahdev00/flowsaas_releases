@@ -79,15 +79,16 @@ export function PlanProvider({ children }: { children: React.ReactNode }) {
                 }
             }
         }, (error) => {
-            console.error("Plan check sync error:", error);
+            // Silence permission errors when logged out
+            if (error.code !== 'permission-denied') {
+                console.error("Plan check sync error:", error);
+            }
+
             if (retryCount.current < 5) {
                 retryCount.current++;
                 setTimeout(() => setRefreshTrigger(p => p + 1), 2000);
             } else {
-                // If persistent error, we keep it as NOT expired but log it, 
-                // unless it's a specific permission error which might imply disabled status.
                 setLoading(false);
-                // We keep isExpired false here to prevent locking out users due to internet fluctuations
             }
         });
 
