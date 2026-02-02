@@ -493,6 +493,7 @@ export default function Kitchen() {
         if (searchQuery.trim()) {
             const queryVal = searchQuery.toLowerCase().trim();
             return filteredResults.filter(o =>
+                o.id === searchQuery || // Exact match for QR scan/ID
                 o.id.toLowerCase().includes(queryVal) ||
                 (o as any).orderNumber?.toString().toLowerCase().includes(queryVal)
             );

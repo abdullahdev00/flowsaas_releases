@@ -14,6 +14,7 @@ import {
     where,
     limit,
     getDocs,
+    getDoc,
     increment
 } from 'firebase/firestore';
 import { useSearch } from '../context/SearchContext';
@@ -285,6 +286,57 @@ export default function OrderTaker() {
 
     const handleSearchCustomers = async (qs: string) => {
         const q = qs.trim(); if (!q) { setAllCustomers([]); setHasSearched(false); return; }
+
+        // 1. QUICK ORDER SEARCH (Scan-Friendly)
+        // Check if it's an Order ID (long string) or Order Number (3 digits)
+        const isPotentialOrderNumber = /^\d{1,4}$/.test(q);
+        const isPotentialOrderId = q.length >= 15;
+
+        if (isPotentialOrderId || isPotentialOrderNumber) {
+            // First search locally in active orders (fastest)
+            const localMatch = activeOrders.find(o =>
+                o.id === q || (isPotentialOrderNumber && (o.orderNumber === q || o.orderNumber === q.padStart(3, '0')))
+            );
+
+            if (localMatch) {
+                handleEditOrder(localMatch);
+                setCustomerSearchQuery('');
+                setShowCustomerSearch(false);
+                return;
+            }
+
+            // Then try Firestore for ID
+            if (isPotentialOrderId) {
+                setIsCustomerLoading(true);
+                try {
+                    const oDoc = await getDoc(doc(db, 'orders', q));
+                    if (oDoc.exists()) {
+                        handleEditOrder({ id: oDoc.id, ...oDoc.data() });
+                        setCustomerSearchQuery('');
+                        setShowCustomerSearch(false);
+                        return;
+                    }
+                } catch (e) { } finally { setIsCustomerLoading(false); }
+            }
+
+            // Finally try Firestore for Order Number (most recent)
+            if (isPotentialOrderNumber) {
+                setIsCustomerLoading(true);
+                try {
+                    const qOrder = query(collection(db, 'orders'), where('orderNumber', '==', q.padStart(3, '0')), orderBy('createdAt', 'desc'), limit(1));
+                    const oSnap = await getDocs(qOrder);
+                    if (!oSnap.empty) {
+                        const ord = oSnap.docs[0];
+                        handleEditOrder({ id: ord.id, ...ord.data() });
+                        setCustomerSearchQuery('');
+                        setShowCustomerSearch(false);
+                        return;
+                    }
+                } catch (e) { } finally { setIsCustomerLoading(false); }
+            }
+        }
+
+        // 2. FALLBACK TO CUSTOMER SEARCH
         if (searchCache[q]) { setAllCustomers(searchCache[q]); setShowCustomerSearch(true); setHasSearched(true); return; }
         setIsCustomerLoading(true);
         try {
@@ -408,9 +460,12 @@ export default function OrderTaker() {
                 } catch (err) { return 'ERR-' + Math.floor(Math.random() * 900); }
             };
 
+            const orderRef = editingOrderId ? doc(db, 'orders', editingOrderId) : doc(collection(db, 'orders'));
+            const finalId = orderRef.id;
             const confirmedNumber = editingOrderId ? originalOrder?.orderNumber : await getFinalNumber();
 
             const baseOrderData = {
+                id: finalId, // Explicitly set ID
                 contactInfo: { fullName: finalFullName, phoneNumber: finalPhone, whatsappNumber: finalWhatsapp },
                 shippingAddress: orderType === 'delivery' ? formData.address : (orderType === 'dine_in' ? `Table No: ${tableNumber}` : 'Pickup at Counter'),
                 uid: selectedCustomer?.id || null,
@@ -460,7 +515,7 @@ export default function OrderTaker() {
             // Trigger Print & Clear UI (After confirmed number)
             const sR = printSettings.receipt[orderType as keyof typeof printSettings.receipt];
             const sK = printSettings.kot[orderType as keyof typeof printSettings.kot];
-            const printObj = { ...baseOrderData, orderNumber: confirmedNumber, id: editingOrderId || 'order-' + Date.now(), createdAt: new Date() };
+            const printObj = { ...baseOrderData, orderNumber: confirmedNumber, createdAt: new Date() };
 
             // Check if we should print (Always on new, Conditional on update)
             const shouldPrint = !editingOrderId || printSettings.printOnUpdate;
@@ -478,7 +533,7 @@ export default function OrderTaker() {
             // Save to DB in background
             const saveToDb = async () => {
                 try {
-                    const orderSnapshot = editingOrderId ? doc(db, 'orders', editingOrderId) : doc(collection(db, 'orders'));
+                    const orderSnapshot = orderRef; // Use the pre-generated ref
                     const finalOrderData = { ...baseOrderData, orderNumber: confirmedNumber, status: settings?.orderVerification?.staff ? 'verifying' : 'pending', source: 'order-taker-pos', processedBy: staff };
 
                     const timelineUser = {

@@ -86,13 +86,21 @@ export default function Orders() {
 
         let q;
 
-        if (selectedTimeRange === 'Last 24 Hours') {
+        const isLikelyId = searchQuery.trim().length >= 15;
+
+        if (selectedTimeRange === 'Last 24 Hours' && !isLikelyId) {
             // Get orders from last 24 hours - NO LIMIT as requested
             startDate.setHours(startDate.getHours() - 24);
             q = query(
                 collection(db, 'orders'),
                 where('createdAt', '>=', Timestamp.fromDate(startDate)),
                 orderBy('createdAt', 'desc')
+            );
+        } else if (isLikelyId) {
+            // When searching for a specific ID, fetch it directly (bypassing time filters)
+            q = query(
+                collection(db, 'orders'),
+                where('__name__', '==', searchQuery.trim())
             );
         } else if (selectedTimeRange === 'Yesterday') {
             startDate.setHours(0, 0, 0, 0);
@@ -185,7 +193,7 @@ export default function Orders() {
         });
 
         return () => unsubscribe();
-    }, [selectedTimeRange, limitCount]);
+    }, [selectedTimeRange, limitCount, searchQuery]);
 
     const handleLoadMore = () => {
         if (!loading && hasMore) {
@@ -209,9 +217,15 @@ export default function Orders() {
             const filterPaymentStatus = selectedPaymentStatus.toLowerCase();
             const matchesPayment = selectedPaymentStatus === 'All' || orderPaymentStatus === filterPaymentStatus;
 
-            if (!matchesMethod || !matchesStatus || !matchesPayment) return false;
+            if (!matchesMethod || !matchesStatus || !matchesPayment) {
+                // EXCEPTION: If it is an exact ID match, show it even if other filters (status/method) don't match
+                if (order.id !== searchQuery.trim()) return false;
+            }
 
             if (!query) return true;
+
+            // 1. EXACT ID MATCH (QR SCAN) - Check against Document ID (preserving case)
+            if (order.id === searchQuery.trim()) return true;
 
             const cleanQuery = query.startsWith('#') ? query.slice(1) : query;
             const orderNum = order.orderNumber?.toString().toLowerCase() || '';

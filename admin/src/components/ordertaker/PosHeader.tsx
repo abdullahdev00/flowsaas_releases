@@ -114,10 +114,11 @@ const PosHeader: FC<PosHeaderProps> = ({
         if (isNumeric) {
             let clean = cleanVal.replace(/[\s-+]/g, '');
             if (clean.startsWith('92')) clean = '0' + clean.slice(2);
-            if (clean.length === 11) {
+            // Trigger search for full phone numbers OR potential daily order numbers (3-4 digits)
+            if (clean.length === 11 || (clean.length >= 3 && clean.length <= 4)) {
                 onSearchCustomers(clean);
             }
-        } else if (cleanVal.length >= 4) {
+        } else if (cleanVal.length >= 3) {
             onSearchCustomers(cleanVal);
         }
     };
