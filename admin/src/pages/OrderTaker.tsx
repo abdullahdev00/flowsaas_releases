@@ -50,7 +50,6 @@ export default function OrderTaker() {
     const [allCustomers, setAllCustomers] = useState<Customer[]>([]);
     const [isCustomerLoading, setIsCustomerLoading] = useState(false);
     const [searchCache, setSearchCache] = useState<Record<string, Customer[]>>({});
-    const [hasSearched, setHasSearched] = useState(false);
     const [tables, setTables] = useState<Table[]>([]);
     const { addNotification } = useNotificationStore();
     const [selectedCategory, setSelectedCategory] = useState('all');
@@ -93,6 +92,8 @@ export default function OrderTaker() {
     const { lastOrder: lastPlacedOrder, printOrder: handlePrint, activePrintType } = useThermalPrint();
 
     const [formData, setFormData] = useState({ fullName: '', phoneNumber: '', whatsappNumber: '', address: '' });
+    const [isCreatingCustomer, setIsCreatingCustomer] = useState(false);
+    const [isUpdatingCustomer, setIsUpdatingCustomer] = useState(false);
     const searchRef = useRef<HTMLDivElement>(null);
     const [activeTab, setActiveTab] = useState<'menu' | 'cart'>('menu');
     const [isFullScreen, setIsFullScreen] = useState(false);
@@ -285,7 +286,7 @@ export default function OrderTaker() {
     }, [menuItems, selectedCategory, searchQuery, categoryAccess, categories]);
 
     const handleSearchCustomers = async (qs: string) => {
-        const q = qs.trim(); if (!q) { setAllCustomers([]); setHasSearched(false); return; }
+        const q = qs.trim(); if (!q) { setAllCustomers([]); return; }
 
         // 1. QUICK ORDER SEARCH (Scan-Friendly)
         // Check if it's an Order ID (long string) or Order Number (3 digits)
@@ -337,7 +338,7 @@ export default function OrderTaker() {
         }
 
         // 2. FALLBACK TO CUSTOMER SEARCH
-        if (searchCache[q]) { setAllCustomers(searchCache[q]); setShowCustomerSearch(true); setHasSearched(true); return; }
+        if (searchCache[q]) { setAllCustomers(searchCache[q]); setShowCustomerSearch(true); return; }
         setIsCustomerLoading(true);
         try {
             const isNum = /^\+?[\d\s-]+$/.test(q);
@@ -347,12 +348,12 @@ export default function OrderTaker() {
                 const snap = await getDocs(query(collection(db, 'users'), where('phoneNumber', 'in', ['0' + c, '+92' + c, '92' + c, c]), limit(5)));
                 res = snap.docs.map(d => ({ id: d.id, ...d.data() } as Customer));
             } else {
-                if (q.length < 3) return;
+                if (q.length < 4) return;
                 const cap = q.charAt(0).toUpperCase() + q.slice(1).toLowerCase();
                 const snap = await getDocs(query(collection(db, 'users'), where('displayName', '>=', cap), where('displayName', '<=', cap + '\uf8ff'), limit(5)));
                 res = snap.docs.map(d => ({ id: d.id, ...d.data() } as Customer));
             }
-            setAllCustomers(res); setSearchCache(p => ({ ...p, [q]: res })); setShowCustomerSearch(true); setHasSearched(true);
+            setAllCustomers(res); setSearchCache(p => ({ ...p, [q]: res })); setShowCustomerSearch(true);
         } finally { setIsCustomerLoading(false); }
     };
 
@@ -416,6 +417,87 @@ export default function OrderTaker() {
         const sR = printSettings.receipt[type as keyof typeof printSettings.receipt];
         const sK = printSettings.kot[type as keyof typeof printSettings.kot];
         handlePrint(o, sR && sK ? 'all' : sR ? 'customer' : 'kot');
+    };
+
+    const handleCreateCustomer = async () => {
+        if (!formData.phoneNumber || !formData.fullName) {
+            setAlertModal({ isOpen: true, title: 'Missing Data', message: "Name and Phone are required to create a profile.", type: 'warning' });
+            return;
+        }
+        setIsCreatingCustomer(true);
+        try {
+            // Clean phone for check
+            let cleanPhone = formData.phoneNumber.replace(/[\s-+]/g, '');
+            if (cleanPhone.startsWith('92')) cleanPhone = '0' + cleanPhone.slice(2);
+
+            const q = query(collection(db, 'users'), where('phoneNumber', '==', cleanPhone), limit(1));
+            const snap = await getDocs(q);
+            if (!snap.empty) {
+                setAlertModal({ isOpen: true, title: 'Already Exists', message: "A customer with this phone number already exists.", type: 'warning' });
+                const existing = { id: snap.docs[0].id, ...snap.docs[0].data() } as Customer;
+                setSelectedCustomer(existing);
+                return;
+            }
+
+            const newUserRef = doc(collection(db, 'users'));
+            const customerData = {
+                id: newUserRef.id,
+                displayName: formData.fullName,
+                phoneNumber: cleanPhone,
+                whatsappNumber: formData.whatsappNumber || cleanPhone,
+                addresses: formData.address ? [{ address: formData.address, isDefault: true }] : [],
+                createdAt: serverTimestamp(),
+                role: 'customer',
+                source: 'order-taker-pos'
+            };
+
+            await setDoc(newUserRef, customerData);
+            setSelectedCustomer(customerData as Customer);
+            setAlertModal({ isOpen: true, title: 'Success', message: "Customer profile created and linked to this order.", type: 'success' });
+            setSearchCache({});
+        } catch (e) {
+            console.error(e);
+            setAlertModal({ isOpen: true, title: 'Error', message: "Failed to create customer profile.", type: 'error' });
+        } finally {
+            setIsCreatingCustomer(false);
+        }
+    };
+
+    const handleUpdateCustomer = async () => {
+        if (!selectedCustomer) return;
+        if (!formData.phoneNumber || !formData.fullName) {
+            setAlertModal({ isOpen: true, title: 'Missing Data', message: "Name and Phone are required to update a profile.", type: 'warning' });
+            return;
+        }
+        setIsUpdatingCustomer(true);
+        try {
+            const userRef = doc(db, 'users', selectedCustomer.id);
+            const updateData: any = {
+                displayName: formData.fullName,
+                phoneNumber: formData.phoneNumber,
+                whatsappNumber: formData.whatsappNumber || formData.phoneNumber,
+                updatedAt: serverTimestamp(),
+            };
+
+            // Handle address update
+            if (formData.address) {
+                const currentAddresses = selectedCustomer.addresses || [];
+                const addressIndex = currentAddresses.findIndex((a: any) => a.address === formData.address);
+                if (addressIndex === -1) {
+                    updateData.addresses = [{ address: formData.address, isDefault: true }, ...currentAddresses.slice(0, 4)];
+                }
+            }
+
+            await updateDoc(userRef, updateData);
+            setSelectedCustomer(prev => prev ? ({ ...prev, ...updateData }) : null);
+            setAlertModal({ isOpen: true, title: 'Updated', message: "Customer profile updated successfully.", type: 'success' });
+            setSearchCache({});
+        } catch (e) {
+            console.error(e);
+            setAlertModal({ isOpen: true, title: 'Error', message: "Failed to update customer profile.", type: 'error' });
+        } finally {
+            setIsUpdatingCustomer(false);
+        }
     };
 
     const handlePlaceOrder = async () => {
@@ -665,8 +747,6 @@ export default function OrderTaker() {
                         setCustomerSearchQuery={setCustomerSearchQuery}
                         onSearchCustomers={handleSearchCustomers}
                         isCustomerLoading={isCustomerLoading}
-                        hasSearched={hasSearched}
-                        setHasSearched={setHasSearched}
                         showCustomerSearch={showCustomerSearch}
                         setShowCustomerSearch={setShowCustomerSearch}
                         filteredCustomers={allCustomers}
@@ -685,6 +765,10 @@ export default function OrderTaker() {
                         onOpenSettings={() => setShowStationSettings(true)}
                         restaurantSettings={settings}
                         deliveryMethodAccess={deliveryMethodAccess}
+                        onCreateCustomer={handleCreateCustomer}
+                        isCreatingCustomer={isCreatingCustomer}
+                        onUpdateCustomer={handleUpdateCustomer}
+                        isUpdatingCustomer={isUpdatingCustomer}
                     />
                 ) : (
                     <button onClick={() => setShowStationSettings(true)} className="absolute top-2 right-2 z-50 size-10 bg-primary/20 backdrop-blur-md border border-primary/20 rounded-full flex items-center justify-center text-primary hover:bg-primary/30 transition-all cursor-pointer shadow-xl shadow-primary/10" title="Open Station Settings (Header Hidden)"><SettingsIcon size={20} className="animate-pulse" /></button>

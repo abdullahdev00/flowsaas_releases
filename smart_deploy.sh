@@ -6,7 +6,7 @@
 # Purpose: Professional Multi-Tenant Deployment for Firebase
 
 # --- 🛠 CONFIGURATION ---
-CLIENT_PATH="clients/happyfood"
+CLIENT_PATH="clients/hafizsons"
 # ------------------------
 
 # Colors for better visibility

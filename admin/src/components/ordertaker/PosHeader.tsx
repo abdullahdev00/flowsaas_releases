@@ -8,7 +8,6 @@ import {
     X,
     History,
     UserPlus,
-    UserX,
     Maximize,
     Minimize,
     Search,
@@ -34,8 +33,6 @@ interface PosHeaderProps {
     setCustomerSearchQuery: (query: string) => void;
     onSearchCustomers: (query: string) => void;
     isCustomerLoading: boolean;
-    hasSearched: boolean;
-    setHasSearched: (val: boolean) => void;
     showCustomerSearch: boolean;
     setShowCustomerSearch: (show: boolean) => void;
     filteredCustomers: Customer[];
@@ -61,6 +58,10 @@ interface PosHeaderProps {
     onOpenSettings: () => void;
     restaurantSettings: any;
     deliveryMethodAccess?: string[];
+    onCreateCustomer?: () => void;
+    isCreatingCustomer?: boolean;
+    onUpdateCustomer?: () => void;
+    isUpdatingCustomer?: boolean;
 }
 
 const PosHeader: FC<PosHeaderProps> = ({
@@ -75,8 +76,6 @@ const PosHeader: FC<PosHeaderProps> = ({
     setCustomerSearchQuery,
     onSearchCustomers,
     isCustomerLoading,
-    hasSearched,
-    setHasSearched,
     showCustomerSearch,
     setShowCustomerSearch,
     filteredCustomers,
@@ -94,7 +93,11 @@ const PosHeader: FC<PosHeaderProps> = ({
     stationConfig,
     onOpenSettings,
     restaurantSettings,
-    deliveryMethodAccess
+    deliveryMethodAccess,
+    onCreateCustomer,
+    isCreatingCustomer,
+    onUpdateCustomer,
+    isUpdatingCustomer
 }) => {
     const [focusedIndex, setFocusedIndex] = useState(-1);
     const [activeSpeechField, setActiveSpeechField] = useState<string | null>(null);
@@ -102,7 +105,6 @@ const PosHeader: FC<PosHeaderProps> = ({
     const handleInputChange = (val: string) => {
         setCustomerSearchQuery(val);
         setFocusedIndex(-1);
-        setHasSearched(false);
 
         const cleanVal = val.trim();
         if (!cleanVal) {
@@ -114,11 +116,11 @@ const PosHeader: FC<PosHeaderProps> = ({
         if (isNumeric) {
             let clean = cleanVal.replace(/[\s-+]/g, '');
             if (clean.startsWith('92')) clean = '0' + clean.slice(2);
-            // Trigger search for full phone numbers OR potential daily order numbers (3-4 digits)
-            if (clean.length === 11 || (clean.length >= 3 && clean.length <= 4)) {
+            // Numeric search only for full 11-digit phone numbers
+            if (clean.length === 11) {
                 onSearchCustomers(clean);
             }
-        } else if (cleanVal.length >= 3) {
+        } else if (cleanVal.length >= 4) {
             onSearchCustomers(cleanVal);
         }
     };
@@ -334,7 +336,7 @@ const PosHeader: FC<PosHeaderProps> = ({
                             : 'text-text-muted hover:text-text-main hover:bg-surface-light'
                             }`}
                     >
-                        {isDetailsHidden ? <UserPlus className="w-4 h-4 lg:w-[18px] lg:h-[18px]" /> : <UserX className="w-4 h-4 lg:w-[18px] lg:h-[18px]" />}
+                        {isDetailsHidden ? <PlusCircle size={40} className="w-4 h-4" /> : <X size={40} className="w-4 h-4" />}
                     </button>
 
                     <button
@@ -353,52 +355,82 @@ const PosHeader: FC<PosHeaderProps> = ({
             {!isDetailsHidden && (
                 <div className="flex flex-col gap-2.5 lg:gap-4 animate-in fade-in slide-in-from-top-2 duration-300">
                     <div className="relative" ref={searchRef}>
-                        <div className="relative flex items-center">
-                            <div className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-500 w-4 h-4 z-10">
-                                {isCustomerLoading ? <Loader2 className="animate-spin text-primary" size={16} /> : <Search size={16} />}
+                        <div className="flex items-center gap-2">
+                            <div className="relative flex-1 group">
+                                <div className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-500 w-4 h-4 z-10">
+                                    {isCustomerLoading ? <Loader2 className="animate-spin text-primary" size={16} /> : <Search size={16} />}
+                                </div>
+                                <input
+                                    id="customer-search-input"
+                                    name="customerSearch"
+                                    aria-label="Search Customers"
+                                    type="text"
+                                    value={selectedCustomer ? selectedCustomer.displayName : customerSearchQuery}
+                                    onChange={(e) => handleInputChange(e.target.value)}
+                                    onKeyDown={handleKeyDown}
+                                    onFocus={() => customerSearchQuery && setShowCustomerSearch(true)}
+                                    placeholder="Name (4+ chars) or Phone (11 digits)"
+                                    className="w-full bg-dark/40 border border-border-subtle rounded-2xl py-3.5 lg:py-4.5 pl-10 pr-22 text-[10px] lg:text-sm text-text-main placeholder-text-muted focus:border-primary outline-none transition-all"
+                                />
+                                <div className="absolute right-2 top-1/2 -translate-y-1/2 flex items-center gap-1 z-10">
+                                    {isSupported && (
+                                        <button
+                                            onClick={() => triggerSpeech('search')}
+                                            className={`p-1.5 rounded-lg transition-all cursor-pointer ${isListening && activeSpeechField === 'search' ? 'bg-red-500 text-white animate-pulse' : 'bg-primary/10 text-primary hover:bg-primary/20'}`}
+                                            title="Voice Search"
+                                        >
+                                            {isListening && activeSpeechField === 'search' ? <MicOff size={14} /> : <Mic size={14} />}
+                                        </button>
+                                    )}
+                                    {customerSearchQuery && (
+                                        <button
+                                            onClick={() => {
+                                                setCustomerSearchQuery('');
+                                                setSelectedCustomer(null);
+                                                setShowCustomerSearch(false);
+                                            }}
+                                            className="p-1.5 text-text-muted hover:text-red-500 cursor-pointer"
+                                        >
+                                            <X size={14} />
+                                        </button>
+                                    )}
+                                    <button
+                                        onClick={() => onSearchCustomers(customerSearchQuery)}
+                                        className="p-1.5 bg-primary/10 hover:bg-primary/20 text-primary rounded-lg transition-all cursor-pointer"
+                                        title="Start Search"
+                                    >
+                                        <Search size={14} />
+                                    </button>
+                                </div>
                             </div>
-                            <input
-                                id="customer-search-input"
-                                name="customerSearch"
-                                aria-label="Search Customers"
-                                type="text"
-                                value={selectedCustomer ? selectedCustomer.displayName : customerSearchQuery}
-                                onChange={(e) => handleInputChange(e.target.value)}
-                                onKeyDown={handleKeyDown}
-                                onFocus={() => customerSearchQuery && setShowCustomerSearch(true)}
-                                placeholder="Lookup Name (3+ chars) or Phone (03...)"
-                                className="w-full bg-dark/40 border border-border-subtle rounded-2xl py-3.5 lg:py-4.5 pl-10 pr-20 text-[10px] lg:text-sm text-text-main placeholder-text-muted focus:border-primary outline-none transition-all"
-                            />
-                            <div className="absolute right-2 flex items-center gap-1 z-10">
-                                {isSupported && (
-                                    <button
-                                        onClick={() => triggerSpeech('search')}
-                                        className={`p-2 rounded-xl transition-all cursor-pointer ${isListening && activeSpeechField === 'search' ? 'bg-red-500 text-white animate-pulse' : 'bg-primary/10 text-primary hover:bg-primary/20'}`}
-                                        title="Voice Search"
-                                    >
-                                        {isListening && activeSpeechField === 'search' ? <MicOff size={16} /> : <Mic size={16} />}
-                                    </button>
-                                )}
-                                {customerSearchQuery && (
-                                    <button
-                                        onClick={() => {
-                                            setCustomerSearchQuery('');
-                                            setSelectedCustomer(null);
-                                            setShowCustomerSearch(false);
-                                        }}
-                                        className="p-2 text-text-muted hover:text-red-500 cursor-pointer"
-                                    >
-                                        <X size={16} />
-                                    </button>
-                                )}
+
+                            {/* Dynamic Action Button Outside Right */}
+                            {selectedCustomer ? (
                                 <button
-                                    onClick={() => onSearchCustomers(customerSearchQuery)}
-                                    className="p-2 bg-primary/10 hover:bg-primary/20 text-primary rounded-xl transition-all cursor-pointer"
-                                    title="Start Search"
+                                    onClick={onUpdateCustomer}
+                                    disabled={isUpdatingCustomer}
+                                    className={`flex items-center justify-center gap-2 h-[44px] lg:h-[54px] rounded-2xl text-[10px] font-black uppercase tracking-widest transition-all cursor-pointer shadow-lg shadow-blue-500/10 shrink-0 ${selectedCustomer.isBlocked
+                                            ? 'bg-red-500/20 text-red-500 hover:bg-red-500/30 px-3.5 lg:px-6'
+                                            : 'bg-blue-500/20 text-blue-500 hover:bg-blue-500/30 px-3.5 lg:px-6'
+                                        }`}
+                                    title={selectedCustomer.isBlocked ? 'Blocked User' : 'Update Profile'}
                                 >
-                                    <Search size={16} />
+                                    {isUpdatingCustomer ? <Loader2 className="animate-spin" size={16} /> : <Edit size={16} />}
+                                    <span className="hidden lg:inline">{selectedCustomer.isBlocked ? 'Blocked User' : 'Update Profile'}</span>
                                 </button>
-                            </div>
+                            ) : (
+                                formData.fullName && formData.phoneNumber && onCreateCustomer && (
+                                    <button
+                                        onClick={onCreateCustomer}
+                                        disabled={isCreatingCustomer}
+                                        className="flex items-center justify-center gap-2 h-[44px] lg:h-[54px] bg-primary text-black rounded-2xl text-[10px] font-black uppercase tracking-widest hover:bg-primary-dark transition-all shadow-lg shadow-primary/10 cursor-pointer shrink-0 px-3.5 lg:px-6"
+                                        title="Create Profile"
+                                    >
+                                        {isCreatingCustomer ? <Loader2 className="animate-spin" size={16} /> : <UserPlus size={16} />}
+                                        <span className="hidden lg:inline">Create Profile</span>
+                                    </button>
+                                )
+                            )}
                         </div>
 
                         {showCustomerSearch && filteredCustomers.length > 0 && (
@@ -420,27 +452,6 @@ const PosHeader: FC<PosHeaderProps> = ({
                                         </div>
                                     </button>
                                 ))}
-                            </div>
-                        )}
-
-                        {showCustomerSearch && hasSearched && filteredCustomers.length === 0 && !isCustomerLoading && (
-                            <div className="absolute top-full left-0 right-0 mt-2 bg-surface border border-border-subtle rounded-2xl shadow-2xl p-6 z-[100] flex flex-col items-center gap-3 animate-in fade-in zoom-in-95 duration-200">
-                                <div className="size-12 bg-surface-light rounded-full flex items-center justify-center text-text-muted">
-                                    <UserX size={24} />
-                                </div>
-                                <div className="text-center">
-                                    <p className="text-text-main font-bold text-xs">No Customer Found</p>
-                                    <p className="text-[10px] text-text-muted mt-1">Try a different name or complete number</p>
-                                </div>
-                                <button
-                                    onClick={() => {
-                                        setHasSearched(false);
-                                        setShowCustomerSearch(false);
-                                    }}
-                                    className="text-[9px] font-black text-primary uppercase tracking-widest hover:underline cursor-pointer"
-                                >
-                                    Dismiss
-                                </button>
                             </div>
                         )}
                     </div>
