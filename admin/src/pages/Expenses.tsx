@@ -127,7 +127,6 @@ export default function Expenses() {
             setInventoryItems(items);
         });
 
-        // Fetch Suppliers
         const supUnsubscribe = onSnapshot(collection(db, 'suppliers'), (snapshot) => {
             const data = snapshot.docs.map(doc => ({
                 id: doc.id,
@@ -136,16 +135,15 @@ export default function Expenses() {
             setSuppliers(data);
         });
 
-        // Fetch Staff
         const staffUnsubscribe = onSnapshot(collection(db, 'admins'), (snapshot) => {
             const data = snapshot.docs
                 .map(doc => ({
                     id: doc.id,
                     displayName: doc.data().displayName,
                     salary: doc.data().salary,
-                    role: doc.data().role // Get role for filtering
+                    role: doc.data().role
                 }))
-                .filter(doc => doc.displayName && doc.role !== 'superadmin') as Staff[]; // Exclude superadmin and empty names
+                .filter(doc => doc.displayName) as Staff[];
             setStaffList(data);
         });
 
@@ -211,7 +209,6 @@ export default function Expenses() {
 
         if (formData.linkedSupplierId) {
             data.linkedSupplierId = formData.linkedSupplierId;
-            // We don't necessarily store the transaction type in expense, but it was used for the ledger.
         }
 
         if (formData.linkedStaffId) {
@@ -224,7 +221,6 @@ export default function Expenses() {
                 let supplierRef: any = null;
                 let newSupplierBalance = 0;
 
-                // 1. READS FIRST
                 if (!editingExpense && formData.linkedInventoryId && formData.unitsBought > 0) {
                     const invRef = doc(db, 'inventory', formData.linkedInventoryId);
                     const invDoc = await transaction.get(invRef);
@@ -236,15 +232,12 @@ export default function Expenses() {
                     }
                 }
 
-                // Supplier Ledger Read
                 if (!editingExpense && formData.linkedSupplierId) {
                     supplierRef = doc(db, 'suppliers', formData.linkedSupplierId);
                     const supplierDoc = await transaction.get(supplierRef);
                     if (supplierDoc.exists()) {
                         const currentBal = (supplierDoc.data() as any).currentBalance || 0;
                         const val = Number(formData.amount);
-                        // BILL = Payable Increases (Purchased on credit)
-                        // PAYMENT = Payable Reduces (Paid to supplier)
                         if (formData.supplierTransactionType === 'BILL') {
                             newSupplierBalance = currentBal + val;
                         } else {
@@ -253,7 +246,6 @@ export default function Expenses() {
                     }
                 }
 
-                // 2. WRITES SECOND
                 if (editingExpense) {
                     transaction.update(doc(db, 'expenses', editingExpense.id), data);
                 } else {
@@ -268,13 +260,11 @@ export default function Expenses() {
                     }
 
                     if (supplierRef) {
-                        // Update Supplier Balance
                         transaction.update(supplierRef, {
                             currentBalance: newSupplierBalance,
                             updatedAt: Timestamp.now()
                         });
 
-                        // Create Supplier Transaction
                         const newTxRef = doc(collection(db, 'supplier_transactions'));
                         transaction.set(newTxRef, {
                             supplierId: formData.linkedSupplierId,
