@@ -4,7 +4,7 @@ import { useAuthStore } from '../../../store/useAuthStore';
 import { useOrderStore } from '../../../store/useOrderStore';
 import { ShoppingBag, RefreshCw, AlertCircle, ScrollText, Gift, ChevronDown, Truck, Store, MapPin, FileText } from 'lucide-react';
 
-export default function ActiveOrders() {
+export default function ActiveOrders({ isVisible = true }: { isVisible?: boolean }) {
     const { user } = useAuthStore();
     const {
         activeOrders: orders,
@@ -22,10 +22,10 @@ export default function ActiveOrders() {
     };
 
     useEffect(() => {
-        if (user) {
+        if (user && isVisible && orders.length === 0) {
             fetchOrders(user.uid);
         }
-    }, [user, fetchOrders]);
+    }, [user, fetchOrders, isVisible, orders.length]);
 
     const handleRefresh = async () => {
         if (!user) return;

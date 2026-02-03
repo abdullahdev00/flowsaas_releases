@@ -19,6 +19,8 @@ interface UserProfile {
     favorites: string[]; // Array of Product IDs
     photoURL?: string;
     isBlocked?: boolean;
+    isLedgerEnabled?: boolean;
+    ledgerBalance?: number;
     createdAt?: any;
     updatedAt?: any;
 }

@@ -33,29 +33,29 @@ export default function ProfileHeader() {
     if (!user) return null;
 
     return (
-        <section className="bg-surface p-6 md:p-8 rounded-2xl border border-dark/10 mb-8 relative overflow-hidden group shadow-sm">
-            <div className="absolute top-0 right-0 p-4 opacity-5 group-hover:opacity-10 transition-opacity">
-                <ShieldCheck className="size-24 text-primary" />
+        <section className="bg-surface p-5 md:p-6 rounded-[1.5rem] border border-dark/10 mb-6 relative overflow-hidden group shadow-sm">
+            <div className="absolute top-0 right-0 p-4 opacity-5 group-hover:opacity-10 transition-opacity pointer-events-none">
+                <ShieldCheck className="size-20 text-primary" />
             </div>
-            <div className="flex flex-col md:flex-row gap-6 items-center md:items-start relative z-10">
+            <div className="flex flex-col md:flex-row gap-5 items-center md:items-start relative z-10">
                 <div
-                    className="bg-center bg-no-repeat bg-cover rounded-full w-24 h-24 md:w-32 md:h-32 border-4 border-dark/5 shrink-0 shadow-lg"
+                    className="bg-center bg-no-repeat bg-cover rounded-2xl w-20 h-20 md:w-24 md:h-24 border-2 border-dark/5 shrink-0 shadow-md"
                     role="img"
                     aria-label="Detailed user profile picture"
                     style={{ backgroundImage: `url("${user.photoURL || 'https://lh3.googleusercontent.com/aida-public/AB6AXuAv1pf_ymkxpvBvgYQxJ99t_1cKhVRPzdLy2Fgoi3OE34TjFfWUqi6EfCdNRIPq0Bz3qo7KJ_fMAAkLpgjYNe9cd3YdrR4pqF8aTBZqjxkoArO0fgVGBimx4tzk5u6J-8TyS3onNQ8c-WlWUYalbYDw-KxCOciMlgYsvF3XECoCTr38zdS57kRtBrC7Dn6E1sGnMrUWfI0bSo02QHENXJu4pla9XzDgzMbZsWq7zOmLDd-Kd0g8I4t1YSgSu9mxaTLvvQVzW7fi0nA'}")` }}
                 ></div>
-                <div className="flex flex-col gap-2 text-center md:text-left flex-1 justify-center">
-                    <div className="flex flex-col md:flex-row md:items-center gap-2 md:gap-4">
-                        <h2 className="text-main text-2xl font-bold">{user.displayName || "Valued Customer"}</h2>
+                <div className="flex flex-col gap-1 text-center md:text-left flex-1 justify-center">
+                    <div className="flex flex-col md:flex-row md:items-center gap-1 md:gap-3">
+                        <h2 className="text-main text-xl font-bold">{user.displayName || "Valued Customer"}</h2>
                     </div>
-                    <p className="text-muted">Member since {new Date(user.metadata.creationTime || Date.now()).toLocaleDateString()}</p>
+                    <p className="text-muted text-[11px] font-medium opacity-80 uppercase tracking-wider">Member since {new Date(user.metadata.creationTime || Date.now()).toLocaleDateString()}</p>
                 </div>
                 <div className="flex flex-wrap items-center gap-3 shrink-0 h-fit self-center md:self-start justify-center md:justify-end">
                     <button
                         onClick={handleLogoutClick}
-                        className="bg-transparent hover:bg-danger/5 text-danger border border-danger/20 hover:border-danger/40 px-5 py-2.5 rounded-full text-sm font-black uppercase tracking-widest transition-all transition-colors flex items-center gap-2 cursor-pointer"
+                        className="bg-darker hover:bg-danger/5 text-danger border border-danger/10 hover:border-danger/30 px-4 py-2 rounded-full text-[10px] font-black uppercase tracking-widest transition-all flex items-center gap-2 cursor-pointer shadow-sm"
                     >
-                        <LogOut size={18} /> Logout
+                        <LogOut size={14} /> Logout
                     </button>
                 </div>
             </div>

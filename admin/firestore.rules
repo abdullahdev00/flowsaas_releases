@@ -62,10 +62,15 @@ service cloud.firestore {
                     && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['isBlocked', 'role', 'createdAt', 'email']);
     }
 
-    // Orders Collection: Private to the customer, but admins can manage status
+    // Orders Collection: Private to the customer
     match /orders/{orderId} {
       allow create: if request.auth != null && request.resource.data.uid == request.auth.uid;
-      allow read: if isOrderOwner();
+      allow read: if request.auth != null && (resource.data.uid == request.auth.uid || isAdmin());
+    }
+
+    // Ledger Settlements: Private to the customer
+    match /ledger_settlements/{settlementId} {
+      allow read: if request.auth != null && (resource.data.customerId == request.auth.uid || isAdmin());
     }
 
     // Promo Security: Per-user rate limiting for coupons
