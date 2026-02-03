@@ -42,7 +42,7 @@ const ALL_PAGE_IDS = [
 ];
 
 export default function StaffManagement() {
-    const { role, user } = useAuth();
+    const { role, user, name } = useAuth();
     const { searchQuery } = useSearch();
 
     // State
@@ -143,7 +143,7 @@ export default function StaffManagement() {
                 month: monthStr,
                 status,
                 markedAt: serverTimestamp(),
-                markedBy: user?.email || 'admin'
+                markedBy: name || user?.displayName || user?.email || 'admin'
             };
 
             if (status === 'present' || status === 'half-day') {

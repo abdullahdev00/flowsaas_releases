@@ -93,7 +93,11 @@ export default function OrderReceipts({ order, settings, receiptSettings, printT
                             </div>
                             <div className="flex justify-between gap-2">
                                 <span className="shrink-0">Payment:</span>
-                                <span className="text-right uppercase font-black">{order.paymentStatus === 'paid' ? 'PAID' : 'UNPAID'}</span>
+                                <span className="text-right uppercase font-black">
+                                    {order.paymentMethod === 'ledger' || order.paymentStatus === 'ledger'
+                                        ? (order.paymentStatus === 'paid' ? 'PAID (KHATA)' : 'UNPAID (KHATA)')
+                                        : (order.paymentStatus === 'paid' ? 'PAID' : 'UNPAID')}
+                                </span>
                             </div>
                             <div className="flex justify-between gap-2 text-[15px] font-black uppercase border-b border-black py-1">
                                 <span className="shrink-0">Type:</span>

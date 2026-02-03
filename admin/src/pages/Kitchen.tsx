@@ -43,7 +43,7 @@ export interface KitchenOrder {
 }
 
 export default function Kitchen() {
-    const { user, role, categoryAccess } = useAuth();
+    const { user, role, categoryAccess, name } = useAuth();
     const { settings, features } = useConfig();
     const { searchQuery } = useSearch();
     const [orders, setOrders] = useState<KitchenOrder[]>([]);
@@ -244,7 +244,7 @@ export default function Kitchen() {
         try {
             const staffInfo = {
                 uid: user?.uid || 'unknown',
-                name: user?.displayName || user?.email?.split('@')[0] || 'Kitchen Staff',
+                name: name || user?.displayName || user?.email?.split('@')[0] || 'Kitchen Staff',
                 at: new Date()
             };
 
@@ -318,7 +318,7 @@ export default function Kitchen() {
         try {
             const staffInfo = {
                 uid: user?.uid || 'unknown',
-                name: user?.displayName || user?.email?.split('@')[0] || 'Kitchen Staff',
+                name: name || user?.displayName || user?.email?.split('@')[0] || 'Kitchen Staff',
                 at: new Date()
             };
 
@@ -385,7 +385,7 @@ export default function Kitchen() {
         try {
             const staffInfo = {
                 uid: user?.uid || 'unknown',
-                name: user?.displayName || user?.email?.split('@')[0] || 'Kitchen Staff',
+                name: name || user?.displayName || user?.email?.split('@')[0] || 'Kitchen Staff',
                 at: new Date()
             };
 

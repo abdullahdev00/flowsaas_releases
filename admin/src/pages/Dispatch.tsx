@@ -472,7 +472,7 @@ export default function Dispatch() {
         try {
             const staffInfo = {
                 uid: user?.uid || 'unknown',
-                name: user?.displayName || user?.email?.split('@')[0] || 'Staff'
+                name: name || user?.displayName || user?.email?.split('@')[0] || 'Staff'
             };
 
             const order = orders.find(o => o.id === orderId);

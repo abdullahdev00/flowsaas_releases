@@ -43,7 +43,7 @@ import type { MenuItem, Category, Customer, Table, CartItem, OrderType, Variant 
 
 export default function OrderTaker() {
     const { searchQuery } = useSearch();
-    const { user, deliveryMethodAccess, categoryAccess, role } = useAuth();
+    const { user, deliveryMethodAccess, categoryAccess, role, name } = useAuth();
     const { settings: globalSettings, receiptSettings } = useConfig();
     const [menuItems, setMenuItems] = useState<MenuItem[]>([]);
     const [categories, setCategories] = useState<Category[]>([]);
@@ -542,7 +542,7 @@ export default function OrderTaker() {
         setIsPlacing(true);
 
         try {
-            const staff = { uid: user?.uid || 'unknown', name: user?.displayName || user?.email?.split('@')[0] || 'Staff', email: user?.email || 'N/A' };
+            const staff = { uid: user?.uid || 'unknown', name: name || user?.displayName || user?.email?.split('@')[0] || 'Staff', email: user?.email || 'N/A' };
             const finalFullName = selectedCustomer ? selectedCustomer.displayName : (formData.fullName || 'Counter Customer');
             const finalPhone = selectedCustomer ? selectedCustomer.phoneNumber : (formData.phoneNumber || '0000000000');
             const finalWhatsapp = selectedCustomer ? selectedCustomer.whatsappNumber : (formData.whatsappNumber || '0000000000');

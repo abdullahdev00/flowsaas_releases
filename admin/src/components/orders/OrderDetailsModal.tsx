@@ -36,7 +36,7 @@ interface OrderDetailsModalProps {
 }
 
 export default function OrderDetailsModal({ order: initialOrder, onClose }: OrderDetailsModalProps) {
-    const { user, role } = useAuth();
+    const { user, role, name } = useAuth();
     const { settings, receiptSettings } = useConfig();
     const [order, setOrder] = useState(initialOrder);
     if (!order) return null;
@@ -85,7 +85,7 @@ export default function OrderDetailsModal({ order: initialOrder, onClose }: Orde
             const orderRef = doc(db, 'orders', id);
             const staffInfo = {
                 uid: user?.uid || 'unknown',
-                name: user?.displayName || user?.email?.split('@')[0] || 'Staff',
+                name: name || user?.displayName || user?.email?.split('@')[0] || 'Staff',
                 at: new Date()
             };
 
@@ -319,7 +319,9 @@ export default function OrderDetailsModal({ order: initialOrder, onClose }: Orde
                                         <div className="text-right">
                                             <p className="text-[7px] text-text-muted font-black uppercase tracking-widest leading-none mb-1">Status</p>
                                             <span className={`text-[10px] font-black uppercase tracking-widest ${paymentStatus === 'paid' ? 'text-green-500' : 'text-orange-500'}`}>
-                                                {paymentStatus === 'paid' ? 'Paid' : 'Unpaid'}
+                                                {order.paymentMethod === 'ledger' || paymentStatus === 'ledger'
+                                                    ? (paymentStatus === 'paid' ? 'Paid (Khata)' : 'Unpaid (Khata)')
+                                                    : (paymentStatus === 'paid' ? 'Paid' : 'Unpaid')}
                                             </span>
                                         </div>
                                     </div>
