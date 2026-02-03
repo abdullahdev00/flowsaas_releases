@@ -94,6 +94,7 @@ export default function OrderTaker() {
     const [formData, setFormData] = useState({ fullName: '', phoneNumber: '', whatsappNumber: '', address: '' });
     const [isCreatingCustomer, setIsCreatingCustomer] = useState(false);
     const [isUpdatingCustomer, setIsUpdatingCustomer] = useState(false);
+    const [customerActionStatus, setCustomerActionStatus] = useState<'idle' | 'loading' | 'success' | 'error'>('idle');
     const searchRef = useRef<HTMLDivElement>(null);
     const [activeTab, setActiveTab] = useState<'menu' | 'cart'>('menu');
     const [isFullScreen, setIsFullScreen] = useState(false);
@@ -425,6 +426,7 @@ export default function OrderTaker() {
             return;
         }
         setIsCreatingCustomer(true);
+        setCustomerActionStatus('loading');
         try {
             // Clean phone for check
             let cleanPhone = formData.phoneNumber.replace(/[\s-+]/g, '');
@@ -453,11 +455,13 @@ export default function OrderTaker() {
 
             await setDoc(newUserRef, customerData);
             setSelectedCustomer(customerData as Customer);
-            setAlertModal({ isOpen: true, title: 'Success', message: "Customer profile created and linked to this order.", type: 'success' });
+            setCustomerActionStatus('success');
+            setTimeout(() => setCustomerActionStatus('idle'), 3000);
             setSearchCache({});
         } catch (e) {
             console.error(e);
-            setAlertModal({ isOpen: true, title: 'Error', message: "Failed to create customer profile.", type: 'error' });
+            setCustomerActionStatus('error');
+            setTimeout(() => setCustomerActionStatus('idle'), 3000);
         } finally {
             setIsCreatingCustomer(false);
         }
@@ -470,6 +474,7 @@ export default function OrderTaker() {
             return;
         }
         setIsUpdatingCustomer(true);
+        setCustomerActionStatus('loading');
         try {
             const userRef = doc(db, 'users', selectedCustomer.id);
             const updateData: any = {
@@ -490,11 +495,13 @@ export default function OrderTaker() {
 
             await updateDoc(userRef, updateData);
             setSelectedCustomer(prev => prev ? ({ ...prev, ...updateData }) : null);
-            setAlertModal({ isOpen: true, title: 'Updated', message: "Customer profile updated successfully.", type: 'success' });
+            setCustomerActionStatus('success');
+            setTimeout(() => setCustomerActionStatus('idle'), 3000);
             setSearchCache({});
         } catch (e) {
             console.error(e);
-            setAlertModal({ isOpen: true, title: 'Error', message: "Failed to update customer profile.", type: 'error' });
+            setCustomerActionStatus('error');
+            setTimeout(() => setCustomerActionStatus('idle'), 3000);
         } finally {
             setIsUpdatingCustomer(false);
         }
@@ -676,7 +683,7 @@ export default function OrderTaker() {
                         }
                     }
 
-                    if (user?.email && role !== 'superadmin') {
+                    if (user?.email) {
                         const prevStatus = originalOrder?.paymentStatus || 'unpaid';
 
 
@@ -769,6 +776,7 @@ export default function OrderTaker() {
                         isCreatingCustomer={isCreatingCustomer}
                         onUpdateCustomer={handleUpdateCustomer}
                         isUpdatingCustomer={isUpdatingCustomer}
+                        customerActionStatus={customerActionStatus}
                     />
                 ) : (
                     <button onClick={() => setShowStationSettings(true)} className="absolute top-2 right-2 z-50 size-10 bg-primary/20 backdrop-blur-md border border-primary/20 rounded-full flex items-center justify-center text-primary hover:bg-primary/30 transition-all cursor-pointer shadow-xl shadow-primary/10" title="Open Station Settings (Header Hidden)"><SettingsIcon size={20} className="animate-pulse" /></button>

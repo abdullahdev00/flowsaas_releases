@@ -17,7 +17,9 @@ import {
     Loader2,
     Settings,
     Mic,
-    MicOff
+    MicOff,
+    Check,
+    AlertCircle
 } from 'lucide-react';
 import type { OrderType, Table, Customer } from './types';
 
@@ -62,6 +64,7 @@ interface PosHeaderProps {
     isCreatingCustomer?: boolean;
     onUpdateCustomer?: () => void;
     isUpdatingCustomer?: boolean;
+    customerActionStatus?: 'idle' | 'loading' | 'success' | 'error';
 }
 
 const PosHeader: FC<PosHeaderProps> = ({
@@ -97,7 +100,8 @@ const PosHeader: FC<PosHeaderProps> = ({
     onCreateCustomer,
     isCreatingCustomer,
     onUpdateCustomer,
-    isUpdatingCustomer
+    isUpdatingCustomer,
+    customerActionStatus = 'idle'
 }) => {
     const [focusedIndex, setFocusedIndex] = useState(-1);
     const [activeSpeechField, setActiveSpeechField] = useState<string | null>(null);
@@ -408,26 +412,50 @@ const PosHeader: FC<PosHeaderProps> = ({
                             {selectedCustomer ? (
                                 <button
                                     onClick={onUpdateCustomer}
-                                    disabled={isUpdatingCustomer}
-                                    className={`flex items-center justify-center gap-2 h-[44px] lg:h-[54px] rounded-2xl text-[10px] font-black uppercase tracking-widest transition-all cursor-pointer shadow-lg shadow-blue-500/10 shrink-0 ${selectedCustomer.isBlocked
-                                            ? 'bg-red-500/20 text-red-500 hover:bg-red-500/30 px-3.5 lg:px-6'
-                                            : 'bg-blue-500/20 text-blue-500 hover:bg-blue-500/30 px-3.5 lg:px-6'
+                                    disabled={isUpdatingCustomer || (customerActionStatus !== 'idle' && customerActionStatus !== 'loading')}
+                                    className={`flex items-center justify-center gap-2 h-[44px] lg:h-[54px] rounded-2xl text-[10px] font-black uppercase tracking-widest transition-all cursor-pointer shadow-lg shrink-0 ${customerActionStatus === 'success'
+                                            ? 'bg-green-500 text-white shadow-green-500/20 px-3.5 lg:px-6'
+                                            : customerActionStatus === 'error'
+                                                ? 'bg-red-500 text-white shadow-red-500/20 px-3.5 lg:px-6'
+                                                : selectedCustomer.isBlocked
+                                                    ? 'bg-red-500/20 text-red-500 hover:bg-red-500/30 shadow-red-500/10 px-3.5 lg:px-6'
+                                                    : 'bg-blue-500/20 text-blue-500 hover:bg-blue-500/30 shadow-blue-500/20 px-3.5 lg:px-6'
                                         }`}
                                     title={selectedCustomer.isBlocked ? 'Blocked User' : 'Update Profile'}
                                 >
-                                    {isUpdatingCustomer ? <Loader2 className="animate-spin" size={16} /> : <Edit size={16} />}
-                                    <span className="hidden lg:inline">{selectedCustomer.isBlocked ? 'Blocked User' : 'Update Profile'}</span>
+                                    {customerActionStatus === 'loading' ? <Loader2 className="animate-spin" size={16} /> :
+                                        customerActionStatus === 'success' ? <Check size={16} /> :
+                                            customerActionStatus === 'error' ? <AlertCircle size={16} /> :
+                                                <Edit size={16} />}
+
+                                    <span className="hidden lg:inline">
+                                        {customerActionStatus === 'success' ? 'Saved!' :
+                                            customerActionStatus === 'error' ? 'Failed' :
+                                                selectedCustomer.isBlocked ? 'Blocked User' : 'Update Profile'}
+                                    </span>
                                 </button>
                             ) : (
                                 formData.fullName && formData.phoneNumber && onCreateCustomer && (
                                     <button
                                         onClick={onCreateCustomer}
-                                        disabled={isCreatingCustomer}
-                                        className="flex items-center justify-center gap-2 h-[44px] lg:h-[54px] bg-primary text-black rounded-2xl text-[10px] font-black uppercase tracking-widest hover:bg-primary-dark transition-all shadow-lg shadow-primary/10 cursor-pointer shrink-0 px-3.5 lg:px-6"
+                                        disabled={isCreatingCustomer || (customerActionStatus !== 'idle' && customerActionStatus !== 'loading')}
+                                        className={`flex items-center justify-center gap-2 h-[44px] lg:h-[54px] rounded-2xl text-[10px] font-black uppercase tracking-widest transition-all shadow-lg cursor-pointer shrink-0 px-3.5 lg:px-6 ${customerActionStatus === 'success'
+                                                ? 'bg-green-500 text-white shadow-green-500/20'
+                                                : customerActionStatus === 'error'
+                                                    ? 'bg-red-500 text-white shadow-red-500/20'
+                                                    : 'bg-primary text-black hover:bg-primary-dark shadow-primary/10'
+                                            }`}
                                         title="Create Profile"
                                     >
-                                        {isCreatingCustomer ? <Loader2 className="animate-spin" size={16} /> : <UserPlus size={16} />}
-                                        <span className="hidden lg:inline">Create Profile</span>
+                                        {customerActionStatus === 'loading' ? <Loader2 className="animate-spin" size={16} /> :
+                                            customerActionStatus === 'success' ? <Check size={16} /> :
+                                                customerActionStatus === 'error' ? <AlertCircle size={16} /> :
+                                                    <UserPlus size={16} />}
+                                        <span className="hidden lg:inline">
+                                            {customerActionStatus === 'success' ? 'Created!' :
+                                                customerActionStatus === 'error' ? 'Failed' :
+                                                    'Create Profile'}
+                                        </span>
                                     </button>
                                 )
                             )}
