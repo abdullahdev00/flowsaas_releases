@@ -15,6 +15,7 @@ import { usePlan } from '../../context/PlanContext';
 import PlanModal from './PlanModal';
 import { db } from '../../firebase';
 import QRScannerModal from '../common/QRScannerModal';
+import BackgroundScanner from '../common/BackgroundScanner';
 import {
     ChevronDown,
     Camera,
@@ -42,7 +43,8 @@ import {
     MoreVertical,
     Settings2,
     ToggleLeft,
-    ToggleRight
+    ToggleRight,
+    Zap
 } from 'lucide-react';
 import { useNotificationStore } from '../../store/useNotificationStore';
 
@@ -80,7 +82,6 @@ export default function Header({ onMenuClick, onOpenShortcuts }: HeaderProps) {
     } = useNotificationStore();
     const count = unreadCount();
 
-    const { features } = useConfig();
     const [isAutomationMode, setIsAutomationMode] = useState(false);
 
     const handleGlobalSpeechResult = useCallback((transcript: string, isFinal: boolean) => {
@@ -146,6 +147,9 @@ export default function Header({ onMenuClick, onOpenShortcuts }: HeaderProps) {
 
     // --- New Universal Search Modes & FAB Logic ---
     const [isScannerOpen, setIsScannerOpen] = useState(false);
+    const [isUltraFast, setIsUltraFast] = useState(() => {
+        return localStorage.getItem('qr_ultra_fast') === 'true';
+    });
     const [searchMode, setSearchMode] = useState<'voice' | 'camera'>(() => {
         return (localStorage.getItem('active_search_mode') as 'voice' | 'camera') || 'voice';
     });
@@ -162,6 +166,10 @@ export default function Header({ onMenuClick, onOpenShortcuts }: HeaderProps) {
         localStorage.setItem('show_search_fab', String(showFAB));
     }, [showFAB]);
 
+    useEffect(() => {
+        localStorage.setItem('qr_ultra_fast', String(isUltraFast));
+    }, [isUltraFast]);
+
     // Safety cleanup: Stop mic if switching to camera
     useEffect(() => {
         if (searchMode === 'camera' && isListening) {
@@ -171,9 +179,14 @@ export default function Header({ onMenuClick, onOpenShortcuts }: HeaderProps) {
 
     const handleFABClick = () => {
         if (searchMode === 'camera') {
+            if (isUltraFast) {
+                setIsUltraFast(false);
+                return;
+            }
             setIsScannerOpen(true);
         } else {
-            startListening();
+            if (isListening) stopListening();
+            else startListening();
         }
     };
 
@@ -229,7 +242,7 @@ export default function Header({ onMenuClick, onOpenShortcuts }: HeaderProps) {
                 <div className="flex flex-1 min-w-0 sm:min-w-[200px] md:min-w-[400px] max-w-2xl relative group">
                     <Search className="absolute left-3 md:left-4 top-1/2 -translate-y-1/2 text-text-muted group-focus-within:text-primary transition-colors text-lg md:text-xl" size={20} />
                     <input
-                        className={`w-full bg-surface-light border border-border-subtle rounded-xl md:rounded-2xl py-2 md:py-2.5 pl-10 md:pl-12 text-[10px] md:text-sm text-text-main placeholder-text-muted/50 focus:ring-1 focus:ring-primary focus:border-primary/50 outline-none transition-all group-hover:bg-surface-lighter ${features.speechSearch && speechSupported && searchQuery ? 'pr-20 md:pr-24' : 'pr-12 md:pr-14'}`}
+                        className={`w-full bg-surface-light border border-border-subtle rounded-xl md:rounded-2xl py-2 md:py-2.5 pl-10 md:pl-12 text-[10px] md:text-sm text-text-main placeholder-text-muted/50 focus:ring-1 focus:ring-primary focus:border-primary/50 outline-none transition-all group-hover:bg-surface-lighter ${searchQuery ? 'pr-32 md:pr-36' : 'pr-24 md:pr-28'}`}
                         placeholder={getPlaceholder()}
                         type="text"
                         value={searchQuery}
@@ -253,7 +266,10 @@ export default function Header({ onMenuClick, onOpenShortcuts }: HeaderProps) {
                                 className="flex items-center gap-1.5 px-2 py-1.5 bg-surface border border-border-subtle rounded-xl hover:border-primary/50 transition-all cursor-pointer group/modedrop"
                             >
                                 {searchMode === 'camera' ? (
-                                    <Camera size={14} className="text-primary" />
+                                    <div className="flex items-center gap-1">
+                                        <Camera size={14} className="text-primary" />
+                                        {isUltraFast && <Zap size={10} className="text-yellow-500 fill-yellow-500 animate-pulse" />}
+                                    </div>
                                 ) : isAutomationMode ? (
                                     <Timer size={14} className="text-primary animate-spin" />
                                 ) : (
@@ -294,6 +310,21 @@ export default function Header({ onMenuClick, onOpenShortcuts }: HeaderProps) {
                                                 <span>Camera (QR Scan)</span>
                                             </button>
 
+                                            {searchMode === 'camera' && (
+                                                <button
+                                                    onClick={() => { setIsUltraFast(!isUltraFast); }}
+                                                    className={`w-full flex items-center justify-between p-2.5 rounded-xl transition-all text-[10px] font-black uppercase tracking-widest ${isUltraFast ? 'bg-yellow-500/10 text-yellow-500' : 'text-text-muted hover:bg-surface-lighter'}`}
+                                                >
+                                                    <div className="flex items-center gap-3">
+                                                        <Zap size={16} className={isUltraFast ? 'fill-yellow-500' : ''} />
+                                                        <span>Ultra-Fast Mode</span>
+                                                    </div>
+                                                    <div className={`w-8 h-4 rounded-full relative transition-colors ${isUltraFast ? 'bg-yellow-500' : 'bg-dark/40'}`}>
+                                                        <div className={`absolute top-0.5 size-3 bg-white rounded-full transition-all ${isUltraFast ? 'right-0.5' : 'left-0.5'}`}></div>
+                                                    </div>
+                                                </button>
+                                            )}
+
                                             <div className="h-px bg-border-subtle my-1"></div>
 
                                             {/* FAB Toggle */}
@@ -318,13 +349,18 @@ export default function Header({ onMenuClick, onOpenShortcuts }: HeaderProps) {
                         {/* Quick Trigger Button - Right inside the search bar */}
                         <button
                             onClick={handleFABClick}
-                            className={`flex items-center justify-center p-1.5 md:p-2 rounded-xl border border-border-subtle transition-all cursor-pointer ${isListening || isScannerOpen
-                                ? 'bg-red-500 text-white shadow-lg shadow-red-500/20 animate-pulse'
+                            className={`flex items-center justify-center p-1.5 md:p-2 rounded-xl border border-border-subtle transition-all cursor-pointer ${isListening || isScannerOpen || (searchMode === 'camera' && isUltraFast)
+                                ? 'bg-red-500 text-white shadow-lg shadow-red-500/20'
                                 : 'bg-surface text-text-muted hover:text-primary hover:border-primary/50'
                                 }`}
                             title={`Execute ${searchMode === 'camera' ? 'QR Scan' : 'Voice Search'} (Alt + Q)`}
                         >
-                            {searchMode === 'camera' ? <Camera size={16} /> : (isListening ? <MicOff size={16} /> : <Mic size={16} />)}
+                            {searchMode === 'camera' ? (
+                                <div className="relative">
+                                    <Camera size={16} />
+                                    {isUltraFast && <Zap size={8} className="absolute -top-1 -right-1 text-yellow-500 fill-yellow-500 animate-pulse" />}
+                                </div>
+                            ) : (isListening ? <MicOff size={16} /> : <Mic size={16} />)}
                         </button>
                     </div>
                 </div>
@@ -821,11 +857,19 @@ export default function Header({ onMenuClick, onOpenShortcuts }: HeaderProps) {
                         }}
                     />
 
+                    {/* Background Scanner for Ultra-Fast Mode */}
+                    <BackgroundScanner
+                        enabled={searchMode === 'camera' && isUltraFast}
+                        onScan={(data) => {
+                            setSearchQuery(data);
+                        }}
+                    />
+
                     {/* Floating Action Button (FAB) */}
                     {showFAB && (
                         <button
                             onClick={handleFABClick}
-                            className={`fixed bottom-8 right-8 z-[9999] size-14 md:size-20 rounded-full flex items-center justify-center text-black shadow-2xl transition-all duration-500 hover:scale-110 active:scale-90 animate-in slide-in-from-bottom-20 cursor-pointer ${isListening || isScannerOpen
+                            className={`fixed bottom-8 right-8 z-[9999] size-14 md:size-20 rounded-full flex items-center justify-center text-black shadow-2xl transition-all duration-500 hover:scale-110 active:scale-90 animate-in slide-in-from-bottom-20 cursor-pointer ${isListening || isScannerOpen || (searchMode === 'camera' && isUltraFast)
                                 ? 'bg-red-500 text-white animate-pulse ring-4 ring-red-500/20'
                                 : 'bg-primary shadow-primary/40'
                                 }`}
