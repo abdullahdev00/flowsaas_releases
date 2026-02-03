@@ -30,6 +30,24 @@ export default function Profile() {
                     <PersonalInfo />
                 </ProfileSection>
 
+                <ProfileSection
+                    id="addresses"
+                    title="Saved Addresses"
+                    icon={<MapPin size={24} />}
+                    subtitle="Your delivery destinations"
+                >
+                    <SavedAddresses />
+                </ProfileSection>
+
+                <ProfileSection
+                    id="orders"
+                    title="Active Orders"
+                    icon={<ShoppingBag size={24} />}
+                    subtitle="Live tracking of your current orders"
+                >
+                    {(isOpen: boolean) => <ActiveOrders isVisible={isOpen} />}
+                </ProfileSection>
+
                 {profile?.isLedgerEnabled && (
                     <ProfileSection
                         id="khata"
@@ -42,30 +60,12 @@ export default function Profile() {
                 )}
 
                 <ProfileSection
-                    id="orders"
-                    title="Active Orders"
-                    icon={<ShoppingBag size={24} />}
-                    subtitle="Live tracking of your current orders"
-                >
-                    {(isOpen: boolean) => <ActiveOrders isVisible={isOpen} />}
-                </ProfileSection>
-
-                <ProfileSection
                     id="favorites"
-                    title="Favorite Flavors"
+                    title="Favorite Items"
                     icon={<Heart size={24} />}
                     subtitle="Items you love the most"
                 >
                     <FavoriteProducts />
-                </ProfileSection>
-
-                <ProfileSection
-                    id="addresses"
-                    title="Saved Addresses"
-                    icon={<MapPin size={24} />}
-                    subtitle="Your delivery destinations"
-                >
-                    <SavedAddresses />
                 </ProfileSection>
             </main>
         </div>

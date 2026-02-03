@@ -84,8 +84,6 @@ export default function LedgerInfo({ isVisible = true }: { isVisible?: boolean }
 
     if (!profile?.isLedgerEnabled) return null;
 
-    const totalSettledAmount = settlements.reduce((sum, s) => sum + (s.amount || 0), 0);
-
     return (
         <section className="flex flex-col gap-6 animate-in fade-in slide-in-from-bottom-4 duration-700">
             <div className="flex flex-col sm:flex-row items-center justify-between border-b border-dark/10 pb-4 mb-2 gap-4 text-center sm:text-left">
@@ -96,49 +94,28 @@ export default function LedgerInfo({ isVisible = true }: { isVisible?: boolean }
                     </h3>
                     <p className="text-[10px] text-muted font-black uppercase tracking-widest">Verified khata records & loyalty credit</p>
                 </div>
-
-                <div className="flex items-center gap-4 bg-darker p-4 rounded-2xl border border-dark/10 shadow-inner">
-                    <div className="text-right">
-                        <p className="text-[8px] text-muted font-black uppercase tracking-widest leading-none mb-1.5 opacity-60">Payable Balance</p>
-                        <p className="text-2xl font-black text-main tracking-tighter italic">{profile.ledgerBalance?.toFixed(0) || 0}</p>
-                    </div>
-                    <div className="size-12 bg-primary/10 rounded-xl flex items-center justify-center text-primary border border-primary/20 shadow-lg shadow-primary/5">
-                        <CreditCard size={22} />
-                    </div>
-                </div>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div className="bg-darker rounded-[2rem] p-6 border border-dark/10 flex flex-col items-center justify-center text-center gap-2 group hover:border-primary/20 transition-all shadow-sm">
                     <div className="size-12 rounded-2xl bg-orange-500/10 border border-orange-500/20 flex items-center justify-center text-orange-500 mb-2">
                         <Clock size={24} />
                     </div>
                     <div>
-                        <p className="text-[9px] text-muted font-black uppercase tracking-widest mb-1">Unpaid Orders</p>
-                        <h4 className="text-2xl font-black text-main">{unpaidOrders.length}</h4>
-                        <p className="text-[8px] text-muted font-bold uppercase mt-1 italic tracking-tight">Active Pending Duels</p>
+                        <p className="text-[9px] text-muted font-black uppercase tracking-widest mb-1">Pending Orders</p>
+                        <h4 className="text-2xl font-black text-main tracking-tighter">{unpaidOrders.length}</h4>
+                        <p className="text-[8px] text-muted font-bold uppercase mt-1 italic tracking-tight">Orders to be cleared</p>
                     </div>
                 </div>
 
                 <div className="bg-darker rounded-[2rem] p-6 border border-dark/10 flex flex-col items-center justify-center text-center gap-2 group hover:border-primary/20 transition-all shadow-sm">
-                    <div className="size-12 rounded-2xl bg-green-500/10 border border-green-500/20 flex items-center justify-center text-green-500 mb-2">
-                        <CheckCircle size={24} />
-                    </div>
-                    <div>
-                        <p className="text-[9px] text-muted font-black uppercase tracking-widest mb-1">Total Clearances</p>
-                        <h4 className="text-2xl font-black text-main">{settlements.length}</h4>
-                        <p className="text-[8px] text-muted font-bold uppercase mt-1 italic tracking-tight">Lifetime Transactions</p>
-                    </div>
-                </div>
-
-                <div className="bg-darker rounded-[2rem] p-6 border border-dark/10 flex flex-col items-center justify-center text-center gap-2 group hover:border-primary/20 transition-all md:col-span-2 lg:col-span-1 shadow-sm">
                     <div className="size-12 rounded-2xl bg-primary/10 border border-primary/20 flex items-center justify-center text-primary mb-2">
-                        <History size={24} />
+                        <CreditCard size={24} />
                     </div>
                     <div>
-                        <p className="text-[9px] text-muted font-black uppercase tracking-widest mb-1">Lifetime Payments</p>
-                        <h4 className="text-2xl font-black text-primary italic">{totalSettledAmount.toFixed(0)}</h4>
-                        <p className="text-[8px] text-muted font-bold uppercase mt-1 italic tracking-tight">Overall Settled</p>
+                        <p className="text-[9px] text-muted font-black uppercase tracking-widest mb-1">Amount to Pay</p>
+                        <h4 className="text-2xl font-black text-main tracking-tighter italic">{profile.ledgerBalance?.toFixed(0) || 0}</h4>
+                        <p className="text-[8px] text-muted font-bold uppercase mt-1 italic tracking-tight">Total Outstanding</p>
                     </div>
                 </div>
             </div>
