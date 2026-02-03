@@ -600,6 +600,7 @@ export default function Kitchen() {
                         targetTime={activeTargetTime}
                         isSidebarVisible={showSummary}
                         selectedIndex={selectedIndex}
+                        searchQuery={searchQuery}
                     />
                 </div>
             </div>

@@ -645,6 +645,7 @@ export default function Dispatch() {
                     dispatchSettings={dispatchSettings}
                     currentRiderActiveCount={currentRiderActiveCount}
                     selectedIndex={selectedIndex}
+                    searchQuery={searchQuery}
                 />
             ) : (
                 <RiderLedger

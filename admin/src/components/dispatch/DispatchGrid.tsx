@@ -1,4 +1,4 @@
-import { Truck } from 'lucide-react';
+import { Truck, SearchX } from 'lucide-react';
 import { DispatchOrderCard } from './DispatchOrderCard';
 
 interface DispatchGridProps {
@@ -11,6 +11,7 @@ interface DispatchGridProps {
     dispatchSettings?: any;
     currentRiderActiveCount?: number;
     selectedIndex?: number;
+    searchQuery?: string;
 }
 
 export const DispatchGrid: React.FC<DispatchGridProps> = ({
@@ -22,13 +23,24 @@ export const DispatchGrid: React.FC<DispatchGridProps> = ({
     ridersActiveCounts = {},
     dispatchSettings,
     currentRiderActiveCount = 0,
-    selectedIndex = -1
+    selectedIndex = -1,
+    searchQuery = ''
 }) => {
     if (orders.length === 0) {
         return (
             <div className="flex flex-col items-center justify-center py-32 opacity-50 text-text-muted">
-                <Truck className="size-20 mb-4 text-text-muted" />
-                <p className="text-sm font-black uppercase tracking-[0.4em]">Queue Cleared</p>
+                {searchQuery ? (
+                    <>
+                        <SearchX className="size-20 mb-4 text-red-500/50" />
+                        <p className="text-sm font-black uppercase tracking-[0.4em]">No Results Found</p>
+                        <p className="text-[10px] mt-2 font-medium opacity-60 italic">"{searchQuery}" yielded zero matches</p>
+                    </>
+                ) : (
+                    <>
+                        <Truck className="size-20 mb-4 text-text-muted" />
+                        <p className="text-sm font-black uppercase tracking-[0.4em]">Queue Cleared</p>
+                    </>
+                )}
             </div>
         );
     }

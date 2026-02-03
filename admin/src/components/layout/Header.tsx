@@ -280,8 +280,8 @@ export default function Header({ onMenuClick, onOpenShortcuts }: HeaderProps) {
 
                             {isModeDropdownOpen && (
                                 <>
-                                    <div className="fixed inset-0 z-10" onClick={() => setIsModeDropdownOpen(false)}></div>
-                                    <div className="absolute right-0 mt-2 w-56 bg-surface/95 backdrop-blur-2xl border border-border-subtle rounded-2xl shadow-2xl z-20 overflow-hidden animate-in fade-in slide-in-from-top-2 duration-200">
+                                    <div className="fixed inset-0 z-[60]" onClick={() => setIsModeDropdownOpen(false)}></div>
+                                    <div className="fixed sm:absolute left-1/2 -translate-x-1/2 sm:left-auto sm:right-0 sm:translate-x-0 top-20 sm:top-full sm:mt-2 w-[calc(100vw-2rem)] max-w-xs sm:w-64 bg-surface/95 backdrop-blur-2xl border border-border-subtle rounded-3xl shadow-2xl z-[70] overflow-hidden animate-in fade-in slide-in-from-top-2 duration-200">
                                         <div className="p-2 space-y-1">
                                             {/* Mode Selection */}
                                             <button
