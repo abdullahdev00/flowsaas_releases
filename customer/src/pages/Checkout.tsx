@@ -28,6 +28,7 @@ export default function Checkout() {
     const [lastOrderId, setLastOrderId] = useState('');
     const [lastOrderNumber, setLastOrderNumber] = useState('');
     const [confirmedTableNumber, setConfirmedTableNumber] = useState<string | null>(null);
+    const [paymentMethod, setPaymentMethod] = useState<'cash' | 'ledger' | 'online'>('cash');
 
     useEffect(() => {
         if (tableNumber) {
@@ -286,7 +287,8 @@ export default function Checkout() {
                 deliveryInstructions: formData.deliveryInstructions || "",
                 instructions: formData.deliveryInstructions || "",
                 status: initialStatus,
-                paymentStatus: 'unpaid',
+                paymentMethod: paymentMethod,
+                paymentStatus: paymentMethod === 'ledger' ? 'ledger' : 'unpaid',
                 paymentTiming: timing || 'after',
                 createdAt: serverTimestamp()
             };
@@ -348,14 +350,20 @@ export default function Checkout() {
                 // 5.3 Analytics Vault
                 backgroundPromises.push({
                     name: 'Analytics Vault',
-                    promise: updateAnalyticsVault({ items: orderItems, total, subtotal, tax, deliveryFee, packagingCharges: packingFee, paymentMethod: 'cash', deliveryMethod: isCounterOrder ? 'kiosk' : deliveryMethod }, null, initialStatus)
+                    promise: updateAnalyticsVault({ items: orderItems, total, subtotal, tax, deliveryFee, packagingCharges: packingFee, paymentMethod: paymentMethod, deliveryMethod: isCounterOrder ? 'kiosk' : deliveryMethod }, null, initialStatus)
                 });
 
                 // 5.4 Coupon & User Stats
                 if (appliedCoupon) {
                     backgroundPromises.push({ name: 'Coupon Usage', promise: updateDoc(doc(db, 'coupons', appliedCoupon.id), { usedCount: increment(1) }) });
                 }
-                backgroundPromises.push({ name: 'User Order Count', promise: setDoc(doc(db, 'users', profile.uid), { totalOrders: increment(1) }, { merge: true }) });
+
+                // Update user stats and ledger balance if it's a ledger order
+                const userUpdatePayload: any = { totalOrders: increment(1) };
+                if (paymentMethod === 'ledger') {
+                    userUpdatePayload.ledgerBalance = increment(total);
+                }
+                backgroundPromises.push({ name: 'User Info Sync', promise: setDoc(doc(db, 'users', profile.uid), userUpdatePayload, { merge: true }) });
 
                 await Promise.allSettled(backgroundPromises.map(p => p.promise));
             };
@@ -413,6 +421,8 @@ export default function Checkout() {
                         <CheckoutForm
                             deliveryMethod={deliveryMethod}
                             setDeliveryMethod={setDeliveryMethod}
+                            paymentMethod={paymentMethod}
+                            setPaymentMethod={setPaymentMethod}
                             formData={formData}
                             setFormData={setFormData}
                             selectedAddressId={selectedAddressId}
@@ -423,6 +433,7 @@ export default function Checkout() {
                     <div className="lg:col-span-5">
                         <CheckoutSummary
                             deliveryMethod={deliveryMethod}
+                            paymentMethod={paymentMethod}
                             onPlaceOrder={handlePlaceOrder}
                             isProcessing={isProcessing}
                         />

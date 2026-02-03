@@ -62,7 +62,8 @@ export default function OrderDetailsModal({ order: initialOrder, onClose }: Orde
         createdAt,
         timeline,
         paymentStatus,
-        packagingCharges
+        packagingCharges,
+        paymentMethod
     } = order;
 
     const orderDate = createdAt?.seconds ? new Date(createdAt.seconds * 1000) : new Date();
@@ -181,6 +182,12 @@ export default function OrderDetailsModal({ order: initialOrder, onClose }: Orde
                             <span className={`text-[9px] px-2 py-0.5 rounded-lg border border-border-subtle text-text-muted uppercase font-black tracking-widest bg-surface-lighter`}>
                                 {status}
                             </span>
+                            {paymentMethod === 'ledger' && (
+                                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-indigo-500/10 border border-indigo-500/20 text-indigo-400 text-[10px] font-black uppercase tracking-widest shadow-lg shadow-indigo-500/10">
+                                    <BookOpen size={12} />
+                                    Khata Order
+                                </span>
+                            )}
                         </h2>
                         <p className="text-text-muted text-[10px] md:text-xs mt-1 font-medium">{new Intl.DateTimeFormat('en-US', { dateStyle: 'medium', timeStyle: 'short' }).format(orderDate)}</p>
                     </div>

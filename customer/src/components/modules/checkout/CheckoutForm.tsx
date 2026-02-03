@@ -3,11 +3,13 @@ import { useUserProfileStore } from '../../../store/useUserProfileStore';
 import { useCartStore } from '../../../store/useCartStore';
 import { useSettingsStore } from '../../../store/useSettingsStore';
 import type { DeliveryMethod } from '../../../pages/Checkout';
-import { Truck, Banknote, Armchair, Clock, ArrowLeft, MessageCircle, MapPin, CheckCircle, MapPinPlus } from 'lucide-react';
+import { Truck, Banknote, Armchair, Clock, ArrowLeft, MessageCircle, MapPin, CheckCircle, MapPinPlus, BookOpen, CreditCard } from 'lucide-react';
 
 interface CheckoutFormProps {
     deliveryMethod: DeliveryMethod;
     setDeliveryMethod: (method: DeliveryMethod) => void;
+    paymentMethod: 'cash' | 'ledger' | 'online';
+    setPaymentMethod: (method: 'cash' | 'ledger' | 'online') => void;
     formData: any;
     setFormData: (data: any) => void;
     selectedAddressId: string | null;
@@ -18,6 +20,8 @@ interface CheckoutFormProps {
 export default function CheckoutForm({
     deliveryMethod,
     setDeliveryMethod,
+    paymentMethod,
+    setPaymentMethod,
     formData,
     setFormData,
     selectedAddressId,
@@ -47,6 +51,13 @@ export default function CheckoutForm({
             }
         }
     }, [settings, deliveryMethod, tableNumber, isCounterOrder]);
+
+    const getCashLabel = () => {
+        if (deliveryMethod === 'delivery') return 'Cash on Delivery';
+        if (deliveryMethod === 'pickup') return 'Pay at Store';
+        if (deliveryMethod === 'dine_in') return 'Pay at Table / Counter';
+        return 'Pay at Counter';
+    };
 
     return (
         <div className="flex flex-col gap-8">
@@ -163,6 +174,66 @@ export default function CheckoutForm({
                                             ? 'Visit our store to collect your fresh meal. We will keep it hot for you.'
                                             : 'Your order will be served directly to your table by our staff.'}
                             </p>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            {/* Payment Method - Only show if Ledger is enabled or others exist */}
+            <section className="flex flex-col gap-6 bg-surface p-8 rounded-2xl border border-dark/10 shadow-lg">
+                <h3 className="text-xl font-bold text-main flex items-center gap-3 border-b border-dark/5 pb-4">
+                    <Banknote className="text-primary" />
+                    Payment Method
+                </h3>
+                <div className="flex flex-col gap-4">
+                    <div className="flex h-14 w-full items-center justify-center rounded-xl bg-dark shadow-inner p-1.5 border border-dark/5 gap-1.5 overflow-hidden">
+                        <button
+                            onClick={() => setPaymentMethod('cash')}
+                            className={`flex h-full grow items-center justify-center font-bold text-[9px] md:text-[11px] tracking-tight uppercase transition-all duration-300 rounded-lg cursor-pointer px-2 ${paymentMethod === 'cash' ? 'bg-primary text-white shadow-md' : 'text-muted'}`}
+                        >
+                            {getCashLabel()}
+                        </button>
+
+                        <button
+                            onClick={() => setPaymentMethod('online')}
+                            className={`flex h-full grow items-center justify-center font-bold text-[9px] md:text-[11px] tracking-tight uppercase transition-all duration-300 rounded-lg cursor-pointer px-2 ${paymentMethod === 'online' ? 'bg-primary text-white shadow-md' : 'text-muted'}`}
+                        >
+                            <span className="flex items-center gap-1">
+                                <CreditCard size={14} />
+                                Online
+                            </span>
+                        </button>
+
+                        {profile?.isLedgerEnabled && (
+                            <button
+                                onClick={() => setPaymentMethod('ledger')}
+                                className={`flex h-full grow items-center justify-center font-bold text-[9px] md:text-[11px] tracking-tight uppercase transition-all duration-300 rounded-lg cursor-pointer px-2 ${paymentMethod === 'ledger' ? 'bg-indigo-500 text-white shadow-md' : 'text-muted'}`}
+                            >
+                                <span className="flex items-center gap-1">
+                                    <BookOpen size={14} />
+                                    Khata
+                                </span>
+                            </button>
+                        )}
+                    </div>
+
+                    <div className="mt-1">
+                        <div className={`flex items-start gap-4 p-5 rounded-xl border ${paymentMethod === 'ledger' ? 'bg-indigo-500/5 border-indigo-500/30' : paymentMethod === 'online' ? 'bg-primary/5 border-primary/30' : 'bg-darker border-primary/20'}`}>
+                            <div className={`p-2.5 rounded-full border ${paymentMethod === 'ledger' ? 'bg-indigo-500/20 text-indigo-500 border-indigo-500/30' : 'bg-primary/10 text-primary border-primary/20'}`}>
+                                {paymentMethod === 'ledger' ? <BookOpen size={24} /> : paymentMethod === 'online' ? <CreditCard size={24} /> : <Banknote size={24} />}
+                            </div>
+                            <div>
+                                <p className="text-base font-semibold text-main tracking-wide whitespace-nowrap">
+                                    {paymentMethod === 'cash' ? getCashLabel() : paymentMethod === 'online' ? 'Online / Card' : 'Khata / Ledger'}
+                                </p>
+                                <p className="text-sm text-muted mt-1">
+                                    {paymentMethod === 'cash'
+                                        ? `Pay directly with cash ${deliveryMethod === 'delivery' ? 'at your doorstep' : 'at our counter'} when you receive your meal.`
+                                        : paymentMethod === 'online'
+                                            ? 'Pay at the counter using your mobile app (EasyPaisa/JazzCash) or Card.'
+                                            : 'Order on credit and settle your dues later through your personal house account (Khata).'}
+                                </p>
+                            </div>
                         </div>
                     </div>
                 </div>

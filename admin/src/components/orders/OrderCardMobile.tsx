@@ -10,7 +10,8 @@ import {
     Share2,
     ChevronDown,
     ExternalLink,
-    Eye
+    Eye,
+    BookOpen
 } from 'lucide-react';
 
 interface OrderCardMobileProps {
@@ -20,7 +21,7 @@ interface OrderCardMobileProps {
 }
 
 export default function OrderCardMobile({ order, onStatusChange, onViewDetails }: OrderCardMobileProps) {
-    const { id, items, deliveryMethod, status, total, createdAt, source } = order;
+    const { id, items, deliveryMethod, status, total, createdAt, source, paymentMethod } = order;
 
     const getStatusStyles = (status: string) => {
         switch (status.toLowerCase()) {
@@ -55,6 +56,9 @@ export default function OrderCardMobile({ order, onStatusChange, onViewDetails }
         switch (currentStatus.toLowerCase()) {
             case 'waiting_payment':
             case 'verifying':
+                if (paymentMethod === 'ledger') {
+                    return { status: 'pending', label: 'Khata Accept', Icon: BookOpen, color: 'bg-indigo-600 text-white' };
+                }
                 return { status: 'pending', label: 'Accept', Icon: CheckCircle2, color: 'bg-primary text-black' };
             case 'pending':
                 return { status: 'cooking', label: 'Cook', Icon: CookingPot, color: 'bg-orange-500 text-white' };
@@ -92,6 +96,12 @@ export default function OrderCardMobile({ order, onStatusChange, onViewDetails }
                         <div className={`size-1 rounded-full ${styles.dot} ${status !== 'completed' && 'animate-pulse'}`}></div>
                         <span className={`text-[8px] font-black uppercase tracking-wider ${styles.text}`}>{status}</span>
                     </div>
+                    {paymentMethod === 'ledger' && (
+                        <div className="px-1.5 py-0.5 rounded-lg bg-indigo-500/10 border border-indigo-500/20 flex items-center gap-1 shrink-0">
+                            <BookOpen size={8} className="text-indigo-400" />
+                            <span className="text-[8px] font-black uppercase tracking-wider text-indigo-400">Khata</span>
+                        </div>
+                    )}
                 </div>
                 <div className="text-right shrink-0">
                     <span className="text-[8px] text-text-muted font-black uppercase tracking-tight leading-none block mb-0.5 opacity-60">Registry</span>
