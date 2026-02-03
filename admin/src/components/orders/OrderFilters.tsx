@@ -35,7 +35,7 @@ export default function OrderFilters({
     const methods = ['All', 'Delivery', 'Pickup', 'Dine In', 'Kiosk'];
     const statuses = ['All', 'waiting_payment', 'pending', 'cooking', 'ready', 'out_for_delivery', 'completed', 'returned', 'cancelled'];
     const timeRanges = ['Last 24 Hours', 'Yesterday', 'Last 7 Days', 'Last 30 Days', 'All Time'];
-    const paymentStatuses = ['All', 'Paid', 'Unpaid'];
+    const paymentStatuses = ['All', 'Paid', 'Unpaid', 'Ledger'];
 
     return (
         <div className="sticky top-0 z-20 border-b border-border-subtle bg-surface/80 backdrop-blur-xl overflow-hidden min-h-[60px] md:min-h-[80px] flex items-center shadow-sm">
@@ -130,7 +130,8 @@ export default function OrderFilters({
                                     className={`px-3 md:px-5 py-2 md:py-2 rounded-md text-[8px] md:text-[10px] font-black uppercase tracking-tight transition-all duration-300 whitespace-nowrap cursor-pointer ${selectedPaymentStatus === status
                                         ? status === 'Paid' ? 'bg-green-500 text-white shadow-lg shadow-green-500/20' :
                                             status === 'Unpaid' ? 'bg-red-500 text-white shadow-lg shadow-red-500/20' :
-                                                'bg-primary text-black shadow-lg shadow-primary/20'
+                                                status === 'Ledger' ? 'bg-blue-500 text-white shadow-lg shadow-blue-500/20' :
+                                                    'bg-primary text-black shadow-lg shadow-primary/20'
                                         : 'text-text-muted/60 hover:text-text-main hover:bg-surface-light/40'
                                         }`}
                                 >

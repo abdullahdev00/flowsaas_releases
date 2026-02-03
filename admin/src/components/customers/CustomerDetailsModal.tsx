@@ -2,7 +2,7 @@
 import { useState, useEffect } from 'react';
 import { collection, query, where, orderBy, limit, startAfter, getDocs, getCountFromServer } from 'firebase/firestore';
 import { db } from '../../firebase';
-import { X, Mail, Phone, MessageSquare, Calendar, MapPin, ShoppingBag, History, Crown } from 'lucide-react';
+import { X, Mail, Phone, MessageSquare, Calendar, MapPin, ShoppingBag, History, Crown, BookOpen } from 'lucide-react';
 
 interface CustomerDetailsModalProps {
     customer: any;
@@ -197,6 +197,21 @@ export default function CustomerDetailsModal({ customer, onClose }: CustomerDeta
                                             {customer.createdAt?.seconds ? new Date(customer.createdAt.seconds * 1000).toLocaleDateString() : 'Date Not Available'}
                                         </div>
                                     </div>
+
+                                    {/* Ledger Info */}
+                                    {customer.isLedgerEnabled && (
+                                        <div className="pt-4 mt-4 border-t border-border-subtle flex flex-col gap-2">
+                                            <p className="text-[8px] text-blue-500 uppercase font-black tracking-widest flex items-center gap-2">
+                                                <BookOpen size={10} />
+                                                Khata / Ledger Balance
+                                            </p>
+                                            <p className="text-[10px] text-text-muted font-black uppercase tracking-widest mb-1 leading-none">Total Outstanding</p>
+                                            <h4 className="text-2xl font-black text-blue-500 tracking-tighter">{customer.ledgerBalance?.toFixed(0) || 0}</h4>
+                                            {customer.ledgerBalance > 0 && (
+                                                <span className="text-[8px] font-black text-text-muted uppercase tracking-widest opacity-60">Collect Payment</span>
+                                            )}
+                                        </div>
+                                    )}
                                 </div>
                             </section>
 
@@ -261,11 +276,8 @@ export default function CustomerDetailsModal({ customer, onClose }: CustomerDeta
                                                     </div>
                                                 </div>
                                                 <div className="text-right">
-                                                    <p className="text-xs sm:text-sm text-text-main font-black italic tracking-tighter">Rs. {order.total?.toFixed(0)}</p>
-                                                    <p className={`text-[8px] sm:text-[9px] uppercase font-black tracking-[0.2em] mt-0.5 ${order.status === 'completed' ? 'text-green-500' :
-                                                        order.status === 'pending' ? 'text-amber-500' :
-                                                            'text-red-500'
-                                                        }`}>{order.status}</p>
+                                                    <p className="text-xs sm:text-sm text-text-main font-black italic tracking-tighter">{order.total?.toFixed(0)}</p>
+                                                    <p className="text-[9px] text-text-muted font-bold uppercase tracking-widest leading-none mt-1">{order.status}</p>
                                                 </div>
                                             </div>
                                         ))

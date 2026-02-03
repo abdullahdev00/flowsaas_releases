@@ -1,21 +1,23 @@
 import { useState, useCallback } from 'react';
 import { doc, updateDoc } from 'firebase/firestore';
 import { db } from '../../firebase';
-import { X, AlertCircle, Crown, UserCheck, UserX, Mic, Loader2, User, Mail, Phone, MessageSquare } from 'lucide-react';
+import { X, AlertCircle, Crown, UserCheck, UserX, Mic, Loader2, User, Mail, Phone, MessageSquare, BookOpen } from 'lucide-react';
 import { useSpeechToText } from '../../hooks/useSpeechToText';
 
 interface CustomerEditModalProps {
     customer: any;
     onClose: () => void;
+    onSuccess?: (updatedData: any) => void;
 }
 
-export default function CustomerEditModal({ customer, onClose }: CustomerEditModalProps) {
+export default function CustomerEditModal({ customer, onClose, onSuccess }: CustomerEditModalProps) {
     const [formData, setFormData] = useState({
         displayName: customer.displayName || '',
         email: customer.email || '',
         phoneNumber: customer.phoneNumber || '',
         whatsappNumber: customer.whatsappNumber || '',
         isVipManual: customer.isVipManual || false,
+        isLedgerEnabled: customer.isLedgerEnabled || false,
     });
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState<string | null>(null);
@@ -59,6 +61,7 @@ export default function CustomerEditModal({ customer, onClose }: CustomerEditMod
                 ...formData,
                 updatedAt: new Date()
             });
+            if (onSuccess) onSuccess(formData);
             onClose();
         } catch (err: any) {
             console.error("Error updating customer:", err);
@@ -230,10 +233,32 @@ export default function CustomerEditModal({ customer, onClose }: CustomerEditMod
                                 <input
                                     type="checkbox"
                                     checked={formData.isVipManual}
-                                    onChange={(e) => setFormData({ ...formData, isVipManual: e.target.checked })}
+                                    onChange={(e) => setFormData(prev => ({ ...prev, isVipManual: e.target.checked }))}
                                     className="sr-only peer"
                                 />
                                 <div className="w-11 h-6 bg-surface-lighter peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-primary"></div>
+                            </label>
+                        </div>
+
+                        {/* Ledger Toggle */}
+                        <div className="flex items-center justify-between p-4 bg-surface-light rounded-2xl border border-border-subtle group hover:border-primary/30 transition-all">
+                            <div className="flex items-center gap-3">
+                                <div className={`size-10 rounded-xl flex items-center justify-center ${formData.isLedgerEnabled ? 'bg-blue-500/20 text-blue-500' : 'bg-surface-lighter text-text-muted'}`}>
+                                    <BookOpen size={20} />
+                                </div>
+                                <div>
+                                    <p className="text-[10px] font-black text-text-main uppercase tracking-widest">Khata / Ledger</p>
+                                    <p className="text-[8px] text-text-muted font-bold uppercase mt-0.5">Allow this customer to pay later</p>
+                                </div>
+                            </div>
+                            <label className="relative inline-flex items-center cursor-pointer">
+                                <input
+                                    type="checkbox"
+                                    checked={formData.isLedgerEnabled}
+                                    onChange={(e) => setFormData(prev => ({ ...prev, isLedgerEnabled: e.target.checked }))}
+                                    className="sr-only peer"
+                                />
+                                <div className="w-11 h-6 bg-surface-lighter peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-blue-500"></div>
                             </label>
                         </div>
                     </div>

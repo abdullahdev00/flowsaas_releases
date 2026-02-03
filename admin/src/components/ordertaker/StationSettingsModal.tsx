@@ -1,5 +1,5 @@
 import type { FC } from 'react';
-import { X, LayoutGrid, Monitor, CheckCircle2, Circle, Wallet, Utensils, ShoppingBag, Bike, Eye, EyeOff } from 'lucide-react';
+import { X, LayoutGrid, Monitor, CheckCircle2, Circle, Wallet, Utensils, ShoppingBag, Bike, Eye, EyeOff, DollarSign, CreditCard, BookOpen } from 'lucide-react';
 
 interface StationSettingsModalProps {
     isOpen: boolean;
@@ -10,6 +10,8 @@ interface StationSettingsModalProps {
         defaultOrderType: 'dine_in' | 'pickup' | 'delivery' | 'kiosk';
         hideHeader: boolean;
         hideCategories: boolean;
+        defaultPaymentMethod: 'cash' | 'card' | 'ledger';
+        enabledPaymentMethods: ('cash' | 'card' | 'ledger')[];
     };
     onSave: (config: any) => void;
     deliveryMethodAccess?: string[];
@@ -115,6 +117,64 @@ const StationSettingsModal: FC<StationSettingsModalProps> = ({ isOpen, onClose, 
                             </div>
                             {config.defaultPaymentPaid ? <CheckCircle2 className="text-green-500" /> : <Circle className="text-text-muted" />}
                         </button>
+                    </div>
+
+                    <div className="space-y-4">
+                        <p className="text-[10px] font-black text-text-muted uppercase tracking-[0.2em]">Payment Methods Control</p>
+
+                        <div className="space-y-2">
+                            <p className="text-[8px] font-black text-text-muted/60 uppercase tracking-widest px-1">Default Method</p>
+                            <div className="flex bg-dark/20 p-1 rounded-xl border border-border-subtle">
+                                {[
+                                    { id: 'cash', label: 'Cash' },
+                                    { id: 'card', label: 'Online' },
+                                    { id: 'ledger', label: 'Khata' }
+                                ].map(method => (
+                                    <button
+                                        key={method.id}
+                                        onClick={() => onSave({ ...config, defaultPaymentMethod: method.id })}
+                                        className={`flex-1 py-2 text-[10px] font-black uppercase tracking-widest rounded-lg transition-all cursor-pointer ${config.defaultPaymentMethod === method.id ? 'bg-primary text-black' : 'text-text-muted hover:text-text-main'}`}
+                                    >
+                                        {method.label}
+                                    </button>
+                                ))}
+                            </div>
+                        </div>
+
+                        <div className="space-y-2">
+                            <p className="text-[8px] font-black text-text-muted/60 uppercase tracking-widest px-1">Enabled Methods</p>
+                            <div className="grid grid-cols-1 gap-2">
+                                {[
+                                    { id: 'cash', label: 'Cash Payment', desc: 'Accept physical cash' },
+                                    { id: 'card', label: 'Online Payment', desc: 'Card / Bank / Wallet' },
+                                    { id: 'ledger', label: 'Khata (Ledger)', desc: 'Trust-based credit' }
+                                ].map(method => {
+                                    const isEnabled = config.enabledPaymentMethods?.includes(method.id as any) ?? true;
+                                    return (
+                                        <button
+                                            key={method.id}
+                                            onClick={() => {
+                                                const current = config.enabledPaymentMethods || ['cash', 'card', 'ledger'];
+                                                const next = isEnabled
+                                                    ? current.filter(m => m !== method.id)
+                                                    : [...current, method.id];
+                                                if (next.length > 0) onSave({ ...config, enabledPaymentMethods: next });
+                                            }}
+                                            className={`flex items-center gap-3 p-3 rounded-xl border transition-all cursor-pointer ${isEnabled ? 'bg-surface-light border-primary/20' : 'bg-surface-lighter border-border-subtle opacity-50'}`}
+                                        >
+                                            <div className={`size-8 rounded-lg flex items-center justify-center ${isEnabled ? 'bg-primary/10 text-primary' : 'bg-dark/20 text-text-muted'}`}>
+                                                {method.id === 'cash' ? <DollarSign size={16} /> : method.id === 'card' ? <CreditCard size={16} /> : <BookOpen size={16} />}
+                                            </div>
+                                            <div className="flex-1 text-left">
+                                                <p className="text-[10px] font-black text-text-main uppercase tracking-tight">{method.label}</p>
+                                                <p className="text-[8px] text-text-muted font-medium">{method.desc}</p>
+                                            </div>
+                                            {isEnabled ? <CheckCircle2 size={16} className="text-primary" /> : <div className="size-4 rounded-full border border-border-subtle" />}
+                                        </button>
+                                    );
+                                })}
+                            </div>
+                        </div>
                     </div>
                 </div>
 

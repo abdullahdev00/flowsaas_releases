@@ -4,7 +4,8 @@ import { db } from '../firebase';
 import {
     Calendar, ChevronDown, Wallet, Database, ShoppingCart,
     LineChart, Activity, ShieldCheck, TrendingUp,
-    TrendingDown, PieChart, Package, ArrowRight, ChevronUp, Package2, BarChart3
+    TrendingDown, PieChart, Package, ArrowRight, ChevronUp, Package2, BarChart3,
+    BookOpen, CreditCard, DollarSign
 } from 'lucide-react';
 
 
@@ -98,6 +99,37 @@ export default function Analytics() {
     }, [selectedTimeRange]);
 
 
+    const paymentStats = useMemo(() => {
+        const distribution: Record<string, number> = { cash: 0, card: 0, ledger: 0 };
+
+        // 1. Process Raw Orders (Today)
+        orders.forEach(order => {
+            if (order.status !== 'completed') return;
+            const method = order.paymentMethod || 'cash';
+            if (distribution[method] !== undefined) {
+                distribution[method] += (order.total || 0);
+            } else {
+                distribution.cash += (order.total || 0);
+            }
+        });
+
+        // 2. Process Snapshots (Historical)
+        snapshots.forEach(snapshot => {
+            const snapPayments = snapshot.insights?.payments || {};
+            distribution.cash += (Number(snapPayments.cash) || 0);
+            distribution.card += (Number(snapPayments.card) || 0);
+            distribution.ledger += (Number(snapPayments.ledger) || 0);
+        });
+
+        const total = Object.values(distribution).reduce((sum, v) => sum + v, 0);
+
+        return [
+            { id: 'cash', label: 'Cash Payment', amount: distribution.cash, percent: total > 0 ? (distribution.cash / total) * 100 : 0, icon: <DollarSign size={14} />, color: 'bg-green-500' },
+            { id: 'card', label: 'Online Payment', amount: distribution.card, percent: total > 0 ? (distribution.card / total) * 100 : 0, icon: <CreditCard size={14} />, color: 'bg-orange-500' },
+            { id: 'ledger', label: 'Khata Payment', amount: distribution.ledger, percent: total > 0 ? (distribution.ledger / total) * 100 : 0, icon: <BookOpen size={14} />, color: 'bg-blue-500' },
+        ];
+    }, [orders, snapshots]);
+
     const stats = useMemo(() => {
         // Raw data from today
         const completedOrders = orders.filter(o => o.status === 'completed');
@@ -134,9 +166,10 @@ export default function Analytics() {
             profit: totalProfit.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }),
             orders: totalOrdersCount.toLocaleString(),
             avgValue: avgOrderValue.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }),
-            successRate: `${successRate}%`
+            successRate: `${successRate}%`,
+            paymentBreakdown: paymentStats
         };
-    }, [orders, snapshots]);
+    }, [orders, snapshots, paymentStats]);
 
     const itemsSummary = useMemo(() => {
         const counts: Record<string, any> = {};
@@ -406,6 +439,32 @@ export default function Analytics() {
                     bgIcon={<ShieldCheck size={120} />}
                 />
             </div >
+
+            {/* Financial Distribution Stats */}
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4 md:gap-6">
+                {stats.paymentBreakdown.map((item: any) => (
+                    <div key={item.id} className="bg-surface border border-border-subtle p-5 rounded-[1.8rem] relative overflow-hidden group hover:border-primary/30 transition-all duration-300 shadow-lg">
+                        <div className="flex items-center justify-between mb-4">
+                            <div className="flex items-center gap-3">
+                                <div className={`size-10 rounded-xl ${item.color}/10 border ${item.color.replace('bg-', 'border-')}/20 flex items-center justify-center ${item.color.replace('bg-', 'text-')} group-hover:scale-110 transition-transform`}>
+                                    {item.icon}
+                                </div>
+                                <div>
+                                    <p className="text-[8px] text-text-muted font-black uppercase tracking-[0.2em] mb-0.5">{item.label}</p>
+                                    <h4 className="text-sm font-black text-text-main uppercase tracking-tight">Rs. {item.amount.toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 0 })}</h4>
+                                </div>
+                            </div>
+                            <span className="text-xs font-black text-text-muted/60">{item.percent.toFixed(1)}%</span>
+                        </div>
+                        <div className="w-full h-1.5 bg-dark/40 rounded-full overflow-hidden p-[1px] border border-border-subtle/50">
+                            <div
+                                className={`h-full rounded-full ${item.id === 'cash' ? 'bg-green-500' : item.id === 'card' ? 'bg-orange-500' : 'bg-blue-500'}`}
+                                style={{ width: `${item.percent}%` }}
+                            ></div>
+                        </div>
+                    </div>
+                ))}
+            </div>
 
             {/* Performance Visualizations */}
             < div className="grid grid-cols-1 lg:grid-cols-3 gap-6" >

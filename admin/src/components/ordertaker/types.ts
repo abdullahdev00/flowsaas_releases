@@ -40,6 +40,8 @@ export interface Customer {
     whatsappNumber: string;
     addresses?: any[];
     isBlocked?: boolean;
+    isLedgerEnabled?: boolean;
+    ledgerBalance?: number;
 }
 
 export interface Table {

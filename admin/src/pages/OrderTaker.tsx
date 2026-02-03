@@ -64,6 +64,7 @@ export default function OrderTaker() {
     const [showCustomerSearch, setShowCustomerSearch] = useState(false);
     const [customerSearchQuery, setCustomerSearchQuery] = useState('');
     const [isPaid, setIsPaid] = useState(false);
+    const [paymentMethod, setPaymentMethod] = useState<'cash' | 'card' | 'ledger'>('cash');
     const [activeOrders, setActiveOrders] = useState<any[]>([]);
     const [showActiveOrdersModal, setShowActiveOrdersModal] = useState(false);
     const [editingOrderId, setEditingOrderId] = useState<string | null>(null);
@@ -80,6 +81,8 @@ export default function OrderTaker() {
         defaultOrderType: 'dine_in' as OrderType,
         hideHeader: false,
         hideCategories: false,
+        defaultPaymentMethod: 'cash' as 'cash' | 'card' | 'ledger',
+        enabledPaymentMethods: ['cash', 'card', 'ledger'] as ('cash' | 'card' | 'ledger')[],
     });
 
     const [printSettings, setPrintSettings] = useState<any>({
@@ -209,9 +212,10 @@ export default function OrderTaker() {
         if (savedStationConfig) {
             try {
                 const parsed = JSON.parse(savedStationConfig);
-                setStationConfig(parsed);
+                setStationConfig(prev => ({ ...prev, ...parsed }));
                 initialPaid = parsed.defaultPaymentPaid || false;
                 if (parsed.defaultOrderType) initialOrderType = parsed.defaultOrderType;
+                if (parsed.defaultPaymentMethod) setPaymentMethod(parsed.defaultPaymentMethod);
             } catch (e) { }
         }
 
@@ -271,7 +275,15 @@ export default function OrderTaker() {
             }
             setStationConfig(prev => ({ ...prev, defaultOrderType: nextDefault }));
         }
-    }, [deliveryMethodAccess, orderType, stationConfig.defaultOrderType]);
+
+        // 3. Validate Active Payment Method
+        if (stationConfig.enabledPaymentMethods) {
+            if (!stationConfig.enabledPaymentMethods.includes(paymentMethod)) {
+                setPaymentMethod('cash');
+                setIsPaid(stationConfig.defaultPaymentPaid);
+            }
+        }
+    }, [deliveryMethodAccess, orderType, stationConfig.defaultOrderType, stationConfig.enabledPaymentMethods, paymentMethod]);
 
     const filteredCategories = useMemo(() => {
         if (!categoryAccess || categoryAccess.length === 0) return categories;
@@ -406,9 +418,9 @@ export default function OrderTaker() {
         setActiveTab('cart');
     };
 
-    const handleCancelEdit = () => { setEditingOrderId(null); setOriginalOrder(null); setCart([]); setTableNumber(''); setFormData({ fullName: '', phoneNumber: '', whatsappNumber: '', address: '' }); setIsPaid(false); };
+    const handleCancelEdit = () => { setEditingOrderId(null); setOriginalOrder(null); setCart([]); setTableNumber(''); setFormData({ fullName: '', phoneNumber: '', whatsappNumber: '', address: '' }); setIsPaid(stationConfig.defaultPaymentPaid); setPaymentMethod(stationConfig.defaultPaymentMethod); };
     const handleSavePrintSettings = (s: any) => { setPrintSettings(s); localStorage.setItem('pos_print_settings', JSON.stringify(s)); };
-    const handleSaveStationConfig = (c: any) => { setStationConfig(c); localStorage.setItem('pos_station_config', JSON.stringify(c)); if (cart.length === 0) { setIsPaid(c.defaultPaymentPaid); if (c.defaultOrderType) setOrderType(c.defaultOrderType); } };
+    const handleSaveStationConfig = (c: any) => { setStationConfig(c); localStorage.setItem('pos_station_config', JSON.stringify(c)); if (cart.length === 0) { setIsPaid(c.defaultPaymentPaid); setPaymentMethod(c.defaultPaymentMethod); if (c.defaultOrderType) setOrderType(c.defaultOrderType); } };
     const handleManualPrint = (o: any, forceTarget?: 'customer' | 'kot' | 'all') => {
         if (forceTarget) {
             handlePrint(o, forceTarget);
@@ -595,8 +607,9 @@ export default function OrderTaker() {
                 }),
                 categories: Array.from(new Set(cart.map(i => i.category).filter(Boolean))),
                 subtotal, tax, deliveryFee, packagingCharges, total,
-                paymentStatus: isPaid ? 'paid' : 'unpaid',
-                paymentMethod: 'cash', deliveryMethod: orderType, orderType,
+                paymentStatus: paymentMethod === 'ledger' ? 'ledger' : (isPaid ? 'paid' : 'unpaid'),
+                paymentMethod,
+                deliveryMethod: orderType, orderType,
                 tableNumber: orderType === 'dine_in' ? tableNumber : null,
                 updatedAt: serverTimestamp()
             };
@@ -661,13 +674,23 @@ export default function OrderTaker() {
                         }];
 
                         // Add explicit payment entry for Analytics/Audit if paid at counter
-                        if (isPaid) {
+                        if (isPaid && paymentMethod !== 'ledger') {
                             initialTimeline.push({
                                 action: 'payment_status_change',
                                 value: 'paid',
                                 at: new Date().toISOString(),
                                 user: timelineUser,
                                 note: 'Paid at Counter'
+                            });
+                        }
+
+                        if (paymentMethod === 'ledger') {
+                            initialTimeline.push({
+                                action: 'payment_status_change',
+                                value: 'ledger',
+                                at: new Date().toISOString(),
+                                user: timelineUser,
+                                note: 'Added to Customer Ledger'
                             });
                         }
 
@@ -681,25 +704,43 @@ export default function OrderTaker() {
                             const t = tables.find(tbl => tbl.number === tableNumber);
                             if (t) updateDoc(doc(db, 'tables', t.id), { status: 'occupied' }).catch(() => { });
                         }
+
+                    }
+
+                    // Update Customer Ledger Balance if applicable
+                    if (selectedCustomer?.id) {
+                        const prevMethod = originalOrder?.paymentMethod || 'cash';
+                        const wasLedger = prevMethod === 'ledger';
+                        const isNowLedger = paymentMethod === 'ledger';
+
+                        const oldLedgerAmount = wasLedger ? (originalOrder?.total || 0) : 0;
+                        const newLedgerAmount = isNowLedger ? total : 0;
+
+                        const ledgerDiff = newLedgerAmount - oldLedgerAmount;
+
+                        if (ledgerDiff !== 0) {
+                            updateDoc(doc(db, 'users', selectedCustomer.id), {
+                                ledgerBalance: increment(ledgerDiff)
+                            }).catch(err => console.error("[Ledger] Update Error:", err));
+                        }
                     }
 
                     if (user?.email) {
                         const prevStatus = originalOrder?.paymentStatus || 'unpaid';
+                        const prevMethod = originalOrder?.paymentMethod || 'cash';
 
+                        const wasPaidAtCounter = prevStatus === 'paid' && prevMethod !== 'ledger';
+                        const isNowPaidAtCounter = isPaid && paymentMethod !== 'ledger';
 
-                        let amt = 0;
-                        if (!editingOrderId) {
-                            amt = isPaid ? total : 0;
-                        } else {
-                            const oldPaid = prevStatus === 'paid' ? (originalOrder?.total || 0) : 0;
-                            const newPaid = isPaid ? total : 0;
-                            amt = newPaid - oldPaid;
-                        }
+                        const oldWalletAmount = wasPaidAtCounter ? (originalOrder?.total || 0) : 0;
+                        const newWalletAmount = isNowPaidAtCounter ? total : 0;
 
-                        if (amt !== 0) {
+                        const walletDiff = newWalletAmount - oldWalletAmount;
+
+                        if (walletDiff !== 0) {
                             updateDoc(doc(db, 'admins', user.email.toLowerCase()), {
-                                walletBalance: increment(amt)
-                            }).catch(err => console.error("[Wallet] Reversal Error:", err));
+                                walletBalance: increment(walletDiff)
+                            }).catch(err => console.error("[Wallet] Update Error:", err));
                         }
                     }
 
@@ -784,7 +825,31 @@ export default function OrderTaker() {
                 <ProductMenu categories={filteredCategories} selectedCategory={selectedCategory} setSelectedCategory={setSelectedCategory} filteredItems={filteredItems} addToCart={addToCart} hideCategories={stationConfig.hideCategories} />
             </div>
             <div className={`flex-1 lg:flex-none w-full lg:w-auto bg-surface rounded-2xl lg:rounded-[2.5rem] border border-border-subtle flex flex-col overflow-hidden shadow-2xl relative ${activeTab === 'menu' ? 'hidden lg:flex' : 'flex'}`}>
-                <CartSection cart={cart} setCart={setCart} updateQuantity={updateQuantity} addToCart={addToCart} orderType={orderType} tableNumber={tableNumber} subtotal={subtotal} tax={tax} taxPercentage={settings?.taxPercentage ?? 0} deliveryFee={deliveryFee} packagingCharges={packagingCharges} total={total} handlePlaceOrder={handlePlaceOrder} isPlacing={isPlacing} orderSuccess={orderSuccess} isPaid={isPaid} setIsPaid={setIsPaid} isEditing={!!editingOrderId} onOpenPrintSettings={() => setShowPrintSettings(true)} />
+                <CartSection
+                    cart={cart}
+                    setCart={setCart}
+                    updateQuantity={updateQuantity}
+                    addToCart={addToCart}
+                    orderType={orderType}
+                    tableNumber={tableNumber}
+                    subtotal={subtotal}
+                    tax={tax}
+                    taxPercentage={settings?.taxPercentage ?? 0}
+                    deliveryFee={deliveryFee}
+                    packagingCharges={packagingCharges}
+                    total={total}
+                    handlePlaceOrder={handlePlaceOrder}
+                    isPlacing={isPlacing}
+                    orderSuccess={orderSuccess}
+                    isPaid={isPaid}
+                    setIsPaid={setIsPaid}
+                    paymentMethod={paymentMethod}
+                    setPaymentMethod={setPaymentMethod}
+                    selectedCustomer={selectedCustomer}
+                    isEditing={!!editingOrderId}
+                    onOpenPrintSettings={() => setShowPrintSettings(true)}
+                    stationConfig={stationConfig}
+                />
             </div>
             <OrderReceipts order={lastPlacedOrder} settings={settings || globalSettings} receiptSettings={receiptSettings} printType={activePrintType} />
             <PrintSettingsModal isOpen={showPrintSettings} onClose={() => setShowPrintSettings(false)} settings={printSettings} onSave={handleSavePrintSettings} />

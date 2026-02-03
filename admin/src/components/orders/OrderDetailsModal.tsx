@@ -18,7 +18,10 @@ import {
     XCircle,
     Clock,
     History,
-    Receipt
+    Receipt,
+    CreditCard,
+    BookOpen,
+    DollarSign
 } from 'lucide-react';
 import { doc, updateDoc, arrayUnion, serverTimestamp, increment } from 'firebase/firestore';
 import { useAuth } from '../../context/AuthContext';
@@ -293,6 +296,35 @@ export default function OrderDetailsModal({ order: initialOrder, onClose }: Orde
                                     </div>
                                 </section>
                             )}
+
+                            {/* Settlement Details */}
+                            <section>
+                                <h3 className="text-[10px] font-black text-text-muted uppercase tracking-widest mb-3 flex items-center gap-2">
+                                    <span className="size-1 bg-text-muted rounded-full"></span>
+                                    Settlement Protocol
+                                </h3>
+                                <div className="bg-surface-light rounded-2xl p-4 border border-border-subtle space-y-4">
+                                    <div className="flex items-center justify-between">
+                                        <div className="flex items-center gap-3">
+                                            <div className={`size-8 rounded-lg flex items-center justify-center bg-surface border border-border-subtle ${order.paymentMethod === 'card' ? 'text-orange-500' : order.paymentMethod === 'ledger' ? 'text-blue-500' : 'text-green-500'}`}>
+                                                {order.paymentMethod === 'card' ? <CreditCard size={16} /> : order.paymentMethod === 'ledger' ? <BookOpen size={16} /> : <DollarSign size={16} />}
+                                            </div>
+                                            <div>
+                                                <p className="text-[7px] text-text-muted font-black uppercase tracking-widest leading-none mb-1">Method</p>
+                                                <p className="text-xs font-black text-text-main uppercase tracking-tight">
+                                                    {order.paymentMethod === 'card' ? 'Online Payment' : order.paymentMethod === 'ledger' ? 'Khata (Ledger)' : 'Cash Payment'}
+                                                </p>
+                                            </div>
+                                        </div>
+                                        <div className="text-right">
+                                            <p className="text-[7px] text-text-muted font-black uppercase tracking-widest leading-none mb-1">Status</p>
+                                            <span className={`text-[10px] font-black uppercase tracking-widest ${paymentStatus === 'paid' ? 'text-green-500' : 'text-orange-500'}`}>
+                                                {paymentStatus === 'paid' ? 'Paid' : 'Unpaid'}
+                                            </span>
+                                        </div>
+                                    </div>
+                                </div>
+                            </section>
 
                             {/* Operations Audit */}
                             {timeline && timeline.length > 0 && (
