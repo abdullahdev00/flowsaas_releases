@@ -13,7 +13,7 @@ import {
     increment,
     getDocs
 } from 'firebase/firestore';
-import { ClipboardList, Printer, ChartPie, List, FileDown } from 'lucide-react';
+import { ClipboardList, Printer, ChartPie, List, FileDown, Eye, EyeOff } from 'lucide-react';
 import { generateOrderLogPDF } from '../services/pdf/orderLogReport';
 import { useSearch } from '../context/SearchContext';
 import { useAuth } from '../context/AuthContext';
@@ -72,6 +72,9 @@ export default function Orders() {
     const [selectedIndex, setSelectedIndex] = useState(0);
     const { printOrder, lastOrder, activePrintType, isPrinting } = useThermalPrint();
     const [showAnalytics, setShowAnalytics] = useState(false);
+    const [showStats, setShowStats] = useState(() => {
+        return localStorage.getItem('orders_show_stats') !== 'false';
+    });
 
     // Reset pagination when time range changes
     useEffect(() => {
@@ -519,15 +522,41 @@ export default function Orders() {
                             {printerStatus ? 'Printer Ready' : 'Setup Printer'}
                         </span>
                     </button>
+
+                    {/* Show/Hide Stats Toggle */}
+                    <button
+                        onClick={() => {
+                            const newValue = !showStats;
+                            setShowStats(newValue);
+                            localStorage.setItem('orders_show_stats', String(newValue));
+                        }}
+                        className={`flex items-center gap-2 px-3 py-2 rounded-xl cursor-pointer transition-all border ${showStats ? 'bg-surface-light border-border-subtle text-text-muted hover:text-primary hover:border-primary/50' : 'bg-primary/10 border-primary/20 text-primary'}`}
+                    >
+                        {showStats ? <Eye size={20} /> : <EyeOff size={20} />}
+                        <span className="text-[10px] font-black uppercase hidden sm:inline">
+                            {showStats ? 'Hide Stats' : 'Show Stats'}
+                        </span>
+                    </button>
                 </div>
             </div>
 
-
-
             {/* Stats Header */}
-            <div className="no-print">
-                <OrderStats {...stats} />
-            </div>
+            {showStats ? (
+                <div className="no-print animate-in fade-in slide-in-from-top-4 duration-300">
+                    <OrderStats {...stats} />
+                </div>
+            ) : (
+                <div
+                    onClick={() => {
+                        setShowStats(true);
+                        localStorage.setItem('orders_show_stats', 'true');
+                    }}
+                    className="mb-6 py-4 bg-surface-lighter border border-border-subtle border-dashed rounded-3xl flex items-center justify-center gap-3 cursor-pointer hover:bg-surface-light transition-all group no-print"
+                >
+                    <EyeOff size={16} className="text-text-muted group-hover:text-primary transition-colors" />
+                    <span className="text-[10px] font-black uppercase tracking-widest text-text-muted group-hover:text-primary transition-colors">Statistical Matrix Hidden — Click to Reveal</span>
+                </div>
+            )}
 
             {/* Main Content Area */}
             <div className={`lg:bg-surface lg:border lg:border-border-subtle lg:shadow-2xl overflow-hidden flex flex-col no-print relative w-full min-w-0 ${showAnalytics ? 'lg:border-none lg:bg-transparent lg:shadow-none' : ''}`}>
