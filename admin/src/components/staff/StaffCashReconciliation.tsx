@@ -51,7 +51,7 @@ let cachedLastDoc: QueryDocumentSnapshot<DocumentData> | null = null;
 let cachedFilter: TimeFilter = 'all';
 
 export default function StaffCashReconciliation({ staffList, loading }: StaffCashReconciliationProps) {
-    const { user: currentUser } = useAuth();
+    const { user: currentUser, role: currentRole, name: currentName } = useAuth();
     const { branding } = useConfig();
     const [settlements, setSettlements] = useState<any[]>(cachedSettlements || []);
     const [isSettling, setIsSettling] = useState<string | null>(null);
@@ -273,7 +273,7 @@ export default function StaffCashReconciliation({ staffList, loading }: StaffCas
                 settledAt: serverTimestamp(),
                 settledBy: {
                     uid: currentUser?.uid,
-                    name: currentUser?.displayName || 'Admin'
+                    name: (currentName === 'Admin' && currentRole === 'superadmin') ? 'Super Admin' : (currentName || 'Admin')
                 },
                 status: 'completed'
             });
@@ -288,7 +288,8 @@ export default function StaffCashReconciliation({ staffList, loading }: StaffCas
             });
 
             // ALSO: Increment Current Admin's wallet since they are receiving the cash
-            if (currentUser?.email) {
+            // EXCEPTION: Super Admin is the final destination, so their wallet doesn't increase when collecting from staff
+            if (currentUser?.email && currentRole !== 'superadmin') {
                 const adminRef = doc(db, 'admins', currentUser.email.toLowerCase());
                 await updateDoc(adminRef, {
                     walletBalance: increment(finalDecrement)
@@ -505,7 +506,7 @@ export default function StaffCashReconciliation({ staffList, loading }: StaffCas
                                             {s.settledAt ? format(s.settledAt.toDate(), 'dd MMM • hh:mm a') : 'Now'}
                                         </div>
                                         <div className="text-primary/60 font-black uppercase tracking-[0.1em] flex items-center gap-1">
-                                            <BadgeCheck size={10} /> {s.settledBy?.name?.split(' ')[0]}
+                                            <BadgeCheck size={10} /> {s.settledBy?.name || 'Admin'}
                                         </div>
                                     </div>
                                 </div>
