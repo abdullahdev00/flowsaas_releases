@@ -2,6 +2,8 @@ import { useEffect, useRef } from 'react';
 import { Html5Qrcode } from 'html5-qrcode';
 import { X, Camera } from 'lucide-react';
 
+import { playBeep } from '../../utils/audio_utils';
+
 interface QRScannerModalProps {
     isOpen: boolean;
     onClose: () => void;
@@ -36,6 +38,7 @@ export default function QRScannerModal({ isOpen, onClose, onScan }: QRScannerMod
                         { facingMode: "environment" },
                         config,
                         (decodedText) => {
+                            playBeep(); // Feedback sound
                             onScan(decodedText);
                             handleClose();
                         },

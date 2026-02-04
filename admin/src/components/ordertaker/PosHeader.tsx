@@ -116,15 +116,10 @@ const PosHeader: FC<PosHeaderProps> = ({
             return;
         }
 
+        // We will now rely primarily on 'Enter' or the Search Button as requested.
+        // But for a 'Live' feel, we still search if it looks like a valid partial name
         const isNumeric = /^\+?[\d\s-]+$/.test(cleanVal);
-        if (isNumeric) {
-            let clean = cleanVal.replace(/[\s-+]/g, '');
-            if (clean.startsWith('92')) clean = '0' + clean.slice(2);
-            // Numeric search only for full 11-digit phone numbers
-            if (clean.length === 11) {
-                onSearchCustomers(clean);
-            }
-        } else if (cleanVal.length >= 4) {
+        if (!isNumeric && cleanVal.length >= 4) {
             onSearchCustomers(cleanVal);
         }
     };
@@ -369,11 +364,13 @@ const PosHeader: FC<PosHeaderProps> = ({
                                     name="customerSearch"
                                     aria-label="Search Customers"
                                     type="text"
+                                    inputMode="search"
+                                    enterKeyHint="search"
                                     value={selectedCustomer ? selectedCustomer.displayName : customerSearchQuery}
                                     onChange={(e) => handleInputChange(e.target.value)}
                                     onKeyDown={handleKeyDown}
                                     onFocus={() => customerSearchQuery && setShowCustomerSearch(true)}
-                                    placeholder="Name (4+ chars) or Phone (11 digits)"
+                                    placeholder="Name or Phone Number..."
                                     className="w-full bg-dark/40 border border-border-subtle rounded-2xl py-3.5 lg:py-4.5 pl-10 pr-22 text-[10px] lg:text-sm text-text-main placeholder-text-muted focus:border-primary outline-none transition-all"
                                 />
                                 <div className="absolute right-2 top-1/2 -translate-y-1/2 flex items-center gap-1 z-10">
@@ -414,12 +411,12 @@ const PosHeader: FC<PosHeaderProps> = ({
                                     onClick={onUpdateCustomer}
                                     disabled={isUpdatingCustomer || (customerActionStatus !== 'idle' && customerActionStatus !== 'loading')}
                                     className={`flex items-center justify-center gap-2 h-[44px] lg:h-[54px] rounded-2xl text-[10px] font-black uppercase tracking-widest transition-all cursor-pointer shadow-lg shrink-0 ${customerActionStatus === 'success'
-                                            ? 'bg-green-500 text-white shadow-green-500/20 px-3.5 lg:px-6'
-                                            : customerActionStatus === 'error'
-                                                ? 'bg-red-500 text-white shadow-red-500/20 px-3.5 lg:px-6'
-                                                : selectedCustomer.isBlocked
-                                                    ? 'bg-red-500/20 text-red-500 hover:bg-red-500/30 shadow-red-500/10 px-3.5 lg:px-6'
-                                                    : 'bg-blue-500/20 text-blue-500 hover:bg-blue-500/30 shadow-blue-500/20 px-3.5 lg:px-6'
+                                        ? 'bg-green-500 text-white shadow-green-500/20 px-3.5 lg:px-6'
+                                        : customerActionStatus === 'error'
+                                            ? 'bg-red-500 text-white shadow-red-500/20 px-3.5 lg:px-6'
+                                            : selectedCustomer.isBlocked
+                                                ? 'bg-red-500/20 text-red-500 hover:bg-red-500/30 shadow-red-500/10 px-3.5 lg:px-6'
+                                                : 'bg-blue-500/20 text-blue-500 hover:bg-blue-500/30 shadow-blue-500/20 px-3.5 lg:px-6'
                                         }`}
                                     title={selectedCustomer.isBlocked ? 'Blocked User' : 'Update Profile'}
                                 >
@@ -440,10 +437,10 @@ const PosHeader: FC<PosHeaderProps> = ({
                                         onClick={onCreateCustomer}
                                         disabled={isCreatingCustomer || (customerActionStatus !== 'idle' && customerActionStatus !== 'loading')}
                                         className={`flex items-center justify-center gap-2 h-[44px] lg:h-[54px] rounded-2xl text-[10px] font-black uppercase tracking-widest transition-all shadow-lg cursor-pointer shrink-0 px-3.5 lg:px-6 ${customerActionStatus === 'success'
-                                                ? 'bg-green-500 text-white shadow-green-500/20'
-                                                : customerActionStatus === 'error'
-                                                    ? 'bg-red-500 text-white shadow-red-500/20'
-                                                    : 'bg-primary text-black hover:bg-primary-dark shadow-primary/10'
+                                            ? 'bg-green-500 text-white shadow-green-500/20'
+                                            : customerActionStatus === 'error'
+                                                ? 'bg-red-500 text-white shadow-red-500/20'
+                                                : 'bg-primary text-black hover:bg-primary-dark shadow-primary/10'
                                             }`}
                                         title="Create Profile"
                                     >
@@ -462,13 +459,13 @@ const PosHeader: FC<PosHeaderProps> = ({
                         </div>
 
                         {showCustomerSearch && filteredCustomers.length > 0 && (
-                            <div className="absolute top-full left-0 right-0 mt-2 bg-surface border border-border-subtle rounded-2xl shadow-2xl p-1 z-[100] overflow-hidden">
+                            <div className="absolute top-full left-0 right-0 mt-2 bg-surface border border-border-subtle rounded-2xl shadow-2xl p-1 z-[100] max-h-64 overflow-y-auto custom-scrollbar">
                                 {filteredCustomers.map((c, index) => (
                                     <button
                                         key={c.id}
                                         onMouseEnter={() => setFocusedIndex(index)}
                                         onClick={() => handleSelectCustomer(c)}
-                                        className={`w-full flex items-center justify-between p-2.5 rounded-xl transition-colors text-left cursor-pointer ${focusedIndex === index ? 'bg-primary/20 border border-primary/20' : 'hover:bg-surface-light border border-transparent'}`}
+                                        className={`w-full flex items-center justify-between p-3.5 rounded-xl transition-colors text-left cursor-pointer ${focusedIndex === index ? 'bg-primary/20 border border-primary/20' : 'hover:bg-surface-light border border-transparent'}`}
                                     >
                                         <div>
                                             <p className="text-text-main font-bold text-[10px] lg:text-xs">{c.displayName || 'Anonymous'}</p>

@@ -163,14 +163,14 @@ export default function OrderTaker() {
                 collection(db, 'orders'),
                 where('status', 'in', ['pending', 'preparing', 'verifying', 'on_the_way', 'ready']),
                 orderBy('createdAt', 'desc'),
-                limit(50)
+                limit(300)
             )
             : query(
                 collection(db, 'orders'),
                 where('processedBy.uid', '==', user?.uid),
                 where('status', 'in', ['pending', 'preparing', 'verifying', 'on_the_way', 'ready']),
                 orderBy('createdAt', 'desc'),
-                limit(50)
+                limit(300)
             );
 
         const unsubProducts = onSnapshot(qProducts, (snapshot) => {
@@ -358,8 +358,19 @@ export default function OrderTaker() {
             let res: Customer[] = [];
             if (isNum) {
                 let c = q.replace(/[\s-+]/g, ''); if (c.startsWith('92')) c = c.slice(2); if (c.startsWith('0')) c = c.slice(1);
-                const snap = await getDocs(query(collection(db, 'users'), where('phoneNumber', 'in', ['0' + c, '+92' + c, '92' + c, c]), limit(5)));
-                res = snap.docs.map(d => ({ id: d.id, ...d.data() } as Customer));
+                const searchValues = ['0' + c, '+92' + c, '92' + c, c];
+
+                // Query both phone and whatsapp
+                const [phoneSnap, whatsappSnap] = await Promise.all([
+                    getDocs(query(collection(db, 'users'), where('phoneNumber', 'in', searchValues), limit(5))),
+                    getDocs(query(collection(db, 'users'), where('whatsappNumber', 'in', searchValues), limit(5)))
+                ]);
+
+                const resultsMap = new Map();
+                phoneSnap.docs.forEach(d => resultsMap.set(d.id, { id: d.id, ...d.data() }));
+                whatsappSnap.docs.forEach(d => resultsMap.set(d.id, { id: d.id, ...d.data() }));
+
+                res = Array.from(resultsMap.values()) as Customer[];
             } else {
                 if (q.length < 4) return;
                 const cap = q.charAt(0).toUpperCase() + q.slice(1).toLowerCase();
@@ -440,16 +451,27 @@ export default function OrderTaker() {
         setIsCreatingCustomer(true);
         setCustomerActionStatus('loading');
         try {
-            // Clean phone for check
+            // Clean numbers
             let cleanPhone = formData.phoneNumber.replace(/[\s-+]/g, '');
             if (cleanPhone.startsWith('92')) cleanPhone = '0' + cleanPhone.slice(2);
 
-            const q = query(collection(db, 'users'), where('phoneNumber', '==', cleanPhone), limit(1));
-            const snap = await getDocs(q);
-            if (!snap.empty) {
-                setAlertModal({ isOpen: true, title: 'Already Exists', message: "A customer with this phone number already exists.", type: 'warning' });
-                const existing = { id: snap.docs[0].id, ...snap.docs[0].data() } as Customer;
+            let cleanWhatsapp = (formData.whatsappNumber || formData.phoneNumber).replace(/[\s-+]/g, '');
+            if (cleanWhatsapp.startsWith('92')) cleanWhatsapp = '0' + cleanWhatsapp.slice(2);
+
+            // Check if ANY user has this phone OR whatsapp
+            const searchValues = [cleanPhone, cleanWhatsapp];
+            const [phoneSnap, whatsappSnap] = await Promise.all([
+                getDocs(query(collection(db, 'users'), where('phoneNumber', 'in', searchValues), limit(1))),
+                getDocs(query(collection(db, 'users'), where('whatsappNumber', 'in', searchValues), limit(1)))
+            ]);
+
+            if (!phoneSnap.empty || !whatsappSnap.empty) {
+                const conflict = phoneSnap.docs[0] || whatsappSnap.docs[0];
+                setAlertModal({ isOpen: true, title: 'Already Exists', message: `Number belongs to ${conflict.data().displayName || 'another user'}.`, type: 'warning' });
+                const existing = { id: conflict.id, ...conflict.data() } as Customer;
                 setSelectedCustomer(existing);
+                setCustomerActionStatus('error');
+                setTimeout(() => setCustomerActionStatus('idle'), 2000);
                 return;
             }
 
@@ -488,11 +510,44 @@ export default function OrderTaker() {
         setIsUpdatingCustomer(true);
         setCustomerActionStatus('loading');
         try {
+            // Clean numbers
+            let cleanPhone = formData.phoneNumber.replace(/[\s-+]/g, '');
+            if (cleanPhone.startsWith('92')) cleanPhone = '0' + cleanPhone.slice(2);
+
+            let cleanWhatsapp = (formData.whatsappNumber || formData.phoneNumber).replace(/[\s-+]/g, '');
+            if (cleanWhatsapp.startsWith('92')) cleanWhatsapp = '0' + cleanWhatsapp.slice(2);
+
+            // Check for uniqueness if changed
+            if (cleanPhone !== selectedCustomer.phoneNumber || cleanWhatsapp !== selectedCustomer.whatsappNumber) {
+                const validations = [];
+                if (cleanPhone !== selectedCustomer.phoneNumber) validations.push({ val: cleanPhone, field: 'phoneNumber', label: 'Phone' });
+                if (cleanWhatsapp !== selectedCustomer.whatsappNumber) validations.push({ val: cleanWhatsapp, field: 'whatsappNumber', label: 'WhatsApp' });
+
+                for (const validation of validations) {
+                    const qField = query(collection(db, 'users'), where(validation.field, '==', validation.val), limit(1));
+                    const snap = await getDocs(qField);
+                    const conflict = snap.docs.find(d => d.id !== selectedCustomer.id);
+
+                    if (conflict) {
+                        const name = (conflict.data() as any).displayName || 'another user';
+                        setAlertModal({
+                            isOpen: true,
+                            title: 'Conflict',
+                            message: `${validation.label} Number (${validation.val}) is already used by "${name}".`,
+                            type: 'error'
+                        });
+                        setCustomerActionStatus('error');
+                        setTimeout(() => setCustomerActionStatus('idle'), 2000);
+                        return;
+                    }
+                }
+            }
+
             const userRef = doc(db, 'users', selectedCustomer.id);
             const updateData: any = {
                 displayName: formData.fullName,
-                phoneNumber: formData.phoneNumber,
-                whatsappNumber: formData.whatsappNumber || formData.phoneNumber,
+                phoneNumber: cleanPhone,
+                whatsappNumber: cleanWhatsapp,
                 updatedAt: serverTimestamp(),
             };
 

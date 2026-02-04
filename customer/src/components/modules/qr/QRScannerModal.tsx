@@ -4,6 +4,7 @@ import { Html5Qrcode } from 'html5-qrcode';
 import { useCartStore } from '../../../store/useCartStore';
 import { useNavigate } from 'react-router-dom';
 import { X, Loader2, CameraOff, Lightbulb, Scan } from 'lucide-react';
+import { playBeep } from '../../../utils/audio_utils';
 
 interface QRScannerModalProps {
     isOpen: boolean;
@@ -65,6 +66,7 @@ export default function QRScannerModal({ isOpen, onClose }: QRScannerModalProps)
     };
 
     const onScanSuccess = (decodedText: string) => {
+        playBeep();
         try {
             // Check if it's a URL
             let url: URL;

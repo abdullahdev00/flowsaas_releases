@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { Html5Qrcode } from 'html5-qrcode';
+import { playBeep } from '../../utils/audio_utils';
 
 interface BackgroundScannerProps {
     onScan: (data: string) => void;
@@ -36,6 +37,7 @@ export default function BackgroundScanner({ onScan, enabled }: BackgroundScanner
                         (decodedText) => {
                             // Provide feedback via sound or vibration if possible, 
                             // but mainly just update the search
+                            playBeep();
                             onScan(decodedText);
 
                             // Visual feedback via a temporary glow or something in the parent?
