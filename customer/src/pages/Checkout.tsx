@@ -187,6 +187,8 @@ export default function Checkout() {
             return;
         }
 
+        setIsProcessing(true);
+
         // Uniqueness Check
         try {
             if (cleanPhone !== profile.phoneNumber || cleanWhatsapp !== profile.whatsappNumber) {
@@ -217,9 +219,10 @@ export default function Checkout() {
             }
         } catch (err) {
             console.error("Uniqueness check failed:", err);
+            setAlertModal({ isOpen: true, title: 'Verification Error', message: "Technical error during phone verification. Please try again.", type: 'danger' });
+            setIsProcessing(false);
+            return;
         }
-
-        setIsProcessing(true);
 
         try {
             // 1. UPDATE PROFILE FIRST (Ensure this succeeds before order)
@@ -234,12 +237,19 @@ export default function Checkout() {
                     displayName: orderData.fullName,
                     phoneNumber: orderData.phoneNumber,
                     whatsappNumber: orderData.whatsappNumber,
-                    email: profile.email || auth.currentUser?.email,
                     updatedAt: serverTimestamp()
                 };
+
+                // Only send email if missing
+                if (!profile.email) {
+                    profileUpdates.email = auth.currentUser?.email || profile.email;
+                }
+
+                // Only send createdAt if missing
                 if (!profile.createdAt) {
                     profileUpdates.createdAt = serverTimestamp();
                 }
+
                 await setDoc(doc(db, 'users', profile.uid), profileUpdates, { merge: true });
                 updateProfile(profileUpdates);
             }

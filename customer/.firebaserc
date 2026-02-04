@@ -9,11 +9,7 @@
       }
     },
     "resturant-project-de4ec": {
-      "hosting": {
-        "customer-app": [
-          "resturant-project-de4ec"
-        ]
-      }
+      "hosting": {}
     },
     "happy-food-609ef": {
       "hosting": {
