@@ -5,6 +5,7 @@ import { auth, db } from '../../../lib/firebase';
 import { useAuthStore } from '../../../store/useAuthStore';
 import { useUserProfileStore } from '../../../store/useUserProfileStore';
 import { IdCard, User, Lock, Phone, Copy, MessageCircle, Check, Save } from 'lucide-react';
+import { collection, query, where, getDocs } from 'firebase/firestore';
 
 export default function PersonalInfo() {
     const { user } = useAuthStore();
@@ -85,6 +86,39 @@ export default function PersonalInfo() {
         setLoading(true);
 
         try {
+            // Check for uniqueness if phone or whatsapp changed
+            if (cleanPhone !== initialValues.phoneNumber || cleanWhatsapp !== initialValues.whatsappNumber) {
+                const searchValues = [];
+                if (cleanPhone && cleanPhone !== initialValues.phoneNumber) searchValues.push(cleanPhone);
+                if (cleanWhatsapp && cleanWhatsapp !== initialValues.whatsappNumber) searchValues.push(cleanWhatsapp);
+
+                if (searchValues.length > 0) {
+                    // We need to check both fields across all users EXCEPT current one
+                    // Handling both String and Number types for legacy data
+                    const searchNumbers = searchValues.map(v => Number(v)).filter(n => !isNaN(n));
+
+                    const [phoneStrSnap, phoneNumSnap, whatsappStrSnap, whatsappNumSnap] = await Promise.all([
+                        getDocs(query(collection(db, "users"), where("phoneNumber", "in", searchValues))),
+                        searchNumbers.length > 0 ? getDocs(query(collection(db, "users"), where("phoneNumber", "in", searchNumbers))) : { docs: [] },
+                        getDocs(query(collection(db, "users"), where("whatsappNumber", "in", searchValues))),
+                        searchNumbers.length > 0 ? getDocs(query(collection(db, "users"), where("whatsappNumber", "in", searchNumbers))) : { docs: [] }
+                    ]);
+
+                    const conflict = [
+                        ...phoneStrSnap.docs,
+                        ...(phoneNumSnap as any).docs,
+                        ...whatsappStrSnap.docs,
+                        ...(whatsappNumSnap as any).docs
+                    ].find(d => d.id !== user.uid);
+
+                    if (conflict) {
+                        setMessage({ type: 'error', text: "This number is already registered with another account." });
+                        setLoading(false);
+                        return;
+                    }
+                }
+            }
+
             const displayName = fullName.trim();
 
             // 1. Update Firebase Auth Profile (Display Name)

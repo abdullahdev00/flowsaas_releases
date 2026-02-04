@@ -266,7 +266,7 @@ export default function CheckoutForm({
                                     name="fullName"
                                     value={formData.fullName}
                                     onChange={handleInputChange}
-                                    className="w-full rounded-xl border border-main/10 bg-darker h-12 px-4 text-base focus:ring-1 focus:ring-primary focus:border-primary outline-none transition-all text-main placeholder:text-muted hover:border-primary/30"
+                                    className="w-full rounded-xl border-none bg-darker h-12 px-4 text-base focus:ring-1 focus:ring-primary outline-none transition-all text-main placeholder:text-muted hover:bg-dark"
                                     placeholder="Enter your full name"
                                     type="text"
                                 />
@@ -278,7 +278,7 @@ export default function CheckoutForm({
                                     name="phoneNumber"
                                     value={formData.phoneNumber}
                                     onChange={handleInputChange}
-                                    className="w-full rounded-xl border border-main/10 bg-darker h-12 px-4 text-base focus:ring-1 focus:ring-primary focus:border-primary outline-none transition-all text-main placeholder:text-muted hover:border-primary/30"
+                                    className="w-full rounded-xl border-none bg-darker h-12 px-4 text-base focus:ring-1 focus:ring-primary outline-none transition-all text-main placeholder:text-muted hover:bg-dark"
                                     placeholder="+92 3XX XXXXXXX"
                                     type="tel"
                                 />
@@ -292,7 +292,7 @@ export default function CheckoutForm({
                                         name="whatsappNumber"
                                         value={formData.whatsappNumber}
                                         onChange={handleInputChange}
-                                        className="w-full rounded-xl border border-main/10 bg-darker h-12 px-4 text-base focus:ring-1 focus:ring-primary focus:border-primary outline-none transition-all text-main placeholder:text-muted hover:border-primary/30"
+                                        className="w-full rounded-xl border-none bg-darker h-12 px-4 text-base focus:ring-1 focus:ring-primary outline-none transition-all text-main placeholder:text-muted hover:bg-dark"
                                         placeholder="+92 3XX XXXXXXX"
                                         type="tel"
                                     />
@@ -308,7 +308,7 @@ export default function CheckoutForm({
                                             name="address"
                                             value={formData.address}
                                             onChange={handleInputChange}
-                                            className="w-full rounded-xl border border-main/10 bg-darker h-12 pl-12 pr-4 text-base focus:ring-1 focus:ring-primary focus:border-primary outline-none transition-all text-main placeholder:text-muted hover:border-primary/30"
+                                            className="w-full rounded-xl border-none bg-darker h-12 pl-12 pr-4 text-base focus:ring-1 focus:ring-primary outline-none transition-all text-main placeholder:text-muted hover:bg-dark"
                                             placeholder="Enter your street address, suite etc."
                                             type="text"
                                         />
@@ -393,7 +393,7 @@ export default function CheckoutForm({
                             name="deliveryInstructions"
                             value={formData.deliveryInstructions}
                             onChange={handleInputChange}
-                            className="w-full rounded-xl border border-dark/10 bg-darker p-4 h-24 text-base focus:ring-1 focus:ring-primary focus:border-primary outline-none resize-none transition-all text-main placeholder:text-muted hover:border-primary/30 font-sans"
+                            className="w-full rounded-xl border-none bg-darker p-4 h-24 text-base focus:ring-1 focus:ring-primary outline-none resize-none transition-all text-main placeholder:text-muted hover:bg-dark font-sans"
                             placeholder="Gate code, landmark, etc."
                         ></textarea>
                     </label>
