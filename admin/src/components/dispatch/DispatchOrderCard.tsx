@@ -26,6 +26,8 @@ interface DispatchOrder {
     riderName?: string;
     riderPaymentStatus?: 'pending' | 'collected' | 'settled';
     timeline?: any[];
+    uid?: string;
+    paymentMethod?: 'cash' | 'card' | 'ledger';
 }
 
 interface DispatchOrderCardProps {
@@ -43,7 +45,6 @@ interface DispatchOrderCardProps {
 export const DispatchOrderCard: React.FC<DispatchOrderCardProps> = ({
     order,
     onUpdateStatus,
-    onUpdatePaymentStatus,
     onToggleItemServed,
     riders = [],
     ridersActiveCounts = {},
@@ -54,9 +55,8 @@ export const DispatchOrderCard: React.FC<DispatchOrderCardProps> = ({
     const { user, role } = useAuth();
     const [confirmModal, setConfirmModal] = useState<{
         isOpen: boolean;
-        type: 'status' | 'payment';
+        type: 'status';
         newStatus?: string;
-        newPaymentStatus?: 'paid' | 'unpaid';
         title: string;
         message: string;
     }>({
@@ -119,25 +119,11 @@ export const DispatchOrderCard: React.FC<DispatchOrderCardProps> = ({
         });
     };
 
-    const handlePaymentClick = (newPaymentStatus: 'paid' | 'unpaid') => {
-        setConfirmModal({
-            isOpen: true,
-            type: 'payment',
-            newPaymentStatus,
-            title: newPaymentStatus === 'paid' ? 'Mark as Paid?' : 'Mark as Unpaid?',
-            message: newPaymentStatus === 'paid'
-                ? 'Confirm that you have received the payment for this order.'
-                : 'Are you sure you want to mark this as unpaid?'
-        });
-    };
-
     const handleConfirm = async () => {
         setIsUpdating(true);
         try {
             if (confirmModal.type === 'status' && confirmModal.newStatus) {
                 await onUpdateStatus(order.id, confirmModal.newStatus, selectedRider);
-            } else if (confirmModal.type === 'payment' && confirmModal.newPaymentStatus) {
-                await onUpdatePaymentStatus(order.id, confirmModal.newPaymentStatus);
             }
         } finally {
             setIsUpdating(false);
@@ -225,9 +211,15 @@ export const DispatchOrderCard: React.FC<DispatchOrderCardProps> = ({
                         <span className="text-xs font-black text-text-main uppercase tracking-wide">
                             {order.contactInfo?.fullName || 'Guest Customer'}
                         </span>
-                        <span className="text-[10px] text-text-muted font-bold">
-                            {order.contactInfo?.phone || 'N/A'}
-                        </span>
+                        {(() => {
+                            const phone = order.contactInfo?.phone || (order.contactInfo as any)?.phoneNumber;
+                            if (!phone || phone === '0000000000' || phone === 'N/A') return null;
+                            return (
+                                <span className="text-[10px] text-text-muted font-bold">
+                                    {phone}
+                                </span>
+                            );
+                        })()}
                     </div>
                 </div>
                 {(order.deliveryMethod === 'delivery') && (order.shippingAddress || order.contactInfo?.address) && (
@@ -260,46 +252,16 @@ export const DispatchOrderCard: React.FC<DispatchOrderCardProps> = ({
                 </div>
             </div>
 
-            {/* Payment Status Bar */}
-            {(() => {
-                const userRole = (role || '').toLowerCase();
-                const isAuthorizedForPayment = ['superadmin', 'admin', 'manager', 'general_manager', 'floor_captain', 'accountant', 'cashier'].includes(userRole);
-
-                // IMPORTANT: If paid at order punch (Order Taker), we lock it for Dispatchers
-                // We now check for the specific note 'Paid at Counter' that we add in OrderTaker.tsx
-                const isPaidAtCounter = order.paymentStatus === 'paid' && order.timeline?.some((t: any) => t.action === 'payment_status_change' && t.value === 'paid' && t.note === 'Paid at Counter');
-
-                if (isAuthorizedForPayment && !isPaidAtCounter) {
-                    return (
-                        <div className={`px-6 py-3 flex items-center justify-between border-t border-border-subtle ${order.paymentStatus === 'paid' ? 'bg-green-500/10' : 'bg-red-500/10'}`}>
-                            <div className="flex items-center gap-2">
-                                <span className={`size-2 rounded-full ${order.paymentStatus === 'paid' ? 'bg-green-500 animate-pulse' : 'bg-red-500 animate-pulse'}`}></span>
-                                <span className={`text-[10px] font-black uppercase tracking-widest ${order.paymentStatus === 'paid' ? 'text-green-500' : 'text-red-500'}`}>
-                                    {order.paymentStatus === 'paid' ? 'Paid' : 'Unpaid'}
-                                </span>
-                            </div>
-                            <button
-                                onClick={(e) => {
-                                    e.stopPropagation();
-                                    handlePaymentClick(order.paymentStatus === 'paid' ? 'unpaid' : 'paid');
-                                }}
-                                className="text-[9px] font-black uppercase tracking-tighter text-text-muted hover:text-text-main transition-colors cursor-pointer"
-                            >
-                                {order.paymentStatus === 'paid' ? 'Mark as Unpaid' : 'Mark as Paid'}
-                            </button>
-                        </div>
-                    );
-                }
-
-                return (
-                    <div className={`px-6 py-3 flex items-center gap-2 border-t border-border-subtle ${order.paymentStatus === 'paid' ? 'bg-green-500/10' : 'bg-red-500/10'}`}>
-                        <span className={`size-2 rounded-full ${order.paymentStatus === 'paid' ? 'bg-green-500 animate-pulse' : 'bg-red-500 animate-pulse'}`}></span>
-                        <span className={`text-[10px] font-black uppercase tracking-widest ${order.paymentStatus === 'paid' ? 'text-green-500' : 'text-red-500'}`}>
-                            {order.paymentStatus === 'paid' ? (isPaidAtCounter ? 'Paid at Counter' : 'Paid') : 'Unpaid'}
+            {order.paymentMethod === 'ledger' && (
+                <div className="px-6 py-3 flex items-center justify-between border-t border-border-subtle bg-purple-500/10">
+                    <div className="flex items-center gap-2">
+                        <span className="size-2 rounded-full bg-purple-500 animate-pulse"></span>
+                        <span className="text-[10px] font-black uppercase tracking-widest text-purple-600">
+                            Current Order on Khata
                         </span>
                     </div>
-                );
-            })()}
+                </div>
+            )}
 
             {/* Actions */}
             <div className="p-5 bg-surface-lighter/50 border-t border-border-subtle">

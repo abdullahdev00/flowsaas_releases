@@ -278,8 +278,8 @@ export default function Dispatch() {
         const myEmail = user?.email;
 
         let results = orders.filter(o => {
-            // CRITICAL: If the order is already marked as PAID, it is no longer a debt/transit cash
-            if (o.paymentStatus === 'paid') return false;
+            // CRITICAL: If the order is already marked as PAID or is a LEDGER (Khata) order, it is not a cash-in-hand debt
+            if (o.paymentStatus === 'paid' || o.paymentStatus === 'ledger' || o.paymentMethod === 'ledger') return false;
 
             const hasDebt = o.riderPaymentStatus === 'collected' || o.riderPaymentStatus === 'pending';
             if (!hasDebt) return false;
