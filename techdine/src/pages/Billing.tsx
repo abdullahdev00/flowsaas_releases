@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React from 'react';
 import {
     CreditCard,
     Download,
@@ -9,28 +9,13 @@ import {
     Loader2
 } from 'lucide-react';
 import { motion } from 'framer-motion';
-import { clientService, Client, PaymentRecord } from '../services/clientService';
+import { PaymentRecord } from '../services/clientService';
 import { Badge } from '../components/shared/Badge';
 import { Button } from '../components/shared/Button';
+import { useTechDine } from '../context/TechDineContext';
 
 const Billing: React.FC = () => {
-    const [clients, setClients] = useState<Client[]>([]);
-    const [loading, setLoading] = useState(true);
-
-    useEffect(() => {
-        loadData();
-    }, []);
-
-    const loadData = async () => {
-        try {
-            const data = await clientService.getAllClients();
-            setClients(data);
-        } catch (err) {
-            console.error('Error loading billing data:', err);
-        } finally {
-            setLoading(false);
-        }
-    };
+    const { clients, loading } = useTechDine();
 
     const allPayments: (PaymentRecord & { clientName: string, clientId: string })[] = clients.flatMap(c =>
         (c.paymentHistory || []).map(p => ({ ...p, clientName: c.name, clientId: c.id }))
@@ -42,7 +27,7 @@ const Billing: React.FC = () => {
     const activeSubscriptions = clients.filter(c => c.status === 'active').length;
 
     const stats = [
-        { label: 'Cumulative Revenue', value: `₨ ${totalRevenue.toLocaleString()}`, icon: CreditCard, color: 'text-primary' },
+        { label: 'Cumulative Revenue', value: `₨ ${(totalRevenue || 0).toLocaleString()}`, icon: CreditCard, color: 'text-primary' },
         { label: 'Active Subscriptions', value: activeSubscriptions, icon: CheckCircle2, color: 'text-blue-500' },
         { label: 'Pending Collections', value: `₨ ${pendingRevenue.toLocaleString()}`, icon: Clock, color: 'text-orange-500' },
         { label: 'System Health', value: 'Optimal', icon: CheckCircle2, color: 'text-green-500' },
@@ -127,7 +112,7 @@ const Billing: React.FC = () => {
                                             <span className="font-bold text-sm">{payment.clientName}</span>
                                         </div>
                                     </td>
-                                    <td className="px-8 py-6 font-mono text-sm font-bold">₨ {payment.amount.toLocaleString()}</td>
+                                    <td className="px-8 py-6 font-mono text-sm font-bold">₨ {(payment.amount || 0).toLocaleString()}</td>
                                     <td className="px-8 py-6">
                                         <Badge variant={payment.status === 'paid' ? 'success' : 'warning'}>
                                             {payment.status}

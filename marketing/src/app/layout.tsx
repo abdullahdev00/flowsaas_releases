@@ -19,6 +19,8 @@ export const metadata: Metadata = {
   keywords: ["restaurant software", "POS system", "kitchen display system", "branded ordering website", "dedicated cloud infrastructure"],
 };
 
+import { DashboardProvider } from "@/context/DashboardContext";
+
 export default function RootLayout({
   children,
 }: Readonly<{
@@ -27,11 +29,14 @@ export default function RootLayout({
   return (
     <html lang="en" className="scroll-smooth">
       <body
-        className={`${inter.variable} ${outfit.variable} antialiased selection:bg-brand-accent selection:text-brand-dark bg-brand-dark`}
+        className={`${inter.variable} ${outfit.variable} antialiased selection:bg-brand-accent selection:text-brand-dark bg-[var(--background)] text-[var(--foreground)]`}
       >
-        <SmoothScroll>
-          {children}
-        </SmoothScroll>
+        <script src="https://accounts.google.com/gsi/client" async defer></script>
+        <DashboardProvider>
+          <SmoothScroll>
+            {children}
+          </SmoothScroll>
+        </DashboardProvider>
       </body>
     </html>
   );

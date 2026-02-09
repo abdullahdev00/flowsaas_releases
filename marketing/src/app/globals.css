@@ -1,16 +1,31 @@
 @import "tailwindcss";
 
 @theme {
-  --color-brand-dark: #0F1711;
-  --color-brand-accent: #D9F99D;
-  --color-brand-surface: #1A241C;
-  --color-brand-border: rgba(217, 249, 157, 0.1);
-  --color-brand-text-muted: #A1A1AA;
+  --color-brand-primary: #000000;
+  --color-brand-accent: #4F46E5;
+  --color-brand-surface: var(--surface);
+  --color-brand-border: var(--border);
+  --color-brand-text-muted: #71717a;
 }
 
 :root {
-  --background: #0F1711;
-  --foreground: #ffffff;
+  --background: #ffffff;
+  --foreground: #000000;
+  --surface: #fafafa;
+  --border: rgba(0, 0, 0, 0.08);
+
+  /* Brand Colors - Premium Indigo Palette */
+  --brand-blue: #4f46e5;
+  --brand-purple: #7c3aed;
+  --brand-accent: #6366f1;
+  --brand-glow: rgba(99, 102, 241, 0.1);
+  
+  /* Dynamic Spacing */
+  --spacing-section: 120px;
+  --spacing-container: 40px;
+  --spacing-element: 24px;
+  --radius-xl: 2.5rem;
+  --radius-2xl: 3.5rem;
 }
 
 * {
@@ -31,26 +46,50 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
-h1, h2, h3, h4, h5, h6 {
-  font-family: var(--font-outfit), sans-serif;
+/* Hide Scrollbar Globally while maintaining functionality */
+::-webkit-scrollbar {
+  display: none !important;
+  width: 0 !important;
+  height: 0 !important;
 }
 
-/* Custom Utilities */
+* {
+  -ms-overflow-style: none !important; /* IE and Edge */
+  scrollbar-width: none !important;    /* Firefox */
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none !important;
+}
+
+.no-scrollbar {
+  -ms-overflow-style: none !important;
+  scrollbar-width: none !important;
+}
+
+h1, h2, h3, h4, h5, h6 {
+  font-family: var(--font-outfit), sans-serif;
+  letter-spacing: -0.02em;
+}
+
+/* Custom Utilities - Strictly Neutral */
 .glass-morphism {
-  background: rgba(26, 36, 28, 0.7);
+  background: var(--surface);
   backdrop-filter: blur(12px);
-  border: 1px solid rgba(217, 249, 157, 0.1);
+  border: 1px solid var(--border);
 }
 
 .text-gradient {
-  background: linear-gradient(135deg, #ffffff 0%, #A1A1AA 100%);
+  background: linear-gradient(135deg, var(--foreground) 0%, var(--brand-blue) 100%);
   -webkit-background-clip: text;
+  background-clip: text;
   -webkit-text-fill-color: transparent;
 }
 
 .accent-gradient {
-  background: linear-gradient(135deg, #D9F99D 0%, #B4D36A 100%);
+  background: linear-gradient(135deg, var(--brand-blue) 0%, var(--brand-purple) 100%);
   -webkit-background-clip: text;
+  background-clip: text;
   -webkit-text-fill-color: transparent;
 }
 
@@ -58,6 +97,8 @@ h1, h2, h3, h4, h5, h6 {
 section {
   position: relative;
   z-index: 1;
+  padding-top: var(--spacing-section);
+  padding-bottom: var(--spacing-section);
 }
 
 .perspective-1000 {

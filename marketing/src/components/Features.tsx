@@ -39,23 +39,23 @@ const features = [
 
 export const Features = () => {
     return (
-        <section id="solution" className="py-48 bg-brand-dark">
+        <section id="solution" className="bg-[var(--background)]">
             <div className="max-w-7xl mx-auto px-6">
                 <div className="text-center mb-32">
                     <motion.h2
                         initial={{ opacity: 0, y: 20 }}
                         whileInView={{ opacity: 1, y: 0 }}
                         viewport={{ once: true }}
-                        className="text-5xl md:text-6xl font-black mb-8"
+                        className="text-5xl md:text-8xl font-black mb-8 text-[var(--foreground)] uppercase tracking-tighter leading-none"
                     >
-                        A Complete <span className="text-brand-accent">Ecosystem</span>
+                        A Complete <span className="text-gradient">Ecosystem</span>
                     </motion.h2>
                     <motion.p
                         initial={{ opacity: 0, y: 20 }}
                         whileInView={{ opacity: 1, y: 0 }}
                         viewport={{ once: true }}
                         transition={{ delay: 0.2 }}
-                        className="text-brand-text-muted text-xl max-w-2xl mx-auto"
+                        className="text-[var(--color-brand-text-muted)] text-xl max-w-2xl mx-auto font-medium"
                     >
                         Everything you need to run a high-performance modern restaurant,
                         backed by isolated infrastructure.
@@ -70,13 +70,16 @@ export const Features = () => {
                             whileInView={{ opacity: 1, y: 0 }}
                             viewport={{ once: true }}
                             transition={{ delay: index * 0.1 }}
-                            className="p-10 rounded-[2.5rem] bg-brand-surface border border-brand-border hover:border-brand-accent/30 transition-all group relative"
+                            className="p-10 rounded-[var(--radius-xl)] bg-white border border-[var(--border)] hover:border-brand-accent/30 transition-all group relative overflow-hidden shadow-sm hover:shadow-xl"
                         >
-                            <div className="w-16 h-16 bg-brand-dark rounded-2xl flex items-center justify-center mb-8 group-hover:scale-110 transition-transform">
+                            <div className="absolute -right-4 -bottom-4 opacity-[0.03] group-hover:scale-125 transition-transform group-hover:opacity-10 text-brand-accent">
+                                <feature.icon size={120} />
+                            </div>
+                            <div className="w-16 h-16 bg-brand-accent/10 rounded-2xl border border-brand-accent/20 flex items-center justify-center mb-8 group-hover:rotate-6 transition-all relative z-10 shadow-sm">
                                 <feature.icon className="w-8 h-8 text-brand-accent" />
                             </div>
-                            <h3 className="text-2xl font-bold mb-4 text-white">{feature.title}</h3>
-                            <p className="text-brand-text-muted leading-relaxed text-lg">
+                            <h3 className="text-2xl font-black mb-4 text-black uppercase tracking-tighter relative z-10 group-hover:translate-x-1 transition-transform">{feature.title}</h3>
+                            <p className="text-[var(--color-brand-text-muted)] leading-relaxed text-lg font-medium relative z-10">
                                 {feature.description}
                             </p>
                         </motion.div>

@@ -18,22 +18,23 @@ export const Hero = () => {
     const imageY = useTransform(scrollYProgress, [0, 0.4], [50, 0]);
 
     return (
-        <section className="relative pt-40 pb-48 overflow-hidden min-h-[140vh] flex flex-col items-center">
-            {/* Background Glow */}
-            <div className="absolute top-0 left-1/2 -translate-x-1/2 w-full max-w-[1000px] h-[600px] bg-brand-accent/5 blur-[120px] rounded-full -z-10" />
+        <section className="relative pt-[20vh] pb-[var(--spacing-section)] overflow-hidden min-h-[140vh] flex flex-col items-center bg-[var(--background)]">
+            {/* Background Glow - Premium Branded */}
+            <div className="absolute top-0 left-1/2 -translate-x-1/2 w-full max-w-[1200px] h-[600px] bg-brand-accent/[0.05] blur-[120px] rounded-full -z-10" />
+            <div className="absolute -top-[10%] right-0 w-[400px] h-[400px] bg-brand-purple/[0.05] blur-[100px] rounded-full -z-10" />
 
             <motion.div
                 style={{ y: contentY, opacity: contentOpacity }}
-                className="max-w-7xl mx-auto px-6 text-center relative z-10 mb-20"
+                className="max-w-7xl mx-auto px-6 text-center relative z-10 mb-[var(--spacing-container)]"
             >
                 <motion.div
                     initial={{ opacity: 0, y: 20 }}
                     animate={{ opacity: 1, y: 0 }}
                     transition={{ duration: 0.6 }}
                 >
-                    <div className="inline-flex items-center gap-2 bg-brand-surface border border-brand-border px-4 py-2 rounded-full mb-8">
-                        <span className="w-2 h-2 bg-brand-accent rounded-full animate-pulse" />
-                        <span className="text-brand-accent text-sm font-semibold tracking-wide uppercase">
+                    <div className="inline-flex items-center gap-2 bg-brand-accent/[0.03] border border-brand-accent/10 px-4 py-2 rounded-full mb-8 shadow-sm">
+                        <span className="w-2 h-2 bg-brand-accent rounded-full animate-pulse shadow-[0_0_10px_rgba(79,70,229,0.5)]" />
+                        <span className="text-brand-accent text-[10px] font-black tracking-[0.2em] uppercase">
                             Next-Gen Restaurant OS
                         </span>
                     </div>
@@ -43,17 +44,17 @@ export const Hero = () => {
                     initial={{ opacity: 0, y: 20 }}
                     animate={{ opacity: 1, y: 0 }}
                     transition={{ duration: 0.6, delay: 0.2 }}
-                    className="text-5xl md:text-7xl lg:text-8xl font-black tracking-tight mb-8 leading-[1.1] text-white"
+                    className="text-5xl md:text-7xl lg:text-9xl font-black tracking-tighter mb-8 leading-[0.9] text-black uppercase"
                 >
-                    Your Brand. <span className="accent-gradient">Your Server.</span><br />
-                    Your Control.
+                    Your Brand. <br />
+                    <span className="text-gradient">Your Control.</span>
                 </motion.h1>
 
                 <motion.p
                     initial={{ opacity: 0, y: 20 }}
                     animate={{ opacity: 1, y: 0 }}
                     transition={{ duration: 0.6, delay: 0.4 }}
-                    className="text-xl md:text-2xl text-brand-text-muted max-w-3xl mx-auto mb-12"
+                    className="text-xl md:text-2xl text-[var(--color-brand-text-muted)] max-w-3xl mx-auto mb-12 font-medium"
                 >
                     Transform your restaurant with a dedicated cloud infrastructure. No shared resources,
                     maximum speed, and a premium ordering experience for your customers.
@@ -65,12 +66,12 @@ export const Hero = () => {
                     transition={{ duration: 0.6, delay: 0.6 }}
                     className="flex flex-col sm:flex-row items-center justify-center gap-6"
                 >
-                    <Button size="lg" className="group">
+                    <Button size="lg" className="group bg-brand-accent text-white hover:scale-105 transition-all min-w-[220px] h-16 rounded-2xl font-black uppercase tracking-widest text-[11px] shadow-xl shadow-brand-accent/30 border-0">
                         Get a Demo
                         <ArrowRight className="ml-2 w-5 h-5 group-hover:translate-x-1 transition-transform" />
                     </Button>
-                    <Button variant="secondary" size="lg" className="group">
-                        <Play className="mr-2 w-5 h-5 fill-white" />
+                    <Button variant="outline" size="lg" className="group border-brand-accent/10 bg-brand-accent/5 hover:bg-brand-accent hover:text-white min-w-[220px] h-16 rounded-2xl font-black uppercase tracking-widest text-[11px] text-brand-accent transition-all">
+                        <Play className="mr-2 w-5 h-5 fill-current" />
                         Watch Video
                     </Button>
                 </motion.div>
@@ -85,8 +86,8 @@ export const Hero = () => {
                     }}
                     className="relative w-full"
                 >
-                    <div className="relative p-1 rounded-[2.5rem] bg-gradient-to-b from-brand-accent/20 to-transparent border border-white/10 shadow-[0_50px_100px_-20px_rgba(217,249,157,0.15)]">
-                        <div className="relative aspect-video overflow-hidden rounded-[2.2rem] bg-brand-dark/80 backdrop-blur-sm">
+                    <div className="relative p-1 rounded-[var(--radius-xl)] bg-gradient-to-b from-brand-accent/20 to-transparent border border-brand-accent/10 shadow-3xl">
+                        <div className="relative aspect-video overflow-hidden rounded-[2.2rem] bg-white border border-[var(--border)]">
                             <Image
                                 src="/hero-mockup.png"
                                 alt="Hafizsons Dashboard Mockup"
@@ -94,11 +95,13 @@ export const Hero = () => {
                                 className="object-cover"
                                 priority
                             />
+                            {/* Overlay Brand Gradient */}
+                            <div className="absolute inset-0 bg-gradient-to-t from-brand-accent/5 to-transparent pointer-events-none" />
                         </div>
                     </div>
 
                     {/* Decorative side glows for the zooming image */}
-                    <div className="absolute -inset-4 bg-brand-accent/5 blur-3xl -z-10 rounded-[3rem] opacity-50" />
+                    <div className="absolute -inset-10 bg-brand-accent/[0.03] blur-3xl -z-10 rounded-[3rem]" />
                 </motion.div>
             </div>
 

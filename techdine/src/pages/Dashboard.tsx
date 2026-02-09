@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React from 'react';
 import {
     Users,
     Box,
@@ -8,47 +8,30 @@ import {
     Plus,
     Loader2,
     Zap,
-    ShieldAlert
+    Flame
 } from 'lucide-react';
 import { motion } from 'framer-motion';
 import { Link } from 'react-router-dom';
-import { clientService, Client } from '../services/clientService';
 import { Button } from '../components/shared/Button';
 import { Badge } from '../components/shared/Badge';
+import { useTechDine } from '../context/TechDineContext';
 
 const Dashboard: React.FC = () => {
-    const [clients, setClients] = useState<Client[]>([]);
-    const [loading, setLoading] = useState(true);
-
-    useEffect(() => {
-        loadData();
-    }, []);
-
-    const loadData = async () => {
-        try {
-            const data = await clientService.getAllClients();
-            setClients(data);
-        } catch (err) {
-            console.error('Error loading dashboard data:', err);
-        } finally {
-            setLoading(false);
-        }
-    };
+    const { clients, leadsCount, loading } = useTechDine();
 
     const isExpired = (expiryDate: any) => {
         const date = expiryDate?.toDate ? expiryDate.toDate() : new Date(expiryDate);
         return date < new Date();
     };
 
-    const activeClients = clients.filter(c => c.status === 'active' && !isExpired(c.plan.expiryDate)).length;
-    const expiredClients = clients.filter(c => isExpired(c.plan.expiryDate)).length;
+    const activeClients = clients.filter(c => c.status === 'active' && !isExpired(c.plan?.expiryDate)).length;
     const totalRevenue = clients.reduce((acc, c) => acc + (c.paymentHistory?.reduce((a, p) => a + p.amount, 0) || 0), 0);
 
     const stats = [
-        { label: 'Network Nodes', value: clients.length, icon: Users, color: 'text-blue-500', bg: 'bg-blue-500/10' },
-        { label: 'Active Channels', value: activeClients, icon: Box, color: 'text-primary', bg: 'bg-primary/10' },
-        { label: 'Empire Revenue', value: `₨ ${totalRevenue.toLocaleString()}`, icon: CreditCard, color: 'text-orange-500', bg: 'bg-orange-500/10' },
-        { label: 'Locked Nodes', value: expiredClients, icon: ShieldAlert, color: 'text-red-500', bg: 'bg-red-500/10' },
+        { label: 'Total Clients', value: clients.length, icon: Users, color: 'text-blue-500', bg: 'bg-blue-500/10' },
+        { label: 'Active Stores', value: activeClients, icon: Box, color: 'text-primary', bg: 'bg-primary/10' },
+        { label: 'Marketing Leads', value: leadsCount, icon: Flame, color: 'text-orange-400', bg: 'bg-orange-400/10' },
+        { label: 'Total Revenue', value: `₨ ${totalRevenue.toLocaleString()}`, icon: CreditCard, color: 'text-green-500', bg: 'bg-green-500/10' },
     ];
 
     return (
@@ -56,8 +39,8 @@ const Dashboard: React.FC = () => {
             {/* Top Bar */}
             <div className="flex flex-col md:flex-row md:items-center justify-between gap-6">
                 <div>
-                    <h1 className="text-4xl font-bold tracking-tight">Empire Overview</h1>
-                    <p className="text-gray-500 mt-2">Unified command center for all restaurant nodes.</p>
+                    <h1 className="text-4xl font-bold tracking-tight">Main Overview</h1>
+                    <p className="text-gray-500 mt-2">Central control for all client stores.</p>
                 </div>
                 <div className="flex items-center gap-4">
                     <div className="relative group flex-1 md:w-80">
@@ -68,7 +51,7 @@ const Dashboard: React.FC = () => {
                         />
                     </div>
                     <Link to="/clients">
-                        <Button leftIcon={<Plus size={20} />}>Provision Node</Button>
+                        <Button leftIcon={<Plus size={20} />}>Add New Client</Button>
                     </Link>
                 </div>
             </div>
@@ -103,12 +86,12 @@ const Dashboard: React.FC = () => {
             </div>
 
             {/* Bottom Grid */}
-            <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
+            <div className="grid grid-cols-1 gap-8">
                 {/* Recent Activity */}
-                <div className="lg:col-span-2 space-y-6">
+                <div className="space-y-6">
                     <div className="flex items-center justify-between px-2">
-                        <h2 className="text-xl font-bold">Protocol Sync Status</h2>
-                        <Link to="/clients" className="text-xs font-bold text-primary hover:underline">View All Nodes</Link>
+                        <h2 className="text-xl font-bold">Client Sync Status</h2>
+                        <Link to="/clients" className="text-xs font-bold text-primary hover:underline">View All Clients</Link>
                     </div>
 
                     <div className="bg-surface border border-white/5 rounded-[2.5rem] overflow-hidden">
@@ -125,7 +108,7 @@ const Dashboard: React.FC = () => {
                                     <div key={client.id} className="p-6 hover:bg-white/[0.02] transition-colors flex items-center justify-between group">
                                         <div className="flex items-center gap-5">
                                             <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-primary/20 via-transparent to-transparent flex items-center justify-center font-bold text-primary text-xl border border-primary/10">
-                                                {client.name.charAt(0)}
+                                                {(client.name || '?').charAt(0)}
                                             </div>
                                             <div>
                                                 <div className="font-bold text-lg flex items-center gap-3">
@@ -146,7 +129,7 @@ const Dashboard: React.FC = () => {
                                                     {client.plan?.expiryDate && isExpired(client.plan.expiryDate) ? 'LOCKED' : 'SYNCHRONIZED'}
                                                 </div>
                                                 <div className="text-[10px] text-gray-500 uppercase font-bold tracking-widest mt-1">
-                                                    Version Match: 100%
+                                                    Status: Stable
                                                 </div>
                                             </div>
                                             <button className="p-3.5 rounded-2xl bg-white/5 opacity-0 group-hover:opacity-100 transition-all hover:bg-primary hover:text-black hover:rotate-12 transform">
@@ -160,36 +143,6 @@ const Dashboard: React.FC = () => {
                     </div>
                 </div>
 
-                {/* System Alerts */}
-                <div className="space-y-6">
-                    <h2 className="text-xl font-bold px-2">Security Audit</h2>
-                    <div className="bg-gradient-to-br from-primary/10 to-transparent border border-primary/20 rounded-[2.5rem] p-8 relative overflow-hidden group">
-                        <div className="absolute top-0 right-0 w-32 h-32 bg-primary/5 rounded-full blur-3xl group-hover:bg-primary/10 transition-all -mr-16 -mt-16" />
-                        <div className="relative z-10 flex flex-col gap-6">
-                            <div className="w-12 h-12 rounded-2xl bg-primary flex items-center justify-center shadow-lg shadow-primary/20">
-                                <ShieldAlert className="text-black w-6 h-6" />
-                            </div>
-                            <div>
-                                <h3 className="text-xl font-bold">Integrity Active</h3>
-                                <p className="text-sm text-gray-400 mt-2 leading-relaxed">All client clusters are currently being monitored for protocol violations. Firestore sync is live.</p>
-                            </div>
-                            <Button variant="primary" className="w-full">Initiate Protocol Check</Button>
-                        </div>
-                    </div>
-
-                    <div className="p-6 bg-surface border border-white/5 rounded-[2.5rem] flex items-center gap-4">
-                        <div className="flex -space-x-3">
-                            {[1, 2, 3].map(i => (
-                                <div key={i} className="w-10 h-10 rounded-full border-4 border-dark bg-surface flex items-center justify-center text-[10px] font-bold">
-                                    {String.fromCharCode(64 + i)}
-                                </div>
-                            ))}
-                        </div>
-                        <div className="text-xs text-gray-500 font-bold uppercase tracking-widest">
-                            3 Nodes Pending Sync
-                        </div>
-                    </div>
-                </div>
             </div>
         </div>
     );

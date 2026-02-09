@@ -12,6 +12,9 @@ import {
     Timestamp
 } from 'firebase/firestore';
 
+export type PlanStatus = 'active' | 'suspended' | 'deactivated' | 'trial' | 'grace_period';
+export type PackageType = 'admin_only' | 'full_suite';
+
 export interface PaymentRecord {
     id: string;
     amount: number;
@@ -21,11 +24,34 @@ export interface PaymentRecord {
     description: string;
 }
 
+export interface ClientRequest {
+    id: string;
+    title: string;
+    description: string;
+    status: 'pending' | 'in_progress' | 'completed' | 'cancelled';
+    createdAt: Timestamp;
+}
+
+export interface ClientService {
+    id: string;
+    name: string;
+    type: 'website' | 'admin' | 'pos' | 'mobile' | 'other';
+    url: string;
+    price: number;
+    status: PlanStatus;
+    createdAt: Timestamp;
+}
+
 export interface Client {
-    id: string; // projectKey/folder
+    id: string; // projectKey/folder (Master ID)
     name: string;
     folderPath: string;
-    status: 'active' | 'suspended' | 'deactivated';
+    userId?: string; // Link to user in 'users' collection
+    status: PlanStatus;
+    packageType: PackageType;
+
+    // Multiple Services Support
+    services: ClientService[];
 
     // Versioning
     versions: {
@@ -33,31 +59,39 @@ export interface Client {
         customer: string;
     };
 
-    // Google Cloud & Billing Account Requirements
+    // Billing & Metadata
     billing: {
         fullName: string;
         email: string;
+        phone: string;
         address: string;
         city: string;
         country: string;
-        billingAccountId?: string;
         card: {
             nameOnCard: string;
-            cardNumber: string; // Stored masked in real app, vault here
+            cardNumber: string;
             expiry: string;
             cvc: string;
         };
     };
 
-    // Subscription Plan
+    // Subscription Plan (Global or Aggregate)
     plan: {
         type: 'Trial' | 'Monthly' | 'Yearly' | 'Enterprise';
         startDate: Timestamp;
         expiryDate: Timestamp;
-        price: number;
+        price: number; // Suggested: Total price of all services
     };
 
-    // Deployment Context
+    // RAW Configuration Blocks
+    config: {
+        envRaw: string;
+        indexCssRaw: string;
+        restaurantTsRaw: string;
+        publicAssetsLink?: string;
+    };
+
+    // Firebase Specific
     firebaseConfig?: {
         apiKey: string;
         authDomain: string;
@@ -66,25 +100,15 @@ export interface Client {
         messagingSenderId: string;
         appId: string;
         measurementId?: string;
-        googleClientId?: string;
-        adminSiteId?: string;
     };
 
-    appConfig?: {
-        title: string;
-        name: string;
-        description: string;
-        themeColor: string;
-    };
-
-    // Automation States
+    // Automation & History
+    requests: ClientRequest[];
+    paymentHistory: PaymentRecord[];
     lastDeployedAt?: Timestamp;
     deactivatedAt?: Timestamp;
     createdAt: Timestamp;
     updatedAt: Timestamp;
-
-    // Payment Logs
-    paymentHistory: PaymentRecord[];
 }
 
 const COLLECTION_NAME = 'clients';
@@ -128,14 +152,14 @@ export const clientService = {
     },
 
     // Automation Actions
-    async deployNode(id: string) {
+    async deployClient(id: string) {
         const client = await this.getClient(id);
         if (!client) throw new Error('Client not found');
-        if (client.status === 'deactivated') throw new Error('Cannot deploy deactivated node');
+        if (client.status === 'deactivated') throw new Error('Cannot deploy deactivated client');
 
         // Expiry Check
         if (client.plan.expiryDate.toDate() < new Date()) {
-            throw new Error('Subscription expired. Deployment locked.');
+            throw new Error('Subscription expired. Store locked.');
         }
 
         await this.updateClient(id, {
@@ -144,7 +168,7 @@ export const clientService = {
         });
     },
 
-    async deactivateNode(id: string) {
+    async deactivateClient(id: string) {
         await this.updateClient(id, {
             status: 'deactivated',
             deactivatedAt: Timestamp.now()
