@@ -9,7 +9,8 @@ import {
     Utensils,
     ShoppingBag,
     ChevronDown,
-    ExternalLink
+    ExternalLink,
+    BookOpen
 } from 'lucide-react';
 
 interface OrderListItemProps {
@@ -19,7 +20,7 @@ interface OrderListItemProps {
 }
 
 export default function OrderListItem({ order, onStatusChange, onViewDetails }: OrderListItemProps) {
-    const { id, items, deliveryMethod, status, total, createdAt, source, processedBy } = order;
+    const { id, items, deliveryMethod, status, total, createdAt, source, processedBy, paymentMethod } = order;
 
     // Status UI helper
     const getStatusStyles = (status: string) => {
@@ -56,6 +57,9 @@ export default function OrderListItem({ order, onStatusChange, onViewDetails }: 
         switch (currentStatus.toLowerCase()) {
             case 'waiting_payment':
             case 'verifying':
+                if (paymentMethod === 'ledger') {
+                    return { status: 'pending', label: 'Khata Accept', Icon: BookOpen, color: 'bg-indigo-600 text-white' };
+                }
                 return { status: 'pending', label: 'Accept', Icon: CheckCircle2, color: 'bg-primary text-black' };
             case 'pending':
                 return { status: 'cooking', label: 'Cook', Icon: CookingPot, color: 'bg-orange-500 text-white' };
@@ -78,8 +82,12 @@ export default function OrderListItem({ order, onStatusChange, onViewDetails }: 
     return (
         <div
             onClick={() => onViewDetails(order)}
-            className={`group relative flex flex-col lg:grid lg:grid-cols-12 gap-2 lg:gap-4 px-3 lg:px-8 py-3 lg:py-6 hover:bg-surface-light transition-all duration-300 cursor-pointer border-b border-border-subtle last:border-0 w-full min-w-0 overflow-hidden ${status === 'completed' ? 'opacity-40 hover:opacity-100' : ''}`}
+            className={`group relative flex flex-col lg:grid lg:grid-cols-12 gap-2 lg:gap-4 px-3 lg:px-8 py-3 lg:py-6 hover:bg-surface-light transition-all duration-300 cursor-pointer border-b border-border-subtle last:border-0 w-full min-w-0 overflow-hidden ${status === 'completed' ? 'opacity-40 hover:opacity-100' : ''} ${paymentMethod === 'ledger' && (status === 'pending' || status === 'verifying' || status === 'waiting_payment') ? 'bg-indigo-500/5' : ''}`}
         >
+            {/* Khata Left Accent */}
+            {paymentMethod === 'ledger' && (
+                <div className="absolute left-0 top-0 bottom-0 w-1 bg-indigo-500 shadow-[0_0_10px_rgba(99,102,241,0.5)]"></div>
+            )}
             {/* --- MOBILE/TABLET ONLY: Identity Header --- */}
             <div className="lg:hidden flex items-center justify-between mb-0.5">
                 <span className={`font-mono font-black text-[10px] tracking-[0.2em] px-2 py-1 rounded-lg bg-surface-light border border-border-subtle ${status === 'pending' ? 'text-primary border-primary/20 bg-primary/5' : 'text-text-muted'}`}>
@@ -103,6 +111,12 @@ export default function OrderListItem({ order, onStatusChange, onViewDetails }: 
                 <div className="flex items-center justify-between lg:justify-start gap-3">
                     <h4 className="text-text-main font-black text-base lg:text-[15px] tracking-tight group-hover:text-primary transition-colors leading-tight truncate">
                         {order.contactInfo?.fullName || 'Guest Customer'}
+                        {paymentMethod === 'ledger' && (
+                            <span className="ml-2 inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-indigo-500/10 border border-indigo-500/20 text-indigo-400 text-[8px] font-black uppercase tracking-tighter">
+                                <BookOpen size={10} />
+                                Khata
+                            </span>
+                        )}
                     </h4>
                     {/* Mobile/Tablet Only: Yield */}
                     <span className="lg:hidden font-black text-text-main text-sm tracking-tighter shrink-0">

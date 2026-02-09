@@ -23,6 +23,7 @@ import { useThermalPrint } from '../hooks/useThermalPrint';
 import { isPrinterActive } from '../utils/printer';
 import { PrinterConnectionModal } from '../components/common/PrinterConnectionModal';
 import { processOrderInventory } from '../utils/inventory_control';
+import { useKeyboardShortcuts } from '../hooks/useKeyboardShortcuts';
 
 export interface KitchenOrder {
     id: string;
@@ -42,7 +43,7 @@ export interface KitchenOrder {
 }
 
 export default function Kitchen() {
-    const { user, role, categoryAccess } = useAuth();
+    const { user, role, categoryAccess, name } = useAuth();
     const { settings, features } = useConfig();
     const { searchQuery } = useSearch();
     const [orders, setOrders] = useState<KitchenOrder[]>([]);
@@ -64,6 +65,7 @@ export default function Kitchen() {
         return localStorage.getItem('kitchen_show_summary') !== 'false'; // Default to true
     });
     const [ghostOrders, setGhostOrders] = useState<KitchenOrder[]>([]);
+    const [selectedIndex, setSelectedIndex] = useState(0);
     const { printOrder, lastOrder, activePrintType } = useThermalPrint();
 
     // Persisted tracking of printed orders to survive refreshes
@@ -242,7 +244,7 @@ export default function Kitchen() {
         try {
             const staffInfo = {
                 uid: user?.uid || 'unknown',
-                name: user?.displayName || user?.email?.split('@')[0] || 'Kitchen Staff',
+                name: name || user?.displayName || user?.email?.split('@')[0] || 'Kitchen Staff',
                 at: new Date()
             };
 
@@ -316,7 +318,7 @@ export default function Kitchen() {
         try {
             const staffInfo = {
                 uid: user?.uid || 'unknown',
-                name: user?.displayName || user?.email?.split('@')[0] || 'Kitchen Staff',
+                name: name || user?.displayName || user?.email?.split('@')[0] || 'Kitchen Staff',
                 at: new Date()
             };
 
@@ -383,7 +385,7 @@ export default function Kitchen() {
         try {
             const staffInfo = {
                 uid: user?.uid || 'unknown',
-                name: user?.displayName || user?.email?.split('@')[0] || 'Kitchen Staff',
+                name: name || user?.displayName || user?.email?.split('@')[0] || 'Kitchen Staff',
                 at: new Date()
             };
 
@@ -491,6 +493,7 @@ export default function Kitchen() {
         if (searchQuery.trim()) {
             const queryVal = searchQuery.toLowerCase().trim();
             return filteredResults.filter(o =>
+                o.id === searchQuery || // Exact match for QR scan/ID
                 o.id.toLowerCase().includes(queryVal) ||
                 (o as any).orderNumber?.toString().toLowerCase().includes(queryVal)
             );
@@ -513,6 +516,38 @@ export default function Kitchen() {
         });
         return Object.values(summary).sort((a, b) => b.quantity - a.quantity);
     }, [visibleOrders]);
+
+    // Keyboard Shortcuts
+    useKeyboardShortcuts({
+        'arrowdown': () => setSelectedIndex(prev => Math.min(prev + 1, visibleOrders.length - 1)),
+        'arrowup': () => setSelectedIndex(prev => Math.max(prev - 1, 0)),
+        'enter': () => {
+            const selected = visibleOrders[selectedIndex];
+            if (selected) {
+                if (selected.status === 'pending') {
+                    updateStatus(selected.id, 'cooking');
+                } else {
+                    handleFinishAction(selected.id);
+                }
+            }
+        }
+    });
+
+    // Reset index when orders change
+    useEffect(() => {
+        setSelectedIndex(0);
+    }, [visibleOrders.length, selectedSectionId]);
+
+    // Auto-scroll to selected index
+    useEffect(() => {
+        const selectedElement = document.getElementById(`kitchen-order-${selectedIndex}`);
+        if (selectedElement) {
+            selectedElement.scrollIntoView({
+                behavior: 'smooth',
+                block: 'nearest',
+            });
+        }
+    }, [selectedIndex]);
 
     if (loading) {
         return (
@@ -564,6 +599,8 @@ export default function Kitchen() {
                         printedOrders={printedOrders}
                         targetTime={activeTargetTime}
                         isSidebarVisible={showSummary}
+                        selectedIndex={selectedIndex}
+                        searchQuery={searchQuery}
                     />
                 </div>
             </div>

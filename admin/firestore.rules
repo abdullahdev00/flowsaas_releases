@@ -17,10 +17,6 @@ service cloud.firestore {
       return request.auth != null && request.auth.uid == userId;
     }
 
-    // Check if the order belongs to the user
-    function isOrderOwner() {
-      return request.auth != null && resource.data.uid == request.auth.uid;
-    }
 
     // --- 1. MASTER ADMIN OVERRIDE ---
     // Admins get full access to everything by default
@@ -49,15 +45,28 @@ service cloud.firestore {
 
     // Users Collection: Private to the user
     match /users/{userId} {
-      allow read, create: if isOwner(userId);
+      allow read: if isOwner(userId);
+      // Allow user to query themselves by email during sign-in sync
+      allow list: if request.auth != null && request.query.limit <= 1; 
+
+      allow create: if isOwner(userId) 
+                    && (!request.resource.data.keys().hasAny(['isBlocked', 'role']) 
+                        || (request.resource.data.role == 'customer' && request.resource.data.isBlocked == false))
+                    && request.resource.data.email == request.auth.token.email; // Ensure email matches auth
+      
       allow update: if isOwner(userId) 
-                    && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['isBlocked', 'role']);
+                    && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['isBlocked', 'role', 'createdAt', 'email']);
     }
 
-    // Orders Collection: Private to the customer, but admins can manage status
+    // Orders Collection: Private to the customer
     match /orders/{orderId} {
       allow create: if request.auth != null && request.resource.data.uid == request.auth.uid;
-      allow read: if isOrderOwner();
+      allow read: if request.auth != null && (resource.data.uid == request.auth.uid || isAdmin());
+    }
+
+    // Ledger Settlements: Private to the customer
+    match /ledger_settlements/{settlementId} {
+      allow read: if request.auth != null && (resource.data.customerId == request.auth.uid || isAdmin());
     }
 
     // Promo Security: Per-user rate limiting for coupons

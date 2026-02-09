@@ -1,4 +1,5 @@
-import { useState, type FC, type RefObject, type KeyboardEvent } from 'react';
+import { useState, useCallback, type FC, type RefObject, type KeyboardEvent } from 'react';
+import { useSpeechToText } from '../../hooks/useSpeechToText';
 import {
     Utensils,
     ShoppingBag,
@@ -7,7 +8,6 @@ import {
     X,
     History,
     UserPlus,
-    UserX,
     Maximize,
     Minimize,
     Search,
@@ -16,7 +16,10 @@ import {
     ChevronDown,
     Loader2,
     Settings,
-    Keyboard
+    Mic,
+    MicOff,
+    Check,
+    AlertCircle
 } from 'lucide-react';
 import type { OrderType, Table, Customer } from './types';
 
@@ -32,8 +35,6 @@ interface PosHeaderProps {
     setCustomerSearchQuery: (query: string) => void;
     onSearchCustomers: (query: string) => void;
     isCustomerLoading: boolean;
-    hasSearched: boolean;
-    setHasSearched: (val: boolean) => void;
     showCustomerSearch: boolean;
     setShowCustomerSearch: (show: boolean) => void;
     filteredCustomers: Customer[];
@@ -57,9 +58,13 @@ interface PosHeaderProps {
         requireTableForDineIn: boolean;
     };
     onOpenSettings: () => void;
-    onOpenShortcuts: () => void;
     restaurantSettings: any;
     deliveryMethodAccess?: string[];
+    onCreateCustomer?: () => void;
+    isCreatingCustomer?: boolean;
+    onUpdateCustomer?: () => void;
+    isUpdatingCustomer?: boolean;
+    customerActionStatus?: 'idle' | 'loading' | 'success' | 'error';
 }
 
 const PosHeader: FC<PosHeaderProps> = ({
@@ -74,8 +79,6 @@ const PosHeader: FC<PosHeaderProps> = ({
     setCustomerSearchQuery,
     onSearchCustomers,
     isCustomerLoading,
-    hasSearched,
-    setHasSearched,
     showCustomerSearch,
     setShowCustomerSearch,
     filteredCustomers,
@@ -92,11 +95,60 @@ const PosHeader: FC<PosHeaderProps> = ({
     setIsDetailsHidden,
     stationConfig,
     onOpenSettings,
-    onOpenShortcuts,
     restaurantSettings,
-    deliveryMethodAccess
+    deliveryMethodAccess,
+    onCreateCustomer,
+    isCreatingCustomer,
+    onUpdateCustomer,
+    isUpdatingCustomer,
+    customerActionStatus = 'idle'
 }) => {
     const [focusedIndex, setFocusedIndex] = useState(-1);
+    const [activeSpeechField, setActiveSpeechField] = useState<string | null>(null);
+
+    const handleInputChange = (val: string) => {
+        setCustomerSearchQuery(val);
+        setFocusedIndex(-1);
+
+        const cleanVal = val.trim();
+        if (!cleanVal) {
+            setShowCustomerSearch(false);
+            return;
+        }
+
+        // We will now rely primarily on 'Enter' or the Search Button as requested.
+        // But for a 'Live' feel, we still search if it looks like a valid partial name
+        const isNumeric = /^\+?[\d\s-]+$/.test(cleanVal);
+        if (!isNumeric && cleanVal.length >= 4) {
+            onSearchCustomers(cleanVal);
+        }
+    };
+
+    const handleSpeechResult = useCallback((transcript: string, isFinal: boolean) => {
+        if (!isFinal || !activeSpeechField) return;
+
+        if (activeSpeechField === 'search') {
+            handleInputChange(transcript);
+        } else if (activeSpeechField === 'fullName') {
+            setFormData({ ...formData, fullName: transcript });
+        } else if (activeSpeechField === 'phoneNumber') {
+            // Clean phone number: remove non-digits
+            const digits = transcript.replace(/\D/g, '');
+            setFormData({ ...formData, phoneNumber: digits });
+        } else if (activeSpeechField === 'address') {
+            setFormData({ ...formData, address: transcript });
+        }
+
+        setActiveSpeechField(null);
+    }, [activeSpeechField, formData, setFormData]);
+
+    const { isListening, isSupported, startListening } = useSpeechToText(handleSpeechResult);
+
+    const triggerSpeech = (field: string) => {
+        setActiveSpeechField(field);
+        startListening();
+    };
+
 
     const handleSelectCustomer = (customer: Customer) => {
         setSelectedCustomer(customer);
@@ -164,29 +216,6 @@ const PosHeader: FC<PosHeaderProps> = ({
                 whatsappNumber: '',
                 address: ''
             }));
-        }
-    };
-
-    const handleInputChange = (val: string) => {
-        setCustomerSearchQuery(val);
-        setFocusedIndex(-1);
-        setHasSearched(false);
-
-        const cleanVal = val.trim();
-        if (!cleanVal) {
-            setShowCustomerSearch(false);
-            return;
-        }
-
-        const isNumeric = /^\+?[\d\s-]+$/.test(cleanVal);
-        if (isNumeric) {
-            let clean = cleanVal.replace(/[\s-+]/g, '');
-            if (clean.startsWith('92')) clean = '0' + clean.slice(2);
-            if (clean.length === 11) {
-                onSearchCustomers(clean);
-            }
-        } else if (cleanVal.length >= 4) {
-            onSearchCustomers(cleanVal);
         }
     };
 
@@ -297,13 +326,6 @@ const PosHeader: FC<PosHeaderProps> = ({
                         <Settings className="w-4 h-4 lg:w-[18px] lg:h-[18px]" />
                     </button>
 
-                    <button
-                        onClick={onOpenShortcuts}
-                        title="Keyboard Shortcuts"
-                        className="flex items-center justify-center p-2.5 lg:p-3.5 transition-all cursor-pointer border-r border-border-subtle text-text-muted hover:text-primary hover:bg-surface-light group"
-                    >
-                        <Keyboard className="w-4 h-4 lg:w-[18px] lg:h-[18px] group-hover:scale-110 transition-transform" />
-                    </button>
 
                     <button
                         onClick={() => setIsDetailsHidden(!isDetailsHidden)}
@@ -313,7 +335,7 @@ const PosHeader: FC<PosHeaderProps> = ({
                             : 'text-text-muted hover:text-text-main hover:bg-surface-light'
                             }`}
                     >
-                        {isDetailsHidden ? <UserPlus className="w-4 h-4 lg:w-[18px] lg:h-[18px]" /> : <UserX className="w-4 h-4 lg:w-[18px] lg:h-[18px]" />}
+                        {isDetailsHidden ? <PlusCircle size={40} className="w-4 h-4" /> : <X size={40} className="w-4 h-4" />}
                     </button>
 
                     <button
@@ -332,53 +354,118 @@ const PosHeader: FC<PosHeaderProps> = ({
             {!isDetailsHidden && (
                 <div className="flex flex-col gap-2.5 lg:gap-4 animate-in fade-in slide-in-from-top-2 duration-300">
                     <div className="relative" ref={searchRef}>
-                        <div className="relative flex items-center">
-                            <div className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-500 w-4 h-4 z-10">
-                                {isCustomerLoading ? <Loader2 className="animate-spin text-primary" size={16} /> : <Search size={16} />}
-                            </div>
-                            <input
-                                id="customer-search-input"
-                                name="customerSearch"
-                                aria-label="Search Customers"
-                                type="text"
-                                value={selectedCustomer ? selectedCustomer.displayName : customerSearchQuery}
-                                onChange={(e) => handleInputChange(e.target.value)}
-                                onKeyDown={handleKeyDown}
-                                onFocus={() => customerSearchQuery && setShowCustomerSearch(true)}
-                                placeholder="Lookup Name (3+ chars) or Phone (03...)"
-                                className="w-full bg-dark/40 border border-border-subtle rounded-2xl py-3.5 lg:py-4.5 pl-10 pr-20 text-[10px] lg:text-sm text-text-main placeholder-text-muted focus:border-primary outline-none transition-all"
-                            />
-                            <div className="absolute right-2 flex items-center gap-1">
-                                {customerSearchQuery && (
+                        <div className="flex items-center gap-2">
+                            <div className="relative flex-1 group">
+                                <div className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-500 w-4 h-4 z-10">
+                                    {isCustomerLoading ? <Loader2 className="animate-spin text-primary" size={16} /> : <Search size={16} />}
+                                </div>
+                                <input
+                                    id="customer-search-input"
+                                    name="customerSearch"
+                                    aria-label="Search Customers"
+                                    type="text"
+                                    inputMode="search"
+                                    enterKeyHint="search"
+                                    value={selectedCustomer ? selectedCustomer.displayName : customerSearchQuery}
+                                    onChange={(e) => handleInputChange(e.target.value)}
+                                    onKeyDown={handleKeyDown}
+                                    onFocus={() => customerSearchQuery && setShowCustomerSearch(true)}
+                                    placeholder="Name or Phone Number..."
+                                    className="w-full bg-dark/40 border border-border-subtle rounded-2xl py-3.5 lg:py-4.5 pl-10 pr-22 text-[10px] lg:text-sm text-text-main placeholder-text-muted focus:border-primary outline-none transition-all"
+                                />
+                                <div className="absolute right-2 top-1/2 -translate-y-1/2 flex items-center gap-1 z-10">
+                                    {isSupported && (
+                                        <button
+                                            onClick={() => triggerSpeech('search')}
+                                            className={`p-1.5 rounded-lg transition-all cursor-pointer ${isListening && activeSpeechField === 'search' ? 'bg-red-500 text-white animate-pulse' : 'bg-primary/10 text-primary hover:bg-primary/20'}`}
+                                            title="Voice Search"
+                                        >
+                                            {isListening && activeSpeechField === 'search' ? <MicOff size={14} /> : <Mic size={14} />}
+                                        </button>
+                                    )}
+                                    {customerSearchQuery && (
+                                        <button
+                                            onClick={() => {
+                                                setCustomerSearchQuery('');
+                                                setSelectedCustomer(null);
+                                                setShowCustomerSearch(false);
+                                            }}
+                                            className="p-1.5 text-text-muted hover:text-red-500 cursor-pointer"
+                                        >
+                                            <X size={14} />
+                                        </button>
+                                    )}
                                     <button
-                                        onClick={() => {
-                                            setCustomerSearchQuery('');
-                                            setSelectedCustomer(null);
-                                            setShowCustomerSearch(false);
-                                        }}
-                                        className="p-2 text-text-muted hover:text-red-500 cursor-pointer"
+                                        onClick={() => onSearchCustomers(customerSearchQuery)}
+                                        className="p-1.5 bg-primary/10 hover:bg-primary/20 text-primary rounded-lg transition-all cursor-pointer"
+                                        title="Start Search"
                                     >
-                                        <X size={16} />
+                                        <Search size={14} />
                                     </button>
-                                )}
-                                <button
-                                    onClick={() => onSearchCustomers(customerSearchQuery)}
-                                    className="p-2 bg-primary/10 hover:bg-primary/20 text-primary rounded-xl transition-all cursor-pointer"
-                                    title="Start Search"
-                                >
-                                    <Search size={16} />
-                                </button>
+                                </div>
                             </div>
+
+                            {/* Dynamic Action Button Outside Right */}
+                            {selectedCustomer ? (
+                                <button
+                                    onClick={onUpdateCustomer}
+                                    disabled={isUpdatingCustomer || (customerActionStatus !== 'idle' && customerActionStatus !== 'loading')}
+                                    className={`flex items-center justify-center gap-2 h-[44px] lg:h-[54px] rounded-2xl text-[10px] font-black uppercase tracking-widest transition-all cursor-pointer shadow-lg shrink-0 ${customerActionStatus === 'success'
+                                        ? 'bg-green-500 text-white shadow-green-500/20 px-3.5 lg:px-6'
+                                        : customerActionStatus === 'error'
+                                            ? 'bg-red-500 text-white shadow-red-500/20 px-3.5 lg:px-6'
+                                            : selectedCustomer.isBlocked
+                                                ? 'bg-red-500/20 text-red-500 hover:bg-red-500/30 shadow-red-500/10 px-3.5 lg:px-6'
+                                                : 'bg-blue-500/20 text-blue-500 hover:bg-blue-500/30 shadow-blue-500/20 px-3.5 lg:px-6'
+                                        }`}
+                                    title={selectedCustomer.isBlocked ? 'Blocked User' : 'Update Profile'}
+                                >
+                                    {customerActionStatus === 'loading' ? <Loader2 className="animate-spin" size={16} /> :
+                                        customerActionStatus === 'success' ? <Check size={16} /> :
+                                            customerActionStatus === 'error' ? <AlertCircle size={16} /> :
+                                                <Edit size={16} />}
+
+                                    <span className="hidden lg:inline">
+                                        {customerActionStatus === 'success' ? 'Saved!' :
+                                            customerActionStatus === 'error' ? 'Failed' :
+                                                selectedCustomer.isBlocked ? 'Blocked User' : 'Update Profile'}
+                                    </span>
+                                </button>
+                            ) : (
+                                formData.fullName && formData.phoneNumber && onCreateCustomer && (
+                                    <button
+                                        onClick={onCreateCustomer}
+                                        disabled={isCreatingCustomer || (customerActionStatus !== 'idle' && customerActionStatus !== 'loading')}
+                                        className={`flex items-center justify-center gap-2 h-[44px] lg:h-[54px] rounded-2xl text-[10px] font-black uppercase tracking-widest transition-all shadow-lg cursor-pointer shrink-0 px-3.5 lg:px-6 ${customerActionStatus === 'success'
+                                            ? 'bg-green-500 text-white shadow-green-500/20'
+                                            : customerActionStatus === 'error'
+                                                ? 'bg-red-500 text-white shadow-red-500/20'
+                                                : 'bg-primary text-black hover:bg-primary-dark shadow-primary/10'
+                                            }`}
+                                        title="Create Profile"
+                                    >
+                                        {customerActionStatus === 'loading' ? <Loader2 className="animate-spin" size={16} /> :
+                                            customerActionStatus === 'success' ? <Check size={16} /> :
+                                                customerActionStatus === 'error' ? <AlertCircle size={16} /> :
+                                                    <UserPlus size={16} />}
+                                        <span className="hidden lg:inline">
+                                            {customerActionStatus === 'success' ? 'Created!' :
+                                                customerActionStatus === 'error' ? 'Failed' :
+                                                    'Create Profile'}
+                                        </span>
+                                    </button>
+                                )
+                            )}
                         </div>
 
                         {showCustomerSearch && filteredCustomers.length > 0 && (
-                            <div className="absolute top-full left-0 right-0 mt-2 bg-surface border border-border-subtle rounded-2xl shadow-2xl p-1 z-[100] overflow-hidden">
+                            <div className="absolute top-full left-0 right-0 mt-2 bg-surface border border-border-subtle rounded-2xl shadow-2xl p-1 z-[100] max-h-64 overflow-y-auto custom-scrollbar">
                                 {filteredCustomers.map((c, index) => (
                                     <button
                                         key={c.id}
                                         onMouseEnter={() => setFocusedIndex(index)}
                                         onClick={() => handleSelectCustomer(c)}
-                                        className={`w-full flex items-center justify-between p-2.5 rounded-xl transition-colors text-left cursor-pointer ${focusedIndex === index ? 'bg-primary/20 border border-primary/20' : 'hover:bg-surface-light border border-transparent'}`}
+                                        className={`w-full flex items-center justify-between p-3.5 rounded-xl transition-colors text-left cursor-pointer ${focusedIndex === index ? 'bg-primary/20 border border-primary/20' : 'hover:bg-surface-light border border-transparent'}`}
                                     >
                                         <div>
                                             <p className="text-text-main font-bold text-[10px] lg:text-xs">{c.displayName || 'Anonymous'}</p>
@@ -392,53 +479,54 @@ const PosHeader: FC<PosHeaderProps> = ({
                                 ))}
                             </div>
                         )}
-
-                        {showCustomerSearch && hasSearched && filteredCustomers.length === 0 && !isCustomerLoading && (
-                            <div className="absolute top-full left-0 right-0 mt-2 bg-surface border border-border-subtle rounded-2xl shadow-2xl p-6 z-[100] flex flex-col items-center gap-3 animate-in fade-in zoom-in-95 duration-200">
-                                <div className="size-12 bg-surface-light rounded-full flex items-center justify-center text-text-muted">
-                                    <UserX size={24} />
-                                </div>
-                                <div className="text-center">
-                                    <p className="text-text-main font-bold text-xs">No Customer Found</p>
-                                    <p className="text-[10px] text-text-muted mt-1">Try a different name or complete number</p>
-                                </div>
-                                <button
-                                    onClick={() => {
-                                        setHasSearched(false);
-                                        setShowCustomerSearch(false);
-                                    }}
-                                    className="text-[9px] font-black text-primary uppercase tracking-widest hover:underline cursor-pointer"
-                                >
-                                    Dismiss
-                                </button>
-                            </div>
-                        )}
                     </div>
 
                     <div className="flex flex-col gap-2.5">
                         <div className="flex flex-col sm:flex-row gap-2.5">
-                            <input
-                                id="customer-fullname"
-                                name="fullName"
-                                aria-label="Customer Full Name"
-                                type="text"
-                                placeholder="Full Name"
-                                value={formData.fullName}
-                                onChange={(e) => setFormData({ ...formData, fullName: e.target.value })}
-                                onKeyDown={(e) => handleFieldNavigation(e, 'customer-search-input', 'customer-phone')}
-                                className="w-full sm:w-1/2 bg-dark/40 border border-border-subtle rounded-2xl px-4 py-3.5 lg:py-4.5 text-[10px] lg:text-sm text-text-main focus:border-primary outline-none transition-all"
-                            />
-                            <input
-                                id="customer-phone"
-                                name="phoneNumber"
-                                aria-label="Customer Phone Number"
-                                type="text"
-                                placeholder="Phone Number"
-                                value={formData.phoneNumber}
-                                onChange={(e) => setFormData({ ...formData, phoneNumber: e.target.value })}
-                                onKeyDown={(e) => handleFieldNavigation(e, 'customer-fullname', orderType === 'delivery' ? 'delivery-address' : undefined)}
-                                className="w-full sm:w-1/2 bg-dark/40 border border-border-subtle rounded-2xl px-4 py-3.5 lg:py-4.5 text-[10px] lg:text-sm text-text-main focus:border-primary outline-none transition-all"
-                            />
+                            <div className="relative w-full sm:w-1/2">
+                                <input
+                                    id="customer-fullname"
+                                    name="fullName"
+                                    aria-label="Customer Full Name"
+                                    type="text"
+                                    placeholder="Full Name"
+                                    value={formData.fullName}
+                                    onChange={(e) => setFormData({ ...formData, fullName: e.target.value })}
+                                    onKeyDown={(e) => handleFieldNavigation(e, 'customer-search-input', 'customer-phone')}
+                                    className="w-full bg-dark/40 border border-border-subtle rounded-2xl px-4 py-3.5 lg:py-4.5 text-[10px] lg:text-sm text-text-main focus:border-primary outline-none transition-all pr-12"
+                                />
+                                {isSupported && (
+                                    <button
+                                        onClick={() => triggerSpeech('fullName')}
+                                        className={`absolute right-3 top-1/2 -translate-y-1/2 p-2 rounded-xl transition-all cursor-pointer ${isListening && activeSpeechField === 'fullName' ? 'bg-red-500 text-white animate-pulse' : 'text-text-muted hover:text-primary'}`}
+                                        title="Voice Input"
+                                    >
+                                        {isListening && activeSpeechField === 'fullName' ? <MicOff size={14} /> : <Mic size={14} />}
+                                    </button>
+                                )}
+                            </div>
+                            <div className="relative w-full sm:w-1/2">
+                                <input
+                                    id="customer-phone"
+                                    name="phoneNumber"
+                                    aria-label="Customer Phone Number"
+                                    type="text"
+                                    placeholder="Phone Number"
+                                    value={formData.phoneNumber}
+                                    onChange={(e) => setFormData({ ...formData, phoneNumber: e.target.value })}
+                                    onKeyDown={(e) => handleFieldNavigation(e, 'customer-fullname', orderType === 'delivery' ? 'delivery-address' : undefined)}
+                                    className="w-full bg-dark/40 border border-border-subtle rounded-2xl px-4 py-3.5 lg:py-4.5 text-[10px] lg:text-sm text-text-main focus:border-primary outline-none transition-all pr-12"
+                                />
+                                {isSupported && (
+                                    <button
+                                        onClick={() => triggerSpeech('phoneNumber')}
+                                        className={`absolute right-3 top-1/2 -translate-y-1/2 p-2 rounded-xl transition-all cursor-pointer ${isListening && activeSpeechField === 'phoneNumber' ? 'bg-red-500 text-white animate-pulse' : 'text-text-muted hover:text-primary'}`}
+                                        title="Voice Input"
+                                    >
+                                        {isListening && activeSpeechField === 'phoneNumber' ? <MicOff size={14} /> : <Mic size={14} />}
+                                    </button>
+                                )}
+                            </div>
                         </div>
 
                         {orderType === 'delivery' && (
@@ -453,8 +541,17 @@ const PosHeader: FC<PosHeaderProps> = ({
                                     value={formData.address}
                                     onChange={(e) => setFormData({ ...formData, address: e.target.value })}
                                     onKeyDown={(e) => handleFieldNavigation(e, 'customer-phone', undefined)}
-                                    className="w-full bg-dark/40 border border-border-subtle rounded-2xl py-3.5 lg:py-4.5 pl-10 pr-4 text-[10px] lg:text-sm text-text-main focus:border-primary outline-none transition-all"
+                                    className="w-full bg-dark/40 border border-border-subtle rounded-2xl py-3.5 lg:py-4.5 pl-10 pr-12 text-[10px] lg:text-sm text-text-main focus:border-primary outline-none transition-all"
                                 />
+                                {isSupported && (
+                                    <button
+                                        onClick={() => triggerSpeech('address')}
+                                        className={`absolute right-3 top-1/2 -translate-y-1/2 p-2 rounded-xl transition-all cursor-pointer ${isListening && activeSpeechField === 'address' ? 'bg-red-500 text-white animate-pulse' : 'text-text-muted hover:text-primary'}`}
+                                        title="Voice Input"
+                                    >
+                                        {isListening && activeSpeechField === 'address' ? <MicOff size={14} /> : <Mic size={14} />}
+                                    </button>
+                                )}
                             </div>
                         )}
                     </div>

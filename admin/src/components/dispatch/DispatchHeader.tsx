@@ -25,6 +25,7 @@ export const DispatchHeader: React.FC<DispatchHeaderProps> = ({
     showLedgerTab = true
 }) => {
     const { user, name } = useAuth();
+
     const staffName = name && name !== 'Admin' && name !== 'Superadmin'
         ? name
         : user?.displayName && user.displayName !== 'Admin'

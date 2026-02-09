@@ -56,6 +56,10 @@ export default function AuthProvider({ children }: { children: React.ReactNode }
                             addresses: data.addresses || [],
                             favorites: data.favorites || [],
                             photoURL: data.photoURL || user.photoURL || undefined,
+                            isLedgerEnabled: data.isLedgerEnabled || false,
+                            ledgerBalance: data.ledgerBalance || 0,
+                            createdAt: data.createdAt,
+                            updatedAt: data.updatedAt,
                         });
                     } else {
                         // Default profile if doc doesn't exist

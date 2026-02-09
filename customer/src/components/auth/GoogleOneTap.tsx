@@ -28,63 +28,76 @@ const GoogleOneTap = forwardRef<GoogleOneTapRef, {}>((_, ref) => {
             const userRef = doc(db, 'users', user.uid);
             const userSnap = await getDoc(userRef);
 
-            if (!userSnap.exists() && user.email) {
-                // PREVENT DUPLICATE ACCOUNTS: Search for existing profile by email (case-insensitive)
+            if (user.email) {
                 const emailNormalized = user.email.toLowerCase();
-                const usersRef = collection(db, 'users');
-                const emailQuery = query(usersRef, where('email', '==', emailNormalized), limit(1));
-                const emailSnap = await getDocs(emailQuery);
 
-                if (!emailSnap.empty) {
-                    const existingDoc = emailSnap.docs[0];
-                    const existingData = existingDoc.data();
-                    const oldUid = existingDoc.id;
+                if (!userSnap.exists()) {
+                    // PREVENT DUPLICATE ACCOUNTS: Search for existing profile by email (case-insensitive)
+                    const usersRef = collection(db, 'users');
+                    const emailQuery = query(usersRef, where('email', '==', emailNormalized), limit(1));
+                    const emailSnap = await getDocs(emailQuery);
 
-                    console.log(`Migrating data from old account (${oldUid}) to new account (${user.uid})`);
+                    if (!emailSnap.empty) {
+                        const existingDoc = emailSnap.docs[0];
+                        const existingData = existingDoc.data();
+                        const oldUid = existingDoc.id;
 
-                    // 1. Create new profile with combined data
-                    await setDoc(userRef, {
-                        ...existingData,
-                        uid: user.uid,
-                        email: emailNormalized,
-                        // Always prefer newest info from Google if available
-                        displayName: user.displayName || existingData.displayName,
-                        photoURL: user.photoURL || existingData.photoURL,
-                        updatedAt: serverTimestamp(),
-                    });
+                        console.log(`Migrating data from old account (${oldUid}) to new account (${user.uid})`);
 
-                    // 2. Migrate Orders to new UID
-                    try {
-                        const ordersRef = collection(db, 'orders');
-                        const ordersQuery = query(ordersRef, where('uid', '==', oldUid));
-                        const ordersSnap = await getDocs(ordersQuery);
+                        // 1. Create new profile with combined data
+                        await setDoc(userRef, {
+                            ...existingData,
+                            uid: user.uid,
+                            email: emailNormalized,
+                            // Always prefer newest info from Google if available
+                            displayName: user.displayName || existingData.displayName,
+                            photoURL: user.photoURL || existingData.photoURL,
+                            updatedAt: serverTimestamp(),
+                        });
 
-                        if (!ordersSnap.empty) {
-                            const batch = writeBatch(db);
-                            ordersSnap.docs.forEach((orderDoc) => {
-                                batch.update(orderDoc.ref, { uid: user.uid });
-                            });
-                            await batch.commit();
-                            console.log(`Migrated ${ordersSnap.size} orders to new account.`);
+                        // 2. Migrate Orders to new UID
+                        try {
+                            const ordersRef = collection(db, 'orders');
+                            const ordersQuery = query(ordersRef, where('uid', '==', oldUid));
+                            const ordersSnap = await getDocs(ordersQuery);
+
+                            if (!ordersSnap.empty) {
+                                const batch = writeBatch(db);
+                                ordersSnap.docs.forEach((orderDoc) => {
+                                    batch.update(orderDoc.ref, { uid: user.uid });
+                                });
+                                await batch.commit();
+                                console.log(`Migrated ${ordersSnap.size} orders to new account.`);
+                            }
+                        } catch (err) {
+                            console.error("Critical: Failed to migrate orders during account sync:", err);
                         }
-                    } catch (err) {
-                        console.error("Critical: Failed to migrate orders during account sync:", err);
-                    }
 
-                    // 3. Delete old profile document
-                    await deleteDoc(existingDoc.ref);
+                        // 3. Delete old profile document
+                        await deleteDoc(existingDoc.ref);
+                    } else {
+                        // Truly a new user
+                        await setDoc(userRef, {
+                            uid: user.uid,
+                            email: emailNormalized,
+                            displayName: user.displayName,
+                            photoURL: user.photoURL,
+                            phoneNumber: user.phoneNumber,
+                            createdAt: serverTimestamp(),
+                            favorites: [],
+                            addresses: []
+                        });
+                    }
                 } else {
-                    // Truly a new user
-                    await setDoc(userRef, {
-                        uid: user.uid,
-                        email: emailNormalized,
-                        displayName: user.displayName,
-                        photoURL: user.photoURL,
-                        phoneNumber: user.phoneNumber,
-                        createdAt: serverTimestamp(),
-                        favorites: [],
-                        addresses: []
-                    });
+                    // Document exists but might be missing email or createdAt
+                    const data = userSnap.data();
+                    if (!data.email || !data.createdAt) {
+                        await setDoc(userRef, {
+                            email: emailNormalized,
+                            createdAt: data.createdAt || serverTimestamp(),
+                            updatedAt: serverTimestamp()
+                        }, { merge: true });
+                    }
                 }
             }
         } catch (error) {

@@ -2,12 +2,16 @@ import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom'
 import Login from './pages/Login'
 import Dashboard from './pages/Dashboard'
 import Clients from './pages/Clients'
+import Requests from './pages/Requests'
 import Billing from './pages/Billing'
-import Settings from './pages/Settings'
+import Leads from './pages/Leads'
+import Plans from './pages/Plans'
 import { useAuth } from './hooks/useAuth'
 import { Loader2 } from 'lucide-react'
 
 import { Layout } from './components/layout/Layout'
+
+import { TechDineProvider } from './context/TechDineContext'
 
 function App() {
     const { user, loading } = useAuth()
@@ -31,29 +35,39 @@ function App() {
     };
 
     return (
-        <BrowserRouter>
-            <Routes>
-                <Route path="/login" element={<Login />} />
-                <Route
-                    path="/dashboard"
-                    element={<ProtectedRoute><Dashboard /></ProtectedRoute>}
-                />
-                <Route
-                    path="/clients"
-                    element={<ProtectedRoute><Clients /></ProtectedRoute>}
-                />
-                <Route
-                    path="/billing"
-                    element={<ProtectedRoute><Billing /></ProtectedRoute>}
-                />
-                <Route
-                    path="/settings"
-                    element={<ProtectedRoute><Settings /></ProtectedRoute>}
-                />
-                <Route path="/" element={<Navigate to="/dashboard" />} />
-                <Route path="*" element={<Navigate to="/dashboard" />} />
-            </Routes>
-        </BrowserRouter>
+        <TechDineProvider>
+            <BrowserRouter>
+                <Routes>
+                    <Route path="/login" element={<Login />} />
+                    <Route
+                        path="/dashboard"
+                        element={<ProtectedRoute><Dashboard /></ProtectedRoute>}
+                    />
+                    <Route
+                        path="/clients"
+                        element={<ProtectedRoute><Clients /></ProtectedRoute>}
+                    />
+                    <Route
+                        path="/requests"
+                        element={<ProtectedRoute><Requests /></ProtectedRoute>}
+                    />
+                    <Route
+                        path="/billing"
+                        element={<ProtectedRoute><Billing /></ProtectedRoute>}
+                    />
+                    <Route
+                        path="/leads"
+                        element={<ProtectedRoute><Leads /></ProtectedRoute>}
+                    />
+                    <Route
+                        path="/plans"
+                        element={<ProtectedRoute><Plans /></ProtectedRoute>}
+                    />
+                    <Route path="/" element={<Navigate to="/dashboard" />} />
+                    <Route path="*" element={<Navigate to="/dashboard" />} />
+                </Routes>
+            </BrowserRouter>
+        </TechDineProvider>
     )
 }
 

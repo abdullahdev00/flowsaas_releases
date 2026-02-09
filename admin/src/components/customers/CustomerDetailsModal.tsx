@@ -2,6 +2,7 @@
 import { useState, useEffect } from 'react';
 import { collection, query, where, orderBy, limit, startAfter, getDocs, getCountFromServer } from 'firebase/firestore';
 import { db } from '../../firebase';
+import { X, Mail, Phone, MessageSquare, Calendar, MapPin, ShoppingBag, History, Crown, BookOpen } from 'lucide-react';
 
 interface CustomerDetailsModalProps {
     customer: any;
@@ -132,7 +133,7 @@ export default function CustomerDetailsModal({ customer, onClose }: CustomerDeta
                             )}
                             {customer.statusType === 'vip' && (
                                 <div className="absolute -top-1 -right-1 size-5 bg-primary rounded-full border-2 border-surface flex items-center justify-center">
-                                    <span className="material-symbols-outlined text-[10px] font-black text-black">diamond</span>
+                                    <Crown size={10} className="text-black fill-black" />
                                 </div>
                             )}
                         </div>
@@ -152,7 +153,7 @@ export default function CustomerDetailsModal({ customer, onClose }: CustomerDeta
                         </div>
                     </div>
                     <button onClick={onClose} className="size-10 rounded-full flex items-center justify-center text-text-muted hover:text-text-main hover:bg-surface-lighter transition-all cursor-pointer">
-                        <span className="material-symbols-outlined">close</span>
+                        <X size={20} />
                     </button>
                 </div>
 
@@ -169,14 +170,14 @@ export default function CustomerDetailsModal({ customer, onClose }: CustomerDeta
                                     <div className="flex flex-col gap-1.5">
                                         <p className="text-[8px] text-text-muted uppercase font-black tracking-widest">Email Address</p>
                                         <div className="flex items-center gap-3 text-xs sm:text-sm text-text-main font-bold truncate">
-                                            <span className="material-symbols-outlined text-sm text-text-muted">alternate_email</span>
+                                            <Mail size={14} className="text-text-muted" />
                                             {customer.email || 'Not Provided / No Email'}
                                         </div>
                                     </div>
                                     <div className="flex flex-col gap-1.5">
                                         <p className="text-[8px] text-text-muted uppercase font-black tracking-widest">Phone Number</p>
                                         <div className="flex items-center gap-3 text-xs sm:text-sm text-text-main font-black tracking-widest">
-                                            <span className="material-symbols-outlined text-sm text-text-muted">call</span>
+                                            <Phone size={14} className="text-text-muted" />
                                             {customer.phoneNumber || 'N/A'}
                                         </div>
                                     </div>
@@ -184,7 +185,7 @@ export default function CustomerDetailsModal({ customer, onClose }: CustomerDeta
                                         <div className="flex flex-col gap-1.5">
                                             <p className="text-[8px] text-text-muted uppercase font-black tracking-widest">WhatsApp Number</p>
                                             <div className="flex items-center gap-3 text-xs sm:text-sm text-text-main font-black tracking-widest">
-                                                <span className="material-symbols-outlined text-sm text-text-muted">forum</span>
+                                                <MessageSquare size={14} className="text-text-muted" />
                                                 {customer.whatsappNumber}
                                             </div>
                                         </div>
@@ -192,10 +193,25 @@ export default function CustomerDetailsModal({ customer, onClose }: CustomerDeta
                                     <div className="flex flex-col gap-1.5">
                                         <p className="text-[8px] text-text-muted uppercase font-black tracking-widest">Joined Date</p>
                                         <div className="flex items-center gap-3 text-xs sm:text-sm text-text-main font-bold">
-                                            <span className="material-symbols-outlined text-sm text-text-muted">calendar_today</span>
+                                            <Calendar size={14} className="text-text-muted" />
                                             {customer.createdAt?.seconds ? new Date(customer.createdAt.seconds * 1000).toLocaleDateString() : 'Date Not Available'}
                                         </div>
                                     </div>
+
+                                    {/* Ledger Info */}
+                                    {customer.isLedgerEnabled && (
+                                        <div className="pt-4 mt-4 border-t border-border-subtle flex flex-col gap-2">
+                                            <p className="text-[8px] text-blue-500 uppercase font-black tracking-widest flex items-center gap-2">
+                                                <BookOpen size={10} />
+                                                Khata / Ledger Balance
+                                            </p>
+                                            <p className="text-[10px] text-text-muted font-black uppercase tracking-widest mb-1 leading-none">Total Outstanding</p>
+                                            <h4 className="text-2xl font-black text-blue-500 tracking-tighter">{customer.ledgerBalance?.toFixed(0) || 0}</h4>
+                                            {customer.ledgerBalance > 0 && (
+                                                <span className="text-[8px] font-black text-text-muted uppercase tracking-widest opacity-60">Collect Payment</span>
+                                            )}
+                                        </div>
+                                    )}
                                 </div>
                             </section>
 
@@ -209,7 +225,7 @@ export default function CustomerDetailsModal({ customer, onClose }: CustomerDeta
                                         customer.addresses.map((addr: any) => (
                                             <div key={addr.id} className="bg-surface-light rounded-2xl p-4 border border-border-subtle group hover:border-primary/20 transition-all">
                                                 <p className="text-[8px] text-primary uppercase font-black mb-1.5 tracking-widest flex items-center gap-2">
-                                                    <span className="material-symbols-outlined text-[10px]">location_on</span>
+                                                    <MapPin size={10} />
                                                     {addr.label}
                                                 </p>
                                                 <p className="text-[11px] text-text-muted leading-relaxed font-bold uppercase tracking-tight">{addr.address}</p>
@@ -260,18 +276,15 @@ export default function CustomerDetailsModal({ customer, onClose }: CustomerDeta
                                                     </div>
                                                 </div>
                                                 <div className="text-right">
-                                                    <p className="text-xs sm:text-sm text-text-main font-black italic tracking-tighter">Rs. {order.total?.toFixed(0)}</p>
-                                                    <p className={`text-[8px] sm:text-[9px] uppercase font-black tracking-[0.2em] mt-0.5 ${order.status === 'completed' ? 'text-green-500' :
-                                                        order.status === 'pending' ? 'text-amber-500' :
-                                                            'text-red-500'
-                                                        }`}>{order.status}</p>
+                                                    <p className="text-xs sm:text-sm text-text-main font-black italic tracking-tighter">{order.total?.toFixed(0)}</p>
+                                                    <p className="text-[9px] text-text-muted font-bold uppercase tracking-widest leading-none mt-1">{order.status}</p>
                                                 </div>
                                             </div>
                                         ))
                                     ) : (
                                         !loading && (
                                             <div className="py-16 text-center bg-surface-light rounded-[2.5rem] border border-border-subtle border-dashed">
-                                                <span className="material-symbols-outlined text-5xl text-text-muted mb-3">shopping_cart_off</span>
+                                                <ShoppingBag size={48} className="text-text-muted mb-3 mx-auto" />
                                                 <p className="text-[10px] text-text-muted font-black uppercase tracking-[0.2em]">No order history found</p>
                                             </div>
                                         )
@@ -287,7 +300,7 @@ export default function CustomerDetailsModal({ customer, onClose }: CustomerDeta
                                                 {loading ? (
                                                     <div className="size-3 border-2 border-primary/20 border-t-primary rounded-full animate-spin"></div>
                                                 ) : (
-                                                    <span className="material-symbols-outlined text-base">history</span>
+                                                    <History size={16} />
                                                 )}
                                                 Load More Orders
                                             </button>

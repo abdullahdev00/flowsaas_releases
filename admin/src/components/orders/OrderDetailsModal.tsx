@@ -18,7 +18,10 @@ import {
     XCircle,
     Clock,
     History,
-    Receipt
+    Receipt,
+    CreditCard,
+    BookOpen,
+    DollarSign
 } from 'lucide-react';
 import { doc, updateDoc, arrayUnion, serverTimestamp, increment } from 'firebase/firestore';
 import { useAuth } from '../../context/AuthContext';
@@ -33,7 +36,7 @@ interface OrderDetailsModalProps {
 }
 
 export default function OrderDetailsModal({ order: initialOrder, onClose }: OrderDetailsModalProps) {
-    const { user, role } = useAuth();
+    const { user, role, name } = useAuth();
     const { settings, receiptSettings } = useConfig();
     const [order, setOrder] = useState(initialOrder);
     if (!order) return null;
@@ -59,7 +62,8 @@ export default function OrderDetailsModal({ order: initialOrder, onClose }: Orde
         createdAt,
         timeline,
         paymentStatus,
-        packagingCharges
+        packagingCharges,
+        paymentMethod
     } = order;
 
     const orderDate = createdAt?.seconds ? new Date(createdAt.seconds * 1000) : new Date();
@@ -69,7 +73,7 @@ export default function OrderDetailsModal({ order: initialOrder, onClose }: Orde
     };
 
     const handleTogglePayment = async () => {
-        if (isUpdatingPayment) return;
+        if (isUpdatingPayment || paymentMethod === 'ledger') return;
 
         const newStatus = paymentStatus === 'paid' ? 'unpaid' : 'paid';
         const prevStatus = paymentStatus;
@@ -82,7 +86,7 @@ export default function OrderDetailsModal({ order: initialOrder, onClose }: Orde
             const orderRef = doc(db, 'orders', id);
             const staffInfo = {
                 uid: user?.uid || 'unknown',
-                name: user?.displayName || user?.email?.split('@')[0] || 'Staff',
+                name: name || user?.displayName || user?.email?.split('@')[0] || 'Staff',
                 at: new Date()
             };
 
@@ -178,6 +182,12 @@ export default function OrderDetailsModal({ order: initialOrder, onClose }: Orde
                             <span className={`text-[9px] px-2 py-0.5 rounded-lg border border-border-subtle text-text-muted uppercase font-black tracking-widest bg-surface-lighter`}>
                                 {status}
                             </span>
+                            {paymentMethod === 'ledger' && (
+                                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-indigo-500/10 border border-indigo-500/20 text-indigo-400 text-[10px] font-black uppercase tracking-widest shadow-lg shadow-indigo-500/10">
+                                    <BookOpen size={12} />
+                                    Khata Order
+                                </span>
+                            )}
                         </h2>
                         <p className="text-text-muted text-[10px] md:text-xs mt-1 font-medium">{new Intl.DateTimeFormat('en-US', { dateStyle: 'medium', timeStyle: 'short' }).format(orderDate)}</p>
                     </div>
@@ -293,6 +303,37 @@ export default function OrderDetailsModal({ order: initialOrder, onClose }: Orde
                                     </div>
                                 </section>
                             )}
+
+                            {/* Settlement Details */}
+                            <section>
+                                <h3 className="text-[10px] font-black text-text-muted uppercase tracking-widest mb-3 flex items-center gap-2">
+                                    <span className="size-1 bg-text-muted rounded-full"></span>
+                                    Settlement Protocol
+                                </h3>
+                                <div className="bg-surface-light rounded-2xl p-4 border border-border-subtle space-y-4">
+                                    <div className="flex items-center justify-between">
+                                        <div className="flex items-center gap-3">
+                                            <div className={`size-8 rounded-lg flex items-center justify-center bg-surface border border-border-subtle ${order.paymentMethod === 'card' ? 'text-orange-500' : order.paymentMethod === 'ledger' ? 'text-blue-500' : 'text-green-500'}`}>
+                                                {order.paymentMethod === 'card' ? <CreditCard size={16} /> : order.paymentMethod === 'ledger' ? <BookOpen size={16} /> : <DollarSign size={16} />}
+                                            </div>
+                                            <div>
+                                                <p className="text-[7px] text-text-muted font-black uppercase tracking-widest leading-none mb-1">Method</p>
+                                                <p className="text-xs font-black text-text-main uppercase tracking-tight">
+                                                    {order.paymentMethod === 'card' ? 'Online Payment' : order.paymentMethod === 'ledger' ? 'Khata (Ledger)' : 'Cash Payment'}
+                                                </p>
+                                            </div>
+                                        </div>
+                                        <div className="text-right">
+                                            <p className="text-[7px] text-text-muted font-black uppercase tracking-widest leading-none mb-1">Status</p>
+                                            <span className={`text-[10px] font-black uppercase tracking-widest ${paymentStatus === 'paid' ? 'text-green-500' : 'text-orange-500'}`}>
+                                                {order.paymentMethod === 'ledger' || paymentStatus === 'ledger'
+                                                    ? (paymentStatus === 'paid' ? 'Paid (Khata)' : 'Unpaid (Khata)')
+                                                    : (paymentStatus === 'paid' ? 'Paid' : 'Unpaid')}
+                                            </span>
+                                        </div>
+                                    </div>
+                                </div>
+                            </section>
 
                             {/* Operations Audit */}
                             {timeline && timeline.length > 0 && (
@@ -453,16 +494,23 @@ export default function OrderDetailsModal({ order: initialOrder, onClose }: Orde
                                 {paymentStatus === 'paid' ? 'Paid' : 'Unpaid'}
                             </span>
                         </div>
-                        <label className={`relative inline-flex items-center cursor-pointer group ${isUpdatingPayment ? 'opacity-50 pointer-events-none' : ''}`}>
+                        <label className={`relative inline-flex items-center group ${isUpdatingPayment || paymentMethod === 'ledger' ? 'opacity-30 cursor-not-allowed grayscale' : 'cursor-pointer'}`}>
                             <input
                                 type="checkbox"
                                 checked={paymentStatus === 'paid'}
                                 onChange={handleTogglePayment}
                                 className="sr-only peer"
-                                disabled={isUpdatingPayment}
+                                disabled={isUpdatingPayment || paymentMethod === 'ledger'}
                             />
                             <div className="w-9 h-5 bg-surface-lighter rounded-full peer peer-checked:after:translate-x-full after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-text-muted after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-green-500 peer-checked:after:bg-white border border-border-subtle"></div>
                         </label>
+                        {paymentMethod === 'ledger' && (
+                            <div className="hidden lg:block absolute -top-8 left-0 right-0 text-center">
+                                <span className="text-[7px] font-black bg-indigo-500/10 text-indigo-400 px-2 py-1 rounded-md border border-indigo-500/20 uppercase tracking-widest whitespace-nowrap">
+                                    Settle via Customer Profile
+                                </span>
+                            </div>
+                        )}
                     </div>
 
                     <div className="flex flex-wrap items-center gap-3 ml-auto">

@@ -1,3 +1,5 @@
+# firebase login:use [EMAIL_ADDRESS]
+
 #!/bin/bash
 
 # 🚀 ANTI-GRAVITY ULTIMATE DEPLOYER (v2.0)

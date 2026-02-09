@@ -1,16 +1,17 @@
 import { useState, useEffect, useMemo } from 'react';
-import { collection, query, onSnapshot, orderBy, doc, getDoc, deleteDoc, where } from 'firebase/firestore';
+import { doc, collection, query, where, orderBy, getDocs, onSnapshot, getDoc, deleteDoc, limit, startAfter } from 'firebase/firestore';
 import ConfirmationModal from '../components/ui/ConfirmationModal';
 import { db } from '../firebase';
 import { useSearch } from '../context/SearchContext';
 import CustomerDetailsModal from '../components/customers/CustomerDetailsModal';
 import CustomerEditModal from '../components/customers/CustomerEditModal';
-import { limit, startAfter, getDocs } from 'firebase/firestore';
-import { Download, Users, Crown, UserPlus, Wallet, UserX, Star, Eye, AtSign, Phone, Edit2, Trash2, Loader2 } from 'lucide-react';
+import { Users, Crown, UserPlus, Wallet, UserX, Star, Eye, AtSign, Phone, Edit2, Trash2, Loader2, BookOpen, DollarSign, ChevronUp, ChevronDown, FileDown, FileText } from 'lucide-react';
+import LedgerSettlementModal from '../components/customers/LedgerSettlementModal';
+import { generateCustomerListPDF } from '../services/pdf/customerListReport';
 
 const CUSTOMERS_CACHE_KEY = 'admin_customers_cache';
 const ORDERS_CACHE_KEY = 'admin_orders_cache';
-const PAGE_SIZE = 50;
+const PAGE_SIZE = 5;
 
 export default function Customers() {
     const [users, setUsers] = useState<any[]>(() => {
@@ -29,25 +30,25 @@ export default function Customers() {
     const [editingCustomer, setEditingCustomer] = useState<any>(null);
     const [restaurantSettings, setRestaurantSettings] = useState<any>(null);
     const [confirmDelete, setConfirmDelete] = useState<{ isOpen: boolean; id: string; name: string }>({ isOpen: false, id: '', name: '' });
+    const [confirmLoadAll, setConfirmLoadAll] = useState(false);
+    const [settlingCustomer, setSettlingCustomer] = useState<any>(null);
     const [isDeleting, setIsDeleting] = useState(false);
     const [isSearching, setIsSearching] = useState(false);
+    const [isFetchingAll, setIsFetchingAll] = useState(false);
+    const [showStats, setShowStats] = useState(true);
     const [searchCache, setSearchCache] = useState<Record<string, any[]>>({});
     const { searchQuery } = useSearch();
 
     useEffect(() => {
-        // Initial Fetch for Users (Paginated)
         const fetchInitialUsers = async () => {
             setLoading(true);
             try {
-                // Fetch users. Using a simpler query first to ensure we see everyone
-                // (orderBy can sometimes skip docs if fields are missing)
                 const usersRef = collection(db, 'users');
                 const usersQuery = query(usersRef, limit(PAGE_SIZE));
 
                 const snapshot = await getDocs(usersQuery);
                 const userData = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as any));
 
-                // Sort locally if needed
                 const sortedData = userData.sort((a: any, b: any) => {
                     const dateA = a.createdAt?.seconds || 0;
                     const dateB = b.createdAt?.seconds || 0;
@@ -65,7 +66,6 @@ export default function Customers() {
             }
         };
 
-        // Listen to orders to calculate customer value (Latest 500 orders only for performance)
         const ordersQuery = query(
             collection(db, 'orders'),
             orderBy('createdAt', 'desc'),
@@ -96,18 +96,15 @@ export default function Customers() {
         };
     }, []);
 
-    // Professional On-Demand Search (Mirrors Order Taker)
     useEffect(() => {
         const queryStr = searchQuery.trim();
         if (!queryStr) {
-            // Revert to initial users if search cleared
             const cache = localStorage.getItem(CUSTOMERS_CACHE_KEY);
             if (cache) setUsers(JSON.parse(cache));
             return;
         }
 
         const executeSearch = async () => {
-            // Check Cache
             if (searchCache[queryStr]) {
                 setUsers(searchCache[queryStr]);
                 return;
@@ -129,13 +126,11 @@ export default function Customers() {
                     results = snapExact.docs.map(doc => ({ id: doc.id, ...doc.data() }));
 
                     if (results.length === 0 && clean.length >= 3) {
-                        // Prefix search 03...
                         const p0 = '0' + clean;
                         const q0 = query(collection(db, 'users'), where('phoneNumber', '>=', p0), where('phoneNumber', '<=', p0 + '\uf8ff'), limit(20));
                         const s0 = await getDocs(q0);
                         results = s0.docs.map(doc => ({ id: doc.id, ...doc.data() }));
 
-                        // Prefix search +92...
                         if (results.length === 0) {
                             const p92 = '+92' + clean;
                             const q92 = query(collection(db, 'users'), where('phoneNumber', '>=', p92), where('phoneNumber', '<=', p92 + '\uf8ff'), limit(20));
@@ -186,16 +181,54 @@ export default function Customers() {
 
         setUsers(prev => {
             const combined = [...prev, ...newUsers];
-            localStorage.setItem(CUSTOMERS_CACHE_KEY, JSON.stringify(combined.slice(0, 100))); // Keep cache tidy
+            localStorage.setItem(CUSTOMERS_CACHE_KEY, JSON.stringify(combined.slice(0, 100)));
             return combined;
         });
         setLastDoc(snapshot.docs[snapshot.docs.length - 1]);
         setHasMore(snapshot.docs.length === PAGE_SIZE);
     };
 
+    const loadAll = async () => {
+        setConfirmLoadAll(false);
+        setIsFetchingAll(true);
+        try {
+            const usersRef = collection(db, 'users');
+            let q;
+
+            // Follow filter even in query for better performance
+            if (activeTab === 'Ledger') {
+                // Fetch anyone with ledger enabled or balance
+                // Since Firestore lacks OR, we'll fetch those with balance > 0 as priority 
+                // but generally just fetching all is safer for 'Ledger' tab logic
+                q = query(usersRef, orderBy('createdAt', 'desc'));
+            } else if (activeTab === 'Active Orders') {
+                q = query(usersRef, where('totalOrders', '>', 0), orderBy('totalOrders', 'desc'));
+            } else if (activeTab === 'VIP Members') {
+                // VIP depends on settings so we load all to filter locally
+                q = query(usersRef, orderBy('createdAt', 'desc'));
+            } else {
+                q = query(usersRef, orderBy('createdAt', 'desc'));
+            }
+
+            const snapshot = await getDocs(q);
+            const allUsers = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+
+            setUsers(allUsers);
+            setHasMore(snapshot.docs.length >= 10000); // effectively false for small sets
+            setLastDoc(null);
+
+            // Cache just the top 100 for startup speed
+            localStorage.setItem(CUSTOMERS_CACHE_KEY, JSON.stringify(allUsers.slice(0, 100)));
+        } catch (err) {
+            console.error("Error loading all users:", err);
+            alert("Protocol Failure: Could not sync full database.");
+        } finally {
+            setIsFetchingAll(false);
+        }
+    };
+
     const customerData = useMemo(() => {
         return users.map(user => {
-            // Use denormalized stats if available, fallback to counted orders
             const userOrders = orders.filter(order => order.uid === user.id);
             const totalSpent = user.totalSpent || userOrders.reduce((sum: number, order: any) => sum + (order.total || 0), 0);
             const totalOrders = user.totalOrders || userOrders.length;
@@ -204,7 +237,6 @@ export default function Customers() {
                 ? userOrders.sort((a, b) => (b.createdAt?.seconds || 0) - (a.createdAt?.seconds || 0))[0]
                 : null;
 
-            // Determine status
             let status = 'Active';
             let statusType = 'active';
 
@@ -255,7 +287,8 @@ export default function Customers() {
             const matchesTab =
                 activeTab === 'All' ||
                 (activeTab === 'VIP Members' && customer.statusType === 'vip') ||
-                (activeTab === 'Active Orders' && customer.totalOrders > 0);
+                (activeTab === 'Active Orders' && customer.totalOrders > 0) ||
+                (activeTab === 'Ledger' && (customer.isLedgerEnabled || (customer.ledgerBalance || 0) > 0));
 
             return matchesSearch && matchesTab;
         });
@@ -272,11 +305,12 @@ export default function Customers() {
         const avgLTV = total > 0
             ? Math.round(customerData.reduce((sum, c) => sum + c.totalSpent, 0) / total)
             : 0;
+        const totalLedgerBalance = customerData.reduce((sum, c) => sum + (c.ledgerBalance || 0), 0);
 
-        return { total, vips, recentSignups, avgLTV };
+        return { total, vips, recentSignups, avgLTV, totalLedgerBalance };
     }, [customerData]);
 
-    const handleExport = () => {
+    const handleExportCSV = () => {
         const headers = ['Name', 'Email', 'Phone', 'Total Orders', 'Total Spent', 'Status', 'Joined Date'];
         const csvData = filteredCustomers.map(c => [
             c.displayName || 'Anonymous',
@@ -293,11 +327,27 @@ export default function Customers() {
         const link = document.createElement('a');
         const url = URL.createObjectURL(blob);
         link.setAttribute('href', url);
-        link.setAttribute('download', `customers_${new Date().toLocaleDateString()}.csv`);
+        link.setAttribute('download', `customers_${new Date().toLocaleDateString().replace(/\//g, '-')}.csv`);
         link.style.visibility = 'hidden';
         document.body.appendChild(link);
         link.click();
         document.body.removeChild(link);
+    };
+
+    const handleExportPDF = () => {
+        const reportData = filteredCustomers.map(c => ({
+            displayName: c.displayName || 'Anonymous',
+            email: c.email || 'N/A',
+            phoneNumber: c.phoneNumber || c.whatsappNumber || 'N/A',
+            totalOrders: c.totalOrders,
+            totalSpent: c.totalSpent,
+            ledgerBalance: c.ledgerBalance || 0,
+            status: c.status,
+            joinedDate: c.createdAt?.seconds ? new Date(c.createdAt.seconds * 1000).toLocaleDateString() : 'N/A'
+        }));
+
+        const doc = generateCustomerListPDF(reportData);
+        doc.save(`Customer_Directory_${new Date().toLocaleDateString().replace(/\//g, '-')}.pdf`);
     };
 
     if (loading) {
@@ -320,78 +370,114 @@ export default function Customers() {
                     <h1 className="text-2xl md:text-3xl font-black text-text-main tracking-tighter uppercase">Customer List</h1>
                     <p className="text-text-muted text-xs md:text-sm italic font-medium">Manage and view your restaurant's customer data</p>
                 </div>
-                <div className="flex items-center gap-3 w-full lg:w-auto">
+                <div className="flex items-center gap-2 w-full lg:w-auto">
                     <button
-                        onClick={handleExport}
-                        className="flex-1 lg:flex-none flex items-center justify-center gap-3 px-6 py-4 rounded-2xl bg-surface-light border border-border-subtle text-text-main text-xs font-black uppercase tracking-widest hover:bg-surface-lighter hover:border-primary/30 hover:text-primary transition-all cursor-pointer group shadow-xl"
+                        onClick={() => setShowStats(!showStats)}
+                        className="flex-1 lg:flex-none flex items-center justify-center gap-2.5 px-5 py-2.5 rounded-xl bg-surface-light border border-border-subtle text-text-muted text-[10px] font-black uppercase tracking-widest hover:bg-surface-lighter hover:text-text-main transition-all cursor-pointer shadow-lg"
+                        title={showStats ? "Hide Stats" : "Show Stats"}
                     >
-                        <Download className="w-5 h-5 group-hover:translate-y-1 transition-transform" />
-                        Download PDF/CSV
+                        {showStats ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
+                        {showStats ? "Hide" : "Stats"}
+                    </button>
+                    <button
+                        onClick={handleExportPDF}
+                        className="flex-1 lg:flex-none flex items-center justify-center gap-2.5 px-5 py-2.5 rounded-xl bg-surface-light border border-border-subtle text-text-main text-[10px] font-black uppercase tracking-widest hover:bg-surface-lighter hover:border-primary/40 hover:text-primary transition-all cursor-pointer group shadow-lg"
+                    >
+                        <FileText className="w-4 h-4 text-primary" />
+                        PDF
+                    </button>
+                    <button
+                        onClick={handleExportCSV}
+                        className="flex-1 lg:flex-none flex items-center justify-center gap-2.5 px-5 py-2.5 rounded-xl bg-surface-light border border-border-subtle text-text-main text-[10px] font-black uppercase tracking-widest hover:bg-surface-lighter hover:border-green-500/40 hover:text-green-500 transition-all cursor-pointer group shadow-lg"
+                    >
+                        <FileDown className="w-4 h-4 text-green-500" />
+                        CSV
                     </button>
                 </div>
             </div>
 
             {/* Hyper-Responsive Stats Grid */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 md:gap-6">
-                <CustomerStatCard
-                    icon={<Users className="w-8 h-8 md:w-10 md:h-10 text-primary" />}
-                    iconSmall={<Users className="w-5 h-5 font-black" />}
-                    label="Total Customers"
-                    value={stats.total.toLocaleString()}
-                    trend="Total registered users"
-                    noTrend
-                />
-                <CustomerStatCard
-                    icon={<Crown className="w-8 h-8 md:w-10 md:h-10 text-primary" />}
-                    iconSmall={<Crown className="w-5 h-5 font-black" />}
-                    label="VIP Members"
-                    value={stats.vips.toString()}
-                    trend="High spending customers"
-                    noTrend
-                />
-                <CustomerStatCard
-                    icon={<UserPlus className="w-8 h-8 md:w-10 md:h-10 text-primary" />}
-                    iconSmall={<UserPlus className="w-5 h-5 font-black" />}
-                    label="New This Week"
-                    value={stats.recentSignups.toString()}
-                    trend="Recently joined"
-                    noTrend
-                />
-                <CustomerStatCard
-                    icon={<Wallet className="w-8 h-8 md:w-10 md:h-10 text-primary" />}
-                    iconSmall={<Wallet className="w-5 h-5 font-black" />}
-                    label="Average Spending"
-                    value={`Rs. ${stats.avgLTV}`}
-                    trend="Average per customer"
-                    isPrimaryValue
-                    noTrend
-                />
-            </div>
+            {showStats && (
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-4 md:gap-6 animate-in fade-in slide-in-from-top-4 duration-500">
+                    <CustomerStatCard
+                        icon={<Users className="w-8 h-8 md:w-10 md:h-10 text-primary" />}
+                        iconSmall={<Users className="w-5 h-5 font-black" />}
+                        label="Total Customers"
+                        value={stats.total.toLocaleString()}
+                        trend="Total registered users"
+                        noTrend
+                    />
+                    <CustomerStatCard
+                        icon={<Crown className="w-8 h-8 md:w-10 md:h-10 text-primary" />}
+                        iconSmall={<Crown className="w-5 h-5 font-black" />}
+                        label="VIP Members"
+                        value={stats.vips.toString()}
+                        trend="High spending customers"
+                        noTrend
+                    />
+                    <CustomerStatCard
+                        icon={<UserPlus className="w-8 h-8 md:w-10 md:h-10 text-primary" />}
+                        iconSmall={<UserPlus className="w-5 h-5 font-black" />}
+                        label="New This Week"
+                        value={stats.recentSignups.toString()}
+                        trend="Recently joined"
+                        noTrend
+                    />
+                    <CustomerStatCard
+                        icon={<Wallet className="w-8 h-8 md:w-10 md:h-10 text-primary" />}
+                        iconSmall={<Wallet className="w-5 h-5 font-black" />}
+                        label="Average Spending"
+                        value={`${stats.avgLTV}`}
+                        trend="Average per customer"
+                        isPrimaryValue
+                        noTrend
+                    />
+                    <CustomerStatCard
+                        icon={<BookOpen className="w-8 h-8 md:w-10 md:h-10 text-blue-500" />}
+                        iconSmall={<BookOpen className="w-5 h-5 font-black text-blue-500" />}
+                        label="Khata Balance"
+                        value={`${stats.totalLedgerBalance}`}
+                        trend="Total outstanding credit"
+                        noTrend
+                    />
+                </div>
+            )}
 
             {/* Adaptive Context Bar */}
-            <div className="bg-surface border border-border-subtle rounded-[1.8rem] md:rounded-[2rem] p-3 md:p-4 flex flex-col md:flex-row gap-4 md:gap-6 items-center justify-between shadow-2xl relative overflow-hidden">
+            <div className="bg-surface border border-border-subtle rounded-2xl p-2 md:p-2.5 flex flex-col md:flex-row gap-4 md:gap-6 items-center justify-between shadow-2xl relative overflow-hidden">
                 <div className="grid grid-cols-[minmax(0,1fr)] w-full md:w-auto overflow-hidden">
                     <div className="flex items-center gap-2 overflow-x-auto pb-2 md:pb-0 custom-scrollbar pt-1">
-                        {['All', 'VIP Members', 'Active Orders'].map(tab => (
+                        {['All', 'VIP Members', 'Ledger', 'Active Orders'].map(tab => (
                             <button
                                 key={tab}
                                 onClick={() => setActiveTab(tab)}
-                                className={`px-5 py-3 rounded-xl border text-[10px] uppercase tracking-widest transition-all whitespace-nowrap cursor-pointer font-black ${activeTab === tab ? 'bg-primary text-black border-primary shadow-xl shadow-primary/20 scale-105' : 'border-border-subtle bg-surface-light text-text-muted hover:text-text-main hover:border-border-subtle/60'}`}
+                                className={`px-4 py-2 rounded-lg border text-[10px] uppercase tracking-widest transition-all whitespace-nowrap cursor-pointer font-black ${activeTab === tab ? 'bg-primary text-black border-primary shadow-lg shadow-primary/10' : 'border-border-subtle bg-surface-light text-text-muted hover:text-text-main hover:border-border-subtle/60'}`}
                             >
                                 {tab === 'All' ? 'All Customers' : tab}
                             </button>
                         ))}
                     </div>
                 </div>
-                <div className="text-[10px] font-black uppercase tracking-[0.2em] text-text-muted/60 flex items-center gap-2 md:self-center self-end px-2">
-                    {isSearching ? (
-                        <span className="flex items-center gap-2 text-primary animate-pulse">
-                            <Loader2 className="w-3 h-3 animate-spin" />
-                            Searching...
-                        </span>
-                    ) : (
-                        <>{filteredCustomers.length} Customers found</>
+                <div className="flex items-center gap-4 px-2">
+                    {!isSearching && hasMore && (
+                        <button
+                            onClick={() => setConfirmLoadAll(true)}
+                            disabled={isFetchingAll}
+                            className="text-[9px] font-black text-primary uppercase tracking-widest hover:underline disabled:opacity-30 cursor-pointer"
+                        >
+                            {isFetchingAll ? 'Syncing...' : 'Load All'}
+                        </button>
                     )}
+                    <div className="text-[10px] font-black uppercase tracking-[0.2em] text-text-body flex items-center gap-2">
+                        {isSearching ? (
+                            <span className="flex items-center gap-2 text-primary animate-pulse">
+                                <Loader2 className="w-3 h-3 animate-spin" />
+                                Searching...
+                            </span>
+                        ) : (
+                            <>{filteredCustomers.length} Customers found</>
+                        )}
+                    </div>
                 </div>
             </div>
 
@@ -403,7 +489,7 @@ export default function Customers() {
                 <div className="hidden md:block overflow-x-auto no-scrollbar">
                     <table className="w-full text-left border-collapse">
                         <thead>
-                            <tr className="bg-surface-light border-b border-border-subtle text-[9px] font-black uppercase tracking-[0.2em] text-text-muted">
+                            <tr className="bg-surface-light border-b border-border-subtle text-[9px] font-black uppercase tracking-[0.2em] text-text-body">
                                 <th className="px-8 py-6">Customer Details</th>
                                 <th className="px-8 py-6">Contact Info</th>
                                 <th className="px-8 py-6">Orders</th>
@@ -425,22 +511,38 @@ export default function Customers() {
                                     orders={`${customer.totalOrders} Orders`}
                                     lastOrder={customer.lastOrderDate?.seconds ? `Last Order: ${new Date(customer.lastOrderDate.seconds * 1000).toLocaleDateString()}` : 'No orders yet'}
                                     spent={`${customer.totalSpent.toFixed(0)}`}
+                                    ledgerBalance={customer.ledgerBalance}
+                                    isLedgerEnabled={customer.isLedgerEnabled}
                                     status={customer.status}
                                     statusType={customer.statusType}
                                     onView={() => setSelectedCustomer(customer)}
                                     onEdit={() => setEditingCustomer(customer)}
                                     onDelete={() => setConfirmDelete({ isOpen: true, id: customer.id, name: customer.displayName || 'Anonymous Customer' })}
+                                    onSettle={() => setSettlingCustomer(customer)}
                                 />
                             ))}
                             {hasMore && (
                                 <tr>
                                     <td colSpan={6} className="px-8 py-8 text-center">
-                                        <button
-                                            onClick={loadMore}
-                                            className="px-6 py-2 bg-surface-light border border-border-subtle rounded-xl text-[10px] font-black text-text-muted uppercase tracking-widest hover:bg-surface-lighter transition-all cursor-pointer"
-                                        >
-                                            Load More Customers
-                                        </button>
+                                        <div className="flex flex-col items-center gap-4">
+                                            <div className="flex items-center gap-3">
+                                                <button
+                                                    onClick={loadMore}
+                                                    disabled={isFetchingAll}
+                                                    className="px-8 py-4 bg-primary text-black rounded-2xl text-[10px] font-black uppercase tracking-widest hover:scale-105 transition-all cursor-pointer shadow-xl shadow-primary/20 disabled:opacity-50"
+                                                >
+                                                    Load More
+                                                </button>
+                                                <button
+                                                    onClick={() => setConfirmLoadAll(true)}
+                                                    disabled={isFetchingAll}
+                                                    className="px-8 py-4 bg-surface-light border border-border-subtle rounded-2xl text-[10px] font-black text-text-muted uppercase tracking-widest hover:bg-surface-lighter transition-all cursor-pointer disabled:opacity-50"
+                                                >
+                                                    {isFetchingAll ? <Loader2 className="animate-spin" size={16} /> : 'Load All Customers'}
+                                                </button>
+                                            </div>
+                                            <p className="text-[8px] font-black text-text-muted uppercase tracking-widest opacity-50">Fetching all users will ignore pagination limits for the current filter.</p>
+                                        </div>
                                     </td>
                                 </tr>
                             )}
@@ -517,7 +619,7 @@ export default function Customers() {
                                     <div className="flex flex-col">
                                         <p className="text-[7px] font-black text-text-muted uppercase tracking-widest mb-1">Activity</p>
                                         <p className="text-text-main font-black text-xs italic">{customer.totalOrders} Orders</p>
-                                        <p className="text-[7px] text-text-muted font-bold uppercase mt-0.5">Total Spent: Rs. {customer.totalSpent.toFixed(0)}</p>
+                                        <p className="text-[7px] text-text-muted font-bold uppercase mt-0.5">Total Spent: {customer.totalSpent.toFixed(0)}</p>
                                     </div>
                                     <div className="flex flex-col items-end">
                                         <p className="text-[7px] font-black text-text-muted uppercase tracking-widest mb-1">Status</p>
@@ -537,6 +639,15 @@ export default function Customers() {
                                     >
                                         View Details
                                     </button>
+                                    {customer.isLedgerEnabled && (
+                                        <button
+                                            onClick={(e) => { e.stopPropagation(); setSettlingCustomer(customer); }}
+                                            className="size-12 flex items-center justify-center bg-blue-500/10 border border-blue-500/20 rounded-2xl text-blue-500 active:bg-blue-500 active:text-white transition-all shadow-lg shadow-blue-500/5 cursor-pointer"
+                                            title="Settle Ledger"
+                                        >
+                                            <DollarSign className="w-5 h-5" />
+                                        </button>
+                                    )}
                                     <button
                                         onClick={() => setEditingCustomer(customer)}
                                         className="size-12 flex items-center justify-center bg-surface-light border border-border-subtle rounded-2xl text-text-muted active:text-primary transition-colors cursor-pointer"
@@ -560,8 +671,37 @@ export default function Customers() {
 
             {editingCustomer && (
                 <CustomerEditModal
+                    key={editingCustomer.id}
                     customer={editingCustomer}
                     onClose={() => setEditingCustomer(null)}
+                    onSuccess={(updatedData) => {
+                        setUsers(prev => {
+                            const updated = prev.map(u => u.id === editingCustomer.id ? { ...u, ...updatedData } : u);
+                            localStorage.setItem(CUSTOMERS_CACHE_KEY, JSON.stringify(updated));
+                            return updated;
+                        });
+                        setSearchCache({});
+                    }}
+                />
+            )}
+
+            {settlingCustomer && (
+                <LedgerSettlementModal
+                    key={settlingCustomer.id}
+                    customer={settlingCustomer}
+                    onClose={() => setSettlingCustomer(null)}
+                    onSuccess={(amount) => {
+                        setUsers(prev => {
+                            const updated = prev.map(u =>
+                                u.id === settlingCustomer.id
+                                    ? { ...u, ledgerBalance: (u.ledgerBalance || 0) - amount }
+                                    : u
+                            );
+                            localStorage.setItem(CUSTOMERS_CACHE_KEY, JSON.stringify(updated));
+                            return updated;
+                        });
+                        setSearchCache({});
+                    }}
                 />
             )}
 
@@ -585,29 +725,40 @@ export default function Customers() {
                 }}
                 onClose={() => setConfirmDelete({ isOpen: false, id: '', name: '' })}
             />
+
+            <ConfirmationModal
+                isOpen={confirmLoadAll}
+                title="Load All Customers?"
+                message={`Are you sure you want to load the complete customer list for '${activeTab}'? This may take a moment and consume more data.`}
+                confirmText="Yes, Load All"
+                variant="primary"
+                isLoading={isFetchingAll}
+                onConfirm={loadAll}
+                onClose={() => setConfirmLoadAll(false)}
+            />
         </div>
     );
 }
 
 function CustomerStatCard({ icon, iconSmall, label, value, trend, isPrimaryValue }: any) {
     return (
-        <div className="bg-surface border border-border-subtle p-6 md:p-8 rounded-[1.8rem] md:rounded-[2rem] relative overflow-hidden group hover:border-primary/20 transition-all duration-500 shadow-xl">
+        <div className="bg-surface border border-border-subtle p-6 md:p-8 rounded-[1.8rem] md:rounded-[2rem] relative overflow-hidden group hover:border-primary/20 transition-all duration-500 shadow-xl min-h-[160px] flex flex-col justify-between">
             <div className="absolute -right-4 -top-4 opacity-[0.03] group-hover:opacity-[0.1] transition-all duration-700 transform group-hover:scale-110 group-hover:-rotate-12 translate-x-4 -translate-y-4">
                 {icon}
             </div>
 
-            <div className="relative z-10 flex flex-col h-full justify-between">
-                <div className="space-y-4">
-                    <div className="size-12 rounded-2xl bg-surface-light border border-border-subtle flex items-center justify-center text-primary group-hover:scale-110 group-hover:bg-primary/10 transition-all duration-500">
+            <div className="relative z-10 flex flex-col h-full justify-between gap-4">
+                <div className="space-y-4 flex-1">
+                    <div className="size-10 rounded-xl bg-surface-light border border-border-subtle flex items-center justify-center text-primary group-hover:scale-110 group-hover:bg-primary/10 transition-all duration-500">
                         {iconSmall}
                     </div>
                     <div>
-                        <p className="text-text-muted text-[9px] font-black uppercase tracking-[0.25em] mb-1.5">{label}</p>
-                        <h3 className={`text-3xl font-black tracking-tight group-hover:text-primary transition-colors ${isPrimaryValue ? 'text-primary' : 'text-text-main'}`}>{value}</h3>
+                        <p className="text-text-body text-[9px] font-black uppercase tracking-[0.25em] mb-1.5">{label}</p>
+                        <h3 className={`text-2xl font-black tracking-tight group-hover:text-primary transition-colors ${isPrimaryValue ? 'text-primary' : 'text-text-main'}`}>{value}</h3>
                     </div>
                 </div>
 
-                <p className="text-text-muted/60 text-[8px] font-black mt-6 p-2 rounded-lg bg-surface-light/30 border border-border-subtle uppercase tracking-widest inline-block w-fit">
+                <p className="text-text-muted text-[8px] font-black p-2 rounded-lg bg-surface-light/30 border border-border-subtle uppercase tracking-widest inline-block w-fit">
                     {trend}
                 </p>
             </div>
@@ -616,7 +767,7 @@ function CustomerStatCard({ icon, iconSmall, label, value, trend, isPrimaryValue
 }
 
 function CustomerRow({
-    initials, image, name, joinDate, email, phone, orders, lastOrder, spent, status, statusType, onView, onEdit, onDelete
+    initials, image, name, joinDate, email, phone, orders, lastOrder, spent, ledgerBalance, isLedgerEnabled, status, statusType, onView, onEdit, onDelete, onSettle
 }: any) {
     const statusClasses: any = {
         vip: 'bg-primary/10 text-primary border-primary/20',
@@ -645,30 +796,37 @@ function CustomerRow({
                     </div>
                     <div className="min-w-0">
                         <p className="text-text-main font-black text-sm uppercase tracking-tight group-hover:text-primary transition-colors truncate">{name}</p>
-                        <p className="text-text-muted text-[9px] font-black uppercase tracking-widest mt-1">{joinDate}</p>
+                        <p className="text-text-body text-[9px] font-black uppercase tracking-widest mt-1">{joinDate}</p>
                     </div>
                 </div>
             </td>
             <td className="px-8 py-6">
                 <div className="space-y-1.5">
-                    <div className="flex items-center gap-2 text-[10px] font-black text-text-muted/80 uppercase tracking-tight group-hover:text-text-main transition-colors">
-                        <AtSign className="w-3 h-3 text-text-muted/60" />
+                    <div className="flex items-center gap-2 text-[10px] font-black text-text-body uppercase tracking-tight group-hover:text-text-main transition-colors">
+                        <AtSign className="w-3 h-3 text-text-body/60" />
                         {email}
                     </div>
-                    <div className="flex items-center gap-2 text-[9px] font-bold text-text-muted/60 uppercase tracking-widest">
-                        <Phone className="w-3 h-3 text-text-muted/40" />
+                    <div className="flex items-center gap-2 text-[9px] font-bold text-text-muted uppercase tracking-widest">
+                        <Phone className="w-3 h-3 text-text-muted/60" />
                         {phone}
                     </div>
                 </div>
             </td>
             <td className="px-8 py-6">
                 <div className="space-y-1">
-                    <p className="text-text-muted font-black text-xs uppercase tracking-tight">{orders}</p>
-                    <p className="text-[9px] font-black text-text-muted/60 uppercase tracking-widest">{lastOrder}</p>
+                    <p className="text-text-body font-black text-xs uppercase tracking-tight">{orders}</p>
+                    <p className="text-[9px] font-black text-text-muted uppercase tracking-widest">{lastOrder}</p>
                 </div>
             </td>
             <td className={`px-8 py-6 text-sm font-black whitespace-nowrap ${statusType === 'vip' ? 'text-primary' : 'text-text-main'}`}>
-                Rs. {spent}
+                <div className="flex flex-col">
+                    <span>{spent}</span>
+                    {ledgerBalance > 0 && (
+                        <span className="text-[9px] text-blue-500 mt-1 uppercase tracking-tighter">
+                            Khata: {ledgerBalance.toFixed(0)}
+                        </span>
+                    )}
+                </div>
             </td>
             <td className="px-8 py-6">
                 <span className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-lg text-[9px] font-black uppercase border tracking-widest shadow-sm ${statusClasses[statusType]}`}>
@@ -690,6 +848,15 @@ function CustomerRow({
                     >
                         <Edit2 className="w-5 h-5" />
                     </button>
+                    {isLedgerEnabled && (
+                        <button
+                            onClick={(e) => { e.stopPropagation(); onSettle(); }}
+                            className="size-9 flex items-center justify-center bg-blue-500/10 border border-blue-500/20 rounded-xl text-blue-500 hover:bg-blue-500 hover:text-white transition-all cursor-pointer shadow-lg shadow-blue-500/5"
+                            title="Settle Ledger"
+                        >
+                            <DollarSign className="w-5 h-5" />
+                        </button>
+                    )}
                     <button
                         onClick={(e) => { e.stopPropagation(); onDelete(); }}
                         className="size-9 flex items-center justify-center bg-surface-light border border-border-subtle rounded-xl text-text-muted hover:text-red-500 transition-all cursor-pointer"

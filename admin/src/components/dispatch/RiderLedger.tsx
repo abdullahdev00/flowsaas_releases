@@ -34,10 +34,12 @@ export const RiderLedger: React.FC<RiderLedgerProps> = ({ orders, riders, onSett
             return matchesId || matchesEmail || matchesName;
         });
 
-        // Only active debt (In Transit or Collected) AND Unpaid orders
+        // Only active debt (In Transit or Collected) AND Unpaid orders (Excluding Khata)
         const activeDebtOrders = riderOrders.filter(o =>
             (o.riderPaymentStatus === 'collected' || o.riderPaymentStatus === 'pending') &&
-            o.paymentStatus !== 'paid'
+            o.paymentStatus !== 'paid' &&
+            o.paymentStatus !== 'ledger' &&
+            o.paymentMethod !== 'ledger'
         );
 
         const totalDue = activeDebtOrders.reduce((sum, o) => sum + (o.total || 0), 0);

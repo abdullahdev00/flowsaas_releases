@@ -7,11 +7,12 @@ import { ShoppingCart, Gift, Wallet, ArrowRight } from 'lucide-react';
 
 interface CheckoutSummaryProps {
     deliveryMethod: DeliveryMethod;
+    paymentMethod: 'cash' | 'ledger' | 'online';
     onPlaceOrder: () => void;
     isProcessing: boolean;
 }
 
-export default function CheckoutSummary({ deliveryMethod, onPlaceOrder, isProcessing }: CheckoutSummaryProps) {
+export default function CheckoutSummary({ deliveryMethod, paymentMethod, onPlaceOrder, isProcessing }: CheckoutSummaryProps) {
     const navigate = useNavigate();
     const { items, getTotalPrice, updateQuantity, getDiscountAmount, appliedCoupon } = useCartStore();
     const { settings } = useSettingsStore();
@@ -110,12 +111,15 @@ export default function CheckoutSummary({ deliveryMethod, onPlaceOrder, isProces
                     <span className="text-muted">Subtotal</span>
                     <span className="font-bold text-main">{subtotal.toFixed(0)}</span>
                 </div>
-                <div className="flex justify-between">
-                    <span className="text-muted">Delivery Fee</span>
-                    <span className="font-bold text-main">
-                        {deliveryMethod === 'delivery' ? `${deliveryFee.toFixed(0)}` : 'FREE'}
-                    </span>
-                </div>
+
+                {deliveryMethod === 'delivery' && (
+                    <div className="flex justify-between">
+                        <span className="text-muted">Delivery Fee</span>
+                        <span className="font-bold text-main">
+                            {deliveryFee > 0 ? deliveryFee.toFixed(0) : 'FREE'}
+                        </span>
+                    </div>
+                )}
 
                 {discount > 0 && (
                     <div className="flex justify-between text-primary font-bold">
@@ -173,13 +177,19 @@ export default function CheckoutSummary({ deliveryMethod, onPlaceOrder, isProces
                         deliveryMethod === 'pickup' ? settings?.paymentTiming?.pickup :
                             settings?.paymentTiming?.dineIn;
 
-                    if (timing === 'before') {
+                    if (timing === 'before' || paymentMethod === 'online') {
                         return (
                             <div className="flex items-start gap-3 p-3 bg-primary/10 rounded-xl border border-primary/20 mt-2">
                                 <Wallet size={16} className="text-primary mt-0.5" />
                                 <div className="flex flex-col gap-0.5">
-                                    <p className="text-[10px] font-black uppercase text-primary tracking-widest leading-tight">Advance Payment Required</p>
-                                    <p className="text-[9px] text-muted leading-tight">For {deliveryMethod}, you need to pay before placing the order.</p>
+                                    <p className="text-[10px] font-black uppercase text-primary tracking-widest leading-tight">
+                                        {paymentMethod === 'online' ? 'Counter Payment Info' : 'Advance Payment Required'}
+                                    </p>
+                                    <p className="text-[9px] text-muted leading-tight">
+                                        {paymentMethod === 'online'
+                                            ? 'Please pay at the counter using your app or card after placing order.'
+                                            : `For ${deliveryMethod}, you need to pay before placing the order.`}
+                                    </p>
                                 </div>
                             </div>
                         );

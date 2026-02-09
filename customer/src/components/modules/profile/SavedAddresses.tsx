@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { doc, updateDoc, arrayUnion, arrayRemove } from 'firebase/firestore';
+import { doc, setDoc, arrayUnion, arrayRemove } from 'firebase/firestore';
 import { db } from '../../../lib/firebase';
 import { useAuthStore } from '../../../store/useAuthStore';
 import ConfirmationModal from '../../ui/ConfirmationModal';
@@ -57,7 +57,7 @@ export default function SavedAddresses() {
                         ? { ...a, label: newLabel, address: newAddress }
                         : a
                 );
-                await updateDoc(userRef, { addresses: updatedAddresses });
+                await setDoc(userRef, { addresses: updatedAddresses }, { merge: true });
                 updateProfile({ addresses: updatedAddresses });
             } else {
                 // ADD New
@@ -66,9 +66,9 @@ export default function SavedAddresses() {
                     label: newLabel,
                     address: newAddress
                 };
-                await updateDoc(userRef, {
+                await setDoc(userRef, {
                     addresses: arrayUnion(newAddrObj)
-                });
+                }, { merge: true });
                 updateProfile({ addresses: [...addresses, newAddrObj] });
             }
 
@@ -91,9 +91,9 @@ export default function SavedAddresses() {
         setActionLoading(true);
         try {
             const userRef = doc(db, "users", user.uid);
-            await updateDoc(userRef, {
+            await setDoc(userRef, {
                 addresses: arrayRemove(addressToDelete)
-            });
+            }, { merge: true });
             updateProfile({ addresses: addresses.filter(a => a.id !== addressToDelete.id) });
             setDeleteModalOpen(false);
             setAddressToDelete(null);

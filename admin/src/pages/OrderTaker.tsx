@@ -14,6 +14,7 @@ import {
     where,
     limit,
     getDocs,
+    getDoc,
     increment
 } from 'firebase/firestore';
 import { useSearch } from '../context/SearchContext';
@@ -42,14 +43,13 @@ import type { MenuItem, Category, Customer, Table, CartItem, OrderType, Variant 
 
 export default function OrderTaker() {
     const { searchQuery } = useSearch();
-    const { user, deliveryMethodAccess, categoryAccess, role } = useAuth();
+    const { user, deliveryMethodAccess, categoryAccess, role, name } = useAuth();
     const { settings: globalSettings, receiptSettings } = useConfig();
     const [menuItems, setMenuItems] = useState<MenuItem[]>([]);
     const [categories, setCategories] = useState<Category[]>([]);
     const [allCustomers, setAllCustomers] = useState<Customer[]>([]);
     const [isCustomerLoading, setIsCustomerLoading] = useState(false);
     const [searchCache, setSearchCache] = useState<Record<string, Customer[]>>({});
-    const [hasSearched, setHasSearched] = useState(false);
     const [tables, setTables] = useState<Table[]>([]);
     const { addNotification } = useNotificationStore();
     const [selectedCategory, setSelectedCategory] = useState('all');
@@ -64,6 +64,7 @@ export default function OrderTaker() {
     const [showCustomerSearch, setShowCustomerSearch] = useState(false);
     const [customerSearchQuery, setCustomerSearchQuery] = useState('');
     const [isPaid, setIsPaid] = useState(false);
+    const [paymentMethod, setPaymentMethod] = useState<'cash' | 'card' | 'ledger'>('cash');
     const [activeOrders, setActiveOrders] = useState<any[]>([]);
     const [showActiveOrdersModal, setShowActiveOrdersModal] = useState(false);
     const [editingOrderId, setEditingOrderId] = useState<string | null>(null);
@@ -80,6 +81,11 @@ export default function OrderTaker() {
         defaultOrderType: 'dine_in' as OrderType,
         hideHeader: false,
         hideCategories: false,
+        defaultPaymentMethod: 'cash' as 'cash' | 'card' | 'ledger',
+        enabledPaymentMethods: ['cash', 'card', 'ledger'] as ('cash' | 'card' | 'ledger')[],
+        fetchActiveOrders: true,
+        activeOrderTypes: ['dine_in'] as string[],
+        activeOrdersTimeRange: '24h' as '24h' | 'all',
     });
 
     const [printSettings, setPrintSettings] = useState<any>({
@@ -92,6 +98,9 @@ export default function OrderTaker() {
     const { lastOrder: lastPlacedOrder, printOrder: handlePrint, activePrintType } = useThermalPrint();
 
     const [formData, setFormData] = useState({ fullName: '', phoneNumber: '', whatsappNumber: '', address: '' });
+    const [isCreatingCustomer, setIsCreatingCustomer] = useState(false);
+    const [isUpdatingCustomer, setIsUpdatingCustomer] = useState(false);
+    const [customerActionStatus, setCustomerActionStatus] = useState<'idle' | 'loading' | 'success' | 'error'>('idle');
     const searchRef = useRef<HTMLDivElement>(null);
     const [activeTab, setActiveTab] = useState<'menu' | 'cart'>('menu');
     const [isFullScreen, setIsFullScreen] = useState(false);
@@ -152,20 +161,6 @@ export default function OrderTaker() {
         const qCategories = query(collection(db, 'categories'), orderBy('order', 'asc'));
         const qDeals = query(collection(db, 'deals'), orderBy('createdAt', 'desc'));
         const qTables = query(collection(db, 'tables'), orderBy('number', 'asc'));
-        const qActiveOrders = role === 'superadmin'
-            ? query(
-                collection(db, 'orders'),
-                where('status', 'in', ['pending', 'preparing', 'verifying', 'on_the_way', 'ready']),
-                orderBy('createdAt', 'desc'),
-                limit(50)
-            )
-            : query(
-                collection(db, 'orders'),
-                where('processedBy.uid', '==', user?.uid),
-                where('status', 'in', ['pending', 'preparing', 'verifying', 'on_the_way', 'ready']),
-                orderBy('createdAt', 'desc'),
-                limit(50)
-            );
 
         const unsubProducts = onSnapshot(qProducts, (snapshot) => {
             const items = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() })) as MenuItem[];
@@ -182,7 +177,6 @@ export default function OrderTaker() {
                 return [...nonDeals, ...deals.filter(i => i.isAvailable)];
             });
         });
-
         const unsubCategories = onSnapshot(qCategories, (snapshot) => {
             setCategories(snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() })) as Category[]);
         });
@@ -193,18 +187,15 @@ export default function OrderTaker() {
 
         const unsubSettings = onSnapshot(doc(db, 'settings', 'restaurant'), (doc) => { if (doc.exists()) setSettings(doc.data()); });
 
-        const unsubActiveOrders = onSnapshot(qActiveOrders, (snapshot) => {
-            const orders = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
-            setActiveOrders(orders);
-        });
-
+        // Load station config and handle permission-based defaults
         const savedStationConfig = localStorage.getItem('pos_station_config');
         if (savedStationConfig) {
             try {
                 const parsed = JSON.parse(savedStationConfig);
-                setStationConfig(parsed);
-                setIsPaid(parsed.defaultPaymentPaid || false);
+                setStationConfig(prev => ({ ...prev, ...parsed }));
+                if (parsed.defaultPaymentMethod) setPaymentMethod(parsed.defaultPaymentMethod);
                 if (parsed.defaultOrderType) setOrderType(parsed.defaultOrderType);
+                if (parsed.defaultPaymentPaid !== undefined) setIsPaid(parsed.defaultPaymentPaid);
             } catch (e) { }
         }
 
@@ -215,10 +206,92 @@ export default function OrderTaker() {
         document.addEventListener('mousedown', handleClickOutside);
 
         return () => {
-            unsubProducts(); unsubDeals(); unsubCategories(); unsubTables(); unsubSettings(); unsubActiveOrders();
+            unsubProducts(); unsubDeals(); unsubCategories(); unsubTables(); unsubSettings();
             document.removeEventListener('mousedown', handleClickOutside);
         };
     }, []);
+
+    // SEPARATE EFFECT FOR ACTIVE ORDERS (to respond to settings changes)
+    useEffect(() => {
+        if (!stationConfig.fetchActiveOrders || !stationConfig.activeOrderTypes || stationConfig.activeOrderTypes.length === 0) {
+            setActiveOrders([]);
+            return;
+        }
+
+        const timeLimit = stationConfig.activeOrdersTimeRange === '24h'
+            ? new Date(Date.now() - 24 * 60 * 60 * 1000)
+            : null;
+
+        const baseQueryConstraints = [
+            where('status', 'in', ['pending', 'preparing', 'verifying', 'on_the_way', 'ready']),
+            where('deliveryMethod', 'in', stationConfig.activeOrderTypes),
+            orderBy('createdAt', 'desc'),
+            limit(300)
+        ];
+
+        if (timeLimit) {
+            baseQueryConstraints.splice(2, 0, where('createdAt', '>=', timeLimit));
+        }
+
+        const qActiveOrders = role === 'superadmin'
+            ? query(collection(db, 'orders'), ...baseQueryConstraints)
+            : query(
+                collection(db, 'orders'),
+                where('processedBy.uid', '==', user?.uid),
+                ...baseQueryConstraints
+            );
+
+        const unsubActiveOrders = onSnapshot(qActiveOrders, (snapshot) => {
+            const orders = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+            setActiveOrders(orders);
+        }, (error) => {
+            console.error("Active Orders Fetch Error:", error);
+        });
+
+        return () => unsubActiveOrders();
+    }, [stationConfig.fetchActiveOrders, stationConfig.activeOrderTypes, stationConfig.activeOrdersTimeRange, user?.uid, role]);
+
+
+
+    // Reactive Permission Check for Order Type
+    // Automatically adjusts active order type and station defaults if permissions change
+    useEffect(() => {
+        const checkAccess = (type: string) => !deliveryMethodAccess || deliveryMethodAccess.length === 0 || deliveryMethodAccess.includes(type);
+
+        // 1. Validate Active Order Type
+        if (!checkAccess(orderType)) {
+            let nextType: OrderType = 'dine_in';
+            if (!checkAccess('dine_in')) {
+                if (deliveryMethodAccess && deliveryMethodAccess.length > 0) {
+                    nextType = deliveryMethodAccess[0] as OrderType;
+                } else {
+                    nextType = 'pickup'; // Absolute fallback
+                }
+            }
+            setOrderType(nextType);
+        }
+
+        // 2. Validate Station Config Default
+        if (!checkAccess(stationConfig.defaultOrderType)) {
+            let nextDefault: OrderType = 'dine_in';
+            if (!checkAccess('dine_in')) {
+                if (deliveryMethodAccess && deliveryMethodAccess.length > 0) {
+                    nextDefault = deliveryMethodAccess[0] as OrderType;
+                } else {
+                    nextDefault = 'pickup';
+                }
+            }
+            setStationConfig(prev => ({ ...prev, defaultOrderType: nextDefault }));
+        }
+
+        // 3. Validate Active Payment Method
+        if (stationConfig.enabledPaymentMethods) {
+            if (!stationConfig.enabledPaymentMethods.includes(paymentMethod)) {
+                setPaymentMethod('cash');
+                setIsPaid(stationConfig.defaultPaymentPaid);
+            }
+        }
+    }, [deliveryMethodAccess, orderType, stationConfig.defaultOrderType, stationConfig.enabledPaymentMethods, paymentMethod]);
 
     const filteredCategories = useMemo(() => {
         if (!categoryAccess || categoryAccess.length === 0) return categories;
@@ -234,23 +307,85 @@ export default function OrderTaker() {
     }, [menuItems, selectedCategory, searchQuery, categoryAccess, categories]);
 
     const handleSearchCustomers = async (qs: string) => {
-        const q = qs.trim(); if (!q) { setAllCustomers([]); setHasSearched(false); return; }
-        if (searchCache[q]) { setAllCustomers(searchCache[q]); setShowCustomerSearch(true); setHasSearched(true); return; }
+        const q = qs.trim(); if (!q) { setAllCustomers([]); return; }
+
+        // 1. QUICK ORDER SEARCH (Scan-Friendly)
+        // Check if it's an Order ID (long string) or Order Number (3 digits)
+        const isPotentialOrderNumber = /^\d{1,4}$/.test(q);
+        const isPotentialOrderId = q.length >= 15;
+
+        if (isPotentialOrderId || isPotentialOrderNumber) {
+            // First search locally in active orders (fastest)
+            const localMatch = activeOrders.find(o =>
+                o.id === q || (isPotentialOrderNumber && (o.orderNumber === q || o.orderNumber === q.padStart(3, '0')))
+            );
+
+            if (localMatch) {
+                handleEditOrder(localMatch);
+                setCustomerSearchQuery('');
+                setShowCustomerSearch(false);
+                return;
+            }
+
+            // Then try Firestore for ID
+            if (isPotentialOrderId) {
+                setIsCustomerLoading(true);
+                try {
+                    const oDoc = await getDoc(doc(db, 'orders', q));
+                    if (oDoc.exists()) {
+                        handleEditOrder({ id: oDoc.id, ...oDoc.data() });
+                        setCustomerSearchQuery('');
+                        setShowCustomerSearch(false);
+                        return;
+                    }
+                } catch (e) { } finally { setIsCustomerLoading(false); }
+            }
+
+            // Finally try Firestore for Order Number (most recent)
+            if (isPotentialOrderNumber) {
+                setIsCustomerLoading(true);
+                try {
+                    const qOrder = query(collection(db, 'orders'), where('orderNumber', '==', q.padStart(3, '0')), orderBy('createdAt', 'desc'), limit(1));
+                    const oSnap = await getDocs(qOrder);
+                    if (!oSnap.empty) {
+                        const ord = oSnap.docs[0];
+                        handleEditOrder({ id: ord.id, ...ord.data() });
+                        setCustomerSearchQuery('');
+                        setShowCustomerSearch(false);
+                        return;
+                    }
+                } catch (e) { } finally { setIsCustomerLoading(false); }
+            }
+        }
+
+        // 2. FALLBACK TO CUSTOMER SEARCH
+        if (searchCache[q]) { setAllCustomers(searchCache[q]); setShowCustomerSearch(true); return; }
         setIsCustomerLoading(true);
         try {
             const isNum = /^\+?[\d\s-]+$/.test(q);
             let res: Customer[] = [];
             if (isNum) {
                 let c = q.replace(/[\s-+]/g, ''); if (c.startsWith('92')) c = c.slice(2); if (c.startsWith('0')) c = c.slice(1);
-                const snap = await getDocs(query(collection(db, 'users'), where('phoneNumber', 'in', ['0' + c, '+92' + c, '92' + c, c]), limit(5)));
-                res = snap.docs.map(d => ({ id: d.id, ...d.data() } as Customer));
+                const searchValues = ['0' + c, '+92' + c, '92' + c, c];
+
+                // Query both phone and whatsapp
+                const [phoneSnap, whatsappSnap] = await Promise.all([
+                    getDocs(query(collection(db, 'users'), where('phoneNumber', 'in', searchValues), limit(5))),
+                    getDocs(query(collection(db, 'users'), where('whatsappNumber', 'in', searchValues), limit(5)))
+                ]);
+
+                const resultsMap = new Map();
+                phoneSnap.docs.forEach(d => resultsMap.set(d.id, { id: d.id, ...d.data() }));
+                whatsappSnap.docs.forEach(d => resultsMap.set(d.id, { id: d.id, ...d.data() }));
+
+                res = Array.from(resultsMap.values()) as Customer[];
             } else {
-                if (q.length < 3) return;
+                if (q.length < 4) return;
                 const cap = q.charAt(0).toUpperCase() + q.slice(1).toLowerCase();
                 const snap = await getDocs(query(collection(db, 'users'), where('displayName', '>=', cap), where('displayName', '<=', cap + '\uf8ff'), limit(5)));
                 res = snap.docs.map(d => ({ id: d.id, ...d.data() } as Customer));
             }
-            setAllCustomers(res); setSearchCache(p => ({ ...p, [q]: res })); setShowCustomerSearch(true); setHasSearched(true);
+            setAllCustomers(res); setSearchCache(p => ({ ...p, [q]: res })); setShowCustomerSearch(true);
         } finally { setIsCustomerLoading(false); }
     };
 
@@ -302,9 +437,9 @@ export default function OrderTaker() {
         setActiveTab('cart');
     };
 
-    const handleCancelEdit = () => { setEditingOrderId(null); setOriginalOrder(null); setCart([]); setTableNumber(''); setFormData({ fullName: '', phoneNumber: '', whatsappNumber: '', address: '' }); setIsPaid(false); };
+    const handleCancelEdit = () => { setEditingOrderId(null); setOriginalOrder(null); setCart([]); setTableNumber(''); setFormData({ fullName: '', phoneNumber: '', whatsappNumber: '', address: '' }); setIsPaid(stationConfig.defaultPaymentPaid); setPaymentMethod(stationConfig.defaultPaymentMethod); };
     const handleSavePrintSettings = (s: any) => { setPrintSettings(s); localStorage.setItem('pos_print_settings', JSON.stringify(s)); };
-    const handleSaveStationConfig = (c: any) => { setStationConfig(c); localStorage.setItem('pos_station_config', JSON.stringify(c)); if (cart.length === 0) { setIsPaid(c.defaultPaymentPaid); if (c.defaultOrderType) setOrderType(c.defaultOrderType); } };
+    const handleSaveStationConfig = (c: any) => { setStationConfig(c); localStorage.setItem('pos_station_config', JSON.stringify(c)); if (cart.length === 0) { setIsPaid(c.defaultPaymentPaid); setPaymentMethod(c.defaultPaymentMethod); if (c.defaultOrderType) setOrderType(c.defaultOrderType); } };
     const handleManualPrint = (o: any, forceTarget?: 'customer' | 'kot' | 'all') => {
         if (forceTarget) {
             handlePrint(o, forceTarget);
@@ -316,6 +451,137 @@ export default function OrderTaker() {
         handlePrint(o, sR && sK ? 'all' : sR ? 'customer' : 'kot');
     };
 
+    const handleCreateCustomer = async () => {
+        if (!formData.phoneNumber || !formData.fullName) {
+            setAlertModal({ isOpen: true, title: 'Missing Data', message: "Name and Phone are required to create a profile.", type: 'warning' });
+            return;
+        }
+        setIsCreatingCustomer(true);
+        setCustomerActionStatus('loading');
+        try {
+            // Clean numbers
+            let cleanPhone = formData.phoneNumber.replace(/[\s-+]/g, '');
+            if (cleanPhone.startsWith('92')) cleanPhone = '0' + cleanPhone.slice(2);
+
+            let cleanWhatsapp = (formData.whatsappNumber || formData.phoneNumber).replace(/[\s-+]/g, '');
+            if (cleanWhatsapp.startsWith('92')) cleanWhatsapp = '0' + cleanWhatsapp.slice(2);
+
+            // Check if ANY user has this phone OR whatsapp
+            const searchValues = [cleanPhone, cleanWhatsapp];
+            const [phoneSnap, whatsappSnap] = await Promise.all([
+                getDocs(query(collection(db, 'users'), where('phoneNumber', 'in', searchValues), limit(1))),
+                getDocs(query(collection(db, 'users'), where('whatsappNumber', 'in', searchValues), limit(1)))
+            ]);
+
+            if (!phoneSnap.empty || !whatsappSnap.empty) {
+                const conflict = phoneSnap.docs[0] || whatsappSnap.docs[0];
+                setAlertModal({ isOpen: true, title: 'Already Exists', message: `Number belongs to ${conflict.data().displayName || 'another user'}.`, type: 'warning' });
+                const existing = { id: conflict.id, ...conflict.data() } as Customer;
+                setSelectedCustomer(existing);
+                setCustomerActionStatus('error');
+                setTimeout(() => setCustomerActionStatus('idle'), 2000);
+                return;
+            }
+
+            const newUserRef = doc(collection(db, 'users'));
+            const customerData = {
+                id: newUserRef.id,
+                displayName: formData.fullName,
+                phoneNumber: cleanPhone,
+                whatsappNumber: formData.whatsappNumber || cleanPhone,
+                addresses: formData.address ? [{ address: formData.address, isDefault: true }] : [],
+                createdAt: serverTimestamp(),
+                role: 'customer',
+                source: 'order-taker-pos'
+            };
+
+            await setDoc(newUserRef, customerData);
+            setSelectedCustomer(customerData as Customer);
+            setCustomerActionStatus('success');
+            setTimeout(() => setCustomerActionStatus('idle'), 3000);
+            setSearchCache({});
+        } catch (e) {
+            console.error(e);
+            setCustomerActionStatus('error');
+            setTimeout(() => setCustomerActionStatus('idle'), 3000);
+        } finally {
+            setIsCreatingCustomer(false);
+        }
+    };
+
+    const handleUpdateCustomer = async () => {
+        if (!selectedCustomer) return;
+        if (!formData.phoneNumber || !formData.fullName) {
+            setAlertModal({ isOpen: true, title: 'Missing Data', message: "Name and Phone are required to update a profile.", type: 'warning' });
+            return;
+        }
+        setIsUpdatingCustomer(true);
+        setCustomerActionStatus('loading');
+        try {
+            // Clean numbers
+            let cleanPhone = formData.phoneNumber.replace(/[\s-+]/g, '');
+            if (cleanPhone.startsWith('92')) cleanPhone = '0' + cleanPhone.slice(2);
+
+            let cleanWhatsapp = (formData.whatsappNumber || formData.phoneNumber).replace(/[\s-+]/g, '');
+            if (cleanWhatsapp.startsWith('92')) cleanWhatsapp = '0' + cleanWhatsapp.slice(2);
+
+            // Check for uniqueness if changed
+            if (cleanPhone !== selectedCustomer.phoneNumber || cleanWhatsapp !== selectedCustomer.whatsappNumber) {
+                const validations = [];
+                if (cleanPhone !== selectedCustomer.phoneNumber) validations.push({ val: cleanPhone, field: 'phoneNumber', label: 'Phone' });
+                if (cleanWhatsapp !== selectedCustomer.whatsappNumber) validations.push({ val: cleanWhatsapp, field: 'whatsappNumber', label: 'WhatsApp' });
+
+                for (const validation of validations) {
+                    const qField = query(collection(db, 'users'), where(validation.field, '==', validation.val), limit(1));
+                    const snap = await getDocs(qField);
+                    const conflict = snap.docs.find(d => d.id !== selectedCustomer.id);
+
+                    if (conflict) {
+                        const name = (conflict.data() as any).displayName || 'another user';
+                        setAlertModal({
+                            isOpen: true,
+                            title: 'Conflict',
+                            message: `${validation.label} Number (${validation.val}) is already used by "${name}".`,
+                            type: 'error'
+                        });
+                        setCustomerActionStatus('error');
+                        setTimeout(() => setCustomerActionStatus('idle'), 2000);
+                        return;
+                    }
+                }
+            }
+
+            const userRef = doc(db, 'users', selectedCustomer.id);
+            const updateData: any = {
+                displayName: formData.fullName,
+                phoneNumber: cleanPhone,
+                whatsappNumber: cleanWhatsapp,
+                updatedAt: serverTimestamp(),
+            };
+
+            // Handle address update
+            if (formData.address) {
+                const currentAddresses = selectedCustomer.addresses || [];
+                const addressIndex = currentAddresses.findIndex((a: any) => a.address === formData.address);
+                if (addressIndex === -1) {
+                    updateData.addresses = [{ address: formData.address, isDefault: true }, ...currentAddresses.slice(0, 4)];
+                }
+            }
+
+            await updateDoc(userRef, updateData);
+            setSelectedCustomer(prev => prev ? ({ ...prev, ...updateData }) : null);
+            setCustomerActionStatus('success');
+            setTimeout(() => setCustomerActionStatus('idle'), 3000);
+            setSearchCache({});
+        } catch (e) {
+            console.error(e);
+            setCustomerActionStatus('error');
+            setTimeout(() => setCustomerActionStatus('idle'), 3000);
+        } finally {
+            setIsUpdatingCustomer(false);
+        }
+    };
+
     const handlePlaceOrder = async () => {
         if (cart.length === 0) return;
         const startTime = performance.now();
@@ -325,10 +591,21 @@ export default function OrderTaker() {
         if (orderType === 'delivery' && !formData.address) { setAlertModal({ isOpen: true, title: 'Address Required', message: "Enter Address" }); return; }
         if (subtotal < (settings?.minimumOrderAmount ?? 0)) { setAlertModal({ isOpen: true, title: 'Minimum Order', message: `Min Rs. ${settings?.minimumOrderAmount} required.` }); return; }
 
+        // Permission Validation for Order Type
+        if (deliveryMethodAccess && deliveryMethodAccess.length > 0 && !deliveryMethodAccess.includes(orderType)) {
+            setAlertModal({
+                isOpen: true,
+                title: 'Access Denied',
+                message: `You do not have permission to place ${orderType.replace('_', ' ')} orders.`,
+                type: 'error'
+            });
+            return;
+        }
+
         setIsPlacing(true);
 
         try {
-            const staff = { uid: user?.uid || 'unknown', name: user?.displayName || user?.email?.split('@')[0] || 'Staff', email: user?.email || 'N/A' };
+            const staff = { uid: user?.uid || 'unknown', name: name || user?.displayName || user?.email?.split('@')[0] || 'Staff', email: user?.email || 'N/A' };
             const finalFullName = selectedCustomer ? selectedCustomer.displayName : (formData.fullName || 'Counter Customer');
             const finalPhone = selectedCustomer ? selectedCustomer.phoneNumber : (formData.phoneNumber || '0000000000');
             const finalWhatsapp = selectedCustomer ? selectedCustomer.whatsappNumber : (formData.whatsappNumber || '0000000000');
@@ -347,9 +624,12 @@ export default function OrderTaker() {
                 } catch (err) { return 'ERR-' + Math.floor(Math.random() * 900); }
             };
 
+            const orderRef = editingOrderId ? doc(db, 'orders', editingOrderId) : doc(collection(db, 'orders'));
+            const finalId = orderRef.id;
             const confirmedNumber = editingOrderId ? originalOrder?.orderNumber : await getFinalNumber();
 
             const baseOrderData = {
+                id: finalId, // Explicitly set ID
                 contactInfo: { fullName: finalFullName, phoneNumber: finalPhone, whatsappNumber: finalWhatsapp },
                 shippingAddress: orderType === 'delivery' ? formData.address : (orderType === 'dine_in' ? `Table No: ${tableNumber}` : 'Pickup at Counter'),
                 uid: selectedCustomer?.id || null,
@@ -390,8 +670,9 @@ export default function OrderTaker() {
                 }),
                 categories: Array.from(new Set(cart.map(i => i.category).filter(Boolean))),
                 subtotal, tax, deliveryFee, packagingCharges, total,
-                paymentStatus: isPaid ? 'paid' : 'unpaid',
-                paymentMethod: 'cash', deliveryMethod: orderType, orderType,
+                paymentStatus: paymentMethod === 'ledger' ? 'ledger' : (isPaid ? 'paid' : 'unpaid'),
+                paymentMethod,
+                deliveryMethod: orderType, orderType,
                 tableNumber: orderType === 'dine_in' ? tableNumber : null,
                 updatedAt: serverTimestamp()
             };
@@ -399,7 +680,7 @@ export default function OrderTaker() {
             // Trigger Print & Clear UI (After confirmed number)
             const sR = printSettings.receipt[orderType as keyof typeof printSettings.receipt];
             const sK = printSettings.kot[orderType as keyof typeof printSettings.kot];
-            const printObj = { ...baseOrderData, orderNumber: confirmedNumber, id: editingOrderId || 'order-' + Date.now(), createdAt: new Date() };
+            const printObj = { ...baseOrderData, orderNumber: confirmedNumber, createdAt: new Date() };
 
             // Check if we should print (Always on new, Conditional on update)
             const shouldPrint = !editingOrderId || printSettings.printOnUpdate;
@@ -417,7 +698,7 @@ export default function OrderTaker() {
             // Save to DB in background
             const saveToDb = async () => {
                 try {
-                    const orderSnapshot = editingOrderId ? doc(db, 'orders', editingOrderId) : doc(collection(db, 'orders'));
+                    const orderSnapshot = orderRef; // Use the pre-generated ref
                     const finalOrderData = { ...baseOrderData, orderNumber: confirmedNumber, status: settings?.orderVerification?.staff ? 'verifying' : 'pending', source: 'order-taker-pos', processedBy: staff };
 
                     const timelineUser = {
@@ -456,13 +737,23 @@ export default function OrderTaker() {
                         }];
 
                         // Add explicit payment entry for Analytics/Audit if paid at counter
-                        if (isPaid) {
+                        if (isPaid && paymentMethod !== 'ledger') {
                             initialTimeline.push({
                                 action: 'payment_status_change',
                                 value: 'paid',
                                 at: new Date().toISOString(),
                                 user: timelineUser,
                                 note: 'Paid at Counter'
+                            });
+                        }
+
+                        if (paymentMethod === 'ledger') {
+                            initialTimeline.push({
+                                action: 'payment_status_change',
+                                value: 'ledger',
+                                at: new Date().toISOString(),
+                                user: timelineUser,
+                                note: 'Added to Customer Ledger'
                             });
                         }
 
@@ -476,25 +767,43 @@ export default function OrderTaker() {
                             const t = tables.find(tbl => tbl.number === tableNumber);
                             if (t) updateDoc(doc(db, 'tables', t.id), { status: 'occupied' }).catch(() => { });
                         }
+
                     }
 
-                    if (user?.email && role !== 'superadmin') {
-                        const prevStatus = originalOrder?.paymentStatus || 'unpaid';
+                    // Update Customer Ledger Balance if applicable
+                    if (selectedCustomer?.id) {
+                        const prevMethod = originalOrder?.paymentMethod || 'cash';
+                        const wasLedger = prevMethod === 'ledger';
+                        const isNowLedger = paymentMethod === 'ledger';
 
+                        const oldLedgerAmount = wasLedger ? (originalOrder?.total || 0) : 0;
+                        const newLedgerAmount = isNowLedger ? total : 0;
 
-                        let amt = 0;
-                        if (!editingOrderId) {
-                            amt = isPaid ? total : 0;
-                        } else {
-                            const oldPaid = prevStatus === 'paid' ? (originalOrder?.total || 0) : 0;
-                            const newPaid = isPaid ? total : 0;
-                            amt = newPaid - oldPaid;
+                        const ledgerDiff = newLedgerAmount - oldLedgerAmount;
+
+                        if (ledgerDiff !== 0) {
+                            updateDoc(doc(db, 'users', selectedCustomer.id), {
+                                ledgerBalance: increment(ledgerDiff)
+                            }).catch(err => console.error("[Ledger] Update Error:", err));
                         }
+                    }
 
-                        if (amt !== 0) {
+                    if (user?.email) {
+                        const prevStatus = originalOrder?.paymentStatus || 'unpaid';
+                        const prevMethod = originalOrder?.paymentMethod || 'cash';
+
+                        const wasPaidAtCounter = prevStatus === 'paid' && prevMethod !== 'ledger';
+                        const isNowPaidAtCounter = isPaid && paymentMethod !== 'ledger';
+
+                        const oldWalletAmount = wasPaidAtCounter ? (originalOrder?.total || 0) : 0;
+                        const newWalletAmount = isNowPaidAtCounter ? total : 0;
+
+                        const walletDiff = newWalletAmount - oldWalletAmount;
+
+                        if (walletDiff !== 0) {
                             updateDoc(doc(db, 'admins', user.email.toLowerCase()), {
-                                walletBalance: increment(amt)
-                            }).catch(err => console.error("[Wallet] Reversal Error:", err));
+                                walletBalance: increment(walletDiff)
+                            }).catch(err => console.error("[Wallet] Update Error:", err));
                         }
                     }
 
@@ -504,6 +813,7 @@ export default function OrderTaker() {
                         message: `Order successfully saved to cloud. Total: Rs. ${total}`,
                         type: 'success'
                     });
+
                 } catch (e) {
                     console.error("BG Save Error:", e);
                     addNotification({
@@ -526,7 +836,7 @@ export default function OrderTaker() {
     return (
         <div className={`
             ${isFullScreen
-                ? 'fixed inset-0 z-[9999] bg-dark p-2 lg:p-6 grid grid-cols-1 lg:grid-cols-[1fr_350px] xxl:grid-cols-[1fr_450px] h-screen w-screen'
+                ? 'fixed inset-0 z-[9999] bg-dark p-2 lg:p-6 flex flex-col lg:grid lg:grid-cols-[1fr_350px] xxl:grid-cols-[1fr_450px] h-screen w-screen'
                 : 'flex flex-col lg:grid lg:grid-cols-[1fr_350px] xxl:grid-cols-[1fr_400px] h-full lg:h-[calc(100vh-120px)] pb-10 lg:pb-0'
             } 
             gap-2 lg:gap-6 animate-in fade-in slide-in-from-bottom-4 duration-700 w-full max-w-full overflow-hidden no-scrollbar
@@ -548,8 +858,6 @@ export default function OrderTaker() {
                         setCustomerSearchQuery={setCustomerSearchQuery}
                         onSearchCustomers={handleSearchCustomers}
                         isCustomerLoading={isCustomerLoading}
-                        hasSearched={hasSearched}
-                        setHasSearched={setHasSearched}
                         showCustomerSearch={showCustomerSearch}
                         setShowCustomerSearch={setShowCustomerSearch}
                         filteredCustomers={allCustomers}
@@ -566,9 +874,13 @@ export default function OrderTaker() {
                         setIsDetailsHidden={setIsDetailsHidden}
                         stationConfig={stationConfig}
                         onOpenSettings={() => setShowStationSettings(true)}
-                        onOpenShortcuts={() => setShowShortcutsHelp(true)}
                         restaurantSettings={settings}
                         deliveryMethodAccess={deliveryMethodAccess}
+                        onCreateCustomer={handleCreateCustomer}
+                        isCreatingCustomer={isCreatingCustomer}
+                        onUpdateCustomer={handleUpdateCustomer}
+                        isUpdatingCustomer={isUpdatingCustomer}
+                        customerActionStatus={customerActionStatus}
                     />
                 ) : (
                     <button onClick={() => setShowStationSettings(true)} className="absolute top-2 right-2 z-50 size-10 bg-primary/20 backdrop-blur-md border border-primary/20 rounded-full flex items-center justify-center text-primary hover:bg-primary/30 transition-all cursor-pointer shadow-xl shadow-primary/10" title="Open Station Settings (Header Hidden)"><SettingsIcon size={20} className="animate-pulse" /></button>
@@ -576,11 +888,44 @@ export default function OrderTaker() {
                 <ProductMenu categories={filteredCategories} selectedCategory={selectedCategory} setSelectedCategory={setSelectedCategory} filteredItems={filteredItems} addToCart={addToCart} hideCategories={stationConfig.hideCategories} />
             </div>
             <div className={`flex-1 lg:flex-none w-full lg:w-auto bg-surface rounded-2xl lg:rounded-[2.5rem] border border-border-subtle flex flex-col overflow-hidden shadow-2xl relative ${activeTab === 'menu' ? 'hidden lg:flex' : 'flex'}`}>
-                <CartSection cart={cart} setCart={setCart} updateQuantity={updateQuantity} addToCart={addToCart} orderType={orderType} tableNumber={tableNumber} subtotal={subtotal} tax={tax} taxPercentage={settings?.taxPercentage ?? 0} deliveryFee={deliveryFee} packagingCharges={packagingCharges} total={total} handlePlaceOrder={handlePlaceOrder} isPlacing={isPlacing} orderSuccess={orderSuccess} isPaid={isPaid} setIsPaid={setIsPaid} isEditing={!!editingOrderId} onOpenPrintSettings={() => setShowPrintSettings(true)} />
+                <CartSection
+                    cart={cart}
+                    setCart={setCart}
+                    updateQuantity={updateQuantity}
+                    addToCart={addToCart}
+                    orderType={orderType}
+                    tableNumber={tableNumber}
+                    subtotal={subtotal}
+                    tax={tax}
+                    taxPercentage={settings?.taxPercentage ?? 0}
+                    deliveryFee={deliveryFee}
+                    packagingCharges={packagingCharges}
+                    total={total}
+                    handlePlaceOrder={handlePlaceOrder}
+                    isPlacing={isPlacing}
+                    orderSuccess={orderSuccess}
+                    isPaid={isPaid}
+                    setIsPaid={setIsPaid}
+                    paymentMethod={paymentMethod}
+                    setPaymentMethod={setPaymentMethod}
+                    selectedCustomer={selectedCustomer}
+                    isEditing={!!editingOrderId}
+                    onOpenPrintSettings={() => setShowPrintSettings(true)}
+                    stationConfig={stationConfig}
+                />
             </div>
             <OrderReceipts order={lastPlacedOrder} settings={settings || globalSettings} receiptSettings={receiptSettings} printType={activePrintType} />
             <PrintSettingsModal isOpen={showPrintSettings} onClose={() => setShowPrintSettings(false)} settings={printSettings} onSave={handleSavePrintSettings} />
-            {showActiveOrdersModal && <ActiveOrdersModal orders={activeOrders} onClose={() => setShowActiveOrdersModal(false)} onEdit={handleEditOrder} onPrint={handleManualPrint} />}
+            {showActiveOrdersModal && (
+                <ActiveOrdersModal
+                    orders={activeOrders}
+                    onClose={() => setShowActiveOrdersModal(false)}
+                    onEdit={handleEditOrder}
+                    onPrint={handleManualPrint}
+                    config={stationConfig}
+                    onUpdateConfig={handleSaveStationConfig}
+                />
+            )}
             <StationSettingsModal isOpen={showStationSettings} onClose={() => setShowStationSettings(false)} config={stationConfig} onSave={handleSaveStationConfig} deliveryMethodAccess={deliveryMethodAccess} />
             <ShortcutsHelpModal isOpen={showShortcutsHelp} onClose={() => setShowShortcutsHelp(false)} />
             {variantSelectionItem && <VariantSelectionModal item={variantSelectionItem} onClose={() => setVariantSelectionItem(null)} onSelect={(v) => variantSelectionItem && addToCart(variantSelectionItem, v)} cart={cart} />}

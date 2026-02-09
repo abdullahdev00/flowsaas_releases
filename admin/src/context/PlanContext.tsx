@@ -50,40 +50,44 @@ export function PlanProvider({ children }: { children: React.ReactNode }) {
                     const isPastDate = expiryDate.getTime() <= now.getTime();
                     const isManualExpired = data.status === 'expired';
 
-                    if (!isPastDate && !isManualExpired) {
+                    // Only expire if we are SURE it's past date or manual
+                    if (isPastDate || isManualExpired) {
+                        setIsExpired(true);
+                    } else {
                         setIsExpired(false);
                         const timeUntilExpiry = expiryDate.getTime() - now.getTime();
-                        if (timeUntilExpiry < 2147483647) {
+                        // Refresh when it actually expires
+                        if (timeUntilExpiry > 0 && timeUntilExpiry < 2147483647) {
                             timeoutId = setTimeout(() => setIsExpired(true), timeUntilExpiry);
                         }
-                    } else {
-                        setIsExpired(true);
                     }
                 } else {
                     setIsExpired(data.status === 'expired');
                 }
                 setLoading(false);
-                retryCount.current = 0; // Reset on success
+                retryCount.current = 0;
             } else {
-                // If doc doesn't exist, we wait a bit before declaring it expired 
-                // specially right after login
-                if (retryCount.current < 2) {
+                // If doc doesn't exist, we wait because Firebase might be syncing
+                if (retryCount.current < 5) { // Increased retries
                     retryCount.current++;
-                    setTimeout(() => setRefreshTrigger(p => p + 1), 1000);
+                    setTimeout(() => setRefreshTrigger(p => p + 1), 2000);
                 } else {
+                    // Only after 5 failed attempts (10+ seconds) we show expired
                     setPlan(null);
                     setIsExpired(true);
                     setLoading(false);
                 }
             }
         }, (error) => {
-            console.error("Plan check sync error:", error);
-            // Permission errors right after login are common, wait it out
-            if (retryCount.current < 3) {
+            // Silence permission errors when logged out
+            if (error.code !== 'permission-denied') {
+                console.error("Plan check sync error:", error);
+            }
+
+            if (retryCount.current < 5) {
                 retryCount.current++;
-                setTimeout(() => setRefreshTrigger(p => p + 1), 1500);
+                setTimeout(() => setRefreshTrigger(p => p + 1), 2000);
             } else {
-                setIsExpired(true);
                 setLoading(false);
             }
         });

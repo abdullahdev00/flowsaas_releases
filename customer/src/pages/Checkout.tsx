@@ -10,6 +10,7 @@ import { useCartStore } from '../store/useCartStore';
 import { useOrderStore } from '../store/useOrderStore';
 import { useSettingsStore } from '../store/useSettingsStore';
 import { updateAnalyticsVault } from '../utils/analytics_vault';
+import ConfirmationModal from '../components/ui/ConfirmationModal';
 
 export type DeliveryMethod = 'delivery' | 'pickup' | 'dine_in' | 'kiosk';
 
@@ -28,6 +29,13 @@ export default function Checkout() {
     const [lastOrderId, setLastOrderId] = useState('');
     const [lastOrderNumber, setLastOrderNumber] = useState('');
     const [confirmedTableNumber, setConfirmedTableNumber] = useState<string | null>(null);
+    const [alertModal, setAlertModal] = useState({
+        isOpen: false,
+        title: '',
+        message: '',
+        type: 'warning' as 'warning' | 'danger' | 'info'
+    });
+    const [paymentMethod, setPaymentMethod] = useState<'cash' | 'ledger' | 'online'>('cash');
 
     useEffect(() => {
         if (tableNumber) {
@@ -69,37 +77,37 @@ export default function Checkout() {
 
     const handlePlaceOrder = async () => {
         if (!profile) {
-            alert("Please login to place an order");
+            setAlertModal({ isOpen: true, title: 'Authentication Required', message: "Please login to place an order", type: 'warning' });
             return;
         }
 
         if (items.length === 0) {
-            alert("Your cart is empty");
+            setAlertModal({ isOpen: true, title: 'Empty Cart', message: "Your cart is empty", type: 'warning' });
             return;
         }
 
         if (settings && !settings.isOpen) {
-            alert("Sorry, the restaurant is currently closed and not accepting orders.");
+            setAlertModal({ isOpen: true, title: 'Restaurant Closed', message: "Sorry, the restaurant is currently closed and not accepting orders.", type: 'warning' });
             return;
         }
 
         // Check if selected method is active
         if (settings?.orderMethods) {
             if (deliveryMethod === 'delivery' && !settings.orderMethods.delivery) {
-                alert("Sorry, delivery is currently unavailable.");
+                setAlertModal({ isOpen: true, title: 'Delivery Unavailable', message: "Sorry, delivery is currently unavailable.", type: 'warning' });
                 return;
             }
             if (deliveryMethod === 'pickup' && !settings.orderMethods.pickup) {
-                alert("Sorry, pickup is currently unavailable.");
+                setAlertModal({ isOpen: true, title: 'Pickup Unavailable', message: "Sorry, pickup is currently unavailable.", type: 'warning' });
                 return;
             }
             if (isCounterOrder && settings.orderMethods.counter === false) {
-                alert("Sorry, the self-service kiosk is currently unavailable.");
+                setAlertModal({ isOpen: true, title: 'Kiosk Unavailable', message: "Sorry, the self-service kiosk is currently unavailable.", type: 'warning' });
                 return;
             }
             if (deliveryMethod === 'dine_in') {
                 if (!settings.orderMethods.dineIn) {
-                    alert("Sorry, dine-in is currently unavailable.");
+                    setAlertModal({ isOpen: true, title: 'Dine-in Unavailable', message: "Sorry, dine-in is currently unavailable.", type: 'warning' });
                     return;
                 }
 
@@ -113,7 +121,7 @@ export default function Checkout() {
                         if (!tableSnap.empty) {
                             const tableData = tableSnap.docs[0].data();
                             if (tableData.isActive === false) {
-                                alert("This QR code / Table is currently inactive. Please contact staff.");
+                                setAlertModal({ isOpen: true, title: 'Table Inactive', message: "This QR code / Table is currently inactive. Please contact staff.", type: 'warning' });
                                 return;
                             }
                         }
@@ -125,9 +133,9 @@ export default function Checkout() {
             }
         }
 
-        const subtotal = getTotalPrice();
-        if (settings && subtotal < settings.minimumOrderAmount) {
-            alert(`Minimum order amount is ${settings.minimumOrderAmount}`);
+        const subtotalValue = getTotalPrice();
+        if (settings && subtotalValue < settings.minimumOrderAmount) {
+            setAlertModal({ isOpen: true, title: 'Minimum Order', message: `Minimum order amount is ${settings.minimumOrderAmount}. Please add more items.`, type: 'warning' });
             return;
         }
 
@@ -143,29 +151,110 @@ export default function Checkout() {
             finalAddress = selected ? selected.address : (profile.addresses[0]?.address || '');
         }
 
+        // Lebanese/Pakistani Phone Cleaning
+        let cleanPhone = formData.phoneNumber.replace(/\D/g, '');
+        let cleanWhatsapp = formData.whatsappNumber.replace(/\D/g, '');
+
+        if (cleanPhone.startsWith('92')) cleanPhone = '0' + cleanPhone.slice(2);
+        if (cleanWhatsapp.startsWith('92')) cleanWhatsapp = '0' + cleanWhatsapp.slice(2);
+
+        const pakPhoneRegex = /^03\d{9}$/;
+        if (cleanPhone && !pakPhoneRegex.test(cleanPhone)) {
+            setAlertModal({ isOpen: true, title: 'Invalid Phone', message: "Please enter a valid phone number (e.g., 03001234567)", type: 'warning' });
+            return;
+        }
+        if (cleanWhatsapp && !pakPhoneRegex.test(cleanWhatsapp)) {
+            setAlertModal({ isOpen: true, title: 'Invalid WhatsApp', message: "Please enter a valid WhatsApp number (e.g., 03001234567)", type: 'warning' });
+            return;
+        }
+
         const orderData = {
-            fullName: formData.fullName,
-            phoneNumber: formData.phoneNumber,
-            whatsappNumber: formData.whatsappNumber,
+            fullName: formData.fullName.trim(),
+            phoneNumber: cleanPhone,
+            whatsappNumber: cleanWhatsapp,
             address: finalAddress,
             deliveryInstructions: formData.deliveryInstructions
         };
 
         // Basic validation
         if (!orderData.fullName || !orderData.phoneNumber || !orderData.whatsappNumber) {
-            alert("Please fill in all contact details");
+            setAlertModal({ isOpen: true, title: 'Missing Info', message: "Please fill in all contact details", type: 'warning' });
             return;
         }
 
         if (deliveryMethod === 'delivery' && !orderData.address) {
-            alert("Please provide a delivery address");
+            setAlertModal({ isOpen: true, title: 'Missing Address', message: "Please provide a delivery address", type: 'warning' });
             return;
         }
 
         setIsProcessing(true);
 
+        // Uniqueness Check
         try {
-            // 1. START CRITICAL OPERATIONS IN PARALLEL
+            if (cleanPhone !== profile.phoneNumber || cleanWhatsapp !== profile.whatsappNumber) {
+                const validations = [];
+                if (cleanPhone !== profile.phoneNumber) validations.push({ val: cleanPhone, field: 'phoneNumber', label: 'Phone' });
+                if (cleanWhatsapp !== profile.whatsappNumber) validations.push({ val: cleanWhatsapp, field: 'whatsappNumber', label: 'WhatsApp' });
+
+                for (const item of validations) {
+                    // Check against both string and number (for old data)
+                    const [snapStr, snapNum] = await Promise.all([
+                        getDocs(query(collection(db, 'users'), where(item.field, '==', item.val), limit(1))),
+                        getDocs(query(collection(db, 'users'), where(item.field, '==', Number(item.val)), limit(1)))
+                    ]);
+
+                    const conflict = [...snapStr.docs, ...snapNum.docs].find(d => d.id !== profile.uid);
+
+                    if (conflict) {
+                        setAlertModal({
+                            isOpen: true,
+                            title: 'Number Conflict',
+                            message: `${item.label} Number (${item.val}) is already registered with another account.`,
+                            type: 'danger'
+                        });
+                        setIsProcessing(false);
+                        return;
+                    }
+                }
+            }
+        } catch (err) {
+            console.error("Uniqueness check failed:", err);
+            setAlertModal({ isOpen: true, title: 'Verification Error', message: "Technical error during phone verification. Please try again.", type: 'danger' });
+            setIsProcessing(false);
+            return;
+        }
+
+        try {
+            // 1. UPDATE PROFILE FIRST (Ensure this succeeds before order)
+            const profileChanged =
+                orderData.fullName !== profile.displayName ||
+                orderData.phoneNumber !== profile.phoneNumber ||
+                orderData.whatsappNumber !== profile.whatsappNumber ||
+                !profile.email;
+
+            if (profileChanged) {
+                const profileUpdates: any = {
+                    displayName: orderData.fullName,
+                    phoneNumber: orderData.phoneNumber,
+                    whatsappNumber: orderData.whatsappNumber,
+                    updatedAt: serverTimestamp()
+                };
+
+                // Only send email if missing
+                if (!profile.email) {
+                    profileUpdates.email = auth.currentUser?.email || profile.email;
+                }
+
+                // Only send createdAt if missing
+                if (!profile.createdAt) {
+                    profileUpdates.createdAt = serverTimestamp();
+                }
+
+                await setDoc(doc(db, 'users', profile.uid), profileUpdates, { merge: true });
+                updateProfile(profileUpdates);
+            }
+
+            // 2. START CRITICAL OPERATIONS IN PARALLEL
             const securityAndNumberPromises = (async () => {
                 // Parallel Security Check & Order Number Generation
                 const [userSnap, generatedNumber] = await Promise.all([
@@ -277,16 +366,17 @@ export default function Checkout() {
                 deliveryMethod: isCounterOrder ? 'kiosk' : (deliveryMethod || 'pickup'),
                 tableNumber: isCounterOrder ? 'Counter' : (deliveryMethod === 'dine_in' ? (tableNumber || 'Unknown') : null),
                 contactInfo: {
-                    fullName: formData.fullName || "",
-                    phoneNumber: formData.phoneNumber || "",
-                    whatsappNumber: formData.whatsappNumber || "",
+                    fullName: orderData.fullName || "",
+                    phoneNumber: orderData.phoneNumber || "",
+                    whatsappNumber: orderData.whatsappNumber || "",
                 },
                 shippingAddress: isCounterOrder ? 'Self-Service Kiosk' : (deliveryMethod === 'dine_in' ? `Table ${tableNumber || '?'}` : (finalAddress || "")).toString(),
                 kitchenInstructions: useCartStore.getState().kitchenInstructions || "",
                 deliveryInstructions: formData.deliveryInstructions || "",
                 instructions: formData.deliveryInstructions || "",
                 status: initialStatus,
-                paymentStatus: 'unpaid',
+                paymentMethod: paymentMethod,
+                paymentStatus: paymentMethod === 'ledger' ? 'ledger' : 'unpaid',
                 paymentTiming: timing || 'after',
                 createdAt: serverTimestamp()
             };
@@ -315,7 +405,7 @@ export default function Checkout() {
             setIsOrderSuccess(true);
             window.scrollTo({ top: 0, behavior: 'smooth' });
 
-            // 5. BACKGROUND SYNC 
+            // 5. BACKGROUND SYNC (Remaining non-critical tasks)
             const lastTaskRunner = async () => {
                 const backgroundPromises: { name: string, promise: Promise<any> }[] = [];
 
@@ -325,27 +415,23 @@ export default function Checkout() {
                     promise: setDoc(newOrderDoc, orderPayload)
                 });
 
-                // 5.2 Profile Update
-                const profileChanged = formData.fullName !== profile.displayName || formData.phoneNumber !== profile.phoneNumber || formData.whatsappNumber !== profile.whatsappNumber;
-                if (profileChanged) {
-                    const updates = { displayName: formData.fullName, phoneNumber: formData.phoneNumber, whatsappNumber: formData.whatsappNumber };
-                    backgroundPromises.push({
-                        name: 'Profile Update',
-                        promise: setDoc(doc(db, 'users', profile.uid), updates, { merge: true }).then(() => updateProfile(updates))
-                    });
-                }
-
-                // 5.3 Analytics Vault
+                // 5.2 Analytics Vault
                 backgroundPromises.push({
                     name: 'Analytics Vault',
-                    promise: updateAnalyticsVault({ items: orderItems, total, subtotal, tax, deliveryFee, packagingCharges: packingFee, paymentMethod: 'cash', deliveryMethod: isCounterOrder ? 'kiosk' : deliveryMethod }, null, initialStatus)
+                    promise: updateAnalyticsVault({ items: orderItems, total, subtotal, tax, deliveryFee, packagingCharges: packingFee, paymentMethod: paymentMethod, deliveryMethod: isCounterOrder ? 'kiosk' : deliveryMethod }, null, initialStatus)
                 });
 
-                // 5.4 Coupon & User Stats
+                // 5.3 Coupon & User Stats
                 if (appliedCoupon) {
                     backgroundPromises.push({ name: 'Coupon Usage', promise: updateDoc(doc(db, 'coupons', appliedCoupon.id), { usedCount: increment(1) }) });
                 }
-                backgroundPromises.push({ name: 'User Order Count', promise: updateDoc(doc(db, 'users', profile.uid), { totalOrders: increment(1) }) });
+
+                // Update user stats and ledger balance if it's a ledger order
+                const userUpdatePayload: any = { totalOrders: increment(1) };
+                if (paymentMethod === 'ledger') {
+                    userUpdatePayload.ledgerBalance = increment(total);
+                }
+                backgroundPromises.push({ name: 'User Info Sync', promise: setDoc(doc(db, 'users', profile.uid), userUpdatePayload, { merge: true }) });
 
                 await Promise.allSettled(backgroundPromises.map(p => p.promise));
             };
@@ -356,10 +442,10 @@ export default function Checkout() {
             console.error("Order placement failed:", error);
             if (error.message === "SECURITY_BLOCKED") {
                 await auth.signOut();
-                alert("SECURITY PROTOCOL: Your account has been suspended.");
-                window.location.href = '/';
+                setAlertModal({ isOpen: true, title: 'Security Protocol', message: "Your account has been suspended.", type: 'danger' });
+                setTimeout(() => window.location.href = '/', 2000);
             } else {
-                alert("Failed to place order. Please try again.");
+                setAlertModal({ isOpen: true, title: 'Error', message: "Failed to place order. Please try again.", type: 'danger' });
             }
         } finally {
             setIsProcessing(false);
@@ -403,6 +489,8 @@ export default function Checkout() {
                         <CheckoutForm
                             deliveryMethod={deliveryMethod}
                             setDeliveryMethod={setDeliveryMethod}
+                            paymentMethod={paymentMethod}
+                            setPaymentMethod={setPaymentMethod}
                             formData={formData}
                             setFormData={setFormData}
                             selectedAddressId={selectedAddressId}
@@ -413,12 +501,25 @@ export default function Checkout() {
                     <div className="lg:col-span-5">
                         <CheckoutSummary
                             deliveryMethod={deliveryMethod}
+                            paymentMethod={paymentMethod}
                             onPlaceOrder={handlePlaceOrder}
                             isProcessing={isProcessing}
                         />
                     </div>
                 </div>
             </div>
+
+            <ConfirmationModal
+                isOpen={alertModal.isOpen}
+                onClose={() => setAlertModal(p => ({ ...p, isOpen: false }))}
+                onConfirm={() => setAlertModal(p => ({ ...p, isOpen: false }))}
+                title={alertModal.title}
+                message={alertModal.message}
+                confirmText="Got it"
+                cancelText="Close"
+                variant={alertModal.type === 'danger' ? 'danger' : 'primary'}
+                icon={alertModal.type === 'info' ? 'info' : 'warning'}
+            />
         </div>
     );
 }

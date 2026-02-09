@@ -24,6 +24,7 @@ interface KitchenOrderCardProps {
     onFinishAction: (orderId: string) => Promise<void>;
     isPrinted?: boolean;
     targetTime: number;
+    isFocused?: boolean;
 }
 
 export const KitchenOrderCard: React.FC<KitchenOrderCardProps> = ({
@@ -32,7 +33,8 @@ export const KitchenOrderCard: React.FC<KitchenOrderCardProps> = ({
     onToggleItemReady,
     onFinishAction,
     isPrinted = false,
-    targetTime
+    targetTime,
+    isFocused = false
 }) => {
     const [loadingItems, setLoadingItems] = useState<Record<number, boolean>>({});
     const [isBulkLoading, setIsBulkLoading] = useState(false);
@@ -62,7 +64,7 @@ export const KitchenOrderCard: React.FC<KitchenOrderCardProps> = ({
     return (
         <div
             className={`bg-surface border rounded-3xl overflow-hidden flex flex-col transition-all duration-500 hover:shadow-2xl hover:shadow-primary/5 ${order.status === 'cooking' ? 'border-primary/40' : 'border-border-subtle'
-                } ${isDelayed ? 'ring-1 ring-danger/30' : ''}`}
+                } ${isDelayed ? 'ring-1 ring-danger/30' : ''} ${isFocused ? 'ring-4 ring-primary shadow-2xl scale-[1.02] z-10' : ''}`}
         >
             {/* Order Header */}
             <div className={`p-5 flex justify-between items-start ${order.status === 'cooking' ? 'bg-primary/5' : 'bg-surface-light/30'

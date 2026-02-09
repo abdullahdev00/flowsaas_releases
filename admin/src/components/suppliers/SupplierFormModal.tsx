@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import { db } from '../../firebase';
 import { collection, addDoc, updateDoc, doc, Timestamp } from 'firebase/firestore';
-import { X } from 'lucide-react';
+import { X, Contact2, Building2, User, Phone, Tag, Wallet } from 'lucide-react';
 
 interface SupplierFormModalProps {
     onClose: () => void;
@@ -30,6 +30,56 @@ export default function SupplierFormModal({ onClose, onSuccess, editingSupplier 
             });
         }
     }, [editingSupplier]);
+
+    const isContactPickerSupported = typeof window !== 'undefined' &&
+        window.isSecureContext &&
+        'contacts' in navigator;
+
+    useEffect(() => {
+        if (typeof window !== 'undefined') {
+            console.log("Contact Picker Check:", {
+                secure: window.isSecureContext,
+                contactsInNavigator: 'contacts' in navigator,
+                supported: isContactPickerSupported
+            });
+        }
+    }, [isContactPickerSupported]);
+
+    const handlePickContact = async () => {
+        // @ts-ignore - Contact Picker API is a newer web standard
+        const supported = 'contacts' in navigator && 'ContactsManager' in window;
+
+        if (!supported) {
+            alert("Contact Picker is not supported on this browser/device. This feature works best on mobile Chrome.");
+            return;
+        }
+
+        try {
+            const props = ['name', 'tel'];
+            const options = { multiple: false };
+            // @ts-ignore
+            const contacts = await navigator.contacts.select(props, options);
+
+            if (contacts && contacts.length > 0) {
+                const contact = contacts[0];
+                const name = contact.name && contact.name[0] ? contact.name[0] : '';
+                const tel = contact.tel && contact.tel[0] ? contact.tel[0] : '';
+
+                // Clean the phone number (remove spaces, etc.)
+                const cleanPhone = tel.replace(/[\s\-\(\)]/g, '');
+
+                setFormData(prev => ({
+                    ...prev,
+                    contactPerson: name || prev.contactPerson,
+                    phone: cleanPhone || prev.phone,
+                    // If business name is empty, we can use contact name as a fallback
+                    name: prev.name || name
+                }));
+            }
+        } catch (err) {
+            console.error("Contact picker error:", err);
+        }
+    };
 
     const categories = ['General', 'Meat', 'Vegetables', 'Beverages', 'Grocery', 'Packaging', 'Utility', 'Maintenance', 'Other'];
 
@@ -83,50 +133,77 @@ export default function SupplierFormModal({ onClose, onSuccess, editingSupplier 
                 <form onSubmit={handleSubmit} className="p-6 sm:p-8 space-y-5">
                     <div className="space-y-2">
                         <label className="text-[10px] font-black text-text-muted uppercase tracking-widest ml-1">Business Name</label>
-                        <input
-                            required
-                            type="text"
-                            placeholder="e.g. Al-Madina Traders"
-                            className="w-full bg-surface-light border border-border-subtle rounded-2xl px-5 py-4 text-sm focus:outline-none focus:border-primary transition-all"
-                            value={formData.name}
-                            onChange={e => setFormData({ ...formData, name: e.target.value })}
-                        />
+                        <div className="relative group">
+                            <Building2 className="absolute left-5 top-1/2 -translate-y-1/2 text-text-muted group-focus-within:text-primary transition-colors" size={18} />
+                            <input
+                                required
+                                type="text"
+                                placeholder="Enter business legal name"
+                                className="w-full bg-surface-light border border-border-subtle rounded-2xl pl-14 pr-5 py-4 text-sm focus:outline-none focus:border-primary transition-all placeholder:text-text-muted/40"
+                                value={formData.name}
+                                onChange={e => setFormData({ ...formData, name: e.target.value })}
+                            />
+                        </div>
                     </div>
 
-                    <div className="grid grid-cols-2 gap-4">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                         <div className="space-y-2">
                             <label className="text-[10px] font-black text-text-muted uppercase tracking-widest ml-1">Contact Person</label>
-                            <input
-                                type="text"
-                                placeholder="e.g. Aslam Bhai"
-                                className="w-full bg-surface-light border border-border-subtle rounded-2xl px-5 py-4 text-sm focus:outline-none focus:border-primary transition-all"
-                                value={formData.contactPerson}
-                                onChange={e => setFormData({ ...formData, contactPerson: e.target.value })}
-                            />
+                            <div className="relative group">
+                                <User className="absolute left-5 top-1/2 -translate-y-1/2 text-text-muted group-focus-within:text-primary transition-colors" size={18} />
+                                <input
+                                    type="text"
+                                    placeholder="Full name"
+                                    className="w-full bg-surface-light border border-border-subtle rounded-2xl pl-14 pr-5 py-4 text-sm focus:outline-none focus:border-primary transition-all placeholder:text-text-muted/40"
+                                    value={formData.contactPerson}
+                                    onChange={e => setFormData({ ...formData, contactPerson: e.target.value })}
+                                />
+                            </div>
                         </div>
                         <div className="space-y-2">
                             <label className="text-[10px] font-black text-text-muted uppercase tracking-widest ml-1">Phone Number</label>
-                            <input
-                                type="tel"
-                                placeholder="0300-1234567"
-                                className="w-full bg-surface-light border border-border-subtle rounded-2xl px-5 py-4 text-sm focus:outline-none focus:border-primary transition-all"
-                                value={formData.phone}
-                                onChange={e => setFormData({ ...formData, phone: e.target.value })}
-                            />
+                            <div className="relative group">
+                                <Phone className="absolute left-5 top-1/2 -translate-y-1/2 text-text-muted group-focus-within:text-primary transition-colors" size={18} />
+                                <input
+                                    type="tel"
+                                    placeholder="Enter phone number"
+                                    className={`w-full bg-surface-light border border-border-subtle rounded-2xl pl-14 ${isContactPickerSupported ? 'pr-20' : 'pr-5'} py-4 text-sm focus:outline-none focus:border-primary transition-all placeholder:text-text-muted/40`}
+                                    value={formData.phone}
+                                    onChange={e => setFormData({ ...formData, phone: e.target.value })}
+                                />
+                                {isContactPickerSupported && (
+                                    <button
+                                        type="button"
+                                        onClick={handlePickContact}
+                                        className="absolute right-2 top-1/2 -translate-y-1/2 flex items-center gap-1.5 px-3 py-2 rounded-xl bg-primary/10 text-primary border border-primary/20 hover:bg-primary hover:text-black transition-all cursor-pointer group/pick"
+                                    >
+                                        <Contact2 size={12} className="group-hover/pick:scale-110 transition-transform" />
+                                        <span className="text-[10px] font-black uppercase tracking-tighter">Pick</span>
+                                    </button>
+                                )}
+                            </div>
                         </div>
                     </div>
 
                     <div className="space-y-2">
                         <label className="text-[10px] font-black text-text-muted uppercase tracking-widest ml-1">Category</label>
-                        <select
-                            className="w-full bg-surface-light border border-border-subtle rounded-2xl px-5 py-4 text-sm focus:outline-none focus:border-primary transition-all appearance-none cursor-pointer"
-                            value={formData.category}
-                            onChange={e => setFormData({ ...formData, category: e.target.value })}
-                        >
-                            {categories.map(cat => (
-                                <option key={cat} value={cat} className="bg-surface">{cat}</option>
-                            ))}
-                        </select>
+                        <div className="relative group">
+                            <Tag className="absolute left-5 top-1/2 -translate-y-1/2 text-text-muted group-focus-within:text-primary transition-colors pointer-events-none" size={18} />
+                            <select
+                                className="w-full bg-surface-light border border-border-subtle rounded-2xl pl-14 pr-5 py-4 text-sm focus:outline-none focus:border-primary transition-all appearance-none cursor-pointer"
+                                value={formData.category}
+                                onChange={e => setFormData({ ...formData, category: e.target.value })}
+                            >
+                                {categories.map(cat => (
+                                    <option key={cat} value={cat} className="bg-surface">{cat}</option>
+                                ))}
+                            </select>
+                            <div className="absolute right-5 top-1/2 -translate-y-1/2 pointer-events-none text-text-muted">
+                                <svg width="10" height="6" viewBox="0 0 10 6" fill="none" xmlns="http://www.w3.org/2000/svg">
+                                    <path d="M1 1L5 5L9 1" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+                                </svg>
+                            </div>
+                        </div>
                     </div>
 
                     {!editingSupplier && (
@@ -135,13 +212,16 @@ export default function SupplierFormModal({ onClose, onSuccess, editingSupplier 
                                 <span>Opening Balance (Rs.)</span>
                                 <span className="opacity-50 italic">Positive = Payable</span>
                             </label>
-                            <input
-                                type="number"
-                                placeholder="0"
-                                className="w-full bg-dark/40 border border-border-subtle rounded-xl px-5 py-3 text-sm focus:outline-none focus:border-primary transition-all font-mono"
-                                value={formData.initialBalance}
-                                onChange={e => setFormData({ ...formData, initialBalance: Number(e.target.value) })}
-                            />
+                            <div className="relative group">
+                                <Wallet className="absolute left-4 top-1/2 -translate-y-1/2 text-primary/50 group-focus-within:text-primary transition-colors" size={16} />
+                                <input
+                                    type="number"
+                                    placeholder="0.00"
+                                    className="w-full bg-dark/40 border border-border-subtle rounded-xl pl-12 pr-5 py-3 text-sm focus:outline-none focus:border-primary transition-all font-mono"
+                                    value={formData.initialBalance}
+                                    onChange={e => setFormData({ ...formData, initialBalance: Number(e.target.value) })}
+                                />
+                            </div>
                             <p className="text-[9px] text-text-muted italic px-1">
                                 Enter existing debt if any. Usually 0 for new suppliers.
                             </p>

@@ -1,4 +1,5 @@
 import { Link } from 'react-router-dom';
+import { useMemo } from 'react';
 import { ArrowRight } from 'lucide-react';
 import MenuItemCard from '../modules/menu/MenuItemCard';
 import { useMenu } from '../../hooks/useMenu';
@@ -8,10 +9,20 @@ export default function MenuPreview() {
     const { data: products = [], isLoading } = useMenu();
     const addItem = useCartStore(state => state.addItem);
 
-    // Filter for Signature items and take the top 3
-    const signatureItems = products
-        .filter(p => p.category === 'signature')
-        .slice(0, 3);
+    // Intelligent Selection Logic:
+    // 1. Try to find items tagged as "Bestseller" or "Special"
+    // 2. Fallback to any first 3 items if no specific tags are found
+    const featuredItems = useMemo(() => {
+        if (!products.length) return [];
+
+        // Try getting bestsellers first
+        const bestsellers = products.filter(p => p.tags?.includes('Bestseller'));
+        if (bestsellers.length >= 3) return bestsellers.slice(0, 3);
+
+        // If not enough bestsellers, mix with first available items
+        const others = products.filter(p => !p.tags?.includes('Bestseller'));
+        return [...bestsellers, ...others].slice(0, 3);
+    }, [products]);
 
     if (isLoading) {
         return (
@@ -29,7 +40,7 @@ export default function MenuPreview() {
         );
     }
 
-    if (signatureItems.length === 0) return null;
+    if (featuredItems.length === 0) return null;
 
     return (
         <div className="w-full max-w-[1100px] px-4 md:px-10 lg:px-0 py-12 mx-auto">
@@ -40,7 +51,7 @@ export default function MenuPreview() {
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-8">
-                {signatureItems.map((item) => (
+                {featuredItems.map((item: any) => (
                     <MenuItemCard
                         key={item.id}
                         id={item.id}

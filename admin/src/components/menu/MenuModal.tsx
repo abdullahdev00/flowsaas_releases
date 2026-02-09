@@ -35,6 +35,7 @@ export default function MenuModal({ onClose, editingItem, categories }: MenuModa
         description: editingItem?.description || '',
         imageUrl: editingItem?.imageUrl || '',
         isAvailable: editingItem ? editingItem.isAvailable : true,
+        tags: (editingItem?.tags || []) as string[],
         variants: (editingItem?.variants || []) as Variant[],
         inventoryConfig: editingItem?.inventoryConfig || {
             mode: 'none', // 'none' | 'stock' | 'recipe' | 'ready'
@@ -321,6 +322,30 @@ export default function MenuModal({ onClose, editingItem, categories }: MenuModa
                                     <div className="relative w-9 h-5 bg-border-subtle peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:start-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-green-600"></div>
                                     <span className="ms-2 text-[10px] font-bold text-text-muted uppercase tracking-wider">Item Available Globally</span>
                                 </label>
+                            </div>
+
+                            <div className="space-y-3 pt-2">
+                                <label className="text-[10px] font-bold text-text-muted uppercase tracking-widest ml-1">Product Badges (Marketing)</label>
+                                <div className="flex flex-wrap gap-2">
+                                    {['Bestseller', 'Signature', 'New', 'Spicy', 'Limited'].map(tag => (
+                                        <button
+                                            key={tag}
+                                            type="button"
+                                            onClick={() => {
+                                                const newTags = formData.tags.includes(tag)
+                                                    ? formData.tags.filter(t => t !== tag)
+                                                    : [...formData.tags, tag];
+                                                setFormData({ ...formData, tags: newTags });
+                                            }}
+                                            className={`px-3 py-1.5 rounded-lg border text-[9px] font-black uppercase tracking-widest transition-all cursor-pointer ${formData.tags.includes(tag)
+                                                    ? 'bg-primary text-black border-primary shadow-lg shadow-primary/20'
+                                                    : 'bg-surface-lighter border-border-subtle text-text-muted hover:border-text-muted/40'
+                                                }`}
+                                        >
+                                            {tag}
+                                        </button>
+                                    ))}
+                                </div>
                             </div>
                         </div>
                     </div>

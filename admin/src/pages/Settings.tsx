@@ -802,6 +802,7 @@ export default function Settings() {
                 </div>
             </div>
 
+
             {/* Operational Protocol */}
             <div className="bg-surface border border-border-subtle rounded-[1.5rem] md:rounded-[2.5rem] p-5 md:p-8 shadow-2xl">
                 <div className="flex items-center gap-3 mb-6 pb-4 border-b border-border-subtle">

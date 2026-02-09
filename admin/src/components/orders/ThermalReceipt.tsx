@@ -170,6 +170,7 @@ export const generateThermalReceiptData = async (
                     <Line />
 
 
+
                     {showQRCode && (
                         <>
                             <Br />

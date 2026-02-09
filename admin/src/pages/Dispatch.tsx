@@ -246,6 +246,17 @@ export default function Dispatch() {
         }
     });
 
+    // Auto-scroll to selected index
+    useEffect(() => {
+        const selectedElement = document.getElementById(`dispatch-order-${selectedIndex}`);
+        if (selectedElement) {
+            selectedElement.scrollIntoView({
+                behavior: 'smooth',
+                block: 'nearest',
+            });
+        }
+    }, [selectedIndex, activeTab]);
+
     const ridersActiveCounts = useMemo(() => {
         const counts: Record<string, number> = {};
         orders.forEach(o => {
@@ -267,8 +278,8 @@ export default function Dispatch() {
         const myEmail = user?.email;
 
         let results = orders.filter(o => {
-            // CRITICAL: If the order is already marked as PAID, it is no longer a debt/transit cash
-            if (o.paymentStatus === 'paid') return false;
+            // CRITICAL: If the order is already marked as PAID or is a LEDGER (Khata) order, it is not a cash-in-hand debt
+            if (o.paymentStatus === 'paid' || o.paymentStatus === 'ledger' || o.paymentMethod === 'ledger') return false;
 
             const hasDebt = o.riderPaymentStatus === 'collected' || o.riderPaymentStatus === 'pending';
             if (!hasDebt) return false;
@@ -461,7 +472,7 @@ export default function Dispatch() {
         try {
             const staffInfo = {
                 uid: user?.uid || 'unknown',
-                name: user?.displayName || user?.email?.split('@')[0] || 'Staff'
+                name: name || user?.displayName || user?.email?.split('@')[0] || 'Staff'
             };
 
             const order = orders.find(o => o.id === orderId);
@@ -634,6 +645,7 @@ export default function Dispatch() {
                     dispatchSettings={dispatchSettings}
                     currentRiderActiveCount={currentRiderActiveCount}
                     selectedIndex={selectedIndex}
+                    searchQuery={searchQuery}
                 />
             ) : (
                 <RiderLedger

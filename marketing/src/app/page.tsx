@@ -16,16 +16,16 @@ export default function Home() {
       <Infrastructure />
 
       {/* Social Proof Section */}
-      <section className="py-20 border-y border-brand-border bg-brand-surface/20">
+      <section className="border-y border-[var(--border)] bg-[var(--surface)]">
         <div className="max-w-7xl mx-auto px-6 flex flex-col items-center">
-          <p className="text-brand-text-muted uppercase tracking-[0.3em] text-xs font-bold mb-10">
+          <p className="text-[var(--color-brand-text-muted)] uppercase tracking-[0.5em] text-[10px] font-black mb-16">
             Trusted by Modern Restaurants
           </p>
-          <div className="flex flex-wrap justify-center gap-12 md:gap-24 opacity-40 grayscale group hover:grayscale-0 transition-all">
-            <div className="text-2xl font-black text-white">RESTAURANT A</div>
-            <div className="text-2xl font-black text-white">RESTAURANT B</div>
-            <div className="text-2xl font-black text-white">RESTAURANT C</div>
-            <div className="text-2xl font-black text-white">RESTAURANT D</div>
+          <div className="flex flex-wrap justify-center gap-12 md:gap-24 opacity-30 grayscale group hover:grayscale-0 transition-all font-black text-2xl text-[var(--foreground)]">
+            <div className="tracking-tighter uppercase italic">RESTAURANT A</div>
+            <div className="tracking-tighter uppercase italic">RESTAURANT B</div>
+            <div className="tracking-tighter uppercase italic">RESTAURANT C</div>
+            <div className="tracking-tighter uppercase italic">RESTAURANT D</div>
           </div>
         </div>
       </section>

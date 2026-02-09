@@ -12,9 +12,9 @@
     --surface-light: #f8fafc;  /* Subtle Highlights */
     --surface-lighter: #f1f5f9;/* Hover States */
     
-    --text-main: #1a1a1a;
-    --text-body: #495057;
-    --text-muted: #adb5bd;
+    --text-main: #000000;      /* Pure black for titles */
+    --text-body: #2d3436;      /* Dark graphite for secondary text */
+    --text-muted: #636e72;     /* Darker grey for labels (was #adb5bd) */
 
     --success: #10B981;
     --warning: #F59E0B;

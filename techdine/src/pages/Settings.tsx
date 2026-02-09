@@ -1,103 +1,79 @@
-import { LayoutDashboard, Users, CreditCard, Settings as SettingsIcon, Shield, Save, Database, Globe, Zap } from 'lucide-react'
-import { Link } from 'react-router-dom'
+import React from 'react';
+import { Save, Database, Globe, Zap } from 'lucide-react';
+import { Button } from '../components/shared/Button';
 
-const Settings = () => {
+const Settings: React.FC = () => {
     return (
-        <div className="min-h-screen bg-dark flex">
-            {/* Sidebar */}
-            <aside className="w-64 border-r border-white/5 flex flex-col p-6 space-y-8">
-                <div className="flex items-center gap-3">
-                    <div className="w-8 h-8 rounded-lg bg-primary flex items-center justify-center">
-                        <Shield className="w-5 h-5 text-black" />
+        <div className="space-y-12">
+            {/* Header */}
+            <div className="flex flex-col md:flex-row md:items-center justify-between gap-6">
+                <div>
+                    <h1 className="text-4xl font-bold tracking-tight">Protocol Overrides</h1>
+                    <p className="text-gray-500 mt-2">Adjusting the global logic gates of the Empire.</p>
+                </div>
+                <Button variant="primary" leftIcon={<Save size={20} />}>Save Master Changes</Button>
+            </div>
+
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-12">
+                {/* Infrastructure Core */}
+                <section className="space-y-6">
+                    <div className="flex items-center gap-3 text-primary">
+                        <Database size={24} />
+                        <h2 className="text-xl font-bold uppercase tracking-tight">Infrastructure Core</h2>
                     </div>
-                    <span className="text-xl font-bold tracking-tight">TechDine</span>
-                </div>
+                    <div className="space-y-4">
+                        <ConfigItem label="Empire Sync Interval" value="5 minutes" description="Frequency of global state synchronization with client nodes." />
+                        <ConfigItem label="Default Provisioning Tier" value="Trial" description="The starting plan for newly initialized restaurants." />
+                        <ConfigItem label="Automated Backups" value="Enabled" description="Redundant snapshots of client Firestore data." />
+                    </div>
+                </section>
 
-                <nav className="flex-1 space-y-2">
-                    <Link to="/dashboard">
-                        <NavItem icon={LayoutDashboard} label="Dashboard" />
-                    </Link>
-                    <Link to="/clients">
-                        <NavItem icon={Users} label="Clients" />
-                    </Link>
-                    <Link to="/billing">
-                        <NavItem icon={CreditCard} label="Billing" />
-                    </Link>
-                    <NavItem icon={SettingsIcon} label="Global Config" active />
-                </nav>
-            </aside>
+                {/* Deployment Defaults */}
+                <section className="space-y-6">
+                    <div className="flex items-center gap-3 text-blue-500">
+                        <Globe size={24} />
+                        <h2 className="text-xl font-bold uppercase tracking-tight">Deployment Defaults</h2>
+                    </div>
+                    <div className="space-y-4">
+                        <ConfigItem label="Region Policy" value="US Central (Iowa)" description="Primary compute region for edge functions and hosting." />
+                        <ConfigItem label="SSL Protocol" value="Strict (HSTS)" description="Encryption standard for all client subdomains." />
+                    </div>
+                </section>
 
-            {/* Main Content */}
-            <main className="flex-1 overflow-auto">
-                <header className="h-20 border-b border-white/5 flex items-center justify-between px-8 bg-surface/50 backdrop-blur-md sticky top-0 z-10">
-                    <h1 className="text-lg font-bold">Protocol Overrides</h1>
-                    <button className="h-10 px-4 rounded-lg bg-primary text-black font-bold flex items-center gap-2 hover:bg-primary-light transition-all shadow-lg shadow-primary/20">
-                        <Save className="w-4 h-4" /> Save Master Changes
-                    </button>
-                </header>
-
-                <div className="p-8 max-w-4xl space-y-12">
-                    <section className="space-y-6">
-                        <div className="flex items-center gap-3 text-primary">
-                            <Database className="w-5 h-5" />
-                            <h2 className="text-xl font-bold uppercase tracking-tight">Infrastructure Core</h2>
+                {/* Feature Beta Gates */}
+                <section className="lg:col-span-2 space-y-6">
+                    <div className="flex items-center gap-3 text-orange-500">
+                        <Zap size={24} />
+                        <h2 className="text-xl font-bold uppercase tracking-tight">Feature Beta Gates</h2>
+                    </div>
+                    <div className="p-8 rounded-[2.5rem] bg-white/[0.02] border border-white/5 space-y-6">
+                        <p className="text-sm text-gray-500 leading-relaxed font-medium">These features are globally available but can be toggled per client in the Provisioning section. Activating them here enables them in the registry but does not force them onto existing nodes.</p>
+                        <div className="flex flex-wrap gap-4">
+                            {['AI Analytics v2', 'Multi-Currency', 'Kitchen Display v3', 'Inventory Guard', 'White-Label Branding'].map((feature) => (
+                                <div key={feature} className="px-5 py-2.5 rounded-2xl bg-surface border border-white/5 text-xs font-bold text-gray-300 flex items-center gap-3 group hover:border-primary/30 transition-all cursor-pointer">
+                                    <div className="w-2 h-2 rounded-full bg-gray-600 group-hover:bg-primary" />
+                                    {feature}
+                                </div>
+                            ))}
                         </div>
-                        <div className="grid grid-cols-1 gap-4">
-                            <ConfigItem label="Empire Sync Interval" value="5 minutes" description="Frequency of global state synchronization with client nodes." />
-                            <ConfigItem label="Default Provisioning Tier" value="Trial" description="The starting plan for newly initialized restaurants." />
-                            <ConfigItem label="Automated Backups" value="Enabled" description="Redundant snapshots of client Firestore data." />
-                        </div>
-                    </section>
-
-                    <section className="space-y-6">
-                        <div className="flex items-center gap-3 text-blue-500">
-                            <Globe className="w-5 h-5" />
-                            <h2 className="text-xl font-bold uppercase tracking-tight">Deployment Defaults</h2>
-                        </div>
-                        <div className="grid grid-cols-1 gap-4">
-                            <ConfigItem label="Region Policy" value="US Central (Iowa)" description="Primary compute region for edge functions and hosting." />
-                            <ConfigItem label="SSL Protocol" value="Strict (HSTS)" description="Encryption standard for all client subdomains." />
-                        </div>
-                    </section>
-
-                    <section className="space-y-6">
-                        <div className="flex items-center gap-3 text-orange-500">
-                            <Zap className="w-5 h-5" />
-                            <h2 className="text-xl font-bold uppercase tracking-tight">Feature Beta Gates</h2>
-                        </div>
-                        <div className="p-6 rounded-3xl bg-white/5 border border-white/10 space-y-4">
-                            <p className="text-sm text-gray-400">These features are globally available but can be toggled per client in the Provisioning section.</p>
-                            <div className="flex flex-wrap gap-3">
-                                <span className="px-3 py-1.5 rounded-full bg-white/5 border border-white/10 text-xs font-bold text-gray-300">AI Analytics v2 (Hidden)</span>
-                                <span className="px-3 py-1.5 rounded-full bg-white/5 border border-white/10 text-xs font-bold text-gray-300">Multi-Currency (Beta)</span>
-                                <span className="px-3 py-1.5 rounded-full bg-white/5 border border-white/10 text-xs font-bold text-gray-300">Kitchen Display v3</span>
-                            </div>
-                        </div>
-                    </section>
-                </div>
-            </main>
+                    </div>
+                </section>
+            </div>
         </div>
-    )
-}
+    );
+};
 
-const NavItem = ({ icon: Icon, label, active = false }: any) => (
-    <div className={`flex items-center gap-3 px-4 py-3 rounded-xl cursor-pointer transition-all ${active ? 'bg-primary text-black font-bold shadow-lg shadow-primary/20' : 'text-gray-400 hover:bg-white/5 hover:text-white'}`}>
-        <Icon className="w-5 h-5" />
-        <span className="text-sm">{label}</span>
-    </div>
-)
-
-const ConfigItem = ({ label, value, description }: any) => (
-    <div className="p-6 rounded-2xl bg-surface border border-white/5 flex items-center justify-between group hover:border-white/10 transition-all">
-        <div className="space-y-1">
-            <div className="font-bold text-gray-200">{label}</div>
-            <div className="text-sm text-gray-500">{description}</div>
+const ConfigItem = ({ label, value, description }: { label: string; value: string; description: string }) => (
+    <div className="p-8 rounded-[2rem] bg-surface border border-white/5 flex flex-col md:flex-row md:items-center justify-between gap-6 group hover:border-white/10 transition-all shadow-xl shadow-black/20">
+        <div className="space-y-2">
+            <div className="font-bold text-white text-lg">{label}</div>
+            <div className="text-xs text-gray-500 font-medium leading-relaxed">{description}</div>
         </div>
-        <div className="flex items-center gap-4">
-            <span className="font-mono text-sm px-3 py-1 rounded bg-dark border border-white/5 text-primary">{value}</span>
-            <button className="text-xs font-bold text-gray-600 hover:text-white uppercase tracking-widest transition-colors">Modify</button>
+        <div className="flex items-center gap-6">
+            <span className="font-mono text-xs px-4 py-2 rounded-xl bg-dark border border-white/5 text-primary font-bold">{value}</span>
+            <button className="text-[10px] font-black text-gray-600 hover:text-white uppercase tracking-[0.2em] transition-colors border-b border-transparent hover:border-white">Modify</button>
         </div>
     </div>
-)
+);
 
-export default Settings
+export default Settings;

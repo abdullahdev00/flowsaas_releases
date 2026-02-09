@@ -1,8 +1,11 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useCallback } from 'react';
+import { useSpeechToText } from '../../hooks/useSpeechToText';
+import { createPortal } from 'react-dom';
 import { auth } from '../../firebase';
 import { useSearch } from '../../context/SearchContext';
 import { useLocation } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
+import { useKeyboardShortcuts } from '../../hooks/useKeyboardShortcuts';
 import ConfirmationModal from '../ui/ConfirmationModal';
 import { doc, setDoc, serverTimestamp, onSnapshot } from 'firebase/firestore';
 import { format } from 'date-fns';
@@ -11,7 +14,13 @@ import { useTheme } from '../../context/ThemeContext';
 import { usePlan } from '../../context/PlanContext';
 import PlanModal from './PlanModal';
 import { db } from '../../firebase';
+import QRScannerModal from '../common/QRScannerModal';
+import BackgroundScanner from '../common/BackgroundScanner';
 import {
+    ChevronDown,
+    Camera,
+    Eye,
+    EyeOff,
     Menu,
     Search,
     LogOut,
@@ -34,7 +43,8 @@ import {
     MoreVertical,
     Settings2,
     ToggleLeft,
-    ToggleRight
+    ToggleRight,
+    Zap
 } from 'lucide-react';
 import { useNotificationStore } from '../../store/useNotificationStore';
 
@@ -72,118 +82,118 @@ export default function Header({ onMenuClick, onOpenShortcuts }: HeaderProps) {
     } = useNotificationStore();
     const count = unreadCount();
 
-    const { features } = useConfig();
-    const [isListening, setIsListening] = useState(false);
     const [isAutomationMode, setIsAutomationMode] = useState(false);
-    const [speechSupported, setSpeechSupported] = useState(false);
 
-    // Initial check for speech support
-    useEffect(() => {
-        if ('webkitSpeechRecognition' in window || 'SpeechRecognition' in window) {
-            setSpeechSupported(true);
-        }
-    }, []);
+    const handleGlobalSpeechResult = useCallback((transcript: string, isFinal: boolean) => {
+        // Strip punctuation/periods to handle "clear." or "সাফ।"
+        const clean = transcript.toLowerCase().replace(/[.|?|!]/g, "").trim();
 
-    const recognitionRef = useRef<any>(null);
-    const automationRef = useRef(false);
-
-    // Sync ref with state
-    useEffect(() => {
-        automationRef.current = isAutomationMode;
-    }, [isAutomationMode]);
-
-    const startListening = (forceAuto?: boolean) => {
-        const modeAtStart = forceAuto !== undefined ? forceAuto : automationRef.current;
-
-        if (isListening && recognitionRef.current) {
-            recognitionRef.current.stop();
-            if (forceAuto === undefined) setIsAutomationMode(false);
-            return;
-        }
-
-        const SpeechRecognition = (window as any).webkitSpeechRecognition || (window as any).SpeechRecognition;
-        if (!SpeechRecognition) return;
-
-        const recognition = new SpeechRecognition();
-        recognitionRef.current = recognition;
-        recognition.lang = 'en-US';
-        recognition.interimResults = false;
-        recognition.continuous = modeAtStart;
-        recognition.maxAlternatives = 1;
-
-        recognition.onstart = () => {
-            setIsListening(true);
-        };
-
-        recognition.onresult = (event: any) => {
-            const currentMode = automationRef.current;
-            const resultIndex = currentMode ? event.results.length - 1 : 0;
-            let transcript = event.results[resultIndex][0].transcript.toLowerCase().trim();
-
-            if (currentMode) {
-                // Command: Clear/Safa/Khatam/Saaf
-                if (transcript === 'clear' || transcript === 'safa' || transcript === 'khatam' || transcript === 'saaf') {
+        if (isAutomationMode) {
+            // High-priority clear commands (Check even interim for speed)
+            if (['clear', 'safa', 'khatam', 'saaf', 'cleared'].some(cmd => clean.includes(cmd))) {
+                if (isFinal || clean === 'clear' || clean === 'saaf') {
                     setSearchQuery('');
-                    return;
                 }
-
-                // Strictly filter digits only. If No digits, do NOTHING.
-                const digits = transcript.replace(/\D/g, '');
-                if (digits && digits.length > 0) {
-                    setSearchQuery(digits);
-                }
-                // Important: If it was just "hello", we do nothing.
-            } else {
-                transcript = transcript.replace(/\.$/, '').trim();
-                setSearchQuery(transcript);
-                setIsListening(false);
-                recognition.stop();
+                return;
             }
-        };
 
-        recognition.onerror = (event: any) => {
-            console.error('Speech recognition error:', event.error);
-            if (event.error !== 'no-speech') {
-                setIsListening(false);
-                setIsAutomationMode(false);
+            // Word-to-number map for better accuracy in noise
+            const wordToNum: { [key: string]: string } = {
+                'zero': '0', 'one': '1', 'two': '2', 'three': '3', 'four': '4',
+                'five': '5', 'six': '6', 'seven': '7', 'eight': '8', 'nine': '9'
+            };
+
+            // 1. Try direct digits
+            let result = clean.replace(/\D/g, '');
+
+            // 2. If no digits, check for words like "two nine five"
+            if (!result) {
+                const words = clean.split(/\s+/);
+                result = words
+                    .map(w => wordToNum[w] || '')
+                    .join('');
             }
-        };
 
-        recognition.onend = () => {
-            // Auto-restart if in automation mode and still "listening" state is true
-            if (automationRef.current && isListening) {
-                try {
-                    recognition.start();
-                } catch (e) {
-                    setIsListening(false);
-                }
-            } else {
-                setIsListening(false);
-                recognitionRef.current = null;
+            if (result.length > 0) {
+                setSearchQuery(result);
             }
-        };
+        } else if (isFinal) {
+            // Normal mode behavior (only on final to prevent flickering)
+            setSearchQuery(clean);
+        }
+    }, [isAutomationMode, setSearchQuery]);
 
-        recognition.start();
-    };
-
+    const { isListening, isSupported: speechSupported, startListening, stopListening } = useSpeechToText(handleGlobalSpeechResult, {
+        isAutomationMode,
+        continuous: true,
+        interimResults: true
+    });
     // Toggle Automation Mode
     const toggleAutomation = () => {
         const nextState = !isAutomationMode;
         setIsAutomationMode(nextState);
-        automationRef.current = nextState;
 
         // If turning ON, start immediately
         if (nextState) {
+            setSearchMode('voice');
             if (!isListening) {
-                startListening(true);
+                startListening();
             }
         } else {
-            // If turning OFF, stop if listening
-            if (isListening && recognitionRef.current) {
-                recognitionRef.current.stop();
-            }
+            // If turning OFF
+            stopListening();
         }
     };
+
+    // --- New Universal Search Modes & FAB Logic ---
+    const [isScannerOpen, setIsScannerOpen] = useState(false);
+    const [isUltraFast, setIsUltraFast] = useState(() => {
+        return localStorage.getItem('qr_ultra_fast') === 'true';
+    });
+    const [searchMode, setSearchMode] = useState<'voice' | 'camera'>(() => {
+        return (localStorage.getItem('active_search_mode') as 'voice' | 'camera') || 'voice';
+    });
+    const [showFAB, setShowFAB] = useState(() => {
+        return localStorage.getItem('show_search_fab') !== 'false';
+    });
+    const [isModeDropdownOpen, setIsModeDropdownOpen] = useState(false);
+
+    useEffect(() => {
+        localStorage.setItem('active_search_mode', searchMode);
+    }, [searchMode]);
+
+    useEffect(() => {
+        localStorage.setItem('show_search_fab', String(showFAB));
+    }, [showFAB]);
+
+    useEffect(() => {
+        localStorage.setItem('qr_ultra_fast', String(isUltraFast));
+    }, [isUltraFast]);
+
+    // Safety cleanup: Stop mic if switching to camera
+    useEffect(() => {
+        if (searchMode === 'camera' && isListening) {
+            stopListening();
+        }
+    }, [searchMode, isListening, stopListening]);
+
+    const handleFABClick = () => {
+        if (searchMode === 'camera') {
+            if (isUltraFast) {
+                setIsUltraFast(false);
+                return;
+            }
+            setIsScannerOpen(true);
+        } else {
+            if (isListening) stopListening();
+            else startListening();
+        }
+    };
+
+    // Add Keyboard Shortcut (Alt+Q) to trigger active search mode
+    useKeyboardShortcuts({
+        'alt+q': handleFABClick
+    });
 
     // Listen to today's attendance for the logged-in user
     useEffect(() => {
@@ -232,7 +242,7 @@ export default function Header({ onMenuClick, onOpenShortcuts }: HeaderProps) {
                 <div className="flex flex-1 min-w-0 sm:min-w-[200px] md:min-w-[400px] max-w-2xl relative group">
                     <Search className="absolute left-3 md:left-4 top-1/2 -translate-y-1/2 text-text-muted group-focus-within:text-primary transition-colors text-lg md:text-xl" size={20} />
                     <input
-                        className={`w-full bg-surface-light border border-border-subtle rounded-xl md:rounded-2xl py-2 md:py-2.5 pl-10 md:pl-12 text-[10px] md:text-sm text-text-main placeholder-text-muted/50 focus:ring-1 focus:ring-primary focus:border-primary/50 outline-none transition-all group-hover:bg-surface-lighter ${features.speechSearch && speechSupported && searchQuery ? 'pr-20 md:pr-24' : 'pr-12 md:pr-14'}`}
+                        className={`w-full bg-surface-light border border-border-subtle rounded-xl md:rounded-2xl py-2 md:py-2.5 pl-10 md:pl-12 text-[10px] md:text-sm text-text-main placeholder-text-muted/50 focus:ring-1 focus:ring-primary focus:border-primary/50 outline-none transition-all group-hover:bg-surface-lighter ${searchQuery ? 'pr-32 md:pr-36' : 'pr-24 md:pr-28'}`}
                         placeholder={getPlaceholder()}
                         type="text"
                         value={searchQuery}
@@ -248,38 +258,110 @@ export default function Header({ onMenuClick, onOpenShortcuts }: HeaderProps) {
                                 <X size={16} className="group-hover/clear:scale-110 transition-transform" />
                             </button>
                         )}
-                        {features.speechSearch && speechSupported && (
-                            <div className="flex items-center bg-surface border border-border-subtle rounded-xl overflow-hidden p-0.5">
-                                <button
-                                    onClick={toggleAutomation}
-                                    className={`px-2 py-1.5 rounded-lg transition-all flex items-center gap-1.5 ${isAutomationMode
-                                        ? 'bg-primary text-white shadow-inner'
-                                        : 'text-text-muted hover:text-primary hover:bg-primary/10'
-                                        } cursor-pointer group/auto`}
-                                    title={isAutomationMode ? "Disable Hands-Free" : "Enable Hands-Free Automation"}
-                                >
-                                    <Timer size={14} className={isAutomationMode ? 'animate-spin' : ''} />
-                                    <span className="text-[8px] font-black uppercase tracking-tighter hidden md:inline">Hands-Free</span>
-                                </button>
-                                <div className="w-[1px] h-4 bg-border-subtle mx-0.5" />
-                                <button
-                                    onClick={() => startListening()}
-                                    className={`p-1.5 md:p-2 rounded-lg md:rounded-xl transition-all ${isListening && !isAutomationMode
-                                        ? 'bg-primary text-white shadow-lg shadow-primary/20 animate-pulse'
-                                        : (isListening && isAutomationMode)
-                                            ? 'text-primary animate-pulse'
-                                            : 'text-text-muted hover:text-primary hover:bg-primary/10'
-                                        } cursor-pointer group/mic`}
-                                    title={isListening ? "Stop Listening" : "Voice Search"}
-                                >
-                                    {isListening ? (
-                                        <MicOff size={18} />
-                                    ) : (
-                                        <Mic size={18} className="group-hover/mic:scale-110 transition-transform" />
-                                    )}
-                                </button>
-                            </div>
-                        )}
+
+                        {/* Universal Search Modes Dropdown */}
+                        <div className="relative">
+                            <button
+                                onClick={() => setIsModeDropdownOpen(!isModeDropdownOpen)}
+                                className="flex items-center gap-1.5 px-2 py-1.5 bg-surface border border-border-subtle rounded-xl hover:border-primary/50 transition-all cursor-pointer group/modedrop"
+                            >
+                                {searchMode === 'camera' ? (
+                                    <div className="flex items-center gap-1">
+                                        <Camera size={14} className="text-primary" />
+                                        {isUltraFast && <Zap size={10} className="text-yellow-500 fill-yellow-500 animate-pulse" />}
+                                    </div>
+                                ) : isAutomationMode ? (
+                                    <Timer size={14} className="text-primary animate-spin" />
+                                ) : (
+                                    <Mic size={14} className={isListening ? 'text-primary animate-pulse' : 'text-text-muted'} />
+                                )}
+                                <ChevronDown size={12} className={`text-text-muted transition-transform duration-300 ${isModeDropdownOpen ? 'rotate-180' : ''}`} />
+                            </button>
+
+                            {isModeDropdownOpen && (
+                                <>
+                                    <div className="fixed inset-0 z-[60]" onClick={() => setIsModeDropdownOpen(false)}></div>
+                                    <div className="fixed sm:absolute left-1/2 -translate-x-1/2 sm:left-auto sm:right-0 sm:translate-x-0 top-20 sm:top-full sm:mt-2 w-[calc(100vw-2rem)] max-w-xs sm:w-64 bg-surface/95 backdrop-blur-2xl border border-border-subtle rounded-3xl shadow-2xl z-[70] overflow-hidden animate-in fade-in slide-in-from-top-2 duration-200">
+                                        <div className="p-2 space-y-1">
+                                            {/* Mode Selection */}
+                                            <button
+                                                onClick={() => { setSearchMode('voice'); setIsAutomationMode(false); setIsModeDropdownOpen(false); }}
+                                                className={`w-full flex items-center gap-3 p-2.5 rounded-xl transition-all text-[10px] font-black uppercase tracking-widest ${searchMode === 'voice' && !isAutomationMode ? 'bg-primary/10 text-primary' : 'text-text-muted hover:bg-surface-lighter'}`}
+                                            >
+                                                <Mic size={16} />
+                                                <span>Voice Search</span>
+                                            </button>
+
+                                            {speechSupported && (
+                                                <button
+                                                    onClick={() => { toggleAutomation(); setIsModeDropdownOpen(false); }}
+                                                    className={`w-full flex items-center gap-3 p-2.5 rounded-xl transition-all text-[10px] font-black uppercase tracking-widest ${isAutomationMode ? 'bg-primary/10 text-primary' : 'text-text-muted hover:bg-surface-lighter'}`}
+                                                >
+                                                    <Timer size={16} className={isAutomationMode ? 'animate-spin' : ''} />
+                                                    <span>Hands-Free (Voice)</span>
+                                                </button>
+                                            )}
+
+                                            <button
+                                                onClick={() => { setSearchMode('camera'); setIsAutomationMode(false); setIsModeDropdownOpen(false); }}
+                                                className={`w-full flex items-center gap-3 p-2.5 rounded-xl transition-all text-[10px] font-black uppercase tracking-widest ${searchMode === 'camera' ? 'bg-primary/10 text-primary' : 'text-text-muted hover:bg-surface-lighter'}`}
+                                            >
+                                                <Camera size={16} />
+                                                <span>Camera (QR Scan)</span>
+                                            </button>
+
+                                            {searchMode === 'camera' && (
+                                                <button
+                                                    onClick={() => { setIsUltraFast(!isUltraFast); }}
+                                                    className={`w-full flex items-center justify-between p-2.5 rounded-xl transition-all text-[10px] font-black uppercase tracking-widest ${isUltraFast ? 'bg-yellow-500/10 text-yellow-500' : 'text-text-muted hover:bg-surface-lighter'}`}
+                                                >
+                                                    <div className="flex items-center gap-3">
+                                                        <Zap size={16} className={isUltraFast ? 'fill-yellow-500' : ''} />
+                                                        <span>Ultra-Fast Mode</span>
+                                                    </div>
+                                                    <div className={`w-8 h-4 rounded-full relative transition-colors ${isUltraFast ? 'bg-yellow-500' : 'bg-dark/40'}`}>
+                                                        <div className={`absolute top-0.5 size-3 bg-white rounded-full transition-all ${isUltraFast ? 'right-0.5' : 'left-0.5'}`}></div>
+                                                    </div>
+                                                </button>
+                                            )}
+
+                                            <div className="h-px bg-border-subtle my-1"></div>
+
+                                            {/* FAB Toggle */}
+                                            <button
+                                                onClick={() => { setShowFAB(!showFAB); }}
+                                                className="w-full flex items-center justify-between p-2.5 rounded-xl text-[10px] font-black uppercase tracking-widest text-text-muted hover:bg-surface-lighter transition-all"
+                                            >
+                                                <div className="flex items-center gap-3">
+                                                    {showFAB ? <Eye size={16} className="text-primary" /> : <EyeOff size={16} />}
+                                                    <span>Floating Button</span>
+                                                </div>
+                                                <div className={`w-8 h-4 rounded-full relative transition-colors ${showFAB ? 'bg-primary' : 'bg-dark/40'}`}>
+                                                    <div className={`absolute top-0.5 size-3 bg-white rounded-full transition-all ${showFAB ? 'right-0.5' : 'left-0.5'}`}></div>
+                                                </div>
+                                            </button>
+                                        </div>
+                                    </div>
+                                </>
+                            )}
+                        </div>
+
+                        {/* Quick Trigger Button - Right inside the search bar */}
+                        <button
+                            onClick={handleFABClick}
+                            className={`flex items-center justify-center p-1.5 md:p-2 rounded-xl border border-border-subtle transition-all cursor-pointer ${isListening || isScannerOpen || (searchMode === 'camera' && isUltraFast)
+                                ? 'bg-red-500 text-white shadow-lg shadow-red-500/20'
+                                : 'bg-surface text-text-muted hover:text-primary hover:border-primary/50'
+                                }`}
+                            title={`Execute ${searchMode === 'camera' ? 'QR Scan' : 'Voice Search'} (Alt + Q)`}
+                        >
+                            {searchMode === 'camera' ? (
+                                <div className="relative">
+                                    <Camera size={16} />
+                                    {isUltraFast && <Zap size={8} className="absolute -top-1 -right-1 text-yellow-500 fill-yellow-500 animate-pulse" />}
+                                </div>
+                            ) : (isListening ? <MicOff size={16} /> : <Mic size={16} />)}
+                        </button>
                     </div>
                 </div>
             </div>
@@ -604,14 +686,12 @@ export default function Header({ onMenuClick, onOpenShortcuts }: HeaderProps) {
                                                 {role || 'Standard'}
                                             </span>
                                         </div>
-                                        {role !== 'superadmin' && (
-                                            <div className="flex items-center justify-between">
-                                                <span className="text-[9px] font-black text-text-muted uppercase tracking-widest">Handover Due</span>
-                                                <span className={`px-2 py-0.5 rounded-md text-[10px] font-black tracking-tighter ${walletBalance > 0 ? 'bg-green-500/10 text-green-500 border border-green-500/20' : 'bg-surface-light text-text-muted'}`}>
-                                                    {walletBalance?.toLocaleString()}
-                                                </span>
-                                            </div>
-                                        )}
+                                        <div className="flex items-center justify-between">
+                                            <span className="text-[9px] font-black text-text-muted uppercase tracking-widest">Hand-in Cash</span>
+                                            <span className={`px-2 py-0.5 rounded-md text-[10px] font-black tracking-tighter ${walletBalance > 0 ? 'bg-green-500/10 text-green-500 border border-green-500/20' : 'bg-surface-light text-text-muted'}`}>
+                                                {walletBalance?.toLocaleString()}
+                                            </span>
+                                        </div>
 
                                         {/* Shift Timing & Self Check-out */}
                                         {role !== 'superadmin' && shiftStart && shiftEnd && (
@@ -763,7 +843,46 @@ export default function Header({ onMenuClick, onOpenShortcuts }: HeaderProps) {
                 isOpen={isPlanModalOpen}
                 onClose={() => setIsPlanModalOpen(false)}
             />
+
+            {/* Global Portals for Modal & FAB */}
+            {typeof document !== 'undefined' && createPortal(
+                <>
+                    {/* QR Scanner Global Modal */}
+                    <QRScannerModal
+                        isOpen={isScannerOpen}
+                        onClose={() => setIsScannerOpen(false)}
+                        onScan={(data) => {
+                            setSearchQuery(data);
+                            setIsScannerOpen(false);
+                        }}
+                    />
+
+                    {/* Background Scanner for Ultra-Fast Mode */}
+                    <BackgroundScanner
+                        enabled={searchMode === 'camera' && isUltraFast}
+                        onScan={(data) => {
+                            setSearchQuery(data);
+                        }}
+                    />
+
+                    {/* Floating Action Button (FAB) */}
+                    {showFAB && (
+                        <button
+                            onClick={handleFABClick}
+                            className={`fixed bottom-8 right-8 z-[9999] size-14 md:size-20 rounded-full flex items-center justify-center text-black shadow-2xl transition-all duration-500 hover:scale-110 active:scale-90 animate-in slide-in-from-bottom-20 cursor-pointer ${isListening || isScannerOpen || (searchMode === 'camera' && isUltraFast)
+                                ? 'bg-red-500 text-white animate-pulse ring-4 ring-red-500/20'
+                                : 'bg-primary shadow-primary/40'
+                                }`}
+                        >
+                            {searchMode === 'camera' ? <Camera size={32} /> : (isListening ? <MicOff size={32} /> : <Mic size={32} />)}
+
+                            {/* Ring Pulse Effect */}
+                            <div className="absolute inset-0 rounded-full border-4 border-primary/20 animate-ping pointer-events-none"></div>
+                        </button>
+                    )}
+                </>,
+                document.body
+            )}
         </header>
     );
 }
-

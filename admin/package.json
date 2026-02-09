@@ -1,7 +1,7 @@
 {
   "name": "admin",
   "private": true,
-  "version": "0.0.0",
+  "version": "1.0.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -15,6 +15,7 @@
     "crypto-js": "^4.2.0",
     "date-fns": "^4.1.0",
     "firebase": "^12.7.0",
+    "html5-qrcode": "^2.3.8",
     "iconv-lite": "^0.7.1",
     "jspdf": "^4.0.0",
     "jspdf-autotable": "^5.0.7",

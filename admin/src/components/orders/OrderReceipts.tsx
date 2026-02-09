@@ -91,6 +91,14 @@ export default function OrderReceipts({ order, settings, receiptSettings, printT
                                 <span className="shrink-0">Date:</span>
                                 <span className="text-right">{formattedDate}</span>
                             </div>
+                            <div className="flex justify-between gap-2">
+                                <span className="shrink-0">Payment:</span>
+                                <span className="text-right uppercase font-black">
+                                    {order.paymentMethod === 'ledger' || order.paymentStatus === 'ledger'
+                                        ? (order.paymentStatus === 'paid' ? 'PAID (KHATA)' : 'UNPAID (KHATA)')
+                                        : (order.paymentStatus === 'paid' ? 'PAID' : 'UNPAID')}
+                                </span>
+                            </div>
                             <div className="flex justify-between gap-2 text-[15px] font-black uppercase border-b border-black py-1">
                                 <span className="shrink-0">Type:</span>
                                 <span className="text-right">
@@ -190,6 +198,7 @@ export default function OrderReceipts({ order, settings, receiptSettings, printT
                             <p className="text-[12px] font-bold uppercase leading-tight">{deliveryInstructions}</p>
                         </div>
                     )}
+
 
                     <div className="text-center mt-8 mb-4 flex flex-col items-center justify-center gap-4">
                         {s.showQRCode && (

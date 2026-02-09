@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useRef } from 'react';
 import { db } from '../firebase';
 import {
     collection,
@@ -13,7 +13,7 @@ import {
     increment,
     getDocs
 } from 'firebase/firestore';
-import { ClipboardList, Printer, ChartPie, List, FileDown } from 'lucide-react';
+import { ClipboardList, Printer, ChartPie, List, FileDown, Eye, EyeOff, SearchCode, SearchX, MoreVertical } from 'lucide-react';
 import { generateOrderLogPDF } from '../services/pdf/orderLogReport';
 import { useSearch } from '../context/SearchContext';
 import { useAuth } from '../context/AuthContext';
@@ -34,6 +34,86 @@ import { useKeyboardShortcuts } from '../hooks/useKeyboardShortcuts';
 import { useThermalPrint } from '../hooks/useThermalPrint';
 import OrderAnalytics from '../components/orders/OrderAnalytics';
 import { arrayUnion, serverTimestamp } from 'firebase/firestore';
+
+// --- Memoized Local Components for Performance Optimization ---
+
+const OrderActionMenu = ({
+    showAnalytics, setShowAnalytics,
+    showStats, setShowStats,
+    isDeepSearch, setIsDeepSearch,
+    handleExportPDF, hasOrders
+}: any) => {
+    const [isOpen, setIsOpen] = useState(false);
+    const menuRef = useRef<HTMLDivElement>(null);
+
+    useEffect(() => {
+        const handleClickOutside = (event: MouseEvent) => {
+            if (menuRef.current && !menuRef.current.contains(event.target as Node)) {
+                setIsOpen(false);
+            }
+        };
+        if (isOpen) document.addEventListener('mousedown', handleClickOutside);
+        return () => document.removeEventListener('mousedown', handleClickOutside);
+    }, [isOpen]);
+
+    return (
+        <div className="relative" ref={menuRef}>
+            <button
+                onClick={() => setIsOpen(!isOpen)}
+                className={`flex items-center justify-center size-10 rounded-xl cursor-pointer transition-all border bg-surface-light border-border-subtle text-text-muted hover:text-primary hover:border-primary/50 ${isOpen ? 'ring-2 ring-primary/20 border-primary' : ''}`}
+            >
+                <MoreVertical size={20} />
+            </button>
+
+            {isOpen && (
+                <div className="absolute right-0 top-full mt-2 w-61 max-w-[calc(100vw-2rem)] bg-surface-dark/95 backdrop-blur-xl border border-border-subtle rounded-2xl shadow-2xl p-2 z-[100] animate-in fade-in zoom-in-95 duration-200 shadow-primary/10">
+                    <button
+                        onClick={() => { setShowAnalytics(!showAnalytics); setIsOpen(false); }}
+                        className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl transition-all mb-1 ${showAnalytics ? 'bg-primary text-white font-bold' : 'hover:bg-surface-light text-text-muted hover:text-primary'}`}
+                    >
+                        {showAnalytics ? <List size={18} /> : <ChartPie size={18} />}
+                        <span className="text-[11px] font-black uppercase tracking-wider">{showAnalytics ? 'View Logs' : 'Analytics Center'}</span>
+                    </button>
+
+                    <button
+                        onClick={() => { handleExportPDF(); setIsOpen(false); }}
+                        disabled={!hasOrders}
+                        className="w-full flex items-center gap-3 px-4 py-3 rounded-xl transition-all mb-1 hover:bg-surface-light text-text-muted hover:text-primary disabled:opacity-30"
+                    >
+                        <FileDown size={18} />
+                        <span className="text-[11px] font-black uppercase tracking-wider">Export PDF Report</span>
+                    </button>
+
+                    <button
+                        onClick={() => {
+                            const newValue = !showStats;
+                            setShowStats(newValue);
+                            localStorage.setItem('orders_show_stats', String(newValue));
+                            setIsOpen(false);
+                        }}
+                        className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl transition-all mb-1 ${showStats ? 'bg-surface-light text-primary font-bold' : 'text-text-muted hover:bg-surface-light hover:text-primary'}`}
+                    >
+                        {showStats ? <Eye size={18} /> : <EyeOff size={18} />}
+                        <span className="text-[11px] font-black uppercase tracking-wider">{showStats ? 'Hide Cards' : 'Show Cards'}</span>
+                    </button>
+
+                    <div className="h-px bg-border-subtle my-1 mx-2"></div>
+
+                    <button
+                        onClick={() => { setIsDeepSearch(!isDeepSearch); setIsOpen(false); }}
+                        className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl transition-all ${isDeepSearch ? 'bg-red-500/10 text-red-500 border border-red-500/20 shadow-lg shadow-red-500/5' : 'text-text-muted hover:bg-surface-light hover:text-primary'}`}
+                    >
+                        <SearchCode size={18} />
+                        <div className="flex flex-col items-start text-left">
+                            <span className="text-[11px] font-black uppercase tracking-wider">{isDeepSearch ? 'Deep Search Active' : 'Enable Deep Search'}</span>
+                            <span className="text-[8px] opacity-60 font-medium leading-tight">Bypass time range limits</span>
+                        </div>
+                    </button>
+                </div>
+            )}
+        </div>
+    );
+};
 
 export default function Orders() {
     const [orders, setOrders] = useState<any[]>([]);
@@ -72,6 +152,12 @@ export default function Orders() {
     const [selectedIndex, setSelectedIndex] = useState(0);
     const { printOrder, lastOrder, activePrintType, isPrinting } = useThermalPrint();
     const [showAnalytics, setShowAnalytics] = useState(false);
+    const [showStats, setShowStats] = useState(() => {
+        return localStorage.getItem('orders_show_stats') !== 'false';
+    });
+    const [isDeepSearch, setIsDeepSearch] = useState(false);
+
+
 
     // Reset pagination when time range changes
     useEffect(() => {
@@ -86,13 +172,22 @@ export default function Orders() {
 
         let q;
 
-        if (selectedTimeRange === 'Last 24 Hours') {
+        const isLikelyId = searchQuery.trim().length >= 15;
+        const shouldDoRemoteSearch = isDeepSearch && isLikelyId;
+
+        if (selectedTimeRange === 'Last 24 Hours' && !shouldDoRemoteSearch) {
             // Get orders from last 24 hours - NO LIMIT as requested
             startDate.setHours(startDate.getHours() - 24);
             q = query(
                 collection(db, 'orders'),
                 where('createdAt', '>=', Timestamp.fromDate(startDate)),
                 orderBy('createdAt', 'desc')
+            );
+        } else if (shouldDoRemoteSearch) {
+            // When searching for a specific ID, fetch it directly (bypassing time filters)
+            q = query(
+                collection(db, 'orders'),
+                where('__name__', '==', searchQuery.trim())
             );
         } else if (selectedTimeRange === 'Yesterday') {
             startDate.setHours(0, 0, 0, 0);
@@ -185,7 +280,7 @@ export default function Orders() {
         });
 
         return () => unsubscribe();
-    }, [selectedTimeRange, limitCount]);
+    }, [selectedTimeRange, limitCount, isDeepSearch ? searchQuery : '']);
 
     const handleLoadMore = () => {
         if (!loading && hasMore) {
@@ -209,9 +304,15 @@ export default function Orders() {
             const filterPaymentStatus = selectedPaymentStatus.toLowerCase();
             const matchesPayment = selectedPaymentStatus === 'All' || orderPaymentStatus === filterPaymentStatus;
 
-            if (!matchesMethod || !matchesStatus || !matchesPayment) return false;
+            if (!matchesMethod || !matchesStatus || !matchesPayment) {
+                // EXCEPTION: If it is an exact ID match, show it even if other filters (status/method) don't match
+                if (order.id !== searchQuery.trim()) return false;
+            }
 
             if (!query) return true;
+
+            // 1. EXACT ID MATCH (QR SCAN) - Check against Document ID (preserving case)
+            if (order.id === searchQuery.trim()) return true;
 
             const cleanQuery = query.startsWith('#') ? query.slice(1) : query;
             const orderNum = order.orderNumber?.toString().toLowerCase() || '';
@@ -273,6 +374,17 @@ export default function Orders() {
         }
     });
 
+    // Auto-scroll to selected index
+    useEffect(() => {
+        const selectedElement = document.getElementById(`order-row-${selectedIndex}`);
+        if (selectedElement) {
+            selectedElement.scrollIntoView({
+                behavior: 'smooth',
+                block: 'nearest',
+            });
+        }
+    }, [selectedIndex]);
+
     const stats = useMemo(() => {
         return orders.reduce((acc, order) => {
             if (order.status === 'waiting_payment') acc.waitingPayment++;
@@ -327,7 +439,7 @@ export default function Orders() {
             setOrders(prev => prev.map(o => {
                 if (o.id === orderId) {
                     const updated = { ...o, status: newStatus };
-                    if (o.status === 'waiting_payment' && activeStatuses.includes(newStatus)) {
+                    if (o.status === 'waiting_payment' && activeStatuses.includes(newStatus) && o.paymentMethod !== 'ledger') {
                         updated.paymentStatus = 'paid';
                     }
                     return updated;
@@ -336,7 +448,7 @@ export default function Orders() {
             }));
 
             // 2. Perform Firebase Operations
-            if (currentOrder.status === 'waiting_payment' && activeStatuses.includes(newStatus)) {
+            if (currentOrder.status === 'waiting_payment' && activeStatuses.includes(newStatus) && currentOrder.paymentMethod !== 'ledger') {
                 updateData.paymentStatus = 'paid';
                 updateData.timeline = arrayUnion(
                     { ...timelineEntry, at: new Date().toISOString() },
@@ -462,29 +574,8 @@ export default function Orders() {
 
 
                 {/* Action Buttons */}
-                <div className="flex gap-2">
-                    <button
-                        onClick={() => setShowAnalytics(!showAnalytics)}
-                        className={`flex items-center gap-2 px-3 py-2 rounded-xl cursor-pointer transition-all border ${showAnalytics ? 'bg-primary text-white border-primary shadow-lg shadow-primary/20' : 'bg-surface-light border-border-subtle text-text-muted hover:text-primary hover:border-primary/50'}`}
-                    >
-                        {showAnalytics ? <List size={20} /> : <ChartPie size={20} />}
-                        <span className="text-[10px] font-black uppercase hidden sm:inline">
-                            {showAnalytics ? 'View Logs' : 'Analytics'}
-                        </span>
-                    </button>
-
-                    <button
-                        onClick={handleExportPDF}
-                        disabled={filteredOrders.length === 0}
-                        className="flex items-center gap-2 px-3 py-2 rounded-xl cursor-pointer transition-all border bg-surface-light border-border-subtle text-text-muted hover:text-primary hover:border-primary/50 disabled:opacity-30"
-                    >
-                        <FileDown size={20} />
-                        <span className="text-[10px] font-black uppercase hidden sm:inline">
-                            Export PDF
-                        </span>
-                    </button>
-
-                    {/* Printer Setup Button */}
+                <div className="flex items-center gap-2">
+                    {/* Printer Setup Button - Always Visible */}
                     <button
                         onClick={() => setIsPrinterModalOpen(true)}
                         className={`flex items-center gap-2 px-3 py-2 rounded-xl cursor-pointer transition-all border ${printerStatus ? 'bg-green-500/10 border-green-500/20 text-green-500 shadow-[0_0_15px_rgba(34,197,94,0.1)]' : 'bg-primary/10 border-primary/20 text-primary'}`}
@@ -494,15 +585,38 @@ export default function Orders() {
                             {printerStatus ? 'Printer Ready' : 'Setup Printer'}
                         </span>
                     </button>
+
+                    {/* More Actions Dropdown */}
+                    <OrderActionMenu
+                        showAnalytics={showAnalytics}
+                        setShowAnalytics={setShowAnalytics}
+                        showStats={showStats}
+                        setShowStats={setShowStats}
+                        isDeepSearch={isDeepSearch}
+                        setIsDeepSearch={setIsDeepSearch}
+                        handleExportPDF={handleExportPDF}
+                        hasOrders={filteredOrders.length > 0}
+                    />
                 </div>
             </div>
 
-
-
             {/* Stats Header */}
-            <div className="no-print">
-                <OrderStats {...stats} />
-            </div>
+            {showStats ? (
+                <div className="no-print animate-in fade-in slide-in-from-top-4 duration-300">
+                    <OrderStats {...stats} />
+                </div>
+            ) : (
+                <div
+                    onClick={() => {
+                        setShowStats(true);
+                        localStorage.setItem('orders_show_stats', 'true');
+                    }}
+                    className="mb-6 py-4 bg-surface-lighter border border-border-subtle border-dashed rounded-3xl flex items-center justify-center gap-3 cursor-pointer hover:bg-surface-light transition-all group no-print"
+                >
+                    <EyeOff size={16} className="text-text-muted group-hover:text-primary transition-colors" />
+                    <span className="text-[10px] font-black uppercase tracking-widest text-text-muted group-hover:text-primary transition-colors">Statistical Matrix Hidden — Click to Reveal</span>
+                </div>
+            )}
 
             {/* Main Content Area */}
             <div className={`lg:bg-surface lg:border lg:border-border-subtle lg:shadow-2xl overflow-hidden flex flex-col no-print relative w-full min-w-0 ${showAnalytics ? 'lg:border-none lg:bg-transparent lg:shadow-none' : ''}`}>
@@ -543,12 +657,26 @@ export default function Orders() {
                                 <OrderSkeleton />
                             ) : filteredOrders.length === 0 ? (
                                 <div className="flex flex-col items-center justify-center py-20 opacity-30 grayscale">
-                                    <ClipboardList className="w-12 h-12 mb-3" />
-                                    <p className="text-[10px] font-black uppercase tracking-[0.2em] text-text-muted">Zero Transactions Found</p>
+                                    {searchQuery ? (
+                                        <>
+                                            <SearchX className="w-12 h-12 mb-3 text-red-500" />
+                                            <p className="text-[10px] font-black uppercase tracking-[0.2em] mb-1">No Orders Found</p>
+                                            <p className="text-[8px] font-medium italic">Searching for "{searchQuery}"</p>
+                                        </>
+                                    ) : (
+                                        <>
+                                            <ClipboardList className="w-12 h-12 mb-3" />
+                                            <p className="text-[10px] font-black uppercase tracking-[0.2em] text-text-muted">Zero Transactions Found</p>
+                                        </>
+                                    )}
                                 </div>
                             ) : (
                                 filteredOrders.map((order, index) => (
-                                    <div key={order.id} className={`w-full transition-all duration-300 ${index === selectedIndex ? 'ring-2 ring-primary ring-inset bg-primary/5' : ''}`}>
+                                    <div
+                                        key={order.id}
+                                        id={`order-row-${index}`}
+                                        className={`w-full transition-all duration-300 ${index === selectedIndex ? 'ring-2 ring-primary ring-inset bg-primary/5' : ''}`}
+                                    >
                                         <div className="hidden lg:block">
                                             <OrderListItem
                                                 order={order}
@@ -643,3 +771,4 @@ export default function Orders() {
         </div>
     );
 }
+

@@ -55,8 +55,11 @@ export default function Hero() {
                         <span className={`w-2 h-2 rounded-full ${todayHours?.isOpen ? 'bg-green-500 animate-pulse' : 'bg-red-500'}`}></span>
                         {timingDisplay}
                     </span>
-                    <h1 className="text-white text-5xl md:text-7xl lg:text-8xl font-black leading-[1] tracking-tight drop-shadow-xl">
-                        {settings?.restaurantName.split(' ')[0] || 'Modern'} <br />
+                    <h1 className={`text-white font-black leading-[1.1] tracking-tight drop-shadow-xl max-w-4xl ${(settings?.restaurantName?.length || 0) > 25 ? 'text-4xl md:text-5xl lg:text-6xl' :
+                        (settings?.restaurantName?.length || 0) > 15 ? 'text-5xl md:text-6xl lg:text-7xl' :
+                            'text-5xl md:text-7xl lg:text-8xl'
+                        }`}>
+                        <span className="mr-3">{settings?.restaurantName.split(' ')[0] || 'Modern'}</span>
                         <span className="text-transparent bg-clip-text bg-gradient-to-r from-primary via-primary-light to-primary">
                             {settings?.restaurantName.split(' ').slice(1).join(' ') || 'Dining'}
                         </span>
@@ -66,7 +69,7 @@ export default function Hero() {
                     </p>
                     <div className="flex flex-col sm:flex-row gap-5 mt-4 w-full sm:w-auto">
                         <Link to="/menu" className="flex h-14 px-10 cursor-pointer items-center justify-center rounded-full bg-primary text-white text-base font-extrabold shadow-sm hover:bg-primary-light hover:scale-105 transition-all duration-300">
-                            Order Online
+                            View Menu
                         </Link>
                         <Link to="/about" className="flex h-14 px-10 cursor-pointer items-center justify-center rounded-full bg-white/10 backdrop-blur-md border border-white/20 text-white text-base font-bold hover:bg-white/20 hover:border-primary/50 hover:text-primary transition-all duration-300">
                             Our Story

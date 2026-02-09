@@ -25,6 +25,7 @@ import Inventory from './pages/Inventory';
 import Expenses from './pages/Expenses';
 import Suppliers from './pages/Suppliers';
 import DatabaseHealth from './pages/DatabaseHealth';
+import ResetPassword from './pages/ResetPassword';
 import NotFound from './pages/NotFound';
 import { useAuth } from './context/AuthContext';
 import { ConfigProvider, useConfig } from './context/ConfigContext';
@@ -33,7 +34,7 @@ import { ThemeProvider } from './context/ThemeContext';
 import { PlanProvider } from './context/PlanContext';
 import PlanGuard from './components/auth/PlanGuard';
 import OfflineOverlay from './components/common/OfflineOverlay';
-import InventoryWatcher from './components/layout/InventoryWatcher';
+// import InventoryWatcher from './components/layout/InventoryWatcher';
 import NotificationToasts from './components/layout/NotificationToasts';
 
 const ColorInjector = () => {
@@ -135,10 +136,11 @@ function App() {
               <SearchProvider>
                 <ColorInjector />
                 <OfflineOverlay />
-                <InventoryWatcher />
+                {/* <InventoryWatcher /> */}
                 <NotificationToasts />
                 <Routes>
                   <Route path="/login" element={<Login />} />
+                  <Route path="/reset-password" element={<ResetPassword />} />
                   <Route path="/*" element={
                     <ProtectedRoute>
                       <PlanGuard>

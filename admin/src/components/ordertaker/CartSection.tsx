@@ -1,4 +1,4 @@
-import type { FC } from 'react';
+import { useState, type FC } from 'react';
 import {
     Edit,
     Trash2,
@@ -6,9 +6,14 @@ import {
     Utensils,
     ShoppingBag,
     Bike,
-    ScrollText
+    ScrollText,
+    BookOpen,
+    CreditCard,
+    DollarSign,
+    ChevronDown,
+    Check
 } from 'lucide-react';
-import type { CartItem, OrderType } from './types';
+import type { CartItem, OrderType, Customer } from './types';
 
 interface CartSectionProps {
     cart: CartItem[];
@@ -28,8 +33,12 @@ interface CartSectionProps {
     orderSuccess: boolean;
     isPaid: boolean;
     setIsPaid: (val: boolean) => void;
+    paymentMethod: 'cash' | 'card' | 'ledger';
+    setPaymentMethod: (method: 'cash' | 'card' | 'ledger') => void;
+    selectedCustomer: Customer | null;
     isEditing?: boolean;
     onOpenPrintSettings: () => void;
+    stationConfig?: any;
 }
 
 const CartSection: FC<CartSectionProps> = ({
@@ -50,14 +59,37 @@ const CartSection: FC<CartSectionProps> = ({
     orderSuccess,
     isPaid,
     setIsPaid,
+    paymentMethod,
+    setPaymentMethod,
+    selectedCustomer,
     isEditing,
-    onOpenPrintSettings
+    onOpenPrintSettings,
+    stationConfig
 }) => {
+    const [isPaymentMenuOpen, setIsPaymentMenuOpen] = useState(false);
+
+    const paymentMethods = [
+        { id: 'cash', label: 'Cash Payment', icon: DollarSign, color: 'text-green-500' },
+        { id: 'card', label: 'Online Payment', icon: CreditCard, color: 'text-orange-500' },
+        { id: 'ledger', label: 'Khata (Ledger)', icon: BookOpen, color: 'text-blue-500' }
+    ].filter(m => {
+        // Only show Khata if customer is selected and has it enabled
+        if (m.id === 'ledger') return selectedCustomer?.isLedgerEnabled;
+
+        // Respect enabled methods from config if available
+        if (stationConfig?.enabledPaymentMethods) {
+            return stationConfig.enabledPaymentMethods.includes(m.id);
+        }
+        return true;
+    });
+
+    const activeMethod = paymentMethods.find(m => m.id === paymentMethod) || paymentMethods[0] || { id: 'cash', label: 'Cash Payment', icon: DollarSign, color: 'text-green-500' };
+
     return (
         <div className="flex flex-col h-full">
-            <div className="p-3 lg:p-4 border-b border-border-subtle bg-gradient-to-b from-primary/5 to-transparent flex items-center justify-between gap-4">
+            <div className="p-2 lg:p-4 border-b border-border-subtle bg-gradient-to-b from-primary/5 to-transparent flex items-center justify-between gap-4">
                 <div className="flex items-center gap-2 min-w-0">
-                    <div className="flex items-center gap-2 px-3 py-2 rounded-xl bg-primary/10 border border-primary/20 shrink-0 shadow-lg shadow-primary/5">
+                    <div className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg lg:rounded-xl bg-primary/10 border border-primary/20 shrink-0 shadow-lg shadow-primary/5">
                         <span className="text-primary">
                             {orderType === 'dine_in' ? (
                                 <Utensils className="w-3.5 h-3.5 lg:w-4 lg:h-4" />
@@ -122,7 +154,7 @@ const CartSection: FC<CartSectionProps> = ({
                                     <h5 className="text-text-main font-bold text-[8.5px] lg:text-xs truncate uppercase leading-none mb-0.5">
                                         {item.title} {item.selectedVariant && <span className="text-primary/70 text-[7px] lg:text-[9px]">({item.selectedVariant.label})</span>}
                                     </h5>
-                                    <p className="text-primary font-black text-[7px] lg:text-[10px]">Rs. {item.price.toFixed(0)}</p>
+                                    <p className="text-primary font-black text-[9px] lg:text-[11px]">{item.price.toFixed(0)}</p>
                                 </div>
                                 <div className="flex items-center bg-surface-lighter p-1 lg:p-1.5 rounded-lg border border-border-subtle gap-1 lg:gap-2">
                                     <button
@@ -157,57 +189,107 @@ const CartSection: FC<CartSectionProps> = ({
             </div>
 
             <div className="p-2 lg:p-8 bg-surface-lighter border-t border-border-subtle space-y-2.5 lg:space-y-6">
-                <div className="space-y-1 lg:space-y-3">
-                    <div className="flex justify-between text-[7.5px] lg:text-[11px] text-text-muted font-bold uppercase tracking-wider">
+                <div className="space-y-0.5 lg:space-y-3">
+                    <div className="flex justify-between text-[8px] lg:text-[11px] text-text-muted font-bold uppercase tracking-wider">
                         <span>Subtotal</span>
-                        <span className="text-text-main font-mono">Rs. {subtotal.toFixed(0)}</span>
+                        <span className="text-text-main font-mono">{subtotal.toFixed(0)}</span>
                     </div>
                     {tax > 0 && (
                         <div className="flex justify-between text-[7.5px] lg:text-[11px] text-text-muted font-bold uppercase tracking-wider">
                             <span>Tax ({taxPercentage}%)</span>
-                            <span className="text-text-main font-mono">Rs. {tax.toFixed(0)}</span>
+                            <span className="text-text-main font-mono">{tax.toFixed(0)}</span>
                         </div>
                     )}
                     {deliveryFee > 0 && (
                         <div className="flex justify-between text-[7.5px] lg:text-[11px] text-text-muted font-bold uppercase tracking-wider">
                             <span>Delivery Fee</span>
-                            <span className="text-text-main font-mono">Rs. {deliveryFee.toFixed(0)}</span>
+                            <span className="text-text-main font-mono">{deliveryFee.toFixed(0)}</span>
                         </div>
                     )}
                     {packagingCharges > 0 && (
                         <div className="flex justify-between text-[7.5px] lg:text-[11px] text-text-muted font-bold uppercase tracking-wider">
                             <span>Packaging</span>
-                            <span className="text-text-main font-mono">Rs. {packagingCharges.toFixed(0)}</span>
+                            <span className="text-text-main font-mono">{packagingCharges.toFixed(0)}</span>
                         </div>
                     )}
-                    <div className="flex justify-between items-center py-2 px-1 bg-surface rounded-lg border border-border-subtle">
-                        <div className="flex flex-col">
-                            <span className="text-[7px] text-text-muted font-bold uppercase tracking-widest leading-none mb-1">Payment Status</span>
-                            <span className={`text-[8px] font-black uppercase tracking-widest leading-none ${isPaid ? 'text-green-500' : 'text-orange-500'}`}>
-                                {isPaid ? 'Paid / Settled' : 'Unpaid / Cash on Delivery'}
-                            </span>
-                        </div>
-                        <label className="relative inline-flex items-center cursor-pointer group">
-                            <input
-                                type="checkbox"
-                                checked={isPaid}
-                                onChange={(e) => setIsPaid(e.target.checked)}
-                                className="sr-only peer"
-                            />
-                            <div className="w-8 h-4 bg-surface-light rounded-full peer peer-checked:after:translate-x-full after:content-[''] after:absolute after:top-[1px] after:left-[1px] after:bg-gray-400 after:rounded-full after:h-3.5 after:w-3.5 after:transition-all peer-checked:bg-green-500 peer-checked:after:bg-white border border-border-subtle"></div>
-                        </label>
-                    </div>
 
-                    <div className="h-px bg-border-subtle my-0.5 lg:my-2"></div>
-                    <div className="flex justify-between items-end leading-none">
-                        <div>
-                            <span className="text-text-muted font-bold uppercase tracking-widest text-[6px] lg:text-[9px]">Total</span>
-                            <p className="text-primary font-black uppercase tracking-tighter text-[7.5px] lg:text-xs">Payable</p>
+                    <div className="pt-2 space-y-2">
+                        <div className="flex justify-between items-center py-2 px-3 bg-dark/20 rounded-xl border border-border-subtle/50">
+                            <div className="flex flex-col">
+                                <span className="text-[7px] text-text-muted font-black uppercase tracking-widest leading-none mb-0.5">Payment State</span>
+                                <span className={`text-[9px] font-black uppercase tracking-tight leading-none ${isPaid ? 'text-green-500' : 'text-orange-500'}`}>
+                                    {isPaid ? 'Paid / Settled' : 'Unpaid / COD'}
+                                </span>
+                            </div>
+                            <label className="relative inline-flex items-center cursor-pointer group origin-right scale-95">
+                                <input
+                                    type="checkbox"
+                                    checked={isPaid}
+                                    onChange={(e) => {
+                                        setIsPaid(e.target.checked);
+                                        if (e.target.checked && paymentMethod === 'ledger') setPaymentMethod('cash');
+                                    }}
+                                    className="sr-only peer"
+                                />
+                                <div className="w-10 h-5 bg-surface-light rounded-full peer peer-checked:after:translate-x-full after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-gray-400 after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-green-500 peer-checked:after:bg-white border border-border-subtle"></div>
+                            </label>
                         </div>
-                        <span className="text-sm lg:text-3xl font-black text-text-main font-mono tracking-tighter">Rs. {total.toFixed(0)}</span>
+
+                        {/* Payment Method Dropdown Selector */}
+                        <div className="relative">
+                            <button
+                                onClick={() => setIsPaymentMenuOpen(!isPaymentMenuOpen)}
+                                className={`w-full flex items-center justify-between p-3.5 lg:p-4 rounded-xl border transition-all cursor-pointer ${isPaymentMenuOpen ? 'border-primary ring-2 ring-primary/10' : 'bg-dark/20 border-border-subtle hover:border-primary/30'}`}
+                            >
+                                <div className="flex items-center gap-3">
+                                    <div className={`size-8 rounded-lg flex items-center justify-center bg-surface-light border border-border-subtle shadow-sm ${activeMethod.color}`}>
+                                        <activeMethod.icon size={16} />
+                                    </div>
+                                    <div className="text-left">
+                                        <p className="text-[7px] font-black text-text-muted uppercase tracking-widest leading-none mb-1">Method Selector</p>
+                                        <p className="text-[11px] font-black text-text-main uppercase tracking-tight">{activeMethod.label}</p>
+                                    </div>
+                                </div>
+                                <ChevronDown size={16} className={`text-text-muted transition-transform duration-300 ${isPaymentMenuOpen ? 'rotate-180' : ''}`} />
+                            </button>
+
+                            {isPaymentMenuOpen && (
+                                <div className="absolute bottom-full left-0 right-0 mb-2 bg-surface border border-border-subtle rounded-2xl shadow-2xl overflow-hidden z-[100] animate-in slide-in-from-bottom-2 duration-200">
+                                    <div className="p-1.5 bg-surface-light/50 backdrop-blur-md">
+                                        {paymentMethods.map((m) => (
+                                            <button
+                                                key={m.id}
+                                                onClick={() => {
+                                                    setPaymentMethod(m.id as any);
+                                                    if (m.id === 'ledger') setIsPaid(false);
+                                                    else setIsPaid(true);
+                                                    setIsPaymentMenuOpen(false);
+                                                }}
+                                                className={`w-full flex items-center justify-between p-3 rounded-xl transition-all mb-1 last:mb-0 group cursor-pointer ${paymentMethod === m.id ? 'bg-primary/10 text-primary border border-primary/20' : 'hover:bg-surface-lighter text-text-muted border border-transparent'}`}
+                                            >
+                                                <div className="flex items-center gap-3">
+                                                    <div className={`size-8 rounded-lg flex items-center justify-center transition-all ${paymentMethod === m.id ? 'bg-primary text-black' : 'bg-surface-light group-hover:bg-white text-text-muted'}`}>
+                                                        <m.icon size={16} />
+                                                    </div>
+                                                    <span className="text-[11px] font-black uppercase tracking-widest">{m.label}</span>
+                                                </div>
+                                                {paymentMethod === m.id && <Check size={16} className="text-primary" />}
+                                            </button>
+                                        ))}
+                                    </div>
+                                </div>
+                            )}
+                        </div>
                     </div>
                 </div>
 
+                <div className="h-px bg-border-subtle my-0.5 lg:my-2"></div>
+                <div className="flex justify-between items-baseline leading-none mt-0.5">
+                    <div className="flex flex-col">
+                        <span className="text-text-muted font-bold uppercase tracking-widest text-[7px] lg:text-[9px]">Grand Total (PKR)</span>
+                    </div>
+                    <span className="text-lg lg:text-3xl font-black text-primary font-mono tracking-tighter shadow-sm">{total.toFixed(0)}</span>
+                </div>
                 <button
                     onClick={handlePlaceOrder}
                     disabled={cart.length === 0 || isPlacing}
