@@ -439,7 +439,7 @@ export default function Orders() {
             setOrders(prev => prev.map(o => {
                 if (o.id === orderId) {
                     const updated = { ...o, status: newStatus };
-                    if (o.status === 'waiting_payment' && activeStatuses.includes(newStatus)) {
+                    if (o.status === 'waiting_payment' && activeStatuses.includes(newStatus) && o.paymentMethod !== 'ledger') {
                         updated.paymentStatus = 'paid';
                     }
                     return updated;
@@ -448,7 +448,7 @@ export default function Orders() {
             }));
 
             // 2. Perform Firebase Operations
-            if (currentOrder.status === 'waiting_payment' && activeStatuses.includes(newStatus)) {
+            if (currentOrder.status === 'waiting_payment' && activeStatuses.includes(newStatus) && currentOrder.paymentMethod !== 'ledger') {
                 updateData.paymentStatus = 'paid';
                 updateData.timeline = arrayUnion(
                     { ...timelineEntry, at: new Date().toISOString() },

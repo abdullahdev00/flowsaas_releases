@@ -73,7 +73,7 @@ export default function OrderDetailsModal({ order: initialOrder, onClose }: Orde
     };
 
     const handleTogglePayment = async () => {
-        if (isUpdatingPayment) return;
+        if (isUpdatingPayment || paymentMethod === 'ledger') return;
 
         const newStatus = paymentStatus === 'paid' ? 'unpaid' : 'paid';
         const prevStatus = paymentStatus;
@@ -494,16 +494,23 @@ export default function OrderDetailsModal({ order: initialOrder, onClose }: Orde
                                 {paymentStatus === 'paid' ? 'Paid' : 'Unpaid'}
                             </span>
                         </div>
-                        <label className={`relative inline-flex items-center cursor-pointer group ${isUpdatingPayment ? 'opacity-50 pointer-events-none' : ''}`}>
+                        <label className={`relative inline-flex items-center group ${isUpdatingPayment || paymentMethod === 'ledger' ? 'opacity-30 cursor-not-allowed grayscale' : 'cursor-pointer'}`}>
                             <input
                                 type="checkbox"
                                 checked={paymentStatus === 'paid'}
                                 onChange={handleTogglePayment}
                                 className="sr-only peer"
-                                disabled={isUpdatingPayment}
+                                disabled={isUpdatingPayment || paymentMethod === 'ledger'}
                             />
                             <div className="w-9 h-5 bg-surface-lighter rounded-full peer peer-checked:after:translate-x-full after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-text-muted after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-green-500 peer-checked:after:bg-white border border-border-subtle"></div>
                         </label>
+                        {paymentMethod === 'ledger' && (
+                            <div className="hidden lg:block absolute -top-8 left-0 right-0 text-center">
+                                <span className="text-[7px] font-black bg-indigo-500/10 text-indigo-400 px-2 py-1 rounded-md border border-indigo-500/20 uppercase tracking-widest whitespace-nowrap">
+                                    Settle via Customer Profile
+                                </span>
+                            </div>
+                        )}
                     </div>
 
                     <div className="flex flex-wrap items-center gap-3 ml-auto">

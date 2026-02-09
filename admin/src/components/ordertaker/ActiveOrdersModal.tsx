@@ -1,4 +1,4 @@
-import { useState, type FC, useEffect, useRef } from 'react';
+import { useState, type FC, useEffect, useRef, useMemo } from 'react';
 import {
     History,
     X,
@@ -8,42 +8,91 @@ import {
     ShoppingBag,
     Bike,
     LayoutGrid,
-    Search
+    Search,
+    Settings,
+    Check,
+    Mic,
+    MicOff,
+    SlidersHorizontal
 } from 'lucide-react';
 import { useConfig } from '../../context/ConfigContext';
+import { useSpeechToText } from '../../hooks/useSpeechToText';
 
 interface ActiveOrdersModalProps {
     orders: any[];
     onClose: () => void;
     onEdit: (order: any) => void;
     onPrint: (order: any, type?: 'customer' | 'kot' | 'all') => void;
+    config: {
+        fetchActiveOrders: boolean;
+        activeOrderTypes: string[];
+        [key: string]: any;
+    };
+    onUpdateConfig: (config: any) => void;
 }
 
-const ActiveOrdersModal: FC<ActiveOrdersModalProps> = ({ orders, onClose, onEdit, onPrint }) => {
+const ActiveOrdersModal: FC<ActiveOrdersModalProps> = ({ orders, onClose, onEdit, onPrint, config, onUpdateConfig }) => {
     const [filter, setFilter] = useState<'all' | 'dine_in' | 'pickup' | 'delivery'>('all');
     const [searchQuery, setSearchQuery] = useState('');
-    const [isSearchOpen, setIsSearchOpen] = useState(false);
+    const [isFilterOpen, setIsFilterOpen] = useState(false);
+    const [isSettingsOpen, setIsSettingsOpen] = useState(false);
     const [selectedIndex, setSelectedIndex] = useState(0);
     const searchInputRef = useRef<HTMLInputElement>(null);
+
+    const { isListening, isSupported, startListening, stopListening } = useSpeechToText(
+        (transcript, isFinal) => {
+            // Extract only numbers from the transcript
+            const numbersOnly = transcript.replace(/\D/g, '');
+            if (numbersOnly) {
+                setSearchQuery(numbersOnly);
+            } else if (isFinal && !isNaN(Number(transcript.trim()))) {
+                setSearchQuery(transcript.trim());
+            }
+        },
+        { continuous: true }
+    );
     const { branding } = useConfig();
 
-    const filteredOrders = orders.filter(order => {
-        const matchesFilter = filter === 'all' || order.deliveryMethod === filter;
-        if (!matchesFilter) return false;
+    const filteredOrders = useMemo(() => {
+        return orders.filter(order => {
+            const matchesFilter = filter === 'all' || order.deliveryMethod === filter;
+            if (!matchesFilter) return false;
 
-        if (!searchQuery.trim()) return true;
-        const s = searchQuery.toLowerCase();
-        const orderNum = (order.orderNumber || '').toString();
-        const customer = (order.contactInfo?.fullName || '').toLowerCase();
-        const table = (order.tableNumber || '').toString();
+            if (!searchQuery.trim()) return true;
+            const s = searchQuery.toLowerCase();
+            const orderNum = (order.orderNumber || '').toString();
+            const customer = (order.contactInfo?.fullName || '').toLowerCase();
+            const table = (order.tableNumber || '').toString();
 
-        return orderNum.includes(s) || customer.includes(s) || (table && `table ${table}`.includes(s)) || table.includes(s);
-    });
+            return orderNum.includes(s) || customer.includes(s) || (table && `table ${table}`.includes(s)) || table.includes(s);
+        });
+    }, [orders, filter, searchQuery]);
 
     // Reset selection when filter/search changes
     useEffect(() => {
         setSelectedIndex(0);
     }, [filter, searchQuery]);
+
+    // Auto-focus search and start voice on mount
+    useEffect(() => {
+        const timer = setTimeout(() => {
+            searchInputRef.current?.focus();
+            if (isSupported && !isSettingsOpen) {
+                startListening();
+            }
+        }, 300);
+        return () => {
+            clearTimeout(timer);
+            stopListening();
+        };
+    }, [isSupported]);
+
+    // Re-focus search when opening manually (if it was hidden by settings)
+    useEffect(() => {
+        if (!isSettingsOpen) {
+            searchInputRef.current?.focus();
+        }
+    }, [isSettingsOpen]);
 
     // Keyboard Navigation & Shortcuts
     useEffect(() => {
@@ -85,14 +134,13 @@ const ActiveOrdersModal: FC<ActiveOrdersModalProps> = ({ orders, onClose, onEdit
             // 3. Modal Controls
             else if (ctrl && key === 'f') {
                 e.preventDefault();
-                setIsSearchOpen(true);
-                setTimeout(() => searchInputRef.current?.focus(), 100);
+                setIsFilterOpen(!isFilterOpen);
             } else if (alt && ['1', '2', '3', '4'].includes(key)) {
                 e.preventDefault();
                 const tabs: ('all' | 'dine_in' | 'pickup' | 'delivery')[] = ['all', 'dine_in', 'pickup', 'delivery'];
                 setFilter(tabs[parseInt(key) - 1]);
             } else if (key === 'escape') {
-                if (isSearchOpen && searchQuery) {
+                if (searchQuery) {
                     setSearchQuery('');
                 } else {
                     onClose();
@@ -102,7 +150,7 @@ const ActiveOrdersModal: FC<ActiveOrdersModalProps> = ({ orders, onClose, onEdit
 
         window.addEventListener('keydown', handleKeyDown);
         return () => window.removeEventListener('keydown', handleKeyDown);
-    }, [filteredOrders, selectedIndex, isSearchOpen, searchQuery, onClose, onEdit, onPrint]);
+    }, [filteredOrders, selectedIndex, isFilterOpen, searchQuery, onClose, onEdit, onPrint]);
 
     const filterTabs = [
         { id: 'all' as const, label: 'All', icon: LayoutGrid },
@@ -120,22 +168,29 @@ const ActiveOrdersModal: FC<ActiveOrdersModalProps> = ({ orders, onClose, onEdit
                 className="bg-surface border border-border-subtle w-full max-w-2xl rounded-3xl overflow-hidden shadow-2xl flex flex-col max-h-[85vh] animate-in zoom-in-95 duration-200"
                 onClick={(e) => e.stopPropagation()}
             >
-                <div className="p-6 border-b border-border-subtle flex flex-col gap-6 bg-surface">
+                <div className="p-6 border-b border-border-subtle flex flex-col gap-4 bg-surface shrink-0">
                     <div className="flex justify-between items-center">
                         <div>
                             <h2 className="text-xl font-black text-text-main uppercase tracking-tighter flex items-center gap-2 leading-none">
                                 <History className="text-primary w-6 h-6" />
                                 Active Orders
                             </h2>
-                            <p className="text-[9px] text-text-muted font-bold uppercase tracking-widest mt-1 opacity-50">Keyboard: Arrow Keys to move, Enter to Edit</p>
+                            <p className="text-[9px] text-text-muted font-bold uppercase tracking-widest mt-1 opacity-50">You can Edit any Order</p>
                         </div>
                         <div className="flex items-center gap-2">
                             <button
-                                onClick={() => { setIsSearchOpen(!isSearchOpen); if (isSearchOpen) setSearchQuery(''); }}
-                                className={`size-10 rounded-full flex items-center justify-center transition-all cursor-pointer ${isSearchOpen ? 'bg-primary text-black' : 'hover:bg-surface-light text-text-muted'}`}
-                                title="Search Orders (Ctrl+F)"
+                                onClick={() => { setIsFilterOpen(!isFilterOpen); if (!isFilterOpen) setIsSettingsOpen(false); }}
+                                className={`size-10 rounded-full flex items-center justify-center transition-all cursor-pointer ${isFilterOpen ? 'bg-primary text-black' : 'hover:bg-surface-light text-text-muted'}`}
+                                title="Toggle Filters (Ctrl+F)"
                             >
-                                <Search size={18} />
+                                <SlidersHorizontal size={18} />
+                            </button>
+                            <button
+                                onClick={() => { setIsSettingsOpen(!isSettingsOpen); if (!isSettingsOpen) setIsFilterOpen(false); }}
+                                className={`size-10 rounded-full flex items-center justify-center transition-all cursor-pointer ${isSettingsOpen ? 'bg-primary text-black' : 'hover:bg-surface-light text-text-muted'}`}
+                                title="Active Order Settings"
+                            >
+                                <Settings size={18} className={isSettingsOpen ? 'animate-spin-slow' : ''} />
                             </button>
                             <button onClick={onClose} className="size-10 rounded-full hover:bg-surface-light flex items-center justify-center text-text-muted transition-colors cursor-pointer">
                                 <X className="w-5 h-5" />
@@ -143,7 +198,7 @@ const ActiveOrdersModal: FC<ActiveOrdersModalProps> = ({ orders, onClose, onEdit
                         </div>
                     </div>
 
-                    {isSearchOpen && (
+                    {!isSettingsOpen && (
                         <div className="relative animate-in slide-in-from-top-2 duration-300">
                             <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-text-muted" size={16} />
                             <input
@@ -153,92 +208,196 @@ const ActiveOrdersModal: FC<ActiveOrdersModalProps> = ({ orders, onClose, onEdit
                                 value={searchQuery}
                                 onChange={(e) => setSearchQuery(e.target.value)}
                                 placeholder="Search Name, Table or Order #..."
-                                className="w-full bg-dark/40 border border-border-subtle rounded-2xl py-3.5 pl-12 pr-4 text-xs font-bold text-text-main placeholder:text-text-muted/50 focus:ring-1 focus:ring-primary focus:border-primary outline-none transition-all shadow-inner"
+                                className="w-full bg-dark/40 border border-border-subtle rounded-2xl py-3.5 pl-12 pr-20 text-xs font-bold text-text-main placeholder:text-text-muted/50 focus:ring-1 focus:ring-primary focus:border-primary outline-none transition-all shadow-inner"
                             />
+                            <div className="absolute right-3 top-1/2 -translate-y-1/2 flex items-center gap-1">
+                                {searchQuery && (
+                                    <button
+                                        onClick={() => { setSearchQuery(''); searchInputRef.current?.focus(); }}
+                                        className="p-1.5 rounded-lg text-text-muted hover:text-text-main hover:bg-surface-light transition-all"
+                                        title="Clear Search"
+                                    >
+                                        <X size={14} />
+                                    </button>
+                                )}
+                                {isSupported && (
+                                    <button
+                                        onClick={() => isListening ? stopListening() : startListening()}
+                                        className={`p-1.5 rounded-lg transition-all ${isListening ? 'bg-primary text-black scale-110' : 'text-text-muted hover:text-text-main hover:bg-surface-light'}`}
+                                        title={isListening ? 'Stop Listening' : 'Start Voice Search'}
+                                    >
+                                        {isListening ? <MicOff size={16} /> : <Mic size={16} />}
+                                    </button>
+                                )}
+                            </div>
                         </div>
                     )}
 
-                    {/* Local Filter Tabs */}
-                    <div className="flex bg-dark/40 p-1 rounded-2xl border border-border-subtle w-full">
-                        {filterTabs.map((tab, idx) => (
-                            <button
-                                key={tab.id}
-                                onClick={() => setFilter(tab.id)}
-                                className={`flex-1 flex flex-col items-center justify-center gap-1 py-2.5 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all cursor-pointer ${filter === tab.id
-                                    ? 'bg-primary text-black shadow-lg shadow-primary/20'
-                                    : 'text-text-muted hover:text-text-main hover:bg-surface-light group'
-                                    }`}
-                            >
-                                <tab.icon className="size-4" />
-                                <span className="hidden sm:inline">{tab.label}</span>
-                                <span className="text-[7px] opacity-30">Alt+{idx + 1}</span>
-                            </button>
-                        ))}
-                    </div>
+                    {!isSettingsOpen && isFilterOpen && (
+                        <div className="flex bg-dark/40 p-1 rounded-2xl border border-border-subtle w-full animate-in slide-in-from-top-2 duration-300">
+                            {filterTabs.map((tab, idx) => (
+                                <button
+                                    key={tab.id}
+                                    onClick={() => setFilter(tab.id)}
+                                    className={`flex-1 flex flex-col items-center justify-center gap-1 py-2 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all cursor-pointer ${filter === tab.id
+                                        ? 'bg-primary text-black shadow-lg shadow-primary/20'
+                                        : 'text-text-muted hover:text-text-main hover:bg-surface-light group'
+                                        }`}
+                                >
+                                    <tab.icon className="size-4" />
+                                    <div className="flex items-center gap-1.5">
+                                        <span className="hidden sm:inline">{tab.label}</span>
+                                        <span className="text-[7px] opacity-30">Alt+{idx + 1}</span>
+                                    </div>
+                                </button>
+                            ))}
+                        </div>
+                    )}
                 </div>
 
-                <div className="flex-1 overflow-y-auto p-4 space-y-3 custom-scrollbar">
-                    {filteredOrders.length === 0 ? (
-                        <div className="py-24 text-center">
-                            <div className="size-20 bg-surface-light rounded-full flex items-center justify-center mx-auto mb-4 opacity-20">
-                                <PackageOpen className="w-10 h-10" />
+                <div className="flex-1 overflow-hidden flex flex-col bg-surface">
+                    {isSettingsOpen ? (
+                        <div className="flex-1 flex flex-col p-8 animate-in fade-in slide-in-from-bottom-4 duration-500 overflow-y-auto custom-scrollbar">
+                            <div className="flex items-center justify-between mb-10 pb-6 border-b border-border-subtle">
+                                <div className="space-y-1">
+                                    <h3 className="text-xs font-black uppercase tracking-[0.2em] text-primary flex items-center gap-3">
+                                        <Settings size={14} />
+                                        Fetch Configuration
+                                    </h3>
+                                    <p className="text-[8px] text-text-muted font-bold uppercase tracking-widest leading-none">Control which orders are synced from cloud</p>
+                                </div>
+                                <button
+                                    onClick={() => onUpdateConfig({ ...config, fetchActiveOrders: !config.fetchActiveOrders })}
+                                    className={`relative w-12 h-6 rounded-full transition-all duration-300 ${config.fetchActiveOrders ? 'bg-primary' : 'bg-surface-lighter border border-border-subtle'}`}
+                                >
+                                    <div className={`absolute top-1 w-4 h-4 rounded-full transition-all duration-300 ${config.fetchActiveOrders ? 'left-7 bg-black' : 'left-1 bg-text-muted'}`} />
+                                </button>
                             </div>
-                            <p className="font-black uppercase tracking-widest text-[10px] text-text-muted">No {filter !== 'all' ? filter.replace('_', ' ') : ''} orders found</p>
+
+                            {/* Time Range Filter */}
+                            <div className="flex bg-surface-light p-1 rounded-2xl border border-border-subtle w-full mb-8">
+                                <button
+                                    onClick={() => onUpdateConfig({ ...config, activeOrdersTimeRange: '24h' })}
+                                    className={`flex-1 py-3.5 rounded-xl text-[10px] font-black uppercase tracking-[0.2em] transition-all ${config.activeOrdersTimeRange === '24h' ? 'bg-primary text-black shadow-lg shadow-primary/20' : 'text-text-muted hover:text-text-main hover:bg-surface-lighter'}`}
+                                >
+                                    Last 24 Hours
+                                </button>
+                                <button
+                                    onClick={() => onUpdateConfig({ ...config, activeOrdersTimeRange: 'all' })}
+                                    className={`flex-1 py-3.5 rounded-xl text-[10px] font-black uppercase tracking-[0.2em] transition-all ${config.activeOrdersTimeRange === 'all' ? 'bg-primary text-black shadow-lg shadow-primary/20' : 'text-text-muted hover:text-text-main hover:bg-surface-lighter'}`}
+                                >
+                                    All Active
+                                </button>
+                            </div>
+
+                            <div className="space-y-4">
+                                {filterTabs.filter(t => t.id !== 'all').map(type => {
+                                    const isSelected = config.activeOrderTypes?.includes(type.id);
+                                    return (
+                                        <div
+                                            key={type.id}
+                                            onClick={() => {
+                                                const current = config.activeOrderTypes || [];
+                                                const next = isSelected
+                                                    ? current.filter((t: string) => t !== type.id)
+                                                    : [...current, type.id];
+                                                onUpdateConfig({ ...config, activeOrderTypes: next });
+                                            }}
+                                            className={`flex items-center justify-between p-5 rounded-2xl border transition-all cursor-pointer group ${isSelected ? 'bg-primary/5 border-primary/30' : 'bg-surface-light border-border-subtle hover:border-text-muted/30'}`}
+                                        >
+                                            <div className="flex items-center gap-4">
+                                                <div className={`size-10 rounded-xl flex items-center justify-center transition-all ${isSelected ? 'bg-primary text-black' : 'bg-surface-lighter text-text-muted'}`}>
+                                                    <type.icon size={18} />
+                                                </div>
+                                                <div className="flex flex-col">
+                                                    <span className={`text-[11px] font-black uppercase tracking-widest ${isSelected ? 'text-primary' : 'text-text-main'}`}>{type.label}</span>
+                                                    <span className="text-[8px] text-text-muted font-bold uppercase tracking-tighter opacity-50">Sync {type.label} updates</span>
+                                                </div>
+                                            </div>
+
+                                            <button className={`size-6 rounded-lg flex items-center justify-center border transition-all ${isSelected ? 'bg-primary border-primary text-black scale-110 shadow-lg shadow-primary/30' : 'border-text-muted/30'}`}>
+                                                {isSelected && <Check size={14} strokeWidth={4} />}
+                                            </button>
+                                        </div>
+                                    );
+                                })}
+                            </div>
+
+                            {!config.fetchActiveOrders && (
+                                <div className="mt-8 p-5 bg-orange-500/5 border border-orange-500/10 rounded-2xl text-center">
+                                    <p className="text-[9px] text-orange-400 font-bold uppercase tracking-widest animate-pulse">Orders will not be fetched from cloud while disabled.</p>
+                                </div>
+                            )}
+
+                            <div className="mt-auto pt-10 text-center">
+                                <p className="text-[8px] text-text-muted font-bold uppercase tracking-[0.2em] opacity-30">All changes are saved automatically</p>
+                            </div>
                         </div>
                     ) : (
-                        filteredOrders.map((order, index) => (
-                            <div
-                                key={order.id}
-                                className={`border rounded-2xl p-4 flex items-center justify-between group transition-all duration-300 ${index === selectedIndex
-                                    ? 'bg-primary/10 border-primary ring-1 ring-primary/30 shadow-lg shadow-primary/5 translate-x-1'
-                                    : 'bg-surface-light border-border-subtle hover:bg-surface-lighter'
-                                    }`}
-                                onMouseEnter={() => setSelectedIndex(index)}
-                            >
-                                <div className="space-y-1">
-                                    <div className="flex items-center gap-2">
-                                        <span className={`text-xs font-black uppercase tracking-tighter ${index === selectedIndex ? 'text-primary' : 'text-text-main'}`}>
-                                            #{order.orderNumber ? order.orderNumber.toString().padStart(3, '0') : order.id.slice(-6).toUpperCase()}
-                                        </span>
-                                        <span className={`text-[8px] px-2 py-0.5 rounded-lg border border-border-subtle text-primary uppercase font-black tracking-widest bg-primary/5`}>
-                                            {order.deliveryMethod}
-                                        </span>
-                                        {order.tableNumber && (
-                                            <span className="text-[8px] px-2 py-0.5 rounded-lg border border-border-subtle text-orange-400 uppercase font-black tracking-widest bg-orange-400/5">
-                                                Table {order.tableNumber}
-                                            </span>
+                        <div className="flex-1 overflow-y-auto p-4 space-y-3 custom-scrollbar">
+                            {filteredOrders.length === 0 ? (
+                                <div className="py-24 text-center">
+                                    <div className="size-20 bg-surface-light rounded-full flex items-center justify-center mx-auto mb-4 opacity-20">
+                                        <PackageOpen className="w-10 h-10" />
+                                    </div>
+                                    <p className="font-black uppercase tracking-widest text-[10px] text-text-muted">No {filter !== 'all' ? filter.replace('_', ' ') : ''} orders found</p>
+                                </div>
+                            ) : (
+                                filteredOrders.map((order: any, index: number) => (
+                                    <div
+                                        key={order.id}
+                                        className={`border rounded-2xl p-4 flex items-center justify-between group transition-all duration-300 ${index === selectedIndex
+                                            ? 'bg-primary/10 border-primary ring-1 ring-primary/30 shadow-lg shadow-primary/5 translate-x-1'
+                                            : 'bg-surface-light border-border-subtle hover:bg-surface-lighter'
+                                            }`}
+                                        onMouseEnter={() => setSelectedIndex(index)}
+                                    >
+                                        <div className="space-y-1">
+                                            <div className="flex items-center gap-2">
+                                                <span className={`text-xs font-black uppercase tracking-tighter ${index === selectedIndex ? 'text-primary' : 'text-text-main'}`}>
+                                                    #{order.orderNumber ? order.orderNumber.toString().padStart(3, '0') : order.id.slice(-6).toUpperCase()}
+                                                </span>
+                                                <span className={`text-[8px] px-2 py-0.5 rounded-lg border border-border-subtle text-primary uppercase font-black tracking-widest bg-primary/5`}>
+                                                    {order.deliveryMethod}
+                                                </span>
+                                                {order.tableNumber && (
+                                                    <span className="text-[8px] px-2 py-0.5 rounded-lg border border-border-subtle text-orange-400 uppercase font-black tracking-widest bg-orange-400/5">
+                                                        Table {order.tableNumber}
+                                                    </span>
+                                                )}
+                                            </div>
+                                            <p className="text-[10px] text-text-muted font-bold uppercase tracking-widest">
+                                                {order.contactInfo?.fullName || 'Customer'} • Rs. {order.total?.toFixed(0) || '0'}
+                                            </p>
+                                            <p className="text-[9px] text-text-muted italic">
+                                                {order.items?.length || 0} Items • {order.createdAt?.seconds ? new Date(order.createdAt.seconds * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : 'Just now'}
+                                            </p>
+                                        </div>
+                                        <div className="flex items-center gap-2">
+                                            <div className="hidden group-hover:flex items-center gap-1 animate-in fade-in slide-in-from-right-2 duration-300">
+                                                <span className="text-[7px] font-black text-text-muted uppercase bg-surface border border-white/5 px-2 py-1 rounded">Ctrl+P / K</span>
+                                            </div>
+                                            <button
+                                                onClick={() => onPrint(order)}
+                                                className={`size-10 rounded-xl bg-surface-light border border-border-subtle flex items-center justify-center transition-all cursor-pointer ${index === selectedIndex ? 'border-primary/30 text-primary' : 'text-text-muted hover:text-text-main hover:bg-surface-lighter'}`}
+                                                title="Print Receipt (Ctrl+P)"
+                                            >
+                                                <Printer className="w-4 h-4" />
+                                            </button>
+                                            <button
+                                                onClick={() => onEdit(order)}
+                                                className={`px-5 py-2.5 rounded-xl font-black uppercase text-[10px] tracking-widest hover:scale-105 active:scale-95 transition-all shadow-lg cursor-pointer ${index === selectedIndex ? 'bg-primary text-black shadow-primary/20' : 'bg-surface-lighter text-text-muted hover:text-text-main border border-border-subtle'}`}
+                                            >
+                                                {index === selectedIndex ? 'Edit' : 'Edit'}
+                                            </button>
+                                        </div>
+                                        {index === selectedIndex && (
+                                            <div className="absolute left-1 top-1/2 -translate-y-1/2 w-1 h-8 bg-primary rounded-full" />
                                         )}
                                     </div>
-                                    <p className="text-[10px] text-text-muted font-bold uppercase tracking-widest">
-                                        {order.contactInfo?.fullName || 'Customer'} • Rs. {order.total?.toFixed(0) || '0'}
-                                    </p>
-                                    <p className="text-[9px] text-text-muted italic">
-                                        {order.items?.length || 0} Items • {order.createdAt?.seconds ? new Date(order.createdAt.seconds * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : 'Just now'}
-                                    </p>
-                                </div>
-                                <div className="flex items-center gap-2">
-                                    <div className="hidden group-hover:flex items-center gap-1 animate-in fade-in slide-in-from-right-2 duration-300">
-                                        <span className="text-[7px] font-black text-text-muted uppercase bg-surface border border-white/5 px-2 py-1 rounded">Ctrl+P / K</span>
-                                    </div>
-                                    <button
-                                        onClick={() => onPrint(order)}
-                                        className={`size-10 rounded-xl bg-surface-light border border-border-subtle flex items-center justify-center transition-all cursor-pointer ${index === selectedIndex ? 'border-primary/30 text-primary' : 'text-text-muted hover:text-text-main hover:bg-surface-lighter'}`}
-                                        title="Print Receipt (Ctrl+P)"
-                                    >
-                                        <Printer className="w-4 h-4" />
-                                    </button>
-                                    <button
-                                        onClick={() => onEdit(order)}
-                                        className={`px-5 py-2.5 rounded-xl font-black uppercase text-[10px] tracking-widest hover:scale-105 active:scale-95 transition-all shadow-lg cursor-pointer ${index === selectedIndex ? 'bg-primary text-black shadow-primary/20' : 'bg-surface-lighter text-text-muted hover:text-text-main border border-border-subtle'}`}
-                                    >
-                                        {index === selectedIndex ? 'Edit (Enter)' : 'Edit Order'}
-                                    </button>
-                                </div>
-                                {index === selectedIndex && (
-                                    <div className="absolute left-1 top-1/2 -translate-y-1/2 w-1 h-8 bg-primary rounded-full" />
-                                )}
-                            </div>
-                        ))
+                                ))
+                            )}
+                        </div>
                     )}
                 </div>
 

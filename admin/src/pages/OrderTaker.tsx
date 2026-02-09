@@ -83,6 +83,9 @@ export default function OrderTaker() {
         hideCategories: false,
         defaultPaymentMethod: 'cash' as 'cash' | 'card' | 'ledger',
         enabledPaymentMethods: ['cash', 'card', 'ledger'] as ('cash' | 'card' | 'ledger')[],
+        fetchActiveOrders: true,
+        activeOrderTypes: ['dine_in'] as string[],
+        activeOrdersTimeRange: '24h' as '24h' | 'all',
     });
 
     const [printSettings, setPrintSettings] = useState<any>({
@@ -158,20 +161,6 @@ export default function OrderTaker() {
         const qCategories = query(collection(db, 'categories'), orderBy('order', 'asc'));
         const qDeals = query(collection(db, 'deals'), orderBy('createdAt', 'desc'));
         const qTables = query(collection(db, 'tables'), orderBy('number', 'asc'));
-        const qActiveOrders = role === 'superadmin'
-            ? query(
-                collection(db, 'orders'),
-                where('status', 'in', ['pending', 'preparing', 'verifying', 'on_the_way', 'ready']),
-                orderBy('createdAt', 'desc'),
-                limit(300)
-            )
-            : query(
-                collection(db, 'orders'),
-                where('processedBy.uid', '==', user?.uid),
-                where('status', 'in', ['pending', 'preparing', 'verifying', 'on_the_way', 'ready']),
-                orderBy('createdAt', 'desc'),
-                limit(300)
-            );
 
         const unsubProducts = onSnapshot(qProducts, (snapshot) => {
             const items = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() })) as MenuItem[];
@@ -188,7 +177,6 @@ export default function OrderTaker() {
                 return [...nonDeals, ...deals.filter(i => i.isAvailable)];
             });
         });
-
         const unsubCategories = onSnapshot(qCategories, (snapshot) => {
             setCategories(snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() })) as Category[]);
         });
@@ -199,39 +187,17 @@ export default function OrderTaker() {
 
         const unsubSettings = onSnapshot(doc(db, 'settings', 'restaurant'), (doc) => { if (doc.exists()) setSettings(doc.data()); });
 
-        const unsubActiveOrders = onSnapshot(qActiveOrders, (snapshot) => {
-            const orders = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
-            setActiveOrders(orders);
-        });
-
         // Load station config and handle permission-based defaults
         const savedStationConfig = localStorage.getItem('pos_station_config');
-        let initialOrderType: OrderType = 'dine_in';
-        let initialPaid = false;
-
         if (savedStationConfig) {
             try {
                 const parsed = JSON.parse(savedStationConfig);
                 setStationConfig(prev => ({ ...prev, ...parsed }));
-                initialPaid = parsed.defaultPaymentPaid || false;
-                if (parsed.defaultOrderType) initialOrderType = parsed.defaultOrderType;
                 if (parsed.defaultPaymentMethod) setPaymentMethod(parsed.defaultPaymentMethod);
+                if (parsed.defaultOrderType) setOrderType(parsed.defaultOrderType);
+                if (parsed.defaultPaymentPaid !== undefined) setIsPaid(parsed.defaultPaymentPaid);
             } catch (e) { }
         }
-
-        // Validate initial order type against permissions
-        const checkAccess = (type: string) => !deliveryMethodAccess || deliveryMethodAccess.length === 0 || deliveryMethodAccess.includes(type);
-
-        if (!checkAccess(initialOrderType)) {
-            if (checkAccess('dine_in')) {
-                initialOrderType = 'dine_in';
-            } else if (deliveryMethodAccess && deliveryMethodAccess.length > 0) {
-                initialOrderType = deliveryMethodAccess[0] as OrderType;
-            }
-        }
-
-        setOrderType(initialOrderType);
-        setIsPaid(initialPaid);
 
         const savedPrintSettings = localStorage.getItem('pos_print_settings');
         if (savedPrintSettings) { try { setPrintSettings(JSON.parse(savedPrintSettings)); } catch (e) { } }
@@ -240,10 +206,52 @@ export default function OrderTaker() {
         document.addEventListener('mousedown', handleClickOutside);
 
         return () => {
-            unsubProducts(); unsubDeals(); unsubCategories(); unsubTables(); unsubSettings(); unsubActiveOrders();
+            unsubProducts(); unsubDeals(); unsubCategories(); unsubTables(); unsubSettings();
             document.removeEventListener('mousedown', handleClickOutside);
         };
     }, []);
+
+    // SEPARATE EFFECT FOR ACTIVE ORDERS (to respond to settings changes)
+    useEffect(() => {
+        if (!stationConfig.fetchActiveOrders || !stationConfig.activeOrderTypes || stationConfig.activeOrderTypes.length === 0) {
+            setActiveOrders([]);
+            return;
+        }
+
+        const timeLimit = stationConfig.activeOrdersTimeRange === '24h'
+            ? new Date(Date.now() - 24 * 60 * 60 * 1000)
+            : null;
+
+        const baseQueryConstraints = [
+            where('status', 'in', ['pending', 'preparing', 'verifying', 'on_the_way', 'ready']),
+            where('deliveryMethod', 'in', stationConfig.activeOrderTypes),
+            orderBy('createdAt', 'desc'),
+            limit(300)
+        ];
+
+        if (timeLimit) {
+            baseQueryConstraints.splice(2, 0, where('createdAt', '>=', timeLimit));
+        }
+
+        const qActiveOrders = role === 'superadmin'
+            ? query(collection(db, 'orders'), ...baseQueryConstraints)
+            : query(
+                collection(db, 'orders'),
+                where('processedBy.uid', '==', user?.uid),
+                ...baseQueryConstraints
+            );
+
+        const unsubActiveOrders = onSnapshot(qActiveOrders, (snapshot) => {
+            const orders = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+            setActiveOrders(orders);
+        }, (error) => {
+            console.error("Active Orders Fetch Error:", error);
+        });
+
+        return () => unsubActiveOrders();
+    }, [stationConfig.fetchActiveOrders, stationConfig.activeOrderTypes, stationConfig.activeOrdersTimeRange, user?.uid, role]);
+
+
 
     // Reactive Permission Check for Order Type
     // Automatically adjusts active order type and station defaults if permissions change
@@ -908,7 +916,16 @@ export default function OrderTaker() {
             </div>
             <OrderReceipts order={lastPlacedOrder} settings={settings || globalSettings} receiptSettings={receiptSettings} printType={activePrintType} />
             <PrintSettingsModal isOpen={showPrintSettings} onClose={() => setShowPrintSettings(false)} settings={printSettings} onSave={handleSavePrintSettings} />
-            {showActiveOrdersModal && <ActiveOrdersModal orders={activeOrders} onClose={() => setShowActiveOrdersModal(false)} onEdit={handleEditOrder} onPrint={handleManualPrint} />}
+            {showActiveOrdersModal && (
+                <ActiveOrdersModal
+                    orders={activeOrders}
+                    onClose={() => setShowActiveOrdersModal(false)}
+                    onEdit={handleEditOrder}
+                    onPrint={handleManualPrint}
+                    config={stationConfig}
+                    onUpdateConfig={handleSaveStationConfig}
+                />
+            )}
             <StationSettingsModal isOpen={showStationSettings} onClose={() => setShowStationSettings(false)} config={stationConfig} onSave={handleSaveStationConfig} deliveryMethodAccess={deliveryMethodAccess} />
             <ShortcutsHelpModal isOpen={showShortcutsHelp} onClose={() => setShowShortcutsHelp(false)} />
             {variantSelectionItem && <VariantSelectionModal item={variantSelectionItem} onClose={() => setVariantSelectionItem(null)} onSelect={(v) => variantSelectionItem && addToCart(variantSelectionItem, v)} cart={cart} />}
