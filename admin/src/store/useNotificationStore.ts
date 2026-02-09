@@ -52,15 +52,15 @@ export const useNotificationStore = create<NotificationStore>()(
 
             addNotification: (n) => {
                 const { notifications, settings, activeToasts } = get();
-                
+
                 // Use provided ID or generate one
                 const id = n.id || Math.random().toString(36).substring(2, 9);
-                
+
                 // CRITICAL: Check if an unread notification with same ID already exists
                 // This prevents stacking of the same warning on refresh
                 const existing = notifications.find(notif => notif.id === id);
                 if (existing && !existing.isRead) {
-                    return; 
+                    return;
                 }
 
                 const newNotification: Notification = {

@@ -215,10 +215,6 @@ const ServeQueueModal: FC<ServeQueueModalProps> = ({ orders, onClose, currentUse
                                                         )}
                                                     </div>
                                                 </div>
-                                                <div className="flex items-center gap-1.5 text-text-muted bg-dark/20 px-3 py-1.5 rounded-xl border border-border-subtle/50 shrink-0">
-                                                    <Clock size={12} />
-                                                    <span className="text-[10px] font-bold uppercase">{new Date(order.createdAt?.seconds * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
-                                                </div>
                                             </div>
 
                                             <div className="flex items-center gap-2 mb-4 border-b border-border-subtle/30 pb-4">
