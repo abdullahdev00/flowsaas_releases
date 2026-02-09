@@ -344,7 +344,12 @@ export default function OrderDetailsModal({ order: initialOrder, onClose }: Orde
                                     </h3>
                                     <div className="bg-surface-light rounded-2xl border border-border-subtle overflow-hidden">
                                         {timeline.map((entry: any, tIdx: number) => {
-                                            const entryDate = entry.at?.seconds ? new Date(entry.at.seconds * 1000) : new Date(entry.at);
+                                            const rawDate = entry.at || entry.timestamp || entry.timestampAt;
+                                            const entryDate = rawDate?.seconds ? new Date(rawDate.seconds * 1000) : (rawDate ? new Date(rawDate) : null);
+
+                                            // Safety Check: Prevent crash on invalid date
+                                            const isValidDate = entryDate instanceof Date && !isNaN(entryDate.getTime());
+
                                             const isFinal = tIdx === timeline.length - 1;
                                             return (
                                                 <div key={tIdx} className={`p-4 flex items-start gap-4 ${!isFinal ? 'border-b border-border-subtle' : ''}`}>
@@ -361,15 +366,21 @@ export default function OrderDetailsModal({ order: initialOrder, onClose }: Orde
                                                     <div className="flex-1 min-w-0">
                                                         <div className="flex items-center justify-between gap-2">
                                                             <p className="text-[10px] text-text-main font-black uppercase tracking-tight">
-                                                                {entry.status || entry.action?.replace('_', ' ')}
+                                                                {entry.status || entry.action?.replace(/_/g, ' ') || 'Record Update'}
                                                             </p>
                                                             <span className="text-[9px] text-text-muted font-bold uppercase tracking-widest">
-                                                                {new Intl.DateTimeFormat('en-US', { hour: '2-digit', minute: '2-digit', hour12: true }).format(entryDate)}
+                                                                {isValidDate
+                                                                    ? new Intl.DateTimeFormat('en-US', { hour: '2-digit', minute: '2-digit', hour12: true }).format(entryDate)
+                                                                    : 'Time N/A'}
                                                             </span>
                                                         </div>
                                                         <p className="text-[10px] text-text-muted font-medium">
                                                             Staff: <span className="text-text-muted/80 font-black uppercase tracking-tighter">{entry.user?.name || 'System'}</span>
-                                                            {entry.note && <span className="text-blue-400/60 italic ml-2 text-[9px]">({entry.note})</span>}
+                                                            {(entry.note || entry.message) && (
+                                                                <span className="text-blue-400/60 italic ml-2 text-[9px]">
+                                                                    ({entry.note || entry.message})
+                                                                </span>
+                                                            )}
                                                         </p>
                                                     </div>
                                                 </div>
@@ -417,6 +428,22 @@ export default function OrderDetailsModal({ order: initialOrder, onClose }: Orde
                                                 <span className={`text-xs font-black tracking-widest shrink-0 ${item.isGift ? 'text-green-500' : 'text-text-muted'}`}>
                                                     {item.isGift ? '0' : (item.price * item.quantity).toFixed(0)}
                                                 </span>
+                                            </div>
+
+                                            {/* Status indicators */}
+                                            <div className="flex items-center gap-3 pt-2 border-t border-border-subtle/30">
+                                                <div className="flex items-center gap-1.5">
+                                                    <div className={`size-1.5 rounded-full ${item.isReady || (item.readyQuantity === item.quantity) ? 'bg-primary' : 'bg-text-muted opacity-30'}`}></div>
+                                                    <span className={`text-[8px] font-black uppercase tracking-widest ${item.isReady || (item.readyQuantity === item.quantity) ? 'text-primary' : 'text-text-muted opacity-50'}`}>
+                                                        {item.isReady || (item.readyQuantity === item.quantity) ? 'Ready to Serve' : (item.readyQuantity > 0 ? `${item.readyQuantity}/${item.quantity} Ready` : 'Preparing')}
+                                                    </span>
+                                                </div>
+                                                <div className="flex items-center gap-1.5">
+                                                    <div className={`size-1.5 rounded-full ${item.isServed ? 'bg-green-500' : 'bg-text-muted opacity-30'}`}></div>
+                                                    <span className={`text-[8px] font-black uppercase tracking-widest ${item.isServed ? 'text-green-500' : 'text-text-muted opacity-50'}`}>
+                                                        {item.isServed ? 'Fully Served' : (item.servedQuantity > 0 ? `${item.servedQuantity}/${item.quantity} Served` : 'Pending Serve')}
+                                                    </span>
+                                                </div>
                                             </div>
 
                                             {/* Deal Contents Breakdown */}

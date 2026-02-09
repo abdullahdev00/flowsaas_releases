@@ -8,7 +8,7 @@ export default function NotificationToasts() {
     if (activeToasts.length === 0) return null;
 
     return (
-        <div className="fixed bottom-6 right-6 z-[9999] flex flex-col gap-4 w-full max-w-[400px] pointer-events-none">
+        <div className="fixed bottom-6 right-6 z-[100000] flex flex-col gap-4 w-full max-w-[400px] pointer-events-none">
             {activeToasts.map((toast) => (
                 <div
                     key={toast.id}
@@ -18,9 +18,9 @@ export default function NotificationToasts() {
                         <div className="p-4 flex gap-4">
                             {/* Icon Section */}
                             <div className={`size-12 rounded-2xl shrink-0 flex items-center justify-center border shadow-inner ${toast.type === 'error' ? 'bg-red-500/10 text-red-500 border-red-500/20' :
-                                    toast.type === 'warning' ? 'bg-yellow-500/10 text-yellow-500 border-yellow-500/20' :
-                                        toast.type === 'success' ? 'bg-green-500/10 text-green-500 border-green-500/20' :
-                                            'bg-primary/10 text-primary border-primary/20'
+                                toast.type === 'warning' ? 'bg-yellow-500/10 text-yellow-500 border-yellow-500/20' :
+                                    toast.type === 'success' ? 'bg-green-500/10 text-green-500 border-green-500/20' :
+                                        'bg-primary/10 text-primary border-primary/20'
                                 }`}>
                                 {toast.type === 'error' ? <AlertTriangle size={24} /> :
                                     toast.type === 'warning' ? <AlertTriangle size={24} /> :
@@ -68,9 +68,9 @@ export default function NotificationToasts() {
                         <div className="h-1 w-full bg-surface-lighter overflow-hidden">
                             <div
                                 className={`h-full animate-progress-shrink origin-left ${toast.type === 'error' ? 'bg-red-500' :
-                                        toast.type === 'warning' ? 'bg-yellow-500' :
-                                            toast.type === 'success' ? 'bg-green-500' :
-                                                'bg-primary'
+                                    toast.type === 'warning' ? 'bg-yellow-500' :
+                                        toast.type === 'success' ? 'bg-green-500' :
+                                            'bg-primary'
                                     }`}
                                 style={{ animationDuration: '6000ms' }}
                             />

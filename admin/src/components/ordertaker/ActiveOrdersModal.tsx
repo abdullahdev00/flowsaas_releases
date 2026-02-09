@@ -76,8 +76,10 @@ const ActiveOrdersModal: FC<ActiveOrdersModalProps> = ({ orders, onClose, onEdit
     // Auto-focus search and start voice on mount
     useEffect(() => {
         const timer = setTimeout(() => {
-            searchInputRef.current?.focus();
-            if (isSupported && !isSettingsOpen) {
+            if (config.autoFocusActiveOrders) {
+                searchInputRef.current?.focus();
+            }
+            if (isSupported && !isSettingsOpen && config.autoVoiceActiveOrders) {
                 startListening();
             }
         }, 300);
@@ -85,14 +87,14 @@ const ActiveOrdersModal: FC<ActiveOrdersModalProps> = ({ orders, onClose, onEdit
             clearTimeout(timer);
             stopListening();
         };
-    }, [isSupported]);
+    }, [isSupported, config.autoFocusActiveOrders, config.autoVoiceActiveOrders]);
 
-    // Re-focus search when opening manually (if it was hidden by settings)
+    // Re-focus search when closing settings
     useEffect(() => {
-        if (!isSettingsOpen) {
+        if (!isSettingsOpen && config.autoFocusActiveOrders) {
             searchInputRef.current?.focus();
         }
-    }, [isSettingsOpen]);
+    }, [isSettingsOpen, config.autoFocusActiveOrders]);
 
     // Keyboard Navigation & Shortcuts
     useEffect(() => {
@@ -260,17 +262,17 @@ const ActiveOrdersModal: FC<ActiveOrdersModalProps> = ({ orders, onClose, onEdit
                         <div className="flex-1 flex flex-col p-8 animate-in fade-in slide-in-from-bottom-4 duration-500 overflow-y-auto custom-scrollbar">
                             <div className="flex items-center justify-between mb-10 pb-6 border-b border-border-subtle">
                                 <div className="space-y-1">
-                                    <h3 className="text-xs font-black uppercase tracking-[0.2em] text-primary flex items-center gap-3">
-                                        <Settings size={14} />
-                                        Fetch Configuration
+                                    <h3 className="text-[10px] font-black uppercase tracking-[0.2em] text-primary flex items-center gap-3">
+                                        <Settings size={12} />
+                                        Cloud Sync
                                     </h3>
-                                    <p className="text-[8px] text-text-muted font-bold uppercase tracking-widest leading-none">Control which orders are synced from cloud</p>
+                                    <p className="text-[7px] text-text-muted font-bold uppercase tracking-widest leading-none">Enable live order updates</p>
                                 </div>
                                 <button
                                     onClick={() => onUpdateConfig({ ...config, fetchActiveOrders: !config.fetchActiveOrders })}
-                                    className={`relative w-12 h-6 rounded-full transition-all duration-300 ${config.fetchActiveOrders ? 'bg-primary' : 'bg-surface-lighter border border-border-subtle'}`}
+                                    className={`relative w-10 min-w-[40px] h-5 rounded-full transition-all duration-300 ${config.fetchActiveOrders ? 'bg-primary' : 'bg-surface-lighter border border-border-subtle'}`}
                                 >
-                                    <div className={`absolute top-1 w-4 h-4 rounded-full transition-all duration-300 ${config.fetchActiveOrders ? 'left-7 bg-black' : 'left-1 bg-text-muted'}`} />
+                                    <div className={`absolute top-1 w-3 h-3 rounded-full transition-all duration-300 ${config.fetchActiveOrders ? 'left-6 bg-white shadow-sm' : 'left-1 bg-text-muted'}`} />
                                 </button>
                             </div>
 
@@ -323,6 +325,40 @@ const ActiveOrdersModal: FC<ActiveOrdersModalProps> = ({ orders, onClose, onEdit
                                 })}
                             </div>
 
+                            <div className="mt-8 space-y-4 pt-6 border-t border-border-subtle">
+                                <h4 className="text-[10px] font-black uppercase tracking-[0.2em] text-text-muted mb-2">Automation & Focus</h4>
+
+                                <button
+                                    onClick={() => onUpdateConfig({ ...config, autoFocusActiveOrders: !config.autoFocusActiveOrders })}
+                                    className={`w-full flex items-center justify-between p-4 rounded-2xl border transition-all cursor-pointer ${config.autoFocusActiveOrders ? 'bg-primary/5 border-primary/30' : 'bg-surface-light border-border-subtle hover:border-text-muted/30'}`}
+                                >
+                                    <div className="flex items-center gap-3">
+                                        <div className={`size-8 rounded-lg flex items-center justify-center ${config.autoFocusActiveOrders ? 'bg-primary text-black' : 'bg-surface-lighter text-text-muted'}`}>
+                                            <Search size={14} />
+                                        </div>
+                                        <span className="text-[10px] font-black uppercase tracking-widest">Auto Focus Search</span>
+                                    </div>
+                                    <div className={`w-10 h-5 rounded-full relative transition-all ${config.autoFocusActiveOrders ? 'bg-primary' : 'bg-surface-lighter'}`}>
+                                        <div className={`absolute top-1 size-3 rounded-full bg-white transition-all ${config.autoFocusActiveOrders ? 'right-1' : 'left-1'}`} />
+                                    </div>
+                                </button>
+
+                                <button
+                                    onClick={() => onUpdateConfig({ ...config, autoVoiceActiveOrders: !config.autoVoiceActiveOrders })}
+                                    className={`w-full flex items-center justify-between p-4 rounded-2xl border transition-all cursor-pointer ${config.autoVoiceActiveOrders ? 'bg-primary/5 border-primary/30' : 'bg-surface-light border-border-subtle hover:border-text-muted/30'}`}
+                                >
+                                    <div className="flex items-center gap-3">
+                                        <div className={`size-8 rounded-lg flex items-center justify-center ${config.autoVoiceActiveOrders ? 'bg-primary text-black' : 'bg-surface-lighter text-text-muted'}`}>
+                                            <Mic size={14} />
+                                        </div>
+                                        <span className="text-[10px] font-black uppercase tracking-widest">Auto Start Voice</span>
+                                    </div>
+                                    <div className={`w-10 h-5 rounded-full relative transition-all ${config.autoVoiceActiveOrders ? 'bg-primary' : 'bg-surface-lighter'}`}>
+                                        <div className={`absolute top-1 size-3 rounded-full bg-white transition-all ${config.autoVoiceActiveOrders ? 'right-1' : 'left-1'}`} />
+                                    </div>
+                                </button>
+                            </div>
+
                             {!config.fetchActiveOrders && (
                                 <div className="mt-8 p-5 bg-orange-500/5 border border-orange-500/10 rounded-2xl text-center">
                                     <p className="text-[9px] text-orange-400 font-bold uppercase tracking-widest animate-pulse">Orders will not be fetched from cloud while disabled.</p>
@@ -366,8 +402,15 @@ const ActiveOrdersModal: FC<ActiveOrdersModalProps> = ({ orders, onClose, onEdit
                                                     </span>
                                                 )}
                                             </div>
-                                            <p className="text-[10px] text-text-muted font-bold uppercase tracking-widest">
+                                            <p className="text-[10px] text-text-muted font-bold uppercase tracking-widest flex items-center gap-2">
                                                 {order.contactInfo?.fullName || 'Customer'} • Rs. {order.total?.toFixed(0) || '0'}
+                                                <span className={`text-[7px] px-1.5 py-0.5 rounded-md border ${order.status === 'cooking' ? 'bg-orange-500/10 border-orange-500/20 text-orange-400' :
+                                                    order.status === 'ready' ? 'bg-green-500/10 border-green-500/20 text-green-500' :
+                                                        order.status === 'pending' ? 'bg-blue-500/10 border-blue-500/20 text-blue-400' :
+                                                            'bg-surface border-border-subtle text-text-muted'
+                                                    }`}>
+                                                    {order.status || 'Active'}
+                                                </span>
                                             </p>
                                             <p className="text-[9px] text-text-muted italic">
                                                 {order.items?.length || 0} Items • {order.createdAt?.seconds ? new Date(order.createdAt.seconds * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : 'Just now'}

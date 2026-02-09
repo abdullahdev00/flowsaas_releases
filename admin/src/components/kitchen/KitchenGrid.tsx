@@ -1,24 +1,13 @@
 import { ChefHat, SearchX } from 'lucide-react';
 import { KitchenOrderCard } from './KitchenOrderCard';
 
-interface KitchenOrder {
-    id: string;
-    items: any[];
-    status: 'pending' | 'cooking' | 'ready';
-    createdAt: any;
-    tableNumber?: string;
-    deliveryMethod: string;
-    contactInfo?: {
-        fullName: string;
-    };
-}
+import type { KitchenOrder } from '../../pages/Kitchen';
 
 interface KitchenGridProps {
     orders: KitchenOrder[];
     onUpdateStatus: (orderId: string, newStatus: string) => Promise<void>;
     onToggleItemReady: (orderId: string, itemIdx: number) => Promise<void>;
     onFinishAction: (orderId: string) => Promise<void>;
-    printedOrders?: Record<string, boolean>;
     targetTime: number;
     isSidebarVisible: boolean;
     selectedIndex?: number;
@@ -30,7 +19,6 @@ export const KitchenGrid: React.FC<KitchenGridProps> = ({
     onUpdateStatus,
     onToggleItemReady,
     onFinishAction,
-    printedOrders = {},
     targetTime,
     isSidebarVisible,
     selectedIndex = -1,
@@ -49,7 +37,6 @@ export const KitchenGrid: React.FC<KitchenGridProps> = ({
                             onUpdateStatus={onUpdateStatus}
                             onToggleItemReady={onToggleItemReady}
                             onFinishAction={onFinishAction}
-                            isPrinted={!!printedOrders[order.id]}
                             targetTime={targetTime}
                             isFocused={index === selectedIndex}
                         />

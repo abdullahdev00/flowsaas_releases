@@ -65,6 +65,8 @@ interface PosHeaderProps {
     onUpdateCustomer?: () => void;
     isUpdatingCustomer?: boolean;
     customerActionStatus?: 'idle' | 'loading' | 'success' | 'error';
+    onShowServeQueue?: () => void;
+    readyOrdersCount?: number;
 }
 
 const PosHeader: FC<PosHeaderProps> = ({
@@ -101,7 +103,9 @@ const PosHeader: FC<PosHeaderProps> = ({
     isCreatingCustomer,
     onUpdateCustomer,
     isUpdatingCustomer,
-    customerActionStatus = 'idle'
+    customerActionStatus = 'idle',
+    onShowServeQueue,
+    readyOrdersCount = 0
 }) => {
     const [focusedIndex, setFocusedIndex] = useState(-1);
     const [activeSpeechField, setActiveSpeechField] = useState<string | null>(null);
@@ -282,6 +286,19 @@ const PosHeader: FC<PosHeaderProps> = ({
                             )}
                         </button>
 
+                        <button
+                            onClick={onShowServeQueue}
+                            className={`relative flex items-center gap-2.5 px-4 lg:px-5 py-3 lg:py-3.5 border border-border-subtle rounded-xl transition-all cursor-pointer group ${readyOrdersCount > 0 ? 'bg-primary/20 text-primary border-primary animate-pulse shadow-lg shadow-primary/20' : 'bg-surface-light text-text-muted hover:text-text-main'}`}
+                        >
+                            <Utensils className={`w-4 h-4 ${readyOrdersCount > 0 ? '' : 'group-hover:rotate-12 transition-transform'}`} />
+                            <span className="text-[11px] font-black uppercase tracking-widest">Serve</span>
+                            {readyOrdersCount > 0 && (
+                                <span className="absolute -top-1 -right-1 size-5 bg-red-500 text-white font-black text-[10px] flex items-center justify-center rounded-full shadow-lg shadow-red-500/20">
+                                    {readyOrdersCount}
+                                </span>
+                            )}
+                        </button>
+
                         {orderType === 'dine_in' && stationConfig.requireTableForDineIn && tables.length > 0 && (
                             <div className="flex items-center gap-2 px-1">
                                 <span className="text-[8px] font-black text-gray-500 uppercase tracking-widest whitespace-nowrap">TABLE:</span>
@@ -349,7 +366,7 @@ const PosHeader: FC<PosHeaderProps> = ({
                         {isFullScreen ? <Minimize className="w-4 h-4 lg:w-[18px] lg:h-[18px]" /> : <Maximize className="w-4 h-4 lg:w-[18px] lg:h-[18px]" />}
                     </button>
                 </div>
-            </div>
+            </div >
 
             {!isDetailsHidden && (
                 <div className="flex flex-col gap-2.5 lg:gap-4 animate-in fade-in slide-in-from-top-2 duration-300">
@@ -557,7 +574,7 @@ const PosHeader: FC<PosHeaderProps> = ({
                     </div>
                 </div>
             )}
-        </div>
+        </div >
     );
 };
 

@@ -1,28 +1,14 @@
 import React, { useState } from 'react';
-import { Printer, Clock, X, Check, Flame, CheckCircle2 } from 'lucide-react';
+import { Clock, X, Check, Flame, CheckCircle2 } from 'lucide-react';
 import { Timestamp } from 'firebase/firestore';
 
-interface KitchenOrder {
-    id: string;
-    orderNumber?: string;
-    items: any[];
-    status: 'pending' | 'cooking' | 'ready';
-    createdAt: any;
-    tableNumber?: string;
-    deliveryMethod: string;
-    contactInfo?: {
-        fullName: string;
-    };
-    _originalItemsCount?: number;
-    _globalReadyCount?: number;
-}
+import type { KitchenOrder } from '../../pages/Kitchen';
 
 interface KitchenOrderCardProps {
     order: KitchenOrder;
     onUpdateStatus: (orderId: string, newStatus: string) => Promise<void>;
     onToggleItemReady: (orderId: string, itemIdx: number) => Promise<void>;
     onFinishAction: (orderId: string) => Promise<void>;
-    isPrinted?: boolean;
     targetTime: number;
     isFocused?: boolean;
 }
@@ -32,7 +18,6 @@ export const KitchenOrderCard: React.FC<KitchenOrderCardProps> = ({
     onUpdateStatus,
     onToggleItemReady,
     onFinishAction,
-    isPrinted = false,
     targetTime,
     isFocused = false
 }) => {
@@ -44,11 +29,25 @@ export const KitchenOrderCard: React.FC<KitchenOrderCardProps> = ({
         if (!timestamp) return '0m';
         const now = new Date();
         const created = timestamp instanceof Timestamp ? timestamp.toDate() : new Date(timestamp);
-        const diff = Math.floor((now.getTime() - created.getTime()) / 60000);
-        return `${diff}m`;
+        const totalMinutes = Math.floor((now.getTime() - created.getTime()) / 60000);
+
+        if (totalMinutes < 60) return `${totalMinutes}m`;
+
+        const hours = Math.floor(totalMinutes / 60);
+        if (hours < 24) return `${hours}h`;
+
+        const days = Math.floor(hours / 24);
+        return `${days}d`;
     };
 
-    const waitTime = parseInt(getTimeElapsed(order.createdAt));
+    const getMinutesElapsed = (timestamp: any) => {
+        if (!timestamp) return 0;
+        const now = new Date();
+        const created = timestamp instanceof Timestamp ? timestamp.toDate() : new Date(timestamp);
+        return Math.floor((now.getTime() - created.getTime()) / 60000);
+    };
+
+    const waitTime = getMinutesElapsed(order.createdAt);
     const isDelayed = waitTime >= targetTime;
     const isWarning = waitTime >= (targetTime * 0.7); // Warning at 70% of target time
     const readyCount = order.items.filter(i => i.isReady).length;
@@ -67,33 +66,22 @@ export const KitchenOrderCard: React.FC<KitchenOrderCardProps> = ({
                 } ${isDelayed ? 'ring-1 ring-danger/30' : ''} ${isFocused ? 'ring-4 ring-primary shadow-2xl scale-[1.02] z-10' : ''}`}
         >
             {/* Order Header */}
-            <div className={`p-5 flex justify-between items-start ${order.status === 'cooking' ? 'bg-primary/5' : 'bg-surface-light/30'
+            <div className={`p-5 flex justify-between items-center ${order.status === 'cooking' ? 'bg-primary/5' : 'bg-surface-light/30'
                 }`}>
                 <div className="flex flex-col">
-                    <div className="flex items-center gap-2 mb-1">
-                        <span className="text-[10px] font-black text-text-muted uppercase tracking-widest">Ticket</span>
-                        <span className="text-sm font-black text-text-main uppercase tracking-tighter">#{order.orderNumber?.toString().padStart(3, '0') ?? order.id.slice(-6).toUpperCase()}</span>
-                    </div>
                     <div className="flex items-center gap-2">
-                        {order.deliveryMethod === 'dine_in' ? (
-                            <div className="bg-primary text-black text-[9px] font-black uppercase px-2 py-0.5 rounded-full">
-                                Table {order.tableNumber}
-                            </div>
-                        ) : (
-                            <div className="bg-surface-lighter border border-border-subtle text-text-muted text-[9px] font-black uppercase px-2 py-0.5 rounded-full">
-                                {order.deliveryMethod}
-                            </div>
-                        )}
-                        {isPrinted && (
-                            <div className="bg-green-500/10 text-green-500 text-[8px] font-black uppercase px-2 py-0.5 rounded-full flex items-center gap-1 border border-green-500/20">
-                                <Printer className="size-3" />
-                                KOT Printed
-                            </div>
-                        )}
+                        <span className="text-xl font-black text-text-main uppercase tracking-tighter shadow-sm">
+                            #{order.orderNumber?.toString().padStart(3, '0') ?? order.id.slice(-6).toUpperCase()}
+                            <span className="ml-2 text-[10px] text-text-muted font-black tracking-[0.2em] border-l border-border-subtle pl-2">
+                                {order.deliveryMethod === 'dine_in'
+                                    ? (order.tableNumber ? `TABLE ${order.tableNumber}` : 'DINE-IN')
+                                    : order.deliveryMethod.toUpperCase()}
+                            </span>
+                        </span>
                     </div>
                 </div>
 
-                <div className={`flex flex-col items-end gap-1 ${isDelayed ? 'text-danger' :
+                <div className={`flex flex-col items-end ${isDelayed ? 'text-danger' :
                     isWarning ? 'text-amber-500' :
                         'text-primary'
                     }`}>
@@ -102,7 +90,7 @@ export const KitchenOrderCard: React.FC<KitchenOrderCardProps> = ({
                         {getTimeElapsed(order.createdAt)}
                     </div>
                     <span className="text-[8px] font-black uppercase tracking-widest opacity-60">
-                        {isDelayed ? 'Delayed' : isWarning ? 'Status: Amber' : 'Elapsed Time'}
+                        {isDelayed ? 'Delayed' : isWarning ? 'Amber' : 'Time'}
                     </span>
                 </div>
             </div>
@@ -158,7 +146,7 @@ export const KitchenOrderCard: React.FC<KitchenOrderCardProps> = ({
 
                             <div className="flex items-start gap-4 flex-1">
                                 <div className={`px-2 min-w-[32px] h-8 rounded-lg border flex items-center justify-center font-black text-xs italic transition-all ${item.isReady ? 'bg-primary border-primary text-black' : 'bg-surface-light border-border-subtle text-primary'}`}>
-                                    {item.readyQuantity && item.readyQuantity < item.quantity
+                                    {(!item.isReady && item.readyQuantity && item.readyQuantity < item.quantity)
                                         ? `${item.readyQuantity} / ${item.quantity}`
                                         : `${item.quantity}x`
                                     }

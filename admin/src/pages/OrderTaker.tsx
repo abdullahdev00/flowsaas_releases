@@ -27,6 +27,7 @@ import PosHeader from '../components/ordertaker/PosHeader';
 import ProductMenu from '../components/ordertaker/ProductMenu';
 import CartSection from '../components/ordertaker/CartSection';
 import ActiveOrdersModal from '../components/ordertaker/ActiveOrdersModal';
+import ServeQueueModal from '../components/ordertaker/ServeQueueModal';
 import VariantSelectionModal from '../components/ordertaker/VariantSelectionModal';
 import { PrintSettingsModal } from '../components/ordertaker/PrintSettingsModal';
 import StationSettingsModal from '../components/ordertaker/StationSettingsModal';
@@ -59,6 +60,7 @@ export default function OrderTaker() {
     const [orderType, setOrderType] = useState<OrderType>('dine_in');
     const [tableNumber, setTableNumber] = useState('');
     const [selectedCustomer, setSelectedCustomer] = useState<Customer | null>(null);
+    const [assignToMe, setAssignToMe] = useState(() => localStorage.getItem('pos_assign_to_me') === 'true');
     const [isPlacing, setIsPlacing] = useState(false);
     const [orderSuccess, setOrderSuccess] = useState(false);
     const [showCustomerSearch, setShowCustomerSearch] = useState(false);
@@ -71,6 +73,7 @@ export default function OrderTaker() {
     const [originalOrder, setOriginalOrder] = useState<any>(null);
     const [variantSelectionItem, setVariantSelectionItem] = useState<MenuItem | null>(null);
     const [showStationSettings, setShowStationSettings] = useState(false);
+    const [showServeQueue, setShowServeQueue] = useState(false);
     const [alertModal, setAlertModal] = useState<{ isOpen: boolean; title: string; message: string; type?: 'error' | 'warning' | 'success' }>({
         isOpen: false, title: '', message: '', type: 'warning'
     });
@@ -86,7 +89,15 @@ export default function OrderTaker() {
         fetchActiveOrders: true,
         activeOrderTypes: ['dine_in'] as string[],
         activeOrdersTimeRange: '24h' as '24h' | 'all',
+        defaultAssignToMe: false,
+        hideAssignToMe: false,
+        readyNotifications: true,
+        showReadyToasts: true,
+        autoFocusActiveOrders: true,
+        autoVoiceActiveOrders: true
     });
+
+    const prevOrdersRef = useRef<Record<string, any>>({});
 
     const [printSettings, setPrintSettings] = useState<any>({
         receipt: { dine_in: true, pickup: true, delivery: true, kiosk: true },
@@ -105,6 +116,14 @@ export default function OrderTaker() {
     const [activeTab, setActiveTab] = useState<'menu' | 'cart'>('menu');
     const [isFullScreen, setIsFullScreen] = useState(false);
     const [isDetailsHidden, setIsDetailsHidden] = useState(() => localStorage.getItem('pos_details_hidden') === 'true');
+
+    // Waiter-Pilot: Count of orders ready to be served by current user
+    const readyOrdersCount = useMemo(() => {
+        return activeOrders.filter(o =>
+            (o.status === 'ready' || o.status === 'out_for_delivery') &&
+            (o.riderId === user?.uid || o.riderId === user?.email)
+        ).length;
+    }, [activeOrders, user, stationConfig.readyNotifications]);
 
     // KEYBOARD SHORTCUTS IMPLEMENTATION
     useKeyboardShortcuts({
@@ -187,18 +206,6 @@ export default function OrderTaker() {
 
         const unsubSettings = onSnapshot(doc(db, 'settings', 'restaurant'), (doc) => { if (doc.exists()) setSettings(doc.data()); });
 
-        // Load station config and handle permission-based defaults
-        const savedStationConfig = localStorage.getItem('pos_station_config');
-        if (savedStationConfig) {
-            try {
-                const parsed = JSON.parse(savedStationConfig);
-                setStationConfig(prev => ({ ...prev, ...parsed }));
-                if (parsed.defaultPaymentMethod) setPaymentMethod(parsed.defaultPaymentMethod);
-                if (parsed.defaultOrderType) setOrderType(parsed.defaultOrderType);
-                if (parsed.defaultPaymentPaid !== undefined) setIsPaid(parsed.defaultPaymentPaid);
-            } catch (e) { }
-        }
-
         const savedPrintSettings = localStorage.getItem('pos_print_settings');
         if (savedPrintSettings) { try { setPrintSettings(JSON.parse(savedPrintSettings)); } catch (e) { } }
 
@@ -210,6 +217,50 @@ export default function OrderTaker() {
             document.removeEventListener('mousedown', handleClickOutside);
         };
     }, []);
+
+    useEffect(() => {
+        localStorage.setItem('pos_assign_to_me', assignToMe.toString());
+    }, [assignToMe]);
+
+    // Station Config Lifecycle
+    useEffect(() => {
+        const stored = localStorage.getItem('pos_station_config');
+        if (stored) {
+            try {
+                const parsed = JSON.parse(stored);
+                const mergedConfig = { ...stationConfig, ...parsed };
+                setStationConfig(mergedConfig);
+
+                // Set initial operational states based on config
+                if (mergedConfig.defaultOrderType) setOrderType(mergedConfig.defaultOrderType);
+                if (mergedConfig.defaultPaymentMethod) setPaymentMethod(mergedConfig.defaultPaymentMethod);
+                if (mergedConfig.defaultPaymentPaid !== undefined) setIsPaid(mergedConfig.defaultPaymentPaid);
+
+                // Important: Initialize assignment based on config
+                if (mergedConfig.defaultAssignToMe !== undefined) {
+                    setAssignToMe(mergedConfig.defaultAssignToMe);
+                }
+            } catch (e) {
+                console.error("Config Initialization Error:", e);
+            }
+        }
+    }, []);
+
+    const playReadySound = () => {
+        if (!stationConfig.readyNotifications) return;
+        const audio = new Audio('https://assets.mixkit.co/active_storage/sfx/2869/2869-preview.mp3');
+        audio.play().catch(e => console.log('Audio playback blocked:', e));
+    };
+
+    const handleSaveStationConfig = (newConfig: any) => {
+        setStationConfig(newConfig);
+        localStorage.setItem('pos_station_config', JSON.stringify(newConfig));
+
+        // Proactive update: If default assignment was changed in settings, update current cart state
+        if (newConfig.defaultAssignToMe !== undefined) {
+            setAssignToMe(newConfig.defaultAssignToMe);
+        }
+    };
 
     // SEPARATE EFFECT FOR ACTIVE ORDERS (to respond to settings changes)
     useEffect(() => {
@@ -223,7 +274,7 @@ export default function OrderTaker() {
             : null;
 
         const baseQueryConstraints = [
-            where('status', 'in', ['pending', 'preparing', 'verifying', 'on_the_way', 'ready']),
+            where('status', 'in', ['pending', 'preparing', 'cooking', 'verifying', 'on_the_way', 'out_for_delivery', 'ready']),
             where('deliveryMethod', 'in', stationConfig.activeOrderTypes),
             orderBy('createdAt', 'desc'),
             limit(300)
@@ -243,6 +294,54 @@ export default function OrderTaker() {
 
         const unsubActiveOrders = onSnapshot(qActiveOrders, (snapshot) => {
             const orders = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+
+            // 🔔 Notification Logic
+            if (stationConfig.readyNotifications && Object.keys(prevOrdersRef.current).length > 0) {
+                orders.forEach((order: any) => {
+                    const prevOrder = prevOrdersRef.current[order.id];
+                    if (!prevOrder) return;
+
+                    // 1. Order became READY
+                    if (order.status === 'ready' && prevOrder.status !== 'ready') {
+                        addNotification({
+                            title: `Order #${order.orderNumber || order.id.slice(-4)} Ready`,
+                            message: `Order for ${order.contactInfo?.fullName || 'Walk-in'} is ready to serve!`,
+                            type: 'success',
+                            persistent: true
+                        });
+                        playReadySound();
+                    }
+                    // 2. Individual Item became READY (notify for each item that wasn't ready before)
+                    else {
+                        order.items?.forEach((item: any, idx: number) => {
+                            const prevItem = prevOrder.items?.[idx];
+                            // Check if item just became ready now
+                            if (item.isReady && !prevItem?.isReady) {
+                                if (stationConfig.showReadyToasts) {
+                                    addNotification({
+                                        title: `Ready: ${item.title}`,
+                                        message: `Item in Order #${order.orderNumber || order.id.slice(-4)} is ready.`,
+                                        type: 'info',
+                                        persistent: false
+                                    });
+                                }
+                                playReadySound();
+                            }
+                        });
+                    }
+                });
+            }
+
+            // Sync prevOrdersRef for next snapshot
+            const newPrefs: Record<string, any> = {};
+            orders.forEach((o: any) => {
+                newPrefs[o.id] = {
+                    ...o,
+                    items: o.items?.map((i: any) => ({ ...i }))
+                };
+            });
+            prevOrdersRef.current = newPrefs;
+
             setActiveOrders(orders);
         }, (error) => {
             console.error("Active Orders Fetch Error:", error);
@@ -439,7 +538,6 @@ export default function OrderTaker() {
 
     const handleCancelEdit = () => { setEditingOrderId(null); setOriginalOrder(null); setCart([]); setTableNumber(''); setFormData({ fullName: '', phoneNumber: '', whatsappNumber: '', address: '' }); setIsPaid(stationConfig.defaultPaymentPaid); setPaymentMethod(stationConfig.defaultPaymentMethod); };
     const handleSavePrintSettings = (s: any) => { setPrintSettings(s); localStorage.setItem('pos_print_settings', JSON.stringify(s)); };
-    const handleSaveStationConfig = (c: any) => { setStationConfig(c); localStorage.setItem('pos_station_config', JSON.stringify(c)); if (cart.length === 0) { setIsPaid(c.defaultPaymentPaid); setPaymentMethod(c.defaultPaymentMethod); if (c.defaultOrderType) setOrderType(c.defaultOrderType); } };
     const handleManualPrint = (o: any, forceTarget?: 'customer' | 'kot' | 'all') => {
         if (forceTarget) {
             handlePrint(o, forceTarget);
@@ -605,7 +703,12 @@ export default function OrderTaker() {
         setIsPlacing(true);
 
         try {
-            const staff = { uid: user?.uid || 'unknown', name: name || user?.displayName || user?.email?.split('@')[0] || 'Staff', email: user?.email || 'N/A' };
+            const staff = {
+                uid: user?.uid || 'unknown',
+                name: name || user?.displayName || user?.email?.split('@')[0] || 'Staff',
+                email: user?.email || 'N/A',
+                role: role || 'waiter'
+            };
             const finalFullName = selectedCustomer ? selectedCustomer.displayName : (formData.fullName || 'Counter Customer');
             const finalPhone = selectedCustomer ? selectedCustomer.phoneNumber : (formData.phoneNumber || '0000000000');
             const finalWhatsapp = selectedCustomer ? selectedCustomer.whatsappNumber : (formData.whatsappNumber || '0000000000');
@@ -676,6 +779,13 @@ export default function OrderTaker() {
                 tableNumber: orderType === 'dine_in' ? tableNumber : null,
                 updatedAt: serverTimestamp()
             };
+
+            // Rider Assignment (Waiter-Pilot Logic)
+            if (assignToMe) {
+                (baseOrderData as any).riderId = staff.uid;
+                (baseOrderData as any).riderName = staff.name;
+                (baseOrderData as any).riderRole = staff.role;
+            }
 
             // Trigger Print & Clear UI (After confirmed number)
             const sR = printSettings.receipt[orderType as keyof typeof printSettings.receipt];
@@ -836,7 +946,7 @@ export default function OrderTaker() {
     return (
         <div className={`
             ${isFullScreen
-                ? 'fixed inset-0 z-[9999] bg-dark p-2 lg:p-6 flex flex-col lg:grid lg:grid-cols-[1fr_350px] xxl:grid-cols-[1fr_450px] h-screen w-screen'
+                ? 'fixed inset-0 z-[9999] bg-dark p-2 lg:p-6 flex flex-col lg:grid lg:grid-cols-[1fr_350px] xxl:grid-cols-[1fr_450px] h-[100dvh] w-screen overflow-hidden'
                 : 'flex flex-col lg:grid lg:grid-cols-[1fr_350px] xxl:grid-cols-[1fr_400px] h-full lg:h-[calc(100vh-120px)] pb-10 lg:pb-0'
             } 
             gap-2 lg:gap-6 animate-in fade-in slide-in-from-bottom-4 duration-700 w-full max-w-full overflow-hidden no-scrollbar
@@ -866,6 +976,8 @@ export default function OrderTaker() {
                         searchRef={searchRef as React.RefObject<HTMLDivElement>}
                         onShowActiveOrders={() => setShowActiveOrdersModal(true)}
                         activeOrdersCount={activeOrders.length}
+                        onShowServeQueue={() => setShowServeQueue(true)}
+                        readyOrdersCount={readyOrdersCount}
                         isEditing={!!editingOrderId}
                         onCancelEdit={handleCancelEdit}
                         isFullScreen={isFullScreen}
@@ -912,6 +1024,8 @@ export default function OrderTaker() {
                     isEditing={!!editingOrderId}
                     onOpenPrintSettings={() => setShowPrintSettings(true)}
                     stationConfig={stationConfig}
+                    assignToMe={assignToMe}
+                    setAssignToMe={setAssignToMe}
                 />
             </div>
             <OrderReceipts order={lastPlacedOrder} settings={settings || globalSettings} receiptSettings={receiptSettings} printType={activePrintType} />
@@ -922,6 +1036,15 @@ export default function OrderTaker() {
                     onClose={() => setShowActiveOrdersModal(false)}
                     onEdit={handleEditOrder}
                     onPrint={handleManualPrint}
+                    config={stationConfig}
+                    onUpdateConfig={handleSaveStationConfig}
+                />
+            )}
+            {showServeQueue && (
+                <ServeQueueModal
+                    orders={activeOrders}
+                    onClose={() => setShowServeQueue(false)}
+                    currentUser={{ uid: user?.uid, email: user?.email, displayName: name || user?.displayName }}
                     config={stationConfig}
                     onUpdateConfig={handleSaveStationConfig}
                 />

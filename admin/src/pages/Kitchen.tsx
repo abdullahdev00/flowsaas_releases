@@ -24,11 +24,13 @@ import { isPrinterActive } from '../utils/printer';
 import { PrinterConnectionModal } from '../components/common/PrinterConnectionModal';
 import { processOrderInventory } from '../utils/inventory_control';
 import { useKeyboardShortcuts } from '../hooks/useKeyboardShortcuts';
+import { Eye } from 'lucide-react';
 
 export interface KitchenOrder {
     id: string;
+    orderNumber?: string;
     items: any[];
-    status: 'pending' | 'cooking' | 'ready';
+    status: 'pending' | 'cooking' | 'ready' | 'out_for_delivery';
     createdAt: any;
     tableNumber?: string;
     deliveryMethod: string;
@@ -40,6 +42,10 @@ export interface KitchenOrder {
     categories?: string[];
     _originalItemsCount?: number;
     _globalReadyCount?: number;
+    riderId?: string;
+    riderName?: string;
+    riderPaymentStatus?: string;
+    paymentStatus?: string;
 }
 
 export default function Kitchen() {
@@ -63,6 +69,9 @@ export default function Kitchen() {
     const [isPrinterModalOpen, setIsPrinterModalOpen] = useState(false);
     const [showSummary, setShowSummary] = useState(() => {
         return localStorage.getItem('kitchen_show_summary') !== 'false'; // Default to true
+    });
+    const [showHeader, setShowHeader] = useState(() => {
+        return localStorage.getItem('kitchen_show_header') !== 'false'; // Default to true
     });
     const [ghostOrders, setGhostOrders] = useState<KitchenOrder[]>([]);
     const [selectedIndex, setSelectedIndex] = useState(0);
@@ -95,8 +104,6 @@ export default function Kitchen() {
     };
 
     useEffect(() => {
-        setLoading(true);
-
         const buildQuery = () => {
             let activeCategories: string[] = [];
             if (selectedSectionId && sections.length > 0) {
@@ -326,6 +333,7 @@ export default function Kitchen() {
             newItems[itemIdx] = {
                 ...newItems[itemIdx],
                 isReady: !newItems[itemIdx].isReady,
+                readyQuantity: !newItems[itemIdx].isReady ? newItems[itemIdx].quantity : 0, // Set readyQuantity to total quantity when marking as ready
                 readyAt: !newItems[itemIdx].isReady ? new Date() : null,
                 readyBy: !newItems[itemIdx].isReady ? {
                     uid: staffInfo.uid,
@@ -335,23 +343,34 @@ export default function Kitchen() {
 
             const allReady = newItems.every((item: any) => item.isReady);
 
+            const isAutoDispatched = allReady && order.riderId;
+            const finalStatus = isAutoDispatched ? 'out_for_delivery' : (allReady ? 'ready' : (order.status === 'pending' ? 'cooking' : order.status));
+
             // PROJECT AND GHOST BEFORE NETWORK CALL IF BECOMING READY
             if (allReady) {
-                setGhostOrders(prev => [...prev, { ...order, status: 'ready', items: newItems } as KitchenOrder]);
+                setGhostOrders(prev => [...prev, { ...order, status: finalStatus, items: newItems } as KitchenOrder]);
             }
 
             const orderRef = doc(db, 'orders', orderId);
             const updateData: any = {
                 items: newItems,
-                status: allReady ? 'ready' : (order.status === 'pending' ? 'cooking' : order.status),
-                updatedAt: new Date(),
+                status: finalStatus,
+                updatedAt: serverTimestamp(),
                 timeline: arrayUnion({
-                    status: allReady ? 'ready' : (order.status === 'pending' ? 'cooking' : order.status),
+                    status: finalStatus,
                     at: new Date(),
                     user: { uid: staffInfo.uid, name: staffInfo.name },
-                    note: `Item ${itemIdx + 1} marked as ${!newItems[itemIdx].isReady ? 'pending' : 'ready'}`
+                    note: isAutoDispatched
+                        ? 'Order items ready & auto-dispatched to assigned staff'
+                        : `Item ${itemIdx + 1} marked as ${!newItems[itemIdx].isReady ? 'pending' : 'ready'}`
                 })
             };
+
+            if (isAutoDispatched) {
+                updateData.dispatchedBy = staffInfo;
+                updateData.pickedAt = serverTimestamp();
+                updateData.riderPaymentStatus = order.paymentStatus === 'paid' ? 'settled' : 'pending';
+            }
 
             if (allReady) updateData.readyBy = staffInfo;
             if (!allReady && order.status === 'pending') updateData.cookingBy = staffInfo;
@@ -397,6 +416,7 @@ export default function Kitchen() {
                     return {
                         ...item,
                         isReady: true,
+                        readyQuantity: item.quantity, // Set readyQuantity to total quantity when marking as ready
                         readyAt: item.readyAt || new Date(),
                         readyBy: item.readyBy || staffInfo
                     };
@@ -406,26 +426,37 @@ export default function Kitchen() {
 
             const isFinishedGlobally = newItems.every((item: any) => item.isReady);
 
+            const isAutoDispatched = isFinishedGlobally && orderData.riderId;
+            const finalStatus = isAutoDispatched ? 'out_for_delivery' : (isFinishedGlobally ? 'ready' : 'cooking');
+
             // PROJECT AND GHOST BEFORE NETWORK CALL IF BECOMING READY
             if (isFinishedGlobally) {
-                setGhostOrders(prev => [...prev, { ...orderData, status: 'ready', items: newItems } as KitchenOrder]);
+                setGhostOrders(prev => [...prev, { ...orderData, status: finalStatus, items: newItems } as KitchenOrder]);
             }
 
             const orderRef = doc(db, 'orders', orderId);
             const updateData: any = {
                 items: newItems,
-                status: isFinishedGlobally ? 'ready' : 'cooking',
+                status: finalStatus,
                 updatedAt: serverTimestamp(),
                 timeline: arrayUnion({
                     action: 'section_finish',
-                    status: isFinishedGlobally ? 'ready' : 'cooking',
+                    status: finalStatus,
                     at: new Date(),
                     user: { uid: staffInfo.uid, name: staffInfo.name },
-                    note: isFinishedGlobally
-                        ? 'All items marked as ready (Order Completed)'
-                        : `Section items completed (${activeCategories.join(', ') || 'All'})`
+                    note: isAutoDispatched
+                        ? 'Items completed & auto-dispatched to assigned staff'
+                        : isFinishedGlobally
+                            ? 'All items marked as ready (Order Completed)'
+                            : `Section items completed (${activeCategories.join(', ') || 'All'})`
                 })
             };
+
+            if (isAutoDispatched) {
+                updateData.dispatchedBy = staffInfo;
+                updateData.pickedAt = serverTimestamp();
+                updateData.riderPaymentStatus = orderData.paymentStatus === 'paid' ? 'settled' : 'pending';
+            }
 
             if (isFinishedGlobally) updateData.readyBy = staffInfo;
 
@@ -508,10 +539,15 @@ export default function Kitchen() {
             order.items.forEach((item: any) => {
                 if (item.isReady) return;
                 const key = item.id || item.title;
+                const readyQty = item.readyQuantity || 0;
+                const remainingQty = Math.max(0, (item.quantity || 1) - readyQty);
+
+                if (remainingQty <= 0) return;
+
                 if (!summary[key]) {
                     summary[key] = { title: item.title, quantity: 0 };
                 }
-                summary[key].quantity += (item.quantity || 1);
+                summary[key].quantity += remainingQty;
             });
         });
         return Object.values(summary).sort((a, b) => b.quantity - a.quantity);
@@ -560,19 +596,51 @@ export default function Kitchen() {
 
     return (
         <div className="flex flex-col gap-8 pb-20 animate-in fade-in duration-700">
-            <KitchenHeader
-                orderCount={orders.length}
-                pendingCount={orders.filter(o => o.status === 'pending').length}
-                onConnectPrinter={handleConnectPrinter}
-                onOpenCalibration={() => setIsCalibrating(true)}
-                isPrinterConnected={isPrinterConnected}
-                showSummary={showSummary}
-                onToggleSummary={() => {
-                    const newValue = !showSummary;
-                    setShowSummary(newValue);
-                    localStorage.setItem('kitchen_show_summary', String(newValue));
-                }}
-            />
+            {showHeader ? (
+                <KitchenHeader
+                    orderCount={orders.length}
+                    pendingCount={orders.filter(o => o.status === 'pending').length}
+                    onConnectPrinter={handleConnectPrinter}
+                    onOpenCalibration={() => setIsCalibrating(true)}
+                    isPrinterConnected={isPrinterConnected}
+                    showSummary={showSummary}
+                    onToggleSummary={() => {
+                        const newValue = !showSummary;
+                        setShowSummary(newValue);
+                        localStorage.setItem('kitchen_show_summary', String(newValue));
+                    }}
+                    onToggleHeader={() => {
+                        const newValue = !showHeader;
+                        setShowHeader(newValue);
+                        localStorage.setItem('kitchen_show_header', String(newValue));
+                    }}
+                />
+            ) : (
+                <div className="flex items-center justify-between gap-4 -mb-4 bg-surface/50 backdrop-blur-sm p-2 rounded-2xl border border-border-subtle/50">
+                    <div className="flex items-center gap-4 px-2">
+                        <div className="flex items-center gap-2">
+                            <span className="text-sm font-black text-text-main">{orders.length}</span>
+                            <span className="text-[8px] font-black uppercase tracking-widest text-text-muted">All Orders</span>
+                        </div>
+                        <div className="h-4 w-px bg-border-subtle/50"></div>
+                        <div className="flex items-center gap-2">
+                            <span className="text-sm font-black text-primary">{orders.filter(o => o.status === 'pending').length}</span>
+                            <span className="text-[8px] font-black uppercase tracking-widest text-primary/60">New Orders</span>
+                        </div>
+                    </div>
+                    <button
+                        onClick={() => {
+                            setShowHeader(true);
+                            localStorage.setItem('kitchen_show_header', 'true');
+                        }}
+                        className="bg-surface border border-border-subtle p-2 rounded-xl text-text-muted hover:text-primary transition-all cursor-pointer shadow-sm active:scale-95 group flex items-center gap-2"
+                        title="Show Header"
+                    >
+                        <span className="text-[9px] font-black uppercase tracking-wider hidden sm:block">Show Header</span>
+                        <Eye size={16} className="group-hover:scale-110 transition-transform" />
+                    </button>
+                </div>
+            )}
 
             <StationCalibrationModal
                 isOpen={isCalibrating}
@@ -596,7 +664,6 @@ export default function Kitchen() {
                         onUpdateStatus={updateStatus}
                         onToggleItemReady={toggleItemReady}
                         onFinishAction={handleFinishAction}
-                        printedOrders={printedOrders}
                         targetTime={activeTargetTime}
                         isSidebarVisible={showSummary}
                         selectedIndex={selectedIndex}

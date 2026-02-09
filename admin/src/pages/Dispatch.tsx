@@ -352,17 +352,26 @@ export default function Dispatch() {
                     if (!freshSnap.exists()) throw "Order not found";
                     const freshData = freshSnap.data();
 
-                    // Check if already claimed by someone else
-                    if (freshData.status === 'out_for_delivery' || freshData.riderId) {
-                        throw `Order already picked by ${freshData.riderName || 'another staff'}`;
+                    // Determine who is taking/being assigned the order
+                    const targetRiderId = (assignedRider?.id || assignedRider?.email || assignedRider?.uid || freshData.riderId || user?.email || user?.uid || 'unknown').toLowerCase();
+                    const targetRiderName = assignedRider?.displayName || assignedRider?.name || assignedRider?.email || (targetRiderId === freshData.riderId?.toLowerCase() ? freshData.riderName : null) || name || user?.displayName || user?.email?.split('@')[0] || 'Staff';
+
+                    // 1. Check if already dispatched
+                    if (freshData.status === 'out_for_delivery') {
+                        throw `Order already dispatched by ${freshData.riderName || 'another staff'}`;
                     }
 
-                    // Check limits for riders
+                    // 2. Check for rider conflict (Only if a rider is already assigned and it's NOT the target rider)
+                    if (freshData.riderId && freshData.riderId.toLowerCase() !== targetRiderId) {
+                        throw `Order already assigned to ${freshData.riderName || 'another staff'}`;
+                    }
+
+                    // 3. Check limits for riders (Only if they are claiming it themselves or being assigned)
                     if (role === 'rider' || role === 'staff') {
-                        const activeDeliveries = ridersActiveCounts[user?.uid || ''] || 0;
+                        const activeDeliveries = ridersActiveCounts[targetRiderId] || 0;
                         const limit = dispatchSettings?.maxActiveOrders || 3;
                         if (activeDeliveries >= limit) {
-                            throw `Limit reached! You can only have ${limit} active deliveries.`;
+                            throw `Limit reached! ${targetRiderId === user?.email?.toLowerCase() ? 'You' : targetRiderName} can only have ${limit} active deliveries.`;
                         }
                     }
 
@@ -385,13 +394,8 @@ export default function Dispatch() {
                         riderPaymentStatus: freshData.paymentStatus === 'paid' ? 'settled' : 'pending'
                     };
 
-                    if (assignedRider) {
-                        updateData.riderId = (assignedRider.id || assignedRider.email || assignedRider.uid).toLowerCase();
-                        updateData.riderName = assignedRider.displayName || assignedRider.name || assignedRider.email;
-                    } else {
-                        updateData.riderId = (user?.email || staffInfo.uid).toLowerCase();
-                        updateData.riderName = name || staffInfo.name;
-                    }
+                    updateData.riderId = targetRiderId;
+                    updateData.riderName = targetRiderName;
 
                     transaction.update(orderRef, updateData);
                 });

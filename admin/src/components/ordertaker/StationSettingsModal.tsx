@@ -1,5 +1,5 @@
 import type { FC } from 'react';
-import { X, LayoutGrid, Monitor, CheckCircle2, Circle, Wallet, Utensils, ShoppingBag, Bike, Eye, EyeOff, DollarSign, CreditCard, BookOpen } from 'lucide-react';
+import { X, LayoutGrid, Monitor, CheckCircle2, Circle, Wallet, Utensils, ShoppingBag, Bike, Eye, EyeOff, DollarSign, CreditCard, BookOpen, Bell } from 'lucide-react';
 
 interface StationSettingsModalProps {
     isOpen: boolean;
@@ -12,6 +12,10 @@ interface StationSettingsModalProps {
         hideCategories: boolean;
         defaultPaymentMethod: 'cash' | 'card' | 'ledger';
         enabledPaymentMethods: ('cash' | 'card' | 'ledger')[];
+        defaultAssignToMe: boolean;
+        hideAssignToMe: boolean;
+        readyNotifications: boolean;
+        showReadyToasts: boolean;
     };
     onSave: (config: any) => void;
     deliveryMethodAccess?: string[];
@@ -116,6 +120,62 @@ const StationSettingsModal: FC<StationSettingsModalProps> = ({ isOpen, onClose, 
                                 <p className="text-[10px] text-text-muted uppercase tracking-wider">New orders as {config.defaultPaymentPaid ? 'Paid' : 'Unpaid'}</p>
                             </div>
                             {config.defaultPaymentPaid ? <CheckCircle2 className="text-green-500" /> : <Circle className="text-text-muted" />}
+                        </button>
+
+                        <button
+                            onClick={() => onSave({ ...config, defaultAssignToMe: !config.defaultAssignToMe })}
+                            className="w-full flex items-center gap-4 p-4 rounded-2xl bg-surface-light border border-border-subtle hover:border-primary/30 transition-all group cursor-pointer"
+                        >
+                            <div className={`size-12 rounded-xl flex items-center justify-center shrink-0 transition-colors ${config.defaultAssignToMe ? 'bg-primary text-black' : 'bg-surface-lighter text-text-muted'}`}>
+                                <Bike size={24} />
+                            </div>
+                            <div className="flex-1 text-left">
+                                <h4 className="text-text-main font-bold text-sm uppercase">Self Assignment</h4>
+                                <p className="text-[10px] text-text-muted uppercase tracking-wider">Default: {config.defaultAssignToMe ? 'Assigned to Me' : 'Unassigned'}</p>
+                            </div>
+                            {config.defaultAssignToMe ? <CheckCircle2 className="text-primary" /> : <Circle className="text-text-muted" />}
+                        </button>
+
+                        <button
+                            onClick={() => onSave({ ...config, hideAssignToMe: !config.hideAssignToMe })}
+                            className="w-full flex items-center gap-4 p-4 rounded-2xl bg-surface-light border border-border-subtle hover:border-primary/30 transition-all group cursor-pointer"
+                        >
+                            <div className={`size-12 rounded-xl flex items-center justify-center shrink-0 transition-colors ${config.hideAssignToMe ? 'bg-red-500/10 text-red-500' : 'bg-surface-lighter text-text-muted'}`}>
+                                {config.hideAssignToMe ? <EyeOff size={24} /> : <Eye size={24} />}
+                            </div>
+                            <div className="flex-1 text-left">
+                                <h4 className="text-text-main font-bold text-sm uppercase">Cart UI Cleaner</h4>
+                                <p className="text-[10px] text-text-muted uppercase tracking-wider">{config.hideAssignToMe ? 'Hide' : 'Show'} Assignment Toggle</p>
+                            </div>
+                            {config.hideAssignToMe ? <CheckCircle2 className="text-red-500" /> : <Circle className="text-text-muted" />}
+                        </button>
+
+                        <button
+                            onClick={() => onSave({ ...config, readyNotifications: !config.readyNotifications })}
+                            className="w-full flex items-center gap-4 p-4 rounded-2xl bg-surface-light border border-border-subtle hover:border-primary/30 transition-all group cursor-pointer"
+                        >
+                            <div className={`size-12 rounded-xl flex items-center justify-center shrink-0 transition-colors ${config.readyNotifications ? 'bg-primary text-black' : 'bg-surface-lighter text-text-muted'}`}>
+                                <Bell size={24} className={config.readyNotifications ? 'animate-bounce' : ''} />
+                            </div>
+                            <div className="flex-1 text-left">
+                                <h4 className="text-text-main font-bold text-sm uppercase">Order Ready Beep</h4>
+                                <p className="text-[10px] text-text-muted uppercase tracking-wider">{config.readyNotifications ? 'Sound enabled' : 'Sound muted'}</p>
+                            </div>
+                            {config.readyNotifications ? <CheckCircle2 className="text-primary" /> : <Circle className="text-text-muted" />}
+                        </button>
+
+                        <button
+                            onClick={() => onSave({ ...config, showReadyToasts: !config.showReadyToasts })}
+                            className="w-full flex items-center gap-4 p-4 rounded-2xl bg-surface-light border border-border-subtle hover:border-primary/30 transition-all group cursor-pointer"
+                        >
+                            <div className={`size-12 rounded-xl flex items-center justify-center shrink-0 transition-colors ${config.showReadyToasts ? 'bg-primary text-black' : 'bg-surface-lighter text-text-muted'}`}>
+                                <LayoutGrid size={24} />
+                            </div>
+                            <div className="flex-1 text-left">
+                                <h4 className="text-text-main font-bold text-sm uppercase">Order Ready Toasts</h4>
+                                <p className="text-[10px] text-text-muted uppercase tracking-wider">{config.showReadyToasts ? 'Popups enabled' : 'Popups hidden'}</p>
+                            </div>
+                            {config.showReadyToasts ? <CheckCircle2 className="text-primary" /> : <Circle className="text-text-muted" />}
                         </button>
                     </div>
 

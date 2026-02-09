@@ -1,4 +1,5 @@
-import { Printer, Settings, Eye, EyeOff } from 'lucide-react';
+import { Printer, Settings, Eye, EyeOff, MoreVertical } from 'lucide-react';
+import React, { useState, useRef, useEffect } from 'react';
 
 interface KitchenHeaderProps {
     orderCount: number;
@@ -8,9 +9,83 @@ interface KitchenHeaderProps {
     isPrinterConnected?: boolean;
     showSummary: boolean;
     onToggleSummary: () => void;
+    onToggleHeader: () => void;
 }
 
+const ActionMenu = ({
+    onConnectPrinter,
+    onOpenCalibration,
+    isPrinterConnected,
+    showSummary,
+    onToggleSummary,
+    onToggleHeader
+}: any) => {
+    const [isOpen, setIsOpen] = useState(false);
+    const menuRef = useRef<HTMLDivElement>(null);
 
+    useEffect(() => {
+        const handleClickOutside = (event: MouseEvent) => {
+            if (menuRef.current && !menuRef.current.contains(event.target as Node)) {
+                setIsOpen(false);
+            }
+        };
+        if (isOpen) document.addEventListener('mousedown', handleClickOutside);
+        return () => document.removeEventListener('mousedown', handleClickOutside);
+    }, [isOpen]);
+
+    return (
+        <div className="relative" ref={menuRef}>
+            <button
+                onClick={() => setIsOpen(!isOpen)}
+                className={`flex items-center justify-center size-10 rounded-xl cursor-pointer transition-all border bg-surface-light border-border-subtle text-text-muted hover:text-primary hover:border-primary/50 ${isOpen ? 'ring-2 ring-primary/20 border-primary shadow-lg shadow-primary/10' : ''}`}
+            >
+                <MoreVertical size={20} />
+            </button>
+
+            {isOpen && (
+                <div className="absolute right-0 top-full mt-2 w-64 max-w-[calc(100vw-2rem)] bg-surface-dark/95 backdrop-blur-xl border border-border-subtle rounded-2xl shadow-2xl p-2 z-[100] animate-in fade-in zoom-in-95 duration-200">
+                    <div className="px-3 py-2 border-b border-border-subtle/50 mb-1">
+                        <span className="text-[9px] font-black uppercase tracking-[0.2em] text-primary/60">System Matrix</span>
+                    </div>
+
+                    <button
+                        onClick={() => { onConnectPrinter(); setIsOpen(false); }}
+                        className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl transition-all mb-1 ${isPrinterConnected ? 'bg-green-500/10 text-green-500 font-bold' : 'hover:bg-surface-light text-text-muted hover:text-primary'}`}
+                    >
+                        <Printer size={18} />
+                        <span className="text-[11px] font-black uppercase tracking-wider">{isPrinterConnected ? 'Printer Active' : 'Setup Printer'}</span>
+                    </button>
+
+                    <button
+                        onClick={() => { onOpenCalibration(); setIsOpen(false); }}
+                        className="w-full flex items-center gap-3 px-4 py-3 rounded-xl transition-all mb-1 hover:bg-surface-light text-text-muted hover:text-primary"
+                    >
+                        <Settings size={18} />
+                        <span className="text-[11px] font-black uppercase tracking-wider">Terminal Calibration</span>
+                    </button>
+
+                    <button
+                        onClick={() => { onToggleSummary(); setIsOpen(false); }}
+                        className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl transition-all mb-1 ${showSummary ? 'bg-primary/10 text-primary font-bold' : 'text-text-muted hover:bg-surface-light hover:text-primary'}`}
+                    >
+                        {showSummary ? <EyeOff size={18} /> : <Eye size={18} />}
+                        <span className="text-[11px] font-black uppercase tracking-wider">{showSummary ? 'Hide Summary' : 'Show Summary'}</span>
+                    </button>
+
+                    <div className="h-px bg-border-subtle my-1 mx-2"></div>
+
+                    <button
+                        onClick={() => { onToggleHeader(); setIsOpen(false); }}
+                        className="w-full flex items-center gap-3 px-4 py-3 rounded-xl transition-all text-text-muted hover:bg-red-500/10 hover:text-red-500"
+                    >
+                        <EyeOff size={18} />
+                        <span className="text-[11px] font-black uppercase tracking-wider">Hide Header</span>
+                    </button>
+                </div>
+            )}
+        </div>
+    );
+};
 
 export const KitchenHeader: React.FC<KitchenHeaderProps> = ({
     orderCount,
@@ -19,71 +94,52 @@ export const KitchenHeader: React.FC<KitchenHeaderProps> = ({
     onOpenCalibration,
     isPrinterConnected = false,
     showSummary,
-    onToggleSummary
+    onToggleSummary,
+    onToggleHeader
 }) => {
     return (
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-            <div className="flex-1">
-                <div className="flex items-center gap-2 mb-1">
-                    <div className="size-2 rounded-full bg-primary animate-pulse shadow-[0_0_8px_rgba(212,175,55,0.5)]"></div>
-                    <span className="text-[8px] font-black uppercase tracking-[0.2em] text-primary">Live Feed Active</span>
+        <div className="flex flex-col gap-6">
+            <div className="flex items-center justify-between gap-4">
+                <div className="flex-1">
+                    <h1 className="text-xl md:text-3xl font-black text-text-main tracking-tighter uppercase leading-none">
+                        Kitchen <span className="text-primary italic">Display</span>
+                    </h1>
+                    <p className="text-text-muted text-[10px] mt-1 font-black uppercase tracking-widest opacity-40 italic">Fulfillment & Queue Management</p>
                 </div>
-                <h1 className="text-xl md:text-3xl font-black text-text-main tracking-tighter uppercase leading-none">
-                    Kitchen <span className="text-primary italic">Display</span>
-                </h1>
-                <p className="text-text-muted text-[10px] mt-1 font-black uppercase tracking-widest opacity-40 italic">Fulfillment & Queue Management</p>
-            </div>
 
-            <div className="flex flex-wrap items-center gap-3">
-                {/* Hardware Connection & Controls Hub */}
-                <div className="bg-surface border border-border-subtle p-2 md:p-3 rounded-xl flex items-center gap-3 hover:border-primary/20 transition-all group">
-                    <div className="flex flex-col">
-                        <span className="text-[7px] font-black uppercase tracking-widest text-primary leading-none mb-1 text-center">System Matrix</span>
-                        <div className="flex items-center gap-2">
-                            <button
-                                onClick={onConnectPrinter}
-                                className={`flex items-center gap-2 px-2.5 py-1 rounded-lg border transition-all cursor-pointer ${isPrinterConnected
-                                    ? 'bg-green-500/10 border-green-500/20 text-green-500'
-                                    : 'bg-primary/10 border-primary/20 text-primary hover:bg-primary/20'
-                                    }`}
-                            >
-                                <Printer className="size-3.5" />
-                                <span className="text-[9px] font-black uppercase tracking-tighter">
-                                    {isPrinterConnected ? 'Active' : 'Setup'}
-                                </span>
-                            </button>
-
-                            <button
-                                onClick={onOpenCalibration}
-                                className="p-1.5 bg-surface-light rounded-lg text-primary/60 hover:text-primary transition-colors flex items-center gap-2 border border-border-subtle cursor-pointer"
-                                title="Terminal Calibration"
-                            >
-                                <Settings className="size-3.5" />
-                                <span className="text-[8px] font-black uppercase tracking-tighter">Terminal</span>
-                            </button>
-
-                            <button
-                                onClick={onToggleSummary}
-                                className={`p-1.5 rounded-lg transition-all flex items-center gap-1.5 border cursor-pointer ${showSummary
-                                        ? 'bg-primary/10 border-primary/20 text-primary'
-                                        : 'bg-surface-light border-border-subtle text-text-muted hover:text-text-main'
-                                    }`}
-                                title={showSummary ? "Hide Summary" : "Show Summary"}
-                            >
-                                {showSummary ? <Eye size={14} /> : <EyeOff size={14} />}
-                                <span className="text-[8px] font-black uppercase tracking-tighter">{showSummary ? 'Hide' : 'Show'}</span>
-                            </button>
+                <div className="flex items-center gap-4">
+                    {/* Stats - Horizontal on desktop, hidden in grid on mobile */}
+                    <div className="hidden lg:flex items-center gap-3">
+                        <div className="bg-surface border border-border-subtle py-2 px-4 rounded-xl flex flex-col items-center min-w-[100px]">
+                            <span className="text-xl font-black text-text-main leading-none">{orderCount}</span>
+                            <span className="text-[7px] font-black uppercase tracking-widest text-text-muted mt-1">All orders</span>
+                        </div>
+                        <div className="bg-primary/10 border border-primary/20 py-2 px-4 rounded-xl flex flex-col items-center min-w-[100px]">
+                            <span className="text-xl font-black text-primary leading-none">{pendingCount}</span>
+                            <span className="text-[7px] font-black uppercase tracking-widest text-primary/60 mt-1">New orders</span>
                         </div>
                     </div>
-                </div>
 
-                <div className="bg-surface border border-border-subtle p-2 md:py-3 md:px-5 rounded-xl flex flex-col items-center min-w-[100px]">
-                    <span className="text-xl md:text-2xl font-black text-text-main">{orderCount}</span>
-                    <span className="text-[7px] font-black uppercase tracking-widest text-text-muted">Active Tickets</span>
+                    <ActionMenu
+                        onConnectPrinter={onConnectPrinter}
+                        onOpenCalibration={onOpenCalibration}
+                        isPrinterConnected={isPrinterConnected}
+                        showSummary={showSummary}
+                        onToggleSummary={onToggleSummary}
+                        onToggleHeader={onToggleHeader}
+                    />
                 </div>
-                <div className="bg-primary/10 border border-primary/20 p-2 md:py-3 md:px-5 rounded-xl flex flex-col items-center min-w-[100px]">
-                    <span className="text-xl md:text-2xl font-black text-primary">{pendingCount}</span>
-                    <span className="text-[7px] font-black uppercase tracking-widest text-primary/60">New Requests</span>
+            </div>
+
+            {/* Mobile Stats Grid */}
+            <div className="grid grid-cols-2 lg:hidden gap-3">
+                <div className="bg-surface border border-border-subtle p-3 rounded-2xl flex flex-col items-center">
+                    <span className="text-2xl font-black text-text-main leading-tight">{orderCount}</span>
+                    <span className="text-[8px] font-bold uppercase tracking-widest text-text-muted">All orders</span>
+                </div>
+                <div className="bg-primary/10 border border-primary/20 p-3 rounded-2xl flex flex-col items-center">
+                    <span className="text-2xl font-black text-primary leading-tight">{pendingCount}</span>
+                    <span className="text-[8px] font-bold uppercase tracking-widest text-primary/60">New orders</span>
                 </div>
             </div>
         </div>

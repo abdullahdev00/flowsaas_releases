@@ -139,6 +139,18 @@ export const DispatchOrderCard: React.FC<DispatchOrderCardProps> = ({
 
     const isMyOrder = order.riderId === user?.uid;
 
+    // Sync selected rider from order data (Waiter-Pilot assignment)
+    React.useEffect(() => {
+        if (order.riderId && riders.length > 0) {
+            const rider = riders.find(r =>
+                (r.id?.toLowerCase() === order.riderId?.toLowerCase()) ||
+                (r.uid?.toLowerCase() === order.riderId?.toLowerCase()) ||
+                (r.email?.toLowerCase() === order.riderId?.toLowerCase())
+            );
+            if (rider) setSelectedRider(rider);
+        }
+    }, [order.riderId, riders]);
+
     return (
         <div
             onClick={() => setIsDetailModalOpen(true)}
@@ -154,6 +166,9 @@ export const DispatchOrderCard: React.FC<DispatchOrderCardProps> = ({
                         <span className="text-sm font-black text-text-main uppercase tracking-tighter">#{order.orderNumber || order.id.slice(-6).toUpperCase()}</span>
                         {isMyOrder && (
                             <span className="bg-primary text-black text-[8px] font-black px-2 py-0.5 rounded ml-1 animate-pulse tracking-tighter">YOUR ORDER</span>
+                        )}
+                        {!isMyOrder && order.riderId && order.status === 'ready' && (
+                            <span className="bg-blue-500/10 text-blue-500 border border-blue-500/20 text-[8px] font-black px-2 py-0.5 rounded ml-1 tracking-tighter uppercase whitespace-nowrap">Claimed by {order.riderName?.split(' ')[0]}</span>
                         )}
                     </div>
                     <div className="flex items-center gap-2">
@@ -270,10 +285,16 @@ export const DispatchOrderCard: React.FC<DispatchOrderCardProps> = ({
                     <div className="space-y-3" onClick={(e) => e.stopPropagation()}>
                         {dispatchSettings?.assignmentMode === 'admin' && role !== 'rider' ? (
                             <div className="space-y-2">
+                                {order.riderId && (
+                                    <div className="flex items-center gap-2 p-2 bg-blue-500/5 rounded-xl mb-1 border border-blue-500/10">
+                                        <UserCheck className="size-3 text-blue-500" />
+                                        <span className="text-[9px] font-black uppercase text-blue-500 tracking-tighter">Assigned: {order.riderName}</span>
+                                    </div>
+                                )}
                                 <div className="relative">
                                     <select
                                         ref={selectRef}
-                                        value={selectedRider?.id || ''}
+                                        value={selectedRider?.id || order.riderId || ''}
                                         onClick={(e) => e.stopPropagation()}
                                         onChange={(e) => {
                                             const rider = riders.find(r => r.id === e.target.value);
@@ -311,7 +332,7 @@ export const DispatchOrderCard: React.FC<DispatchOrderCardProps> = ({
                                     <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 size-4 text-text-muted pointer-events-none" />
                                 </div>
                                 <button
-                                    disabled={!selectedRider || isUpdating}
+                                    disabled={(!selectedRider && !order.riderId) || isUpdating}
                                     onClick={async (e) => {
                                         e.stopPropagation();
                                         setIsUpdating(true);
@@ -328,7 +349,7 @@ export const DispatchOrderCard: React.FC<DispatchOrderCardProps> = ({
                                     ) : (
                                         <UserCheck className="size-4" />
                                     )}
-                                    {isUpdating ? 'Assigning...' : 'Assign to Staff'}
+                                    {isUpdating ? 'Assigning...' : (selectedRider && (selectedRider.id === order.riderId || selectedRider.uid === order.riderId)) ? 'Confirm Dispatch' : 'Assign to Staff'}
                                 </button>
                             </div>
                         ) : (

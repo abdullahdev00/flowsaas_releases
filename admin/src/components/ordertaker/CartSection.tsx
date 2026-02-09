@@ -39,6 +39,8 @@ interface CartSectionProps {
     isEditing?: boolean;
     onOpenPrintSettings: () => void;
     stationConfig?: any;
+    assignToMe: boolean;
+    setAssignToMe: (val: boolean) => void;
 }
 
 const CartSection: FC<CartSectionProps> = ({
@@ -64,7 +66,9 @@ const CartSection: FC<CartSectionProps> = ({
     selectedCustomer,
     isEditing,
     onOpenPrintSettings,
-    stationConfig
+    stationConfig,
+    assignToMe,
+    setAssignToMe
 }) => {
     const [isPaymentMenuOpen, setIsPaymentMenuOpen] = useState(false);
 
@@ -188,7 +192,7 @@ const CartSection: FC<CartSectionProps> = ({
                 )}
             </div>
 
-            <div className="p-2 lg:p-8 bg-surface-lighter border-t border-border-subtle space-y-2.5 lg:space-y-6">
+            <div className="p-2 lg:p-8 bg-surface-lighter border-t border-border-subtle space-y-1.5 lg:space-y-6">
                 <div className="space-y-0.5 lg:space-y-3">
                     <div className="flex justify-between text-[8px] lg:text-[11px] text-text-muted font-bold uppercase tracking-wider">
                         <span>Subtotal</span>
@@ -213,7 +217,7 @@ const CartSection: FC<CartSectionProps> = ({
                         </div>
                     )}
 
-                    <div className="pt-2 space-y-2">
+                    <div className="pt-1 lg:pt-2 space-y-1.5 lg:space-y-2">
                         <div className="flex justify-between items-center py-2 px-3 bg-dark/20 rounded-xl border border-border-subtle/50">
                             <div className="flex flex-col">
                                 <span className="text-[7px] text-text-muted font-black uppercase tracking-widest leading-none mb-0.5">Payment State</span>
@@ -235,11 +239,31 @@ const CartSection: FC<CartSectionProps> = ({
                             </label>
                         </div>
 
+                        {!stationConfig?.hideAssignToMe && (
+                            <div className="flex justify-between items-center py-2 px-3 bg-dark/20 rounded-xl border border-border-subtle/50">
+                                <div className="flex flex-col">
+                                    <span className="text-[7px] text-text-muted font-black uppercase tracking-widest leading-none mb-0.5">Order Assignment</span>
+                                    <span className={`text-[9px] font-black uppercase tracking-tight leading-none ${assignToMe ? 'text-primary' : 'text-text-muted'}`}>
+                                        {assignToMe ? 'Assigned to Me' : 'Unassigned'}
+                                    </span>
+                                </div>
+                                <label className="relative inline-flex items-center cursor-pointer group origin-right scale-95">
+                                    <input
+                                        type="checkbox"
+                                        checked={assignToMe}
+                                        onChange={(e) => setAssignToMe(e.target.checked)}
+                                        className="sr-only peer"
+                                    />
+                                    <div className="w-10 h-5 bg-surface-light rounded-full peer peer-checked:after:translate-x-full after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-gray-400 after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-primary peer-checked:after:bg-white border border-border-subtle"></div>
+                                </label>
+                            </div>
+                        )}
+
                         {/* Payment Method Dropdown Selector */}
                         <div className="relative">
                             <button
                                 onClick={() => setIsPaymentMenuOpen(!isPaymentMenuOpen)}
-                                className={`w-full flex items-center justify-between p-3.5 lg:p-4 rounded-xl border transition-all cursor-pointer ${isPaymentMenuOpen ? 'border-primary ring-2 ring-primary/10' : 'bg-dark/20 border-border-subtle hover:border-primary/30'}`}
+                                className={`w-full flex items-center justify-between p-2 lg:p-4 rounded-xl border transition-all cursor-pointer ${isPaymentMenuOpen ? 'border-primary ring-2 ring-primary/10' : 'bg-dark/20 border-border-subtle hover:border-primary/30'}`}
                             >
                                 <div className="flex items-center gap-3">
                                     <div className={`size-8 rounded-lg flex items-center justify-center bg-surface-light border border-border-subtle shadow-sm ${activeMethod.color}`}>
@@ -293,7 +317,7 @@ const CartSection: FC<CartSectionProps> = ({
                 <button
                     onClick={handlePlaceOrder}
                     disabled={cart.length === 0 || isPlacing}
-                    className={`w-full py-3 lg:py-5 rounded-xl lg:rounded-2xl font-black uppercase tracking-[0.2em] text-[10px] lg:text-sm transition-all flex flex-col items-center justify-center gap-0.5 relative overflow-hidden group/btn ${orderSuccess
+                    className={`w-full py-2.5 lg:py-5 rounded-xl lg:rounded-2xl font-black uppercase tracking-[0.2em] text-[10px] lg:text-sm transition-all flex flex-col items-center justify-center gap-0.5 relative overflow-hidden group/btn ${orderSuccess
                         ? 'bg-green-500 text-white'
                         : 'bg-primary text-black hover:scale-[1.02] shadow-[0_10px_30px_rgba(212,175,55,0.2)] active:scale-95'
                         } disabled:opacity-30 cursor-pointer`}
@@ -307,7 +331,7 @@ const CartSection: FC<CartSectionProps> = ({
                     )}
                 </button>
             </div>
-        </div>
+        </div >
     );
 };
 
