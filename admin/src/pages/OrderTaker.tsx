@@ -98,6 +98,11 @@ export default function OrderTaker() {
     });
 
     const prevOrdersRef = useRef<Record<string, any>>({});
+    const configRef = useRef(stationConfig);
+
+    useEffect(() => {
+        configRef.current = stationConfig;
+    }, [stationConfig]);
 
     const [printSettings, setPrintSettings] = useState<any>({
         receipt: { dine_in: true, pickup: true, delivery: true, kiosk: true },
@@ -247,7 +252,7 @@ export default function OrderTaker() {
     }, []);
 
     const playReadySound = () => {
-        if (!stationConfig.readyNotifications) return;
+        if (!configRef.current.readyNotifications) return;
         const audio = new Audio('https://assets.mixkit.co/active_storage/sfx/2869/2869-preview.mp3');
         audio.play().catch(e => console.log('Audio playback blocked:', e));
     };
@@ -296,20 +301,30 @@ export default function OrderTaker() {
             const orders = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
 
             // 🔔 Notification Logic
-            if (stationConfig.readyNotifications && Object.keys(prevOrdersRef.current).length > 0) {
+            if (Object.keys(prevOrdersRef.current).length > 0) {
                 orders.forEach((order: any) => {
                     const prevOrder = prevOrdersRef.current[order.id];
                     if (!prevOrder) return;
 
-                    // 1. Order became READY
-                    if (order.status === 'ready' && prevOrder.status !== 'ready') {
-                        addNotification({
-                            title: `Order #${order.orderNumber || order.id.slice(-4)} Ready`,
-                            message: `Order for ${order.contactInfo?.fullName || 'Walk-in'} is ready to serve!`,
-                            type: 'success',
-                            persistent: true
-                        });
-                        playReadySound();
+                    // 1. Order became READY or AUTO-DISPATCHED
+                    const isNewReady = (order.status === 'ready' || order.status === 'out_for_delivery') &&
+                        (prevOrder.status !== 'ready' && prevOrder.status !== 'out_for_delivery');
+
+                    if (isNewReady) {
+                        const isAuto = order.status === 'out_for_delivery';
+
+                        if (configRef.current.showReadyToasts) {
+                            addNotification({
+                                title: `Order #${order.orderNumber || order.id.slice(-4)} ${isAuto ? 'Dispatched' : 'Ready'}`,
+                                message: `Order for ${order.contactInfo?.fullName || 'Walk-in'} is ${isAuto ? 'ready & auto-dispatched!' : 'ready to serve!'}`,
+                                type: 'success',
+                                persistent: true
+                            });
+                        }
+
+                        if (configRef.current.readyNotifications) {
+                            playReadySound();
+                        }
                     }
                     // 2. Individual Item became READY (notify for each item that wasn't ready before)
                     else {
@@ -317,7 +332,7 @@ export default function OrderTaker() {
                             const prevItem = prevOrder.items?.[idx];
                             // Check if item just became ready now
                             if (item.isReady && !prevItem?.isReady) {
-                                if (stationConfig.showReadyToasts) {
+                                if (configRef.current.showReadyToasts) {
                                     addNotification({
                                         title: `Ready: ${item.title}`,
                                         message: `Item in Order #${order.orderNumber || order.id.slice(-4)} is ready.`,
@@ -325,7 +340,10 @@ export default function OrderTaker() {
                                         persistent: false
                                     });
                                 }
-                                playReadySound();
+
+                                if (configRef.current.readyNotifications) {
+                                    playReadySound();
+                                }
                             }
                         });
                     }

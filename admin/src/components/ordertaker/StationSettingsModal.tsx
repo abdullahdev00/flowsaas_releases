@@ -1,5 +1,5 @@
 import type { FC } from 'react';
-import { X, LayoutGrid, Monitor, CheckCircle2, Circle, Wallet, Utensils, ShoppingBag, Bike, Eye, EyeOff, DollarSign, CreditCard, BookOpen, Bell } from 'lucide-react';
+import { X, LayoutGrid, Monitor, CheckCircle2, Circle, Wallet, Utensils, ShoppingBag, Bike, Eye, EyeOff, DollarSign, CreditCard, BookOpen } from 'lucide-react';
 
 interface StationSettingsModalProps {
     isOpen: boolean;
@@ -14,8 +14,6 @@ interface StationSettingsModalProps {
         enabledPaymentMethods: ('cash' | 'card' | 'ledger')[];
         defaultAssignToMe: boolean;
         hideAssignToMe: boolean;
-        readyNotifications: boolean;
-        showReadyToasts: boolean;
     };
     onSave: (config: any) => void;
     deliveryMethodAccess?: string[];
@@ -150,33 +148,6 @@ const StationSettingsModal: FC<StationSettingsModalProps> = ({ isOpen, onClose, 
                             {config.hideAssignToMe ? <CheckCircle2 className="text-red-500" /> : <Circle className="text-text-muted" />}
                         </button>
 
-                        <button
-                            onClick={() => onSave({ ...config, readyNotifications: !config.readyNotifications })}
-                            className="w-full flex items-center gap-4 p-4 rounded-2xl bg-surface-light border border-border-subtle hover:border-primary/30 transition-all group cursor-pointer"
-                        >
-                            <div className={`size-12 rounded-xl flex items-center justify-center shrink-0 transition-colors ${config.readyNotifications ? 'bg-primary text-black' : 'bg-surface-lighter text-text-muted'}`}>
-                                <Bell size={24} className={config.readyNotifications ? 'animate-bounce' : ''} />
-                            </div>
-                            <div className="flex-1 text-left">
-                                <h4 className="text-text-main font-bold text-sm uppercase">Order Ready Beep</h4>
-                                <p className="text-[10px] text-text-muted uppercase tracking-wider">{config.readyNotifications ? 'Sound enabled' : 'Sound muted'}</p>
-                            </div>
-                            {config.readyNotifications ? <CheckCircle2 className="text-primary" /> : <Circle className="text-text-muted" />}
-                        </button>
-
-                        <button
-                            onClick={() => onSave({ ...config, showReadyToasts: !config.showReadyToasts })}
-                            className="w-full flex items-center gap-4 p-4 rounded-2xl bg-surface-light border border-border-subtle hover:border-primary/30 transition-all group cursor-pointer"
-                        >
-                            <div className={`size-12 rounded-xl flex items-center justify-center shrink-0 transition-colors ${config.showReadyToasts ? 'bg-primary text-black' : 'bg-surface-lighter text-text-muted'}`}>
-                                <LayoutGrid size={24} />
-                            </div>
-                            <div className="flex-1 text-left">
-                                <h4 className="text-text-main font-bold text-sm uppercase">Order Ready Toasts</h4>
-                                <p className="text-[10px] text-text-muted uppercase tracking-wider">{config.showReadyToasts ? 'Popups enabled' : 'Popups hidden'}</p>
-                            </div>
-                            {config.showReadyToasts ? <CheckCircle2 className="text-primary" /> : <Circle className="text-text-muted" />}
-                        </button>
                     </div>
 
                     <div className="space-y-4">

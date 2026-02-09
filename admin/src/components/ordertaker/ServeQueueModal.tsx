@@ -9,7 +9,9 @@ import {
     Bell,
     ChefHat,
     Loader2,
-    BellOff
+    BellOff,
+    MessageSquare,
+    MessageSquareOff
 } from 'lucide-react';
 import { db } from '../../firebase';
 import { doc, updateDoc, arrayUnion, serverTimestamp } from 'firebase/firestore';
@@ -136,32 +138,41 @@ const ServeQueueModal: FC<ServeQueueModalProps> = ({ orders, onClose, currentUse
     return (
         <div className="fixed inset-0 z-[10000] flex items-center justify-center p-4 lg:p-10 bg-dark/95 backdrop-blur-xl animate-in fade-in duration-300">
             <div className="w-full max-w-4xl bg-surface border border-border-subtle rounded-[2.5rem] overflow-hidden shadow-2xl flex flex-col h-[85vh] animate-in zoom-in-95 duration-300">
-                {/* Header - Compact */}
-                <div className="px-6 py-4 border-b border-border-subtle bg-gradient-to-r from-primary/10 to-transparent flex items-center justify-between shrink-0">
-                    <div className="flex items-center gap-3">
-                        <div className="size-10 rounded-xl bg-primary/20 flex items-center justify-center text-primary shadow-lg shadow-primary/10">
-                            <Utensils size={20} />
+                {/* Header - Compact & Responsive */}
+                <div className="px-4 py-3 sm:px-6 sm:py-4 border-b border-border-subtle bg-gradient-to-r from-primary/10 to-transparent flex items-center justify-between shrink-0">
+                    <div className="flex items-center gap-2 sm:gap-3 min-w-0">
+                        <div className="size-8 sm:size-10 rounded-lg sm:rounded-xl bg-primary/20 flex items-center justify-center text-primary shadow-lg shadow-primary/10 shrink-0">
+                            <Utensils className="size-4 sm:size-5" />
                         </div>
-                        <div>
-                            <h2 className="text-lg font-black text-text-main uppercase tracking-tight leading-none">Waiter Pilot</h2>
-                            <p className="text-[10px] text-text-muted font-bold uppercase tracking-widest mt-1">{readyOrdersLength} Orders Ready</p>
+                        <div className="min-w-0">
+                            <h2 className="text-sm sm:text-lg font-black text-text-main uppercase tracking-tight leading-none truncate">Waiter Pilot</h2>
+                            <p className="text-[8px] sm:text-[10px] text-text-muted font-bold uppercase tracking-widest mt-0.5 sm:mt-1 truncate">{readyOrdersLength} Orders Ready</p>
                         </div>
                     </div>
-                    <div className="flex items-center gap-2">
+                    <div className="flex items-center gap-1 sm:gap-2 shrink-0 ml-2">
                         {onUpdateConfig && (
-                            <button
-                                onClick={() => onUpdateConfig({ ...config, readyNotifications: !config.readyNotifications })}
-                                className={`size-10 rounded-xl border flex items-center justify-center transition-all cursor-pointer ${config?.readyNotifications ? 'bg-primary text-black border-primary' : 'bg-surface-light border-border-subtle text-text-muted hover:text-primary hover:border-primary/30'}`}
-                                title={config?.readyNotifications ? "Mute Ready Alerts" : "Enable Ready Alerts"}
-                            >
-                                {config?.readyNotifications ? <Bell size={18} className="animate-bounce" /> : <BellOff size={18} />}
-                            </button>
+                            <div className="flex items-center gap-1 sm:gap-1.5 p-0.5 sm:p-1 bg-surface-light border border-border-subtle rounded-xl sm:rounded-2xl">
+                                <button
+                                    onClick={() => onUpdateConfig({ ...config, readyNotifications: !config.readyNotifications })}
+                                    className={`size-8 sm:size-10 rounded-lg sm:rounded-xl border flex items-center justify-center transition-all cursor-pointer ${config?.readyNotifications ? 'bg-primary text-black border-primary shadow-lg shadow-primary/20' : 'bg-surface border-border-subtle text-text-muted opacity-40 hover:opacity-100 hover:border-primary/20'}`}
+                                    title={config?.readyNotifications ? "Mute Ready Beep" : "Enable Ready Beep"}
+                                >
+                                    {config?.readyNotifications ? <Bell className="size-4 sm:size-[18px] animate-bounce" /> : <BellOff className="size-4 sm:size-[18px]" />}
+                                </button>
+                                <button
+                                    onClick={() => onUpdateConfig({ ...config, showReadyToasts: !config.showReadyToasts })}
+                                    className={`size-8 sm:size-10 rounded-lg sm:rounded-xl border flex items-center justify-center transition-all cursor-pointer ${config?.showReadyToasts ? 'bg-primary text-black border-primary shadow-lg shadow-primary/20' : 'bg-surface border-border-subtle text-text-muted opacity-40 hover:opacity-100 hover:border-primary/20'}`}
+                                    title={config?.showReadyToasts ? "Hide Ready Toasts" : "Show Ready Toasts"}
+                                >
+                                    {config?.showReadyToasts ? <MessageSquare className="size-4 sm:size-[18px]" /> : <MessageSquareOff className="size-4 sm:size-[18px]" />}
+                                </button>
+                            </div>
                         )}
                         <button
                             onClick={onClose}
-                            className="size-10 rounded-xl bg-surface-light border border-border-subtle flex items-center justify-center text-text-muted hover:text-red-500 hover:bg-red-500/10 transition-all cursor-pointer group"
+                            className="size-8 sm:size-10 rounded-lg sm:rounded-xl bg-surface-light border border-border-subtle flex items-center justify-center text-text-muted hover:text-red-500 hover:bg-red-500/10 transition-all cursor-pointer group"
                         >
-                            <X size={20} className="group-hover:rotate-90 transition-transform" />
+                            <X className="size-4 sm:size-5 group-hover:rotate-90 transition-transform" />
                         </button>
                     </div>
                 </div>
@@ -189,22 +200,22 @@ const ServeQueueModal: FC<ServeQueueModalProps> = ({ orders, onClose, currentUse
 
                                         <div className="relative z-10 flex flex-col h-full">
                                             {/* Order Info - Prominent # */}
-                                            <div className="flex justify-between items-start mb-6">
-                                                <div className="flex flex-col">
+                                            <div className="flex justify-between items-start mb-6 gap-2">
+                                                <div className="flex flex-col min-w-0">
                                                     <div className="flex items-center gap-3">
-                                                        <span className="text-2xl font-black text-text-main tracking-tighter">#{order.orderNumber}</span>
+                                                        <span className="text-2xl font-black text-text-main tracking-tighter truncate md:overflow-visible">#{order.orderNumber}</span>
                                                         {order.tableNumber ? (
-                                                            <span className="bg-primary/20 border border-primary/20 text-primary text-[10px] px-2.5 py-1 rounded-lg font-black uppercase tracking-widest">
+                                                            <span className="bg-primary/20 border border-primary/20 text-primary text-[10px] px-2.5 py-1 rounded-lg font-black uppercase tracking-widest shrink-0">
                                                                 Table {order.tableNumber}
                                                             </span>
                                                         ) : (
-                                                            <span className="bg-surface border border-border-subtle text-text-muted text-[9px] px-2 py-0.5 rounded-lg font-black uppercase tracking-widest">
+                                                            <span className="bg-surface border border-border-subtle text-text-muted text-[9px] px-2 py-0.5 rounded-lg font-black uppercase tracking-widest shrink-0">
                                                                 {order.deliveryMethod || order.orderType}
                                                             </span>
                                                         )}
                                                     </div>
                                                 </div>
-                                                <div className="flex items-center gap-1.5 text-text-muted bg-dark/20 px-3 py-1.5 rounded-xl border border-border-subtle/50">
+                                                <div className="flex items-center gap-1.5 text-text-muted bg-dark/20 px-3 py-1.5 rounded-xl border border-border-subtle/50 shrink-0">
                                                     <Clock size={12} />
                                                     <span className="text-[10px] font-bold uppercase">{new Date(order.createdAt?.seconds * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
                                                 </div>
