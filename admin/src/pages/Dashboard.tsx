@@ -8,31 +8,16 @@ import {
 import { useConfig } from '../context/ConfigContext';
 
 export default function Dashboard() {
-    const [recentOrders, setRecentOrders] = useState<any[]>(() => {
-        const cache = localStorage.getItem('dashboard_recent_orders');
-        return cache ? JSON.parse(cache) : [];
-    });
-    const [last24hOrders, setLast24hOrders] = useState<any[]>(() => {
-        const cache = localStorage.getItem('dashboard_last_24h_orders');
-        return cache ? JSON.parse(cache) : [];
-    });
-    const [products, setProducts] = useState<any[]>(() => {
-        const cache = localStorage.getItem('dashboard_products');
-        return cache ? JSON.parse(cache) : [];
-    });
-    const [deals, setDeals] = useState<any[]>(() => {
-        const cache = localStorage.getItem('dashboard_deals');
-        return cache ? JSON.parse(cache) : [];
-    });
-    const [yesterdayStats, setYesterdayStats] = useState<any>(() => {
-        const cache = localStorage.getItem('dashboard_yesterday_stats');
-        return cache ? JSON.parse(cache) : null;
-    });
-    const [loading, setLoading] = useState(last24hOrders.length === 0);
+    const [recentOrders, setRecentOrders] = useState<any[]>([]);
+    const [last24hOrders, setLast24hOrders] = useState<any[]>([]);
+    const [products, setProducts] = useState<any[]>([]);
+    const [deals, setDeals] = useState<any[]>([]);
+    const [yesterdayStats, setYesterdayStats] = useState<any>(null);
+    const [loading, setLoading] = useState(true);
     const { branding } = useConfig();
 
     useEffect(() => {
-        if (last24hOrders.length === 0) setLoading(true);
+        setLoading(true);
 
         const now = new Date();
         const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
@@ -47,9 +32,7 @@ export default function Dashboard() {
         const yesterdayId = dateToId(startOfYesterday);
         const unsubscribeVault = onSnapshot(doc(db, 'analytics_vault', yesterdayId), (docSnap) => {
             if (docSnap.exists()) {
-                const data = docSnap.data();
-                setYesterdayStats(data);
-                localStorage.setItem('dashboard_yesterday_stats', JSON.stringify(data));
+                setYesterdayStats(docSnap.data());
             }
         });
 
@@ -60,9 +43,7 @@ export default function Dashboard() {
             orderBy('createdAt', 'desc')
         );
         const unsubscribe24h = onSnapshot(trailing24hQuery, (snapshot) => {
-            const data = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
-            setLast24hOrders(data);
-            localStorage.setItem('dashboard_last_24h_orders', JSON.stringify(data));
+            setLast24hOrders(snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() })));
             setLoading(false);
         });
 
@@ -73,21 +54,15 @@ export default function Dashboard() {
             limit(5)
         );
         const unsubscribeRecent = onSnapshot(recentQuery, (snapshot) => {
-            const data = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
-            setRecentOrders(data);
-            localStorage.setItem('dashboard_recent_orders', JSON.stringify(data));
+            setRecentOrders(snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() })));
         });
 
         const unsubscribeProducts = onSnapshot(query(collection(db, 'products')), (snapshot) => {
-            const data = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
-            setProducts(data);
-            localStorage.setItem('dashboard_products', JSON.stringify(data));
+            setProducts(snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() })));
         });
 
         const unsubscribeDeals = onSnapshot(query(collection(db, 'deals')), (snapshot) => {
-            const data = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
-            setDeals(data);
-            localStorage.setItem('dashboard_deals', JSON.stringify(data));
+            setDeals(snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() })));
         });
 
         return () => {

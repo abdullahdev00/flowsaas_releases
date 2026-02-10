@@ -46,12 +46,9 @@ export default function StaffManagement() {
     const { searchQuery } = useSearch();
 
     // State
-    const [staffList, setStaffList] = useState<Staff[]>(() => {
-        const cache = localStorage.getItem('staff_list_cache');
-        return cache ? JSON.parse(cache) : [];
-    });
+    const [staffList, setStaffList] = useState<Staff[]>([]);
     const [categories, setCategories] = useState<any[]>([]);
-    const [loading, setLoading] = useState(staffList.length === 0);
+    const [loading, setLoading] = useState(true);
 
     // View Toggle: 'directory' | 'attendance' | 'cash'
     const [currentView, setCurrentView] = useState<'directory' | 'attendance' | 'cash'>('directory');
@@ -82,7 +79,6 @@ export default function StaffManagement() {
                 ...doc.data()
             })) as Staff[];
             setStaffList(list);
-            localStorage.setItem('staff_list_cache', JSON.stringify(list));
             setLoading(false);
         });
 

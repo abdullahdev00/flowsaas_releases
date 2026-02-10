@@ -29,19 +29,13 @@ export default function Dispatch() {
     const { searchQuery } = useSearch();
     const { user, role, permissions, deliveryMethodAccess, name } = useAuth();
 
-    const [orders, setOrders] = useState<any[]>(() => {
-        const cache = localStorage.getItem('dispatch_orders_cache');
-        return cache ? JSON.parse(cache) : [];
-    });
-    const [riders, setRiders] = useState<any[]>(() => {
-        const cache = localStorage.getItem('dispatch_riders_cache');
-        return cache ? JSON.parse(cache) : [];
-    });
-    const [loading, setLoading] = useState(orders.length === 0 && riders.length === 0);
+    const [orders, setOrders] = useState<any[]>([]);
+    const [loading, setLoading] = useState(true);
     const [soundEnabled, setSoundEnabled] = useState(() => {
         return localStorage.getItem('dispatch_sound_enabled') !== 'false';
     });
     const [dispatchSettings, setDispatchSettings] = useState<any>(null);
+    const [riders, setRiders] = useState<any[]>([]);
     const [activeTab, setActiveTab] = useState<'queue' | 'ledger'>('queue');
     const [soundOnLimit, setSoundOnLimit] = useState(() => {
         return localStorage.getItem('dispatch_sound_limit_enabled') === 'true';
@@ -77,7 +71,6 @@ export default function Dispatch() {
                 ...doc.data()
             }));
             setRiders(ridersData);
-            localStorage.setItem('dispatch_riders_cache', JSON.stringify(ridersData));
         }, (err) => {
             console.error("Riders Fetch Error:", err);
         });
@@ -146,7 +139,6 @@ export default function Dispatch() {
             setOrders((prev) => {
                 if (isFirstLoad.current) {
                     isFirstLoad.current = false;
-                    localStorage.setItem('dispatch_orders_cache', JSON.stringify(ordersData));
                     return ordersData;
                 }
 
@@ -186,7 +178,6 @@ export default function Dispatch() {
                     };
                     playSound();
                 }
-                localStorage.setItem('dispatch_orders_cache', JSON.stringify(ordersData));
                 return ordersData;
             });
             setLoading(false);

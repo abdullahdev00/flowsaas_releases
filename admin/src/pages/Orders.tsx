@@ -116,11 +116,8 @@ const OrderActionMenu = ({
 };
 
 export default function Orders() {
-    const [orders, setOrders] = useState<any[]>(() => {
-        const cache = localStorage.getItem('admin_orders_cache');
-        return cache ? JSON.parse(cache) : [];
-    });
-    const [loading, setLoading] = useState(orders.length === 0);
+    const [orders, setOrders] = useState<any[]>([]);
+    const [loading, setLoading] = useState(true);
     const [selectedMethod, setSelectedMethod] = useState('All');
     const [selectedStatus, setSelectedStatus] = useState('All');
     const [selectedTimeRange, setSelectedTimeRange] = useState('Last 24 Hours');
@@ -159,8 +156,6 @@ export default function Orders() {
         return localStorage.getItem('orders_show_stats') !== 'false';
     });
     const [isDeepSearch, setIsDeepSearch] = useState(false);
-    const isInitialMount = useRef(true);
-
 
 
 
@@ -172,14 +167,7 @@ export default function Orders() {
     }, [selectedTimeRange, selectedMethod, selectedStatus]);
 
     useEffect(() => {
-        // Only skip loader on initial mount if we have cached data
-        if (isInitialMount.current) {
-            if (orders.length === 0) setLoading(true);
-            isInitialMount.current = false;
-        } else {
-            setLoading(true);
-        }
-
+        setLoading(true);
         let startDate = new Date();
 
         let q;
@@ -276,10 +264,6 @@ export default function Orders() {
                         }
                     }
                 }
-
-                // Cache the orders (limit to 50 for storage sanity)
-                localStorage.setItem('admin_orders_cache', JSON.stringify(ordersData.slice(0, 50)));
-
                 return ordersData;
             });
 

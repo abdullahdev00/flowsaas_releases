@@ -52,15 +52,12 @@ export default function Kitchen() {
     const { user, role, categoryAccess, name } = useAuth();
     const { settings, features } = useConfig();
     const { searchQuery } = useSearch();
-    const [orders, setOrders] = useState<KitchenOrder[]>(() => {
-        const cache = localStorage.getItem('kitchen_orders_cache');
-        return cache ? JSON.parse(cache) : [];
-    });
+    const [orders, setOrders] = useState<KitchenOrder[]>([]);
     const [sections, setSections] = useState<any[]>([]);
     const [selectedSectionId, setSelectedSectionId] = useState<string | null>(() => {
         return localStorage.getItem('kitchen_selected_section_id');
     });
-    const [loading, setLoading] = useState(orders.length === 0);
+    const [loading, setLoading] = useState(true);
     const [isCalibrating, setIsCalibrating] = useState(false);
     const [autoPrintEnabled, setAutoPrintEnabled] = useState(() => {
         return localStorage.getItem('kitchen_auto_print') === 'true';
@@ -144,7 +141,6 @@ export default function Kitchen() {
             });
 
             setOrders(ordersData);
-            localStorage.setItem('kitchen_orders_cache', JSON.stringify(ordersData));
             setLoading(false);
 
             // Process New Orders for Audio/Print
