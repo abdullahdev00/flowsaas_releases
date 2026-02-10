@@ -1,5 +1,5 @@
 import { useState, useEffect, useMemo, useRef } from 'react';
-import { Lock } from 'lucide-react';
+import { Lock, Eye } from 'lucide-react';
 import { db } from '../firebase';
 import {
     collection,
@@ -12,6 +12,7 @@ import {
     arrayUnion,
     getDoc,
     or,
+    and,
     increment,
     runTransaction
 } from 'firebase/firestore';
@@ -40,6 +41,9 @@ export default function Dispatch() {
         return localStorage.getItem('dispatch_sound_limit_enabled') === 'true';
     });
     const [selectedIndex, setSelectedIndex] = useState(0);
+    const [showHeader, setShowHeader] = useState(() => {
+        return localStorage.getItem('dispatch_header_visible') !== 'false';
+    });
     const isFirstLoad = useRef(true);
 
     // 1. Fetch Dispatch Settings
@@ -75,13 +79,48 @@ export default function Dispatch() {
 
     // 3. Main Orders Subscription
     useEffect(() => {
+        // 48 hour time limit to drastically reduce reads and keep performance high
+        const timeLimit = new Date();
+        timeLimit.setHours(timeLimit.getHours() - 48);
+
+        const isManagement = role === 'superadmin' || role === 'admin' || role === 'manager';
+        const myUid = user?.uid;
+        const myEmail = user?.email;
+
+        // Base constraints for everyone
+        const commonConstraints = [where('createdAt', '>=', timeLimit)];
+
+        let queryPart;
+
+        if (isManagement) {
+            // Management sees everything in the active flow
+            queryPart = or(
+                where('status', 'in', ['ready', 'out_for_delivery']),
+                where('riderPaymentStatus', 'in', ['pending', 'collected'])
+            );
+        } else {
+            // Riders/Staff see:
+            // 1. Their own assignments
+            // 2. Unassigned ready orders
+            const myIdentities = [];
+            if (myUid) myIdentities.push(where('riderId', '==', myUid));
+            if (myEmail) myIdentities.push(where('riderId', '==', myEmail));
+
+            const poolConditions = [
+                and(where('status', '==', 'ready'), where('riderId', '==', null))
+            ];
+
+            queryPart = or(
+                ...myIdentities,
+                ...poolConditions
+            );
+        }
+
         const q = query(
             collection(db, 'orders'),
-            or(
-                // Orders actively in the queue (Ready or Out for Delivery)
-                where('status', 'in', ['ready', 'out_for_delivery']),
-                // Orders where rider has collected cash but not yet deposited
-                where('riderPaymentStatus', 'in', ['pending', 'collected'])
+            and(
+                ...commonConstraints as any[],
+                queryPart as any
             )
         );
 
@@ -98,7 +137,6 @@ export default function Dispatch() {
             });
 
             setOrders((prev) => {
-                // If this is the first snap, just set orders and don't beep
                 if (isFirstLoad.current) {
                     isFirstLoad.current = false;
                     return ordersData;
@@ -107,15 +145,12 @@ export default function Dispatch() {
                 const previousIds = new Set(prev.map(o => o.id));
                 const newOrders = ordersData.filter(o => !previousIds.has(o.id));
 
-                // Sound Logic: Only beep for orders the user can actually see/claim
                 const myNewOrders = newOrders.filter((order: any) => {
                     const isQueueOrder = order.status === 'ready' || order.status === 'out_for_delivery';
                     if (!isQueueOrder) return false;
 
-                    // Admin/Manager hear everything
                     if (role === 'superadmin' || role === 'admin' || role === 'manager') return true;
 
-                    // Others only hear what they have access to
                     const method = order.deliveryMethod?.toLowerCase();
                     let normalizedMethod = method;
                     if (method === 'dine-in' || method === 'dine_in') normalizedMethod = 'dine_in';
@@ -128,32 +163,30 @@ export default function Dispatch() {
                 });
 
                 if (myNewOrders.length > 0 && soundEnabled) {
-                    const limit = dispatchSettings?.maxActiveOrders || 3;
+                    const audio = new Audio('https://assets.mixkit.co/active_storage/sfx/2869/2869-preview.mp3');
+                    const playSound = () => {
+                        const limit = dispatchSettings?.maxActiveOrders || 3;
+                        const myActiveCount = ordersData.filter((o: any) =>
+                            o.status === 'out_for_delivery' &&
+                            (o.riderId === user?.uid || o.riderId === user?.email)
+                        ).length;
 
-                    const myActiveCount = ordersData.filter((o: any) =>
-                        o.status === 'out_for_delivery' &&
-                        (o.riderId === user?.uid || o.riderId === user?.email)
-                    ).length;
-
-                    const isLimitReached = (role === 'rider' || role === 'staff' || role === 'waiter') && myActiveCount >= limit;
-
-                    // Beep if: Limit not reached OR user explicitly wants beeps on limit
-                    if (!isLimitReached || soundOnLimit) {
-                        const audio = new Audio('https://assets.mixkit.co/active_storage/sfx/2869/2869-preview.mp3');
-                        audio.play().catch(e => console.log('Audio playback blocked:', e));
-                    }
+                        const isLimitReached = (role === 'rider' || role === 'staff' || role === 'waiter') && myActiveCount >= limit;
+                        if (!isLimitReached || soundOnLimit) {
+                            audio.play().catch(e => console.log('Audio playback blocked:', e));
+                        }
+                    };
+                    playSound();
                 }
                 return ordersData;
             });
             setLoading(false);
         }, (err) => {
             console.error("Orders Fetch Error:", err);
-            setLoading(false); // Fix: Ensure loading stops even if permission denied
+            setLoading(false);
         });
 
-        return () => {
-            unsubscribe();
-        };
+        return () => unsubscribe();
     }, [soundEnabled, soundOnLimit, role, user?.uid, user?.email, dispatchSettings, deliveryMethodAccess]);
 
     const filteredOrders = useMemo(() => {
@@ -246,15 +279,18 @@ export default function Dispatch() {
         }
     });
 
-    // Auto-scroll to selected index
+    // Auto-scroll to selected index with Raf to prevent forced reflows
     useEffect(() => {
-        const selectedElement = document.getElementById(`dispatch-order-${selectedIndex}`);
-        if (selectedElement) {
-            selectedElement.scrollIntoView({
-                behavior: 'smooth',
-                block: 'nearest',
-            });
-        }
+        const rafId = requestAnimationFrame(() => {
+            const selectedElement = document.getElementById(`dispatch-order-${selectedIndex}`);
+            if (selectedElement) {
+                selectedElement.scrollIntoView({
+                    behavior: 'smooth',
+                    block: 'nearest',
+                });
+            }
+        });
+        return () => cancelAnimationFrame(rafId);
     }, [selectedIndex, activeTab]);
 
     const ridersActiveCounts = useMemo(() => {
@@ -614,25 +650,54 @@ export default function Dispatch() {
 
     return (
         <div className="flex flex-col gap-8 pb-10 animate-in fade-in duration-700">
-            <DispatchHeader
-                readyCount={stats.ready}
-                outForDeliveryCount={stats.outForDelivery}
-                soundEnabled={soundEnabled}
-                onToggleSound={() => {
-                    const next = !soundEnabled;
-                    setSoundEnabled(next);
-                    localStorage.setItem('dispatch_sound_enabled', String(next));
-                }}
-                soundOnLimit={soundOnLimit}
-                onToggleLimitSound={() => {
-                    const next = !soundOnLimit;
-                    setSoundOnLimit(next);
-                    localStorage.setItem('dispatch_sound_limit_enabled', String(next));
-                }}
-                activeTab={activeTab}
-                onTabChange={setActiveTab}
-                showLedgerTab={true}
-            />
+            {showHeader ? (
+                <DispatchHeader
+                    readyCount={stats.ready}
+                    outForDeliveryCount={stats.outForDelivery}
+                    soundEnabled={soundEnabled}
+                    onToggleSound={() => {
+                        const next = !soundEnabled;
+                        setSoundEnabled(next);
+                        localStorage.setItem('dispatch_sound_enabled', String(next));
+                    }}
+                    soundOnLimit={soundOnLimit}
+                    onToggleLimitSound={() => {
+                        const next = !soundOnLimit;
+                        setSoundOnLimit(next);
+                        localStorage.setItem('dispatch_sound_limit_enabled', String(next));
+                    }}
+                    onToggleHeader={() => {
+                        setShowHeader(false);
+                        localStorage.setItem('dispatch_header_visible', 'false');
+                    }}
+                    activeTab={activeTab}
+                    onTabChange={setActiveTab}
+                    showLedgerTab={true}
+                />
+            ) : (
+                <div className="flex items-center justify-between p-3 bg-surface border border-border-subtle rounded-3xl animate-in slide-in-from-top-4 duration-500">
+                    <div className="flex items-center gap-8 px-5">
+                        <div className="flex items-center gap-3">
+                            <span className="text-xl font-black text-text-main leading-none">{stats.ready}</span>
+                            <span className="text-[9px] font-black uppercase tracking-widest text-text-muted">Ready</span>
+                        </div>
+                        <div className="flex items-center gap-3">
+                            <span className="text-xl font-black text-blue-500 leading-none">{stats.outForDelivery}</span>
+                            <span className="text-[9px] font-black uppercase tracking-widest text-blue-500/60">Dispatched</span>
+                        </div>
+                    </div>
+                    <button
+                        onClick={() => {
+                            setShowHeader(true);
+                            localStorage.setItem('dispatch_header_visible', 'true');
+                        }}
+                        className="flex items-center gap-2 px-6 py-3 bg-surface-light border border-border-subtle rounded-2xl text-[10px] font-black uppercase tracking-widest hover:text-primary transition-all cursor-pointer shadow-sm hover:shadow-primary/10"
+                    >
+                        <Eye size={16} />
+                        Show Header
+                    </button>
+                </div>
+            )}
 
             {loading ? (
                 <div className="flex items-center justify-center py-32">
@@ -642,7 +707,6 @@ export default function Dispatch() {
                 <DispatchGrid
                     orders={filteredOrders}
                     onUpdateStatus={handleUpdateStatus}
-                    onUpdatePaymentStatus={handleUpdatePaymentStatus}
                     onToggleItemServed={handleToggleItemServed}
                     riders={riders}
                     ridersActiveCounts={ridersActiveCounts}

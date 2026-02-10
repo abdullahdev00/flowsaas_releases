@@ -1,5 +1,5 @@
-import { Volume2, VolumeX, LayoutGrid, Wallet, Bell, BellOff } from 'lucide-react';
-import { useAuth } from '../../context/AuthContext';
+import { Volume2, VolumeX, LayoutGrid, Wallet, Bell, BellOff, MoreVertical, EyeOff } from 'lucide-react';
+import React, { useState, useRef, useEffect } from 'react';
 
 interface DispatchHeaderProps {
     readyCount: number;
@@ -8,10 +8,77 @@ interface DispatchHeaderProps {
     onToggleSound: () => void;
     soundOnLimit: boolean;
     onToggleLimitSound: () => void;
+    onToggleHeader: () => void;
     activeTab: 'queue' | 'ledger';
     onTabChange: (tab: 'queue' | 'ledger') => void;
     showLedgerTab?: boolean;
 }
+
+const ActionMenu = ({
+    soundEnabled,
+    onToggleSound,
+    soundOnLimit,
+    onToggleLimitSound,
+    onToggleHeader
+}: any) => {
+    const [isOpen, setIsOpen] = useState(false);
+    const menuRef = useRef<HTMLDivElement>(null);
+
+    useEffect(() => {
+        const handleClickOutside = (event: MouseEvent) => {
+            if (menuRef.current && !menuRef.current.contains(event.target as Node)) {
+                setIsOpen(false);
+            }
+        };
+        if (isOpen) document.addEventListener('mousedown', handleClickOutside);
+        return () => document.removeEventListener('mousedown', handleClickOutside);
+    }, [isOpen]);
+
+    return (
+        <div className="relative" ref={menuRef}>
+            <button
+                onClick={() => setIsOpen(!isOpen)}
+                className={`flex items-center justify-center size-10 rounded-xl cursor-pointer transition-all border bg-surface-light border-border-subtle text-text-muted hover:text-primary hover:border-primary/50 ${isOpen ? 'ring-2 ring-primary/20 border-primary shadow-lg shadow-primary/10' : ''}`}
+            >
+                <MoreVertical size={20} />
+            </button>
+
+            {isOpen && (
+                <div className="absolute right-0 top-full mt-2 w-64 max-w-[calc(100vw-2rem)] bg-surface-dark/95 backdrop-blur-xl border border-border-subtle rounded-2xl shadow-2xl p-2 z-[100] animate-in fade-in zoom-in-95 duration-200">
+                    <div className="px-3 py-2 border-b border-border-subtle/50 mb-1">
+                        <span className="text-[9px] font-black uppercase tracking-[0.2em] text-primary/60">System Control</span>
+                    </div>
+
+                    <button
+                        onClick={() => { onToggleSound(); }}
+                        className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl transition-all mb-1 ${soundEnabled ? 'bg-primary/10 text-primary font-bold' : 'hover:bg-surface-light text-text-muted hover:text-danger'}`}
+                    >
+                        {soundEnabled ? <Volume2 size={18} /> : <VolumeX size={18} />}
+                        <span className="text-[11px] font-black uppercase tracking-wider">{soundEnabled ? 'Alerts: Online' : 'Alerts: Muted'}</span>
+                    </button>
+
+                    <button
+                        onClick={() => { onToggleLimitSound(); }}
+                        className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl transition-all mb-1 ${soundOnLimit ? 'bg-blue-500/10 text-blue-500 font-bold' : 'text-text-muted hover:bg-surface-light hover:text-blue-500'}`}
+                    >
+                        {soundOnLimit ? <Bell size={18} /> : <BellOff size={18} />}
+                        <span className="text-[11px] font-black uppercase tracking-wider">{soundOnLimit ? 'Limit Alert: ON' : 'Limit Alert: OFF'}</span>
+                    </button>
+
+                    <div className="h-px bg-border-subtle my-1 mx-2"></div>
+
+                    <button
+                        onClick={() => { onToggleHeader(); setIsOpen(false); }}
+                        className="w-full flex items-center gap-3 px-4 py-3 rounded-xl transition-all text-text-muted hover:bg-red-500/10 hover:text-red-500"
+                    >
+                        <EyeOff size={18} />
+                        <span className="text-[11px] font-black uppercase tracking-wider">Hide Header</span>
+                    </button>
+                </div>
+            )}
+        </div>
+    );
+};
 
 export const DispatchHeader: React.FC<DispatchHeaderProps> = ({
     readyCount,
@@ -20,95 +87,77 @@ export const DispatchHeader: React.FC<DispatchHeaderProps> = ({
     onToggleSound,
     soundOnLimit,
     onToggleLimitSound,
+    onToggleHeader,
     activeTab,
     onTabChange,
     showLedgerTab = true
 }) => {
-    const { user, name } = useAuth();
-
-    const staffName = name && name !== 'Admin' && name !== 'Superadmin'
-        ? name
-        : user?.displayName && user.displayName !== 'Admin'
-            ? user.displayName
-            : user?.email?.split('@')[0] || 'Staff Member';
 
     return (
         <div className="flex flex-col gap-6">
-            <div className="flex flex-col md:flex-row md:items-end justify-between gap-6">
-                <div className="flex flex-col gap-1">
-                    <div className="flex items-center gap-3 mb-2">
-                        <div className="px-3 py-1 bg-primary/10 border border-primary/20 rounded-full flex items-center gap-2">
-                            <span className="size-2 bg-primary rounded-full animate-pulse"></span>
-                            <span className="text-[10px] font-black text-primary uppercase tracking-widest">{staffName}</span>
-                        </div>
-                    </div>
+            <div className="flex items-center justify-between gap-4">
+                <div className="flex-1">
                     <h1 className="text-xl md:text-3xl font-black text-text-main tracking-tighter uppercase leading-none">
                         Dispatch <span className="text-blue-500 italic">Terminal</span>
                     </h1>
-                    <p className="text-text-muted text-[10px] md:text-xs italic font-black uppercase tracking-[0.3em] mt-2 flex items-center gap-2">
-                        <span className="size-1.5 bg-blue-500 rounded-full animate-pulse"></span>
-                        Logistics Fulfillment Protocol
-                    </p>
+                    <p className="text-text-muted text-[10px] mt-1 font-black uppercase tracking-widest opacity-40 italic">Logistics Fulfillment Protocol</p>
                 </div>
 
-                <div className="flex flex-wrap items-center gap-4">
-                    {/* Sound Controls */}
-                    <div className="bg-surface border border-border-subtle p-2 rounded-2xl flex items-center gap-3 hover:border-primary/20 transition-all group">
-                        <button
-                            onClick={onToggleSound}
-                            className={`flex items-center gap-2 p-2 rounded-xl transition-all ${soundEnabled ? 'bg-primary/10 text-primary' : 'bg-danger/10 text-danger'}`}
-                        >
-                            {soundEnabled ? <Volume2 className="size-5" /> : <VolumeX className="size-5" />}
-                            <span className="text-[9px] font-bold uppercase hidden sm:inline">
-                                {soundEnabled ? 'Alerts On' : 'Muted'}
-                            </span>
-                        </button>
-
-                        <div className="w-[1px] h-6 bg-border-subtle"></div>
-
-                        <button
-                            onClick={onToggleLimitSound}
-                            className={`flex items-center gap-2 p-2 rounded-xl transition-all ${soundOnLimit ? 'bg-blue-500/10 text-blue-500' : 'bg-surface-lighter text-text-muted opacity-50'}`}
-                            title={soundOnLimit ? "Beep on limit: Enabled" : "Beep on limit: Disabled"}
-                        >
-                            {soundOnLimit ? <Bell className="size-4" /> : <BellOff className="size-4" />}
-                            <span className="text-[9px] font-bold uppercase hidden sm:inline">
-                                {soundOnLimit ? 'Limit Alert' : 'Limit Silent'}
-                            </span>
-                        </button>
-                    </div>
-
-                    <div className="hidden sm:flex items-center gap-4">
-                        <div className="px-6 py-3 bg-surface border border-border-subtle rounded-2xl flex flex-col items-center min-w-[100px]">
-                            <span className="text-[9px] font-black text-text-muted uppercase tracking-widest mb-1">Ready</span>
-                            <span className="text-2xl font-black text-primary leading-none">{readyCount}</span>
+                <div className="flex items-center gap-4">
+                    {/* Stats - Desktop View */}
+                    <div className="hidden lg:flex items-center gap-3">
+                        <div className="bg-surface border border-border-subtle py-2 px-4 rounded-xl flex flex-col items-center min-w-[100px]">
+                            <span className="text-xl font-black text-text-main leading-none">{readyCount}</span>
+                            <span className="text-[7px] font-black uppercase tracking-widest text-text-muted mt-1">Ready</span>
                         </div>
-                        <div className="px-6 py-3 bg-surface border border-border-subtle rounded-2xl flex flex-col items-center min-w-[100px]">
-                            <span className="text-[9px] font-black text-text-muted uppercase tracking-widest mb-1">Dispatched</span>
-                            <span className="text-2xl font-black text-blue-400 leading-none">{outForDeliveryCount}</span>
+                        <div className="bg-blue-500/10 border border-blue-500/20 py-2 px-4 rounded-xl flex flex-col items-center min-w-[100px]">
+                            <span className="text-xl font-black text-blue-500 leading-none">{outForDeliveryCount}</span>
+                            <span className="text-[7px] font-black uppercase tracking-widest text-blue-500/60 mt-1">Dispatched</span>
                         </div>
                     </div>
+
+                    {/* View Toggle Button */}
+                    {showLedgerTab && (
+                        <button
+                            onClick={() => onTabChange(activeTab === 'queue' ? 'ledger' : 'queue')}
+                            className={`flex items-center gap-2.5 px-4 h-10 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all cursor-pointer border ${activeTab === 'queue'
+                                ? 'bg-surface-light border-border-subtle text-text-muted hover:border-primary hover:text-primary hover:shadow-lg hover:shadow-primary/5'
+                                : 'bg-blue-600 border-blue-500 text-white shadow-lg shadow-blue-600/20 hover:bg-blue-500'}`}
+                        >
+                            {activeTab === 'queue' ? (
+                                <>
+                                    <Wallet size={16} />
+                                    <span className="hidden sm:inline">Cash Ledger</span>
+                                </>
+                            ) : (
+                                <>
+                                    <LayoutGrid size={16} />
+                                    <span className="hidden sm:inline">Active Queue</span>
+                                </>
+                            )}
+                        </button>
+                    )}
+
+                    <ActionMenu
+                        soundEnabled={soundEnabled}
+                        onToggleSound={onToggleSound}
+                        soundOnLimit={soundOnLimit}
+                        onToggleLimitSound={onToggleLimitSound}
+                        onToggleHeader={onToggleHeader}
+                    />
                 </div>
             </div>
 
-            {/* Tab Switcher */}
-            <div className="flex items-center gap-2 bg-surface-light p-1.5 rounded-2xl border border-border-subtle w-fit">
-                <button
-                    onClick={() => onTabChange('queue')}
-                    className={`flex items-center gap-2 px-6 py-3 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all cursor-pointer ${activeTab === 'queue' ? 'bg-blue-600 text-white shadow-lg shadow-blue-600/20' : 'text-text-muted hover:text-text-main'}`}
-                >
-                    <LayoutGrid className="size-4" />
-                    Active Queue
-                </button>
-                {showLedgerTab && (
-                    <button
-                        onClick={() => onTabChange('ledger')}
-                        className={`flex items-center gap-2 px-6 py-3 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all cursor-pointer ${activeTab === 'ledger' ? 'bg-primary text-black shadow-lg shadow-primary/20' : 'text-text-muted hover:text-text-main'}`}
-                    >
-                        <Wallet className="size-4" />
-                        Cash Ledger
-                    </button>
-                )}
+            {/* Mobile Stats Grid */}
+            <div className="grid grid-cols-2 lg:hidden gap-3">
+                <div className="bg-surface border border-border-subtle p-3 rounded-2xl flex flex-col items-center">
+                    <span className="text-2xl font-black text-text-main leading-tight">{readyCount}</span>
+                    <span className="text-[8px] font-bold uppercase tracking-widest text-text-muted">Ready Orders</span>
+                </div>
+                <div className="bg-blue-500/10 border border-blue-500/20 p-3 rounded-2xl flex flex-col items-center">
+                    <span className="text-2xl font-black text-blue-500 leading-tight">{outForDeliveryCount}</span>
+                    <span className="text-[8px] font-bold uppercase tracking-widest text-blue-500/60">Dispatched</span>
+                </div>
             </div>
         </div>
     );

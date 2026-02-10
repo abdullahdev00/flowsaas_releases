@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, memo } from 'react';
 import { Clock, User, MapPin, Truck, CheckCircle2, ChevronDown, UserCheck } from 'lucide-react';
 import { Timestamp } from 'firebase/firestore';
 import ConfirmationModal from '../ui/ConfirmationModal';
@@ -33,7 +33,6 @@ interface DispatchOrder {
 interface DispatchOrderCardProps {
     order: DispatchOrder;
     onUpdateStatus: (orderId: string, newStatus: string, assignedRider?: any) => Promise<void>;
-    onUpdatePaymentStatus: (orderId: string, newPaymentStatus: 'paid' | 'unpaid') => Promise<void>;
     onToggleItemServed?: (orderId: string, itemIdx: number) => Promise<void>;
     riders?: any[];
     ridersActiveCounts?: Record<string, number>;
@@ -42,7 +41,7 @@ interface DispatchOrderCardProps {
     isFocused?: boolean;
 }
 
-export const DispatchOrderCard: React.FC<DispatchOrderCardProps> = ({
+export const DispatchOrderCard = memo(({
     order,
     onUpdateStatus,
     onToggleItemServed,
@@ -51,7 +50,7 @@ export const DispatchOrderCard: React.FC<DispatchOrderCardProps> = ({
     dispatchSettings,
     currentRiderActiveCount = 0,
     isFocused = false
-}) => {
+}: DispatchOrderCardProps) => {
     const { user, role } = useAuth();
     const [confirmModal, setConfirmModal] = useState<{
         isOpen: boolean;
@@ -414,4 +413,11 @@ export const DispatchOrderCard: React.FC<DispatchOrderCardProps> = ({
             )}
         </div>
     );
-};
+}, (prev, next) => {
+    return prev.order.id === next.order.id &&
+        prev.order.status === next.order.status &&
+        prev.isFocused === next.isFocused &&
+        prev.order.riderId === next.order.riderId &&
+        prev.order.paymentStatus === next.order.paymentStatus &&
+        prev.order.riderPaymentStatus === next.order.riderPaymentStatus;
+});
