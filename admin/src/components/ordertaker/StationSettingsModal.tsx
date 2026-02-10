@@ -19,6 +19,7 @@ interface StationSettingsModalProps {
         assignStaffPickup: boolean;
         assignStaffDelivery: boolean;
         visibleStaffRoles: string[];
+        itemCardDesign?: 'classic' | 'modern';
     };
     onSave: (config: any) => void;
     deliveryMethodAccess?: string[];
@@ -80,17 +81,34 @@ const StationSettingsModal: FC<StationSettingsModalProps> = ({ isOpen, onClose, 
                         <div className="grid grid-cols-2 gap-3">
                             <button
                                 onClick={() => onSave({ ...config, hideHeader: !config.hideHeader })}
-                                className={`flex items-center gap-3 p-3.5 rounded-2xl border transition-all cursor-pointer ${config.hideHeader ? 'bg-red-500/10 border-red-500/20 text-red-500' : 'bg-surface-light border-border-subtle text-text-muted'}`}
+                                className={`flex items-center gap-3 p-3.5 rounded-2xl border transition-all cursor-pointer ${config.hideHeader ? 'bg-red-500/10 border-red-500/20 text-red-500' : 'bg-surface-light border-border-subtle text-text-muted transition-colors hover:border-primary/30'}`}
                             >
                                 {config.hideHeader ? <EyeOff size={18} /> : <Eye size={18} />}
                                 <span className="text-[10px] font-black uppercase tracking-wider">{config.hideHeader ? 'Header Hidden' : 'Show Header'}</span>
                             </button>
                             <button
                                 onClick={() => onSave({ ...config, hideCategories: !config.hideCategories })}
-                                className={`flex items-center gap-3 p-3.5 rounded-2xl border transition-all cursor-pointer ${config.hideCategories ? 'bg-red-500/10 border-red-500/20 text-red-500' : 'bg-surface-light border-border-subtle text-text-muted'}`}
+                                className={`flex items-center gap-3 p-3.5 rounded-2xl border transition-all cursor-pointer ${config.hideCategories ? 'bg-red-500/10 border-red-500/20 text-red-500' : 'bg-surface-light border-border-subtle text-text-muted transition-colors hover:border-primary/30'}`}
                             >
                                 {config.hideCategories ? <EyeOff size={18} /> : <Eye size={18} />}
                                 <span className="text-[10px] font-black uppercase tracking-wider">{config.hideCategories ? 'Cats. Hidden' : 'Show Cats.'}</span>
+                            </button>
+                        </div>
+
+                        <div className="grid grid-cols-2 gap-3 mt-3">
+                            <button
+                                onClick={() => onSave({ ...config, itemCardDesign: 'classic' })}
+                                className={`flex flex-col items-center gap-2 p-3 rounded-2xl border transition-all cursor-pointer ${config.itemCardDesign === 'classic' || !config.itemCardDesign ? 'bg-primary/20 border-primary text-primary' : 'bg-surface-light border-border-subtle text-text-muted hover:border-primary/30'}`}
+                            >
+                                <Monitor size={20} />
+                                <span className="text-[9px] font-black uppercase tracking-wider text-center">Full Image<br />(Classic)</span>
+                            </button>
+                            <button
+                                onClick={() => onSave({ ...config, itemCardDesign: 'modern' })}
+                                className={`flex flex-col items-center gap-2 p-3 rounded-2xl border transition-all cursor-pointer ${config.itemCardDesign === 'modern' ? 'bg-primary/20 border-primary text-primary' : 'bg-surface-light border-border-subtle text-text-muted hover:border-primary/30'}`}
+                            >
+                                <LayoutGrid size={20} />
+                                <span className="text-[9px] font-black uppercase tracking-wider text-center">Image + Text<br />(Modern)</span>
                             </button>
                         </div>
                     </div>

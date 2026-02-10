@@ -32,6 +32,7 @@ import VariantSelectionModal from '../components/ordertaker/VariantSelectionModa
 import { PrintSettingsModal } from '../components/ordertaker/PrintSettingsModal';
 import AssignStaffModal from '../components/ordertaker/AssignStaffModal';
 import StationSettingsModal from '../components/ordertaker/StationSettingsModal';
+import { ChargeAdjustmentModal } from '../components/ordertaker/ChargeAdjustmentModal';
 import OrderReceipts from '../components/orders/OrderReceipts';
 import { useThermalPrint } from '../hooks/useThermalPrint';
 import { useConfig } from '../context/ConfigContext';
@@ -99,7 +100,8 @@ export default function OrderTaker() {
         assignStaffDineIn: false,
         assignStaffPickup: false,
         assignStaffDelivery: false,
-        visibleStaffRoles: ['waiter', 'rider', 'cashier', 'admin', 'superadmin']
+        visibleStaffRoles: ['waiter', 'rider', 'cashier', 'admin', 'superadmin'],
+        itemCardDesign: 'modern' as 'classic' | 'modern'
     });
 
     const prevOrdersRef = useRef<Record<string, any>>({});
@@ -117,6 +119,17 @@ export default function OrderTaker() {
     const [showPrintSettings, setShowPrintSettings] = useState(false);
     const [showShortcutsHelp, setShowShortcutsHelp] = useState(false);
     const { lastOrder: lastPlacedOrder, printOrder: handlePrint, activePrintType } = useThermalPrint();
+    const [showChargeAdjustmentModal, setShowChargeAdjustmentModal] = useState(false);
+    const [manualAdjustments, setManualAdjustments] = useState<{
+        tax: number | null,
+        deliveryFee: number | null,
+        packagingCharges: number | null
+    }>({
+        tax: null,
+        deliveryFee: null,
+        packagingCharges: null
+    });
+    const [persistentAdjustments, setPersistentAdjustments] = useState(false);
 
     const [formData, setFormData] = useState({ fullName: '', phoneNumber: '', whatsappNumber: '', address: '' });
     const [isCreatingCustomer, setIsCreatingCustomer] = useState(false);
@@ -544,6 +557,12 @@ export default function OrderTaker() {
         if (!variant) setVariantSelectionItem(null);
     };
 
+    const clearManualAdjustments = () => {
+        if (!persistentAdjustments) {
+            setManualAdjustments({ tax: null, deliveryFee: null, packagingCharges: null });
+        }
+    };
+
     const updateQuantity = (key: string, delta: number) => {
         setCart(prev => prev.map(i => {
             if ((i.selectedVariant ? `${i.id}-${i.selectedVariant.id}` : i.id) === key) {
@@ -557,9 +576,15 @@ export default function OrderTaker() {
     };
 
     const subtotal = cart.reduce((acc, i) => acc + (i.price * i.quantity), 0);
-    const tax = (settings?.taxEnabled ?? false) ? subtotal * ((settings?.taxPercentage ?? 0) / 100) : 0;
-    const deliveryFee = (orderType === 'delivery' && subtotal < (settings?.freeDeliveryMinOrder ?? 0)) ? (settings?.deliveryCharges ?? 0) : 0;
-    const packagingCharges = settings?.packagingCharges ?? 0;
+
+    const calculatedTax = (settings?.taxEnabled ?? false) ? subtotal * ((settings?.taxPercentage ?? 0) / 100) : 0;
+    const calculatedDeliveryFee = (orderType === 'delivery' && subtotal < (settings?.freeDeliveryMinOrder ?? 0)) ? (settings?.deliveryCharges ?? 0) : 0;
+    const calculatedPackagingCharges = settings?.packagingCharges ?? 0;
+
+    const tax = manualAdjustments.tax !== null ? manualAdjustments.tax : calculatedTax;
+    const deliveryFee = manualAdjustments.deliveryFee !== null ? manualAdjustments.deliveryFee : calculatedDeliveryFee;
+    const packagingCharges = manualAdjustments.packagingCharges !== null ? manualAdjustments.packagingCharges : calculatedPackagingCharges;
+
     const total = subtotal + tax + deliveryFee + packagingCharges;
 
     const handleEditOrder = (o: any) => {
@@ -583,6 +608,7 @@ export default function OrderTaker() {
         setIsPaid(stationConfig.defaultPaymentPaid);
         setPaymentMethod(stationConfig.defaultPaymentMethod);
         setPendingStaffAssignment(null);
+        clearManualAdjustments();
     };
     const handleSavePrintSettings = (s: any) => { setPrintSettings(s); localStorage.setItem('pos_print_settings', JSON.stringify(s)); };
     const handleManualPrint = (o: any, forceTarget?: 'customer' | 'kot' | 'all') => {
@@ -871,7 +897,11 @@ export default function OrderTaker() {
             setEditingOrderId(null); setOriginalOrder(null); setTableNumber('');
             setSelectedCustomer(null); setFormData({ fullName: '', phoneNumber: '', whatsappNumber: '', address: '' });
             setIsPlacing(false); setActiveTab('menu');
-            setPendingStaffAssignment(null); // Reset pending staff assignment after order is placed
+            setPendingStaffAssignment(null);
+            setIsPaid(stationConfig.defaultPaymentPaid);
+            setPaymentMethod(stationConfig.defaultPaymentMethod);
+            setOrderType(stationConfig.defaultOrderType);
+            clearManualAdjustments();
 
             console.log(`%c🏁 Order Safe-Processed in ${((performance.now() - startTime) / 1000).toFixed(2)}s`, "color: #10b981; font-weight: bold;");
 
@@ -1078,7 +1108,7 @@ export default function OrderTaker() {
                 ) : (
                     <button onClick={() => setShowStationSettings(true)} className="absolute top-2 right-2 z-50 size-10 bg-primary/20 backdrop-blur-md border border-primary/20 rounded-full flex items-center justify-center text-primary hover:bg-primary/30 transition-all cursor-pointer shadow-xl shadow-primary/10" title="Open Station Settings (Header Hidden)"><SettingsIcon size={20} className="animate-pulse" /></button>
                 )}
-                <ProductMenu categories={filteredCategories} selectedCategory={selectedCategory} setSelectedCategory={setSelectedCategory} filteredItems={filteredItems} addToCart={addToCart} hideCategories={stationConfig.hideCategories} />
+                <ProductMenu categories={filteredCategories} selectedCategory={selectedCategory} setSelectedCategory={setSelectedCategory} filteredItems={filteredItems} addToCart={addToCart} hideCategories={stationConfig.hideCategories} itemCardDesign={stationConfig.itemCardDesign || 'classic'} />
             </div>
             <div className={`flex-1 lg:flex-none w-full lg:w-auto bg-surface rounded-2xl lg:rounded-[2.5rem] border border-border-subtle flex flex-col overflow-hidden shadow-2xl relative ${activeTab === 'menu' ? 'hidden lg:flex' : 'flex'}`}>
                 <CartSection
@@ -1107,6 +1137,10 @@ export default function OrderTaker() {
                     stationConfig={stationConfig}
                     assignToMe={assignToMe}
                     setAssignToMe={setAssignToMe}
+                    onOpenAdjustments={() => setShowChargeAdjustmentModal(true)}
+                    isManualTax={manualAdjustments.tax !== null}
+                    isManualDelivery={manualAdjustments.deliveryFee !== null}
+                    isManualPackaging={manualAdjustments.packagingCharges !== null}
                 />
             </div>
             <OrderReceipts order={lastPlacedOrder} settings={settings || globalSettings} receiptSettings={receiptSettings} printType={activePrintType} />
@@ -1161,6 +1195,22 @@ export default function OrderTaker() {
                     setPendingStaffAssignment(staff);
                     handlePlaceOrder(staff || { skip: true });
                 }}
+            />
+            <ChargeAdjustmentModal
+                isOpen={showChargeAdjustmentModal}
+                onClose={() => setShowChargeAdjustmentModal(false)}
+                currentAdjustments={manualAdjustments}
+                calculatedValues={{
+                    subtotal,
+                    tax: calculatedTax,
+                    deliveryFee: calculatedDeliveryFee,
+                    packagingCharges: calculatedPackagingCharges,
+                    taxPercentage: settings?.taxPercentage ?? 0
+                }}
+                onSave={setManualAdjustments}
+                isPersistent={persistentAdjustments}
+                setIsPersistent={setPersistentAdjustments}
+                orderType={orderType}
             />
         </div>
     );

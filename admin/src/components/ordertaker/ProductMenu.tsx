@@ -11,6 +11,7 @@ interface ProductMenuProps {
     filteredItems: MenuItem[];
     addToCart: (item: MenuItem) => void;
     hideCategories?: boolean;
+    itemCardDesign?: 'classic' | 'modern';
 }
 
 const ProductMenu: FC<ProductMenuProps> = ({
@@ -19,7 +20,8 @@ const ProductMenu: FC<ProductMenuProps> = ({
     setSelectedCategory,
     filteredItems,
     addToCart,
-    hideCategories
+    hideCategories,
+    itemCardDesign = 'classic'
 }) => {
     const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
 
@@ -97,6 +99,7 @@ const ProductMenu: FC<ProductMenuProps> = ({
                             item={item}
                             addToCart={addToCart}
                             viewMode={viewMode}
+                            cardDesign={itemCardDesign}
                         />
                     ))}
                 </div>

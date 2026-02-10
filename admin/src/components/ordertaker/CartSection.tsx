@@ -41,6 +41,10 @@ interface CartSectionProps {
     stationConfig?: any;
     assignToMe: boolean;
     setAssignToMe: (val: boolean) => void;
+    onOpenAdjustments: () => void;
+    isManualTax?: boolean;
+    isManualDelivery?: boolean;
+    isManualPackaging?: boolean;
 }
 
 const CartSection: FC<CartSectionProps> = ({
@@ -68,7 +72,11 @@ const CartSection: FC<CartSectionProps> = ({
     onOpenPrintSettings,
     stationConfig,
     assignToMe,
-    setAssignToMe
+    setAssignToMe,
+    onOpenAdjustments,
+    isManualTax,
+    isManualDelivery,
+    isManualPackaging
 }) => {
     const [isPaymentMenuOpen, setIsPaymentMenuOpen] = useState(false);
 
@@ -158,7 +166,14 @@ const CartSection: FC<CartSectionProps> = ({
                                     <h5 className="text-text-main font-bold text-[8.5px] lg:text-xs truncate uppercase leading-none mb-0.5">
                                         {item.title} {item.selectedVariant && <span className="text-primary/70 text-[7px] lg:text-[9px]">({item.selectedVariant.label})</span>}
                                     </h5>
-                                    <p className="text-primary font-black text-[9px] lg:text-[11px]">{item.price.toFixed(0)}</p>
+                                    <div className="flex items-center gap-2">
+                                        <p className="text-text-muted/60 font-black text-[8px] lg:text-[10px]">{item.price.toFixed(0)}</p>
+                                        {item.quantity > 1 && (
+                                            <p className="text-primary font-black text-[9px] lg:text-[11px] border-l border-border-subtle pl-2">
+                                                {(item.price * item.quantity).toFixed(0)}
+                                            </p>
+                                        )}
+                                    </div>
                                 </div>
                                 <div className="flex items-center bg-surface-lighter p-1 lg:p-1.5 rounded-lg border border-border-subtle gap-1 lg:gap-2">
                                     <button
@@ -199,44 +214,57 @@ const CartSection: FC<CartSectionProps> = ({
                         <span className="text-text-main font-mono">{subtotal.toFixed(0)}</span>
                     </div>
                     {tax > 0 && (
-                        <div className="flex justify-between text-[7.5px] lg:text-[11px] text-text-muted font-bold uppercase tracking-wider">
-                            <span>Tax ({taxPercentage}%)</span>
+                        <div className="flex justify-between text-[7.5px] lg:text-[11px] text-text-muted font-bold uppercase tracking-wider mt-1 items-center">
+                            <span className="flex items-center gap-1.5">
+                                Tax ({taxPercentage}%)
+                                {isManualTax && <span className="size-1 bg-primary rounded-full" />}
+                            </span>
                             <span className="text-text-main font-mono">{tax.toFixed(0)}</span>
                         </div>
                     )}
                     {deliveryFee > 0 && (
-                        <div className="flex justify-between text-[7.5px] lg:text-[11px] text-text-muted font-bold uppercase tracking-wider">
-                            <span>Delivery Fee</span>
+                        <div className="flex justify-between text-[7.5px] lg:text-[11px] text-text-muted font-bold uppercase tracking-wider mt-1 items-center">
+                            <span className="flex items-center gap-1.5">
+                                Delivery Fee
+                                {isManualDelivery && <span className="size-1 bg-primary rounded-full" />}
+                            </span>
                             <span className="text-text-main font-mono">{deliveryFee.toFixed(0)}</span>
                         </div>
                     )}
                     {packagingCharges > 0 && (
-                        <div className="flex justify-between text-[7.5px] lg:text-[11px] text-text-muted font-bold uppercase tracking-wider">
-                            <span>Packaging</span>
+                        <div className="flex justify-between text-[7.5px] lg:text-[11px] text-text-muted font-bold uppercase tracking-wider items-center">
+                            <span className="flex items-center gap-1.5">
+                                Packaging
+                                {isManualPackaging && <span className="size-1 bg-primary rounded-full" />}
+                            </span>
                             <span className="text-text-main font-mono">{packagingCharges.toFixed(0)}</span>
                         </div>
                     )}
 
+
                     <div className="pt-1 lg:pt-2 space-y-1.5 lg:space-y-2">
-                        <div className="flex justify-between items-center py-2 px-3 bg-dark/20 rounded-xl border border-border-subtle/50">
-                            <div className="flex flex-col">
-                                <span className="text-[7px] text-text-muted font-black uppercase tracking-widest leading-none mb-0.5">Payment State</span>
-                                <span className={`text-[9px] font-black uppercase tracking-tight leading-none ${isPaid ? 'text-green-500' : 'text-orange-500'}`}>
-                                    {isPaid ? 'Paid / Settled' : 'Unpaid / COD'}
-                                </span>
-                            </div>
-                            <label className="relative inline-flex items-center cursor-pointer group origin-right scale-95">
-                                <input
-                                    type="checkbox"
-                                    checked={isPaid}
-                                    onChange={(e) => {
-                                        setIsPaid(e.target.checked);
-                                        if (e.target.checked && paymentMethod === 'ledger') setPaymentMethod('cash');
-                                    }}
-                                    className="sr-only peer"
-                                />
-                                <div className="w-10 h-5 bg-surface-light rounded-full peer peer-checked:after:translate-x-full after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-gray-400 after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-green-500 peer-checked:after:bg-white border border-border-subtle"></div>
-                            </label>
+                        <div className="flex gap-2">
+                            <button
+                                onClick={() => {
+                                    const nextPaid = !isPaid;
+                                    setIsPaid(nextPaid);
+                                    if (nextPaid && paymentMethod === 'ledger') setPaymentMethod('cash');
+                                }}
+                                className={`flex-1 py-2.5 px-3 rounded-xl border transition-all font-black uppercase text-[9px] tracking-[0.15em] flex items-center justify-center gap-2 cursor-pointer shadow-sm ${isPaid
+                                        ? 'bg-green-500/10 text-green-500 border-green-500/20 hover:bg-green-500/15'
+                                        : 'bg-orange-500/10 text-orange-500 border-orange-500/20 hover:bg-orange-500/15'
+                                    }`}
+                            >
+                                <div className={`size-1.5 rounded-full ${isPaid ? 'bg-green-500 shadow-[0_0_8px_rgba(34,197,94,0.5)]' : 'bg-orange-500'}`} />
+                                {isPaid ? 'Paid' : 'Unpaid'}
+                            </button>
+                            <button
+                                onClick={onOpenAdjustments}
+                                className="flex-1 bg-surface-light border border-border-subtle hover:border-primary/40 text-text-main hover:text-primary py-2.5 px-3 rounded-xl transition-all flex items-center justify-center gap-2 cursor-pointer shadow-sm group/adj"
+                            >
+                                <Edit size={12} className="text-text-muted group-hover/adj:text-primary transition-colors" />
+                                <span className="text-[9px] font-black uppercase tracking-widest">Adjust</span>
+                            </button>
                         </div>
 
                         {!stationConfig?.hideAssignToMe && (
@@ -263,18 +291,15 @@ const CartSection: FC<CartSectionProps> = ({
                         <div className="relative">
                             <button
                                 onClick={() => setIsPaymentMenuOpen(!isPaymentMenuOpen)}
-                                className={`w-full flex items-center justify-between p-2 lg:p-4 rounded-xl border transition-all cursor-pointer ${isPaymentMenuOpen ? 'border-primary ring-2 ring-primary/10' : 'bg-dark/20 border-border-subtle hover:border-primary/30'}`}
+                                className={`w-full flex items-center justify-between p-2 lg:p-2.5 rounded-xl border transition-all cursor-pointer ${isPaymentMenuOpen ? 'border-primary ring-2 ring-primary/10' : 'bg-dark/20 border-border-subtle hover:border-primary/30'}`}
                             >
-                                <div className="flex items-center gap-3">
-                                    <div className={`size-8 rounded-lg flex items-center justify-center bg-surface-light border border-border-subtle shadow-sm ${activeMethod.color}`}>
-                                        <activeMethod.icon size={16} />
+                                <div className="flex items-center gap-2.5">
+                                    <div className={`size-7 rounded-lg flex items-center justify-center bg-surface-light border border-border-subtle shadow-sm ${activeMethod.color}`}>
+                                        <activeMethod.icon size={14} />
                                     </div>
-                                    <div className="text-left">
-                                        <p className="text-[7px] font-black text-text-muted uppercase tracking-widest leading-none mb-1">Method Selector</p>
-                                        <p className="text-[11px] font-black text-text-main uppercase tracking-tight">{activeMethod.label}</p>
-                                    </div>
+                                    <span className="text-[10px] lg:text-[11px] font-black text-text-main uppercase tracking-tight">{activeMethod.label}</span>
                                 </div>
-                                <ChevronDown size={16} className={`text-text-muted transition-transform duration-300 ${isPaymentMenuOpen ? 'rotate-180' : ''}`} />
+                                <ChevronDown size={14} className={`text-text-muted transition-transform duration-300 ${isPaymentMenuOpen ? 'rotate-180' : ''}`} />
                             </button>
 
                             {isPaymentMenuOpen && (
@@ -310,7 +335,7 @@ const CartSection: FC<CartSectionProps> = ({
                 <div className="h-px bg-border-subtle my-0.5 lg:my-2"></div>
                 <div className="flex justify-between items-baseline leading-none mt-0.5">
                     <div className="flex flex-col">
-                        <span className="text-text-muted font-bold uppercase tracking-widest text-[7px] lg:text-[9px]">Grand Total (PKR)</span>
+                        <span className="text-text-muted font-bold uppercase tracking-widest text-[7px] lg:text-[9px]">Grand Total</span>
                     </div>
                     <span className="text-lg lg:text-3xl font-black text-primary font-mono tracking-tighter shadow-sm">{total.toFixed(0)}</span>
                 </div>
