@@ -25,6 +25,7 @@ export interface MenuItem {
         mode: 'none' | 'stock' | 'recipe' | 'ready';
         currentStock?: number;
     };
+    order?: number;
 }
 
 export interface Category {

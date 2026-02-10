@@ -22,9 +22,10 @@ interface MenuModalProps {
     onClose: () => void;
     editingItem: any;
     categories: any[];
+    menuItems: any[];
 }
 
-export default function MenuModal({ onClose, editingItem, categories }: MenuModalProps) {
+export default function MenuModal({ onClose, editingItem, categories, menuItems }: MenuModalProps) {
     const [loading, setLoading] = useState(false);
 
     const [formData, setFormData] = useState({
@@ -42,8 +43,10 @@ export default function MenuModal({ onClose, editingItem, categories }: MenuModa
             currentStock: 0,
             totalStock: 0,
             recipe: [] as { ingredientId: string, quantity: number }[]
-        }
+        },
+        order: editingItem?.order || (menuItems.length > 0 ? Math.max(...menuItems.map(i => i.order || 0)) + 1 : 1)
     });
+    const [orderError, setOrderError] = useState('');
     const [inventoryItems, setInventoryItems] = useState<any[]>([]);
 
     useEffect(() => {
@@ -122,6 +125,19 @@ export default function MenuModal({ onClose, editingItem, categories }: MenuModa
     const handleSubmit = async (e: FormEvent) => {
         e.preventDefault();
         setLoading(true);
+
+        const isDuplicate = menuItems.some(item => item.id !== editingItem?.id && item.order === formData.order && formData.order > 0);
+        if (isDuplicate) {
+            setOrderError(`Order #${formData.order} is already assigned to another item.`);
+            setLoading(false);
+            return;
+        }
+
+        if (formData.order < 1) {
+            setOrderError(`Order number must be 1 or greater.`);
+            setLoading(false);
+            return;
+        }
 
         try {
             const itemData = {
@@ -246,6 +262,26 @@ export default function MenuModal({ onClose, editingItem, categories }: MenuModa
                                 />
                             </div>
 
+                            <div className="space-y-2">
+                                <div className="flex justify-between items-center">
+                                    <label className="text-[10px] font-bold text-text-muted uppercase tracking-widest ml-1 text-primary">Display Order (No.)</label>
+                                    {orderError && <span className="text-[8px] font-black text-red-500 uppercase animate-pulse">{orderError}</span>}
+                                </div>
+                                <input
+                                    type="number"
+                                    min="1"
+                                    className={`w-full bg-surface-lighter border rounded-xl py-2.5 sm:py-3 px-4 text-text-main text-sm focus:ring-1 focus:ring-primary outline-none placeholder:text-text-muted/50 font-mono transition-colors ${orderError ? 'border-red-500' : 'border-border-subtle'}`}
+                                    value={formData.order}
+                                    onChange={e => {
+                                        const val = parseInt(e.target.value) || 0;
+                                        setFormData({ ...formData, order: val });
+                                        if (orderError) setOrderError('');
+                                    }}
+                                    placeholder="e.g. 1"
+                                />
+                                <p className="text-[8px] text-text-muted font-bold uppercase tracking-widest ml-1 opacity-60 italic">Items will be sorted by this number in Order Taker.</p>
+                            </div>
+
                             <div className="grid grid-cols-2 gap-3 sm:gap-4">
                                 <div className="space-y-2">
                                     <div className="flex justify-between items-center">
@@ -338,8 +374,8 @@ export default function MenuModal({ onClose, editingItem, categories }: MenuModa
                                                 setFormData({ ...formData, tags: newTags });
                                             }}
                                             className={`px-3 py-1.5 rounded-lg border text-[9px] font-black uppercase tracking-widest transition-all cursor-pointer ${formData.tags.includes(tag)
-                                                    ? 'bg-primary text-black border-primary shadow-lg shadow-primary/20'
-                                                    : 'bg-surface-lighter border-border-subtle text-text-muted hover:border-text-muted/40'
+                                                ? 'bg-primary text-black border-primary shadow-lg shadow-primary/20'
+                                                : 'bg-surface-lighter border-border-subtle text-text-muted hover:border-text-muted/40'
                                                 }`}
                                         >
                                             {tag}

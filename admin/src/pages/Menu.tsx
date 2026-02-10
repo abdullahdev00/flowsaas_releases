@@ -49,6 +49,7 @@ interface MenuItem {
             recipe: { ingredientId: string, quantity: number }[];
         };
     }[];
+    order?: number;
     createdAt?: any;
     updatedAt?: any;
 }
@@ -149,7 +150,7 @@ export default function Menu() {
             const matchesSearch = title.toLowerCase().includes(searchQuery.toLowerCase()) ||
                 description.toLowerCase().includes(searchQuery.toLowerCase());
             return matchesCategory && matchesSearch;
-        });
+        }).sort((a, b) => (a.order || 0) - (b.order || 0));
     }, [menuItems, selectedCategory, searchQuery]);
 
     const stats = useMemo(() => ({
@@ -333,6 +334,7 @@ export default function Menu() {
                 <MenuModal
                     editingItem={editingItem}
                     categories={categories}
+                    menuItems={menuItems}
                     onClose={() => setIsModalOpen(false)}
                 />
             )}

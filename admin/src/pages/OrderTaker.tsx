@@ -424,11 +424,23 @@ export default function OrderTaker() {
     }, [categories, categoryAccess]);
 
     const filteredItems = useMemo(() => {
-        return menuItems.filter(item => {
-            const hasAccess = item.category === 'deals' || !categoryAccess || categoryAccess.length === 0 || categoryAccess.includes(item.category) || categories.find(c => c.label === item.category && categoryAccess.includes(c.id));
-            if (!hasAccess) return false;
-            return (selectedCategory === 'all' || item.category === selectedCategory) && item.title.toLowerCase().includes(searchQuery.toLowerCase());
-        });
+        return menuItems
+            .filter(item => {
+                // Only show items with a valid order number assigned, except for deals which have their own logic
+                const hasOrderNumber = item.order && item.order > 0;
+                if (item.category !== 'deals' && !hasOrderNumber) return false;
+
+                const hasAccess = item.category === 'deals' || !categoryAccess || categoryAccess.length === 0 || categoryAccess.includes(item.category) || categories.find(c => c.label === item.category && categoryAccess.includes(c.id));
+                if (!hasAccess) return false;
+                return (selectedCategory === 'all' || item.category === selectedCategory) && item.title.toLowerCase().includes(searchQuery.toLowerCase());
+            })
+            .sort((a, b) => {
+                // Always put deals at the end
+                if (a.category === 'deals' && b.category !== 'deals') return 1;
+                if (a.category !== 'deals' && b.category === 'deals') return -1;
+                // Otherwise sort by order number
+                return (a.order || 0) - (b.order || 0);
+            });
     }, [menuItems, selectedCategory, searchQuery, categoryAccess, categories]);
 
     const handleSearchCustomers = async (qs: string) => {
