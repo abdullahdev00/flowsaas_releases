@@ -11,7 +11,7 @@ import { generateCustomerListPDF } from '../services/pdf/customerListReport';
 
 const CUSTOMERS_CACHE_KEY = 'admin_customers_cache';
 const ORDERS_CACHE_KEY = 'admin_orders_cache';
-const PAGE_SIZE = 5;
+const PAGE_SIZE = 10;
 
 export default function Customers() {
     const [users, setUsers] = useState<any[]>(() => {
