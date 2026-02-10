@@ -41,7 +41,7 @@ export default function Customers() {
 
     useEffect(() => {
         const fetchInitialUsers = async () => {
-            setLoading(true);
+            if (users.length === 0) setLoading(true);
             try {
                 const usersRef = collection(db, 'users');
                 const usersQuery = query(usersRef, limit(PAGE_SIZE));
