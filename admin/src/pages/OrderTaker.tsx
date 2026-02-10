@@ -30,6 +30,7 @@ import ActiveOrdersModal from '../components/ordertaker/ActiveOrdersModal';
 import ServeQueueModal from '../components/ordertaker/ServeQueueModal';
 import VariantSelectionModal from '../components/ordertaker/VariantSelectionModal';
 import { PrintSettingsModal } from '../components/ordertaker/PrintSettingsModal';
+import AssignStaffModal from '../components/ordertaker/AssignStaffModal';
 import StationSettingsModal from '../components/ordertaker/StationSettingsModal';
 import OrderReceipts from '../components/orders/OrderReceipts';
 import { useThermalPrint } from '../hooks/useThermalPrint';
@@ -44,7 +45,7 @@ import type { MenuItem, Category, Customer, Table, CartItem, OrderType, Variant 
 
 export default function OrderTaker() {
     const { searchQuery } = useSearch();
-    const { user, deliveryMethodAccess, categoryAccess, role, name } = useAuth();
+    const { user, deliveryMethodAccess, categoryAccess, role, name, canAssignStaff } = useAuth();
     const { settings: globalSettings, receiptSettings } = useConfig();
     const [menuItems, setMenuItems] = useState<MenuItem[]>([]);
     const [categories, setCategories] = useState<Category[]>([]);
@@ -94,7 +95,11 @@ export default function OrderTaker() {
         readyNotifications: true,
         showReadyToasts: true,
         autoFocusActiveOrders: true,
-        autoVoiceActiveOrders: true
+        autoVoiceActiveOrders: true,
+        assignStaffDineIn: false,
+        assignStaffPickup: false,
+        assignStaffDelivery: false,
+        visibleStaffRoles: ['waiter', 'rider', 'cashier', 'admin', 'superadmin']
     });
 
     const prevOrdersRef = useRef<Record<string, any>>({});
@@ -410,6 +415,9 @@ export default function OrderTaker() {
         }
     }, [deliveryMethodAccess, orderType, stationConfig.defaultOrderType, stationConfig.enabledPaymentMethods, paymentMethod]);
 
+    const [showAssignStaffModal, setShowAssignStaffModal] = useState(false);
+    const [pendingStaffAssignment, setPendingStaffAssignment] = useState<any | null>(null);
+
     const filteredCategories = useMemo(() => {
         if (!categoryAccess || categoryAccess.length === 0) return categories;
         return categories.filter(cat => cat.id === 'deals' || cat.label.toLowerCase() === 'deals' || categoryAccess.includes(cat.id) || categoryAccess.includes(cat.label));
@@ -554,7 +562,16 @@ export default function OrderTaker() {
         setActiveTab('cart');
     };
 
-    const handleCancelEdit = () => { setEditingOrderId(null); setOriginalOrder(null); setCart([]); setTableNumber(''); setFormData({ fullName: '', phoneNumber: '', whatsappNumber: '', address: '' }); setIsPaid(stationConfig.defaultPaymentPaid); setPaymentMethod(stationConfig.defaultPaymentMethod); };
+    const handleCancelEdit = () => {
+        setEditingOrderId(null);
+        setOriginalOrder(null);
+        setCart([]);
+        setTableNumber('');
+        setFormData({ fullName: '', phoneNumber: '', whatsappNumber: '', address: '' });
+        setIsPaid(stationConfig.defaultPaymentPaid);
+        setPaymentMethod(stationConfig.defaultPaymentMethod);
+        setPendingStaffAssignment(null);
+    };
     const handleSavePrintSettings = (s: any) => { setPrintSettings(s); localStorage.setItem('pos_print_settings', JSON.stringify(s)); };
     const handleManualPrint = (o: any, forceTarget?: 'customer' | 'kot' | 'all') => {
         if (forceTarget) {
@@ -698,7 +715,7 @@ export default function OrderTaker() {
         }
     };
 
-    const handlePlaceOrder = async () => {
+    const handlePlaceOrder = async (confirmedStaff?: any) => {
         if (cart.length === 0) return;
         const startTime = performance.now();
         console.log("%c🛡️ [Safe-Hybrid Mode] Starting Order Process...", "color: #3b82f6; font-weight: bold;");
@@ -706,6 +723,24 @@ export default function OrderTaker() {
         if (orderType === 'dine_in' && stationConfig.requireTableForDineIn && tables.length > 0 && !tableNumber) { setAlertModal({ isOpen: true, title: 'Table Required', message: "Enter Table Number" }); return; }
         if (orderType === 'delivery' && !formData.address) { setAlertModal({ isOpen: true, title: 'Address Required', message: "Enter Address" }); return; }
         if (subtotal < (settings?.minimumOrderAmount ?? 0)) { setAlertModal({ isOpen: true, title: 'Minimum Order', message: `Min Rs. ${settings?.minimumOrderAmount} required.` }); return; }
+
+        // Manual Staff Assignment Check
+        const requiresAssignment = (
+            (orderType === 'dine_in' && stationConfig.assignStaffDineIn) ||
+            (orderType === 'pickup' && stationConfig.assignStaffPickup) ||
+            (orderType === 'delivery' && stationConfig.assignStaffDelivery)
+        );
+
+        // Safeguard: Ensure confirmedStaff is not a React event object
+        const isEvent = confirmedStaff && (confirmedStaff.nativeEvent || confirmedStaff.target);
+        const validatedStaff = isEvent ? undefined : confirmedStaff;
+
+        if (requiresAssignment && canAssignStaff && !pendingStaffAssignment && !validatedStaff) {
+            setShowAssignStaffModal(true);
+            return; // Pause order placement until staff is assigned or skipped
+        }
+
+        const activeStaff = confirmedStaff || pendingStaffAssignment;
 
         // Permission Validation for Order Type
         if (deliveryMethodAccess && deliveryMethodAccess.length > 0 && !deliveryMethodAccess.includes(orderType)) {
@@ -798,8 +833,12 @@ export default function OrderTaker() {
                 updatedAt: serverTimestamp()
             };
 
-            // Rider Assignment (Waiter-Pilot Logic)
-            if (assignToMe) {
+            // Staff Assignment (Automatic or Manual)
+            if (activeStaff && activeStaff.id) {
+                (baseOrderData as any).riderId = activeStaff.id;
+                (baseOrderData as any).riderName = activeStaff.displayName || activeStaff.name;
+                (baseOrderData as any).riderRole = activeStaff.role;
+            } else if (assignToMe) {
                 (baseOrderData as any).riderId = staff.uid;
                 (baseOrderData as any).riderName = staff.name;
                 (baseOrderData as any).riderRole = staff.role;
@@ -820,6 +859,7 @@ export default function OrderTaker() {
             setEditingOrderId(null); setOriginalOrder(null); setTableNumber('');
             setSelectedCustomer(null); setFormData({ fullName: '', phoneNumber: '', whatsappNumber: '', address: '' });
             setIsPlacing(false); setActiveTab('menu');
+            setPendingStaffAssignment(null); // Reset pending staff assignment after order is placed
 
             console.log(`%c🏁 Order Safe-Processed in ${((performance.now() - startTime) / 1000).toFixed(2)}s`, "color: #10b981; font-weight: bold;");
 
@@ -835,6 +875,24 @@ export default function OrderTaker() {
                         email: user?.email || '',
                         role: role || 'staff'
                     };
+
+                    const initialTimeline: any[] = [{
+                        action: 'order_placed',
+                        value: finalOrderData.status,
+                        at: new Date().toISOString(),
+                        user: timelineUser
+                    }];
+
+                    // Add assignment to timeline if manual assignment occurred
+                    if (activeStaff && activeStaff.id) {
+                        initialTimeline.push({
+                            action: 'rider_assigned',
+                            value: activeStaff.displayName || activeStaff.name,
+                            at: new Date().toISOString(),
+                            user: timelineUser,
+                            note: `Manually assigned to ${activeStaff.role}`
+                        });
+                    }
 
                     if (editingOrderId) {
                         // Log consolidated status change during edit
@@ -857,13 +915,6 @@ export default function OrderTaker() {
                         });
                         updateAnalyticsVault(finalOrderData, originalOrder || null, finalOrderData.status).catch(() => { });
                     } else {
-                        const initialTimeline: any[] = [{
-                            action: 'order_placed',
-                            value: finalOrderData.status,
-                            at: new Date().toISOString(),
-                            user: timelineUser
-                        }];
-
                         // Add explicit payment entry for Analytics/Audit if paid at counter
                         if (isPaid && paymentMethod !== 'ledger') {
                             initialTimeline.push({
@@ -966,7 +1017,7 @@ export default function OrderTaker() {
             ${isFullScreen
                 ? 'fixed inset-0 z-[9999] bg-dark p-2 lg:p-6 flex flex-col lg:grid lg:grid-cols-[1fr_350px] xxl:grid-cols-[1fr_450px] h-[100dvh] w-screen overflow-hidden'
                 : 'flex flex-col lg:grid lg:grid-cols-[1fr_350px] xxl:grid-cols-[1fr_400px] h-full lg:h-[calc(100vh-120px)] pb-10 lg:pb-0'
-            } 
+            }
             gap-2 lg:gap-6 animate-in fade-in slide-in-from-bottom-4 duration-700 w-full max-w-full overflow-hidden no-scrollbar
         `}>
             <MobileTabSwitcher activeTab={activeTab} setActiveTab={setActiveTab} cartCount={cart.length} />
@@ -1084,6 +1135,21 @@ export default function OrderTaker() {
                     </div>
                 </div>
             )}
+            {/* Staff Assignment Modal */}
+            <AssignStaffModal
+                isOpen={showAssignStaffModal}
+                orderType={orderType}
+                visibleRoles={stationConfig.visibleStaffRoles}
+                onClose={() => {
+                    setShowAssignStaffModal(false);
+                    setPendingStaffAssignment(null); // If modal is closed without assignment, clear pending
+                }}
+                onAssign={(staff) => {
+                    setShowAssignStaffModal(false);
+                    setPendingStaffAssignment(staff);
+                    handlePlaceOrder(staff || { skip: true });
+                }}
+            />
         </div>
     );
 }

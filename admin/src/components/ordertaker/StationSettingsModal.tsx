@@ -1,5 +1,6 @@
+import { X, LayoutGrid, Monitor, CheckCircle2, Circle, Wallet, Utensils, ShoppingBag, Bike, Eye, EyeOff, DollarSign, CreditCard, BookOpen, Shield, UserCog, Users, ChefHat, ClipboardList } from 'lucide-react';
+import { useAuth } from '../../context/AuthContext';
 import type { FC } from 'react';
-import { X, LayoutGrid, Monitor, CheckCircle2, Circle, Wallet, Utensils, ShoppingBag, Bike, Eye, EyeOff, DollarSign, CreditCard, BookOpen } from 'lucide-react';
 
 interface StationSettingsModalProps {
     isOpen: boolean;
@@ -14,12 +15,17 @@ interface StationSettingsModalProps {
         enabledPaymentMethods: ('cash' | 'card' | 'ledger')[];
         defaultAssignToMe: boolean;
         hideAssignToMe: boolean;
+        assignStaffDineIn: boolean;
+        assignStaffPickup: boolean;
+        assignStaffDelivery: boolean;
+        visibleStaffRoles: string[];
     };
     onSave: (config: any) => void;
     deliveryMethodAccess?: string[];
 }
 
 const StationSettingsModal: FC<StationSettingsModalProps> = ({ isOpen, onClose, config, onSave, deliveryMethodAccess }) => {
+    const { canAssignStaff } = useAuth();
     if (!isOpen) return null;
 
     const orderTypes = [
@@ -148,6 +154,100 @@ const StationSettingsModal: FC<StationSettingsModalProps> = ({ isOpen, onClose, 
                             {config.hideAssignToMe ? <CheckCircle2 className="text-red-500" /> : <Circle className="text-text-muted" />}
                         </button>
 
+                        {/* Staff Assignment Controls - Only visible if user has permission */}
+                        {canAssignStaff && (
+                            <div className="pt-4 space-y-4 border-t border-border-subtle/50">
+                                <p className="text-[10px] font-black text-text-muted uppercase tracking-[0.2em] mb-2">Manual Staff Assignment</p>
+
+                                <div className="grid grid-cols-1 gap-2">
+                                    <button
+                                        onClick={() => onSave({ ...config, assignStaffDineIn: !config.assignStaffDineIn })}
+                                        className={`flex items-center gap-3 p-3 rounded-xl border transition-all cursor-pointer ${config.assignStaffDineIn ? 'bg-primary/5 border-primary/30' : 'bg-surface-lighter/50 border-border-subtle'}`}
+                                    >
+                                        <div className={`size-8 rounded-lg flex items-center justify-center ${config.assignStaffDineIn ? 'bg-primary text-black' : 'bg-dark/20 text-text-muted'}`}>
+                                            <Utensils size={14} />
+                                        </div>
+                                        <div className="flex-1 text-left">
+                                            <p className="text-[10px] font-black text-text-main uppercase tracking-tight">Assignment for Dine-in</p>
+                                        </div>
+                                        {config.assignStaffDineIn ? <CheckCircle2 size={16} className="text-primary" /> : <Circle size={16} className="text-text-muted/30" />}
+                                    </button>
+
+                                    <button
+                                        onClick={() => onSave({ ...config, assignStaffPickup: !config.assignStaffPickup })}
+                                        className={`flex items-center gap-3 p-3 rounded-xl border transition-all cursor-pointer ${config.assignStaffPickup ? 'bg-primary/5 border-primary/30' : 'bg-surface-lighter/50 border-border-subtle'}`}
+                                    >
+                                        <div className={`size-8 rounded-lg flex items-center justify-center ${config.assignStaffPickup ? 'bg-primary text-black' : 'bg-dark/20 text-text-muted'}`}>
+                                            <ShoppingBag size={14} />
+                                        </div>
+                                        <div className="flex-1 text-left">
+                                            <p className="text-[10px] font-black text-text-main uppercase tracking-tight">Assignment for Pickup</p>
+                                        </div>
+                                        {config.assignStaffPickup ? <CheckCircle2 size={16} className="text-primary" /> : <Circle size={16} className="text-text-muted/30" />}
+                                    </button>
+
+                                    <button
+                                        onClick={() => onSave({ ...config, assignStaffDelivery: !config.assignStaffDelivery })}
+                                        className={`flex items-center gap-3 p-3 rounded-xl border transition-all cursor-pointer ${config.assignStaffDelivery ? 'bg-primary/5 border-primary/30' : 'bg-surface-lighter/50 border-border-subtle'}`}
+                                    >
+                                        <div className={`size-8 rounded-lg flex items-center justify-center ${config.assignStaffDelivery ? 'bg-primary text-black' : 'bg-dark/20 text-text-muted'}`}>
+                                            <Bike size={14} />
+                                        </div>
+                                        <div className="flex-1 text-left">
+                                            <p className="text-[10px] font-black text-text-main uppercase tracking-tight">Assignment for Delivery</p>
+                                        </div>
+                                        {config.assignStaffDelivery ? <CheckCircle2 size={16} className="text-primary" /> : <Circle size={16} className="text-text-muted/30" />}
+                                    </button>
+                                </div>
+                            </div>
+                        )}
+
+                        {/* Visible Roles Control */}
+                        {canAssignStaff && (
+                            <div className={`pt-4 space-y-4 border-t border-border-subtle/50 transition-all ${(config.assignStaffDineIn || config.assignStaffPickup || config.assignStaffDelivery) ? 'opacity-100' : 'opacity-70 pointer-events-none'}`}>
+                                <div className="space-y-1">
+                                    <p className="text-[10px] font-black text-text-muted uppercase tracking-[0.2em]">Enabled Roles for Assignment</p>
+                                    {!(config.assignStaffDineIn || config.assignStaffPickup || config.assignStaffDelivery) && (
+                                        <p className="text-[8px] text-orange-500 font-bold uppercase italic">Enable an assignment type first</p>
+                                    )}
+                                </div>
+                                <div className="grid grid-cols-2 gap-2">
+                                    {[
+                                        { id: 'waiter', label: 'Waiters', icon: Utensils },
+                                        { id: 'rider', label: 'Riders', icon: Bike },
+                                        { id: 'cashier', label: 'Cashiers', icon: Wallet },
+                                        { id: 'manager', label: 'Managers', icon: UserCog },
+                                        { id: 'chef', label: 'Chefs', icon: ChefHat },
+                                        { id: 'floor_captain', label: 'Captains', icon: Shield },
+                                        { id: 'accountant', label: 'Auditors', icon: ClipboardList },
+                                        { id: 'general_manager', label: 'G.M.', icon: Users },
+                                        { id: 'admin', label: 'Admins', icon: CheckCircle2 }
+                                    ].map(role => {
+                                        const isVisible = config.visibleStaffRoles?.includes(role.id) ?? true;
+                                        return (
+                                            <button
+                                                key={role.id}
+                                                disabled={!(config.assignStaffDineIn || config.assignStaffPickup || config.assignStaffDelivery)}
+                                                onClick={() => {
+                                                    const current = config.visibleStaffRoles || ['waiter', 'rider', 'cashier', 'admin', 'superadmin'];
+                                                    const next = isVisible
+                                                        ? current.filter(r => r !== role.id)
+                                                        : [...current, role.id];
+                                                    onSave({ ...config, visibleStaffRoles: next });
+                                                }}
+                                                className={`flex items-center gap-2.5 p-2 rounded-xl border transition-all cursor-pointer ${isVisible ? 'bg-primary/5 border-primary/20 text-text-main' : 'bg-surface-lighter/50 border-border-subtle text-text-muted hover:border-text-muted/30'}`}
+                                            >
+                                                <div className={`size-7 rounded-lg flex items-center justify-center ${isVisible ? 'bg-primary text-black' : 'bg-dark/40 text-text-muted/50'}`}>
+                                                    <role.icon size={12} />
+                                                </div>
+                                                <span className="text-[9px] font-black uppercase tracking-tight">{role.label}</span>
+                                            </button>
+                                        );
+                                    })}
+                                </div>
+                            </div>
+                        )}
+
                     </div>
 
                     <div className="space-y-4">
@@ -191,7 +291,7 @@ const StationSettingsModal: FC<StationSettingsModalProps> = ({ isOpen, onClose, 
                                                     : [...current, method.id];
                                                 if (next.length > 0) onSave({ ...config, enabledPaymentMethods: next });
                                             }}
-                                            className={`flex items-center gap-3 p-3 rounded-xl border transition-all cursor-pointer ${isEnabled ? 'bg-surface-light border-primary/20' : 'bg-surface-lighter border-border-subtle opacity-50'}`}
+                                            className={`flex items-center gap-3 p-3 rounded-xl border transition-all cursor-pointer ${isEnabled ? 'bg-surface-light border-primary/20' : 'bg-surface-lighter border-border-subtle'}`}
                                         >
                                             <div className={`size-8 rounded-lg flex items-center justify-center ${isEnabled ? 'bg-primary/10 text-primary' : 'bg-dark/20 text-text-muted'}`}>
                                                 {method.id === 'cash' ? <DollarSign size={16} /> : method.id === 'card' ? <CreditCard size={16} /> : <BookOpen size={16} />}

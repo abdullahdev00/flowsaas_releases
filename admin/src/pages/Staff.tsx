@@ -202,12 +202,14 @@ export default function StaffManagement() {
                 shiftStart: formData.shiftStart || '10:00',
                 shiftEnd: formData.shiftEnd || '22:00',
                 walletBalance: Number(formData.walletBalance) || 0,
+                canAssignStaff: formData.canAssignStaff || false,
                 updatedAt: serverTimestamp(),
                 createdAt: editingStaff?.createdAt || serverTimestamp()
             };
 
             if (formData.role === 'superadmin') {
                 staffData.permissions = ALL_PAGE_IDS;
+                staffData.canAssignStaff = true;
             }
 
             if (!editingStaff) {

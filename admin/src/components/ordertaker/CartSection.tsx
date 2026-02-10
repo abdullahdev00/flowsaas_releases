@@ -315,7 +315,7 @@ const CartSection: FC<CartSectionProps> = ({
                     <span className="text-lg lg:text-3xl font-black text-primary font-mono tracking-tighter shadow-sm">{total.toFixed(0)}</span>
                 </div>
                 <button
-                    onClick={handlePlaceOrder}
+                    onClick={() => handlePlaceOrder()}
                     disabled={cart.length === 0 || isPlacing}
                     className={`w-full py-2.5 lg:py-5 rounded-xl lg:rounded-2xl font-black uppercase tracking-[0.2em] text-[10px] lg:text-sm transition-all flex flex-col items-center justify-center gap-0.5 relative overflow-hidden group/btn ${orderSuccess
                         ? 'bg-green-500 text-white'

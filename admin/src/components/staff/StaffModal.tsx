@@ -44,7 +44,8 @@ export default function StaffModal({ isOpen, onClose, editingStaff, categories, 
         salaryFrequency: 'monthly' as 'daily' | 'monthly',
         shiftStart: '10:00',
         shiftEnd: '22:00',
-        walletBalance: 0 as number
+        walletBalance: 0 as number,
+        canAssignStaff: false
     });
     const [showPassword, setShowPassword] = useState(false);
     const [isCustomRole, setIsCustomRole] = useState(false);
@@ -68,7 +69,8 @@ export default function StaffModal({ isOpen, onClose, editingStaff, categories, 
                 salaryFrequency: editingStaff.salary?.frequency || 'monthly',
                 shiftStart: editingStaff.shiftStart || '10:00',
                 shiftEnd: editingStaff.shiftEnd || '22:00',
-                walletBalance: editingStaff.walletBalance || 0
+                walletBalance: editingStaff.walletBalance || 0,
+                canAssignStaff: editingStaff.canAssignStaff || false
             });
 
             if (isCustom) {
@@ -91,7 +93,8 @@ export default function StaffModal({ isOpen, onClose, editingStaff, categories, 
                 salaryFrequency: 'monthly',
                 shiftStart: '10:00',
                 shiftEnd: '22:00',
-                walletBalance: 0
+                walletBalance: 0,
+                canAssignStaff: false
             });
             setIsCustomRole(false);
             setCustomRoleValue('');
@@ -459,6 +462,32 @@ export default function StaffModal({ isOpen, onClose, editingStaff, categories, 
                                 </div>
                             </div>
                         )}
+                    </div>
+
+                    {/* Advanced Permissions */}
+                    <div className="space-y-4 pt-6 border-t border-border-subtle">
+                        <h3 className="text-[10px] font-black text-primary uppercase tracking-widest">Advanced Platform Permissions</h3>
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                            <button
+                                type="button"
+                                onClick={() => setFormData({ ...formData, canAssignStaff: !formData.canAssignStaff })}
+                                className={`flex items-center gap-4 p-4 rounded-2xl border transition-all cursor-pointer ${formData.canAssignStaff
+                                    ? 'bg-primary/10 border-primary shadow-lg shadow-primary/5'
+                                    : 'bg-surface-light border-border-subtle text-text-muted hover:border-primary/40'
+                                    }`}
+                            >
+                                <div className={`size-10 rounded-xl flex items-center justify-center transition-all ${formData.canAssignStaff ? 'bg-primary text-black' : 'bg-dark/40 text-primary'}`}>
+                                    <UserPlus className="size-5" />
+                                </div>
+                                <div className="flex-1 text-left">
+                                    <p className={`text-[10px] font-black uppercase tracking-widest ${formData.canAssignStaff ? 'text-primary' : 'text-text-main'}`}>Manage Staff Assignments</p>
+                                    <p className="text-[9px] text-text-muted opacity-60">Allows assigning waiters/riders to orders on POS</p>
+                                </div>
+                                <div className={`size-6 rounded-full border flex items-center justify-center transition-all ${formData.canAssignStaff ? 'bg-primary border-primary text-black' : 'border-border-subtle'}`}>
+                                    {formData.canAssignStaff && <Tag className="size-3" />}
+                                </div>
+                            </button>
+                        </div>
                     </div>
                 </div>
 

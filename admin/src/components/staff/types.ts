@@ -13,6 +13,7 @@ export interface Staff {
     shiftStart?: string; // "09:00"
     shiftEnd?: string;   // "18:00"
     walletBalance?: number; // Current cash in hand
+    canAssignStaff?: boolean;
     createdAt?: any;
 }
 
