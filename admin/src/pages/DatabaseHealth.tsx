@@ -292,8 +292,8 @@ export default function DatabaseHealth() {
                                 <tr key={s.date} className="hover:bg-surface-light/50 transition-colors group">
                                     <td className="px-8 py-6 font-mono text-text-main text-sm font-bold">{s.date}</td>
                                     <td className="px-8 py-6 text-center text-text-body font-bold">{s.orderCount}</td>
-                                    <td className="px-8 py-6 text-center text-text-muted">Rs. {s.rawRevenue.toLocaleString()}</td>
-                                    <td className="px-8 py-6 text-center text-primary font-black">Rs. {s.vaultRevenue.toLocaleString()}</td>
+                                    <td className="px-8 py-6 text-center text-text-muted">{s.rawRevenue.toLocaleString()}</td>
+                                    <td className="px-8 py-6 text-center text-primary font-black">{s.vaultRevenue.toLocaleString()}</td>
                                     <td className="px-8 py-6 text-center">
                                         {s.isSynced ? (
                                             <span className="flex items-center justify-center gap-2 text-green-500 text-[9px] font-black uppercase tracking-widest bg-green-500/5 px-3 py-1 rounded-lg">
@@ -371,7 +371,7 @@ export default function DatabaseHealth() {
                                 </div>
                                 <div className="space-y-1">
                                     <span className="text-[8px] font-black text-text-muted uppercase tracking-widest block">Vault Revenue</span>
-                                    <div className="text-sm font-bold text-primary">Rs. {s.vaultRevenue.toLocaleString()}</div>
+                                    <div className="text-sm font-bold text-primary">{s.vaultRevenue.toLocaleString()}</div>
                                 </div>
                             </div>
 

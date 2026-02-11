@@ -96,7 +96,7 @@ export default function StaffList({ staffList, loading, onEdit, onDelete, onView
                                 <td className="p-6">
                                     {member.salary?.amount ? (
                                         <div className="flex flex-col">
-                                            <span className="font-black text-text-main text-xs">Rs. {Number(member.salary.amount).toLocaleString()}</span>
+                                            <span className="font-black text-text-main text-xs">{Number(member.salary.amount).toLocaleString()}</span>
                                             <span className="text-[10px] text-text-muted font-bold uppercase tracking-wider">{member.salary.frequency}</span>
                                         </div>
                                     ) : (
@@ -181,7 +181,7 @@ export default function StaffList({ staffList, loading, onEdit, onDelete, onView
                                 <span className="text-[8px] font-black text-text-muted uppercase tracking-widest">Salary</span>
                                 {member.salary?.amount ? (
                                     <div className="flex flex-col">
-                                        <span className="text-sm font-black text-text-main">Rs. {Number(member.salary.amount).toLocaleString()}</span>
+                                        <span className="text-sm font-black text-text-main">{Number(member.salary.amount).toLocaleString()}</span>
                                         <span className="text-[8px] font-bold text-primary uppercase tracking-wider">{member.salary.frequency}</span>
                                     </div>
                                 ) : (

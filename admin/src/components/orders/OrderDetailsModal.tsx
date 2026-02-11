@@ -269,7 +269,7 @@ export default function OrderDetailsModal({ order: initialOrder, onClose }: Orde
                                                 <Ticket className="text-green-500 w-4 h-4" />
                                                 <span className="text-xs md:text-sm text-text-main font-black uppercase tracking-widest">{appliedCoupon.code}</span>
                                             </div>
-                                            {discount > 0 && <span className="text-xs md:text-sm text-green-500 font-black">-Rs. {discount.toFixed(0)}</span>}
+                                            {discount > 0 && <span className="text-xs md:text-sm text-green-500 font-black">-{discount.toFixed(0)}</span>}
                                         </div>
                                         {appliedCoupon.freeItems && appliedCoupon.freeItems.length > 0 && (
                                             <div className="pt-2 border-t border-border-subtle space-y-2">
@@ -499,7 +499,7 @@ export default function OrderDetailsModal({ order: initialOrder, onClose }: Orde
                                 </div>
                                 <div className="flex justify-between items-center pt-4 border-t border-primary/20">
                                     <span className="text-primary font-black uppercase tracking-widest text-xs">Total Valuation</span>
-                                    <span className="text-2xl font-black text-text-main">Rs. {total?.toFixed(0)}</span>
+                                    <span className="text-2xl font-black text-text-main"> {total?.toFixed(0)}</span>
                                 </div>
                             </section>
                         </div>

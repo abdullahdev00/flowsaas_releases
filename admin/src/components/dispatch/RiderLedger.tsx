@@ -111,7 +111,7 @@ export const RiderLedger: React.FC<RiderLedgerProps> = ({ orders, riders, onSett
                                     <div className="flex flex-col md:items-end">
                                         <span className="text-[9px] font-black text-text-muted uppercase tracking-widest block mb-0.5">Balance Due</span>
                                         <span className="text-2xl font-black leading-none text-orange-500 tabular-nums">
-                                            Rs. {rider.totalDue.toLocaleString()}
+                                            {rider.totalDue.toLocaleString()}
                                         </span>
                                     </div>
                                     {(role === 'superadmin' || role === 'admin' || role === 'manager') && (
@@ -138,7 +138,7 @@ export const RiderLedger: React.FC<RiderLedgerProps> = ({ orders, riders, onSett
                                                 <ArrowRight className="size-3 text-text-muted/30" />
                                                 <div className="flex flex-col">
                                                     <span className="text-[8px] font-black text-text-muted uppercase tracking-widest">Amount</span>
-                                                    <span className="text-xs font-black text-primary">Rs. {order.total.toLocaleString()}</span>
+                                                    <span className="text-xs font-black text-primary">{order.total.toLocaleString()}</span>
                                                 </div>
                                             </div>
 
@@ -176,7 +176,7 @@ export const RiderLedger: React.FC<RiderLedgerProps> = ({ orders, riders, onSett
                 onClose={() => setSettleAllConfirm({ isOpen: false, rider: null })}
                 onConfirm={handleSettleAll}
                 title="Settle Entire Wallet?"
-                message={`Are you sure you want to settle ALL orders for ${settleAllConfirm.rider?.displayName || 'this staff'}? This will mark Rs. ${settleAllConfirm.rider?.totalDue.toLocaleString()} as received.`}
+                message={`Are you sure you want to settle ALL orders for ${settleAllConfirm.rider?.displayName || 'this staff'}? This will mark ${settleAllConfirm.rider?.totalDue.toLocaleString()} as received.`}
                 confirmText="Yes, Settle All"
                 isLoading={isSettlingAll}
                 variant="primary"

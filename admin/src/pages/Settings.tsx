@@ -741,7 +741,7 @@ export default function Settings() {
                             <h3 className="text-text-main font-black uppercase text-xs tracking-widest">Spending Threshold</h3>
                         </div>
                         <p className="text-[10px] text-text-muted font-medium uppercase tracking-wide leading-relaxed">
-                            Customers who spend more than this amount (Rs.) will be automatically tagged as <span className="text-primary font-black">VIP Members</span>.
+                            Customers who spend more than this amount () will be automatically tagged as <span className="text-primary font-black">VIP Members</span>.
                         </p>
                         <div className="pt-2">
                             <input

@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import { useConfig } from '../context/ConfigContext';
 import { db } from '../firebase';
 import { doc, setDoc } from 'firebase/firestore';
-import { Printer, Save, RefreshCcw } from 'lucide-react';
+import { Printer, Save, RefreshCcw, Layout, Smartphone } from 'lucide-react';
 import OrderReceipts from '../components/orders/OrderReceipts';
 
 type OrderType = 'delivery' | 'dine_in' | 'pickup' | 'kiosk' | 'default';
@@ -21,6 +21,7 @@ interface ReceiptSectionSettings {
 
 interface ReceiptSettingsData {
     printWidth: '58mm' | '80mm';
+    receiptDesign: 'classic' | 'modern';
     common: {
         footerMessage: string;
     };
@@ -43,6 +44,7 @@ const DEFAULT_SECTION_SETTINGS: ReceiptSectionSettings = {
 
 const DEFAULT_SETTINGS: ReceiptSettingsData = {
     printWidth: '80mm',
+    receiptDesign: 'classic',
     common: {
         footerMessage: 'Thank you! Visit again.',
     },
@@ -146,6 +148,7 @@ export default function ReceiptSettings() {
     const effectiveSettings = {
         ...localSettings.types[activeTab],
         printWidth: localSettings.printWidth,
+        receiptDesign: localSettings.receiptDesign,
         footerMessage: localSettings.types[activeTab].footerMessage || localSettings.common.footerMessage // Accessing tab specific or fallback
     };
 
@@ -229,7 +232,38 @@ export default function ReceiptSettings() {
                         </div>
                     </section>
 
-                    {/* 2. Order Context Selection */}
+                    {/* 2. Receipt Design Selector */}
+                    <section className="bg-surface rounded-3xl p-6 border border-border-subtle shadow-sm">
+                        <h3 className="text-xs font-black text-text-muted uppercase tracking-widest mb-4 flex items-center gap-2">
+                            <span className="size-1.5 bg-purple-500 rounded-full" />
+                            Receipt Design
+                        </h3>
+                        <div className="grid grid-cols-2 gap-4">
+                            {([{ key: 'classic', label: 'Classic', desc: 'Traditional table-based layout with structured data', Icon: Layout }, { key: 'modern', label: 'Modern', desc: 'Clean, spacious layout with prominent token number', Icon: Smartphone }] as const).map(design => (
+                                <button
+                                    key={design.key}
+                                    onClick={() => {
+                                        setLocalSettings(prev => ({ ...prev, receiptDesign: design.key }));
+                                        setHasChanges(true);
+                                    }}
+                                    className={`p-4 rounded-xl border-2 flex flex-col items-center justify-center gap-2 transition-all cursor-pointer ${localSettings.receiptDesign === design.key
+                                            ? 'border-primary bg-primary/5'
+                                            : 'border-border-subtle bg-surface-light hover:border-primary/50'
+                                        }`}
+                                >
+                                    <design.Icon className={`w-6 h-6 ${localSettings.receiptDesign === design.key ? 'text-primary' : 'text-text-muted'}`} />
+                                    <span className={`text-sm font-black uppercase ${localSettings.receiptDesign === design.key ? 'text-text-main' : 'text-text-muted'}`}>
+                                        {design.label}
+                                    </span>
+                                    <span className="text-[9px] text-text-muted font-medium text-center leading-tight">
+                                        {design.desc}
+                                    </span>
+                                </button>
+                            ))}
+                        </div>
+                    </section>
+
+                    {/* 3. Order Context Selection */}
                     <section className="bg-surface rounded-3xl p-6 border border-border-subtle shadow-sm flex-1">
                         <h3 className="text-xs font-black text-primary uppercase tracking-widest mb-6 flex items-center gap-2">
                             <span className="size-1.5 bg-primary rounded-full"></span>

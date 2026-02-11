@@ -122,7 +122,7 @@ const WalletModal: FC<WalletModalProps> = ({ isOpen, onClose, orders, staff, onS
                                             <div className="text-right">
                                                 <span className="text-[8px] font-black text-text-muted uppercase tracking-widest block mb-0.5">Amount Due</span>
                                                 <span className="text-2xl font-black leading-none text-primary tabular-nums">
-                                                    Rs. {st.totalDue.toLocaleString()}
+                                                    {st.totalDue.toLocaleString()}
                                                 </span>
                                             </div>
                                             {(role === 'superadmin' || role === 'admin' || role === 'manager') && (
@@ -148,7 +148,7 @@ const WalletModal: FC<WalletModalProps> = ({ isOpen, onClose, orders, staff, onS
                                                     <ArrowRight className="size-3 text-text-muted/30" />
                                                     <div className="flex flex-col">
                                                         <span className="text-[8px] font-black text-text-muted uppercase tracking-widest">Amount</span>
-                                                        <span className="text-xs font-black text-primary">Rs. {order.total?.toLocaleString()}</span>
+                                                        <span className="text-xs font-black text-primary">{order.total?.toLocaleString()}</span>
                                                     </div>
                                                 </div>
 
@@ -186,7 +186,7 @@ const WalletModal: FC<WalletModalProps> = ({ isOpen, onClose, orders, staff, onS
                 onClose={() => setSettleAllConfirm({ isOpen: false, staff: null })}
                 onConfirm={handleSettleAll}
                 title="Settle Handover?"
-                message={`Mark Rs. ${settleAllConfirm.staff?.totalDue.toLocaleString()} as received from ${settleAllConfirm.staff?.displayName || 'this member'}?`}
+                message={`Mark ${settleAllConfirm.staff?.totalDue.toLocaleString()} as received from ${settleAllConfirm.staff?.displayName || 'this member'}?`}
                 confirmText="Confirm Settlement"
                 isLoading={isSettlingAll}
                 variant="primary"

@@ -86,18 +86,18 @@ export default function MenuItemCard({ item, categoryLabel, inventory, onDelete,
                                 </span>
                                 {variants.some((v: any) => v.price && v.costPrice) && (
                                     <span className="text-[7px] md:text-[10px] font-black text-green-500 mt-1">
-                                        Max Rs. {Math.max(...variants.map((v: any) => (v.price || 0) - (v.costPrice || 0))).toFixed(0)} Prof.
+                                        Max {Math.max(...variants.map((v: any) => (v.price || 0) - (v.costPrice || 0))).toFixed(0)} Prof.
                                     </span>
                                 )}
                             </div>
                         ) : (
                             <div className="flex flex-col items-end">
                                 <span className="text-xs md:text-lg lg:text-xl font-black text-primary drop-shadow-sm leading-none whitespace-nowrap">
-                                    Rs. {price}
+                                    {price}
                                 </span>
                                 {item.costPrice > 0 && (
                                     <span className={`text-[7px] md:text-[10px] font-black mt-1 ${(price - item.costPrice) >= 0 ? 'text-green-500' : 'text-red-500'}`}>
-                                        Rs. {(price - item.costPrice).toFixed(0)} Prof.
+                                        {(price - item.costPrice).toFixed(0)} Prof.
                                     </span>
                                 )}
                             </div>

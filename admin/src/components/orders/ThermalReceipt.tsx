@@ -24,10 +24,15 @@ export const generateThermalReceiptData = async (
     const orderType = order.deliveryMethod === 'kiosk' ? 'kiosk' : (order.deliveryMethod || 'default');
     const typeSettings = receiptSettings?.types?.[orderType] || receiptSettings?.types?.default || {};
 
+    const design = typeSettings?.receiptDesign || receiptSettings?.receiptDesign || 'classic';
+
     // Backward compatibility or fallback to global flags if types not found
     const showRestaurantInfo = typeSettings.showRestaurantInfo ?? receiptSettings?.showRestaurantInfo ?? true;
     const showOrderNumber = typeSettings.showOrderNumber ?? receiptSettings?.showOrderNumber ?? true;
+    const showOrderInfo = typeSettings.showOrderInfo ?? receiptSettings?.showOrderInfo ?? true;
     const showCustomerDetails = typeSettings.showCustomerDetails ?? receiptSettings?.showCustomerDetails ?? true;
+    const showItems = typeSettings.showItems ?? receiptSettings?.showItems ?? true;
+    const showTotals = typeSettings.showTotals ?? receiptSettings?.showTotals ?? true;
     const showFooter = typeSettings.showFooter ?? receiptSettings?.showFooter ?? true;
     const showQRCode = typeSettings.showQRCode ?? receiptSettings?.showQRCode ?? true;
     const footerMessage = typeSettings.footerMessage || receiptSettings?.common?.footerMessage || receiptSettings?.footerMessage || 'Thank you! Visit again.';
@@ -36,141 +41,109 @@ export const generateThermalReceiptData = async (
     // Receipt generation logic
     const receipt = (
         <Printer type="epson" width={printerWidth}>
-            {/* Header - Controlled by Settings */}
-            {(showRestaurantInfo || isKOT) && (
+            {design === 'modern' && !isKOT ? (
+                // MODERN THERMAL DESIGN
                 <>
-                    <Text align="center" size={{ width: 2, height: 2 }} bold>
-                        {isKOT ? '*** K.O.T ***' : restaurantName}
-                    </Text>
-
-                    {!isKOT && settings?.address && (
-                        <Text align="center">
-                            {settings.address}
-                        </Text>
+                    {/* 1. Restaurant Branding */}
+                    {showRestaurantInfo && (
+                        <>
+                            <Text align="center" size={{ width: 1, height: 1 }} bold>{restaurantName}</Text>
+                            {settings?.address && <Text align="center" size={{ width: 1, height: 1 }}>{settings.address}</Text>}
+                            {settings?.phone && <Text align="center" size={{ width: 1, height: 1 }}>{settings.phone}</Text>}
+                            <Br />
+                        </>
                     )}
 
-                    {!isKOT && settings?.phone && (
-                        <Text align="center">
-                            PH: {settings.phone}
-                        </Text>
-                    )}
-                    <Br />
-                    <Line />
-                </>
-            )}
-
-            {/* Large Order Number Block - Controlled by Settings */}
-            {showOrderNumber && (
-                <>
-                    <Text align="center" size={{ width: 2, height: 2 }} bold>
-                        #{order.orderNumber ? order.orderNumber.toString().padStart(3, '0') : order.id.slice(-6).toUpperCase()}
-                    </Text>
-                    <Br />
-                </>
-            )}
-
-            {/* Order Info */}
-            <Row
-                left={`DATE: ${new Date().toLocaleDateString()}`}
-                right={new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: true })}
-            />
-            <Row
-                left={`TYPE: ${order.deliveryMethod?.toUpperCase()}`}
-                right={order.tableNumber ? `TABLE: ${order.tableNumber}` : ''}
-            />
-            {!isKOT && (
-                <Row
-                    left="PAYMENT:"
-                    right={order.paymentStatus === 'paid' ? 'PAID/ONLINE' : (order.deliveryMethod === 'delivery' ? 'CASH ON DELIVERY' : 'UNPAID/CASH')}
-                />
-            )}
-
-            {/* Customer Details - Controlled by Settings */}
-            {(showCustomerDetails || isKOT) && (
-                <>
-                    {order.contactInfo?.fullName && (
-                        <Text bold={isKOT}>NAME: {order.contactInfo.fullName.toUpperCase()}</Text>
+                    {/* 2. Order Number (Simplified - No lines) */}
+                    {showOrderNumber && (
+                        <>
+                            <Br />
+                            <Text align="center" size={{ width: 2, height: 2 }} bold>
+                                #{order.orderNumber ? order.orderNumber.toString().padStart(3, '0') : '000'}
+                            </Text>
+                            <Br />
+                            <Br />
+                        </>
                     )}
 
-                    {!isKOT && order.contactInfo?.phoneNumber && (
-                        <Text>PHONE: {order.contactInfo.phoneNumber}</Text>
+                    {/* 3. Order Metadata */}
+                    {showOrderInfo && (
+                        <>
+                            <Line />
+                            <Row left="DATE/TIME:" right={`${new Date().toLocaleDateString()} ${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`} />
+                            <Row left="PAYMENT:" right={(order.paymentMethod || 'Cash').toUpperCase()} />
+                            <Row left="TYPE:" right={order.deliveryMethod?.toUpperCase() || 'DEFAULT'} />
+                            <Row left="RECEIPT:" right={`${order.orderNumber || '00'}-${new Date().toLocaleDateString().replace(/\//g, '-')}`} />
+                            <Line />
+                            <Br />
+                        </>
                     )}
 
-                    {!isKOT && order.deliveryMethod === 'delivery' && order.shippingAddress && (
-                        <Text>ADDRESS: {order.shippingAddress}</Text>
-                    )}
-                    {!isKOT && order.deliveryMethod === 'delivery' && order.deliveryInstructions && (
-                        <Text>INSTR: {order.deliveryInstructions}</Text>
-                    )}
-                </>
-            )}
-
-            <Line />
-
-            {/* Items */}
-            <Text bold size={isKOT ? { width: 1, height: 2 } : undefined}>
-                ITEMS & QTY
-            </Text>
-            <Line />
-
-            {order.items.map((item: any, idx: number) => (
-                <div key={idx}>
-                    <Row
-                        left={`${item.quantity} x ${item.title.toUpperCase()}`}
-                        right={isKOT ? '' : (item.price * item.quantity).toFixed(0)}
-                    />
-
-                    {/* Variant Details */}
-                    {item.selectedVariant && (
-                        <Text>  {'>'} {item.selectedVariant.label || item.selectedVariant.name}</Text>
+                    {/* 4. Customer Details */}
+                    {showCustomerDetails && (
+                        <>
+                            <Text bold>{order.contactInfo?.fullName?.toUpperCase() || 'WALK-IN CUSTOMER'}</Text>
+                            {order.contactInfo?.phoneNumber && <Text>{order.contactInfo.phoneNumber}</Text>}
+                            {order.deliveryMethod === 'delivery' && order.shippingAddress && (
+                                <Text>{order.shippingAddress.toUpperCase()}</Text>
+                            )}
+                            <Br />
+                            <Line />
+                            <Br />
+                        </>
                     )}
 
-                    {/* Deal Contents Breakdown - CRITICAL for Kitchen */}
-                    {item.category === 'deals' && item.items && (
-                        <div className="pl-4">
-                            {item.items.map((sub: any, sIdx: number) => (
-                                <Text key={sIdx}>  - {sub.quantity}x {sub.productTitle} {sub.variantLabel ? `(${sub.variantLabel})` : ''}</Text>
+                    {/* 5. Items */}
+                    {showItems && (
+                        <>
+                            {order.items.map((item: any, idx: number) => (
+                                <div key={idx}>
+                                    <Text bold>{item.title.toUpperCase()}</Text>
+                                    <Row
+                                        left={`${item.quantity} x ${item.price.toFixed(0)}`}
+                                        right={`${(item.price * item.quantity).toFixed(0)}`}
+                                    />
+                                    {item.selectedVariant && (
+                                        <Text>  {'>'} {item.selectedVariant.label || item.selectedVariant.name}</Text>
+                                    )}
+                                    {item.category === 'deals' && item.items && item.items.map((sub: any, sIdx: number) => (
+                                        <Text key={sIdx}>  - {sub.quantity}x {sub.productTitle}</Text>
+                                    ))}
+                                    <Br />
+                                </div>
                             ))}
-                        </div>
+                        </>
                     )}
 
-                    {/* Cooking/Special Notes */}
-                    {item.notes && (
-                        <Text bold>  NOTE: {item.notes}</Text>
+                    {/* 6. Totals */}
+                    {showTotals && (
+                        <>
+                            <Line />
+                            <Br />
+                            <Row left="SUBTOTAL" right={`${order.subtotal?.toFixed(0)}`} />
+                            {order.discount > 0 && <Row left="DISCOUNT" right={`-${order.discount?.toFixed(0)}`} />}
+                            {order.tax > 0 && <Row left="TAX" right={`${order.tax?.toFixed(0)}`} />}
+                            {order.deliveryFee > 0 && <Row left="DELIVERY" right={`${order.deliveryFee?.toFixed(0)}`} />}
+                            {order.packagingCharges > 0 && <Row left="SERVICE" right={`${order.packagingCharges?.toFixed(0)}`} />}
+                            <Line />
+                            <Row
+                                left={<Text bold size={{ width: 1, height: 1 }}>TOTAL</Text>}
+                                right={<Text bold size={{ width: 1, height: 1 }}>{`${order.total?.toFixed(0)}`}</Text>}
+                            />
+                            <Br />
+                        </>
                     )}
 
-                    <Br />
-                </div>
-            ))}
+                    {/* Instructions */}
+                    {(order.deliveryInstructions || order.instructions) && (
+                        <>
+                            <Text bold>NOTES:</Text>
+                            <Text>{order.deliveryInstructions || order.instructions}</Text>
+                            <Br />
+                        </>
+                    )}
 
-            <Line />
-
-            {/* Kitchen Instructions for the whole order */}
-            {(order.kitchenInstructions || order.instructions) && (
-                <>
-                    <Text bold>KITCHEN MSG:</Text>
-                    <Text>{order.kitchenInstructions || order.instructions}</Text>
-                    <Line />
-                </>
-            )}
-
-            {/* Totals - Only for customer receipt */}
-            {!isKOT && (
-                <>
-                    <Row left="SUBTOTAL" right={`Rs. ${order.subtotal?.toFixed(0)}`} />
-                    {order.discount > 0 && <Row left="DISCOUNT" right={`-Rs. ${order.discount?.toFixed(0)}`} />}
-                    {order.tax > 0 && <Row left={`TAX (${settings?.taxPercentage}%)`} right={`Rs. ${order.tax?.toFixed(0)}`} />}
-                    {order.deliveryFee > 0 && <Row left="DELIVERY" right={`Rs. ${order.deliveryFee?.toFixed(0)}`} />}
-                    {order.packagingCharges > 0 && <Row left="PACKAGING" right={`Rs. ${order.packagingCharges?.toFixed(0)}`} />}
-                    <Line />
-                    <Row
-                        left={<Text bold>TOTAL</Text>}
-                        right={<Text bold>{`Rs. ${order.total?.toFixed(0)}`}</Text>}
-                    />
-                    <Line />
-
-
-
+                    {/* 7. QR Code */}
                     {showQRCode && (
                         <>
                             <Br />
@@ -179,17 +152,171 @@ export const generateThermalReceiptData = async (
                         </>
                     )}
 
-                    {showFooter ? (
-                        <Text align="center">{footerMessage}</Text>
-                    ) : null}
-                    <Br />
+                    {/* 8. Footer */}
+                    {showFooter && (
+                        <>
+                            <Br />
+                            <Text align="center">{footerMessage}</Text>
+                        </>
+                    )}
                 </>
-            )}
-
-            {/* Footer for KOT */}
-            {isKOT && (
+            ) : (
+                // CLASSIC THERMAL DESIGN (ORIGINAL)
                 <>
-                    <Text align="center" bold size={{ width: 1, height: 2 }}>* END OF KOT *</Text>
+                    {/* Header - Controlled by Settings */}
+                    {(showRestaurantInfo || isKOT) && (
+                        <>
+                            <Text align="center" size={{ width: 2, height: 2 }} bold>
+                                {isKOT ? '*** K.O.T ***' : restaurantName}
+                            </Text>
+
+                            {!isKOT && settings?.address && (
+                                <Text align="center">
+                                    {settings.address}
+                                </Text>
+                            )}
+
+                            {!isKOT && settings?.phone && (
+                                <Text align="center">
+                                    PH: {settings.phone}
+                                </Text>
+                            )}
+                            <Br />
+                            <Line />
+                        </>
+                    )}
+
+                    {/* Large Order Number Block - Controlled by Settings */}
+                    {showOrderNumber && (
+                        <>
+                            <Text align="center" size={{ width: 2, height: 2 }} bold>
+                                #{order.orderNumber ? order.orderNumber.toString().padStart(3, '0') : order.id.slice(-6).toUpperCase()}
+                            </Text>
+                            <Br />
+                        </>
+                    )}
+
+                    {/* Order Info */}
+                    <Row
+                        left={`DATE: ${new Date().toLocaleDateString()}`}
+                        right={new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: true })}
+                    />
+                    <Row
+                        left={`TYPE: ${order.deliveryMethod?.toUpperCase()}`}
+                        right={order.tableNumber ? `TABLE: ${order.tableNumber}` : ''}
+                    />
+                    {!isKOT && (
+                        <Row
+                            left="PAYMENT:"
+                            right={order.paymentStatus === 'paid' ? 'PAID/ONLINE' : (order.deliveryMethod === 'delivery' ? 'CASH ON DELIVERY' : 'UNPAID/CASH')}
+                        />
+                    )}
+
+                    {/* Customer Details - Controlled by Settings */}
+                    {(showCustomerDetails || isKOT) && (
+                        <>
+                            {order.contactInfo?.fullName && (
+                                <Text bold={isKOT}>NAME: {order.contactInfo.fullName.toUpperCase()}</Text>
+                            )}
+
+                            {!isKOT && order.contactInfo?.phoneNumber && (
+                                <Text>PHONE: {order.contactInfo.phoneNumber}</Text>
+                            )}
+
+                            {!isKOT && order.deliveryMethod === 'delivery' && order.shippingAddress && (
+                                <Text>ADDRESS: {order.shippingAddress}</Text>
+                            )}
+                            {!isKOT && order.deliveryMethod === 'delivery' && order.deliveryInstructions && (
+                                <Text>INSTR: {order.deliveryInstructions}</Text>
+                            )}
+                        </>
+                    )}
+
+                    <Line />
+
+                    {/* Items */}
+                    <Text bold size={isKOT ? { width: 1, height: 2 } : undefined}>
+                        ITEMS & QTY
+                    </Text>
+                    <Line />
+
+                    {order.items.map((item: any, idx: number) => (
+                        <div key={idx}>
+                            <Row
+                                left={`${item.quantity} x ${item.title.toUpperCase()}`}
+                                right={isKOT ? '' : (item.price * item.quantity).toFixed(0)}
+                            />
+
+                            {/* Variant Details */}
+                            {item.selectedVariant && (
+                                <Text>  {'>'} {item.selectedVariant.label || item.selectedVariant.name}</Text>
+                            )}
+
+                            {/* Deal Contents Breakdown - CRITICAL for Kitchen */}
+                            {item.category === 'deals' && item.items && (
+                                <div className="pl-4">
+                                    {item.items.map((sub: any, sIdx: number) => (
+                                        <Text key={sIdx}>  - {sub.quantity}x {sub.productTitle} {sub.variantLabel ? `(${sub.variantLabel})` : ''}</Text>
+                                    ))}
+                                </div>
+                            )}
+
+                            {/* Cooking/Special Notes */}
+                            {item.notes && (
+                                <Text bold>  NOTE: {item.notes}</Text>
+                            )}
+
+                            <Br />
+                        </div>
+                    ))}
+
+                    <Line />
+
+                    {/* Kitchen Instructions for the whole order */}
+                    {(order.kitchenInstructions || order.instructions) && (
+                        <>
+                            <Text bold>KITCHEN MSG:</Text>
+                            <Text>{order.kitchenInstructions || order.instructions}</Text>
+                            <Line />
+                        </>
+                    )}
+
+                    {/* Totals - Only for customer receipt */}
+                    {!isKOT && (
+                        <>
+                            <Row left="SUBTOTAL" right={`${order.subtotal?.toFixed(0)}`} />
+                            {order.discount > 0 && <Row left="DISCOUNT" right={`-${order.discount?.toFixed(0)}`} />}
+                            {order.tax > 0 && <Row left={`TAX (${settings?.taxPercentage}%)`} right={`${order.tax?.toFixed(0)}`} />}
+                            {order.deliveryFee > 0 && <Row left="DELIVERY" right={`${order.deliveryFee?.toFixed(0)}`} />}
+                            {order.packagingCharges > 0 && <Row left="PACKAGING" right={`${order.packagingCharges?.toFixed(0)}`} />}
+                            <Line />
+                            <Row
+                                left={<Text bold>TOTAL</Text>}
+                                right={<Text bold>{`${order.total?.toFixed(0)}`}</Text>}
+                            />
+                            <Line />
+
+                            {showQRCode && (
+                                <>
+                                    <Br />
+                                    <QRCode content={order.id} align="center" />
+                                    <Br />
+                                </>
+                            )}
+
+                            {showFooter ? (
+                                <Text align="center">{footerMessage}</Text>
+                            ) : null}
+                            <Br />
+                        </>
+                    )}
+
+                    {/* Footer for KOT */}
+                    {isKOT && (
+                        <>
+                            <Text align="center" bold size={{ width: 1, height: 2 }}>* END OF KOT *</Text>
+                        </>
+                    )}
                 </>
             )}
 

@@ -421,7 +421,7 @@ const ActiveOrdersModal: FC<ActiveOrdersModalProps> = ({ orders, onClose, onEdit
                                                 </span>
                                             </div>
                                             <p className="text-[9px] sm:text-[10px] text-text-muted font-bold uppercase tracking-widest truncate">
-                                                {order.contactInfo?.fullName || 'Customer'} • Rs. {order.total?.toFixed(0) || '0'}
+                                                {order.contactInfo?.fullName || 'Customer'} •  {order.total?.toFixed(0) || '0'}
                                             </p>
                                             <p className="text-[8px] sm:text-[9px] text-text-muted opacity-60">
                                                 {order.items?.length || 0} Items • {order.createdAt?.seconds ? new Date(order.createdAt.seconds * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : 'Just now'}

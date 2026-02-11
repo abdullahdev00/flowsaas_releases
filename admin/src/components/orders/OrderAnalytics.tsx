@@ -237,7 +237,7 @@ export default function OrderAnalytics({ orders, onOrderClick }: OrderAnalyticsP
                 />
                 <AnalyticsCard
                     title="Cash Revenue"
-                    value={`Rs. ${currentStats.cashCollected.toLocaleString()}`}
+                    value={`${currentStats.cashCollected.toLocaleString()}`}
                     icon={<HandCoins size={24} />}
                     color="amber"
                     subtitle="Collected Hand"
@@ -393,7 +393,7 @@ export default function OrderAnalytics({ orders, onOrderClick }: OrderAnalyticsP
                                             </td>
                                             <td className="px-8 py-5 text-right">
                                                 <span className="text-[11px] font-black text-primary px-3 py-1 rounded-lg bg-primary/5 border border-primary/10 whitespace-nowrap">
-                                                    {act.total ? `Rs. ${Number(act.total).toLocaleString()}` : '-'}
+                                                    {act.total ? `${Number(act.total).toLocaleString()}` : '-'}
                                                 </span>
                                             </td>
                                         </tr>

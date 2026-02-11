@@ -153,9 +153,9 @@ export default function MenuAnalyticsView({ items, inventoryItems, categories }:
                                                         <span className="text-[10px] font-black text-text-main uppercase tracking-widest bg-surface-light px-3 py-1 rounded-lg border border-border-subtle">{v.label}</span>
                                                         <div className="text-right">
                                                             <p className={`text-[10px] font-black ${(v.price - (v.costPrice || 0)) >= 0 ? 'text-green-500' : 'text-red-500'}`}>
-                                                                P: Rs. {(v.price - (v.costPrice || 0)).toLocaleString()}
+                                                                P: {(v.price - (v.costPrice || 0)).toLocaleString()}
                                                             </p>
-                                                            <p className="text-[7px] text-text-muted font-bold uppercase tracking-widest opacity-60">Cost: Rs. {v.costPrice?.toLocaleString() || '-'}</p>
+                                                            <p className="text-[7px] text-text-muted font-bold uppercase tracking-widest opacity-60">Cost: {v.costPrice?.toLocaleString() || '-'}</p>
                                                         </div>
                                                     </div>
                                                     <StockIndicator
@@ -182,11 +182,11 @@ export default function MenuAnalyticsView({ items, inventoryItems, categories }:
                                                 <div className="bg-surface-light/40 p-4 rounded-2xl border border-border-subtle/50">
                                                     <p className="text-[8px] font-black text-text-muted uppercase tracking-widest mb-3 opacity-60 ml-1">Financials</p>
                                                     <div className="space-y-1">
-                                                        <p className="text-[10px] font-bold text-text-main flex justify-between">Sale: <span>Rs. {item.price.toLocaleString()}</span></p>
-                                                        <p className="text-[10px] font-bold text-text-muted flex justify-between">Cost: <span>Rs. {item.costPrice?.toLocaleString() || '-'}</span></p>
+                                                        <p className="text-[10px] font-bold text-text-main flex justify-between">Sale: <span>{item.price.toLocaleString()}</span></p>
+                                                        <p className="text-[10px] font-bold text-text-muted flex justify-between">Cost: <span>{item.costPrice?.toLocaleString() || '-'}</span></p>
                                                         <div className="h-[1px] bg-border-subtle/30 my-2" />
                                                         <p className={`text-xs font-black flex justify-between ${(item.price - (item.costPrice || 0)) >= 0 ? 'text-green-500' : 'text-red-500'}`}>
-                                                            Profit: <span>Rs. {(item.price - (item.costPrice || 0)).toLocaleString()}</span>
+                                                            Profit: <span>{(item.price - (item.costPrice || 0)).toLocaleString()}</span>
                                                         </p>
                                                     </div>
                                                 </div>
@@ -288,7 +288,7 @@ export default function MenuAnalyticsView({ items, inventoryItems, categories }:
                                                             <p className="text-[8px] font-black text-text-muted uppercase tracking-widest opacity-50">Profit Range</p>
                                                             <div className="flex items-center gap-2">
                                                                 <span className="text-[13px] font-black text-green-500">
-                                                                    Max Rs. {Math.max(...item.variants!.map(v => (v.price || 0) - (v.costPrice || 0))).toLocaleString()}
+                                                                    Max {Math.max(...item.variants!.map(v => (v.price || 0) - (v.costPrice || 0))).toLocaleString()}
                                                                 </span>
                                                             </div>
                                                         </div>
@@ -296,16 +296,16 @@ export default function MenuAnalyticsView({ items, inventoryItems, categories }:
                                                         <div className="space-y-2">
                                                             <div className="flex justify-between items-center text-[11px] font-bold">
                                                                 <span className="text-text-muted">Sale:</span>
-                                                                <span className="text-text-main">Rs. {item.price.toLocaleString()}</span>
+                                                                <span className="text-text-main">{item.price.toLocaleString()}</span>
                                                             </div>
                                                             <div className="flex justify-between items-center text-[11px] font-bold">
                                                                 <span className="text-text-muted">Cost:</span>
-                                                                <span className="text-text-main">Rs. {item.costPrice?.toLocaleString() || '-'}</span>
+                                                                <span className="text-text-main">{item.costPrice?.toLocaleString() || '-'}</span>
                                                             </div>
                                                             <div className="h-[1px] bg-border-subtle/30 my-1" />
                                                             <div className={`flex justify-between items-center text-sm font-black ${(item.price - (item.costPrice || 0)) >= 0 ? 'text-green-500' : 'text-red-500'}`}>
                                                                 <span>Profit:</span>
-                                                                <span>Rs. {(item.price - (item.costPrice || 0)).toLocaleString()}</span>
+                                                                <span>{(item.price - (item.costPrice || 0)).toLocaleString()}</span>
                                                             </div>
                                                         </div>
                                                     )}
@@ -319,11 +319,11 @@ export default function MenuAnalyticsView({ items, inventoryItems, categories }:
                                                                 <div className="flex items-center justify-between border-b border-border-subtle/30 pb-3">
                                                                     <div className="min-w-0">
                                                                         <p className="text-[11px] font-black text-text-main uppercase tracking-widest leading-none">{v.label}</p>
-                                                                        <p className="text-[7px] text-text-muted font-bold uppercase mt-1 opacity-60">Price: Rs. {v.price.toLocaleString()}</p>
+                                                                        <p className="text-[7px] text-text-muted font-bold uppercase mt-1 opacity-60">Price: {v.price.toLocaleString()}</p>
                                                                     </div>
                                                                     <div className="text-right">
                                                                         <p className={`text-[12px] font-black leading-none ${(v.price - (v.costPrice || 0)) >= 0 ? 'text-green-500' : 'text-red-500'}`}>
-                                                                            Rs. {(v.price - (v.costPrice || 0)).toLocaleString()}
+                                                                            {(v.price - (v.costPrice || 0)).toLocaleString()}
                                                                         </p>
                                                                         <p className="text-[7px] text-text-muted font-bold uppercase mt-1 opacity-60">Profit</p>
                                                                     </div>

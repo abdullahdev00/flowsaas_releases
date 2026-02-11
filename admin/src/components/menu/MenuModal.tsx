@@ -288,7 +288,7 @@ export default function MenuModal({ onClose, editingItem, categories, menuItems 
                                         <label className="text-[10px] font-bold text-text-muted uppercase tracking-widest ml-1">Base Price</label>
                                         {formData.price > 0 && formData.costPrice > 0 && (
                                             <span className={`text-[8px] font-black uppercase ${(formData.price - formData.costPrice) >= 0 ? 'text-green-500' : 'text-red-500'}`}>
-                                                Profit: Rs. {(formData.price - formData.costPrice).toFixed(0)}
+                                                Profit: {(formData.price - formData.costPrice).toFixed(0)}
                                             </span>
                                         )}
                                     </div>

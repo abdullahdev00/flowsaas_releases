@@ -321,7 +321,7 @@ export default function DealModal({ onClose, editingDeal }: DealModalProps) {
                                                         <div className="text-center min-w-0 w-full">
                                                             <p className="text-[9px] sm:text-[11px] font-bold text-text-main truncate uppercase tracking-tighter">{product.title}</p>
                                                             {(!product.variants || product.variants.length === 0) && (
-                                                                <p className="text-[9px] text-primary font-black uppercase">Rs. {product.price.toFixed(0)}</p>
+                                                                <p className="text-[9px] text-primary font-black uppercase">{product.price.toFixed(0)}</p>
                                                             )}
                                                         </div>
                                                     </button>
@@ -400,7 +400,7 @@ export default function DealModal({ onClose, editingDeal }: DealModalProps) {
                                                                 {item.isFree ? (
                                                                     <span className="text-primary font-black uppercase text-[8px] bg-primary/20 border border-primary/30 px-2 py-0.5 rounded-full tracking-widest">FREE GIFT</span>
                                                                 ) : (
-                                                                    <p className="text-[10px] font-mono font-bold text-text-muted">Rs. {item.price.toFixed(0)} × {item.quantity}</p>
+                                                                    <p className="text-[10px] font-mono font-bold text-text-muted">{item.price.toFixed(0)} × {item.quantity}</p>
                                                                 )}
                                                             </div>
                                                         </div>
@@ -575,7 +575,7 @@ export default function DealModal({ onClose, editingDeal }: DealModalProps) {
                                     <div className="flex justify-between items-center">
                                         <label className="text-[9px] font-black text-text-muted uppercase tracking-widest">Total Cost</label>
                                         <span className={`text-[9px] font-black uppercase ${(formData.price - formData.costPrice) >= 0 ? 'text-green-500' : 'text-red-500'}`}>
-                                            Profit: Rs. {(formData.price - formData.costPrice).toFixed(0)}
+                                            Profit: {(formData.price - formData.costPrice).toFixed(0)}
                                         </span>
                                     </div>
                                     <input

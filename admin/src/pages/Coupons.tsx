@@ -514,7 +514,7 @@ function CouponModal({ editingCoupon, onClose }: { editingCoupon: any, onClose: 
                             <label className="text-[10px] font-black text-text-muted uppercase tracking-widest ml-1">Discount Amount</label>
                             <div className="relative">
                                 <span className="absolute left-5 top-1/2 -translate-y-1/2 text-primary font-black text-lg">
-                                    {formData.type === 'percentage' ? '%' : 'RS.'}
+                                    {formData.type === 'percentage' ? '%' : ''}
                                 </span>
                                 <input
                                     required

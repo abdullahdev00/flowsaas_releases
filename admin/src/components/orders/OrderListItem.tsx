@@ -120,7 +120,7 @@ export default function OrderListItem({ order, onStatusChange, onViewDetails }: 
                     </h4>
                     {/* Mobile/Tablet Only: Yield */}
                     <span className="lg:hidden font-black text-text-main text-sm tracking-tighter shrink-0">
-                        Rs. {total.toFixed(0)}
+                        {total.toFixed(0)}
                     </span>
                 </div>
                 <div className="flex items-center gap-2 min-w-0">
@@ -172,7 +172,7 @@ export default function OrderListItem({ order, onStatusChange, onViewDetails }: 
                 <div className="flex flex-col">
                     <span className="text-[9px] text-text-muted font-black uppercase tracking-widest leading-none mb-1">Valuation</span>
                     <span className="font-black text-text-main text-base tracking-tighter group-hover:text-primary transition-colors">
-                        Rs. {total.toFixed(0)}
+                        {total.toFixed(0)}
                     </span>
                 </div>
             </div>

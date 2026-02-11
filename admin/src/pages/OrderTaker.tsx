@@ -349,7 +349,7 @@ export default function OrderTaker() {
                     });
                 }
             }
-            addNotification({ title: 'Payment Settled', message: `Rs. ${amount.toLocaleString()} received.`, type: 'success' });
+            addNotification({ title: 'Payment Settled', message: `${amount.toLocaleString()} received.`, type: 'success' });
         } catch (error) {
             console.error("Settlement failed:", error);
             addNotification({ title: 'Error', message: 'Failed to settle payment.', type: 'error' });
@@ -855,7 +855,7 @@ export default function OrderTaker() {
 
         if (orderType === 'dine_in' && stationConfig.requireTableForDineIn && tables.length > 0 && !tableNumber) { setAlertModal({ isOpen: true, title: 'Table Required', message: "Enter Table Number" }); return; }
         if (orderType === 'delivery' && !formData.address) { setAlertModal({ isOpen: true, title: 'Address Required', message: "Enter Address" }); return; }
-        if (subtotal < (settings?.minimumOrderAmount ?? 0)) { setAlertModal({ isOpen: true, title: 'Minimum Order', message: `Min Rs. ${settings?.minimumOrderAmount} required.` }); return; }
+        if (subtotal < (settings?.minimumOrderAmount ?? 0)) { setAlertModal({ isOpen: true, title: 'Minimum Order', message: `Min ${settings?.minimumOrderAmount} required.` }); return; }
 
         // Manual Staff Assignment Check
         const requiresAssignment = (
@@ -1126,7 +1126,7 @@ export default function OrderTaker() {
                     // Push success notification for background sync
                     addNotification({
                         title: `Order #${confirmedNumber} Synced`,
-                        message: `Order successfully saved to cloud. Total: Rs. ${total}`,
+                        message: `Order successfully saved to cloud. Total: ${total}`,
                         type: 'success'
                     });
 
@@ -1246,6 +1246,7 @@ export default function OrderTaker() {
                     settings={settings || globalSettings}
                     receiptSettings={receiptSettings}
                     printType={activePrintType}
+                    printSettings={printSettings}
                 />
             )}
             <PrintSettingsModal isOpen={showPrintSettings} onClose={() => setShowPrintSettings(false)} settings={printSettings} onSave={handleSavePrintSettings} />

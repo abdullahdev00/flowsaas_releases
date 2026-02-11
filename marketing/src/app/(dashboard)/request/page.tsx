@@ -214,7 +214,7 @@ export default function RequestsPage() {
                                                 </div>
                                                 <h4 className="font-bold text-xl text-black mb-1">{p.name}</h4>
                                                 <div className="text-2xl font-bold tracking-tight text-black mb-4 flex items-baseline gap-1">
-                                                    <span>{p.price ? (typeof p.price === 'number' ? `Rs. ${p.price.toLocaleString()}` : p.price) : 'Custom'}</span>
+                                                    <span>{p.price ? (typeof p.price === 'number' ? `${p.price.toLocaleString()}` : p.price) : 'Custom'}</span>
                                                     {p.billingCycle && <span className="text-xs text-black/40 font-medium ml-1">/{p.billingCycle}</span>}
                                                 </div>
                                                 <p className="text-sm text-black/50 mb-6 leading-relaxed line-clamp-2">{p.description}</p>

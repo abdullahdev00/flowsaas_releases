@@ -410,7 +410,7 @@ export default function Expenses() {
                     <p className="text-[10px] font-black text-text-muted uppercase tracking-widest mb-2 flex items-center gap-2">
                         Total {timeRange} <span className="size-1 bg-primary rounded-full animate-pulse"></span>
                     </p>
-                    <h3 className="text-3xl font-black text-text-main tracking-tighter italic">Rs. {totalExpenses.toLocaleString()}</h3>
+                    <h3 className="text-3xl font-black text-text-main tracking-tighter italic">{totalExpenses.toLocaleString()}</h3>
                 </div>
                 <div className="bg-surface border border-border-subtle p-8 rounded-[2rem] shadow-xl">
                     <p className="text-[10px] font-black text-text-muted uppercase tracking-widest mb-2">Entry Count</p>
@@ -480,7 +480,7 @@ export default function Expenses() {
                                             </div>
                                         </td>
                                         <td className="p-6">
-                                            <span className="text-text-main font-black text-sm tracking-tight italic">Rs. {exp.amount.toLocaleString()}</span>
+                                            <span className="text-text-main font-black text-sm tracking-tight italic">{exp.amount.toLocaleString()}</span>
                                             {exp.unitsBought ? <div className="text-[8px] text-text-muted font-bold uppercase">{exp.unitsBought} units @ {exp.unitPrice}</div> : null}
                                         </td>
                                         <td className="p-6 text-right pr-10">
@@ -594,7 +594,7 @@ export default function Expenses() {
                                     </div>
                                     <div className="flex flex-col items-end">
                                         <span className="text-[7px] text-text-muted font-bold uppercase tracking-[0.2em] mb-1">Total Impact</span>
-                                        <span className="text-text-main font-black text-xs italic">Rs. {exp.amount.toLocaleString()}</span>
+                                        <span className="text-text-main font-black text-xs italic">{exp.amount.toLocaleString()}</span>
                                         {exp.unitsBought ? <span className="text-[7px] text-text-muted font-bold">{exp.unitsBought} units</span> : null}
                                     </div>
                                 </div>
@@ -686,7 +686,7 @@ export default function Expenses() {
                                             <option value="">Select Staff Member</option>
                                             {staffList.map(s => (
                                                 <option key={s.id} value={s.id} className="bg-surface">
-                                                    {s.displayName} {s.salary?.amount ? `(Rs. ${s.salary.amount.toLocaleString()})` : ''}
+                                                    {s.displayName} {s.salary?.amount ? `(${s.salary.amount.toLocaleString()})` : ''}
                                                 </option>
                                             ))}
                                         </select>

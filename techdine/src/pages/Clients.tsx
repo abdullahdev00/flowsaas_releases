@@ -353,7 +353,7 @@ const Clients: React.FC = () => {
                                         <td className="px-4 py-3">
                                             <div className="flex flex-col gap-0.5">
                                                 <div className="flex items-center gap-1.5 text-xs font-bold text-white">
-                                                    Rs. {(client.plan?.price || 0).toLocaleString()} <span className="text-[8px] text-gray-500 font-normal">/ {client.plan?.type}</span>
+                                                    {(client.plan?.price || 0).toLocaleString()} <span className="text-[8px] text-gray-500 font-normal">/ {client.plan?.type}</span>
                                                 </div>
                                                 <div className="flex items-center gap-1">
                                                     <Badge variant={expiry.variant} className="text-[7px] h-3.5 px-1.5 opacity-80">
@@ -456,7 +456,7 @@ const Clients: React.FC = () => {
                                         </div>
                                     </div>
                                     <div className="text-right">
-                                        <div className="text-xs font-black text-white">Rs. {pay.amount.toLocaleString()}</div>
+                                        <div className="text-xs font-black text-white">{pay.amount.toLocaleString()}</div>
                                         <Badge variant="success" className="text-[7px] h-3 px-1">{pay.status}</Badge>
                                     </div>
                                 </div>
@@ -507,7 +507,7 @@ const Clients: React.FC = () => {
                                             </div>
                                             <div>
                                                 <div className="text-[10px] font-black text-white uppercase tracking-wider">{service.name}</div>
-                                                <div className="text-[8px] text-gray-500 font-bold uppercase">{service.type} • Rs. {service.price.toLocaleString()}</div>
+                                                <div className="text-[8px] text-gray-500 font-bold uppercase">{service.type} • {service.price.toLocaleString()}</div>
                                             </div>
                                         </div>
                                         <ChevronRight size={14} className="text-gray-600 group-hover/link:text-primary group-hover/link:translate-x-1 transition-all" />
@@ -642,7 +642,7 @@ const Clients: React.FC = () => {
                                                 <div className="w-8 h-8 rounded-lg bg-black flex items-center justify-center text-primary font-bold"> {s.type.charAt(0).toUpperCase()} </div>
                                                 <div>
                                                     <div className="text-[10px] font-black text-white">{s.name.toUpperCase()}</div>
-                                                    <div className="text-[8px] text-gray-500 font-bold uppercase">{s.type} • Rs. {s.price.toLocaleString()}</div>
+                                                    <div className="text-[8px] text-gray-500 font-bold uppercase">{s.type} • {s.price.toLocaleString()}</div>
                                                 </div>
                                             </div>
                                             <button
@@ -678,7 +678,7 @@ const Clients: React.FC = () => {
                                         </div>
                                         <div>
                                             <Input
-                                                label="Price (Rs.)"
+                                                label="Price "
                                                 type="number"
                                                 value={newService.price}
                                                 onChange={(e) => setNewService({ ...newService, price: Number(e.target.value) })}

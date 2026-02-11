@@ -122,7 +122,7 @@ export default function OrderCardMobile({ order, onStatusChange, onViewDetails }
                 <div className="flex flex-col items-end shrink-0">
                     <span className="text-[8px] text-text-muted/80 font-black uppercase tracking-tight leading-none mb-1 opacity-60">Financials</span>
                     <span className="text-primary font-black text-base md:text-lg tracking-tighter leading-none">
-                        Rs. {total.toLocaleString()}
+                        {total.toLocaleString()}
                     </span>
                 </div>
             </div>

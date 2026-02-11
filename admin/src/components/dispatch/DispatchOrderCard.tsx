@@ -250,7 +250,7 @@ export const DispatchOrderCard = memo(({
             <div className="p-6 flex-1">
                 <div className="flex justify-between items-center mb-4">
                     <span className="text-[10px] font-black text-text-muted uppercase tracking-widest">Order Summary</span>
-                    <span className="text-sm font-black text-primary">Rs. {order.total.toFixed(0)}</span>
+                    <span className="text-sm font-black text-primary">{order.total.toFixed(0)}</span>
                 </div>
                 <div className="space-y-3 max-h-[100px] overflow-y-auto no-scrollbar">
                     {order.items.map((item: any, idx: number) => (

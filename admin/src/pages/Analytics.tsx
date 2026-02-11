@@ -451,7 +451,7 @@ export default function Analytics() {
                                 </div>
                                 <div>
                                     <p className="text-[8px] text-text-muted font-black uppercase tracking-[0.2em] mb-0.5">{item.label}</p>
-                                    <h4 className="text-sm font-black text-text-main uppercase tracking-tight">Rs. {item.amount.toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 0 })}</h4>
+                                    <h4 className="text-sm font-black text-text-main uppercase tracking-tight">{item.amount.toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 0 })}</h4>
                                 </div>
                             </div>
                             <span className="text-xs font-black text-text-muted/60">{item.percent.toFixed(1)}%</span>

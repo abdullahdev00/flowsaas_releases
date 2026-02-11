@@ -185,7 +185,7 @@ export default function LedgerSettlementModal({ customer, onClose, onSuccess }: 
     };
 
     const shareOnWhatsApp = async () => {
-        const message = `Hello *${customer.displayName}*,\n\nI hope you are doing well. This is your updated Khata statement from *HAFIZ SONS*.\n\n*Current Outstanding:* Rs. ${customer.ledgerBalance?.toFixed(0)}\n\n*Last 3 Unpaid Orders:*\n${unpaidOrders.slice(0, 3).map(o => `• #${o.orderNumber || o.id.slice(-6).toUpperCase()}: Rs. ${o.total.toFixed(0)}`).join('\n')}\n\nI am sharing the PDF statement herewith. Please review and settle the balance at your earliest convenience.\n\nThank you!`;
+        const message = `Hello *${customer.displayName}*,\n\nI hope you are doing well. This is your updated Khata statement from *HAFIZ SONS*.\n\n*Current Outstanding:* ${customer.ledgerBalance?.toFixed(0)}\n\n*Last 3 Unpaid Orders:*\n${unpaidOrders.slice(0, 3).map(o => `• #${o.orderNumber || o.id.slice(-6).toUpperCase()}: ${o.total.toFixed(0)}`).join('\n')}\n\nI am sharing the PDF statement herewith. Please review and settle the balance at your earliest convenience.\n\nThank you!`;
 
         let rawNumber = customer.whatsappNumber || customer.phoneNumber || '';
         let cleanNumber = rawNumber.replace(/\D/g, '');

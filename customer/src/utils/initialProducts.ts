@@ -89,7 +89,7 @@ export const INITIAL_PRODUCTS: Omit<MenuItem, 'id'>[] = [
         title: "Herb-Crusted Lamb Rack",
         price: 42,
         description: "New Zealand lamb, dijon herb crust, red wine reduction, ratatouille.",
-        imageUrl: "https://lh3.googleusercontent.com/aida-public/AB6AXuC33iuhVvFZxU9aGVkPpf0jAShaFWUYnBn0wuXZMoIbeiWZUBTiDXUqO0VP9Hd6MK5KaOCdmfSm9Yai25Hx0oeARmvaMlVBavxb-UOzUc0MdMrrXtwNOU1_XLcL6p5_EkW_nhaHUIM6CqPaxLNBXSvc746ZX7rNtiKS0NJkOHNzWsNZ6ZiV-1fHoyN1QVf2Ow_X8VLDPPtzfNoEvFuCYkLJZm2fD_oLLARpf9i9oZuhFip3za1h5-vb_LZEz0Zb9pnSpcAGTk0v2Rs",
+        imageUrl: "https://lh3.googleusercontent.com/aida-public/AB6AXuC33iuhVvFZxU9aGVkPpf0jAShaFWUYnBn0wuXZMoIbeiWZUBTiDXUqO0VP9Hd6MK5KaOCdmfSm9Yai25Hx0oeARmvaMlVBavxb-UOzUc0MdMrrXtwNOU1_XLcL6p5_EkW_nhaHUIM6CqPaxLNBXSvc746ZX7rNtiKS0NJkOHNzWsNZ6ZiV-1fHoyN1QVf2Ow_X8VLDPPtzfNoEvFuCYkLJZm2fD_oLLARpf9i9oZuhFip3za1h5-vb_LZEz0Zb9pnSpcAGTk0v2",
         category: "mains",
         isAvailable: true
     },

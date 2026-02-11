@@ -132,29 +132,31 @@ export const PrintSettingsModal: React.FC<PrintSettingsModalProps> = ({
                     </div>
 
                     {/* Update Protocol Section */}
-                    <div>
-                        <div className="flex items-center gap-2 mb-4">
-                            <span className="size-1.5 bg-blue-500 rounded-full animate-pulse"></span>
-                            <p className="text-[11px] text-text-main font-black uppercase tracking-[0.2em]">Update Protocol</p>
-                        </div>
-                        <div className="flex items-center justify-between p-4 bg-surface-light border border-border-subtle rounded-2xl">
-                            <div className="flex items-center gap-3">
-                                <RefreshCw className="text-text-muted w-[18px] h-[18px]" />
-                                <span className="text-[10px] font-black text-text-muted uppercase tracking-widest">Re-print on Order Update</span>
+                    <div className="space-y-6">
+                        <div>
+                            <div className="flex items-center gap-2 mb-4">
+                                <span className="size-1.5 bg-blue-500 rounded-full animate-pulse"></span>
+                                <p className="text-[11px] text-text-main font-black uppercase tracking-[0.2em]">Update Protocol</p>
                             </div>
-                            <label className="relative inline-flex items-center cursor-pointer">
-                                <input
-                                    type="checkbox"
-                                    checked={localSettings.printOnUpdate}
-                                    onChange={() => {
-                                        const newSettings = { ...localSettings, printOnUpdate: !localSettings.printOnUpdate };
-                                        setLocalSettings(newSettings);
-                                        onSave(newSettings);
-                                    }}
-                                    className="sr-only peer"
-                                />
-                                <div className="w-9 h-5 bg-surface-lighter rounded-full peer peer-checked:after:translate-x-full after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-blue-500 border border-border-subtle"></div>
-                            </label>
+                            <div className="flex items-center justify-between p-4 bg-surface-light border border-border-subtle rounded-2xl">
+                                <div className="flex items-center gap-3">
+                                    <RefreshCw className="text-text-muted w-[18px] h-[18px]" />
+                                    <span className="text-[10px] font-black text-text-muted uppercase tracking-widest">Re-print on Order Update</span>
+                                </div>
+                                <label className="relative inline-flex items-center cursor-pointer">
+                                    <input
+                                        type="checkbox"
+                                        checked={localSettings.printOnUpdate}
+                                        onChange={() => {
+                                            const newSettings = { ...localSettings, printOnUpdate: !localSettings.printOnUpdate };
+                                            setLocalSettings(newSettings);
+                                            onSave(newSettings);
+                                        }}
+                                        className="sr-only peer"
+                                    />
+                                    <div className="w-9 h-5 bg-surface-lighter rounded-full peer peer-checked:after:translate-x-full after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-blue-500 border border-border-subtle"></div>
+                                </label>
+                            </div>
                         </div>
                     </div>
 
