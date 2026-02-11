@@ -1,4 +1,4 @@
-import { useState, useCallback, type FC, type RefObject, type KeyboardEvent } from 'react';
+import { useState, useCallback, useEffect, type FC, type RefObject, type KeyboardEvent } from 'react';
 import { useSpeechToText } from '../../hooks/useSpeechToText';
 import {
     Utensils,
@@ -117,6 +117,18 @@ const PosHeader: FC<PosHeaderProps> = ({
     const [focusedIndex, setFocusedIndex] = useState(-1);
     const [activeSpeechField, setActiveSpeechField] = useState<string | null>(null);
 
+    // Debounced search logic: Trigger search if user stops typing for 1 second
+    useEffect(() => {
+        const cleanVal = customerSearchQuery.trim();
+        if (!cleanVal || selectedCustomer) return;
+
+        const timer = setTimeout(() => {
+            onSearchCustomers(cleanVal);
+        }, 1000);
+
+        return () => clearTimeout(timer);
+    }, [customerSearchQuery, onSearchCustomers, selectedCustomer]);
+
     const handleInputChange = (val: string) => {
         setCustomerSearchQuery(val);
         setFocusedIndex(-1);
@@ -125,13 +137,6 @@ const PosHeader: FC<PosHeaderProps> = ({
         if (!cleanVal) {
             setShowCustomerSearch(false);
             return;
-        }
-
-        // We will now rely primarily on 'Enter' or the Search Button as requested.
-        // But for a 'Live' feel, we still search if it looks like a valid partial name
-        const isNumeric = /^\+?[\d\s-]+$/.test(cleanVal);
-        if (!isNumeric && cleanVal.length >= 4) {
-            onSearchCustomers(cleanVal);
         }
     };
 
@@ -497,27 +502,40 @@ const PosHeader: FC<PosHeaderProps> = ({
                                 )}
                             </div>
 
-                            {showCustomerSearch && filteredCustomers.length > 0 && (
+                            {showCustomerSearch && (
                                 <div className="absolute top-full left-0 right-0 mt-2 bg-surface border border-border-subtle rounded-2xl shadow-2xl p-1 z-[100] max-h-64 overflow-y-auto custom-scrollbar">
-                                    {filteredCustomers.map((c, index) => (
-                                        <button
-                                            key={c.id}
-                                            onMouseEnter={() => setFocusedIndex(index)}
-                                            onClick={() => handleSelectCustomer(c)}
-                                            className={`w-full flex items-center justify-between p-3.5 rounded-xl transition-colors text-left cursor-pointer ${focusedIndex === index ? 'bg-primary/20 border border-primary/20' : 'hover:bg-surface-light border border-transparent'}`}
-                                        >
+                                    {filteredCustomers.length > 0 ? (
+                                        filteredCustomers.map((c, index) => (
+                                            <button
+                                                key={c.id}
+                                                onMouseEnter={() => setFocusedIndex(index)}
+                                                onClick={() => handleSelectCustomer(c)}
+                                                className={`w-full flex items-center justify-between p-3.5 rounded-xl transition-colors text-left cursor-pointer ${focusedIndex === index ? 'bg-primary/20 border border-primary/20' : 'hover:bg-surface-light border border-transparent'}`}
+                                            >
+                                                <div>
+                                                    <p className="text-text-main font-bold text-[10px] lg:text-xs uppercase tracking-tight">{c.displayName || 'Anonymous'}</p>
+                                                    <p className="text-[9px] text-text-muted font-bold tracking-widest">{c.phoneNumber}</p>
+                                                </div>
+                                                <div className="flex items-center gap-2">
+                                                    {focusedIndex === index && <span className="text-[8px] font-black text-primary uppercase animate-pulse">Press Enter</span>}
+                                                    <PlusCircle className="text-primary w-4 h-4" />
+                                                </div>
+                                            </button>
+                                        ))
+                                    ) : !isCustomerLoading && customerSearchQuery.trim() ? (
+                                        <div className="p-8 text-center flex flex-col items-center gap-3 animate-in fade-in duration-300">
+                                            <div className="size-12 rounded-2xl bg-surface-lighter flex items-center justify-center text-text-muted/40">
+                                                <AlertCircle size={24} />
+                                            </div>
                                             <div>
-                                                <p className="text-text-main font-bold text-[10px] lg:text-xs">{c.displayName || 'Anonymous'}</p>
-                                                <p className="text-[9px] text-text-muted">{c.phoneNumber}</p>
+                                                <p className="text-text-main font-black text-[10px] uppercase tracking-[0.2em]">No customer found</p>
+                                                <p className="text-text-muted text-[8px] font-bold uppercase tracking-widest mt-1">Try another name or number</p>
                                             </div>
-                                            <div className="flex items-center gap-2">
-                                                {focusedIndex === index && <span className="text-[8px] font-black text-primary uppercase animate-pulse">Press Enter</span>}
-                                                <PlusCircle className="text-primary w-4 h-4" />
-                                            </div>
-                                        </button>
-                                    ))}
+                                        </div>
+                                    ) : null}
                                 </div>
                             )}
+
                         </div>
 
                         <div className="flex flex-col gap-2.5">

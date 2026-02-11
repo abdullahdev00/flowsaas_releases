@@ -20,6 +20,7 @@ import {
 import { useSearch } from '../context/SearchContext';
 import { useAuth } from '../context/AuthContext';
 import { AlertTriangle, Info, CheckCircle2, Settings as SettingsIcon } from 'lucide-react';
+import ConfirmationModal from '../components/ui/ConfirmationModal';
 
 // Components
 import MobileTabSwitcher from '../components/ordertaker/MobileTabSwitcher';
@@ -38,6 +39,8 @@ import { useThermalPrint } from '../hooks/useThermalPrint';
 import { useConfig } from '../context/ConfigContext';
 import { updateAnalyticsVault } from '../utils/analytics_vault';
 import { useNotificationStore } from '../store/useNotificationStore';
+import { generateSearchKeywords } from '../utils/search_utils';
+
 import { useKeyboardShortcuts } from '../hooks/useKeyboardShortcuts';
 import { ShortcutsHelpModal } from '../components/ordertaker/ShortcutsHelpModal';
 import WalletModal from '../components/ordertaker/WalletModal';
@@ -82,6 +85,7 @@ export default function OrderTaker() {
     const [alertModal, setAlertModal] = useState<{ isOpen: boolean; title: string; message: string; type?: 'error' | 'warning' | 'success' }>({
         isOpen: false, title: '', message: '', type: 'warning'
     });
+    const [showClosedShopConfirm, setShowClosedShopConfirm] = useState(false);
 
     const [stationConfig, setStationConfig] = useState({
         requireTableForDineIn: true,
@@ -625,13 +629,28 @@ export default function OrderTaker() {
 
                 res = Array.from(resultsMap.values()) as Customer[];
             } else {
-                if (q.length < 4) return;
-                const cap = q.charAt(0).toUpperCase() + q.slice(1).toLowerCase();
-                const snap = await getDocs(query(collection(db, 'users'), where('displayName', '>=', cap), where('displayName', '<=', cap + '\uf8ff'), limit(5)));
+                if (q.length < 1) return;
+                const queryLower = q.toLowerCase();
+
+                // Smart Search: Check keywords (name segments, phone segments)
+                const snap = await getDocs(query(
+                    collection(db, 'users'),
+                    where('searchKeywords', 'array-contains', queryLower),
+                    limit(10)
+                ));
                 res = snap.docs.map(d => ({ id: d.id, ...d.data() } as Customer));
+
+                // BACKWARD COMPATIBILITY: If no keywords found, try original prefix search 
+                // (for users created before this update)
+                if (res.length === 0) {
+                    const cap = q.charAt(0).toUpperCase() + q.slice(1).toLowerCase();
+                    const snapPrefix = await getDocs(query(collection(db, 'users'), where('displayName', '>=', cap), where('displayName', '<=', cap + '\uf8ff'), limit(5)));
+                    res = snapPrefix.docs.map(d => ({ id: d.id, ...d.data() } as Customer));
+                }
             }
             setAllCustomers(res); setSearchCache(p => ({ ...p, [q]: res })); setShowCustomerSearch(true);
         } finally { setIsCustomerLoading(false); }
+
     };
 
     const addToCart = (item: MenuItem, variant?: Variant) => {
@@ -756,10 +775,12 @@ export default function OrderTaker() {
                 phoneNumber: cleanPhone,
                 whatsappNumber: formData.whatsappNumber || cleanPhone,
                 addresses: formData.address ? [{ address: formData.address, isDefault: true }] : [],
+                searchKeywords: generateSearchKeywords(formData.fullName, cleanPhone, formData.whatsappNumber),
                 createdAt: serverTimestamp(),
                 role: 'customer',
                 source: 'order-taker-pos'
             };
+
 
             await setDoc(newUserRef, customerData);
             setSelectedCustomer(customerData as Customer);
@@ -822,8 +843,10 @@ export default function OrderTaker() {
                 displayName: formData.fullName,
                 phoneNumber: cleanPhone,
                 whatsappNumber: cleanWhatsapp,
+                searchKeywords: generateSearchKeywords(formData.fullName, cleanPhone, cleanWhatsapp),
                 updatedAt: serverTimestamp(),
             };
+
 
             // Handle address update
             if (formData.address) {
@@ -848,8 +871,24 @@ export default function OrderTaker() {
         }
     };
 
-    const handlePlaceOrder = async (confirmedStaff?: any) => {
+    const handlePlaceOrder = async (confirmedStaff?: any, skipShopCheck = false) => {
         if (cart.length === 0) return;
+
+        // Shop Status Check: Block non-superadmins if shop is closed
+        if (!settings?.isOpen && !skipShopCheck) {
+            if (role === 'superadmin') {
+                setShowClosedShopConfirm(true);
+                return;
+            } else {
+                setAlertModal({
+                    isOpen: true,
+                    title: 'Shop is Closed',
+                    message: "Orders cannot be placed right now because the shop is marked as CLOSED in settings. Please contact the administrator.",
+                    type: 'error'
+                });
+                return;
+            }
+        }
         const startTime = performance.now();
         console.log("%c🛡️ [Safe-Hybrid Mode] Starting Order Process...", "color: #3b82f6; font-weight: bold;");
 
@@ -1275,6 +1314,19 @@ export default function OrderTaker() {
                 orders={activeOrders}
                 staff={staffMembers}
                 onSettle={handleSettleCash}
+            />
+            <ConfirmationModal
+                isOpen={showClosedShopConfirm}
+                onClose={() => setShowClosedShopConfirm(false)}
+                onConfirm={() => {
+                    setShowClosedShopConfirm(false);
+                    handlePlaceOrder(undefined, true);
+                }}
+                title="Shop is Closed"
+                message="The shop is currently marked as CLOSED. As a Superadmin, do you want to override this and place the order anyway?"
+                confirmText="Yes, Place Order"
+                cancelText="Cancel"
+                variant="warning"
             />
             <StationSettingsModal isOpen={showStationSettings} onClose={() => setShowStationSettings(false)} config={stationConfig} onSave={handleSaveStationConfig} deliveryMethodAccess={deliveryMethodAccess} />
             <ShortcutsHelpModal isOpen={showShortcutsHelp} onClose={() => setShowShortcutsHelp(false)} />

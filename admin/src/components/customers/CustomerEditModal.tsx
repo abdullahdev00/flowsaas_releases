@@ -4,7 +4,10 @@ import { db } from '../../firebase';
 import { X, AlertCircle, Crown, UserCheck, UserX, Mic, Loader2, User, Mail, Phone, MessageSquare, BookOpen } from 'lucide-react';
 import { useSpeechToText } from '../../hooks/useSpeechToText';
 
+import { generateSearchKeywords } from '../../utils/search_utils';
+
 interface CustomerEditModalProps {
+
     customer: any;
     onClose: () => void;
     onSuccess?: (updatedData: any) => void;
@@ -57,11 +60,15 @@ export default function CustomerEditModal({ customer, onClose, onSuccess }: Cust
 
         try {
             const userRef = doc(db, 'users', customer.id);
+            const searchKeywords = generateSearchKeywords(formData.displayName, formData.phoneNumber, formData.whatsappNumber);
+
             await updateDoc(userRef, {
                 ...formData,
+                searchKeywords,
                 updatedAt: new Date()
             });
-            if (onSuccess) onSuccess(formData);
+            if (onSuccess) onSuccess({ ...formData, searchKeywords });
+
             onClose();
         } catch (err: any) {
             console.error("Error updating customer:", err);

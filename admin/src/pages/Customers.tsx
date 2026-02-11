@@ -139,17 +139,26 @@ export default function Customers() {
                         }
                     }
                 } else if (queryStr.length >= 2) {
-                    const capitalized = queryStr.charAt(0).toUpperCase() + queryStr.slice(1).toLowerCase();
-                    const qName = query(collection(db, 'users'), where('displayName', '>=', capitalized), where('displayName', '<=', capitalized + '\uf8ff'), limit(20));
-                    const snapName = await getDocs(qName);
-                    results = snapName.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+                    const queryLower = queryStr.toLowerCase();
 
+                    // Smart Search: Check keywords (name segments, phone segments)
+                    const qSmart = query(
+                        collection(db, 'users'),
+                        where('searchKeywords', 'array-contains', queryLower),
+                        limit(20)
+                    );
+                    const snapSmart = await getDocs(qSmart);
+                    results = snapSmart.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+
+                    // Fallback for non-indexed users
                     if (results.length === 0) {
-                        const qName2 = query(collection(db, 'users'), where('displayName', '>=', queryStr), where('displayName', '<=', queryStr + '\uf8ff'), limit(20));
-                        const snapName2 = await getDocs(qName2);
-                        results = snapName2.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+                        const capitalized = queryStr.charAt(0).toUpperCase() + queryStr.slice(1).toLowerCase();
+                        const qName = query(collection(db, 'users'), where('displayName', '>=', capitalized), where('displayName', '<=', capitalized + '\uf8ff'), limit(20));
+                        const snapName = await getDocs(qName);
+                        results = snapName.docs.map(doc => ({ id: doc.id, ...doc.data() }));
                     }
                 }
+
 
                 if (results.length > 0) {
                     setUsers(results);
