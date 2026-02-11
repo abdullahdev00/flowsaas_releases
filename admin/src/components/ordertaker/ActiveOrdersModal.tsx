@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import { useConfig } from '../../context/ConfigContext';
 import { useSpeechToText } from '../../hooks/useSpeechToText';
+import { useAuth } from '../../context/AuthContext';
 
 interface ActiveOrdersModalProps {
     orders: any[];
@@ -32,6 +33,9 @@ interface ActiveOrdersModalProps {
 }
 
 const ActiveOrdersModal: FC<ActiveOrdersModalProps> = ({ orders, onClose, onEdit, onPrint, config, onUpdateConfig }) => {
+    const { role, deliveryMethodAccess } = useAuth();
+    const isSuperAdmin = role === 'superadmin';
+
     const [filter, setFilter] = useState<'all' | 'dine_in' | 'pickup' | 'delivery'>('all');
     const [searchQuery, setSearchQuery] = useState('');
     const [isFilterOpen, setIsFilterOpen] = useState(false);
@@ -159,7 +163,14 @@ const ActiveOrdersModal: FC<ActiveOrdersModalProps> = ({ orders, onClose, onEdit
         { id: 'dine_in' as const, label: 'Dine-In', icon: Utensils },
         { id: 'pickup' as const, label: 'Pickup', icon: ShoppingBag },
         { id: 'delivery' as const, label: 'Delivery', icon: Bike },
-    ];
+    ].filter(tab => tab.id === 'all' || isSuperAdmin || !deliveryMethodAccess || deliveryMethodAccess.includes(tab.id));
+
+    // Reset filter if current filter is no longer allowed
+    useEffect(() => {
+        if (filter !== 'all' && !isSuperAdmin && deliveryMethodAccess && !deliveryMethodAccess.includes(filter)) {
+            setFilter('all');
+        }
+    }, [deliveryMethodAccess, isSuperAdmin, filter]);
 
     return (
         <div
@@ -418,7 +429,7 @@ const ActiveOrdersModal: FC<ActiveOrdersModalProps> = ({ orders, onClose, onEdit
                                         </div>
                                         <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
                                             <button
-                                                onClick={() => onPrint(order)}
+                                                onClick={() => onPrint(order, 'customer')}
                                                 className={`size-8 sm:size-10 rounded-xl bg-surface-light border border-border-subtle flex items-center justify-center transition-all cursor-pointer ${index === selectedIndex ? 'border-primary/30 text-primary' : 'text-text-muted hover:text-text-main hover:bg-surface-lighter'}`}
                                                 title="Print Receipt (Ctrl+P)"
                                             >

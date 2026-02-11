@@ -21,14 +21,18 @@ interface StationSettingsModalProps {
         visibleStaffRoles: string[];
         itemCardDesign?: 'classic' | 'modern';
         showCartImages?: boolean;
+        showWallet?: boolean;
+        showServeQueue?: boolean;
     };
     onSave: (config: any) => void;
     deliveryMethodAccess?: string[];
 }
 
 const StationSettingsModal: FC<StationSettingsModalProps> = ({ isOpen, onClose, config, onSave, deliveryMethodAccess }) => {
-    const { canAssignStaff } = useAuth();
+    const { canAssignStaff, role } = useAuth();
     if (!isOpen) return null;
+
+    const isSuperAdmin = role === 'superadmin';
 
     const orderTypes = [
         { id: 'dine_in', label: 'Dine-In', icon: Utensils },
@@ -117,19 +121,21 @@ const StationSettingsModal: FC<StationSettingsModalProps> = ({ isOpen, onClose, 
                     <div className="space-y-3">
                         <p className="text-[10px] font-black text-text-muted uppercase tracking-[0.2em] mb-4">Interface Behavior</p>
 
-                        <button
-                            onClick={() => onSave({ ...config, requireTableForDineIn: !config.requireTableForDineIn })}
-                            className="w-full flex items-center gap-4 p-4 rounded-2xl bg-surface-light border border-border-subtle hover:border-primary/30 transition-all group cursor-pointer"
-                        >
-                            <div className={`size-12 rounded-xl flex items-center justify-center shrink-0 transition-colors ${config.requireTableForDineIn ? 'bg-primary text-black' : 'bg-surface-lighter text-text-muted'}`}>
-                                <LayoutGrid size={24} />
-                            </div>
-                            <div className="flex-1 text-left">
-                                <h4 className="text-text-main font-bold text-sm uppercase">Table Selection</h4>
-                                <p className="text-[10px] text-text-muted uppercase tracking-wider">Required for Dine-in orders</p>
-                            </div>
-                            {config.requireTableForDineIn ? <CheckCircle2 className="text-primary" /> : <Circle className="text-text-muted" />}
-                        </button>
+                        {(isSuperAdmin || !deliveryMethodAccess || deliveryMethodAccess.includes('dine_in')) && (
+                            <button
+                                onClick={() => onSave({ ...config, requireTableForDineIn: !config.requireTableForDineIn })}
+                                className="w-full flex items-center gap-4 p-4 rounded-2xl bg-surface-light border border-border-subtle hover:border-primary/30 transition-all group cursor-pointer"
+                            >
+                                <div className={`size-12 rounded-xl flex items-center justify-center shrink-0 transition-colors ${config.requireTableForDineIn ? 'bg-primary text-black' : 'bg-surface-lighter text-text-muted'}`}>
+                                    <LayoutGrid size={24} />
+                                </div>
+                                <div className="flex-1 text-left">
+                                    <h4 className="text-text-main font-bold text-sm uppercase">Table Selection</h4>
+                                    <p className="text-[10px] text-text-muted uppercase tracking-wider">Required for Dine-in orders</p>
+                                </div>
+                                {config.requireTableForDineIn ? <CheckCircle2 className="text-primary" /> : <Circle className="text-text-muted" />}
+                            </button>
+                        )}
 
                         <button
                             onClick={() => onSave({ ...config, defaultPaymentPaid: !config.defaultPaymentPaid })}
@@ -187,50 +193,86 @@ const StationSettingsModal: FC<StationSettingsModalProps> = ({ isOpen, onClose, 
                             {config.showCartImages ?? true ? <CheckCircle2 className="text-primary" /> : <Circle className="text-text-muted" />}
                         </button>
 
+                        {canAssignStaff && (
+                            <button
+                                onClick={() => onSave({ ...config, showWallet: !config.showWallet })}
+                                className="w-full flex items-center gap-4 p-4 rounded-2xl bg-surface-light border border-border-subtle hover:border-primary/30 transition-all group cursor-pointer"
+                            >
+                                <div className={`size-12 rounded-xl flex items-center justify-center shrink-0 transition-colors ${config.showWallet ? 'bg-primary text-black' : 'bg-surface-lighter text-text-muted'}`}>
+                                    <Wallet size={24} />
+                                </div>
+                                <div className="flex-1 text-left">
+                                    <h4 className="text-text-main font-bold text-sm uppercase">Quick Wallet</h4>
+                                    <p className="text-[10px] text-text-muted uppercase tracking-wider">{config.showWallet ? 'Showing' : 'Hidden'} in Header (Ledger)</p>
+                                </div>
+                                {config.showWallet ? <CheckCircle2 className="text-primary" /> : <Circle className="text-text-muted" />}
+                            </button>
+                        )}
+
+                        <button
+                            onClick={() => onSave({ ...config, showServeQueue: config.showServeQueue ?? true ? !config.showServeQueue : true })}
+                            className="w-full flex items-center gap-4 p-4 rounded-2xl bg-surface-light border border-border-subtle hover:border-primary/30 transition-all group cursor-pointer"
+                        >
+                            <div className={`size-12 rounded-xl flex items-center justify-center shrink-0 transition-colors ${config.showServeQueue ?? true ? 'bg-primary text-black' : 'bg-surface-lighter text-text-muted'}`}>
+                                <Utensils size={24} />
+                            </div>
+                            <div className="flex-1 text-left">
+                                <h4 className="text-text-main font-bold text-sm uppercase">Serve Queue</h4>
+                                <p className="text-[10px] text-text-muted uppercase tracking-wider">{config.showServeQueue ?? true ? 'Showing' : 'Hidden'} in Header (Ready Orders)</p>
+                            </div>
+                            {config.showServeQueue ?? true ? <CheckCircle2 className="text-primary" /> : <Circle className="text-text-muted" />}
+                        </button>
+
                         {/* Staff Assignment Controls - Only visible if user has permission */}
                         {canAssignStaff && (
                             <div className="pt-4 space-y-4 border-t border-border-subtle/50">
                                 <p className="text-[10px] font-black text-text-muted uppercase tracking-[0.2em] mb-2">Manual Staff Assignment</p>
 
                                 <div className="grid grid-cols-1 gap-2">
-                                    <button
-                                        onClick={() => onSave({ ...config, assignStaffDineIn: !config.assignStaffDineIn })}
-                                        className={`flex items-center gap-3 p-3 rounded-xl border transition-all cursor-pointer ${config.assignStaffDineIn ? 'bg-primary/5 border-primary/30' : 'bg-surface-lighter/50 border-border-subtle'}`}
-                                    >
-                                        <div className={`size-8 rounded-lg flex items-center justify-center ${config.assignStaffDineIn ? 'bg-primary text-black' : 'bg-dark/20 text-text-muted'}`}>
-                                            <Utensils size={14} />
-                                        </div>
-                                        <div className="flex-1 text-left">
-                                            <p className="text-[10px] font-black text-text-main uppercase tracking-tight">Assignment for Dine-in</p>
-                                        </div>
-                                        {config.assignStaffDineIn ? <CheckCircle2 size={16} className="text-primary" /> : <Circle size={16} className="text-text-muted/30" />}
-                                    </button>
+                                    {(isSuperAdmin || !deliveryMethodAccess || deliveryMethodAccess.includes('dine_in')) && (
+                                        <button
+                                            onClick={() => onSave({ ...config, assignStaffDineIn: !config.assignStaffDineIn })}
+                                            className={`flex items-center gap-3 p-3 rounded-xl border transition-all cursor-pointer ${config.assignStaffDineIn ? 'bg-primary/5 border-primary/30' : 'bg-surface-lighter/50 border-border-subtle'}`}
+                                        >
+                                            <div className={`size-8 rounded-lg flex items-center justify-center ${config.assignStaffDineIn ? 'bg-primary text-black' : 'bg-dark/20 text-text-muted'}`}>
+                                                <Utensils size={14} />
+                                            </div>
+                                            <div className="flex-1 text-left">
+                                                <p className="text-[10px] font-black text-text-main uppercase tracking-tight">Assignment for Dine-in</p>
+                                            </div>
+                                            {config.assignStaffDineIn ? <CheckCircle2 size={16} className="text-primary" /> : <Circle size={16} className="text-text-muted/30" />}
+                                        </button>
+                                    )}
 
-                                    <button
-                                        onClick={() => onSave({ ...config, assignStaffPickup: !config.assignStaffPickup })}
-                                        className={`flex items-center gap-3 p-3 rounded-xl border transition-all cursor-pointer ${config.assignStaffPickup ? 'bg-primary/5 border-primary/30' : 'bg-surface-lighter/50 border-border-subtle'}`}
-                                    >
-                                        <div className={`size-8 rounded-lg flex items-center justify-center ${config.assignStaffPickup ? 'bg-primary text-black' : 'bg-dark/20 text-text-muted'}`}>
-                                            <ShoppingBag size={14} />
-                                        </div>
-                                        <div className="flex-1 text-left">
-                                            <p className="text-[10px] font-black text-text-main uppercase tracking-tight">Assignment for Pickup</p>
-                                        </div>
-                                        {config.assignStaffPickup ? <CheckCircle2 size={16} className="text-primary" /> : <Circle size={16} className="text-text-muted/30" />}
-                                    </button>
+                                    {(isSuperAdmin || !deliveryMethodAccess || deliveryMethodAccess.includes('pickup')) && (
+                                        <button
+                                            onClick={() => onSave({ ...config, assignStaffPickup: !config.assignStaffPickup })}
+                                            className={`flex items-center gap-3 p-3 rounded-xl border transition-all cursor-pointer ${config.assignStaffPickup ? 'bg-primary/5 border-primary/30' : 'bg-surface-lighter/50 border-border-subtle'}`}
+                                        >
+                                            <div className={`size-8 rounded-lg flex items-center justify-center ${config.assignStaffPickup ? 'bg-primary text-black' : 'bg-dark/20 text-text-muted'}`}>
+                                                <ShoppingBag size={14} />
+                                            </div>
+                                            <div className="flex-1 text-left">
+                                                <p className="text-[10px] font-black text-text-main uppercase tracking-tight">Assignment for Pickup</p>
+                                            </div>
+                                            {config.assignStaffPickup ? <CheckCircle2 size={16} className="text-primary" /> : <Circle size={16} className="text-text-muted/30" />}
+                                        </button>
+                                    )}
 
-                                    <button
-                                        onClick={() => onSave({ ...config, assignStaffDelivery: !config.assignStaffDelivery })}
-                                        className={`flex items-center gap-3 p-3 rounded-xl border transition-all cursor-pointer ${config.assignStaffDelivery ? 'bg-primary/5 border-primary/30' : 'bg-surface-lighter/50 border-border-subtle'}`}
-                                    >
-                                        <div className={`size-8 rounded-lg flex items-center justify-center ${config.assignStaffDelivery ? 'bg-primary text-black' : 'bg-dark/20 text-text-muted'}`}>
-                                            <Bike size={14} />
-                                        </div>
-                                        <div className="flex-1 text-left">
-                                            <p className="text-[10px] font-black text-text-main uppercase tracking-tight">Assignment for Delivery</p>
-                                        </div>
-                                        {config.assignStaffDelivery ? <CheckCircle2 size={16} className="text-primary" /> : <Circle size={16} className="text-text-muted/30" />}
-                                    </button>
+                                    {(isSuperAdmin || !deliveryMethodAccess || deliveryMethodAccess.includes('delivery')) && (
+                                        <button
+                                            onClick={() => onSave({ ...config, assignStaffDelivery: !config.assignStaffDelivery })}
+                                            className={`flex items-center gap-3 p-3 rounded-xl border transition-all cursor-pointer ${config.assignStaffDelivery ? 'bg-primary/5 border-primary/30' : 'bg-surface-lighter/50 border-border-subtle'}`}
+                                        >
+                                            <div className={`size-8 rounded-lg flex items-center justify-center ${config.assignStaffDelivery ? 'bg-primary text-black' : 'bg-dark/20 text-text-muted'}`}>
+                                                <Bike size={14} />
+                                            </div>
+                                            <div className="flex-1 text-left">
+                                                <p className="text-[10px] font-black text-text-main uppercase tracking-tight">Assignment for Delivery</p>
+                                            </div>
+                                            {config.assignStaffDelivery ? <CheckCircle2 size={16} className="text-primary" /> : <Circle size={16} className="text-text-muted/30" />}
+                                        </button>
+                                    )}
                                 </div>
                             </div>
                         )}

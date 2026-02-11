@@ -40,6 +40,7 @@ import { updateAnalyticsVault } from '../utils/analytics_vault';
 import { useNotificationStore } from '../store/useNotificationStore';
 import { useKeyboardShortcuts } from '../hooks/useKeyboardShortcuts';
 import { ShortcutsHelpModal } from '../components/ordertaker/ShortcutsHelpModal';
+import WalletModal from '../components/ordertaker/WalletModal';
 
 // Types
 import type { MenuItem, Category, Customer, Table, CartItem, OrderType, Variant } from '../components/ordertaker/types';
@@ -76,6 +77,8 @@ export default function OrderTaker() {
     const [variantSelectionItem, setVariantSelectionItem] = useState<MenuItem | null>(null);
     const [showStationSettings, setShowStationSettings] = useState(false);
     const [showServeQueue, setShowServeQueue] = useState(false);
+    const [showWalletModal, setShowWalletModal] = useState(false);
+    const [staffMembers, setStaffMembers] = useState<any[]>([]);
     const [alertModal, setAlertModal] = useState<{ isOpen: boolean; title: string; message: string; type?: 'error' | 'warning' | 'success' }>({
         isOpen: false, title: '', message: '', type: 'warning'
     });
@@ -102,7 +105,9 @@ export default function OrderTaker() {
         assignStaffDelivery: false,
         visibleStaffRoles: ['waiter', 'rider', 'cashier', 'admin', 'superadmin'],
         itemCardDesign: 'modern' as 'classic' | 'modern',
-        showCartImages: true
+        showCartImages: true,
+        showWallet: !!canAssignStaff,
+        showServeQueue: true
     });
 
     const prevOrdersRef = useRef<Record<string, any>>({});
@@ -119,7 +124,7 @@ export default function OrderTaker() {
     });
     const [showPrintSettings, setShowPrintSettings] = useState(false);
     const [showShortcutsHelp, setShowShortcutsHelp] = useState(false);
-    const { lastOrder: lastPlacedOrder, printOrder: handlePrint, activePrintType } = useThermalPrint();
+    const { lastOrder: lastPlacedOrder, printOrder: handlePrint, activePrintType, isPrinting } = useThermalPrint();
     const [showChargeAdjustmentModal, setShowChargeAdjustmentModal] = useState(false);
     const [manualAdjustments, setManualAdjustments] = useState<{
         tax: number | null,
@@ -186,8 +191,21 @@ export default function OrderTaker() {
         'alt+m': () => document.getElementById('customer-phone')?.focus(),
         'alt+d': () => document.getElementById('delivery-address')?.focus(),
         '?': () => setShowShortcutsHelp(true),
-        'ctrl+p': () => activeOrders.length > 0 && handleManualPrint(activeOrders[0], 'customer'),
-        'ctrl+k': () => activeOrders.length > 0 && handleManualPrint(activeOrders[0], 'kot')
+        'ctrl+p': () => {
+            if (lastPlacedOrder) {
+                handleManualPrint(lastPlacedOrder, 'customer');
+            } else if (activeOrders.length > 0) {
+                // Focus on the most recent order but check if it's fresh
+                handleManualPrint(activeOrders[0], 'customer');
+            }
+        },
+        'ctrl+k': () => {
+            if (lastPlacedOrder) {
+                handleManualPrint(lastPlacedOrder, 'kot');
+            } else if (activeOrders.length > 0) {
+                handleManualPrint(activeOrders[0], 'kot');
+            }
+        }
     });
 
     useEffect(() => {
@@ -286,6 +304,58 @@ export default function OrderTaker() {
         }
     };
 
+    const handleSettleCash = async (orderId: string) => {
+        try {
+            const order = activeOrders.find(o => o.id === orderId);
+            if (!order) return;
+
+            const staffInfo = {
+                uid: user?.uid || 'unknown',
+                name: name || user?.displayName || user?.email?.split('@')[0] || 'Staff'
+            };
+
+            const amount = Number(order.total || 0);
+
+            // 1. Update Order Status
+            const orderRef = doc(db, 'orders', orderId);
+            await updateDoc(orderRef, {
+                paymentStatus: 'paid',
+                riderPaymentStatus: 'settled',
+                updatedAt: serverTimestamp(),
+                timeline: arrayUnion({
+                    action: 'payment_status_change',
+                    value: 'paid',
+                    at: new Date().toISOString(),
+                    user: { ...staffInfo, role: 'ledger-settler' },
+                    note: 'Settled at Order Taker Wallet'
+                })
+            });
+
+            // 2. Adjust Wallets
+            if (user?.email) {
+                const targetAdminEmail = user.email.toLowerCase();
+                const adminRef = doc(db, 'admins', targetAdminEmail);
+
+                // Admin gets the cash
+                await updateDoc(adminRef, {
+                    walletBalance: increment(amount)
+                });
+
+                // Clear staff debt
+                if (order.riderId && order.riderId.toLowerCase() !== targetAdminEmail) {
+                    const riderRef = doc(db, 'admins', order.riderId.toLowerCase());
+                    await updateDoc(riderRef, {
+                        walletBalance: increment(-amount)
+                    });
+                }
+            }
+            addNotification({ title: 'Payment Settled', message: `Rs. ${amount.toLocaleString()} received.`, type: 'success' });
+        } catch (error) {
+            console.error("Settlement failed:", error);
+            addNotification({ title: 'Error', message: 'Failed to settle payment.', type: 'error' });
+        }
+    };
+
     // SEPARATE EFFECT FOR ACTIVE ORDERS (to respond to settings changes)
     useEffect(() => {
         if (!stationConfig.fetchActiveOrders || !stationConfig.activeOrderTypes || stationConfig.activeOrderTypes.length === 0) {
@@ -297,15 +367,18 @@ export default function OrderTaker() {
             ? new Date(Date.now() - 24 * 60 * 60 * 1000)
             : null;
 
+        const allowedTypes = (role === 'superadmin' || !deliveryMethodAccess)
+            ? stationConfig.activeOrderTypes
+            : stationConfig.activeOrderTypes.filter(type => deliveryMethodAccess.includes(type));
+
         const baseQueryConstraints = [
-            where('status', 'in', ['pending', 'preparing', 'cooking', 'verifying', 'on_the_way', 'out_for_delivery', 'ready']),
-            where('deliveryMethod', 'in', stationConfig.activeOrderTypes),
+            where('status', 'in', ['pending', 'preparing', 'cooking', 'verifying', 'on_the_way', 'out_for_delivery', 'ready', 'completed']),
             orderBy('createdAt', 'desc'),
             limit(300)
         ];
 
         if (timeLimit) {
-            baseQueryConstraints.splice(2, 0, where('createdAt', '>=', timeLimit));
+            baseQueryConstraints.splice(1, 0, where('createdAt', '>=', timeLimit));
         }
 
         const qActiveOrders = role === 'superadmin'
@@ -317,7 +390,16 @@ export default function OrderTaker() {
             );
 
         const unsubActiveOrders = onSnapshot(qActiveOrders, (snapshot) => {
-            const orders = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+            const rawOrders = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+
+            // Filter: 
+            // 1. Keep active statuses OR completed orders that are still unpaid
+            // 2. Filter by allowed delivery methods (In-memory to avoid Firestore "disjunctions" limit)
+            const orders = rawOrders.filter((o: any) => {
+                const matchesStatus = o.status !== 'completed' || o.paymentStatus === 'unpaid';
+                const matchesType = allowedTypes.includes(o.deliveryMethod);
+                return matchesStatus && matchesType;
+            });
 
             // 🔔 Notification Logic
             if (Object.keys(prevOrdersRef.current).length > 0) {
@@ -386,6 +468,18 @@ export default function OrderTaker() {
 
         return () => unsubActiveOrders();
     }, [stationConfig.fetchActiveOrders, stationConfig.activeOrderTypes, stationConfig.activeOrdersTimeRange, user?.uid, role]);
+
+    // 🌐 Wallet/Staff Subscription
+    useEffect(() => {
+        // Fetch Staff for Ledger (needed for grouping and names)
+        const qStaff = collection(db, 'admins');
+        const unsubStaff = onSnapshot(qStaff, (snapshot) => {
+            const staffData = snapshot.docs.map(doc => ({ id: doc.id, uid: doc.id, ...doc.data() }));
+            setStaffMembers(staffData);
+        });
+
+        return () => unsubStaff();
+    }, []);
 
 
 
@@ -1105,6 +1199,8 @@ export default function OrderTaker() {
                         onUpdateCustomer={handleUpdateCustomer}
                         isUpdatingCustomer={isUpdatingCustomer}
                         customerActionStatus={customerActionStatus}
+                        onShowWallet={() => setShowWalletModal(true)}
+                        canAssignStaff={canAssignStaff}
                     />
                 ) : (
                     <button onClick={() => setShowStationSettings(true)} className="absolute top-2 right-2 z-50 size-10 bg-primary/20 backdrop-blur-md border border-primary/20 rounded-full flex items-center justify-center text-primary hover:bg-primary/30 transition-all cursor-pointer shadow-xl shadow-primary/10" title="Open Station Settings (Header Hidden)"><SettingsIcon size={20} className="animate-pulse" /></button>
@@ -1144,7 +1240,14 @@ export default function OrderTaker() {
                     isManualPackaging={manualAdjustments.packagingCharges !== null}
                 />
             </div>
-            <OrderReceipts order={lastPlacedOrder} settings={settings || globalSettings} receiptSettings={receiptSettings} printType={activePrintType} />
+            {isPrinting && lastPlacedOrder && (
+                <OrderReceipts
+                    order={lastPlacedOrder}
+                    settings={settings || globalSettings}
+                    receiptSettings={receiptSettings}
+                    printType={activePrintType}
+                />
+            )}
             <PrintSettingsModal isOpen={showPrintSettings} onClose={() => setShowPrintSettings(false)} settings={printSettings} onSave={handleSavePrintSettings} />
             {showActiveOrdersModal && (
                 <ActiveOrdersModal
@@ -1165,6 +1268,13 @@ export default function OrderTaker() {
                     onUpdateConfig={handleSaveStationConfig}
                 />
             )}
+            <WalletModal
+                isOpen={showWalletModal}
+                onClose={() => setShowWalletModal(false)}
+                orders={activeOrders}
+                staff={staffMembers}
+                onSettle={handleSettleCash}
+            />
             <StationSettingsModal isOpen={showStationSettings} onClose={() => setShowStationSettings(false)} config={stationConfig} onSave={handleSaveStationConfig} deliveryMethodAccess={deliveryMethodAccess} />
             <ShortcutsHelpModal isOpen={showShortcutsHelp} onClose={() => setShowShortcutsHelp(false)} />
             {variantSelectionItem && <VariantSelectionModal item={variantSelectionItem} onClose={() => setVariantSelectionItem(null)} onSelect={(v) => variantSelectionItem && addToCart(variantSelectionItem, v)} cart={cart} />}

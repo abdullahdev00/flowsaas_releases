@@ -50,7 +50,7 @@ export interface KitchenOrder {
 
 export default function Kitchen() {
     const { user, role, categoryAccess, name } = useAuth();
-    const { settings, features } = useConfig();
+    const { settings, features, receiptSettings } = useConfig();
     const { searchQuery } = useSearch();
     const [orders, setOrders] = useState<KitchenOrder[]>([]);
     const [sections, setSections] = useState<any[]>([]);
@@ -75,7 +75,7 @@ export default function Kitchen() {
     });
     const [ghostOrders, setGhostOrders] = useState<KitchenOrder[]>([]);
     const [selectedIndex, setSelectedIndex] = useState(0);
-    const { printOrder, lastOrder, activePrintType } = useThermalPrint();
+    const { printOrder, lastOrder, activePrintType, isPrinting } = useThermalPrint();
 
     // Persisted tracking of printed orders to survive refreshes
     const [printedOrders, setPrintedOrders] = useState<Record<string, boolean>>(() => {
@@ -162,7 +162,25 @@ export default function Kitchen() {
                     return order.items.filter(item => !item.category || activeCategories.includes(item.category));
                 };
 
-                const relevantNewOrders = newOrdersToProcess.filter(o => sectionItems(o).length > 0);
+                const now = Date.now();
+                const PRE_ORDER_THRESHOLD = 5 * 60 * 1000; // 5 minutes
+
+                // Re-read current printed orders from localStorage for best cross-tab accuracy
+                const currentlyPrinted = JSON.parse(localStorage.getItem('kitchen_printed_orders') || '{}');
+
+                const relevantNewOrders = newOrdersToProcess.filter(o => {
+                    // 1. Must have items for this section
+                    if (sectionItems(o).length === 0) return false;
+
+                    // 2. Must not have been printed in THIS browser session (or other tabs)
+                    if (currentlyPrinted[o.id] || printedOrders[o.id]) return false;
+
+                    // 3. Must be "fresh" (created in the last 5 minutes)
+                    const createdAt = o.createdAt?.seconds ? o.createdAt.seconds * 1000 : new Date(o.createdAt).getTime();
+                    const isFresh = (now - createdAt) < PRE_ORDER_THRESHOLD;
+
+                    return isFresh;
+                });
 
                 // Mark as processed IMMEDIATELY
                 newOrdersToProcess.forEach(o => processedIds.current.add(o.id));
@@ -203,7 +221,7 @@ export default function Kitchen() {
         });
 
         return () => unsubscribe();
-    }, [selectedSectionId, sections, role, categoryAccess, soundEnabled, autoPrintEnabled]);
+    }, [selectedSectionId, sections, role, categoryAccess, soundEnabled, autoPrintEnabled, printedOrders]);
 
     // Listen to sections
     useEffect(() => {
@@ -672,7 +690,14 @@ export default function Kitchen() {
                 </div>
             </div>
 
-            <OrderReceipts order={lastOrder} settings={settings} printType={activePrintType} />
+            {isPrinting && lastOrder && (
+                <OrderReceipts
+                    order={lastOrder}
+                    settings={settings}
+                    receiptSettings={receiptSettings}
+                    printType={activePrintType}
+                />
+            )}
 
             <PrinterConnectionModal
                 isOpen={isPrinterModalOpen}

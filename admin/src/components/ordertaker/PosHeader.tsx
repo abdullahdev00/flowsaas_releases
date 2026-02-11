@@ -19,7 +19,8 @@ import {
     Mic,
     MicOff,
     Check,
-    AlertCircle
+    AlertCircle,
+    Wallet
 } from 'lucide-react';
 import type { OrderType, Table, Customer } from './types';
 
@@ -56,6 +57,8 @@ interface PosHeaderProps {
     setIsDetailsHidden: (val: boolean) => void;
     stationConfig: {
         requireTableForDineIn: boolean;
+        showWallet?: boolean;
+        showServeQueue?: boolean;
     };
     onOpenSettings: () => void;
     restaurantSettings: any;
@@ -67,6 +70,8 @@ interface PosHeaderProps {
     customerActionStatus?: 'idle' | 'loading' | 'success' | 'error';
     onShowServeQueue?: () => void;
     readyOrdersCount?: number;
+    onShowWallet?: () => void;
+    canAssignStaff?: boolean;
 }
 
 const PosHeader: FC<PosHeaderProps> = ({
@@ -105,7 +110,9 @@ const PosHeader: FC<PosHeaderProps> = ({
     isUpdatingCustomer,
     customerActionStatus = 'idle',
     onShowServeQueue,
-    readyOrdersCount = 0
+    readyOrdersCount = 0,
+    onShowWallet,
+    canAssignStaff = false
 }) => {
     const [focusedIndex, setFocusedIndex] = useState(-1);
     const [activeSpeechField, setActiveSpeechField] = useState<string | null>(null);
@@ -273,35 +280,49 @@ const PosHeader: FC<PosHeaderProps> = ({
                     </div>
                 ) : (
                     <div className="flex items-center gap-2 lg:gap-4">
-                        <button
-                            onClick={onShowActiveOrders}
-                            className="relative flex items-center gap-2.5 px-4 lg:px-5 py-3 lg:py-3.5 bg-surface-light border border-border-subtle rounded-xl text-text-muted hover:text-text-main transition-all cursor-pointer group"
-                        >
-                            <History className="w-4 h-4 group-hover:rotate-12 transition-transform" />
-                            <span className="text-[11px] font-black uppercase tracking-widest">Active</span>
-                            {activeOrdersCount > 0 && (
-                                <span className="absolute -top-1 -right-1 size-5 bg-primary text-black font-black text-[10px] flex items-center justify-center rounded-full animate-bounce shadow-lg shadow-primary/20">
-                                    {activeOrdersCount}
-                                </span>
-                            )}
-                        </button>
+                        <div className="flex bg-surface-lighter/50 p-1 rounded-2xl border border-border-subtle shadow-inner gap-1">
+                            <button
+                                onClick={onShowActiveOrders}
+                                className="relative flex items-center justify-center size-10 lg:size-12 bg-surface rounded-xl text-text-muted hover:text-text-main transition-all cursor-pointer group border border-transparent hover:border-border-subtle"
+                                title="Active Orders"
+                            >
+                                <History className="w-4 h-4 group-hover:rotate-12 transition-transform" />
+                                {activeOrdersCount > 0 && (
+                                    <span className="absolute -top-1 -right-1 size-5 bg-primary text-black font-black text-[10px] flex items-center justify-center rounded-full animate-bounce shadow-lg shadow-primary/20">
+                                        {activeOrdersCount}
+                                    </span>
+                                )}
+                            </button>
 
-                        <button
-                            onClick={onShowServeQueue}
-                            className={`relative flex items-center gap-2.5 px-4 lg:px-5 py-3 lg:py-3.5 border border-border-subtle rounded-xl transition-all cursor-pointer group ${readyOrdersCount > 0 ? 'bg-primary/20 text-primary border-primary animate-pulse shadow-lg shadow-primary/20' : 'bg-surface-light text-text-muted hover:text-text-main'}`}
-                        >
-                            <Utensils className={`w-4 h-4 ${readyOrdersCount > 0 ? '' : 'group-hover:rotate-12 transition-transform'}`} />
-                            <span className="text-[11px] font-black uppercase tracking-widest">Serve</span>
-                            {readyOrdersCount > 0 && (
-                                <span className="absolute -top-1 -right-1 size-5 bg-red-500 text-white font-black text-[10px] flex items-center justify-center rounded-full shadow-lg shadow-red-500/20">
-                                    {readyOrdersCount}
-                                </span>
+                            {stationConfig.showServeQueue && (
+                                <button
+                                    onClick={onShowServeQueue}
+                                    className={`relative flex items-center justify-center size-10 lg:size-12 rounded-xl transition-all cursor-pointer group border ${readyOrdersCount > 0 ? 'bg-primary/20 text-primary border-primary animate-pulse shadow-lg shadow-primary/20' : 'bg-surface text-text-muted hover:text-text-main border-transparent hover:border-border-subtle'}`}
+                                    title="Serve Queue"
+                                >
+                                    <Utensils className={`w-4 h-4 ${readyOrdersCount > 0 ? '' : 'group-hover:rotate-12 transition-transform'}`} />
+                                    {readyOrdersCount > 0 && (
+                                        <span className="absolute -top-1 -right-1 size-5 bg-red-500 text-white font-black text-[10px] flex items-center justify-center rounded-full shadow-lg shadow-red-500/20">
+                                            {readyOrdersCount}
+                                        </span>
+                                    )}
+                                </button>
                             )}
-                        </button>
+
+                            {/* Wallet Button */}
+                            {canAssignStaff && stationConfig.showWallet && (
+                                <button
+                                    onClick={onShowWallet}
+                                    className="relative flex items-center justify-center size-10 lg:size-12 bg-surface border border-transparent hover:border-border-subtle rounded-xl text-text-muted hover:text-primary transition-all cursor-pointer group"
+                                    title="Wallet"
+                                >
+                                    <Wallet className="w-4 h-4 group-hover:scale-110 transition-transform" />
+                                </button>
+                            )}
+                        </div>
 
                         {orderType === 'dine_in' && stationConfig.requireTableForDineIn && tables.length > 0 && (
                             <div className="flex items-center gap-2 px-1">
-                                <span className="text-[8px] font-black text-gray-500 uppercase tracking-widest whitespace-nowrap">TABLE:</span>
                                 <div className="relative flex-1 sm:flex-none">
                                     <select
                                         id="table-number-select"
@@ -368,212 +389,214 @@ const PosHeader: FC<PosHeaderProps> = ({
                 </div>
             </div >
 
-            {!isDetailsHidden && (
-                <div className="flex flex-col gap-2.5 lg:gap-4 animate-in fade-in slide-in-from-top-2 duration-300">
-                    <div className="relative" ref={searchRef}>
-                        <div className="flex items-center gap-2">
-                            <div className="relative flex-1 group">
-                                <div className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-500 w-4 h-4 z-10">
-                                    {isCustomerLoading ? <Loader2 className="animate-spin text-primary" size={16} /> : <Search size={16} />}
-                                </div>
-                                <input
-                                    id="customer-search-input"
-                                    name="customerSearch"
-                                    aria-label="Search Customers"
-                                    type="text"
-                                    inputMode="search"
-                                    enterKeyHint="search"
-                                    value={selectedCustomer ? selectedCustomer.displayName : customerSearchQuery}
-                                    onChange={(e) => handleInputChange(e.target.value)}
-                                    onKeyDown={handleKeyDown}
-                                    onFocus={() => customerSearchQuery && setShowCustomerSearch(true)}
-                                    placeholder="Name or Phone Number..."
-                                    className="w-full bg-dark/40 border border-border-subtle rounded-2xl py-3.5 lg:py-4.5 pl-10 pr-22 text-[10px] lg:text-sm text-text-main placeholder-text-muted focus:border-primary outline-none transition-all"
-                                />
-                                <div className="absolute right-2 top-1/2 -translate-y-1/2 flex items-center gap-1 z-10">
-                                    {isSupported && (
+            {
+                !isDetailsHidden && (
+                    <div className="flex flex-col gap-2.5 lg:gap-4 animate-in fade-in slide-in-from-top-2 duration-300">
+                        <div className="relative" ref={searchRef}>
+                            <div className="flex items-center gap-2">
+                                <div className="relative flex-1 group">
+                                    <div className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-500 w-4 h-4 z-10">
+                                        {isCustomerLoading ? <Loader2 className="animate-spin text-primary" size={16} /> : <Search size={16} />}
+                                    </div>
+                                    <input
+                                        id="customer-search-input"
+                                        name="customerSearch"
+                                        aria-label="Search Customers"
+                                        type="text"
+                                        inputMode="search"
+                                        enterKeyHint="search"
+                                        value={selectedCustomer ? selectedCustomer.displayName : customerSearchQuery}
+                                        onChange={(e) => handleInputChange(e.target.value)}
+                                        onKeyDown={handleKeyDown}
+                                        onFocus={() => customerSearchQuery && setShowCustomerSearch(true)}
+                                        placeholder="Name or Phone Number..."
+                                        className="w-full bg-dark/40 border border-border-subtle rounded-2xl py-3.5 lg:py-4.5 pl-10 pr-22 text-[10px] lg:text-sm text-text-main placeholder-text-muted focus:border-primary outline-none transition-all"
+                                    />
+                                    <div className="absolute right-2 top-1/2 -translate-y-1/2 flex items-center gap-1 z-10">
+                                        {isSupported && (
+                                            <button
+                                                onClick={() => triggerSpeech('search')}
+                                                className={`p-1.5 rounded-lg transition-all cursor-pointer ${isListening && activeSpeechField === 'search' ? 'bg-red-500 text-white animate-pulse' : 'bg-primary/10 text-primary hover:bg-primary/20'}`}
+                                                title="Voice Search"
+                                            >
+                                                {isListening && activeSpeechField === 'search' ? <MicOff size={14} /> : <Mic size={14} />}
+                                            </button>
+                                        )}
+                                        {customerSearchQuery && (
+                                            <button
+                                                onClick={() => {
+                                                    setCustomerSearchQuery('');
+                                                    setSelectedCustomer(null);
+                                                    setShowCustomerSearch(false);
+                                                }}
+                                                className="p-1.5 text-text-muted hover:text-red-500 cursor-pointer"
+                                            >
+                                                <X size={14} />
+                                            </button>
+                                        )}
                                         <button
-                                            onClick={() => triggerSpeech('search')}
-                                            className={`p-1.5 rounded-lg transition-all cursor-pointer ${isListening && activeSpeechField === 'search' ? 'bg-red-500 text-white animate-pulse' : 'bg-primary/10 text-primary hover:bg-primary/20'}`}
-                                            title="Voice Search"
+                                            onClick={() => onSearchCustomers(customerSearchQuery)}
+                                            className="p-1.5 bg-primary/10 hover:bg-primary/20 text-primary rounded-lg transition-all cursor-pointer"
+                                            title="Start Search"
                                         >
-                                            {isListening && activeSpeechField === 'search' ? <MicOff size={14} /> : <Mic size={14} />}
+                                            <Search size={14} />
                                         </button>
-                                    )}
-                                    {customerSearchQuery && (
-                                        <button
-                                            onClick={() => {
-                                                setCustomerSearchQuery('');
-                                                setSelectedCustomer(null);
-                                                setShowCustomerSearch(false);
-                                            }}
-                                            className="p-1.5 text-text-muted hover:text-red-500 cursor-pointer"
-                                        >
-                                            <X size={14} />
-                                        </button>
-                                    )}
-                                    <button
-                                        onClick={() => onSearchCustomers(customerSearchQuery)}
-                                        className="p-1.5 bg-primary/10 hover:bg-primary/20 text-primary rounded-lg transition-all cursor-pointer"
-                                        title="Start Search"
-                                    >
-                                        <Search size={14} />
-                                    </button>
+                                    </div>
                                 </div>
-                            </div>
 
-                            {/* Dynamic Action Button Outside Right */}
-                            {selectedCustomer ? (
-                                <button
-                                    onClick={onUpdateCustomer}
-                                    disabled={isUpdatingCustomer || (customerActionStatus !== 'idle' && customerActionStatus !== 'loading')}
-                                    className={`flex items-center justify-center gap-2 h-[44px] lg:h-[54px] rounded-2xl text-[10px] font-black uppercase tracking-widest transition-all cursor-pointer shadow-lg shrink-0 ${customerActionStatus === 'success'
-                                        ? 'bg-green-500 text-white shadow-green-500/20 px-3.5 lg:px-6'
-                                        : customerActionStatus === 'error'
-                                            ? 'bg-red-500 text-white shadow-red-500/20 px-3.5 lg:px-6'
-                                            : selectedCustomer.isBlocked
-                                                ? 'bg-red-500/20 text-red-500 hover:bg-red-500/30 shadow-red-500/10 px-3.5 lg:px-6'
-                                                : 'bg-blue-500/20 text-blue-500 hover:bg-blue-500/30 shadow-blue-500/20 px-3.5 lg:px-6'
-                                        }`}
-                                    title={selectedCustomer.isBlocked ? 'Blocked User' : 'Update Profile'}
-                                >
-                                    {customerActionStatus === 'loading' ? <Loader2 className="animate-spin" size={16} /> :
-                                        customerActionStatus === 'success' ? <Check size={16} /> :
-                                            customerActionStatus === 'error' ? <AlertCircle size={16} /> :
-                                                <Edit size={16} />}
-
-                                    <span className="hidden lg:inline">
-                                        {customerActionStatus === 'success' ? 'Saved!' :
-                                            customerActionStatus === 'error' ? 'Failed' :
-                                                selectedCustomer.isBlocked ? 'Blocked User' : 'Update Profile'}
-                                    </span>
-                                </button>
-                            ) : (
-                                formData.fullName && formData.phoneNumber && onCreateCustomer && (
+                                {/* Dynamic Action Button Outside Right */}
+                                {selectedCustomer ? (
                                     <button
-                                        onClick={onCreateCustomer}
-                                        disabled={isCreatingCustomer || (customerActionStatus !== 'idle' && customerActionStatus !== 'loading')}
-                                        className={`flex items-center justify-center gap-2 h-[44px] lg:h-[54px] rounded-2xl text-[10px] font-black uppercase tracking-widest transition-all shadow-lg cursor-pointer shrink-0 px-3.5 lg:px-6 ${customerActionStatus === 'success'
-                                            ? 'bg-green-500 text-white shadow-green-500/20'
+                                        onClick={onUpdateCustomer}
+                                        disabled={isUpdatingCustomer || (customerActionStatus !== 'idle' && customerActionStatus !== 'loading')}
+                                        className={`flex items-center justify-center gap-2 h-[44px] lg:h-[54px] rounded-2xl text-[10px] font-black uppercase tracking-widest transition-all cursor-pointer shadow-lg shrink-0 ${customerActionStatus === 'success'
+                                            ? 'bg-green-500 text-white shadow-green-500/20 px-3.5 lg:px-6'
                                             : customerActionStatus === 'error'
-                                                ? 'bg-red-500 text-white shadow-red-500/20'
-                                                : 'bg-primary text-black hover:bg-primary-dark shadow-primary/10'
+                                                ? 'bg-red-500 text-white shadow-red-500/20 px-3.5 lg:px-6'
+                                                : selectedCustomer.isBlocked
+                                                    ? 'bg-red-500/20 text-red-500 hover:bg-red-500/30 shadow-red-500/10 px-3.5 lg:px-6'
+                                                    : 'bg-blue-500/20 text-blue-500 hover:bg-blue-500/30 shadow-blue-500/20 px-3.5 lg:px-6'
                                             }`}
-                                        title="Create Profile"
+                                        title={selectedCustomer.isBlocked ? 'Blocked User' : 'Update Profile'}
                                     >
                                         {customerActionStatus === 'loading' ? <Loader2 className="animate-spin" size={16} /> :
                                             customerActionStatus === 'success' ? <Check size={16} /> :
                                                 customerActionStatus === 'error' ? <AlertCircle size={16} /> :
-                                                    <UserPlus size={16} />}
+                                                    <Edit size={16} />}
+
                                         <span className="hidden lg:inline">
-                                            {customerActionStatus === 'success' ? 'Created!' :
+                                            {customerActionStatus === 'success' ? 'Saved!' :
                                                 customerActionStatus === 'error' ? 'Failed' :
-                                                    'Create Profile'}
+                                                    selectedCustomer.isBlocked ? 'Blocked User' : 'Update Profile'}
                                         </span>
                                     </button>
-                                )
+                                ) : (
+                                    formData.fullName && formData.phoneNumber && onCreateCustomer && (
+                                        <button
+                                            onClick={onCreateCustomer}
+                                            disabled={isCreatingCustomer || (customerActionStatus !== 'idle' && customerActionStatus !== 'loading')}
+                                            className={`flex items-center justify-center gap-2 h-[44px] lg:h-[54px] rounded-2xl text-[10px] font-black uppercase tracking-widest transition-all shadow-lg cursor-pointer shrink-0 px-3.5 lg:px-6 ${customerActionStatus === 'success'
+                                                ? 'bg-green-500 text-white shadow-green-500/20'
+                                                : customerActionStatus === 'error'
+                                                    ? 'bg-red-500 text-white shadow-red-500/20'
+                                                    : 'bg-primary text-black hover:bg-primary-dark shadow-primary/10'
+                                                }`}
+                                            title="Create Profile"
+                                        >
+                                            {customerActionStatus === 'loading' ? <Loader2 className="animate-spin" size={16} /> :
+                                                customerActionStatus === 'success' ? <Check size={16} /> :
+                                                    customerActionStatus === 'error' ? <AlertCircle size={16} /> :
+                                                        <UserPlus size={16} />}
+                                            <span className="hidden lg:inline">
+                                                {customerActionStatus === 'success' ? 'Created!' :
+                                                    customerActionStatus === 'error' ? 'Failed' :
+                                                        'Create Profile'}
+                                            </span>
+                                        </button>
+                                    )
+                                )}
+                            </div>
+
+                            {showCustomerSearch && filteredCustomers.length > 0 && (
+                                <div className="absolute top-full left-0 right-0 mt-2 bg-surface border border-border-subtle rounded-2xl shadow-2xl p-1 z-[100] max-h-64 overflow-y-auto custom-scrollbar">
+                                    {filteredCustomers.map((c, index) => (
+                                        <button
+                                            key={c.id}
+                                            onMouseEnter={() => setFocusedIndex(index)}
+                                            onClick={() => handleSelectCustomer(c)}
+                                            className={`w-full flex items-center justify-between p-3.5 rounded-xl transition-colors text-left cursor-pointer ${focusedIndex === index ? 'bg-primary/20 border border-primary/20' : 'hover:bg-surface-light border border-transparent'}`}
+                                        >
+                                            <div>
+                                                <p className="text-text-main font-bold text-[10px] lg:text-xs">{c.displayName || 'Anonymous'}</p>
+                                                <p className="text-[9px] text-text-muted">{c.phoneNumber}</p>
+                                            </div>
+                                            <div className="flex items-center gap-2">
+                                                {focusedIndex === index && <span className="text-[8px] font-black text-primary uppercase animate-pulse">Press Enter</span>}
+                                                <PlusCircle className="text-primary w-4 h-4" />
+                                            </div>
+                                        </button>
+                                    ))}
+                                </div>
                             )}
                         </div>
 
-                        {showCustomerSearch && filteredCustomers.length > 0 && (
-                            <div className="absolute top-full left-0 right-0 mt-2 bg-surface border border-border-subtle rounded-2xl shadow-2xl p-1 z-[100] max-h-64 overflow-y-auto custom-scrollbar">
-                                {filteredCustomers.map((c, index) => (
-                                    <button
-                                        key={c.id}
-                                        onMouseEnter={() => setFocusedIndex(index)}
-                                        onClick={() => handleSelectCustomer(c)}
-                                        className={`w-full flex items-center justify-between p-3.5 rounded-xl transition-colors text-left cursor-pointer ${focusedIndex === index ? 'bg-primary/20 border border-primary/20' : 'hover:bg-surface-light border border-transparent'}`}
-                                    >
-                                        <div>
-                                            <p className="text-text-main font-bold text-[10px] lg:text-xs">{c.displayName || 'Anonymous'}</p>
-                                            <p className="text-[9px] text-text-muted">{c.phoneNumber}</p>
-                                        </div>
-                                        <div className="flex items-center gap-2">
-                                            {focusedIndex === index && <span className="text-[8px] font-black text-primary uppercase animate-pulse">Press Enter</span>}
-                                            <PlusCircle className="text-primary w-4 h-4" />
-                                        </div>
-                                    </button>
-                                ))}
+                        <div className="flex flex-col gap-2.5">
+                            <div className="flex flex-col sm:flex-row gap-2.5">
+                                <div className="relative w-full sm:w-1/2">
+                                    <input
+                                        id="customer-fullname"
+                                        name="fullName"
+                                        aria-label="Customer Full Name"
+                                        type="text"
+                                        placeholder="Full Name"
+                                        value={formData.fullName}
+                                        onChange={(e) => setFormData({ ...formData, fullName: e.target.value })}
+                                        onKeyDown={(e) => handleFieldNavigation(e, 'customer-search-input', 'customer-phone')}
+                                        className="w-full bg-dark/40 border border-border-subtle rounded-2xl px-4 py-3.5 lg:py-4.5 text-[10px] lg:text-sm text-text-main focus:border-primary outline-none transition-all pr-12"
+                                    />
+                                    {isSupported && (
+                                        <button
+                                            onClick={() => triggerSpeech('fullName')}
+                                            className={`absolute right-3 top-1/2 -translate-y-1/2 p-2 rounded-xl transition-all cursor-pointer ${isListening && activeSpeechField === 'fullName' ? 'bg-red-500 text-white animate-pulse' : 'text-text-muted hover:text-primary'}`}
+                                            title="Voice Input"
+                                        >
+                                            {isListening && activeSpeechField === 'fullName' ? <MicOff size={14} /> : <Mic size={14} />}
+                                        </button>
+                                    )}
+                                </div>
+                                <div className="relative w-full sm:w-1/2">
+                                    <input
+                                        id="customer-phone"
+                                        name="phoneNumber"
+                                        aria-label="Customer Phone Number"
+                                        type="text"
+                                        placeholder="Phone Number"
+                                        value={formData.phoneNumber}
+                                        onChange={(e) => setFormData({ ...formData, phoneNumber: e.target.value })}
+                                        onKeyDown={(e) => handleFieldNavigation(e, 'customer-fullname', orderType === 'delivery' ? 'delivery-address' : undefined)}
+                                        className="w-full bg-dark/40 border border-border-subtle rounded-2xl px-4 py-3.5 lg:py-4.5 text-[10px] lg:text-sm text-text-main focus:border-primary outline-none transition-all pr-12"
+                                    />
+                                    {isSupported && (
+                                        <button
+                                            onClick={() => triggerSpeech('phoneNumber')}
+                                            className={`absolute right-3 top-1/2 -translate-y-1/2 p-2 rounded-xl transition-all cursor-pointer ${isListening && activeSpeechField === 'phoneNumber' ? 'bg-red-500 text-white animate-pulse' : 'text-text-muted hover:text-primary'}`}
+                                            title="Voice Input"
+                                        >
+                                            {isListening && activeSpeechField === 'phoneNumber' ? <MicOff size={14} /> : <Mic size={14} />}
+                                        </button>
+                                    )}
+                                </div>
                             </div>
-                        )}
-                    </div>
 
-                    <div className="flex flex-col gap-2.5">
-                        <div className="flex flex-col sm:flex-row gap-2.5">
-                            <div className="relative w-full sm:w-1/2">
-                                <input
-                                    id="customer-fullname"
-                                    name="fullName"
-                                    aria-label="Customer Full Name"
-                                    type="text"
-                                    placeholder="Full Name"
-                                    value={formData.fullName}
-                                    onChange={(e) => setFormData({ ...formData, fullName: e.target.value })}
-                                    onKeyDown={(e) => handleFieldNavigation(e, 'customer-search-input', 'customer-phone')}
-                                    className="w-full bg-dark/40 border border-border-subtle rounded-2xl px-4 py-3.5 lg:py-4.5 text-[10px] lg:text-sm text-text-main focus:border-primary outline-none transition-all pr-12"
-                                />
-                                {isSupported && (
-                                    <button
-                                        onClick={() => triggerSpeech('fullName')}
-                                        className={`absolute right-3 top-1/2 -translate-y-1/2 p-2 rounded-xl transition-all cursor-pointer ${isListening && activeSpeechField === 'fullName' ? 'bg-red-500 text-white animate-pulse' : 'text-text-muted hover:text-primary'}`}
-                                        title="Voice Input"
-                                    >
-                                        {isListening && activeSpeechField === 'fullName' ? <MicOff size={14} /> : <Mic size={14} />}
-                                    </button>
-                                )}
-                            </div>
-                            <div className="relative w-full sm:w-1/2">
-                                <input
-                                    id="customer-phone"
-                                    name="phoneNumber"
-                                    aria-label="Customer Phone Number"
-                                    type="text"
-                                    placeholder="Phone Number"
-                                    value={formData.phoneNumber}
-                                    onChange={(e) => setFormData({ ...formData, phoneNumber: e.target.value })}
-                                    onKeyDown={(e) => handleFieldNavigation(e, 'customer-fullname', orderType === 'delivery' ? 'delivery-address' : undefined)}
-                                    className="w-full bg-dark/40 border border-border-subtle rounded-2xl px-4 py-3.5 lg:py-4.5 text-[10px] lg:text-sm text-text-main focus:border-primary outline-none transition-all pr-12"
-                                />
-                                {isSupported && (
-                                    <button
-                                        onClick={() => triggerSpeech('phoneNumber')}
-                                        className={`absolute right-3 top-1/2 -translate-y-1/2 p-2 rounded-xl transition-all cursor-pointer ${isListening && activeSpeechField === 'phoneNumber' ? 'bg-red-500 text-white animate-pulse' : 'text-text-muted hover:text-primary'}`}
-                                        title="Voice Input"
-                                    >
-                                        {isListening && activeSpeechField === 'phoneNumber' ? <MicOff size={14} /> : <Mic size={14} />}
-                                    </button>
-                                )}
-                            </div>
+                            {orderType === 'delivery' && (
+                                <div className="relative group">
+                                    <MapPin className="absolute left-3 top-1/2 -translate-y-1/2 text-text-muted w-[18px] h-[18px] group-focus-within:text-primary transition-colors" />
+                                    <input
+                                        id="delivery-address"
+                                        name="address"
+                                        aria-label="Delivery Address"
+                                        type="text"
+                                        placeholder="Full Delivery Address"
+                                        value={formData.address}
+                                        onChange={(e) => setFormData({ ...formData, address: e.target.value })}
+                                        onKeyDown={(e) => handleFieldNavigation(e, 'customer-phone', undefined)}
+                                        className="w-full bg-dark/40 border border-border-subtle rounded-2xl py-3.5 lg:py-4.5 pl-10 pr-12 text-[10px] lg:text-sm text-text-main focus:border-primary outline-none transition-all"
+                                    />
+                                    {isSupported && (
+                                        <button
+                                            onClick={() => triggerSpeech('address')}
+                                            className={`absolute right-3 top-1/2 -translate-y-1/2 p-2 rounded-xl transition-all cursor-pointer ${isListening && activeSpeechField === 'address' ? 'bg-red-500 text-white animate-pulse' : 'text-text-muted hover:text-primary'}`}
+                                            title="Voice Input"
+                                        >
+                                            {isListening && activeSpeechField === 'address' ? <MicOff size={14} /> : <Mic size={14} />}
+                                        </button>
+                                    )}
+                                </div>
+                            )}
                         </div>
-
-                        {orderType === 'delivery' && (
-                            <div className="relative group">
-                                <MapPin className="absolute left-3 top-1/2 -translate-y-1/2 text-text-muted w-[18px] h-[18px] group-focus-within:text-primary transition-colors" />
-                                <input
-                                    id="delivery-address"
-                                    name="address"
-                                    aria-label="Delivery Address"
-                                    type="text"
-                                    placeholder="Full Delivery Address"
-                                    value={formData.address}
-                                    onChange={(e) => setFormData({ ...formData, address: e.target.value })}
-                                    onKeyDown={(e) => handleFieldNavigation(e, 'customer-phone', undefined)}
-                                    className="w-full bg-dark/40 border border-border-subtle rounded-2xl py-3.5 lg:py-4.5 pl-10 pr-12 text-[10px] lg:text-sm text-text-main focus:border-primary outline-none transition-all"
-                                />
-                                {isSupported && (
-                                    <button
-                                        onClick={() => triggerSpeech('address')}
-                                        className={`absolute right-3 top-1/2 -translate-y-1/2 p-2 rounded-xl transition-all cursor-pointer ${isListening && activeSpeechField === 'address' ? 'bg-red-500 text-white animate-pulse' : 'text-text-muted hover:text-primary'}`}
-                                        title="Voice Input"
-                                    >
-                                        {isListening && activeSpeechField === 'address' ? <MicOff size={14} /> : <Mic size={14} />}
-                                    </button>
-                                )}
-                            </div>
-                        )}
                     </div>
-                </div>
-            )}
+                )
+            }
         </div >
     );
 };
