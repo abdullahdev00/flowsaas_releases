@@ -271,7 +271,7 @@ const ActiveOrdersModal: FC<ActiveOrdersModalProps> = ({ orders, onClose, onEdit
                                     onClick={() => onUpdateConfig({ ...config, fetchActiveOrders: !config.fetchActiveOrders })}
                                     className={`relative w-10 min-w-[40px] h-5 rounded-full transition-all duration-300 ${config.fetchActiveOrders ? 'bg-primary' : 'bg-surface-lighter border border-border-subtle'}`}
                                 >
-                                    <div className={`absolute top-1 w-3 h-3 rounded-full transition-all duration-300 ${config.fetchActiveOrders ? 'left-6 bg-white shadow-sm' : 'left-1 bg-text-muted'}`} />
+                                    <div className={`absolute top-1 w-3 h-3 rounded-full transition-all duration-300 ${config.fetchActiveOrders ? 'left-6 bg-white shadow-sm' : 'left-1 bg-white'}`} />
                                 </button>
                             </div>
 

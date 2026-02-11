@@ -101,7 +101,8 @@ export default function OrderTaker() {
         assignStaffPickup: false,
         assignStaffDelivery: false,
         visibleStaffRoles: ['waiter', 'rider', 'cashier', 'admin', 'superadmin'],
-        itemCardDesign: 'modern' as 'classic' | 'modern'
+        itemCardDesign: 'modern' as 'classic' | 'modern',
+        showCartImages: true
     });
 
     const prevOrdersRef = useRef<Record<string, any>>({});
@@ -1186,6 +1187,7 @@ export default function OrderTaker() {
                 isOpen={showAssignStaffModal}
                 orderType={orderType}
                 visibleRoles={stationConfig.visibleStaffRoles}
+                autoFocus={stationConfig.autoFocusActiveOrders}
                 onClose={() => {
                     setShowAssignStaffModal(false);
                     setPendingStaffAssignment(null); // If modal is closed without assignment, clear pending

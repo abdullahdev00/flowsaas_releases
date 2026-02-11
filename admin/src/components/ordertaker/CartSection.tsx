@@ -146,7 +146,7 @@ const CartSection: FC<CartSectionProps> = ({
                 </div>
             </div>
 
-            <div className="flex-1 overflow-y-auto p-2 lg:p-6 space-y-1.5 lg:space-y-4 custom-scrollbar text-text-main">
+            <div className="flex-1 overflow-y-auto p-2 lg:p-4 space-y-2 lg:space-y-3 custom-scrollbar text-text-main">
                 {cart.length === 0 ? (
                     <div className="h-full min-h-[150px] lg:min-h-[250px] flex flex-col items-center justify-center text-text-muted space-y-2 opacity-50">
                         <ScrollText className="w-8 h-8 lg:w-12 lg:h-12 text-text-muted" />
@@ -159,12 +159,14 @@ const CartSection: FC<CartSectionProps> = ({
                         const cartItemKey = item.selectedVariant ? `${item.id}-${item.selectedVariant.id}` : item.id;
                         return (
                             <div key={cartItemKey} className="group flex gap-1.5 lg:gap-4 items-center animate-in slide-in-from-right-4">
-                                <div className="size-7 lg:size-12 rounded overflow-hidden border border-border-subtle shrink-0">
-                                    <img src={item.imageUrl} alt={item.title} className="w-full h-full object-cover" />
-                                </div>
+                                {stationConfig?.showCartImages !== false && (
+                                    <div className="size-7 lg:size-12 rounded overflow-hidden border border-border-subtle shrink-0">
+                                        <img src={item.imageUrl} alt={item.title} className="w-full h-full object-cover" />
+                                    </div>
+                                )}
                                 <div className="flex-1 min-w-0">
-                                    <h5 className="text-text-main font-bold text-[8.5px] lg:text-xs truncate uppercase leading-none mb-0.5">
-                                        {item.title} {item.selectedVariant && <span className="text-primary/70 text-[7px] lg:text-[9px]">({item.selectedVariant.label})</span>}
+                                    <h5 className="text-text-main font-bold text-[12px] lg:text-[15px] truncate uppercase leading-tight mb-1">
+                                        {item.title} {item.selectedVariant && <span className="text-primary/70 text-[9px] lg:text-[11px]">({item.selectedVariant.label})</span>}
                                     </h5>
                                     <div className="flex items-center gap-2">
                                         <p className="text-text-muted/60 font-black text-[8px] lg:text-[10px]">{item.price.toFixed(0)}</p>
@@ -207,8 +209,8 @@ const CartSection: FC<CartSectionProps> = ({
                 )}
             </div>
 
-            <div className="p-2 lg:p-8 bg-surface-lighter border-t border-border-subtle space-y-1.5 lg:space-y-6">
-                <div className="space-y-0.5 lg:space-y-3">
+            <div className="p-3 lg:p-5 bg-surface-lighter border-t border-border-subtle space-y-1.5 lg:space-y-3">
+                <div className="space-y-0.5 lg:space-y-1.5">
                     <div className="flex justify-between text-[8px] lg:text-[11px] text-text-muted font-bold uppercase tracking-wider">
                         <span>Subtotal</span>
                         <span className="text-text-main font-mono">{subtotal.toFixed(0)}</span>
@@ -242,7 +244,7 @@ const CartSection: FC<CartSectionProps> = ({
                     )}
 
 
-                    <div className="pt-1 lg:pt-2 space-y-1.5 lg:space-y-2">
+                    <div className="pt-1.5 lg:pt-2 space-y-1.5 lg:space-y-2">
                         <div className="flex gap-2">
                             <button
                                 onClick={() => {
@@ -251,8 +253,8 @@ const CartSection: FC<CartSectionProps> = ({
                                     if (nextPaid && paymentMethod === 'ledger') setPaymentMethod('cash');
                                 }}
                                 className={`flex-1 py-2.5 px-3 rounded-xl border transition-all font-black uppercase text-[9px] tracking-[0.15em] flex items-center justify-center gap-2 cursor-pointer shadow-sm ${isPaid
-                                        ? 'bg-green-500/10 text-green-500 border-green-500/20 hover:bg-green-500/15'
-                                        : 'bg-orange-500/10 text-orange-500 border-orange-500/20 hover:bg-orange-500/15'
+                                    ? 'bg-green-500/10 text-green-500 border-green-500/20 hover:bg-green-500/15'
+                                    : 'bg-orange-500/10 text-orange-500 border-orange-500/20 hover:bg-orange-500/15'
                                     }`}
                             >
                                 <div className={`size-1.5 rounded-full ${isPaid ? 'bg-green-500 shadow-[0_0_8px_rgba(34,197,94,0.5)]' : 'bg-orange-500'}`} />
@@ -282,7 +284,7 @@ const CartSection: FC<CartSectionProps> = ({
                                         onChange={(e) => setAssignToMe(e.target.checked)}
                                         className="sr-only peer"
                                     />
-                                    <div className="w-10 h-5 bg-surface-light rounded-full peer peer-checked:after:translate-x-full after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-gray-400 after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-primary peer-checked:after:bg-white border border-border-subtle"></div>
+                                    <div className="w-10 h-5 bg-surface-light rounded-full peer peer-checked:after:translate-x-full after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-primary border border-border-subtle"></div>
                                 </label>
                             </div>
                         )}
@@ -332,17 +334,15 @@ const CartSection: FC<CartSectionProps> = ({
                     </div>
                 </div>
 
-                <div className="h-px bg-border-subtle my-0.5 lg:my-2"></div>
-                <div className="flex justify-between items-baseline leading-none mt-0.5">
-                    <div className="flex flex-col">
-                        <span className="text-text-muted font-bold uppercase tracking-widest text-[7px] lg:text-[9px]">Grand Total</span>
-                    </div>
-                    <span className="text-lg lg:text-3xl font-black text-primary font-mono tracking-tighter shadow-sm">{total.toFixed(0)}</span>
+                <div className="h-px bg-border-subtle my-1"></div>
+                <div className="flex justify-between items-center py-1.5">
+                    <span className="text-[10px] font-black text-text-muted uppercase tracking-widest">Grand Total</span>
+                    <span className="text-xl lg:text-2xl font-black text-primary font-mono tracking-tighter shadow-sm">{total.toFixed(0)}</span>
                 </div>
                 <button
                     onClick={() => handlePlaceOrder()}
                     disabled={cart.length === 0 || isPlacing}
-                    className={`w-full py-2.5 lg:py-5 rounded-xl lg:rounded-2xl font-black uppercase tracking-[0.2em] text-[10px] lg:text-sm transition-all flex flex-col items-center justify-center gap-0.5 relative overflow-hidden group/btn ${orderSuccess
+                    className={`w-full py-3 lg:py-4 rounded-xl lg:rounded-2xl font-black uppercase tracking-[0.2em] text-[11px] lg:text-sm transition-all flex flex-col items-center justify-center gap-0.5 relative overflow-hidden group/btn ${orderSuccess
                         ? 'bg-green-500 text-white'
                         : 'bg-primary text-black hover:scale-[1.02] shadow-[0_10px_30px_rgba(212,175,55,0.2)] active:scale-95'
                         } disabled:opacity-30 cursor-pointer`}
@@ -356,7 +356,7 @@ const CartSection: FC<CartSectionProps> = ({
                     )}
                 </button>
             </div>
-        </div >
+        </div>
     );
 };
 

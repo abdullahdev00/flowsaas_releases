@@ -97,7 +97,7 @@ export const PrintSettingsModal: React.FC<PrintSettingsModalProps> = ({
                                             onChange={() => toggle('receipt', item.key as keyof PrintSettings['receipt'])}
                                             className="sr-only peer"
                                         />
-                                        <div className="w-9 h-5 bg-surface-lighter rounded-full peer peer-checked:after:translate-x-full after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-text-muted after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-primary peer-checked:after:bg-black border border-border-subtle"></div>
+                                        <div className="w-9 h-5 bg-surface-lighter rounded-full peer peer-checked:after:translate-x-full after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-primary border border-border-subtle"></div>
                                     </label>
                                 </div>
                             ))}
@@ -124,7 +124,7 @@ export const PrintSettingsModal: React.FC<PrintSettingsModalProps> = ({
                                             onChange={() => toggle('kot', item.key as keyof PrintSettings['kot'])}
                                             className="sr-only peer"
                                         />
-                                        <div className="w-9 h-5 bg-surface-lighter rounded-full peer peer-checked:after:translate-x-full after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-text-muted after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-orange-500 peer-checked:after:bg-white border border-border-subtle"></div>
+                                        <div className="w-9 h-5 bg-surface-lighter rounded-full peer peer-checked:after:translate-x-full after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-orange-500 border border-border-subtle"></div>
                                     </label>
                                 </div>
                             ))}
@@ -153,7 +153,7 @@ export const PrintSettingsModal: React.FC<PrintSettingsModalProps> = ({
                                     }}
                                     className="sr-only peer"
                                 />
-                                <div className="w-9 h-5 bg-surface-lighter rounded-full peer peer-checked:after:translate-x-full after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-text-muted after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-blue-500 peer-checked:after:bg-white border border-border-subtle"></div>
+                                <div className="w-9 h-5 bg-surface-lighter rounded-full peer peer-checked:after:translate-x-full after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-blue-500 border border-border-subtle"></div>
                             </label>
                         </div>
                     </div>

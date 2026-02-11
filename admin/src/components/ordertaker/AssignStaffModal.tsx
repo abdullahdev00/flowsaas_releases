@@ -19,6 +19,7 @@ interface AssignStaffModalProps {
     orderType: 'dine_in' | 'pickup' | 'delivery' | string;
     currentAssignee?: string | null;
     visibleRoles?: string[];
+    autoFocus?: boolean;
 }
 
 const AssignStaffModal: FC<AssignStaffModalProps> = ({
@@ -27,7 +28,8 @@ const AssignStaffModal: FC<AssignStaffModalProps> = ({
     onAssign,
     orderType,
     currentAssignee,
-    visibleRoles
+    visibleRoles,
+    autoFocus = true
 }) => {
     const [staffList, setStaffList] = useState<Staff[]>([]);
     const [searchQuery, setSearchQuery] = useState('');
@@ -142,7 +144,7 @@ const AssignStaffModal: FC<AssignStaffModalProps> = ({
                     <div className="relative">
                         <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-text-muted opacity-50" size={16} />
                         <input
-                            autoFocus
+                            autoFocus={autoFocus}
                             type="text"
                             placeholder="Search by name, role or email..."
                             value={searchQuery}

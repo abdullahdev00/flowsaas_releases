@@ -20,6 +20,7 @@ interface StationSettingsModalProps {
         assignStaffDelivery: boolean;
         visibleStaffRoles: string[];
         itemCardDesign?: 'classic' | 'modern';
+        showCartImages?: boolean;
     };
     onSave: (config: any) => void;
     deliveryMethodAccess?: string[];
@@ -170,6 +171,20 @@ const StationSettingsModal: FC<StationSettingsModalProps> = ({ isOpen, onClose, 
                                 <p className="text-[10px] text-text-muted uppercase tracking-wider">{config.hideAssignToMe ? 'Hide' : 'Show'} Assignment Toggle</p>
                             </div>
                             {config.hideAssignToMe ? <CheckCircle2 className="text-red-500" /> : <Circle className="text-text-muted" />}
+                        </button>
+
+                        <button
+                            onClick={() => onSave({ ...config, showCartImages: config.showCartImages ?? true ? !config.showCartImages : true })}
+                            className="w-full flex items-center gap-4 p-4 rounded-2xl bg-surface-light border border-border-subtle hover:border-primary/30 transition-all group cursor-pointer"
+                        >
+                            <div className={`size-12 rounded-xl flex items-center justify-center shrink-0 transition-colors ${config.showCartImages ?? true ? 'bg-primary text-black' : 'bg-surface-lighter text-text-muted'}`}>
+                                <Monitor size={24} />
+                            </div>
+                            <div className="flex-1 text-left">
+                                <h4 className="text-text-main font-bold text-sm uppercase">Cart Detail Level</h4>
+                                <p className="text-[10px] text-text-muted uppercase tracking-wider">{config.showCartImages ?? true ? 'Hide' : 'Show'} Item Images in Cart</p>
+                            </div>
+                            {config.showCartImages ?? true ? <CheckCircle2 className="text-primary" /> : <Circle className="text-text-muted" />}
                         </button>
 
                         {/* Staff Assignment Controls - Only visible if user has permission */}
@@ -336,7 +351,7 @@ const StationSettingsModal: FC<StationSettingsModalProps> = ({ isOpen, onClose, 
                     </button>
                 </div>
             </div>
-        </div>
+        </div >
     );
 };
 
