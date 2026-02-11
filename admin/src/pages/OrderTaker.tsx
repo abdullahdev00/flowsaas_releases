@@ -166,6 +166,17 @@ export default function OrderTaker() {
         });
     }, [allOrders, stationConfig.fetchActiveOrders, stationConfig.activeOrderTypes, role, deliveryMethodAccess]);
 
+    const walletOrders = useMemo(() => {
+        // Wallet should show ALL orders where payment is pending AND it's assigned to staff
+        // It should NOT be restricted by the terminal's active order types
+        return allOrders.filter((o: any) => {
+            const isUnpaid = o.paymentStatus === 'unpaid';
+            const hasRiderDebt = (o.riderPaymentStatus === 'collected' || o.riderPaymentStatus === 'pending');
+            const isAssigned = !!o.riderId;
+            return (isUnpaid || hasRiderDebt) && isAssigned;
+        });
+    }, [allOrders]);
+
     // Waiter-Pilot: Count of orders ready to be served by current user
     const readyOrdersCount = useMemo(() => {
         return activeOrders.filter(o =>
@@ -496,13 +507,27 @@ export default function OrderTaker() {
     const filteredItems = useMemo(() => {
         return menuItems
             .filter(item => {
-                // Only show items with a valid order number assigned, except for deals which have their own logic
-                const hasOrderNumber = item.order && item.order > 0;
+                // Allow items with order >= 0 (some items might be 0 by default)
+                const hasOrderNumber = item.order !== undefined && item.order !== null;
                 if (item.category !== 'deals' && !hasOrderNumber) return false;
 
-                const hasAccess = item.category === 'deals' || !categoryAccess || categoryAccess.length === 0 || categoryAccess.includes(item.category) || categories.find(c => c.label === item.category && categoryAccess.includes(c.id));
-                if (!hasAccess) return false;
-                return (selectedCategory === 'all' || item.category === selectedCategory) && item.title.toLowerCase().includes(searchQuery.toLowerCase());
+                // Security & Category Check
+                // 1. If it's a deal, always show
+                if (item.category === 'deals') return true;
+
+                // 2. If it has a category, check for access
+                if (item.category) {
+                    const hasCategoryAccess = !categoryAccess || categoryAccess.length === 0 ||
+                        categoryAccess.includes(item.category) ||
+                        categories.find(c => c.label === item.category && categoryAccess.includes(c.id));
+                    if (!hasCategoryAccess) return false;
+                }
+
+                // 3. If selectedCategory is NOT 'all', it MUST match exactly
+                if (selectedCategory !== 'all' && item.category !== selectedCategory) return false;
+
+                // 4. Search Query match
+                return item.title.toLowerCase().includes(searchQuery.toLowerCase());
             })
             .sort((a, b) => {
                 // Always put deals at the end
@@ -1269,7 +1294,7 @@ export default function OrderTaker() {
             <WalletModal
                 isOpen={showWalletModal}
                 onClose={() => setShowWalletModal(false)}
-                orders={activeOrders}
+                orders={walletOrders}
                 staff={staffMembers}
                 onSettle={handleSettleCash}
             />

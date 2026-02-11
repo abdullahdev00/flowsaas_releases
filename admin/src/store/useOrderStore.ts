@@ -64,9 +64,15 @@ export const useOrderStore = create<OrderState>((set, get) => ({
             set({ _killTimeout: null });
         }
 
-        const safeCats = [...(categoryAccess || [])].sort().join(',');
-        const safeMethods = [...(deliveryMethodAccess || [])].sort().join(',');
-        const pulseKey = `${role}-${user?.uid}-${safeCats}-${safeMethods}-${state.pulseHours}`;
+        const safePerms = permissions || [];
+        const safeCatsList = categoryAccess || [];
+        const safeMethodsList = deliveryMethodAccess || [];
+
+        const safeCats = [...safeCatsList].sort().join(',');
+        const safeMethods = [...safeMethodsList].sort().join(',');
+        const safePermsKey = [...safePerms].sort().join(',');
+
+        const pulseKey = `${role}-${user?.uid}-${safeCats}-${safeMethods}-${safePermsKey}-${state.pulseHours}`;
 
         if (state._activePages.has(pageId) && state._currentPulseKey === pulseKey && state._unsubscribe) {
             set({ loading: false, isSynced: true });
@@ -83,8 +89,8 @@ export const useOrderStore = create<OrderState>((set, get) => ({
                 set({ loading: false, isSynced: true });
                 return;
             } else {
-                // Security, Role or pulseHours changed
-                console.log("[OrderStore] Pulse dynamic changed. Re-syncing...");
+                // Security, Role, Permissions or pulseHours changed
+                console.log("[OrderStore] Pulse dynamic changed. Re-syncing for security...");
                 state._unsubscribe();
                 set({ _unsubscribe: null, orders: [], isSynced: false, loading: true });
             }
@@ -92,65 +98,72 @@ export const useOrderStore = create<OrderState>((set, get) => ({
 
         if (!user || role === null) return;
 
-        // 0. Safe Defaults for Inputs
-        const safePerms = permissions || [];
-        const safeCatsList = categoryAccess || [];
-
         set({ loading: true, _currentPulseKey: pulseKey });
 
-        // 2. Build Airtight Role-Based Query
+        // 2. Build Airtight Role-Based Query (Combined Roles Supported)
         const isManagement = role === 'superadmin' ||
             role === 'admin' ||
             role === 'manager' ||
             safePerms.includes('orders') ||
             safePerms.includes('admin') ||
             safePerms.includes('owner');
+
         const isKitchen = safePerms.includes('kitchen') || role === 'chef' || role === 'kitchen';
         const isDispatch = safePerms.includes('dispatch') || role === 'rider' || role === 'waiter' || role === 'staff';
 
         const timeLimit = new Date();
-        timeLimit.setHours(timeLimit.getHours() - state.pulseHours); // Use configured pulse hours
-
-        const constraints: any[] = [
-            where('createdAt', '>=', Timestamp.fromDate(timeLimit)),
-            orderBy('createdAt', 'desc')
-        ];
+        timeLimit.setHours(timeLimit.getHours() - state.pulseHours);
 
         let logicPart: any = null;
 
         if (isManagement) {
-            // Managers see ALL orders in the pulse window (for Log consistency)
+            // Managers see EVERYTHING in the pulse window
             logicPart = null;
-        } else if (isKitchen) {
-            // Kitchen sees pending/cooking
-            const kitchenStatuses = where('status', 'in', ['pending', 'cooking', 'preparing']);
-            if (safeCatsList.length > 0 && safeCatsList.length <= 10) {
-                logicPart = and(kitchenStatuses, where('categories', 'array-contains-any', safeCatsList));
-            } else {
-                logicPart = kitchenStatuses;
-            }
-        } else if (isDispatch) {
-            // Dispatch/Riders see Ready orders or orders Assigned to them
-            const myUid = user?.uid || 'NONE';
-            const myEmail = user?.email?.toLowerCase() || 'NONE';
-
-            logicPart = or(
-                where('riderId', '==', myUid),
-                where('riderId', '==', myEmail),
-                and(where('status', 'in', ['ready', 'out_for_delivery', 'cooking', 'pending']), where('riderId', '==', null))
-            );
         } else {
-            // Order Taker (Staff) Level: See their own processed orders
-            logicPart = where('processedBy.uid', '==', user?.uid);
+            // Staff/Riders might have multiple roles (e.g. Kitchen + Dispatch)
+            // We build a list of all applicable filters
+            const applicableFilters: any[] = [];
+
+            if (isKitchen) {
+                const kitchenStatuses = where('status', 'in', ['pending', 'cooking', 'preparing']);
+                if (safeCatsList.length > 0 && safeCatsList.length <= 10) {
+                    applicableFilters.push(and(kitchenStatuses, where('categories', 'array-contains-any', safeCatsList)));
+                } else {
+                    applicableFilters.push(kitchenStatuses);
+                }
+            }
+
+            if (isDispatch) {
+                const myUid = user?.uid || 'NONE';
+                const myEmail = user?.email?.toLowerCase() || 'NONE';
+                applicableFilters.push(or(
+                    where('riderId', '==', myUid),
+                    where('riderId', '==', myEmail),
+                    and(where('status', 'in', ['ready', 'out_for_delivery', 'cooking', 'pending']), where('riderId', '==', null))
+                ));
+            }
+
+            // Fallback for simple Order Takers (Staff with no specific Kitchen/Dispatch role)
+            if (applicableFilters.length === 0) {
+                applicableFilters.push(where('processedBy.uid', '==', user?.uid));
+            }
+
+            // Combine all filter branches into a single OR query
+            logicPart = applicableFilters.length > 1 ? or(...applicableFilters) : applicableFilters[0];
         }
 
         // 3. Assemble Query
-        const queryConstraints: any[] = [constraints[0]];
-        if (logicPart) queryConstraints.push(logicPart);
-        queryConstraints.push(constraints[1]);
-        queryConstraints.push(firestoreLimit(200));
+        const createdAtFilter = where('createdAt', '>=', Timestamp.fromDate(timeLimit));
 
-        const q = query(collection(db, 'orders'), ...queryConstraints);
+        const combinedFilter = logicPart ? and(createdAtFilter, logicPart) : createdAtFilter;
+
+        const finalConstraints: any[] = [
+            combinedFilter,
+            orderBy('createdAt', 'desc'),
+            firestoreLimit(200)
+        ];
+
+        const q = query(collection(db, 'orders'), ...finalConstraints);
 
         const unsubscribe = onSnapshot(q, (snapshot) => {
             const ordersData = snapshot.docs.map(doc => ({

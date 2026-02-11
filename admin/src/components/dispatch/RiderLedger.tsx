@@ -34,9 +34,8 @@ export const RiderLedger: React.FC<RiderLedgerProps> = ({ orders, riders, onSett
             return matchesId || matchesEmail || matchesName;
         });
 
-        // Only active debt (In Transit or Collected) AND Unpaid orders (Excluding Khata)
+        // Current unpaid debt (Any assigned unpaid order)
         const activeDebtOrders = riderOrders.filter(o =>
-            (o.riderPaymentStatus === 'collected' || o.riderPaymentStatus === 'pending') &&
             o.paymentStatus !== 'paid' &&
             o.paymentStatus !== 'ledger' &&
             o.paymentMethod !== 'ledger'
@@ -78,30 +77,30 @@ export const RiderLedger: React.FC<RiderLedgerProps> = ({ orders, riders, onSett
     return (
         <div className="w-full max-w-[1400px] mx-auto animate-in fade-in slide-in-from-bottom-2 duration-500">
             {ledgerData.length === 0 ? (
-                <div className="flex flex-col items-center justify-center py-20 opacity-50 text-text-muted bg-surface border border-dashed border-border-subtle rounded-2xl">
-                    <Wallet className="size-12 mb-3 text-text-muted" />
-                    <p className="text-[10px] font-black uppercase tracking-[0.3em]">All Cash Settled</p>
+                <div className="flex flex-col items-center justify-center py-20 opacity-50 text-text-muted bg-surface border border-dashed border-border-subtle rounded-3xl">
+                    <Wallet className="size-10 mb-3 text-text-muted/50" />
+                    <p className="text-[9px] font-black uppercase tracking-[0.3em]">All Cash Settled</p>
                 </div>
             ) : (
-                <div className="flex flex-col gap-6">
+                <div className="flex flex-col gap-4">
                     {ledgerData.map(rider => (
-                        <div key={rider.id || rider.uid} className="bg-surface border border-border-subtle rounded-3xl overflow-hidden shadow-xl flex flex-col group transition-all duration-500 hover:border-orange-500/20 w-full">
+                        <div key={rider.id || rider.uid} className="bg-surface border border-border-subtle rounded-[2rem] overflow-hidden shadow-xl flex flex-col group transition-all duration-500 hover:border-primary/20 w-full">
                             {/* Rider Summary Header - Professional & Compact */}
-                            <div className="px-6 py-5 bg-surface-lighter/40 border-b border-border-subtle flex flex-col md:flex-row md:items-center justify-between gap-4">
-                                <div className="flex items-center gap-4">
-                                    <div className="size-12 rounded-2xl bg-orange-500/10 flex items-center justify-center text-orange-500 border border-orange-500/20 shadow-inner shrink-0">
-                                        <User className="size-6" />
+                            <div className="px-5 py-3.5 bg-surface-lighter/40 border-b border-border-subtle flex flex-col md:flex-row md:items-center justify-between gap-3">
+                                <div className="flex items-center gap-3">
+                                    <div className="size-10 rounded-xl bg-primary/10 flex items-center justify-center text-primary border border-primary/20 shadow-inner shrink-0">
+                                        <User className="size-5" />
                                     </div>
                                     <div className="min-w-0">
-                                        <h3 className="text-xl font-black text-text-main uppercase tracking-tight truncate leading-tight">
+                                        <h3 className="text-base font-black text-text-main uppercase tracking-tight truncate leading-tight">
                                             {rider.displayName || rider.name || (rider.email && rider.email.split('@')[0]) || 'Staff Member'}
                                         </h3>
-                                        <div className="flex items-center gap-2 mt-0.5">
-                                            <span className="text-[10px] text-text-muted font-black uppercase tracking-widest">
+                                        <div className="flex items-center gap-2">
+                                            <span className="text-[9px] text-text-muted font-black uppercase tracking-widest">
                                                 {rider.activeDebtOrders?.length || 0} Orders
                                             </span>
-                                            <span className="size-1.5 bg-orange-500 rounded-full"></span>
-                                            <span className="text-[10px] text-text-muted font-bold uppercase tracking-tight">
+                                            <span className="size-1 bg-text-muted/30 rounded-full"></span>
+                                            <span className="text-[9px] text-text-muted font-bold uppercase tracking-tight">
                                                 {rider.email || 'No Email'}
                                             </span>
                                         </div>
@@ -109,15 +108,15 @@ export const RiderLedger: React.FC<RiderLedgerProps> = ({ orders, riders, onSett
                                 </div>
                                 <div className="flex items-center gap-6">
                                     <div className="flex flex-col md:items-end">
-                                        <span className="text-[9px] font-black text-text-muted uppercase tracking-widest block mb-0.5">Balance Due</span>
-                                        <span className="text-2xl font-black leading-none text-orange-500 tabular-nums">
+                                        <span className="text-[7px] font-black text-text-muted uppercase tracking-widest block mb-0.5">Balance Due</span>
+                                        <span className="text-xl font-black leading-none text-primary tabular-nums">
                                             {rider.totalDue.toLocaleString()}
                                         </span>
                                     </div>
                                     {(role === 'superadmin' || role === 'admin' || role === 'manager') && (
                                         <button
                                             onClick={() => setSettleAllConfirm({ isOpen: true, rider })}
-                                            className="px-4 py-2.5 bg-orange-500/10 hover:bg-orange-500 text-orange-500 hover:text-white border border-orange-500/20 rounded-xl transition-all text-[10px] font-black uppercase tracking-wider cursor-pointer"
+                                            className="px-4 py-2 bg-primary text-black rounded-lg transition-all text-[9px] font-black uppercase tracking-wider cursor-pointer hover:scale-105 active:scale-95"
                                         >
                                             Settle All
                                         </button>
@@ -126,37 +125,31 @@ export const RiderLedger: React.FC<RiderLedgerProps> = ({ orders, riders, onSett
                             </div>
 
                             {/* Order List - Compact Grid */}
-                            <div className="p-4 md:p-6 bg-surface-lighter/5">
-                                <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
+                            <div className="p-3 bg-dark/5">
+                                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2">
                                     {rider.activeDebtOrders.map((order: any) => (
-                                        <div key={order.id} className="bg-surface border border-border-subtle rounded-2xl p-4 flex items-center justify-between gap-4 hover:border-orange-500/30 transition-all shadow-sm">
-                                            <div className="flex items-center gap-4">
+                                        <div key={order.id} className="bg-surface border border-border-subtle rounded-xl p-3 flex items-center justify-between gap-3 hover:border-primary/30 transition-all shadow-sm">
+                                            <div className="flex items-center gap-3">
                                                 <div className="flex flex-col">
-                                                    <span className="text-[8px] font-black text-text-muted uppercase tracking-widest">Order ID</span>
-                                                    <span className="text-xs font-black text-text-main">#{order.orderNumber || order.id.slice(-6).toUpperCase()}</span>
+                                                    <span className="text-[7px] font-black text-text-muted uppercase tracking-widest">ID</span>
+                                                    <span className="text-[10px] font-black text-text-main">#{order.orderNumber || order.id.slice(-6).toUpperCase()}</span>
                                                 </div>
-                                                <ArrowRight className="size-3 text-text-muted/30" />
+                                                <ArrowRight className="size-2.5 text-text-muted/30" />
                                                 <div className="flex flex-col">
-                                                    <span className="text-[8px] font-black text-text-muted uppercase tracking-widest">Amount</span>
-                                                    <span className="text-xs font-black text-primary">{order.total.toLocaleString()}</span>
+                                                    <span className="text-[7px] font-black text-text-muted uppercase tracking-widest">Amount</span>
+                                                    <span className="text-[10px] font-black text-primary">{order.total.toLocaleString()}</span>
                                                 </div>
                                             </div>
 
-                                            <div className="flex items-center gap-4">
-                                                <div className={`text-[9px] font-black uppercase px-2 py-1 rounded-lg border ${order.riderPaymentStatus === 'pending' ? 'bg-blue-500/10 text-blue-500 border-blue-500/10' : 'bg-orange-500/10 text-orange-500 border-orange-500/10'}`}>
-                                                    {order.riderPaymentStatus === 'pending' ? 'Transit' : 'Cash'}
-                                                </div>
-
-                                                {(role === 'superadmin' || role === 'admin' || role === 'manager') && (
-                                                    <button
-                                                        onClick={() => onSettle(order.id)}
-                                                        className="size-8 flex items-center justify-center bg-orange-500/10 hover:bg-orange-500 text-orange-500 hover:text-white rounded-lg transition-all cursor-pointer border border-orange-500/20"
-                                                        title="Settle Order"
-                                                    >
-                                                        <CheckCircle2 className="size-4" />
-                                                    </button>
-                                                )}
-                                            </div>
+                                            {(role === 'superadmin' || role === 'admin' || role === 'manager') && (
+                                                <button
+                                                    onClick={() => onSettle(order.id)}
+                                                    className="size-7 flex items-center justify-center bg-primary/10 hover:bg-primary text-primary hover:text-black rounded-lg transition-all cursor-pointer border border-primary/20"
+                                                    title="Settle Order"
+                                                >
+                                                    <CheckCircle2 className="size-3.5" />
+                                                </button>
+                                            )}
                                         </div>
                                     ))}
                                 </div>

@@ -25,8 +25,7 @@ export default function Dispatch() {
     const { searchQuery } = useSearch();
     const { user, role, permissions, deliveryMethodAccess, name } = useAuth();
 
-    const [loading, setLoading] = useState(true);
-    const { orders: allOrders, sync, unsync, pulseHours } = useOrderStore();
+    const { orders: allOrders, sync, unsync, pulseHours, loading: storeLoading } = useOrderStore();
     const [soundEnabled, setSoundEnabled] = useState(() => localStorage.getItem('dispatch_sound_enabled') !== 'false');
     const [dispatchSettings, setDispatchSettings] = useState<any>(null);
     const [riders, setRiders] = useState<any[]>([]);
@@ -61,9 +60,6 @@ export default function Dispatch() {
         return () => unsync('dispatch');
     }, [user, role, permissions, deliveryMethodAccess, sync, unsync, pulseHours]);
 
-    useEffect(() => {
-        if (allOrders.length > 0) setLoading(false);
-    }, [allOrders]);
 
     // 🔔 Sound Notifications Logic
     const prevOrdersRef = useRef<Record<string, any>>({});
@@ -130,10 +126,17 @@ export default function Dispatch() {
 
     const ledgerOrders = useMemo(() => {
         let results = allOrders.filter(o => {
+            // Already settled or handled by ledger integration
             if (o.paymentStatus === 'paid' || o.paymentStatus === 'ledger' || o.paymentMethod === 'ledger') return false;
-            const hasDebt = o.riderPaymentStatus === 'collected' || o.riderPaymentStatus === 'pending';
-            if (!hasDebt) return false;
+
+            // For Cash Ledger, the order must be assigned to someone
+            const isAssigned = !!o.riderId;
+            if (!isAssigned) return false;
+
+            // Managers see all assigned unpaid orders across all status levels
             if (role === 'superadmin' || role === 'admin' || role === 'manager') return true;
+
+            // Staff (Riders/Waiters) only see their own assigned unpaid orders
             return (user?.uid && o.riderId === user.uid) || (user?.email && o.riderId === user.email);
         });
         if (searchQuery.trim()) {
@@ -265,7 +268,7 @@ export default function Dispatch() {
                     <button onClick={() => { setShowHeader(true); localStorage.setItem('dispatch_header_visible', 'true'); }} className="flex items-center gap-2 px-6 py-3 bg-surface-light border border-border-subtle rounded-2xl text-[10px] font-black uppercase tracking-widest hover:text-primary transition-all cursor-pointer shadow-sm hover:shadow-primary/10"><Eye size={16} />Show Header</button>
                 </div>
             )}
-            {loading ? <div className="flex items-center justify-center py-32"><div className="size-12 border-4 border-primary/20 border-t-primary rounded-full animate-spin"></div></div> : activeTab === 'queue' ? <DispatchGrid orders={filteredOrders} onUpdateStatus={handleUpdateStatus} onToggleItemServed={handleToggleItemServed} riders={riders} ridersActiveCounts={ridersActiveCounts} dispatchSettings={dispatchSettings} currentRiderActiveCount={currentRiderActiveCount} selectedIndex={selectedIndex} searchQuery={searchQuery} /> : <RiderLedger orders={ledgerOrders} riders={ledgerRiders} onSettle={handleSettleCash} />}
+            {storeLoading ? <div className="flex items-center justify-center py-32"><div className="size-12 border-4 border-primary/20 border-t-primary rounded-full animate-spin"></div></div> : activeTab === 'queue' ? <DispatchGrid orders={filteredOrders} onUpdateStatus={handleUpdateStatus} onToggleItemServed={handleToggleItemServed} riders={riders} ridersActiveCounts={ridersActiveCounts} dispatchSettings={dispatchSettings} currentRiderActiveCount={currentRiderActiveCount} selectedIndex={selectedIndex} searchQuery={searchQuery} /> : <RiderLedger orders={ledgerOrders} riders={ledgerRiders} onSettle={handleSettleCash} />}
         </div>
     );
 }
