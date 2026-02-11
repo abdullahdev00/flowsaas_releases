@@ -32,12 +32,9 @@ export const KitchenOrderCard: React.FC<KitchenOrderCardProps> = ({
         const totalMinutes = Math.floor((now.getTime() - created.getTime()) / 60000);
 
         if (totalMinutes < 60) return `${totalMinutes}m`;
-
         const hours = Math.floor(totalMinutes / 60);
         if (hours < 24) return `${hours}h`;
-
-        const days = Math.floor(hours / 24);
-        return `${days}d`;
+        return `${Math.floor(hours / 24)}d`;
     };
 
     const getMinutesElapsed = (timestamp: any) => {

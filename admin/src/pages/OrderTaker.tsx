@@ -44,6 +44,7 @@ import { generateSearchKeywords } from '../utils/search_utils';
 import { useKeyboardShortcuts } from '../hooks/useKeyboardShortcuts';
 import { ShortcutsHelpModal } from '../components/ordertaker/ShortcutsHelpModal';
 import WalletModal from '../components/ordertaker/WalletModal';
+import { useOrderStore } from '../store/useOrderStore';
 
 // Types
 import type { MenuItem, Category, Customer, Table, CartItem, OrderType, Variant } from '../components/ordertaker/types';
@@ -73,7 +74,7 @@ export default function OrderTaker() {
     const [customerSearchQuery, setCustomerSearchQuery] = useState('');
     const [isPaid, setIsPaid] = useState(false);
     const [paymentMethod, setPaymentMethod] = useState<'cash' | 'card' | 'ledger'>('cash');
-    const [activeOrders, setActiveOrders] = useState<any[]>([]);
+    const { orders: allOrders, sync, unsync, pulseHours } = useOrderStore();
     const [showActiveOrdersModal, setShowActiveOrdersModal] = useState(false);
     const [editingOrderId, setEditingOrderId] = useState<string | null>(null);
     const [originalOrder, setOriginalOrder] = useState<any>(null);
@@ -149,6 +150,21 @@ export default function OrderTaker() {
     const [activeTab, setActiveTab] = useState<'menu' | 'cart'>('menu');
     const [isFullScreen, setIsFullScreen] = useState(false);
     const [isDetailsHidden, setIsDetailsHidden] = useState(() => localStorage.getItem('pos_details_hidden') === 'true');
+
+    // Memoized filtering from Global Store
+    const activeOrders = useMemo(() => {
+        if (!stationConfig.fetchActiveOrders || !stationConfig.activeOrderTypes) return [];
+
+        const allowedTypes = (role === 'superadmin' || !deliveryMethodAccess)
+            ? stationConfig.activeOrderTypes
+            : stationConfig.activeOrderTypes.filter(type => deliveryMethodAccess.includes(type));
+
+        return allOrders.filter((o: any) => {
+            const matchesStatus = o.status !== 'completed' || o.paymentStatus === 'unpaid';
+            const matchesType = allowedTypes.includes(o.deliveryMethod);
+            return matchesStatus && matchesType;
+        });
+    }, [allOrders, stationConfig.fetchActiveOrders, stationConfig.activeOrderTypes, role, deliveryMethodAccess]);
 
     // Waiter-Pilot: Count of orders ready to be served by current user
     const readyOrdersCount = useMemo(() => {
@@ -360,118 +376,60 @@ export default function OrderTaker() {
         }
     };
 
-    // SEPARATE EFFECT FOR ACTIVE ORDERS (to respond to settings changes)
+
+    // GLOBAL STORE SYNC
     useEffect(() => {
-        if (!stationConfig.fetchActiveOrders || !stationConfig.activeOrderTypes || stationConfig.activeOrderTypes.length === 0) {
-            setActiveOrders([]);
+        sync('order-taker', { user, role, permissions: [], categoryAccess, deliveryMethodAccess });
+        return () => unsync('order-taker');
+    }, [user, role, categoryAccess, deliveryMethodAccess, sync, unsync, pulseHours]);
+
+    // 🔔 Notification Logic
+    useEffect(() => {
+        if (Object.keys(prevOrdersRef.current).length === 0) {
+            activeOrders.forEach(o => prevOrdersRef.current[o.id] = o);
             return;
         }
 
-        const timeLimit = stationConfig.activeOrdersTimeRange === '24h'
-            ? new Date(Date.now() - 24 * 60 * 60 * 1000)
-            : null;
+        activeOrders.forEach((order: any) => {
+            const prevOrder = prevOrdersRef.current[order.id];
+            if (!prevOrder) {
+                prevOrdersRef.current[order.id] = { ...order };
+                return;
+            }
 
-        const allowedTypes = (role === 'superadmin' || !deliveryMethodAccess)
-            ? stationConfig.activeOrderTypes
-            : stationConfig.activeOrderTypes.filter(type => deliveryMethodAccess.includes(type));
+            const isNewReady = (order.status === 'ready' || order.status === 'out_for_delivery') &&
+                (prevOrder.status !== 'ready' && prevOrder.status !== 'out_for_delivery');
 
-        const baseQueryConstraints = [
-            where('status', 'in', ['pending', 'preparing', 'cooking', 'verifying', 'on_the_way', 'out_for_delivery', 'ready', 'completed']),
-            orderBy('createdAt', 'desc'),
-            limit(300)
-        ];
-
-        if (timeLimit) {
-            baseQueryConstraints.splice(1, 0, where('createdAt', '>=', timeLimit));
-        }
-
-        const qActiveOrders = role === 'superadmin'
-            ? query(collection(db, 'orders'), ...baseQueryConstraints)
-            : query(
-                collection(db, 'orders'),
-                where('processedBy.uid', '==', user?.uid),
-                ...baseQueryConstraints
-            );
-
-        const unsubActiveOrders = onSnapshot(qActiveOrders, (snapshot) => {
-            const rawOrders = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
-
-            // Filter: 
-            // 1. Keep active statuses OR completed orders that are still unpaid
-            // 2. Filter by allowed delivery methods (In-memory to avoid Firestore "disjunctions" limit)
-            const orders = rawOrders.filter((o: any) => {
-                const matchesStatus = o.status !== 'completed' || o.paymentStatus === 'unpaid';
-                const matchesType = allowedTypes.includes(o.deliveryMethod);
-                return matchesStatus && matchesType;
-            });
-
-            // 🔔 Notification Logic
-            if (Object.keys(prevOrdersRef.current).length > 0) {
-                orders.forEach((order: any) => {
-                    const prevOrder = prevOrdersRef.current[order.id];
-                    if (!prevOrder) return;
-
-                    // 1. Order became READY or AUTO-DISPATCHED
-                    const isNewReady = (order.status === 'ready' || order.status === 'out_for_delivery') &&
-                        (prevOrder.status !== 'ready' && prevOrder.status !== 'out_for_delivery');
-
-                    if (isNewReady) {
-                        const isAuto = order.status === 'out_for_delivery';
-
+            if (isNewReady) {
+                const isAuto = order.status === 'out_for_delivery';
+                if (configRef.current.showReadyToasts) {
+                    addNotification({
+                        title: `Order #${order.orderNumber || order.id.slice(-4)} ${isAuto ? 'Dispatched' : 'Ready'}`,
+                        message: `Order for ${order.contactInfo?.fullName || 'Walk-in'} is ${isAuto ? 'ready & auto-dispatched!' : 'ready to serve!'}`,
+                        type: 'success',
+                        persistent: true
+                    });
+                }
+                if (configRef.current.readyNotifications) playReadySound();
+            } else {
+                order.items?.forEach((item: any, idx: number) => {
+                    const prevItem = prevOrder.items?.[idx];
+                    if (item.isReady && !prevItem?.isReady) {
                         if (configRef.current.showReadyToasts) {
                             addNotification({
-                                title: `Order #${order.orderNumber || order.id.slice(-4)} ${isAuto ? 'Dispatched' : 'Ready'}`,
-                                message: `Order for ${order.contactInfo?.fullName || 'Walk-in'} is ${isAuto ? 'ready & auto-dispatched!' : 'ready to serve!'}`,
-                                type: 'success',
-                                persistent: true
+                                title: `Ready: ${item.title}`,
+                                message: `Item in Order #${order.orderNumber || order.id.slice(-4)} is ready.`,
+                                type: 'info',
+                                persistent: false
                             });
                         }
-
-                        if (configRef.current.readyNotifications) {
-                            playReadySound();
-                        }
-                    }
-                    // 2. Individual Item became READY (notify for each item that wasn't ready before)
-                    else {
-                        order.items?.forEach((item: any, idx: number) => {
-                            const prevItem = prevOrder.items?.[idx];
-                            // Check if item just became ready now
-                            if (item.isReady && !prevItem?.isReady) {
-                                if (configRef.current.showReadyToasts) {
-                                    addNotification({
-                                        title: `Ready: ${item.title}`,
-                                        message: `Item in Order #${order.orderNumber || order.id.slice(-4)} is ready.`,
-                                        type: 'info',
-                                        persistent: false
-                                    });
-                                }
-
-                                if (configRef.current.readyNotifications) {
-                                    playReadySound();
-                                }
-                            }
-                        });
+                        if (configRef.current.readyNotifications) playReadySound();
                     }
                 });
             }
-
-            // Sync prevOrdersRef for next snapshot
-            const newPrefs: Record<string, any> = {};
-            orders.forEach((o: any) => {
-                newPrefs[o.id] = {
-                    ...o,
-                    items: o.items?.map((i: any) => ({ ...i }))
-                };
-            });
-            prevOrdersRef.current = newPrefs;
-
-            setActiveOrders(orders);
-        }, (error) => {
-            console.error("Active Orders Fetch Error:", error);
+            prevOrdersRef.current[order.id] = { ...order };
         });
-
-        return () => unsubActiveOrders();
-    }, [stationConfig.fetchActiveOrders, stationConfig.activeOrderTypes, stationConfig.activeOrdersTimeRange, user?.uid, role]);
+    }, [activeOrders, addNotification]);
 
     // 🌐 Wallet/Staff Subscription
     useEffect(() => {

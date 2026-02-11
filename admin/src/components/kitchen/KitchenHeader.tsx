@@ -1,5 +1,6 @@
-import { Printer, Settings, Eye, EyeOff, MoreVertical } from 'lucide-react';
+import { Printer, Settings, Eye, EyeOff, MoreVertical, Clock } from 'lucide-react';
 import React, { useState, useRef, useEffect } from 'react';
+import { useOrderStore } from '../../store/useOrderStore';
 
 interface KitchenHeaderProps {
     orderCount: number;
@@ -20,6 +21,7 @@ const ActionMenu = ({
     onToggleSummary,
     onToggleHeader
 }: any) => {
+    const { pulseHours, setPulseHours } = useOrderStore();
     const [isOpen, setIsOpen] = useState(false);
     const menuRef = useRef<HTMLDivElement>(null);
 
@@ -71,6 +73,27 @@ const ActionMenu = ({
                         {showSummary ? <EyeOff size={18} /> : <Eye size={18} />}
                         <span className="text-[11px] font-black uppercase tracking-wider">{showSummary ? 'Hide Summary' : 'Show Summary'}</span>
                     </button>
+
+
+                    <div className="h-px bg-border-subtle my-1 mx-2"></div>
+
+                    <div className="px-3 py-1 flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2 text-text-muted">
+                            <Clock size={12} />
+                            <span className="text-[9px] font-black uppercase tracking-wider italic">Time Window</span>
+                        </div>
+                        <div className="flex bg-surface-light p-1 rounded-lg border border-border-subtle">
+                            {[12, 24].map(h => (
+                                <button
+                                    key={h}
+                                    onClick={() => setPulseHours(h)}
+                                    className={`px-3 py-1 rounded-md text-[10px] font-black transition-all cursor-pointer ${pulseHours === h ? 'bg-primary text-white shadow-sm' : 'text-text-muted hover:text-primary'}`}
+                                >
+                                    {h}H
+                                </button>
+                            ))}
+                        </div>
+                    </div>
 
                     <div className="h-px bg-border-subtle my-1 mx-2"></div>
 

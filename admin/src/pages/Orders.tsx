@@ -34,6 +34,7 @@ import { useKeyboardShortcuts } from '../hooks/useKeyboardShortcuts';
 import { useThermalPrint } from '../hooks/useThermalPrint';
 import OrderAnalytics from '../components/orders/OrderAnalytics';
 import { arrayUnion, serverTimestamp } from 'firebase/firestore';
+import { useOrderStore } from '../store/useOrderStore';
 
 // --- Memoized Local Components for Performance Optimization ---
 
@@ -120,14 +121,18 @@ export default function Orders() {
     const [loading, setLoading] = useState(true);
     const [selectedMethod, setSelectedMethod] = useState('All');
     const [selectedStatus, setSelectedStatus] = useState('All');
-    const [selectedTimeRange, setSelectedTimeRange] = useState('Last 24 Hours');
+    const { orders: storeOrders, sync, unsync, pulseHours, setPulseHours } = useOrderStore();
+    const [selectedTimeRange, setSelectedTimeRange] = useState(() => {
+        const stored = localStorage.getItem('global_pulse_hours') || '12';
+        return `${stored === '24' ? 'Last 24 Hours' : 'Last 12 Hours'}`;
+    });
     const [selectedPaymentStatus, setSelectedPaymentStatus] = useState('All');
     const { searchQuery } = useSearch();
     const [selectedOrder, setSelectedOrder] = useState<any | null>(null);
     const [isPrinterModalOpen, setIsPrinterModalOpen] = useState(false);
 
     const [printerStatus, setPrinterStatus] = useState(isPrinterActive());
-    const { user, name, role } = useAuth();
+    const { user, name, role, permissions, categoryAccess, deliveryMethodAccess } = useAuth();
     const { settings, receiptSettings, branding } = useConfig();
 
     // Confirmation Modal State
@@ -160,30 +165,65 @@ export default function Orders() {
 
 
     // Reset pagination when time range changes
+    // 🚀 Sync Pulse Hours with Global Store (Bidirectional Window)
+    useEffect(() => {
+        // Local -> Store
+        if (selectedTimeRange === 'Last 12 Hours' && pulseHours !== 12) {
+            setPulseHours(12);
+        } else if (selectedTimeRange === 'Last 24 Hours' && pulseHours !== 24) {
+            setPulseHours(24);
+        }
+    }, [selectedTimeRange, pulseHours, setPulseHours]);
+
+    useEffect(() => {
+        // Store -> Local (Reverse Sync)
+        const isPulse = selectedTimeRange === 'Last 12 Hours' || selectedTimeRange === 'Last 24 Hours';
+        if (isPulse) {
+            const expectedRange = pulseHours === 12 ? 'Last 12 Hours' : 'Last 24 Hours';
+            if (selectedTimeRange !== expectedRange) {
+                setSelectedTimeRange(expectedRange);
+            }
+        }
+    }, [pulseHours]);
+
+    // Reset pagination when criteria change
     useEffect(() => {
         setLimitCount(20);
         setHasMore(true);
         setSelectedIndex(0);
-    }, [selectedTimeRange, selectedMethod, selectedStatus]);
+    }, [selectedTimeRange, selectedMethod, selectedStatus, selectedPaymentStatus]);
+
+    // 🌐 GLOBAL STORE CONNECTION (For 12H / 24H)
+    const isWithinPulseRange = selectedTimeRange === 'Last 12 Hours' || selectedTimeRange === 'Last 24 Hours';
+    const storeLoading = useOrderStore(state => state.loading);
 
     useEffect(() => {
+        if (isWithinPulseRange && user && role) {
+            sync('orders-page', {
+                user,
+                role,
+                permissions: permissions || [],
+                categoryAccess: categoryAccess || [],
+                deliveryMethodAccess: deliveryMethodAccess || []
+            });
+            return () => unsync('orders-page');
+        }
+    }, [isWithinPulseRange, user, role, permissions, categoryAccess, deliveryMethodAccess, pulseHours, sync, unsync]);
+
+    // Use store data if in pulse range, otherwise fallback to local query state
+    const effectiveOrders = isWithinPulseRange ? storeOrders : orders;
+    const effectiveLoading = isWithinPulseRange ? storeLoading : loading;
+
+    useEffect(() => {
+        if (isWithinPulseRange) return; // Managed by Global Store
         setLoading(true);
         let startDate = new Date();
-
         let q;
 
         const isLikelyId = searchQuery.trim().length >= 15;
         const shouldDoRemoteSearch = isDeepSearch && isLikelyId;
 
-        if (selectedTimeRange === 'Last 24 Hours' && !shouldDoRemoteSearch) {
-            // Get orders from last 24 hours - NO LIMIT as requested
-            startDate.setHours(startDate.getHours() - 24);
-            q = query(
-                collection(db, 'orders'),
-                where('createdAt', '>=', Timestamp.fromDate(startDate)),
-                orderBy('createdAt', 'desc')
-            );
-        } else if (shouldDoRemoteSearch) {
+        if (shouldDoRemoteSearch) {
             // When searching for a specific ID, fetch it directly (bypassing time filters)
             q = query(
                 collection(db, 'orders'),
@@ -226,12 +266,14 @@ export default function Orders() {
                 orderBy('createdAt', 'desc'),
                 limit(limitCount)
             );
-        } else { // Default to 'Last 24 Hours'
+        } else {
+            // Default Fallback
             startDate.setHours(startDate.getHours() - 24);
             q = query(
                 collection(db, 'orders'),
                 where('createdAt', '>=', Timestamp.fromDate(startDate)),
-                orderBy('createdAt', 'desc')
+                orderBy('createdAt', 'desc'),
+                limit(limitCount)
             );
         }
 
@@ -267,12 +309,7 @@ export default function Orders() {
                 return ordersData;
             });
 
-            // Only set hasMore if we are actually using a limit (everything except Last 24 Hours)
-            if (selectedTimeRange === 'Last 24 Hours') {
-                setHasMore(false);
-            } else {
-                setHasMore(snapshot.docs.length === limitCount);
-            }
+            setHasMore(snapshot.docs.length === limitCount);
             setLoading(false);
         }, (err) => {
             console.error("Firestore error:", err);
@@ -290,7 +327,7 @@ export default function Orders() {
 
     const filteredOrders = useMemo(() => {
         const query = searchQuery.toLowerCase().trim();
-        return orders.filter(order => {
+        return effectiveOrders.filter(order => {
             const methodKey = order.deliveryMethod?.toLowerCase() || '';
             const filterMethod = selectedMethod === 'Dine In' ? 'dine_in' : selectedMethod.toLowerCase();
             const matchesMethod = selectedMethod === 'All' || methodKey === filterMethod;
@@ -341,7 +378,7 @@ export default function Orders() {
                 total.includes(query) ||
                 matchesItems;
         });
-    }, [orders, selectedMethod, selectedStatus, selectedPaymentStatus, searchQuery]);
+    }, [effectiveOrders, selectedMethod, selectedStatus, selectedPaymentStatus, searchQuery]);
 
     // Keyboard Shortcuts
     useKeyboardShortcuts({
@@ -386,7 +423,7 @@ export default function Orders() {
     }, [selectedIndex]);
 
     const stats = useMemo(() => {
-        return orders.reduce((acc, order) => {
+        return effectiveOrders.reduce((acc, order) => {
             if (order.status === 'waiting_payment') acc.waitingPayment++;
             if (order.status === 'pending' || order.status === 'verifying') acc.newOrders++;
             if (order.status === 'cooking') acc.inKitchen++;
@@ -411,12 +448,12 @@ export default function Orders() {
     };
 
     const updateOrderStatus = async (orderId: string, newStatus: string) => {
-        const previousOrders = [...orders]; // Create backup for rollback
+        const previousOrders = [...effectiveOrders]; // Create backup for rollback
 
         try {
-            const orderIndex = orders.findIndex(o => o.id === orderId);
+            const orderIndex = effectiveOrders.findIndex(o => o.id === orderId);
             if (orderIndex === -1) return;
-            const currentOrder = orders[orderIndex];
+            const currentOrder = effectiveOrders[orderIndex];
 
             const updateData: any = {
                 status: newStatus,
@@ -653,7 +690,7 @@ export default function Orders() {
 
                         {/* Table Body */}
                         <div className="lg:divide-y lg:divide-border-subtle min-h-[400px] flex flex-col gap-4 lg:gap-0 p-3 lg:p-0">
-                            {loading ? (
+                            {effectiveLoading ? (
                                 <OrderSkeleton />
                             ) : filteredOrders.length === 0 ? (
                                 <div className="flex flex-col items-center justify-center py-20 opacity-30 grayscale">
@@ -706,10 +743,10 @@ export default function Orders() {
                             {hasMore && (
                                 <button
                                     onClick={handleLoadMore}
-                                    disabled={loading}
+                                    disabled={effectiveLoading}
                                     className="px-6 py-2 bg-surface-light hover:bg-surface-lighter border border-border-subtle rounded-xl text-[10px] font-black uppercase tracking-widest text-text-main transition-all active:scale-95 disabled:opacity-50"
                                 >
-                                    {loading ? 'Processing...' : 'Load More Records'}
+                                    {effectiveLoading ? 'Processing...' : 'Load More Records'}
                                 </button>
                             )}
                         </div>

@@ -1,4 +1,5 @@
 import { useState, type FC, useEffect, useRef, useMemo } from 'react';
+import { useOrderStore } from '../../store/useOrderStore';
 import {
     History,
     X,
@@ -34,6 +35,7 @@ interface ActiveOrdersModalProps {
 
 const ActiveOrdersModal: FC<ActiveOrdersModalProps> = ({ orders, onClose, onEdit, onPrint, config, onUpdateConfig }) => {
     const { role, deliveryMethodAccess } = useAuth();
+    const { pulseHours, setPulseHours } = useOrderStore();
     const isSuperAdmin = role === 'superadmin';
 
     const [filter, setFilter] = useState<'all' | 'dine_in' | 'pickup' | 'delivery'>('all');
@@ -286,20 +288,17 @@ const ActiveOrdersModal: FC<ActiveOrdersModalProps> = ({ orders, onClose, onEdit
                                 </button>
                             </div>
 
-                            {/* Time Range Filter */}
+                            {/* Time Window (Pulse) */}
                             <div className="flex bg-surface-light p-1 rounded-2xl border border-border-subtle w-full mb-8">
-                                <button
-                                    onClick={() => onUpdateConfig({ ...config, activeOrdersTimeRange: '24h' })}
-                                    className={`flex-1 py-3.5 rounded-xl text-[10px] font-black uppercase tracking-[0.2em] transition-all ${config.activeOrdersTimeRange === '24h' ? 'bg-primary text-black shadow-lg shadow-primary/20' : 'text-text-muted hover:text-text-main hover:bg-surface-lighter'}`}
-                                >
-                                    Last 24 Hours
-                                </button>
-                                <button
-                                    onClick={() => onUpdateConfig({ ...config, activeOrdersTimeRange: 'all' })}
-                                    className={`flex-1 py-3.5 rounded-xl text-[10px] font-black uppercase tracking-[0.2em] transition-all ${config.activeOrdersTimeRange === 'all' ? 'bg-primary text-black shadow-lg shadow-primary/20' : 'text-text-muted hover:text-text-main hover:bg-surface-lighter'}`}
-                                >
-                                    All Active
-                                </button>
+                                {[12, 24].map(h => (
+                                    <button
+                                        key={h}
+                                        onClick={() => setPulseHours(h)}
+                                        className={`flex-1 py-3.5 rounded-xl text-[10px] font-black uppercase tracking-[0.2em] transition-all cursor-pointer ${pulseHours === h ? 'bg-primary text-black shadow-lg shadow-primary/20 scale-[1.02]' : 'text-text-muted hover:text-text-main hover:bg-surface-lighter'}`}
+                                    >
+                                        Last {h} Hours
+                                    </button>
+                                ))}
                             </div>
 
                             <div className="space-y-4">

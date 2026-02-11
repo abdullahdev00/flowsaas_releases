@@ -105,7 +105,11 @@ export const DispatchOrderCard = memo(({
         const now = new Date();
         const created = timestamp instanceof Timestamp ? timestamp.toDate() : new Date(timestamp);
         const diff = Math.floor((now.getTime() - created.getTime()) / 60000);
-        return `${diff}m`;
+
+        if (diff < 60) return `${diff}m`;
+        const hours = Math.floor(diff / 60);
+        if (hours < 24) return `${hours}h`;
+        return `${Math.floor(hours / 24)}d`;
     };
 
     const handleActionClick = (newStatus: string, title: string, message: string) => {
