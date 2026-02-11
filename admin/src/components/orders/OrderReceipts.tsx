@@ -75,81 +75,81 @@ export default function OrderReceipts({ order, settings, receiptSettings, printT
                     {/* Header - Controlled by Settings */}
                     {/* MODERN DESIGN */}
                     {s.design === 'modern' ? (
-                        <div className="modern-receipt bg-white text-black font-sans px-2">
+                        <div className="modern-receipt bg-white text-black font-sans px-2 pt-0">
 
                             {/* 1. Restaurant Branding - Controlled by showRestaurantInfo */}
                             {s.showRestaurantInfo && (
-                                <div className="text-center mb-4 pb-3 border-b border-black/10">
+                                <div className="text-center mb-2 pb-2 border-b border-black">
                                     <h1 className="text-[18px] font-black uppercase tracking-tight leading-tight m-0">{restaurantInfo.restaurantName}</h1>
-                                    <p className="text-[11px] font-medium opacity-60 m-0 mt-0.5">{restaurantInfo.address}</p>
-                                    <p className="text-[11px] font-medium opacity-60 m-0">{restaurantInfo.phone}</p>
+                                    <p className="text-[11px] font-bold m-0 mt-0.5">{restaurantInfo.address}</p>
+                                    <p className="text-[11px] font-bold m-0">{restaurantInfo.phone}</p>
                                 </div>
                             )}
 
-                            {/* 2. Order Number (Simplified - No borders) */}
+                            {/* 2. Order Number (Tight Spacing) */}
                             {s.showOrderNumber && (
-                                <div className="my-4 py-2 flex items-center justify-center">
+                                <div className="mt-0 mb-1 py-0 flex items-center justify-center">
                                     <span className="text-[38px] font-black leading-none uppercase tracking-tighter">
                                         #{orderNumber ? orderNumber.toString().padStart(3, '0') : '000'}
                                     </span>
                                 </div>
                             )}
 
-                            {/* 3. Order Metadata - Controlled by showOrderInfo */}
+                            {/* 3. Order Metadata (Fully Black) */}
                             {s.showOrderInfo && (
-                                <div className="space-y-1 my-4 text-[12px] font-medium border-y border-black/10 py-3">
+                                <div className="space-y-1 mt-0 mb-3 text-[12px] font-bold border-y border-black py-2">
                                     <div className="flex justify-between">
-                                        <span className="opacity-60">Date & Time:</span>
-                                        <span className="font-bold">{formattedDate}</span>
+                                        <span className="">Date & Time:</span>
+                                        <span className="font-black">{formattedDate}</span>
                                     </div>
                                     <div className="flex justify-between">
-                                        <span className="opacity-60">Payment:</span>
-                                        <span className="font-bold uppercase">
+                                        <span className="">Payment:</span>
+                                        <span className="font-black uppercase">
                                             {order.paymentMethod === 'ledger' || order.paymentStatus === 'ledger'
                                                 ? (order.paymentStatus === 'paid' ? 'PAID (KHATA)' : 'UNPAID (KHATA)')
                                                 : (order.paymentStatus === 'paid' ? 'PAID' : 'UNPAID')}
                                         </span>
                                     </div>
                                     <div className="flex justify-between">
-                                        <span className="opacity-60">Type:</span>
+                                        <span className="">Type:</span>
                                         <span className="font-black uppercase tracking-tight">
                                             {deliveryMethod?.replace('_', ' ')}
                                             {deliveryMethod === 'dine_in' && order.tableNumber ? ` (T${order.tableNumber})` : ''}
                                         </span>
                                     </div>
                                     <div className="flex justify-between">
-                                        <span className="opacity-60">Receipt No.:</span>
-                                        <span className="font-bold tracking-tight">{orderNumber}-{formattedDate.split(',')[0].replace(/\//g, '-')}</span>
+                                        <span className="">Receipt No.:</span>
+                                        <span className="font-black tracking-tight">{orderNumber}-{formattedDate.split(',')[0].replace(/\//g, '-')}</span>
                                     </div>
                                 </div>
                             )}
 
-                            {/* 4. Customer Details - Controlled by showCustomerDetails */}
+                            {/* 4. Customer Details (Fully Black) */}
                             {s.showCustomerDetails && (
-                                <div className="my-3 pb-3 border-b border-black/10 text-[12px]">
-                                    <p className="font-black uppercase text-[13px] m-0">{contactInfo?.fullName}</p>
-                                    <p className="font-medium opacity-70 m-0">{contactInfo?.phoneNumber}</p>
+                                <div className="my-3 pb-3 border-b border-black text-[12px]">
+                                    <p className="font-black uppercase text-[14px] m-0 leading-normal">{contactInfo?.fullName}</p>
+                                    <p className="font-bold m-0">{contactInfo?.phoneNumber}</p>
                                     {deliveryMethod === 'delivery' && (
-                                        <p className="mt-1 font-medium uppercase leading-tight text-[11px] opacity-70 m-0">{shippingAddress}</p>
+                                        <p className="mt-1 font-black uppercase leading-tight text-[11px] m-0">{shippingAddress}</p>
                                     )}
                                 </div>
                             )}
 
-                            {/* 5. Itemized Manifest - Controlled by showItems */}
+                            {/* 5. Itemized Manifest (Fully Black) */}
                             {s.showItems && (
                                 <div className="space-y-4 my-4">
                                     {items.map((item: any, idx: number) => (
                                         <div key={idx} className="flex flex-col">
-                                            <span className="text-[13px] font-bold uppercase tracking-tight mb-0.5">{item.title}</span>
+                                            <span className="text-[16px] font-black uppercase tracking-tight mb-1 leading-normal">{item.title}</span>
                                             <div className="flex justify-between items-baseline">
-                                                <div className="text-[11px] font-medium text-black/70">
+                                                <div className="text-[11px] font-bold">
                                                     {item.quantity}x {item.price.toFixed(0)}
-                                                    {item.selectedVariant && <span className="ml-2 italic text-[10px] opacity-60">- {item.selectedVariant.label}</span>}
+                                                    {item.selectedVariant && <span className="ml-2 italic text-[10px]">- {item.selectedVariant.label}</span>}
                                                 </div>
-                                                <span className="text-[12px] font-bold">{(item.price * item.quantity).toFixed(0)}</span>
+                                                <span className="text-[12px] font-black">{(item.price * item.quantity).toFixed(0)}</span>
                                             </div>
                                             {item.category === 'deals' && item.items && item.items.map((sub: any, sIdx: number) => (
-                                                <div key={sIdx} className="pl-3 text-[10px] font-medium italic opacity-60">
+                                                <div key={sIdx} className="pl-3 text-[10px] font-bold italic">
                                                     + {sub.productTitle} (x{sub.quantity})
                                                 </div>
                                             ))}
@@ -158,38 +158,38 @@ export default function OrderReceipts({ order, settings, receiptSettings, printT
                                 </div>
                             )}
 
-                            {/* 6. Financial Summary - Controlled by showTotals */}
+                            {/* 6. Financial Summary (Fully Black) */}
                             {s.showTotals && (
-                                <div className="mt-4 pt-3 border-t border-dashed border-black/20 space-y-1.5">
-                                    <div className="flex justify-between text-[12px] font-bold">
+                                <div className="mt-4 pt-3 border-t border-dashed border-black space-y-1.5">
+                                    <div className="flex justify-between text-[12px] font-black">
                                         <span>Subtotal:</span>
                                         <span>{subtotal.toFixed(0)}</span>
                                     </div>
                                     {discount > 0 && (
-                                        <div className="flex justify-between text-[12px] font-bold">
+                                        <div className="flex justify-between text-[12px] font-black">
                                             <span>Discount:</span>
                                             <span>-{discount.toFixed(0)}</span>
                                         </div>
                                     )}
                                     {tax > 0 && (
-                                        <div className="flex justify-between text-[12px] font-bold">
+                                        <div className="flex justify-between text-[12px] font-black">
                                             <span>Tax:</span>
                                             <span>{tax.toFixed(0)}</span>
                                         </div>
                                     )}
                                     {deliveryFee > 0 && (
-                                        <div className="flex justify-between text-[12px] font-bold">
+                                        <div className="flex justify-between text-[12px] font-black">
                                             <span>Delivery Fee:</span>
                                             <span>{deliveryFee.toFixed(0)}</span>
                                         </div>
                                     )}
                                     {packagingCharges > 0 && (
-                                        <div className="flex justify-between text-[12px] font-bold">
+                                        <div className="flex justify-between text-[12px] font-black">
                                             <span>Service Charge:</span>
                                             <span>{packagingCharges.toFixed(0)}</span>
                                         </div>
                                     )}
-                                    <div className="flex justify-between text-[16px] font-black border-t border-black/10 pt-2 mt-2">
+                                    <div className="flex justify-between text-[16px] font-black border-t border-black pt-2 mt-2">
                                         <span className="uppercase tracking-tighter">Total:</span>
                                         <span className="text-[18px]">{total.toFixed(0)}</span>
                                     </div>
@@ -207,7 +207,7 @@ export default function OrderReceipts({ order, settings, receiptSettings, printT
                             {/* 7. QR Code - Controlled by showQRCode */}
                             {s.showQRCode && (
                                 <div className="flex justify-center mt-6">
-                                    <div className="bg-white p-1.5 border border-black/20 inline-block">
+                                    <div className="bg-white p-1.5 border border-black inline-block">
                                         <QRCodeSVG
                                             value={id}
                                             size={70}
@@ -218,10 +218,10 @@ export default function OrderReceipts({ order, settings, receiptSettings, printT
                                 </div>
                             )}
 
-                            {/* 8. Footer & Greeting - Controlled by showFooter */}
+                            {/* 8. Footer (Fully Black) */}
                             {s.showFooter && (
                                 <div className="text-center mt-4 mb-2">
-                                    <p className="text-[11px] font-black opacity-60 m-0">{s.footerMessage}</p>
+                                    <p className="text-[11px] font-black m-0">{s.footerMessage}</p>
                                 </div>
                             )}
                         </div>
@@ -381,8 +381,12 @@ export default function OrderReceipts({ order, settings, receiptSettings, printT
                 </div>
             )}
 
-            {/* SPACER IF BOTH */}
-            {showCustomer && showKot && <div className="page-break"></div>}
+            {/* SPACER IF BOTH (Now continuous to prevent triple-cut issue) */}
+            {showCustomer && showKot && (
+                <div className="py-8 border-y-4 border-double border-black my-8 text-center text-[10px] font-bold">
+                    [ TEAR HERE FOR KITCHEN ]
+                </div>
+            )}
 
             {/* 2. KOT (KITCHEN ORDER TICKET) */}
             {showKot && (
@@ -412,7 +416,7 @@ export default function OrderReceipts({ order, settings, receiptSettings, printT
                                     <React.Fragment key={idx}>
                                         <tr className="border-b-2 border-black">
                                             <td className="py-3 text-2xl font-black align-top leading-none w-10">{item.quantity}</td>
-                                            <td className="py-3 text-xl font-black pl-2 leading-none uppercase break-words">
+                                            <td className="py-3 text-2xl font-black pl-2 leading-snug uppercase break-words">
                                                 {item.title}
                                                 {item.selectedVariant && <span className="block text-[11px] font-black border-2 border-black inline-block px-1 mt-1 lowercase italic">! SIZE: {item.selectedVariant.label}</span>}
                                                 {item.variation && <span className="block text-[11px] font-bold mt-1">({item.variation})</span>}

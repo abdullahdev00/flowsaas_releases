@@ -36,7 +36,7 @@ export const generateThermalReceiptData = async (
     const showFooter = typeSettings.showFooter ?? receiptSettings?.showFooter ?? true;
     const showQRCode = typeSettings.showQRCode ?? receiptSettings?.showQRCode ?? true;
     const footerMessage = typeSettings.footerMessage || receiptSettings?.common?.footerMessage || receiptSettings?.footerMessage || 'Thank you! Visit again.';
-    const printerWidth = receiptSettings?.printWidth === '58mm' ? 32 : 46;
+    const printerWidth = 46; // Hardcoded to 80mm (Approx 46-48 characters)
 
     // Receipt generation logic
     const receipt = (
