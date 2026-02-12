@@ -64,14 +64,6 @@ export default function OrderTaker() {
         unsync: unsyncMenu
     } = useMenuStore();
 
-    const menuItems = useMemo(() => {
-        const products = storeProducts.filter(i => i.isAvailable);
-        const deals = storeDeals.filter(i => i.isActive);
-        return [...products, ...deals];
-    }, [storeProducts, storeDeals]);
-    const categories = storeCategories;
-    const tables = storeTables;
-    const settings = storeSettings;
 
     const [allCustomers, setAllCustomers] = useState<Customer[]>([]);
     const [isCustomerLoading, setIsCustomerLoading] = useState(false);
@@ -132,7 +124,8 @@ export default function OrderTaker() {
         itemCardDesign: 'modern' as 'classic' | 'modern',
         showCartImages: true,
         showWallet: !!canAssignStaff,
-        showServeQueue: true
+        showServeQueue: true,
+        showOutOfStockItems: false
     });
 
     const prevOrdersRef = useRef<Record<string, any>>({});
@@ -141,6 +134,20 @@ export default function OrderTaker() {
     useEffect(() => {
         configRef.current = stationConfig;
     }, [stationConfig]);
+
+    const menuItems = useMemo(() => {
+        // If showOutOfStockItems is true, we show all products regardless of isAvailable
+        const products = stationConfig.showOutOfStockItems
+            ? storeProducts
+            : storeProducts.filter(i => i.isAvailable);
+
+        const deals = storeDeals.filter(i => i.isActive);
+        return [...products, ...deals];
+    }, [storeProducts, storeDeals, stationConfig.showOutOfStockItems]);
+
+    const categories = storeCategories;
+    const tables = storeTables;
+    const settings = storeSettings;
 
     const [printSettings, setPrintSettings] = useState<any>({
         receipt: { dine_in: true, pickup: true, delivery: true, kiosk: true },
@@ -508,23 +515,25 @@ export default function OrderTaker() {
     const [pendingStaffAssignment, setPendingStaffAssignment] = useState<any | null>(null);
 
     const filteredCategories = useMemo(() => {
-        if (!categoryAccess || categoryAccess.length === 0) return categories;
-        return categories.filter(cat => cat.id === 'deals' || cat.label.toLowerCase() === 'deals' || categoryAccess.includes(cat.id) || categoryAccess.includes(cat.label));
-    }, [categories, categoryAccess]);
+        // Superadmins always see all categories
+        if (role === 'superadmin' || !categoryAccess || categoryAccess.length === 0) return categories;
+        return categories.filter(cat =>
+            cat.id === 'deals' ||
+            cat.label.toLowerCase() === 'deals' ||
+            categoryAccess.includes(cat.id) ||
+            categoryAccess.includes(cat.label)
+        );
+    }, [categories, categoryAccess, role]);
 
     const filteredItems = useMemo(() => {
         return menuItems
             .filter(item => {
-                // Allow items with order >= 0 (some items might be 0 by default)
-                const hasOrderNumber = item.order !== undefined && item.order !== null;
-                if (item.category !== 'deals' && !hasOrderNumber) return false;
-
                 // Security & Category Check
                 // 1. If it's a deal, always show
                 if (item.category === 'deals') return true;
 
                 // 2. If it has a category, check for access
-                if (item.category) {
+                if (item.category && role !== 'superadmin') {
                     const hasCategoryAccess = !categoryAccess || categoryAccess.length === 0 ||
                         categoryAccess.includes(item.category) ||
                         categories.find(c => c.label === item.category && categoryAccess.includes(c.id));
@@ -532,7 +541,14 @@ export default function OrderTaker() {
                 }
 
                 // 3. If selectedCategory is NOT 'all', it MUST match exactly
-                if (selectedCategory !== 'all' && item.category !== selectedCategory) return false;
+                // Note: We check if it matches either the category ID or the category Label
+                if (selectedCategory !== 'all') {
+                    const selectedCatObj = categories.find(c => c.id === selectedCategory);
+                    const matchesId = item.category === selectedCategory;
+                    const matchesLabel = selectedCatObj && item.category === selectedCatObj.label;
+                    
+                    if (!matchesId && !matchesLabel) return false;
+                }
 
                 // 4. Search Query match
                 return item.title.toLowerCase().includes(searchQuery.toLowerCase());
@@ -541,10 +557,17 @@ export default function OrderTaker() {
                 // Always put deals at the end
                 if (a.category === 'deals' && b.category !== 'deals') return 1;
                 if (a.category !== 'deals' && b.category === 'deals') return -1;
-                // Otherwise sort by order number
-                return (a.order || 0) - (b.order || 0);
+
+                // Sort by order number (default to 999 if missing so they appear last)
+                const orderA = a.order !== undefined && a.order !== null ? a.order : 999;
+                const orderB = b.order !== undefined && b.order !== null ? b.order : 999;
+
+                if (orderA !== orderB) return orderA - orderB;
+
+                // Secondary sort by title
+                return a.title.localeCompare(b.title);
             });
-    }, [menuItems, selectedCategory, searchQuery, categoryAccess, categories]);
+    }, [menuItems, selectedCategory, searchQuery, categoryAccess, categories, role]);
 
     const handleSearchCustomers = async (qs: string) => {
         const q = qs.trim(); if (!q) { setAllCustomers([]); return; }

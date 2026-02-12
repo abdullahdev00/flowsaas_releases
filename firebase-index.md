@@ -9,3 +9,8 @@ firebase firestore:indexes > firestore.indexes.json
 ```bash
 firebase firestore:indexes:deploy
 ```
+
+firebase login:use muhammadabdulllah505@gmail.com
+
+firebase login:use flowsaas72@gmail.com
+

@@ -23,6 +23,7 @@ interface StationSettingsModalProps {
         showCartImages?: boolean;
         showWallet?: boolean;
         showServeQueue?: boolean;
+        showOutOfStockItems?: boolean;
     };
     onSave: (config: any) => void;
     deliveryMethodAccess?: string[];
@@ -224,8 +225,19 @@ const StationSettingsModal: FC<StationSettingsModalProps> = ({ isOpen, onClose, 
                             </div>
                             {config.showServeQueue ?? true ? <CheckCircle2 className="text-primary" /> : <Circle className="text-text-muted" />}
                         </button>
-
-
+                        <button
+                            onClick={() => onSave({ ...config, showOutOfStockItems: !config.showOutOfStockItems })}
+                            className="w-full flex items-center gap-4 p-4 rounded-2xl bg-surface-light border border-border-subtle hover:border-primary/30 transition-all group cursor-pointer"
+                        >
+                            <div className={`size-12 rounded-xl flex items-center justify-center shrink-0 transition-colors ${config.showOutOfStockItems ? 'bg-amber-500 text-white' : 'bg-surface-lighter text-text-muted'}`}>
+                                <ShoppingBag size={24} />
+                            </div>
+                            <div className="flex-1 text-left">
+                                <h4 className="text-text-main font-bold text-sm uppercase">Stock Visibility</h4>
+                                <p className="text-[10px] text-text-muted uppercase tracking-wider">{config.showOutOfStockItems ? 'Showing' : 'Hidden'} Out of Stock Items</p>
+                            </div>
+                            {config.showOutOfStockItems ? <CheckCircle2 className="text-amber-500" /> : <Circle className="text-text-muted" />}
+                        </button>
 
                     </div>
                     {canAssignStaff && (

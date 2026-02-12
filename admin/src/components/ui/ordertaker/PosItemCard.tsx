@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { FC } from 'react';
-import { Check, Plus, PenLine } from 'lucide-react';
+import { Check, Plus, PenLine, X } from 'lucide-react';
 import type { MenuItem } from '../../ordertaker/types';
 
 interface PosItemCardProps {
@@ -21,6 +21,7 @@ const PosItemCard: FC<PosItemCardProps> = ({ item, addToCart, viewMode, cardDesi
     const isUrduTitle = isUrdu(item.title);
 
     const handleClick = () => {
+        if (item.isAvailable === false) return;
         addToCart(item);
         setIsAdded(true);
         setTimeout(() => setIsAdded(false), 1000);
@@ -30,14 +31,20 @@ const PosItemCard: FC<PosItemCardProps> = ({ item, addToCart, viewMode, cardDesi
         return (
             <button
                 onClick={handleClick}
-                className="group w-full bg-surface-light rounded-xl border border-border-subtle p-2 flex items-center gap-3 transition-all hover:border-primary/50 hover:bg-surface-lighter cursor-pointer"
+                disabled={item.isAvailable === false}
+                className={`group w-full bg-surface-light rounded-xl border border-border-subtle p-2 flex items-center gap-3 transition-all cursor-pointer ${item.isAvailable === false ? 'opacity-40 grayscale pointer-events-none' : 'hover:border-primary/50 hover:bg-surface-lighter'}`}
             >
-                <div className="size-12 rounded-lg overflow-hidden border border-border-subtle shrink-0">
+                <div className="size-12 rounded-lg overflow-hidden border border-border-subtle shrink-0 relative">
                     <img
                         src={item.imageUrl}
                         alt={item.title}
                         className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-110"
                     />
+                    {item.isAvailable === false && (
+                        <div className="absolute inset-0 bg-black/60 flex items-center justify-center">
+                            <span className="text-[6px] font-black text-white uppercase rotate-12">Sold Out</span>
+                        </div>
+                    )}
                 </div>
                 <div className={`flex-1 min-w-0 ${isUrduTitle ? 'text-right' : 'text-left'}`} dir={isUrduTitle ? 'rtl' : 'ltr'}>
                     <h4 className={`text-text-main font-black line-clamp-2 uppercase tracking-normal ${isUrduTitle ? 'text-sm lg:text-lg leading-relaxed' : 'text-[10px] lg:text-[13px] leading-tight'}`}>
@@ -49,10 +56,12 @@ const PosItemCard: FC<PosItemCardProps> = ({ item, addToCart, viewMode, cardDesi
                 </div>
                 <div className={`size-8 rounded-lg flex items-center justify-center transition-all ${isAdded
                     ? 'bg-green-500/10 border border-green-500/20 text-green-500'
-                    : 'bg-primary/10 border border-primary/20 text-primary group-hover:bg-primary group-hover:text-black'
+                    : item.isAvailable === false ? 'bg-red-500/10 border border-red-500/20 text-red-500' : 'bg-primary/10 border border-primary/20 text-primary group-hover:bg-primary group-hover:text-black'
                     }`}>
                     {isAdded ? (
                         <Check className="w-5 h-5" />
+                    ) : item.isAvailable === false ? (
+                        <X className="w-4 h-4" />
                     ) : (item.variants && item.variants.length > 0 ? (
                         <PenLine className="w-5 h-5" />
                     ) : (
@@ -66,7 +75,8 @@ const PosItemCard: FC<PosItemCardProps> = ({ item, addToCart, viewMode, cardDesi
     return (
         <button
             onClick={handleClick}
-            className={`group relative bg-surface-light rounded-lg lg:rounded-2xl border border-border-subtle overflow-hidden transition-all hover:border-primary/50 text-left hover:shadow-xl hover:shadow-primary/5 w-full cursor-pointer flex flex-col aspect-[4/3.8]`}
+            disabled={item.isAvailable === false}
+            className={`group relative bg-surface-light rounded-lg lg:rounded-2xl border border-border-subtle overflow-hidden transition-all text-left w-full cursor-pointer flex flex-col aspect-[4/3.8] ${item.isAvailable === false ? 'opacity-40 grayscale pointer-events-none' : 'hover:border-primary/50 hover:shadow-xl hover:shadow-primary/5'}`}
         >
             {cardDesign === 'classic' ? (
                 <>
@@ -107,15 +117,25 @@ const PosItemCard: FC<PosItemCardProps> = ({ item, addToCart, viewMode, cardDesi
                         </h4>
                         <div>
                             <p className="text-text-main font-black text-[10px] sm:text-xs lg:text-base">
-                                {item.variants && item.variants.length > 0 ? (
+                                {item.isAvailable === false ? (
+                                    <span className="text-red-500 text-[10px] lg:text-xs">OUT OF STOCK</span>
+                                ) : (item.variants && item.variants.length > 0 ? (
                                     <span className="text-[7.5px] sm:text-[9px] lg:text-[10px] text-text-muted uppercase tracking-widest font-black italic">Options</span>
                                 ) : (
                                     `${item.price.toFixed(0)}`
-                                )}
+                                ))}
                             </p>
                         </div>
                     </div>
                 </>
+            )}
+
+            {item.isAvailable === false && (
+                <div className="absolute inset-0 bg-black/40 flex items-center justify-center p-2 z-20">
+                    <div className="bg-red-500 text-white text-[8px] lg:text-[10px] font-black px-3 py-1 rounded-full uppercase tracking-widest -rotate-12 border-2 border-white/20 shadow-2xl">
+                        Out of Stock
+                    </div>
+                </div>
             )}
 
             {/* Action Icon Overlay */}
