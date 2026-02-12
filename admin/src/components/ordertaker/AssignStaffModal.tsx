@@ -1,14 +1,10 @@
 import { useState, useEffect, type FC } from 'react';
-import { X, Users, Search, Check, User, Bike, Utensils, ShoppingBag, Clock, UserPlus } from 'lucide-react';
-import { db } from '../../firebase';
-import { collection, onSnapshot, query, orderBy, where } from 'firebase/firestore';
-import { useAuth } from '../../context/AuthContext';
+import { X, Users, Search, User, UserPlus } from 'lucide-react';
 
 interface Staff {
     id: string;
     displayName: string;
     role: string;
-    email: string;
     name?: string;
 }
 
@@ -18,7 +14,8 @@ interface AssignStaffModalProps {
     onAssign: (staff: Staff | null) => void;
     orderType: 'dine_in' | 'pickup' | 'delivery' | string;
     currentAssignee?: string | null;
-    visibleRoles?: string[];
+    staffList: Staff[];
+    activeOrders: any[];
     autoFocus?: boolean;
 }
 
@@ -28,60 +25,22 @@ const AssignStaffModal: FC<AssignStaffModalProps> = ({
     onAssign,
     orderType,
     currentAssignee,
-    visibleRoles,
+    staffList,
+    activeOrders,
     autoFocus = true
 }) => {
-    const [staffList, setStaffList] = useState<Staff[]>([]);
     const [searchQuery, setSearchQuery] = useState('');
     const [selectedStaffId, setSelectedStaffId] = useState<string | null>(currentAssignee || null);
-    const [loading, setLoading] = useState(true);
-    const { canAssignStaff } = useAuth();
 
     useEffect(() => {
-        if (!isOpen || !canAssignStaff) return;
-        setLoading(true);
-
-        const constraints: any[] = [orderBy('displayName', 'asc')];
-
-        // If roles filter is defined, apply it to reduce reads
-        if (visibleRoles && visibleRoles.length > 0) {
-            // Include 'superadmin' by default as a safety/fallback
-            const fetchRoles = Array.from(new Set([...visibleRoles, 'superadmin']));
-            constraints.push(where('role', 'in', fetchRoles));
+        if (isOpen) {
+            setSearchQuery('');
+            setSelectedStaffId(currentAssignee || null);
         }
-
-        const q = query(collection(db, 'admins'), ...constraints);
-        const unsubscribe = onSnapshot(q, (snapshot) => {
-            const data = snapshot.docs.map(doc => ({
-                id: doc.id,
-                ...doc.data()
-            })) as Staff[];
-
-            setStaffList(data.filter(s => s.displayName || s.name));
-            setLoading(false);
-        }, (err) => {
-            console.error("Staff fetch error:", err);
-            setLoading(false);
-        });
-
-        return () => unsubscribe();
-    }, [isOpen, visibleRoles]);
-
-    if (!isOpen) return null;
+    }, [isOpen, currentAssignee]);
 
     const filteredStaff = staffList.filter(s => {
-        const matchesSearch = (s.displayName || s.name || '').toLowerCase().includes(searchQuery.toLowerCase()) ||
-            (s.email || '').toLowerCase().includes(searchQuery.toLowerCase());
-
-        // Dynamic filtering based on order type
-        if (orderType === 'dine_in') {
-            // Priority to waiters for dine-in
-            return matchesSearch;
-        } else if (orderType === 'delivery') {
-            // Priority to riders for delivery
-            return matchesSearch;
-        }
-
+        const matchesSearch = (s.displayName || s.name || '').toLowerCase().includes(searchQuery.toLowerCase());
         return matchesSearch;
     });
 
@@ -102,17 +61,50 @@ const AssignStaffModal: FC<AssignStaffModalProps> = ({
 
     const handleConfirm = () => {
         const selected = staffList.find(s => s.id === selectedStaffId);
-        onAssign(selected || null);
+        if (selected) onAssign(selected);
     };
 
-    const getOrderTypeIcon = () => {
-        switch (orderType) {
-            case 'dine_in': return <Utensils size={16} className="text-primary" />;
-            case 'delivery': return <Bike size={16} className="text-primary" />;
-            case 'pickup': return <ShoppingBag size={16} className="text-primary" />;
-            default: return <Clock size={16} className="text-primary" />;
-        }
+    const handleSkip = () => {
+        onAssign(null);
     };
+
+    useEffect(() => {
+        if (!isOpen) return;
+
+        const onWindowKeyDown = (e: KeyboardEvent) => {
+            if (sortedStaff.length === 0) return;
+
+            const currentIndex = selectedStaffId ? sortedStaff.findIndex(s => s.id === selectedStaffId) : -1;
+
+            if (e.key === 'ArrowDown') {
+                e.preventDefault();
+                const nextIndex = currentIndex === -1 ? 0 : (currentIndex + 1) % sortedStaff.length;
+                setSelectedStaffId(sortedStaff[nextIndex].id);
+            } else if (e.key === 'ArrowUp') {
+                e.preventDefault();
+                const prevIndex = currentIndex <= 0 ? sortedStaff.length - 1 : currentIndex - 1;
+                setSelectedStaffId(sortedStaff[prevIndex].id);
+            } else if (e.key === 'Enter') {
+                if (!e.shiftKey && !e.altKey && !e.metaKey && !e.ctrlKey) {
+                    e.preventDefault();
+                    if (selectedStaffId) {
+                        const selected = sortedStaff.find(s => s.id === selectedStaffId);
+                        if (selected) onAssign(selected);
+                    } else {
+                        onAssign(null);
+                    }
+                }
+            } else if (e.key.toLowerCase() === 's' && e.altKey) {
+                e.preventDefault();
+                onAssign(null);
+            }
+        };
+
+        window.addEventListener('keydown', onWindowKeyDown);
+        return () => window.removeEventListener('keydown', onWindowKeyDown);
+    }, [isOpen, selectedStaffId, sortedStaff, onAssign]);
+
+    if (!isOpen) return null;
 
     return (
         <div className="fixed inset-0 z-[400] flex items-center justify-center p-4 bg-dark/90 backdrop-blur-md animate-in fade-in duration-300" onClick={onClose}>
@@ -128,13 +120,6 @@ const AssignStaffModal: FC<AssignStaffModalProps> = ({
                                 <UserPlus className="text-primary w-5 h-5" />
                                 Assign Staff
                             </h2>
-                            <div className="flex items-center gap-2">
-                                <div className="flex items-center gap-1.5 px-2 py-0.5 rounded-lg bg-primary/10 border border-primary/20">
-                                    {getOrderTypeIcon()}
-                                    <span className="text-[8px] font-black uppercase text-primary tracking-widest">{orderType.replace('_', ' ')} Order</span>
-                                </div>
-                                <p className="text-[9px] text-text-muted font-bold uppercase tracking-widest opacity-50">Select person to assign</p>
-                            </div>
                         </div>
                         <button onClick={onClose} className="size-10 rounded-full hover:bg-surface-light flex items-center justify-center text-text-muted transition-all cursor-pointer">
                             <X className="w-5 h-5" />
@@ -146,7 +131,7 @@ const AssignStaffModal: FC<AssignStaffModalProps> = ({
                         <input
                             autoFocus={autoFocus}
                             type="text"
-                            placeholder="Search by name, role or email..."
+                            placeholder="Search by name or role..."
                             value={searchQuery}
                             onChange={(e) => setSearchQuery(e.target.value)}
                             className="w-full bg-dark/40 border border-border-subtle rounded-xl py-3 pl-12 pr-6 text-sm font-bold text-text-main placeholder:text-text-muted/30 focus:ring-2 focus:ring-primary/20 focus:border-primary outline-none transition-all shadow-inner"
@@ -154,13 +139,8 @@ const AssignStaffModal: FC<AssignStaffModalProps> = ({
                     </div>
                 </div>
 
-                {/* Staff List */}
                 <div className="flex-1 overflow-y-auto p-4 space-y-2 custom-scrollbar bg-surface/50">
-                    {loading ? (
-                        <div className="py-20 text-center animate-pulse">
-                            <p className="text-[10px] font-black uppercase tracking-[0.3em] text-text-muted">Loading active staff...</p>
-                        </div>
-                    ) : sortedStaff.length === 0 ? (
+                    {sortedStaff.length === 0 ? (
                         <div className="py-20 text-center flex flex-col items-center gap-4">
                             <div className="size-16 bg-surface-light rounded-full flex items-center justify-center opacity-20">
                                 <Users size={32} />
@@ -172,42 +152,36 @@ const AssignStaffModal: FC<AssignStaffModalProps> = ({
                             {sortedStaff.map((staff) => {
                                 const isSelected = selectedStaffId === staff.id;
                                 const role = staff.role || 'Staff';
-                                const isRelevant = (orderType === 'dine_in' && role.toLowerCase().includes('waiter')) ||
-                                    (orderType === 'delivery' && (role.toLowerCase().includes('rider') || role.toLowerCase().includes('delivery')));
+                                const staffOrderCount = activeOrders?.filter(o =>
+                                    (o.riderId === staff.id || o.assignedStaff?.id === staff.id) &&
+                                    !['delivered', 'cancelled', 'returned', 'dine_in_completed'].includes(o.status)
+                                ).length || 0;
 
                                 return (
                                     <button
                                         key={staff.id}
                                         onClick={() => setSelectedStaffId(isSelected ? null : staff.id)}
                                         className={`flex items-center gap-3 p-3 rounded-2xl border transition-all cursor-pointer group relative ${isSelected
-                                            ? 'bg-primary/10 border-primary ring-1 ring-primary/30'
-                                            : 'bg-surface border-border-subtle hover:bg-surface-light hover:border-primary/30'
+                                            ? 'bg-primary/20 border-primary shadow-lg shadow-primary/5'
+                                            : 'bg-surface border-border-subtle hover:bg-surface-light hover:border-text-muted/20'
                                             }`}
                                     >
-                                        <div className={`size-10 rounded-xl flex items-center justify-center transition-all ${isSelected ? 'bg-primary text-black' : 'bg-surface-lighter text-text-muted group-hover:scale-110'
+                                        <div className={`size-10 rounded-xl flex items-center justify-center transition-all ${isSelected ? 'bg-primary text-black scale-110' : 'bg-surface-lighter text-text-muted group-hover:scale-105'
                                             }`}>
                                             <User size={20} />
                                         </div>
 
                                         <div className="flex-1 text-left min-w-0">
-                                            <div className="flex items-center gap-2">
-                                                <h4 className={`text-sm font-black uppercase tracking-tight truncate ${isSelected ? 'text-primary' : 'text-text-main'}`}>
-                                                    {staff.displayName || staff.name}
-                                                </h4>
-                                                {isRelevant && (
-                                                    <span className="text-[7px] font-black uppercase tracking-widest px-1.5 py-0.5 rounded-md bg-green-500/10 border border-green-500/20 text-green-500">
-                                                        Recommended
-                                                    </span>
-                                                )}
-                                            </div>
+                                            <h4 className={`text-sm font-black uppercase tracking-tight truncate ${isSelected ? 'text-primary' : 'text-text-main'}`}>
+                                                {staff.displayName || staff.name}
+                                            </h4>
                                             <p className="text-[10px] text-text-muted font-bold uppercase tracking-widest opacity-60 truncate">
-                                                {role} • {staff.email}
+                                                {role}
                                             </p>
                                         </div>
 
-                                        <div className={`size-6 rounded-full border flex items-center justify-center transition-all ${isSelected ? 'bg-primary border-primary text-black' : 'border-border-subtle group-hover:border-primary/50'
-                                            }`}>
-                                            {isSelected && <Check size={14} strokeWidth={4} />}
+                                        <div className={`px-2 transition-all ${isSelected ? 'text-primary scale-110' : 'text-text-muted'} ${staffOrderCount === 0 ? 'opacity-20' : 'opacity-100'}`}>
+                                            <span className="text-2xl font-black tracking-tighter">{staffOrderCount}</span>
                                         </div>
                                     </button>
                                 );
@@ -219,17 +193,18 @@ const AssignStaffModal: FC<AssignStaffModalProps> = ({
                 {/* Footer Controls */}
                 <div className="p-6 border-t border-border-subtle bg-surface shrink-0 flex gap-3">
                     <button
-                        onClick={() => {
-                            setSelectedStaffId(null);
-                            onAssign(null);
-                        }}
-                        className="flex-1 py-3 px-6 rounded-xl bg-surface-light hover:bg-surface-lighter text-text-muted hover:text-text-main font-black uppercase text-[9px] tracking-[0.2em] transition-all cursor-pointer border border-border-subtle"
+                        onClick={handleSkip}
+                        className="flex-1 py-4 px-6 rounded-2xl bg-surface-light hover:bg-surface-lighter text-text-muted hover:text-text-main font-black uppercase text-[10px] tracking-[0.2em] transition-all cursor-pointer border border-border-subtle shadow-inner"
                     >
                         Skip
                     </button>
                     <button
                         onClick={handleConfirm}
-                        className="flex-[1.5] py-3 px-6 rounded-xl bg-primary text-black font-black uppercase text-[9px] tracking-[0.2em] shadow-xl shadow-primary/20 hover:scale-[1.02] active:scale-[0.98] transition-all cursor-pointer"
+                        className={`flex-[1.5] py-4 px-6 rounded-2xl font-black uppercase text-[10px] tracking-[0.2em] transition-all cursor-pointer border shadow-xl ${selectedStaffId
+                            ? 'bg-primary border-primary text-black shadow-primary/10 hover:brightness-110 active:scale-[0.98]'
+                            : 'bg-surface-light border-border-subtle text-text-muted/50 cursor-not-allowed opacity-50'
+                            }`}
+                        disabled={!selectedStaffId}
                     >
                         Confirm
                     </button>

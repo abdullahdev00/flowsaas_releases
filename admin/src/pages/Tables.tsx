@@ -1,16 +1,12 @@
 import { useState, useEffect, useMemo } from 'react';
-
 import { QRCodeSVG } from 'qrcode.react';
 import { db } from '../firebase';
 import {
-    collection,
-    onSnapshot,
     addDoc,
     updateDoc,
     deleteDoc,
     doc,
-    query,
-    orderBy,
+    collection,
     serverTimestamp,
     setDoc,
     getDoc
@@ -24,16 +20,18 @@ import DomainConfig from '../components/tables/DomainConfig';
 import QRDesignModal from '../components/tables/QRDesignModal';
 import { LayoutGrid, QrCode, Image as ImageIcon, Copy, Paintbrush, Plus, Loader2, SearchX } from 'lucide-react';
 import { useSearch } from '../context/SearchContext';
-
+import { useMenuStore } from '../store/useMenuStore';
 
 export default function Tables() {
     const { searchQuery } = useSearch();
-    const [tables, setTables] = useState<Table[]>(() => {
+    const {
+        tables,
+        loading: storeLoading,
+        sync: syncMenu,
+        unsync: unsyncMenu
+    } = useMenuStore();
 
-        const cached = localStorage.getItem('tables_cache');
-        return cached ? JSON.parse(cached) : [];
-    });
-    const [loading, setLoading] = useState(!localStorage.getItem('tables_cache'));
+    const loading = storeLoading;
     const [isModalOpen, setIsModalOpen] = useState(false);
     const [editingTable, setEditingTable] = useState<Table | null>(null);
 
@@ -76,17 +74,11 @@ export default function Tables() {
     const [isProcessing, setIsProcessing] = useState(false);
 
     useEffect(() => {
-        const q = query(collection(db, 'tables'), orderBy('number', 'asc'));
-        const unsubscribe = onSnapshot(q, (snapshot) => {
-            const tableData = snapshot.docs.map(doc => ({
-                id: doc.id,
-                ...doc.data()
-            })) as Table[];
-            setTables(tableData);
-            localStorage.setItem('tables_cache', JSON.stringify(tableData));
-            setLoading(false);
-        });
+        syncMenu('tables-page');
+        return () => unsyncMenu('tables-page');
+    }, [syncMenu, unsyncMenu]);
 
+    useEffect(() => {
         const fetchConfig = async () => {
             try {
                 const docRef = doc(db, 'settings', 'qr_mockup');
@@ -102,20 +94,17 @@ export default function Tables() {
             }
         };
         fetchConfig();
-
-        return () => unsubscribe();
     }, []);
 
     const filteredTables = useMemo(() => {
         if (!searchQuery.trim()) return tables;
-        const query = searchQuery.toLowerCase().trim();
-        return tables.filter(table =>
-            table.number.toLowerCase().includes(query) ||
-            table.status.toLowerCase().includes(query) ||
-            table.capacity.toString().includes(query)
+        const queryTerm = searchQuery.toLowerCase().trim();
+        return tables.filter((table: Table) =>
+            table.number.toLowerCase().includes(queryTerm) ||
+            table.status.toLowerCase().includes(queryTerm) ||
+            table.capacity.toString().includes(queryTerm)
         );
     }, [tables, searchQuery]);
-
 
     const getEncryptedUrl = (number: string) => {
         const token = btoa(`hs-table-${number}`);
@@ -149,7 +138,7 @@ export default function Tables() {
             if (confirmModal.title === "Delete Table") {
                 await deleteDoc(doc(db, 'tables', confirmModal.tableId));
             } else {
-                const table = tables.find(t => t.id === confirmModal.tableId);
+                const table = tables.find((t: Table) => t.id === confirmModal.tableId);
                 if (table) {
                     await updateDoc(doc(db, 'tables', table.id), { isActive: !table.isActive });
                 }
@@ -367,28 +356,14 @@ export default function Tables() {
     const handleDownloadMenuQR = async () => {
         setIsDownloading('general-menu');
         try {
-
-            // Create a temporary container for the QR
-            const div = document.createElement('div');
-            div.style.display = 'none';
-            document.body.appendChild(div);
-
-            // We'll use a hidden canvas to render the QR
-            const canvas = document.createElement('canvas');
-            const ctx = canvas.getContext('2d');
-            if (!ctx) return;
-
-            // Using standard QR code generation logic
-            const qrSize = 1000;
-            canvas.width = qrSize;
-            canvas.height = qrSize;
-
-            // For general menu, we'll use a simple approach using an image creator
-            // OR we can add a hidden QRCodeSVG component in the render and reference it
             const qrSvg = document.getElementById('general-menu-qr-hidden') as any;
             if (!qrSvg) throw new Error("Hidden QR component not found");
 
             const svgData = new XMLSerializer().serializeToString(qrSvg);
+            const canvas = document.createElement('canvas');
+            const ctx = canvas.getContext('2d');
+            if (!ctx) return;
+
             const qrImg = new Image();
             qrImg.src = 'data:image/svg+xml;base64,' + btoa(svgData);
 
@@ -396,16 +371,16 @@ export default function Tables() {
                 qrImg.onload = resolve;
             });
 
+            canvas.width = 1000;
+            canvas.height = 1000;
             ctx.fillStyle = 'white';
-            ctx.fillRect(0, 0, qrSize, qrSize);
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
             ctx.drawImage(qrImg, 50, 50, 900, 900);
 
             const link = document.createElement('a');
             link.download = `HafizSons-General-Menu-QR.png`;
             link.href = canvas.toDataURL('image/png');
             link.click();
-
-            document.body.removeChild(div);
         } catch (err) {
             console.error(err);
             alert("Failed to generate Menu QR. Please try again.");
@@ -416,7 +391,6 @@ export default function Tables() {
 
     return (
         <div className="p-6 space-y-8 max-w-[1400px] mx-auto min-h-screen pb-20">
-            {/* Hidden QR for General Menu Generation */}
             <div className="hidden">
                 <QRCodeSVG
                     id="general-menu-qr-hidden"
@@ -569,7 +543,7 @@ export default function Tables() {
                 </div>
             ) : (
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
-                    {filteredTables.map(table => (
+                    {filteredTables.map((table: Table) => (
                         <TableCard
                             key={table.id}
                             table={table}
@@ -598,7 +572,6 @@ export default function Tables() {
                     ))}
                 </div>
             )}
-
 
             <TableFormModal
                 isOpen={isModalOpen}

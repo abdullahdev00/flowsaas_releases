@@ -23,6 +23,7 @@ import { isPrinterActive } from '../utils/printer';
 import { PrinterConnectionModal } from '../components/common/PrinterConnectionModal';
 import { processOrderInventory } from '../utils/inventory_control';
 import { useKeyboardShortcuts } from '../hooks/useKeyboardShortcuts';
+import { monitor } from '../utils/firestore_monitor';
 import { Eye } from 'lucide-react';
 import { useOrderStore } from '../store/useOrderStore';
 
@@ -49,7 +50,7 @@ export interface KitchenOrder {
 }
 
 export default function Kitchen() {
-    const { user, role, categoryAccess, name } = useAuth();
+    const { user, role, categoryAccess, permissions, deliveryMethodAccess, name } = useAuth();
     const { settings, features, receiptSettings } = useConfig();
     const { searchQuery } = useSearch();
     const { orders: allOrders, sync, unsync, loading: storeLoading, pulseHours } = useOrderStore();
@@ -87,9 +88,15 @@ export default function Kitchen() {
 
     // GLOBAL STORE SYNC
     useEffect(() => {
-        sync('kitchen', { user, role, permissions: [], categoryAccess: categoryAccess || [], deliveryMethodAccess: [] });
+        sync('kitchen', {
+            user,
+            role,
+            permissions: permissions || [],
+            categoryAccess: categoryAccess || [],
+            deliveryMethodAccess: deliveryMethodAccess || []
+        });
         return () => unsync('kitchen');
-    }, [user, role, categoryAccess, sync, unsync, pulseHours]);
+    }, [user, role, permissions, categoryAccess, deliveryMethodAccess, sync, unsync, pulseHours]);
 
     // Derived Categories based on Section
     const activeCategories = useMemo(() => {
@@ -215,6 +222,7 @@ export default function Kitchen() {
             if (newStatus === 'cooking') updateData.cookingBy = staffInfo;
             if (newStatus === 'completed' && projectedItems.some((i: any) => !i.inventoryDeducted)) processOrderInventory(currentOrder).catch(id => console.error(id));
             await updateDoc(doc(db, 'orders', orderId), updateData);
+            monitor.log('kitchen', 'write', 1, 'orders');
             if (isReadyNow) setTimeout(() => setGhostOrders(prev => prev.filter(o => o.id !== orderId)), 1500);
         } catch (err: any) { setGhostOrders(prev => prev.filter(o => o.id !== orderId)); alert(err.message); }
     };
@@ -232,6 +240,7 @@ export default function Kitchen() {
             const updateData: any = { items: newItems, status: finalStatus, updatedAt: serverTimestamp(), timeline: arrayUnion({ status: finalStatus, at: new Date(), user: { uid: staffInfo.uid, name: staffInfo.name } }) };
             if (allReady) updateData.readyBy = staffInfo;
             await updateDoc(doc(db, 'orders', orderId), updateData);
+            monitor.log('kitchen', 'write', 1, 'orders');
             if (allReady) setTimeout(() => setGhostOrders(prev => prev.filter(o => o.id !== orderId)), 1500);
         } catch (err: any) { setGhostOrders(prev => prev.filter(o => o.id !== orderId)); alert(err.message); }
     };
@@ -248,6 +257,7 @@ export default function Kitchen() {
             const updateData: any = { items: newItems, status: finalStatus, updatedAt: serverTimestamp(), timeline: arrayUnion({ action: 'section_finish', status: finalStatus, at: new Date(), user: { uid: staffInfo.uid, name: staffInfo.name } }) };
             if (allReady) updateData.readyBy = staffInfo;
             await updateDoc(doc(db, 'orders', orderId), updateData);
+            monitor.log('kitchen', 'write', 1, 'orders');
             if (allReady) setTimeout(() => setGhostOrders(prev => prev.filter(o => o.id !== orderId)), 1500);
         } catch (err: any) { setGhostOrders(prev => prev.filter(o => o.id !== orderId)); alert(err.message); }
     };

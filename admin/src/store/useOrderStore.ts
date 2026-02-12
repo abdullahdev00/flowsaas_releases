@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import { db } from '../firebase';
+import { monitor } from '../utils/firestore_monitor';
 import {
     collection,
     query,
@@ -74,31 +75,37 @@ export const useOrderStore = create<OrderState>((set, get) => ({
 
         const pulseKey = `${role}-${user?.uid}-${safeCats}-${safeMethods}-${safePermsKey}-${state.pulseHours}`;
 
-        if (state._activePages.has(pageId) && state._currentPulseKey === pulseKey && state._unsubscribe) {
-            set({ loading: false, isSynced: true });
-            return;
+        // 1. Check if ANY page is already synced with THIS EXACT criteria
+        // If the key matches and we have a listener, we don't need a new one!
+        if (state._unsubscribe && state._currentPulseKey === pulseKey) {
+            // Just register this page as an observer if it's not already
+            if (!state._activePages.has(pageId)) {
+                set(v => ({ _activePages: new Set(v._activePages).add(pageId) }));
+            }
+            // Ensure UI is ready
+            if (state.loading || !state.isSynced) {
+                set({ loading: false, isSynced: true });
+            }
+            return; // 🚀 STOP HERE! Zero new reads.
         }
 
+        // 2. Manage active pages set for a fresh listener
         if (!state._activePages.has(pageId)) {
             set(v => ({ _activePages: new Set(v._activePages).add(pageId) }));
         }
 
+        // 3. New connection required (or security/pulse changed)
         if (state._unsubscribe) {
-            if (state._currentPulseKey === pulseKey) {
-                // Same query already running by another page
-                set({ loading: false, isSynced: true });
-                return;
-            } else {
-                // Security, Role, Permissions or pulseHours changed
-                console.log("[OrderStore] Pulse dynamic changed. Re-syncing for security...");
-                state._unsubscribe();
-                set({ _unsubscribe: null, orders: [], isSynced: false, loading: true });
-            }
+            console.log(`[OrderStore] Pulse Scope Shift (${state._currentPulseKey} -> ${pulseKey}). New Listener Required.`);
+            state._unsubscribe();
         }
 
-        if (!user || role === null) return;
+        if (!user || role === null) {
+            if (state.loading) set({ loading: false });
+            return;
+        }
 
-        set({ loading: true, _currentPulseKey: pulseKey });
+        set({ loading: true, _currentPulseKey: pulseKey, orders: [] });
 
         // 2. Build Airtight Role-Based Query (Combined Roles Supported)
         const isManagement = role === 'superadmin' ||
@@ -171,6 +178,10 @@ export const useOrderStore = create<OrderState>((set, get) => ({
                 ...doc.data()
             }));
 
+            // Track Reads
+            const count = snapshot.docChanges().length || snapshot.docs.length;
+            monitor.log(pageId, 'read', count, 'orders');
+
             set({
                 orders: ordersData,
                 loading: false,
@@ -202,7 +213,7 @@ export const useOrderStore = create<OrderState>((set, get) => ({
                     set({ _unsubscribe: null, isSynced: false, _currentPulseKey: null, orders: [] });
                 }
                 set({ _killTimeout: null });
-            }, 5000);
+            }, 900000); // 15 Minutes
 
             set({ _killTimeout: timeout, loading: true });
         }

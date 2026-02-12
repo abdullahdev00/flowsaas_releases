@@ -290,7 +290,7 @@ const ActiveOrdersModal: FC<ActiveOrdersModalProps> = ({ orders, onClose, onEdit
 
                             {/* Time Window (Pulse) */}
                             <div className="flex bg-surface-light p-1 rounded-2xl border border-border-subtle w-full mb-8">
-                                {[12, 24].map(h => (
+                                {[12, 16, 24].map(h => (
                                     <button
                                         key={h}
                                         onClick={() => setPulseHours(h)}

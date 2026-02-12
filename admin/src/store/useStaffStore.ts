@@ -1,0 +1,142 @@
+import { create } from 'zustand';
+import { db } from '../firebase';
+import { monitor } from '../utils/firestore_monitor';
+import {
+    collection,
+    query,
+    onSnapshot,
+    where,
+    type Unsubscribe
+} from 'firebase/firestore';
+
+interface StaffState {
+    staffMembers: any[];
+    loading: boolean;
+    isSynced: boolean;
+
+    // Internal management
+    _unsubs: Unsubscribe[];
+    _activePages: Set<string>;
+    _pageRoles: Map<string, string[]>; // Track roles per page
+    _currentRoles: string[];
+    _killTimeout: any | null;
+
+    // Actions
+    sync: (pageId: string, requestedRoles: string[], userPerms: { canAssignStaff: boolean, staffRoleAccess: string[] }) => void;
+    unsync: (pageId: string) => void;
+}
+
+export const useStaffStore = create<StaffState>((set, get) => ({
+    staffMembers: [],
+    loading: false,
+    isSynced: false,
+
+    _unsubs: [],
+    _activePages: new Set(),
+    _pageRoles: new Map(),
+    _currentRoles: [],
+    _killTimeout: null,
+
+    sync: (pageId, requestedRoles, userPerms) => {
+        const state = get();
+
+        // 1. Permission Check
+        if (!userPerms.canAssignStaff) {
+            console.log(`[StaffStore] Access denied for ${pageId} (canAssignStaff: false)`);
+            return;
+        }
+
+        // 2. Add page and its roles to management
+        const newPages = new Set(state._activePages);
+        newPages.add(pageId);
+
+        const newPageRoles = new Map(state._pageRoles);
+        newPageRoles.set(pageId, requestedRoles);
+
+        // 3. Clear kill timeout
+        if (state._killTimeout) {
+            clearTimeout(state._killTimeout);
+            set({ _killTimeout: null });
+        }
+
+        // 4. Calculate UNION of roles from all active pages
+        const allRequestedRoles = Array.from(newPageRoles.values()).flat();
+        const uniqueRequestedRoles = Array.from(new Set(allRequestedRoles));
+
+        // 5. Intersect with user's specific staffRoleAccess (if defined)
+        // If staffRoleAccess is empty, it means "No roles allowed" (unless superadmin logic handled earlier)
+        // If userPerms.staffRoleAccess is ['*'] or has all, use all. 
+        // For now, assume it's a specific list.
+        let allowedRoles = uniqueRequestedRoles;
+        if (userPerms.staffRoleAccess && userPerms.staffRoleAccess.length > 0) {
+            allowedRoles = uniqueRequestedRoles.filter(r => userPerms.staffRoleAccess.includes(r));
+        }
+
+        if (allowedRoles.length === 0) {
+            console.log(`[StaffStore] No allowed roles for ${pageId} after filtering.`);
+            set({ _activePages: newPages, _pageRoles: newPageRoles });
+            return;
+        }
+
+        // 6. Check if already synced with SAME roles list
+        const rolesKey = [...allowedRoles].sort().join(',');
+        const currentRolesKey = [...state._currentRoles].sort().join(',');
+
+        if (state.isSynced && rolesKey === currentRolesKey) {
+            console.log(`[StaffStore] Reusing staff data for ${pageId} (${allowedRoles.length} roles)`);
+            set({ _activePages: newPages, _pageRoles: newPageRoles });
+            return;
+        }
+
+        // 7. Roles changed or new listener needed
+        if (state._unsubs.length > 0) {
+            console.log(`[StaffStore] Scope changed. Updating staff listener...`);
+            state._unsubs.forEach(unsub => unsub());
+        }
+
+        console.log(`[StaffStore] Initializing staff roles: [${allowedRoles.join(', ')}] for active pages...`);
+        set({ loading: true, _activePages: newPages, _pageRoles: newPageRoles });
+
+        const q = query(
+            collection(db, 'admins'),
+            where('role', 'in', allowedRoles)
+        );
+
+        const unsub = onSnapshot(q, (snap) => {
+            const members = snap.docs.map(d => ({ id: d.id, uid: d.id, ...d.data() }));
+            monitor.log('staff-store', 'read', snap.docChanges().length || snap.docs.length, `staff (${allowedRoles.length} roles)`);
+            set({ staffMembers: members, loading: false, isSynced: true, _currentRoles: allowedRoles });
+        }, (err) => {
+            console.error("[StaffStore] Fetch Error:", err);
+            set({ loading: false });
+        });
+
+        set({ _unsubs: [unsub] });
+    },
+
+    unsync: (pageId) => {
+        const state = get();
+        const newPages = new Set(state._activePages);
+        newPages.delete(pageId);
+
+        const newPageRoles = new Map(state._pageRoles);
+        newPageRoles.delete(pageId);
+
+        set({ _activePages: newPages, _pageRoles: newPageRoles });
+
+        // Kill listeners after 30 minutes grace period
+        if (newPages.size === 0 && state._unsubs.length > 0) {
+            const timeout = setTimeout(() => {
+                const innerState = get();
+                if (innerState._activePages.size === 0 && innerState._unsubs.length > 0) {
+                    console.log("[StaffStore] Grace period expired. Killing staff listeners.");
+                    innerState._unsubs.forEach(unsub => unsub());
+                    set({ _unsubs: [], isSynced: false, staffMembers: [], _currentRoles: [], _pageRoles: new Map() });
+                }
+                set({ _killTimeout: null });
+            }, 1800000); // 30 Minutes
+
+            set({ _killTimeout: timeout });
+        }
+    }
+}));

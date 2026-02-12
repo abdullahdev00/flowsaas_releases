@@ -1,21 +1,17 @@
 import { useState, useEffect, useMemo } from 'react';
 import { db } from '../firebase';
 import {
-    collection,
-    onSnapshot,
     deleteDoc,
     doc,
-    updateDoc,
-    query,
-    orderBy
+    updateDoc
 } from 'firebase/firestore';
 import { useSearch } from '../context/SearchContext';
-
 import { Plus, Tag } from 'lucide-react';
 
 import DealCard from '../components/deals/DealCard';
 import DealModal from '../components/deals/DealModal';
 import ConfirmationModal from '../components/ui/ConfirmationModal';
+import { useMenuStore } from '../store/useMenuStore';
 
 interface DealItem {
     id: string;
@@ -38,8 +34,14 @@ interface DealItem {
 
 export default function Deals() {
     const { searchQuery } = useSearch();
-    const [deals, setDeals] = useState<DealItem[]>([]);
-    const [loading, setLoading] = useState(true);
+    const {
+        deals,
+        loading: storeLoading,
+        sync: syncMenu,
+        unsync: unsyncMenu
+    } = useMenuStore();
+
+    const loading = storeLoading;
     const [isModalOpen, setIsModalOpen] = useState(false);
     const [editingDeal, setEditingDeal] = useState<DealItem | null>(null);
 
@@ -65,25 +67,12 @@ export default function Deals() {
     const [isActionLoading, setIsActionLoading] = useState(false);
 
     useEffect(() => {
-        const q = query(collection(db, 'deals'), orderBy('createdAt', 'desc'));
-
-        const unsubscribe = onSnapshot(q, (snapshot) => {
-            const dealsData = snapshot.docs.map(doc => ({
-                id: doc.id,
-                ...doc.data()
-            })) as DealItem[];
-            setDeals(dealsData);
-            setLoading(false);
-        }, (err) => {
-            console.error("Firestore error:", err);
-            setLoading(false);
-        });
-
-        return () => unsubscribe();
-    }, []);
+        syncMenu('deals-page');
+        return () => unsyncMenu('deals-page');
+    }, [syncMenu, unsyncMenu]);
 
     const filteredDeals = useMemo(() => {
-        return deals.filter(deal => {
+        return deals.filter((deal: DealItem) => {
             const title = deal.title || '';
             const description = deal.description || '';
             const matchesSearch = title.toLowerCase().includes(searchQuery.toLowerCase()) ||
@@ -145,7 +134,6 @@ export default function Deals() {
 
     return (
         <div className="space-y-8 animate-in fade-in slide-in-from-bottom-4 duration-700">
-            {/* Header */}
             <div className="flex flex-col md:flex-row md:items-end justify-between gap-6 mb-2">
                 <div>
                     <h1 className="text-3xl md:text-4xl font-bold text-text-main mb-2 tracking-tight">Deals & Offers</h1>
@@ -163,7 +151,6 @@ export default function Deals() {
                 </button>
             </div>
 
-            {/* Deals Grid */}
             {loading ? (
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-8">
                     {[...Array(4)].map((_, i) => (
@@ -194,7 +181,6 @@ export default function Deals() {
                 </div>
             )}
 
-            {/* Add/Edit Modal */}
             {isModalOpen && (
                 <DealModal
                     editingDeal={editingDeal}
@@ -202,7 +188,6 @@ export default function Deals() {
                 />
             )}
 
-            {/* Confirmation Modal */}
             <ConfirmationModal
                 isOpen={confirmModal.isOpen}
                 onClose={() => setConfirmModal(prev => ({ ...prev, isOpen: false }))}

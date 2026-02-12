@@ -124,7 +124,9 @@ export default function Orders() {
     const { orders: storeOrders, sync, unsync, pulseHours, setPulseHours } = useOrderStore();
     const [selectedTimeRange, setSelectedTimeRange] = useState(() => {
         const stored = localStorage.getItem('global_pulse_hours') || '12';
-        return `${stored === '24' ? 'Last 24 Hours' : 'Last 12 Hours'}`;
+        if (stored === '24') return 'Last 24 Hours';
+        if (stored === '16') return 'Last 16 Hours';
+        return 'Last 12 Hours';
     });
     const [selectedPaymentStatus, setSelectedPaymentStatus] = useState('All');
     const { searchQuery } = useSearch();
@@ -167,19 +169,19 @@ export default function Orders() {
     // Reset pagination when time range changes
     // 🚀 Sync Pulse Hours with Global Store (Bidirectional Window)
     useEffect(() => {
+        const h = parseInt(String(pulseHours));
         // Local -> Store
-        if (selectedTimeRange === 'Last 12 Hours' && pulseHours !== 12) {
-            setPulseHours(12);
-        } else if (selectedTimeRange === 'Last 24 Hours' && pulseHours !== 24) {
-            setPulseHours(24);
-        }
+        if (selectedTimeRange === 'Last 12 Hours' && h !== 12) setPulseHours(12);
+        else if (selectedTimeRange === 'Last 16 Hours' && h !== 16) setPulseHours(16);
+        else if (selectedTimeRange === 'Last 24 Hours' && h !== 24) setPulseHours(24);
     }, [selectedTimeRange, pulseHours, setPulseHours]);
 
     useEffect(() => {
         // Store -> Local (Reverse Sync)
-        const isPulse = selectedTimeRange === 'Last 12 Hours' || selectedTimeRange === 'Last 24 Hours';
+        const h = parseInt(String(pulseHours));
+        const isPulse = selectedTimeRange === 'Last 12 Hours' || selectedTimeRange === 'Last 16 Hours' || selectedTimeRange === 'Last 24 Hours';
         if (isPulse) {
-            const expectedRange = pulseHours === 12 ? 'Last 12 Hours' : 'Last 24 Hours';
+            const expectedRange = h === 12 ? 'Last 12 Hours' : (h === 16 ? 'Last 16 Hours' : 'Last 24 Hours');
             if (selectedTimeRange !== expectedRange) {
                 setSelectedTimeRange(expectedRange);
             }
@@ -193,22 +195,30 @@ export default function Orders() {
         setSelectedIndex(0);
     }, [selectedTimeRange, selectedMethod, selectedStatus, selectedPaymentStatus]);
 
-    // 🌐 GLOBAL STORE CONNECTION (For 12H / 24H)
-    const isWithinPulseRange = selectedTimeRange === 'Last 12 Hours' || selectedTimeRange === 'Last 24 Hours';
+    // 🌐 GLOBAL STORE CONNECTION (For 12H / 16H / 24H)
+    const isWithinPulseRange = useMemo(() => {
+        return selectedTimeRange === 'Last 12 Hours' ||
+            selectedTimeRange === 'Last 16 Hours' ||
+            selectedTimeRange === 'Last 24 Hours';
+    }, [selectedTimeRange]);
+
     const storeLoading = useOrderStore(state => state.loading);
+
+    // Stable configuration to prevent re-sync loops
+    const syncConfig = useMemo(() => ({
+        user,
+        role,
+        permissions: permissions || [],
+        categoryAccess: categoryAccess || [],
+        deliveryMethodAccess: deliveryMethodAccess || []
+    }), [user?.uid, role, permissions, categoryAccess, deliveryMethodAccess]);
 
     useEffect(() => {
         if (isWithinPulseRange && user && role) {
-            sync('orders-page', {
-                user,
-                role,
-                permissions: permissions || [],
-                categoryAccess: categoryAccess || [],
-                deliveryMethodAccess: deliveryMethodAccess || []
-            });
+            sync('orders-page', syncConfig);
             return () => unsync('orders-page');
         }
-    }, [isWithinPulseRange, user, role, permissions, categoryAccess, deliveryMethodAccess, pulseHours, sync, unsync]);
+    }, [isWithinPulseRange, syncConfig, sync, unsync, pulseHours]); // Added pulseHours here!
 
     // Use store data if in pulse range, otherwise fallback to local query state
     const effectiveOrders = isWithinPulseRange ? storeOrders : orders;

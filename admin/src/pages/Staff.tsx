@@ -38,7 +38,9 @@ import type { Staff, AttendanceRecord } from '../components/staff/types';
 // IDs for superadmin permission assignment
 const ALL_PAGE_IDS = [
     'dashboard', 'orders', 'kitchen', 'dispatch', 'order-taker',
-    'tables', 'menu', 'inventory', 'expenses', 'staff', 'analytics', 'settings'
+    'tables', 'menu-managment', 'deals', 'coupons', 'customers',
+    'inventory', 'expenses', 'suppliers', 'staff', 'analytics',
+    'settings', 'receipt-settings', 'display-settings', 'pickup-status', 'health'
 ];
 
 export default function StaffManagement() {
@@ -203,6 +205,7 @@ export default function StaffManagement() {
                 shiftEnd: formData.shiftEnd || '22:00',
                 walletBalance: Number(formData.walletBalance) || 0,
                 canAssignStaff: formData.canAssignStaff || false,
+                staffRoleAccess: formData.staffRoleAccess || [],
                 updatedAt: serverTimestamp(),
                 createdAt: editingStaff?.createdAt || serverTimestamp()
             };
@@ -210,6 +213,7 @@ export default function StaffManagement() {
             if (formData.role === 'superadmin') {
                 staffData.permissions = ALL_PAGE_IDS;
                 staffData.canAssignStaff = true;
+                staffData.staffRoleAccess = ['superadmin', 'admin', 'manager', 'general_manager', 'cashier', 'waiter', 'chef', 'rider'];
             }
 
             if (!editingStaff) {

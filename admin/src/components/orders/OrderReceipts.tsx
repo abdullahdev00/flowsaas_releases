@@ -80,16 +80,16 @@ export default function OrderReceipts({ order, settings, receiptSettings, printT
                             {/* 1. Restaurant Branding - Controlled by showRestaurantInfo */}
                             {s.showRestaurantInfo && (
                                 <div className="text-center mb-2 pb-2 border-b border-black">
-                                    <h1 className="text-[18px] font-black uppercase tracking-tight leading-tight m-0">{restaurantInfo.restaurantName}</h1>
-                                    <p className="text-[11px] font-bold m-0 mt-0.5">{restaurantInfo.address}</p>
-                                    <p className="text-[11px] font-bold m-0">{restaurantInfo.phone}</p>
+                                    <h1 className="text-[18px] font-bold uppercase tracking-tight leading-tight m-0">{restaurantInfo.restaurantName}</h1>
+                                    <p className="text-[11px] font-semibold m-0 mt-0.5">{restaurantInfo.address}</p>
+                                    <p className="text-[11px] font-semibold m-0">{restaurantInfo.phone}</p>
                                 </div>
                             )}
 
                             {/* 2. Order Number (Tight Spacing) */}
                             {s.showOrderNumber && (
                                 <div className="mt-0 mb-1 py-0 flex items-center justify-center">
-                                    <span className="text-[38px] font-black leading-none uppercase tracking-tighter">
+                                    <span className="text-[38px] font-bold leading-none uppercase tracking-tighter">
                                         #{orderNumber ? orderNumber.toString().padStart(3, '0') : '000'}
                                     </span>
                                 </div>
@@ -97,14 +97,14 @@ export default function OrderReceipts({ order, settings, receiptSettings, printT
 
                             {/* 3. Order Metadata (Fully Black) */}
                             {s.showOrderInfo && (
-                                <div className="space-y-1 mt-0 mb-3 text-[12px] font-bold border-y border-black py-2">
+                                <div className="space-y-1 mt-0 mb-3 text-[12px] font-semibold border-y border-black py-2">
                                     <div className="flex justify-between">
                                         <span className="">Date & Time:</span>
-                                        <span className="font-black">{formattedDate}</span>
+                                        <span className="font-bold">{formattedDate}</span>
                                     </div>
                                     <div className="flex justify-between">
                                         <span className="">Payment:</span>
-                                        <span className="font-black uppercase">
+                                        <span className="font-bold uppercase">
                                             {order.paymentMethod === 'ledger' || order.paymentStatus === 'ledger'
                                                 ? (order.paymentStatus === 'paid' ? 'PAID (KHATA)' : 'UNPAID (KHATA)')
                                                 : (order.paymentStatus === 'paid' ? 'PAID' : 'UNPAID')}
@@ -112,14 +112,14 @@ export default function OrderReceipts({ order, settings, receiptSettings, printT
                                     </div>
                                     <div className="flex justify-between">
                                         <span className="">Type:</span>
-                                        <span className="font-black uppercase tracking-tight">
+                                        <span className="font-bold uppercase tracking-tight">
                                             {deliveryMethod?.replace('_', ' ')}
                                             {deliveryMethod === 'dine_in' && order.tableNumber ? ` (T${order.tableNumber})` : ''}
                                         </span>
                                     </div>
                                     <div className="flex justify-between">
                                         <span className="">Receipt No.:</span>
-                                        <span className="font-black tracking-tight">{orderNumber}-{formattedDate.split(',')[0].replace(/\//g, '-')}</span>
+                                        <span className="font-bold tracking-tight">{orderNumber}-{formattedDate.split(',')[0].replace(/\//g, '-')}</span>
                                     </div>
                                 </div>
                             )}
@@ -127,10 +127,10 @@ export default function OrderReceipts({ order, settings, receiptSettings, printT
                             {/* 4. Customer Details (Fully Black) */}
                             {s.showCustomerDetails && (
                                 <div className="my-3 pb-3 border-b border-black text-[12px]">
-                                    <p className="font-black uppercase text-[14px] m-0 leading-normal">{contactInfo?.fullName}</p>
-                                    <p className="font-bold m-0">{contactInfo?.phoneNumber}</p>
+                                    <p className="font-bold uppercase text-[14px] m-0 leading-normal">{contactInfo?.fullName}</p>
+                                    <p className="font-semibold m-0">{contactInfo?.phoneNumber}</p>
                                     {deliveryMethod === 'delivery' && (
-                                        <p className="mt-1 font-black uppercase leading-tight text-[11px] m-0">{shippingAddress}</p>
+                                        <p className="mt-1 font-bold uppercase leading-tight text-[11px] m-0">{shippingAddress}</p>
                                     )}
                                 </div>
                             )}
@@ -140,16 +140,16 @@ export default function OrderReceipts({ order, settings, receiptSettings, printT
                                 <div className="space-y-4 my-4">
                                     {items.map((item: any, idx: number) => (
                                         <div key={idx} className="flex flex-col">
-                                            <span className="text-[16px] font-black uppercase tracking-tight mb-1 leading-normal">{item.title}</span>
+                                            <span className="text-[16px] font-bold uppercase tracking-tight mb-1 leading-normal">{item.title}</span>
                                             <div className="flex justify-between items-baseline">
-                                                <div className="text-[11px] font-bold">
+                                                <div className="text-[11px] font-semibold">
                                                     {item.quantity}x {item.price.toFixed(0)}
                                                     {item.selectedVariant && <span className="ml-2 italic text-[10px]">- {item.selectedVariant.label}</span>}
                                                 </div>
-                                                <span className="text-[12px] font-black">{(item.price * item.quantity).toFixed(0)}</span>
+                                                <span className="text-[12px] font-bold">{(item.price * item.quantity).toFixed(0)}</span>
                                             </div>
                                             {item.category === 'deals' && item.items && item.items.map((sub: any, sIdx: number) => (
-                                                <div key={sIdx} className="pl-3 text-[10px] font-bold italic">
+                                                <div key={sIdx} className="pl-3 text-[10px] font-semibold italic">
                                                     + {sub.productTitle} (x{sub.quantity})
                                                 </div>
                                             ))}
@@ -161,37 +161,37 @@ export default function OrderReceipts({ order, settings, receiptSettings, printT
                             {/* 6. Financial Summary (Fully Black) */}
                             {s.showTotals && (
                                 <div className="mt-4 pt-3 border-t border-dashed border-black space-y-1.5">
-                                    <div className="flex justify-between text-[12px] font-black">
+                                    <div className="flex justify-between text-[12px] font-bold">
                                         <span>Subtotal:</span>
                                         <span>{subtotal.toFixed(0)}</span>
                                     </div>
                                     {discount > 0 && (
-                                        <div className="flex justify-between text-[12px] font-black">
+                                        <div className="flex justify-between text-[12px] font-bold">
                                             <span>Discount:</span>
                                             <span>-{discount.toFixed(0)}</span>
                                         </div>
                                     )}
                                     {tax > 0 && (
-                                        <div className="flex justify-between text-[12px] font-black">
+                                        <div className="flex justify-between text-[12px] font-bold">
                                             <span>Tax:</span>
                                             <span>{tax.toFixed(0)}</span>
                                         </div>
                                     )}
                                     {deliveryFee > 0 && (
-                                        <div className="flex justify-between text-[12px] font-black">
+                                        <div className="flex justify-between text-[12px] font-bold">
                                             <span>Delivery Fee:</span>
                                             <span>{deliveryFee.toFixed(0)}</span>
                                         </div>
                                     )}
                                     {packagingCharges > 0 && (
-                                        <div className="flex justify-between text-[12px] font-black">
+                                        <div className="flex justify-between text-[12px] font-bold">
                                             <span>Service Charge:</span>
                                             <span>{packagingCharges.toFixed(0)}</span>
                                         </div>
                                     )}
-                                    <div className="flex justify-between text-[16px] font-black border-t border-black pt-2 mt-2">
+                                    <div className="flex justify-between text-[15px] font-bold border-t border-black pt-2 mt-2">
                                         <span className="uppercase tracking-tighter">Total:</span>
-                                        <span className="text-[18px]">{total.toFixed(0)}</span>
+                                        <span className="text-[17px]">{total.toFixed(0)}</span>
                                     </div>
                                 </div>
                             )}
@@ -221,7 +221,7 @@ export default function OrderReceipts({ order, settings, receiptSettings, printT
                             {/* 8. Footer (Fully Black) */}
                             {s.showFooter && (
                                 <div className="text-center mt-4 mb-2">
-                                    <p className="text-[11px] font-black m-0">{s.footerMessage}</p>
+                                    <p className="text-[11px] font-bold m-0">{s.footerMessage}</p>
                                 </div>
                             )}
                         </div>

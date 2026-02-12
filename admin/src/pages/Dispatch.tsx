@@ -2,8 +2,6 @@ import { useState, useEffect, useMemo, useRef } from 'react';
 import { Lock, Eye } from 'lucide-react';
 import { db } from '../firebase';
 import {
-    collection,
-    onSnapshot,
     doc,
     updateDoc,
     serverTimestamp,
@@ -20,15 +18,20 @@ import { updateAnalyticsVault } from '../utils/analytics_vault';
 import { useKeyboardShortcuts } from '../hooks/useKeyboardShortcuts';
 import { useSearch } from '../context/SearchContext';
 import { useOrderStore } from '../store/useOrderStore';
+import { useStaffStore } from '../store/useStaffStore';
 
 export default function Dispatch() {
     const { searchQuery } = useSearch();
-    const { user, role, permissions, deliveryMethodAccess, name } = useAuth();
+    const { user, role, permissions, categoryAccess, deliveryMethodAccess, name, canAssignStaff, staffRoleAccess } = useAuth();
 
     const { orders: allOrders, sync, unsync, pulseHours, loading: storeLoading } = useOrderStore();
     const [soundEnabled, setSoundEnabled] = useState(() => localStorage.getItem('dispatch_sound_enabled') !== 'false');
     const [dispatchSettings, setDispatchSettings] = useState<any>(null);
-    const [riders, setRiders] = useState<any[]>([]);
+    const {
+        staffMembers: riders,
+        sync: syncStaff,
+        unsync: unsyncStaff
+    } = useStaffStore();
     const [activeTab, setActiveTab] = useState<'queue' | 'ledger'>('queue');
     const [soundOnLimit, setSoundOnLimit] = useState(() => localStorage.getItem('dispatch_sound_limit_enabled') === 'true');
     const [selectedIndex, setSelectedIndex] = useState(0);
@@ -45,20 +48,27 @@ export default function Dispatch() {
         fetchDispatchSettings();
     }, []);
 
-    // 2. Fetch Riders/Staff
     useEffect(() => {
-        const qRiders = collection(db, 'admins');
-        const unsubscribeRiders = onSnapshot(qRiders, (snapshot) => {
-            setRiders(snapshot.docs.map(doc => ({ id: doc.id, uid: doc.id, ...doc.data() })));
-        });
-        return () => unsubscribeRiders();
-    }, []);
+        if (canAssignStaff) {
+            const dispatchRoles = ['waiter', 'rider', 'cashier', 'admin', 'manager', 'general_manager', 'superadmin', 'chef'];
+            syncStaff('dispatch', dispatchRoles, { canAssignStaff, staffRoleAccess });
+            return () => unsyncStaff('dispatch');
+        } else {
+            console.log("[Dispatch] Staff access denied. Skipping staff listener.");
+        }
+    }, [syncStaff, unsyncStaff, canAssignStaff, staffRoleAccess]);
 
     // GLOBAL STORE SYNC
     useEffect(() => {
-        sync('dispatch', { user, role, permissions, categoryAccess: [], deliveryMethodAccess: deliveryMethodAccess || [] });
+        sync('dispatch', {
+            user,
+            role,
+            permissions: permissions || [],
+            categoryAccess: categoryAccess || [],
+            deliveryMethodAccess: deliveryMethodAccess || []
+        });
         return () => unsync('dispatch');
-    }, [user, role, permissions, deliveryMethodAccess, sync, unsync, pulseHours]);
+    }, [user, role, permissions, categoryAccess, deliveryMethodAccess, sync, unsync, pulseHours]);
 
 
     // 🔔 Sound Notifications Logic

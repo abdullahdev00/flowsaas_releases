@@ -2,7 +2,6 @@ import { useState, useEffect, useMemo, useRef } from 'react';
 import { db } from '../firebase';
 import {
     collection,
-    onSnapshot,
     setDoc,
     updateDoc,
     doc,
@@ -45,29 +44,46 @@ import { useKeyboardShortcuts } from '../hooks/useKeyboardShortcuts';
 import { ShortcutsHelpModal } from '../components/ordertaker/ShortcutsHelpModal';
 import WalletModal from '../components/ordertaker/WalletModal';
 import { useOrderStore } from '../store/useOrderStore';
+import { useMenuStore } from '../store/useMenuStore';
+import { useStaffStore } from '../store/useStaffStore';
 
 // Types
-import type { MenuItem, Category, Customer, Table, CartItem, OrderType, Variant } from '../components/ordertaker/types';
+import type { MenuItem, Customer, CartItem, OrderType, Variant } from '../components/ordertaker/types';
 
 export default function OrderTaker() {
     const { searchQuery } = useSearch();
-    const { user, deliveryMethodAccess, categoryAccess, role, name, canAssignStaff } = useAuth();
+    const { user, deliveryMethodAccess, categoryAccess, permissions, role, name, canAssignStaff, staffRoleAccess } = useAuth();
     const { settings: globalSettings, receiptSettings } = useConfig();
-    const [menuItems, setMenuItems] = useState<MenuItem[]>([]);
-    const [categories, setCategories] = useState<Category[]>([]);
+    const {
+        products: storeProducts,
+        deals: storeDeals,
+        categories: storeCategories,
+        tables: storeTables,
+        restaurantSettings: storeSettings,
+        sync: syncMenu,
+        unsync: unsyncMenu
+    } = useMenuStore();
+
+    const menuItems = useMemo(() => {
+        const products = storeProducts.filter(i => i.isAvailable);
+        const deals = storeDeals.filter(i => i.isActive);
+        return [...products, ...deals];
+    }, [storeProducts, storeDeals]);
+    const categories = storeCategories;
+    const tables = storeTables;
+    const settings = storeSettings;
+
     const [allCustomers, setAllCustomers] = useState<Customer[]>([]);
     const [isCustomerLoading, setIsCustomerLoading] = useState(false);
     const [searchCache, setSearchCache] = useState<Record<string, Customer[]>>({});
-    const [tables, setTables] = useState<Table[]>([]);
     const { addNotification } = useNotificationStore();
     const [selectedCategory, setSelectedCategory] = useState('all');
-    const [settings, setSettings] = useState<any>(null);
 
     const [cart, setCart] = useState<CartItem[]>([]);
     const [orderType, setOrderType] = useState<OrderType>('dine_in');
     const [tableNumber, setTableNumber] = useState('');
     const [selectedCustomer, setSelectedCustomer] = useState<Customer | null>(null);
-    const [assignToMe, setAssignToMe] = useState(() => localStorage.getItem('pos_assign_to_me') === 'true');
+    const [assignToMe, setAssignToMe] = useState(false);
     const [isPlacing, setIsPlacing] = useState(false);
     const [orderSuccess, setOrderSuccess] = useState(false);
     const [showCustomerSearch, setShowCustomerSearch] = useState(false);
@@ -82,7 +98,11 @@ export default function OrderTaker() {
     const [showStationSettings, setShowStationSettings] = useState(false);
     const [showServeQueue, setShowServeQueue] = useState(false);
     const [showWalletModal, setShowWalletModal] = useState(false);
-    const [staffMembers, setStaffMembers] = useState<any[]>([]);
+    const {
+        staffMembers,
+        sync: syncStaff,
+        unsync: unsyncStaff
+    } = useStaffStore();
     const [alertModal, setAlertModal] = useState<{ isOpen: boolean; title: string; message: string; type?: 'error' | 'warning' | 'success' }>({
         isOpen: false, title: '', message: '', type: 'warning'
     });
@@ -249,36 +269,11 @@ export default function OrderTaker() {
     }, [isDetailsHidden]);
 
     useEffect(() => {
-        const qProducts = query(collection(db, 'products'), orderBy('category', 'asc'));
-        const qCategories = query(collection(db, 'categories'), orderBy('order', 'asc'));
-        const qDeals = query(collection(db, 'deals'), orderBy('createdAt', 'desc'));
-        const qTables = query(collection(db, 'tables'), orderBy('number', 'asc'));
+        syncMenu('order-taker');
+        return () => unsyncMenu('order-taker');
+    }, [syncMenu, unsyncMenu]);
 
-        const unsubProducts = onSnapshot(qProducts, (snapshot) => {
-            const items = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() })) as MenuItem[];
-            setMenuItems(prev => {
-                const currentDeals = prev.filter(i => i.category === 'deals');
-                return [...items.filter(i => i.isAvailable), ...currentDeals];
-            });
-        });
-
-        const unsubDeals = onSnapshot(qDeals, (snapshot) => {
-            const deals = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data(), category: 'deals', isAvailable: (doc.data() as any).isActive })) as MenuItem[];
-            setMenuItems(prev => {
-                const nonDeals = prev.filter(i => i.category !== 'deals');
-                return [...nonDeals, ...deals.filter(i => i.isAvailable)];
-            });
-        });
-        const unsubCategories = onSnapshot(qCategories, (snapshot) => {
-            setCategories(snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() })) as Category[]);
-        });
-
-        const unsubTables = onSnapshot(qTables, (snapshot) => {
-            setTables(snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() })) as Table[]);
-        });
-
-        const unsubSettings = onSnapshot(doc(db, 'settings', 'restaurant'), (doc) => { if (doc.exists()) setSettings(doc.data()); });
-
+    useEffect(() => {
         const savedPrintSettings = localStorage.getItem('pos_print_settings');
         if (savedPrintSettings) { try { setPrintSettings(JSON.parse(savedPrintSettings)); } catch (e) { } }
 
@@ -286,7 +281,6 @@ export default function OrderTaker() {
         document.addEventListener('mousedown', handleClickOutside);
 
         return () => {
-            unsubProducts(); unsubDeals(); unsubCategories(); unsubTables(); unsubSettings();
             document.removeEventListener('mousedown', handleClickOutside);
         };
     }, []);
@@ -390,9 +384,35 @@ export default function OrderTaker() {
 
     // GLOBAL STORE SYNC
     useEffect(() => {
-        sync('order-taker', { user, role, permissions: [], categoryAccess, deliveryMethodAccess });
+        sync('order-taker', {
+            user,
+            role,
+            permissions: permissions || [],
+            categoryAccess: categoryAccess || [],
+            deliveryMethodAccess: deliveryMethodAccess || []
+        });
         return () => unsync('order-taker');
-    }, [user, role, categoryAccess, deliveryMethodAccess, sync, unsync, pulseHours]);
+    }, [user, role, permissions, categoryAccess, deliveryMethodAccess, sync, unsync, pulseHours]);
+
+    // 🌐 Staff Sync Logic
+    useEffect(() => {
+        const anyAssignmentEnabled = stationConfig.assignStaffDineIn || stationConfig.assignStaffPickup || stationConfig.assignStaffDelivery;
+
+        if (canAssignStaff && anyAssignmentEnabled) {
+            syncStaff('order-taker', ['waiter', 'rider', 'cashier', 'admin', 'manager', 'general_manager', 'superadmin', 'chef'], { canAssignStaff, staffRoleAccess });
+            return () => unsyncStaff('order-taker');
+        } else {
+            unsyncStaff('order-taker');
+        }
+    }, [
+        canAssignStaff,
+        staffRoleAccess,
+        syncStaff,
+        unsyncStaff,
+        stationConfig.assignStaffDineIn,
+        stationConfig.assignStaffPickup,
+        stationConfig.assignStaffDelivery
+    ]);
 
     // 🔔 Notification Logic
     useEffect(() => {
@@ -441,18 +461,6 @@ export default function OrderTaker() {
             prevOrdersRef.current[order.id] = { ...order };
         });
     }, [activeOrders, addNotification]);
-
-    // 🌐 Wallet/Staff Subscription
-    useEffect(() => {
-        // Fetch Staff for Ledger (needed for grouping and names)
-        const qStaff = collection(db, 'admins');
-        const unsubStaff = onSnapshot(qStaff, (snapshot) => {
-            const staffData = snapshot.docs.map(doc => ({ id: doc.id, uid: doc.id, ...doc.data() }));
-            setStaffMembers(staffData);
-        });
-
-        return () => unsubStaff();
-    }, []);
 
 
 
@@ -890,7 +898,7 @@ export default function OrderTaker() {
         const isEvent = confirmedStaff && (confirmedStaff.nativeEvent || confirmedStaff.target);
         const validatedStaff = isEvent ? undefined : confirmedStaff;
 
-        if (requiresAssignment && canAssignStaff && !pendingStaffAssignment && !validatedStaff) {
+        if (requiresAssignment && canAssignStaff && !pendingStaffAssignment && !validatedStaff && !assignToMe) {
             setShowAssignStaffModal(true);
             return; // Pause order placement until staff is assigned or skipped
         }
@@ -1332,7 +1340,8 @@ export default function OrderTaker() {
             <AssignStaffModal
                 isOpen={showAssignStaffModal}
                 orderType={orderType}
-                visibleRoles={stationConfig.visibleStaffRoles}
+                staffList={staffMembers}
+                activeOrders={allOrders}
                 autoFocus={stationConfig.autoFocusActiveOrders}
                 onClose={() => {
                     setShowAssignStaffModal(false);

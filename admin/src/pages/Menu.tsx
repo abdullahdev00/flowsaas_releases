@@ -1,16 +1,12 @@
 import { useState, useEffect, useMemo } from 'react';
 import { db } from '../firebase';
 import {
-    collection,
-    onSnapshot,
     deleteDoc,
     doc,
-    updateDoc,
-    query,
-    orderBy
+    updateDoc
 } from 'firebase/firestore';
 import { useSearch } from '../context/SearchContext';
-import { AlertCircle, UtensilsCrossed } from 'lucide-react';
+import { UtensilsCrossed } from 'lucide-react';
 
 import MenuStats from '../components/menu/MenuStats';
 import MenuFilters from '../components/menu/MenuFilters';
@@ -21,7 +17,7 @@ import MenuSkeleton from '../components/menu/MenuSkeleton';
 import ConfirmationModal from '../components/ui/ConfirmationModal';
 import StockDetailModal from '../components/menu/StockDetailModal';
 import MenuAnalyticsView from '../components/menu/MenuAnalyticsView';
-
+import { useMenuStore } from '../store/useMenuStore';
 
 interface MenuItem {
     id: string;
@@ -62,13 +58,18 @@ interface Category {
 
 export default function Menu() {
     const { searchQuery } = useSearch();
-    const [menuItems, setMenuItems] = useState<MenuItem[]>([]);
-    const [categories, setCategories] = useState<Category[]>([]);
-    const [inventoryMap, setInventoryMap] = useState<Record<string, number>>({});
-    const [fullInventory, setFullInventory] = useState<any[]>([]);
+    const {
+        products: menuItems,
+        categories,
+        inventoryMap,
+        inventory: fullInventory,
+        loading: storeLoading,
+        sync: syncMenu,
+        unsync: unsyncMenu
+    } = useMenuStore();
+
     const [isAnalyticsMode, setIsAnalyticsMode] = useState(false);
-    const [loading, setLoading] = useState(true);
-    const [error, setError] = useState<string | null>(null);
+    const loading = storeLoading;
     const [selectedCategory, setSelectedCategory] = useState('all');
     const [isModalOpen, setIsModalOpen] = useState(false);
     const [isCategoryModalOpen, setIsCategoryModalOpen] = useState(false);
@@ -100,47 +101,9 @@ export default function Menu() {
     const [isActionLoading, setIsActionLoading] = useState(false);
 
     useEffect(() => {
-        const qProducts = query(collection(db, 'products'), orderBy('createdAt', 'desc'));
-        const qCategories = query(collection(db, 'categories'), orderBy('order', 'asc'));
-
-        const unsubProducts = onSnapshot(qProducts, (snapshot) => {
-            const items = snapshot.docs.map(doc => ({
-                id: doc.id,
-                ...doc.data()
-            })) as MenuItem[];
-            setMenuItems(items);
-            if (loading) setLoading(false);
-        }, (err) => {
-            console.error("Firestore error:", err);
-            setError("Failed to stream menu items.");
-        });
-
-        const unsubCategories = onSnapshot(qCategories, (snapshot) => {
-            const cats = snapshot.docs.map(doc => ({
-                id: doc.id,
-                ...doc.data()
-            })) as Category[];
-            setCategories(cats);
-        });
-
-        const unsubInventory = onSnapshot(collection(db, 'inventory'), (snapshot) => {
-            const invMap: Record<string, number> = {};
-            const invList: any[] = [];
-            snapshot.docs.forEach(doc => {
-                const data = doc.data();
-                invMap[doc.id] = data.quantity || 0;
-                invList.push({ id: doc.id, ...data });
-            });
-            setInventoryMap(invMap);
-            setFullInventory(invList);
-        });
-
-        return () => {
-            unsubProducts();
-            unsubCategories();
-            unsubInventory();
-        };
-    }, []);
+        syncMenu('menu-page');
+        return () => unsyncMenu('menu-page');
+    }, [syncMenu, unsyncMenu]);
 
     const filteredItems = useMemo(() => {
         return menuItems.filter(item => {
@@ -200,10 +163,8 @@ export default function Menu() {
                 const batchSize = 100;
                 const affectedProducts = menuItems.filter(p => p.category === categoryId);
 
-                // Delete Category
                 await deleteDoc(doc(db, 'categories', categoryId));
 
-                // Auto-update products to 'uncategorized'
                 for (let i = 0; i < affectedProducts.length; i += batchSize) {
                     const chunk = affectedProducts.slice(i, i + batchSize);
                     await Promise.all(chunk.map(p =>
@@ -240,21 +201,8 @@ export default function Menu() {
         setIsModalOpen(true);
     };
 
-    if (error) {
-        return (
-            <div className="flex-1 flex items-center justify-center">
-                <div className="text-center p-8 bg-red-500/10 border border-red-500/20 rounded-2xl max-w-md">
-                    <AlertCircle className="w-12 h-12 text-red-500 mb-4 mx-auto" />
-                    <h2 className="text-xl font-bold text-text-main mb-2">Error Loading Menu</h2>
-                    <p className="text-text-muted">{error}</p>
-                </div>
-            </div>
-        );
-    }
-
     return (
         <div className="space-y-4 md:space-y-8 animate-in fade-in slide-in-from-bottom-4 duration-700 px-2 sm:px-4 md:px-0 w-full overflow-hidden min-w-0">
-            {/* Stats Header */}
             <MenuStats
                 {...stats}
                 isAnalyticsMode={isAnalyticsMode}
@@ -269,9 +217,7 @@ export default function Menu() {
                 />
             ) : (
                 <>
-                    {/* Filters and Search - Global Search is in Header */}
                     <MenuFilters
-
                         categories={categories}
                         selectedCategory={selectedCategory}
                         onCategoryChange={setSelectedCategory}
@@ -290,7 +236,6 @@ export default function Menu() {
                         onDeleteCategory={handleDeleteCategory}
                     />
 
-                    {/* Menu Grid */}
                     {loading ? (
                         <MenuSkeleton />
                     ) : filteredItems.length === 0 ? (
@@ -328,8 +273,6 @@ export default function Menu() {
                 </>
             )}
 
-
-            {/* Add/Edit Modal */}
             {isModalOpen && (
                 <MenuModal
                     editingItem={editingItem}
@@ -339,7 +282,6 @@ export default function Menu() {
                 />
             )}
 
-            {/* Category Modal */}
             {isCategoryModalOpen && (
                 <CategoryModal
                     editingCategory={editingCategory}
@@ -348,7 +290,6 @@ export default function Menu() {
                 />
             )}
 
-            {/* Stock Detail Modal */}
             {isStockModalOpen && selectedStockItem && (
                 <StockDetailModal
                     item={selectedStockItem}
@@ -357,7 +298,6 @@ export default function Menu() {
                 />
             )}
 
-            {/* Universal Confirmation Modal */}
             <ConfirmationModal
                 isOpen={confirmModal.isOpen}
                 onClose={() => setConfirmModal(prev => ({ ...prev, isOpen: false }))}

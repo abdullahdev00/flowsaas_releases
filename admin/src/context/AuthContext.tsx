@@ -16,6 +16,7 @@ interface AuthContextType {
     shiftStart: string | null;
     shiftEnd: string | null;
     canAssignStaff: boolean;
+    staffRoleAccess: string[];
 }
 
 const AuthContext = createContext<AuthContextType>({
@@ -30,7 +31,8 @@ const AuthContext = createContext<AuthContextType>({
     walletBalance: 0,
     shiftStart: null,
     shiftEnd: null,
-    canAssignStaff: false
+    canAssignStaff: false,
+    staffRoleAccess: []
 });
 
 export const useAuth = () => useContext(AuthContext);
@@ -48,6 +50,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const [shiftStart, setShiftStart] = useState<string | null>(null);
     const [shiftEnd, setShiftEnd] = useState<string | null>(null);
     const [canAssignStaff, setCanAssignStaff] = useState(false);
+    const [staffRoleAccess, setStaffRoleAccess] = useState<string[]>([]);
 
     useEffect(() => {
         let authUnsubscribe: () => void;
@@ -73,6 +76,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
                         setShiftStart(data.shiftStart || '10:00');
                         setShiftEnd(data.shiftEnd || '22:00');
                         setCanAssignStaff(data.canAssignStaff || data.role === 'superadmin' || false);
+                        setStaffRoleAccess(data.staffRoleAccess || []);
                     } else {
                         // Handle case where user is authenticated but no doc exists (fallback to claims)
                         currentUser.getIdTokenResult().then(token => {
@@ -87,6 +91,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
                                 setWalletBalance(0);
                                 setShiftStart(null);
                                 setShiftEnd(null);
+                                setStaffRoleAccess([]);
                             } else {
                                 setIsAdmin(false);
                                 setRole(null);
@@ -123,7 +128,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     return (
         <AuthContext.Provider value={{
             user, isAdmin, role, permissions, categoryAccess, deliveryMethodAccess,
-            loading, name, walletBalance, shiftStart, shiftEnd, canAssignStaff
+            loading, name, walletBalance, shiftStart, shiftEnd, canAssignStaff, staffRoleAccess
         }}>
             {children}
         </AuthContext.Provider>

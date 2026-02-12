@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import {
     X, ChevronDown, ShoppingBag, Truck, Utensils, Smartphone, Tag,
     LayoutDashboard, Receipt, ChefHat, CreditCard, UserPlus, BarChart3, Settings,
-    Eye, EyeOff, Lock
+    Eye, EyeOff, Lock, Users, Ticket, Printer, Monitor, Activity, Tv, Boxes
 } from 'lucide-react';
 import type { Staff } from './types';
 
@@ -13,12 +13,20 @@ const ALL_PAGES = [
     { id: 'dispatch', label: 'Dispatch', icon: <Truck className="size-4" />, path: '/dispatch' },
     { id: 'order-taker', label: 'Order Taker', icon: <CreditCard className="size-4" />, path: '/order-taker' },
     { id: 'tables', label: 'Tables', icon: <Utensils className="size-4" />, path: '/tables' },
-    { id: 'menu', label: 'Menu Mgmt', icon: <Utensils className="size-4" />, path: '/menu-managment' },
+    { id: 'menu-managment', label: 'Menu Mgmt', icon: <Utensils className="size-4" />, path: '/menu-managment' },
+    { id: 'deals', label: 'Deals', icon: <Tag className="size-4" />, path: '/deals' },
+    { id: 'coupons', label: 'Coupons', icon: <Ticket className="size-4" />, path: '/coupons' },
+    { id: 'customers', label: 'Customers', icon: <Users className="size-4" />, path: '/customers' },
     { id: 'inventory', label: 'Inventory', icon: <ShoppingBag className="size-4" />, path: '/inventory' },
     { id: 'expenses', label: 'Expenses', icon: <Receipt className="size-4" />, path: '/expenses' },
+    { id: 'suppliers', label: 'Suppliers', icon: <Boxes className="size-4" />, path: '/suppliers' },
     { id: 'staff', label: 'Staff Admin', icon: <UserPlus className="size-4" />, path: '/staff' },
     { id: 'analytics', label: 'Analytics', icon: <BarChart3 className="size-4" />, path: '/analytics' },
     { id: 'settings', label: 'Settings', icon: <Settings className="size-4" />, path: '/settings' },
+    { id: 'receipt-settings', label: 'Receipts', icon: <Printer className="size-4" />, path: '/receipt-settings' },
+    { id: 'display-settings', label: 'Display', icon: <Monitor className="size-4" />, path: '/display-settings' },
+    { id: 'pickup-status', label: 'KDS Display', icon: <Tv className="size-4" />, path: '/pickup-status' },
+    { id: 'health', label: 'System Health', icon: <Activity className="size-4" />, path: '/health' },
 ];
 
 interface StaffModalProps {
@@ -45,7 +53,8 @@ export default function StaffModal({ isOpen, onClose, editingStaff, categories, 
         shiftStart: '10:00',
         shiftEnd: '22:00',
         walletBalance: 0 as number,
-        canAssignStaff: false
+        canAssignStaff: false,
+        staffRoleAccess: [] as string[]
     });
     const [showPassword, setShowPassword] = useState(false);
     const [isCustomRole, setIsCustomRole] = useState(false);
@@ -70,7 +79,8 @@ export default function StaffModal({ isOpen, onClose, editingStaff, categories, 
                 shiftStart: editingStaff.shiftStart || '10:00',
                 shiftEnd: editingStaff.shiftEnd || '22:00',
                 walletBalance: editingStaff.walletBalance || 0,
-                canAssignStaff: editingStaff.canAssignStaff || false
+                canAssignStaff: editingStaff.canAssignStaff || false,
+                staffRoleAccess: editingStaff.staffRoleAccess || []
             });
 
             if (isCustom) {
@@ -94,13 +104,38 @@ export default function StaffModal({ isOpen, onClose, editingStaff, categories, 
                 shiftStart: '10:00',
                 shiftEnd: '22:00',
                 walletBalance: 0,
-                canAssignStaff: false
+                canAssignStaff: false,
+                staffRoleAccess: []
             });
             setIsCustomRole(false);
             setCustomRoleValue('');
         }
         setErrors({});
     }, [editingStaff, isOpen]);
+
+    // Superadmin Auto-Override & Security Reset
+    useEffect(() => {
+        if (formData.role === 'superadmin') {
+            setFormData(prev => ({
+                ...prev,
+                permissions: ALL_PAGES.map(p => p.id),
+                canAssignStaff: true,
+                staffRoleAccess: ['superadmin', 'admin', 'manager', 'general_manager', 'cashier', 'waiter', 'chef', 'rider'],
+                deliveryMethodAccess: ['pickup', 'delivery', 'dine_in', 'kiosk'],
+                categoryAccess: categories.map(c => c.id)
+            }));
+        } else if (!editingStaff) {
+            // If switching AWAY from superadmin while creating NEW staff, reset to defaults
+            setFormData(prev => ({
+                ...prev,
+                permissions: [],
+                canAssignStaff: false,
+                staffRoleAccess: [],
+                deliveryMethodAccess: [],
+                categoryAccess: []
+            }));
+        }
+    }, [formData.role, categories, editingStaff]);
 
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
@@ -252,22 +287,19 @@ export default function StaffModal({ isOpen, onClose, editingStaff, categories, 
                                             className="w-full bg-surface-light border border-border-subtle rounded-xl p-4 text-text-main focus:border-primary outline-none transition-all font-bold text-sm appearance-none cursor-pointer [&>option]:bg-surface [&>option]:text-text-main"
                                         >
                                             <optgroup label="Standard Roles">
-                                                <option value="cashier">Standard Cashier</option>
-                                                <option value="waiter">Floor Staff / Waiter</option>
-                                                <option value="chef">Kitchen Staff / Chef</option>
-                                                <option value="rider">Delivery Personnel / Rider</option>
+                                                <option value="cashier">Cashier</option>
+                                                <option value="waiter">Waiter</option>
+                                                <option value="chef">Kitchen Staff</option>
+                                                <option value="rider">Rider</option>
                                             </optgroup>
                                             <optgroup label="Management">
-                                                <option value="admin">Restaurant Admin</option>
-                                                <option value="manager">Tactical Manager</option>
+                                                <option value="admin">Admin</option>
+                                                <option value="manager">Manager</option>
                                                 <option value="general_manager">General Manager</option>
-                                                <option value="floor_captain">Floor Captain</option>
-                                                <option value="accountant">Accountant / Auditor</option>
-                                                <option value="superadmin">Grand Executive (Superadmin)</option>
+                                                <option value="superadmin">Superadmin</option>
                                             </optgroup>
                                             <optgroup label="Other">
-                                                <option value="security">Security Personnel</option>
-                                                <option value="other">Custom Role (Type below)</option>
+                                                <option value="other">Custom Role</option>
                                             </optgroup>
                                         </select>
                                         <ChevronDown className="absolute right-4 top-1/2 -translate-y-1/2 size-4 text-text-muted pointer-events-none" />
@@ -370,7 +402,26 @@ export default function StaffModal({ isOpen, onClose, editingStaff, categories, 
 
                         {/* Permissions */}
                         <div className="space-y-4">
-                            <h3 className="text-[10px] font-black text-primary uppercase tracking-widest">Page Permissions</h3>
+                            <div className="flex items-center justify-between">
+                                <h3 className="text-[10px] font-black text-primary uppercase tracking-widest">Page Permissions</h3>
+                                <div className="flex gap-2">
+                                    <button
+                                        type="button"
+                                        onClick={() => setFormData({ ...formData, permissions: ALL_PAGES.map(p => p.id) })}
+                                        className="text-[8px] font-black text-primary hover:text-primary-dark uppercase tracking-tighter cursor-pointer"
+                                    >
+                                        Select All
+                                    </button>
+                                    <span className="text-text-muted opacity-20 text-[8px]">/</span>
+                                    <button
+                                        type="button"
+                                        onClick={() => setFormData({ ...formData, permissions: [] })}
+                                        className="text-[8px] font-black text-red-500 hover:text-red-600 uppercase tracking-tighter cursor-pointer"
+                                    >
+                                        Unselect All
+                                    </button>
+                                </div>
+                            </div>
                             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                                 {ALL_PAGES.map(perm => (
                                     <button
@@ -403,7 +454,26 @@ export default function StaffModal({ isOpen, onClose, editingStaff, categories, 
                         {/* Delivery Method Access - Only show if POS or Dispatch is selected */}
                         {(formData.permissions.includes('order-taker') || formData.permissions.includes('dispatch')) && (
                             <div className="space-y-4 animate-in fade-in slide-in-from-top-2">
-                                <h3 className="text-[10px] font-black text-primary uppercase tracking-widest">Delivery Method Access</h3>
+                                <div className="flex items-center justify-between">
+                                    <h3 className="text-[10px] font-black text-primary uppercase tracking-widest">Delivery Method Access</h3>
+                                    <div className="flex gap-2">
+                                        <button
+                                            type="button"
+                                            onClick={() => setFormData({ ...formData, deliveryMethodAccess: ['pickup', 'delivery', 'dine_in', 'kiosk'] })}
+                                            className="text-[8px] font-black text-primary hover:text-primary-dark uppercase tracking-tighter cursor-pointer"
+                                        >
+                                            Select All
+                                        </button>
+                                        <span className="text-text-muted opacity-20 text-[8px]">/</span>
+                                        <button
+                                            type="button"
+                                            onClick={() => setFormData({ ...formData, deliveryMethodAccess: [] })}
+                                            className="text-[8px] font-black text-red-500 hover:text-red-600 uppercase tracking-tighter cursor-pointer"
+                                        >
+                                            Unselect All
+                                        </button>
+                                    </div>
+                                </div>
                                 <div className="grid grid-cols-2 gap-2">
                                     {[
                                         { id: 'pickup', label: 'Pickup', icon: <ShoppingBag className="size-4" /> },
@@ -437,7 +507,26 @@ export default function StaffModal({ isOpen, onClose, editingStaff, categories, 
                         {/* Sector Access - Only show if Kitchen or POS is selected */}
                         {(formData.permissions.includes('kitchen') || formData.permissions.includes('order-taker')) && (
                             <div className="space-y-4 animate-in fade-in slide-in-from-top-2">
-                                <h3 className="text-[10px] font-black text-primary uppercase tracking-widest">Sector Access (Categories)</h3>
+                                <div className="flex items-center justify-between">
+                                    <h3 className="text-[10px] font-black text-primary uppercase tracking-widest">Sector Access (Categories)</h3>
+                                    <div className="flex gap-2">
+                                        <button
+                                            type="button"
+                                            onClick={() => setFormData({ ...formData, categoryAccess: categories.map(c => c.id) })}
+                                            className="text-[8px] font-black text-primary hover:text-primary-dark uppercase tracking-tighter cursor-pointer"
+                                        >
+                                            Select All
+                                        </button>
+                                        <span className="text-text-muted opacity-20 text-[8px]">/</span>
+                                        <button
+                                            type="button"
+                                            onClick={() => setFormData({ ...formData, categoryAccess: [] })}
+                                            className="text-[8px] font-black text-red-500 hover:text-red-600 uppercase tracking-tighter cursor-pointer"
+                                        >
+                                            Unselect All
+                                        </button>
+                                    </div>
+                                </div>
                                 <div className="grid grid-cols-2 gap-2">
                                     {categories.map(cat => (
                                         <button
@@ -465,30 +554,85 @@ export default function StaffModal({ isOpen, onClose, editingStaff, categories, 
                     </div>
 
                     {/* Advanced Permissions */}
-                    <div className="space-y-4 pt-6 border-t border-border-subtle">
-                        <h3 className="text-[10px] font-black text-primary uppercase tracking-widest">Advanced Platform Permissions</h3>
-                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                            <button
-                                type="button"
-                                onClick={() => setFormData({ ...formData, canAssignStaff: !formData.canAssignStaff })}
-                                className={`flex items-center gap-4 p-4 rounded-2xl border transition-all cursor-pointer ${formData.canAssignStaff
-                                    ? 'bg-primary/10 border-primary shadow-lg shadow-primary/5'
-                                    : 'bg-surface-light border-border-subtle text-text-muted hover:border-primary/40'
-                                    }`}
-                            >
-                                <div className={`size-10 rounded-xl flex items-center justify-center transition-all ${formData.canAssignStaff ? 'bg-primary text-black' : 'bg-dark/40 text-primary'}`}>
-                                    <UserPlus className="size-5" />
-                                </div>
-                                <div className="flex-1 text-left">
-                                    <p className={`text-[10px] font-black uppercase tracking-widest ${formData.canAssignStaff ? 'text-primary' : 'text-text-main'}`}>Manage Staff Assignments</p>
-                                    <p className="text-[9px] text-text-muted opacity-60">Allows assigning waiters/riders to orders on POS</p>
-                                </div>
-                                <div className={`size-6 rounded-full border flex items-center justify-center transition-all ${formData.canAssignStaff ? 'bg-primary border-primary text-black' : 'border-border-subtle'}`}>
-                                    {formData.canAssignStaff && <Tag className="size-3" />}
-                                </div>
-                            </button>
+                    {(formData.permissions.includes('order-taker') || formData.permissions.includes('dispatch')) && (
+                        <div className="space-y-4 pt-6 border-t border-border-subtle animate-in slide-in-from-top-4">
+                            <h3 className="text-[10px] font-black text-primary uppercase tracking-widest">Advanced Platform Permissions</h3>
+                            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                                <button
+                                    type="button"
+                                    onClick={() => setFormData({ ...formData, canAssignStaff: !formData.canAssignStaff })}
+                                    className={`flex items-center gap-4 p-4 rounded-2xl border transition-all cursor-pointer ${formData.canAssignStaff
+                                        ? 'bg-primary/10 border-primary shadow-lg shadow-primary/5'
+                                        : 'bg-surface-light border-border-subtle text-text-muted hover:border-primary/40'
+                                        }`}
+                                >
+                                    <div className={`size-10 rounded-xl flex items-center justify-center transition-all ${formData.canAssignStaff ? 'bg-primary text-black' : 'bg-dark/40 text-primary'}`}>
+                                        <UserPlus className="size-5" />
+                                    </div>
+                                    <div className="flex-1 text-left">
+                                        <p className={`text-[10px] font-black uppercase tracking-widest ${formData.canAssignStaff ? 'text-primary' : 'text-text-main'}`}>Manage Staff Assignments</p>
+                                        <p className="text-[9px] text-text-muted opacity-60">Allows assigning waiters/riders to orders on POS</p>
+                                    </div>
+                                    <div className={`size-6 rounded-full border flex items-center justify-center transition-all ${formData.canAssignStaff ? 'bg-primary border-primary text-black' : 'border-border-subtle'}`}>
+                                        {formData.canAssignStaff && <Tag className="size-3" />}
+                                    </div>
+                                </button>
+
+                                {/* Staff Role Access - Only show if canAssignStaff is true */}
+                                {formData.canAssignStaff && (
+                                    <div className="space-y-4 animate-in fade-in slide-in-from-left-2">
+                                        <div className="flex items-center justify-between">
+                                            <div>
+                                                <h3 className="text-[10px] font-black text-primary uppercase tracking-widest">Permitted Staff Roles</h3>
+                                                <p className="text-[9px] text-text-muted italic px-1 -mt-0.5">Which staff roles can this member see/assign?</p>
+                                            </div>
+                                            <div className="flex gap-2">
+                                                <button
+                                                    type="button"
+                                                    disabled={formData.role === 'superadmin'}
+                                                    onClick={() => setFormData({ ...formData, staffRoleAccess: ['superadmin', 'admin', 'manager', 'general_manager', 'cashier', 'waiter', 'chef', 'rider'] })}
+                                                    className="text-[8px] font-black text-primary hover:text-primary-dark uppercase tracking-tighter cursor-pointer disabled:opacity-30"
+                                                >
+                                                    Select All
+                                                </button>
+                                                <span className="text-text-muted opacity-20 text-[8px]">/</span>
+                                                <button
+                                                    type="button"
+                                                    disabled={formData.role === 'superadmin'}
+                                                    onClick={() => setFormData({ ...formData, staffRoleAccess: [] })}
+                                                    className="text-[8px] font-black text-red-500 hover:text-red-600 uppercase tracking-tighter cursor-pointer disabled:opacity-30"
+                                                >
+                                                    Unselect All
+                                                </button>
+                                            </div>
+                                        </div>
+                                        <div className="flex flex-wrap gap-2">
+                                            {['superadmin', 'admin', 'manager', 'general_manager', 'cashier', 'waiter', 'chef', 'rider'].map(roleId => (
+                                                <button
+                                                    key={roleId}
+                                                    type="button"
+                                                    disabled={formData.role === 'superadmin'}
+                                                    onClick={() => {
+                                                        const current = formData.staffRoleAccess || [];
+                                                        const updated = current.includes(roleId)
+                                                            ? current.filter(r => r !== roleId)
+                                                            : [...current, roleId];
+                                                        setFormData({ ...formData, staffRoleAccess: updated });
+                                                    }}
+                                                    className={`px-3 py-2 rounded-lg border text-[9px] font-black uppercase tracking-widest transition-all cursor-pointer disabled:cursor-not-allowed ${formData.staffRoleAccess?.includes(roleId)
+                                                        ? 'bg-primary border-primary text-black'
+                                                        : 'bg-surface-light border-border-subtle text-text-muted hover:border-primary/40'
+                                                        }`}
+                                                >
+                                                    {roleId === 'chef' ? 'Kitchen Staff' : roleId.replace('_', ' ')}
+                                                </button>
+                                            ))}
+                                        </div>
+                                    </div>
+                                )}
+                            </div>
                         </div>
-                    </div>
+                    )}
                 </div>
 
                 <div className="p-6 border-t border-border-subtle flex justify-end gap-3 bg-dark/20 z-10 text-white">

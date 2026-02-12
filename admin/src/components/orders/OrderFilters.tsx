@@ -34,7 +34,7 @@ export default function OrderFilters({
 
     const methods = ['All', 'Delivery', 'Pickup', 'Dine In', 'Kiosk'];
     const statuses = ['All', 'waiting_payment', 'pending', 'cooking', 'ready', 'out_for_delivery', 'completed', 'returned', 'cancelled'];
-    const timeRanges = ['Last 12 Hours', 'Last 24 Hours', 'Yesterday', 'Last 7 Days', 'Last 30 Days', 'All Time'];
+    const timeRanges = ['Last 12 Hours', 'Last 16 Hours', 'Last 24 Hours', 'Yesterday', 'Last 7 Days', 'Last 30 Days', 'All Time'];
     const paymentStatuses = ['All', 'Paid', 'Unpaid', 'Ledger'];
 
     return (

@@ -76,7 +76,7 @@ const ActionMenu = ({
                             <span className="text-[9px] font-black uppercase tracking-wider italic">Time Window</span>
                         </div>
                         <div className="flex bg-surface-light p-1 rounded-lg border border-border-subtle">
-                            {[12, 24].map(h => (
+                            {[12, 16, 24].map(h => (
                                 <button
                                     key={h}
                                     onClick={() => setPulseHours(h)}
