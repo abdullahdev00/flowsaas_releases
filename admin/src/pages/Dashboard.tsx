@@ -1,104 +1,84 @@
 import { useState, useEffect, useMemo } from 'react';
-import { collection, query, onSnapshot, orderBy, doc, Timestamp, where, limit } from 'firebase/firestore';
+import { onSnapshot, doc } from 'firebase/firestore';
 import { db } from '../firebase';
 import {
     Calendar, Wallet, DollarSign, Receipt, ShoppingBag, Users, LineChart, Star, TrendingUp,
-    Utensils, ClipboardList, Activity, Zap, RefreshCw
+    Utensils, ClipboardList, Activity, Zap, RefreshCw, Clock
 } from 'lucide-react';
 import { useConfig } from '../context/ConfigContext';
+import { useOrderStore } from '../store/useOrderStore';
+import { useMenuStore } from '../store/useMenuStore';
+import { useAuth } from '../context/AuthContext';
 
 export default function Dashboard() {
-    const [recentOrders, setRecentOrders] = useState<any[]>([]);
-    const [last24hOrders, setLast24hOrders] = useState<any[]>([]);
-    const [products, setProducts] = useState<any[]>([]);
-    const [deals, setDeals] = useState<any[]>([]);
+    // 🌍 Shared Stores integration
+    const { orders: storeOrders, loading: storeOrdersLoading, sync: syncOrders, unsync: unsyncOrders, pulseHours, setPulseHours } = useOrderStore();
+    const { products, deals, loading: menuLoading, sync: syncMenu, unsync: syncUnsyncMenu } = useMenuStore();
+    const { user, role, permissions, categoryAccess, deliveryMethodAccess } = useAuth();
+
+    // 📊 Local Stats
     const [yesterdayStats, setYesterdayStats] = useState<any>(null);
-    const [loading, setLoading] = useState(true);
     const { branding } = useConfig();
 
     useEffect(() => {
-        setLoading(true);
+        // 1. Sync Orders (shared listener)
+        syncOrders('dashboard', {
+            user,
+            role,
+            permissions,
+            categoryAccess,
+            deliveryMethodAccess
+        });
 
+        // 2. Sync Menu Metadata (shared listener)
+        syncMenu('dashboard');
+
+        // 3. Yesterday's Stats (Specific for Dashboard)
         const now = new Date();
         const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
         const startOfYesterday = new Date(startOfToday.getTime() - 24 * 60 * 60 * 1000);
-        const startOf24h = new Date(now.getTime() - 24 * 60 * 60 * 1000);
+        const dateToId = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 
-        const dateToId = (d: Date) => {
-            return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-        };
-
-        // 1. Fetch Yesterday's Stats from Vault (Fixed: 1 Read)
-        const yesterdayId = dateToId(startOfYesterday);
-        const unsubscribeVault = onSnapshot(doc(db, 'analytics_vault', yesterdayId), (docSnap) => {
-            if (docSnap.exists()) {
-                setYesterdayStats(docSnap.data());
-            }
-        });
-
-        // 2. Trailing 24h Orders for LIVE Stats
-        const trailing24hQuery = query(
-            collection(db, 'orders'),
-            where('createdAt', '>=', Timestamp.fromDate(startOf24h)),
-            orderBy('createdAt', 'desc')
-        );
-        const unsubscribe24h = onSnapshot(trailing24hQuery, (snapshot) => {
-            setLast24hOrders(snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() })));
-            setLoading(false);
-        });
-
-        // 3. Recent Orders for Table (Fixed: 5 Reads ONLY)
-        const recentQuery = query(
-            collection(db, 'orders'),
-            orderBy('createdAt', 'desc'),
-            limit(5)
-        );
-        const unsubscribeRecent = onSnapshot(recentQuery, (snapshot) => {
-            setRecentOrders(snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() })));
-        });
-
-        const unsubscribeProducts = onSnapshot(query(collection(db, 'products')), (snapshot) => {
-            setProducts(snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() })));
-        });
-
-        const unsubscribeDeals = onSnapshot(query(collection(db, 'deals')), (snapshot) => {
-            setDeals(snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() })));
+        const unsubscribeVault = onSnapshot(doc(db, 'analytics_vault', dateToId(startOfYesterday)), (docSnap) => {
+            if (docSnap.exists()) setYesterdayStats(docSnap.data());
         });
 
         return () => {
-            unsubscribe24h();
-            unsubscribeRecent();
-            unsubscribeProducts();
-            unsubscribeDeals();
+            unsyncOrders('dashboard');
+            syncUnsyncMenu('dashboard');
             unsubscribeVault();
         };
-    }, []);
+    }, [user, role, permissions, categoryAccess, deliveryMethodAccess, pulseHours]);
+
+    // Computed: Recent Orders (No extra query)
+    const recentOrders = useMemo(() => storeOrders.slice(0, 5), [storeOrders]);
 
     const stats = useMemo(() => {
         const now = new Date();
 
-        // Calculate Unprocessed from last 24h
-        const unprocessedLast24h = last24hOrders.filter((o: any) => {
+        // Calculate Unprocessed from store orders
+        const unprocessedPulse = storeOrders.filter((o: any) => {
             return o.status === 'pending' || o.status === 'verifying';
         }).length;
 
         const activeRevenueStatuses = ['completed', 'preparing', 'shipped', 'ready', 'out_for_delivery', 'cooking'];
-        const rollingSales = last24hOrders.filter((o: any) => activeRevenueStatuses.includes(o.status)).reduce((sum: number, o: any) => sum + (o.total || 0), 0);
+        const rollingSales = storeOrders.filter((o: any) => activeRevenueStatuses.includes(o.status)).reduce((sum: number, o: any) => sum + (o.total || 0), 0);
 
-        // Use Vault for yesterday's stats (for trend comparison)
+        // Use Vault for yesterday's stats
         const yesterdaySales = Number(yesterdayStats?.totals?.revenue) || 0;
         const salesTrend = yesterdaySales > 0 ? Math.round(((rollingSales - yesterdaySales) / yesterdaySales) * 100) : 0;
 
-        // Active Operations (Overall Health from orders in the system)
+        // Active Operations
         const activeStatuses = ['cooking', 'verifying', 'ready', 'preparing', 'shipped', 'out_for_delivery'];
-        const activeCount = last24hOrders.filter((o: any) => activeStatuses.includes(o.status)).length;
+        const activeCount = storeOrders.filter((o: any) => activeStatuses.includes(o.status)).length;
 
-        // Dynamic 24-Hour Velocity Chart (Order Counts)
-        const segments = [20, 16, 12, 8, 4, 0].map(hoursAgo => {
-            const end = new Date(now.getTime() - (hoursAgo * 60 * 60 * 1000));
-            const start = new Date(end.getTime() - (4 * 60 * 60 * 1000));
+        // Dynamic Velocity Chart
+        const segmentHours = pulseHours / 6;
+        const segments = [5 * segmentHours, 4 * segmentHours, 3 * segmentHours, 2 * segmentHours, 1 * segmentHours, 0].map(hAgo => {
+            const end = new Date(now.getTime() - (hAgo * 60 * 60 * 1000));
+            const start = new Date(end.getTime() - (segmentHours * 60 * 60 * 1000));
 
-            const count = last24hOrders.filter((o: any) => {
+            const count = storeOrders.filter((o: any) => {
                 const time = (o.createdAt?.seconds) ? o.createdAt.seconds * 1000 : Date.now();
                 return time >= start.getTime() && time < end.getTime();
             }).length;
@@ -113,31 +93,24 @@ export default function Dashboard() {
 
         return {
             revenue: `${rollingSales.toLocaleString('en-US', { minimumFractionDigits: 0 })}`,
-            trend: salesTrend >= 0 ? `+${salesTrend}% from yesterday` : `${salesTrend}% from yesterday`,
-            unprocessed: unprocessedLast24h,
-            volume: last24hOrders.length,
+            trend: salesTrend >= 0 ? `+${salesTrend}% vs Yesterday` : `${salesTrend}% vs Yesterday`,
+            unprocessed: unprocessedPulse,
+            volume: storeOrders.length,
             activeNow: activeCount,
             hourlyData: chartData
         };
-    }, [last24hOrders, yesterdayStats]);
-
-
+    }, [storeOrders, yesterdayStats, pulseHours]);
 
     const trendingItems = useMemo(() => {
         const itemCounts: any = {};
-        const itemRegistry: any = {}; // To store the latest title/image seen in orders as fallback
+        const itemRegistry: any = {};
 
-        last24hOrders.forEach(order => {
+        storeOrders.forEach(order => {
             order.items?.forEach((item: any) => {
                 const id = item.id;
                 itemCounts[id] = (itemCounts[id] || 0) + (item.quantity || 1);
-
-                // Keep track of metadata from orders just in case
                 if (item.title && !itemRegistry[id]) {
-                    itemRegistry[id] = {
-                        title: item.title,
-                        image: item.imageUrl
-                    };
+                    itemRegistry[id] = { title: item.title, image: item.imageUrl };
                 }
             });
         });
@@ -157,9 +130,9 @@ export default function Dashboard() {
             })
             .sort((a, b) => b.count - a.count)
             .slice(0, 3);
-    }, [last24hOrders, products, deals]);
+    }, [storeOrders, products, deals]);
 
-    if (loading) {
+    if (storeOrdersLoading || menuLoading) {
         return (
             <div className="flex flex-col gap-8 w-full animate-pulse">
                 <div className="h-20 bg-surface rounded-2xl border border-border-subtle"></div>
@@ -182,7 +155,24 @@ export default function Dashboard() {
                     <h1 className="text-2xl md:text-3xl font-black text-text-main uppercase tracking-tight">Daily Overview</h1>
                     <p className="text-text-muted text-xs md:text-sm">Real-time performance at {branding.restaurantName}.</p>
                 </div>
-                <div className="flex items-center gap-3 w-full md:w-auto">
+                <div className="flex flex-wrap items-center gap-3 w-full md:w-auto">
+                    {/* Pulse Selector */}
+                    <div className="flex items-center gap-1 bg-surface border border-border-subtle rounded-2xl p-1 shadow-sm">
+                        <div className="px-2 text-[9px] font-black text-text-muted uppercase tracking-tighter border-r border-border-subtle mr-1 flex items-center gap-1">
+                            <Clock size={12} className="text-primary" />
+                            Pulse
+                        </div>
+                        {[12, 16, 24].map((h) => (
+                            <button
+                                key={h}
+                                onClick={() => setPulseHours(h)}
+                                className={`px-4 py-2 rounded-xl text-[10px] font-black transition-all cursor-pointer ${pulseHours === h ? 'bg-primary text-surface shadow-md' : 'text-text-muted hover:text-text-main'}`}
+                            >
+                                {h}H
+                            </button>
+                        ))}
+                    </div>
+
                     <div className="flex-1 md:flex-none flex items-center gap-2 px-4 py-3 bg-surface border border-border-subtle rounded-2xl text-[10px] md:text-xs font-black text-text-main uppercase tracking-widest">
                         <Calendar className="text-primary text-xl" size={20} />
                         {new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}
@@ -195,7 +185,7 @@ export default function Dashboard() {
                 <StatCard
                     icon={<Wallet size={48} />}
                     iconLabel={<DollarSign size={16} />}
-                    label="24h Revenue"
+                    label={`${pulseHours}h Revenue`}
                     value={`${stats.revenue}`}
                     trend={stats.trend}
                     color="primary"
@@ -205,15 +195,15 @@ export default function Dashboard() {
                     iconLabel={<Receipt size={16} />}
                     label="Unprocessed"
                     value={stats.unprocessed.toString()}
-                    trend="Last 24 Hours Only"
+                    trend={`Last ${pulseHours} Hours Only`}
                     color="blue-500"
                 />
                 <StatCard
                     icon={<ClipboardList size={48} />}
                     iconLabel={<Zap size={16} />}
-                    label="24h Volume"
+                    label={`${pulseHours}h Volume`}
                     value={stats.volume.toString()}
-                    trend="Orders in Last 24h"
+                    trend={`Orders in Last ${pulseHours}h`}
                     color="orange-500"
                 />
                 <StatCard

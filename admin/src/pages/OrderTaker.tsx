@@ -528,29 +528,24 @@ export default function OrderTaker() {
     const filteredItems = useMemo(() => {
         return menuItems
             .filter(item => {
-                // Security & Category Check
-                // 1. If it's a deal, always show
-                if (item.category === 'deals') return true;
-
-                // 2. If it has a category, check for access
-                if (item.category && role !== 'superadmin') {
+                // Security & Category Access Check (Deals are always public)
+                if (item.category !== 'deals' && role !== 'superadmin') {
                     const hasCategoryAccess = !categoryAccess || categoryAccess.length === 0 ||
                         categoryAccess.includes(item.category) ||
                         categories.find(c => c.label === item.category && categoryAccess.includes(c.id));
                     if (!hasCategoryAccess) return false;
                 }
 
-                // 3. If selectedCategory is NOT 'all', it MUST match exactly
-                // Note: We check if it matches either the category ID or the category Label
+                // 2. Category Filter
                 if (selectedCategory !== 'all') {
                     const selectedCatObj = categories.find(c => c.id === selectedCategory);
                     const matchesId = item.category === selectedCategory;
                     const matchesLabel = selectedCatObj && item.category === selectedCatObj.label;
-                    
+
                     if (!matchesId && !matchesLabel) return false;
                 }
 
-                // 4. Search Query match
+                // 3. Search Query match
                 return item.title.toLowerCase().includes(searchQuery.toLowerCase());
             })
             .sort((a, b) => {
@@ -1203,95 +1198,98 @@ export default function OrderTaker() {
     };
 
     return (
-        <div className={`
-            ${isFullScreen
-                ? 'fixed inset-0 z-[9999] bg-dark p-2 lg:p-6 flex flex-col lg:grid lg:grid-cols-[1fr_350px] xxl:grid-cols-[1fr_450px] h-[100dvh] w-screen overflow-hidden'
-                : 'flex flex-col lg:grid lg:grid-cols-[1fr_350px] xxl:grid-cols-[1fr_400px] h-full lg:h-[calc(100vh-120px)] pb-10 lg:pb-0'
-            }
-            gap-2 lg:gap-6 animate-in fade-in slide-in-from-bottom-4 duration-700 w-full max-w-full overflow-hidden no-scrollbar
-        `}>
+        <>
             <MobileTabSwitcher activeTab={activeTab} setActiveTab={setActiveTab} cartCount={cart.length} />
 
-            {/* Products Side */}
-            <div className={`flex-1 lg:flex-none flex flex-col gap-2 lg:gap-6 overflow-hidden px-2 lg:px-0 min-w-0 ${activeTab === 'cart' ? 'hidden lg:flex' : 'flex'} relative`}>
-                {!stationConfig.hideHeader ? (
-                    <PosHeader
+            <div className={`
+                ${isFullScreen
+                    ? 'fixed inset-0 z-[9999] bg-dark p-2 lg:p-6 flex flex-col lg:grid lg:grid-cols-[1fr_350px] xxl:grid-cols-[1fr_450px] h-[100dvh] w-screen overflow-hidden'
+                    : 'flex flex-col lg:grid lg:grid-cols-[1fr_350px] xxl:grid-cols-[1fr_400px] h-full lg:h-[calc(100vh-120px)] pb-10 lg:pb-0'
+                }
+                gap-2 lg:gap-6 animate-in fade-in slide-in-from-bottom-4 duration-700 w-full max-w-full overflow-hidden no-scrollbar no-print
+            `}>
+
+                {/* Products Side */}
+                <div className={`flex-1 lg:flex-none flex flex-col gap-2 lg:gap-6 overflow-hidden px-2 lg:px-0 min-w-0 ${activeTab === 'cart' ? 'hidden lg:flex' : 'flex'} relative`}>
+                    {!stationConfig.hideHeader ? (
+                        <PosHeader
+                            orderType={orderType}
+                            setOrderType={setOrderType}
+                            tableNumber={tableNumber}
+                            setTableNumber={setTableNumber}
+                            tables={tables}
+                            selectedCustomer={selectedCustomer}
+                            setSelectedCustomer={setSelectedCustomer}
+                            customerSearchQuery={customerSearchQuery}
+                            setCustomerSearchQuery={setCustomerSearchQuery}
+                            onSearchCustomers={handleSearchCustomers}
+                            isCustomerLoading={isCustomerLoading}
+                            showCustomerSearch={showCustomerSearch}
+                            setShowCustomerSearch={setShowCustomerSearch}
+                            filteredCustomers={allCustomers}
+                            formData={formData}
+                            setFormData={setFormData}
+                            searchRef={searchRef as React.RefObject<HTMLDivElement>}
+                            onShowActiveOrders={() => setShowActiveOrdersModal(true)}
+                            activeOrdersCount={activeOrders.length}
+                            onShowServeQueue={() => setShowServeQueue(true)}
+                            readyOrdersCount={readyOrdersCount}
+                            isEditing={!!editingOrderId}
+                            onCancelEdit={handleCancelEdit}
+                            isFullScreen={isFullScreen}
+                            setIsFullScreen={setIsFullScreen}
+                            isDetailsHidden={isDetailsHidden}
+                            setIsDetailsHidden={setIsDetailsHidden}
+                            stationConfig={stationConfig}
+                            onOpenSettings={() => setShowStationSettings(true)}
+                            restaurantSettings={settings}
+                            deliveryMethodAccess={deliveryMethodAccess}
+                            onCreateCustomer={handleCreateCustomer}
+                            isCreatingCustomer={isCreatingCustomer}
+                            onUpdateCustomer={handleUpdateCustomer}
+                            isUpdatingCustomer={isUpdatingCustomer}
+                            customerActionStatus={customerActionStatus}
+                            onShowWallet={() => setShowWalletModal(true)}
+                            canAssignStaff={canAssignStaff}
+                        />
+                    ) : (
+                        <button onClick={() => setShowStationSettings(true)} className="absolute top-2 right-2 z-50 size-10 bg-primary/20 backdrop-blur-md border border-primary/20 rounded-full flex items-center justify-center text-primary hover:bg-primary/30 transition-all cursor-pointer shadow-xl shadow-primary/10" title="Open Station Settings (Header Hidden)"><SettingsIcon size={20} className="animate-pulse" /></button>
+                    )}
+                    <ProductMenu categories={filteredCategories} selectedCategory={selectedCategory} setSelectedCategory={setSelectedCategory} filteredItems={filteredItems} addToCart={addToCart} hideCategories={stationConfig.hideCategories} itemCardDesign={stationConfig.itemCardDesign || 'classic'} />
+                </div>
+                <div className={`flex-1 lg:flex-none w-full lg:w-auto bg-surface rounded-2xl lg:rounded-[2.5rem] border border-border-subtle flex flex-col overflow-hidden shadow-2xl relative ${activeTab === 'menu' ? 'hidden lg:flex' : 'flex'}`}>
+                    <CartSection
+                        cart={cart}
+                        setCart={setCart}
+                        updateQuantity={updateQuantity}
+                        addToCart={addToCart}
                         orderType={orderType}
-                        setOrderType={setOrderType}
                         tableNumber={tableNumber}
-                        setTableNumber={setTableNumber}
-                        tables={tables}
+                        subtotal={subtotal}
+                        tax={tax}
+                        taxPercentage={settings?.taxPercentage ?? 0}
+                        deliveryFee={deliveryFee}
+                        packagingCharges={packagingCharges}
+                        total={total}
+                        handlePlaceOrder={handlePlaceOrder}
+                        isPlacing={isPlacing}
+                        orderSuccess={orderSuccess}
+                        isPaid={isPaid}
+                        setIsPaid={setIsPaid}
+                        paymentMethod={paymentMethod}
+                        setPaymentMethod={setPaymentMethod}
                         selectedCustomer={selectedCustomer}
-                        setSelectedCustomer={setSelectedCustomer}
-                        customerSearchQuery={customerSearchQuery}
-                        setCustomerSearchQuery={setCustomerSearchQuery}
-                        onSearchCustomers={handleSearchCustomers}
-                        isCustomerLoading={isCustomerLoading}
-                        showCustomerSearch={showCustomerSearch}
-                        setShowCustomerSearch={setShowCustomerSearch}
-                        filteredCustomers={allCustomers}
-                        formData={formData}
-                        setFormData={setFormData}
-                        searchRef={searchRef as React.RefObject<HTMLDivElement>}
-                        onShowActiveOrders={() => setShowActiveOrdersModal(true)}
-                        activeOrdersCount={activeOrders.length}
-                        onShowServeQueue={() => setShowServeQueue(true)}
-                        readyOrdersCount={readyOrdersCount}
                         isEditing={!!editingOrderId}
-                        onCancelEdit={handleCancelEdit}
-                        isFullScreen={isFullScreen}
-                        setIsFullScreen={setIsFullScreen}
-                        isDetailsHidden={isDetailsHidden}
-                        setIsDetailsHidden={setIsDetailsHidden}
+                        onOpenPrintSettings={() => setShowPrintSettings(true)}
                         stationConfig={stationConfig}
-                        onOpenSettings={() => setShowStationSettings(true)}
-                        restaurantSettings={settings}
-                        deliveryMethodAccess={deliveryMethodAccess}
-                        onCreateCustomer={handleCreateCustomer}
-                        isCreatingCustomer={isCreatingCustomer}
-                        onUpdateCustomer={handleUpdateCustomer}
-                        isUpdatingCustomer={isUpdatingCustomer}
-                        customerActionStatus={customerActionStatus}
-                        onShowWallet={() => setShowWalletModal(true)}
-                        canAssignStaff={canAssignStaff}
+                        assignToMe={assignToMe}
+                        setAssignToMe={setAssignToMe}
+                        onOpenAdjustments={() => setShowChargeAdjustmentModal(true)}
+                        isManualTax={manualAdjustments.tax !== null}
+                        isManualDelivery={manualAdjustments.deliveryFee !== null}
+                        isManualPackaging={manualAdjustments.packagingCharges !== null}
                     />
-                ) : (
-                    <button onClick={() => setShowStationSettings(true)} className="absolute top-2 right-2 z-50 size-10 bg-primary/20 backdrop-blur-md border border-primary/20 rounded-full flex items-center justify-center text-primary hover:bg-primary/30 transition-all cursor-pointer shadow-xl shadow-primary/10" title="Open Station Settings (Header Hidden)"><SettingsIcon size={20} className="animate-pulse" /></button>
-                )}
-                <ProductMenu categories={filteredCategories} selectedCategory={selectedCategory} setSelectedCategory={setSelectedCategory} filteredItems={filteredItems} addToCart={addToCart} hideCategories={stationConfig.hideCategories} itemCardDesign={stationConfig.itemCardDesign || 'classic'} />
-            </div>
-            <div className={`flex-1 lg:flex-none w-full lg:w-auto bg-surface rounded-2xl lg:rounded-[2.5rem] border border-border-subtle flex flex-col overflow-hidden shadow-2xl relative ${activeTab === 'menu' ? 'hidden lg:flex' : 'flex'}`}>
-                <CartSection
-                    cart={cart}
-                    setCart={setCart}
-                    updateQuantity={updateQuantity}
-                    addToCart={addToCart}
-                    orderType={orderType}
-                    tableNumber={tableNumber}
-                    subtotal={subtotal}
-                    tax={tax}
-                    taxPercentage={settings?.taxPercentage ?? 0}
-                    deliveryFee={deliveryFee}
-                    packagingCharges={packagingCharges}
-                    total={total}
-                    handlePlaceOrder={handlePlaceOrder}
-                    isPlacing={isPlacing}
-                    orderSuccess={orderSuccess}
-                    isPaid={isPaid}
-                    setIsPaid={setIsPaid}
-                    paymentMethod={paymentMethod}
-                    setPaymentMethod={setPaymentMethod}
-                    selectedCustomer={selectedCustomer}
-                    isEditing={!!editingOrderId}
-                    onOpenPrintSettings={() => setShowPrintSettings(true)}
-                    stationConfig={stationConfig}
-                    assignToMe={assignToMe}
-                    setAssignToMe={setAssignToMe}
-                    onOpenAdjustments={() => setShowChargeAdjustmentModal(true)}
-                    isManualTax={manualAdjustments.tax !== null}
-                    isManualDelivery={manualAdjustments.deliveryFee !== null}
-                    isManualPackaging={manualAdjustments.packagingCharges !== null}
-                />
+                </div>
             </div>
             {isPrinting && lastPlacedOrder && (
                 <OrderReceipts
@@ -1392,6 +1390,6 @@ export default function OrderTaker() {
                 setIsPersistent={setPersistentAdjustments}
                 orderType={orderType}
             />
-        </div>
+        </>
     );
 }

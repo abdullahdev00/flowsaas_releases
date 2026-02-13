@@ -1,12 +1,10 @@
 import { useState } from 'react';
 import { useConfig } from '../context/ConfigContext';
-import { getOrConnectPrinter, sendToPrinter, openCashDrawer } from '../utils/printer';
+import { getOrConnectPrinter, sendToPrinter, PRINTER_COMMANDS, mergeUint8Arrays } from '../utils/printer';
 import { generateThermalReceiptData } from '../components/orders/ThermalReceipt';
 
 /**
  * Reusable hook for thermal printing.
- * Handles setting the active order and triggering the window.print() after a short delay
- * to ensure the DOM is updated for the print dialog.
  */
 export const useThermalPrint = () => {
     const { features, settings, receiptSettings } = useConfig();
@@ -21,23 +19,40 @@ export const useThermalPrint = () => {
         setActivePrintType(type);
         setIsPrinting(true);
 
-        // Check if direct printing is enabled in features
+        // Check if direct printing is enabled
         if (features.directPrinting) {
             try {
                 const port = await getOrConnectPrinter();
                 if (port) {
+                    const dataParts: Uint8Array[] = [PRINTER_COMMANDS.INIT];
+
+                    // 1. Customer Receipt Logic
                     if (type === 'customer' || type === 'all') {
-                        // Open Cash Drawer first
-                        await openCashDrawer(port);
+                        // Prepend Cash Drawer pulse to the same job
+                        dataParts.push(PRINTER_COMMANDS.CASH_DRAWER);
 
                         const customerData = await generateThermalReceiptData(order, settings, receiptSettings, 'customer');
-                        await sendToPrinter(port, customerData);
+                        dataParts.push(customerData);
+
+                        // Add Feed and Cut after customer receipt
+                        dataParts.push(PRINTER_COMMANDS.FEED_3);
+                        dataParts.push(PRINTER_COMMANDS.CUT);
                     }
 
+                    // 2. KOT Logic
                     if (type === 'kot' || type === 'all') {
                         const kotData = await generateThermalReceiptData(order, settings, receiptSettings, 'kot');
-                        await sendToPrinter(port, kotData);
+                        dataParts.push(kotData);
+
+                        // Add Feed and Cut after KOT
+                        dataParts.push(PRINTER_COMMANDS.FEED_3);
+                        dataParts.push(PRINTER_COMMANDS.CUT);
                     }
+
+                    // 3. Send as ONE single document/job
+                    const finalBuffer = mergeUint8Arrays(...dataParts);
+                    await sendToPrinter(port, finalBuffer);
+
                     setIsPrinting(false);
                     return; // Bypass window.print()
                 }

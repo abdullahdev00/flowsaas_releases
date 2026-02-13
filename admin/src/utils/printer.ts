@@ -9,6 +9,26 @@ export type PrinterConnection = {
     status: string;
 };
 
+export const PRINTER_COMMANDS = {
+    ESC: 0x1b,
+    GS: 0x1d,
+    CASH_DRAWER: new Uint8Array([0x1b, 0x70, 0x00, 0x19, 0xfa]),
+    CUT: new Uint8Array([0x1d, 0x56, 0x01]), // Partial cut (better for manual tearing/holding)
+    FEED_3: new Uint8Array([0x1b, 0x64, 0x03]),
+    INIT: new Uint8Array([0x1b, 0x40]),
+};
+
+export const mergeUint8Arrays = (...arrays: Uint8Array[]): Uint8Array => {
+    const totalLength = arrays.reduce((acc, arr) => acc + arr.length, 0);
+    const result = new Uint8Array(totalLength);
+    let offset = 0;
+    for (const arr of arrays) {
+        result.set(arr, offset);
+        offset += arr.length;
+    }
+    return result;
+};
+
 let activeConnection: PrinterConnection | null = null;
 
 export const connectSerial = async (): Promise<PrinterConnection | null> => {
@@ -73,8 +93,8 @@ export const sendToPrinter = async (connection: PrinterConnection, data: Uint8Ar
             if (!port.writable) return;
             const writer = port.writable.getWriter();
             try {
+                // Send as a single chunk to avoid printer job-break logic
                 await writer.write(data);
-                await writer.write(new Uint8Array([0x1b, 0x64, 0x03, 0x1d, 0x56, 0x00]));
             } finally {
                 writer.releaseLock();
             }
@@ -82,8 +102,8 @@ export const sendToPrinter = async (connection: PrinterConnection, data: Uint8Ar
             const device = connection.device;
             const endpoint = device.configuration.interfaces[0].alternates[0].endpoints.find((e: any) => e.direction === 'out');
             if (endpoint) {
+                // Send as a single chunk
                 await device.transferOut(endpoint.endpointNumber, data);
-                await device.transferOut(endpoint.endpointNumber, new Uint8Array([0x1b, 0x64, 0x03, 0x1d, 0x56, 0x00]));
             }
         }
     } catch (err) {

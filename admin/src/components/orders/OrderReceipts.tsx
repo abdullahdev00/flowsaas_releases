@@ -71,7 +71,7 @@ export default function OrderReceipts({ order, settings, receiptSettings, printT
 
             {/* 1. CUSTOMER RECEIPT */}
             {showCustomer && (
-                <div className={`${showKot ? 'mb-12 border-b-2 border-dashed border-black pb-12' : ''}`}>
+                <div className={`${showKot ? 'mb-6 border-b-2 border-dashed border-black pb-6' : ''}`}>
                     {/* Header - Controlled by Settings */}
                     {/* MODERN DESIGN */}
                     {s.design === 'modern' ? (
@@ -383,7 +383,7 @@ export default function OrderReceipts({ order, settings, receiptSettings, printT
 
             {/* SPACER IF BOTH (Now continuous to prevent triple-cut issue) */}
             {showCustomer && showKot && (
-                <div className="py-8 border-y-4 border-double border-black my-8 text-center text-[10px] font-bold">
+                <div className="py-2 border-y-2 border-dashed border-black my-4 text-center text-[10px] font-bold">
                     [ TEAR HERE FOR KITCHEN ]
                 </div>
             )}
