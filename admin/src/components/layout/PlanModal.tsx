@@ -1,6 +1,7 @@
 import { createPortal } from 'react-dom';
 import { usePlan } from '../../context/PlanContext';
-import { ShieldCheck, Calendar, Clock, AlertCircle, X } from 'lucide-react';
+import { ShieldCheck, Calendar, Clock, AlertCircle, X, Cpu } from 'lucide-react';
+import packageJson from '../../../package.json';
 
 interface PlanModalProps {
     isOpen: boolean;
@@ -92,7 +93,11 @@ export default function PlanModal({ isOpen, onClose }: PlanModalProps) {
                                 </div>
                             )}
 
-                            <div className="pt-4 flex flex-col items-center gap-2">
+                            <div className="pt-4 flex flex-col items-center gap-3">
+                                <div className="flex items-center gap-2 px-3 py-1 rounded-lg bg-surface-lighter border border-border-subtle">
+                                    <Cpu size={10} className="text-primary" />
+                                    <span className="text-[9px] font-black text-text-main uppercase tracking-[0.2em]">Build v{packageJson.version}</span>
+                                </div>
                                 <p className="text-[10px] text-text-muted uppercase font-black tracking-widest opacity-50">Support: 0305 4288892</p>
                                 <div className="flex items-center gap-1">
                                     <div className="size-1 rounded-full bg-primary/40"></div>

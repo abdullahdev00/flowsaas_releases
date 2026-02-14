@@ -12,7 +12,7 @@ export default defineConfig(({ mode }) => {
       react(),
       nodePolyfills(),
       VitePWA({
-        registerType: 'autoUpdate',
+        registerType: 'prompt',
         includeAssets: ['pwa-192x192.webp', 'pwa-512x512.webp'],
         manifest: {
           name: `${env.VITE_APP_NAME || 'Restaurant'} - Admin Panel`,
