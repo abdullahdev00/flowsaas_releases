@@ -718,6 +718,20 @@ export default function OrderTaker() {
         setTableNumber(o.tableNumber || '');
         setFormData({ fullName: o.contactInfo.fullName, phoneNumber: o.contactInfo.phoneNumber, whatsappNumber: o.contactInfo.whatsappNumber || '', address: o.shippingAddress || '' });
         setIsPaid(o.paymentStatus === 'paid');
+        setPaymentMethod(o.paymentMethod || 'cash');
+
+        // 🟢 SYNC CUSTOMER DATA
+        // If order has a uid, fetch the full customer object to enable Khata/Update Profile
+        if (o.uid) {
+            getDoc(doc(db, 'users', o.uid)).then(snap => {
+                if (snap.exists()) {
+                    setSelectedCustomer({ id: snap.id, ...snap.data() } as Customer);
+                }
+            }).catch(err => console.error("Error fetching customer during edit:", err));
+        } else {
+            setSelectedCustomer(null);
+        }
+
         setShowActiveOrdersModal(false);
         setActiveTab('cart');
     };
@@ -727,13 +741,17 @@ export default function OrderTaker() {
         setOriginalOrder(null);
         setCart([]);
         setTableNumber('');
+        setSelectedCustomer(null); // Reset customer
+        setCustomerSearchQuery(''); // Clear search query
         setFormData({ fullName: '', phoneNumber: '', whatsappNumber: '', address: '' });
         setIsPaid(stationConfig.defaultPaymentPaid);
         setPaymentMethod(stationConfig.defaultPaymentMethod);
         setPendingStaffAssignment(null);
         clearManualAdjustments();
     };
+
     const handleSavePrintSettings = (s: any) => { setPrintSettings(s); localStorage.setItem('pos_print_settings', JSON.stringify(s)); };
+
     const handleManualPrint = (o: any, forceTarget?: 'customer' | 'kot' | 'all') => {
         if (forceTarget) {
             handlePrint(o, forceTarget);
@@ -969,7 +987,7 @@ export default function OrderTaker() {
                 id: finalId, // Explicitly set ID
                 contactInfo: { fullName: finalFullName, phoneNumber: finalPhone, whatsappNumber: finalWhatsapp },
                 shippingAddress: orderType === 'delivery' ? formData.address : (orderType === 'dine_in' ? `Table No: ${tableNumber}` : 'Pickup at Counter'),
-                uid: selectedCustomer?.id || null,
+                uid: selectedCustomer?.id || originalOrder?.uid || null,
                 items: cart.map(i => {
                     const originalItem = originalOrder?.items?.find((oi: any) =>
                         oi.id === i.id && (oi.selectedVariant?.id === i.selectedVariant?.id)
@@ -1007,7 +1025,7 @@ export default function OrderTaker() {
                 }),
                 categories: Array.from(new Set(cart.map(i => i.category).filter(Boolean))),
                 subtotal, tax, deliveryFee, packagingCharges, total,
-                paymentStatus: paymentMethod === 'ledger' ? 'ledger' : (isPaid ? 'paid' : 'unpaid'),
+                paymentStatus: isPaid ? 'paid' : (paymentMethod === 'ledger' ? 'ledger' : 'unpaid'),
                 paymentMethod,
                 deliveryMethod: orderType, orderType,
                 tableNumber: orderType === 'dine_in' ? tableNumber : null,
@@ -1036,6 +1054,62 @@ export default function OrderTaker() {
                 handlePrint(printObj, sR && sK ? 'all' : sR ? 'customer' : 'kot');
             }
 
+            // 🏁 6. FINALIZE BALANCES (Atomic/Sync before Reset)
+            const oldUid = originalOrder?.uid;
+            const newUid = baseOrderData.uid;
+
+            // Definition of Ledger Liability: Method is ledger AND Status is NOT paid
+            const wasLedgerLiability = originalOrder?.paymentMethod === 'ledger' && originalOrder?.paymentStatus !== 'paid';
+            const isNowLedgerLiability = baseOrderData.paymentMethod === 'ledger' && baseOrderData.paymentStatus !== 'paid';
+
+            if (oldUid === newUid) {
+                // Case 1: Same Customer
+                if (newUid) {
+                    const oldLedgerAmount = wasLedgerLiability ? (originalOrder?.total || 0) : 0;
+                    const newLedgerAmount = isNowLedgerLiability ? baseOrderData.total : 0;
+                    const ledgerDiff = Number(newLedgerAmount) - Number(oldLedgerAmount);
+
+                    if (ledgerDiff !== 0) {
+                        await updateDoc(doc(db, 'users', newUid), {
+                            ledgerBalance: increment(ledgerDiff)
+                        }).catch(err => console.error("[Ledger Sync] Error:", err));
+                    }
+                }
+            } else {
+                // Case 2: Customer Swapped during Edit
+                // 2a. Revert old customer if they had a liability
+                if (oldUid && wasLedgerLiability) {
+                    await updateDoc(doc(db, 'users', oldUid), {
+                        ledgerBalance: increment(-(originalOrder?.total || 0))
+                    }).catch(err => console.error("[Ledger Revert] Error:", err));
+                }
+                // 2b. Add to new customer if they now have a liability
+                if (newUid && isNowLedgerLiability) {
+                    await updateDoc(doc(db, 'users', newUid), {
+                        ledgerBalance: increment(baseOrderData.total || 0)
+                    }).catch(err => console.error("[Ledger Add] Error:", err));
+                }
+            }
+
+            // Wallet Balance (Cash drawer)
+            if (user?.email) {
+                // Determine if the order counts as 'Cash in Hand'
+                // We exclude 'card' payments as they don't hit the physical cash wallet
+                const wasCashPaid = originalOrder?.paymentStatus === 'paid' && originalOrder?.paymentMethod !== 'card';
+                const isNowCashPaid = baseOrderData.paymentStatus === 'paid' && baseOrderData.paymentMethod !== 'card';
+
+                const oldWalletAmount = wasCashPaid ? (originalOrder?.total || 0) : 0;
+                const newWalletAmount = isNowCashPaid ? baseOrderData.total : 0;
+                const walletDiff = Number(newWalletAmount) - Number(oldWalletAmount);
+
+                if (walletDiff !== 0) {
+                    await updateDoc(doc(db, 'admins', user.email.toLowerCase()), {
+                        walletBalance: increment(walletDiff)
+                    }).catch(err => console.error("[Wallet Sync] Failed:", err));
+                }
+            }
+
+            // UI Reset & Clean-up
             setCart([]); setOrderSuccess(true); setTimeout(() => setOrderSuccess(false), 2000);
             setEditingOrderId(null); setOriginalOrder(null); setTableNumber('');
             setSelectedCustomer(null); setFormData({ fullName: '', phoneNumber: '', whatsappNumber: '', address: '' });
@@ -1051,7 +1125,7 @@ export default function OrderTaker() {
             // Save to DB in background
             const saveToDb = async () => {
                 try {
-                    const orderSnapshot = orderRef; // Use the pre-generated ref
+                    const orderSnapshot = orderRef;
                     const finalOrderData = { ...baseOrderData, orderNumber: confirmedNumber, status: settings?.orderVerification?.staff ? 'verifying' : 'pending', source: 'order-taker-pos', processedBy: staff };
 
                     const timelineUser = {
@@ -1068,124 +1142,31 @@ export default function OrderTaker() {
                         user: timelineUser
                     }];
 
-                    // Add assignment to timeline if manual assignment occurred
-                    if (activeStaff && activeStaff.id) {
-                        initialTimeline.push({
-                            action: 'rider_assigned',
-                            value: activeStaff.displayName || activeStaff.name,
-                            at: new Date().toISOString(),
-                            user: timelineUser,
-                            note: `Manually assigned to ${activeStaff.role}`
-                        });
-                    }
-
                     if (editingOrderId) {
-                        // Log consolidated status change during edit
                         const currentPaymentStatus = isPaid ? 'paid' : 'unpaid';
                         const paymentChanged = currentPaymentStatus !== originalOrder?.paymentStatus;
-
                         const timelineEntries: any[] = [{
                             action: 'order_updated',
-                            value: paymentChanged
-                                ? `Modified & Marked ${isPaid ? 'Paid' : 'Unpaid'}`
-                                : 'Order Items Modified',
+                            value: paymentChanged ? `Modified & Marked ${isPaid ? 'Paid' : 'Unpaid'}` : 'Order Items Modified',
                             at: new Date().toISOString(),
                             user: timelineUser,
                             note: paymentChanged ? (isPaid ? 'Paid at Counter' : 'Reversed to Unpaid') : ''
                         }];
-
-                        await updateDoc(orderSnapshot, {
-                            ...finalOrderData,
-                            timeline: arrayUnion(...timelineEntries)
-                        });
+                        await updateDoc(orderSnapshot, { ...finalOrderData, timeline: arrayUnion(...timelineEntries) });
                         updateAnalyticsVault(finalOrderData, originalOrder || null, finalOrderData.status).catch(() => { });
                     } else {
-                        // Add explicit payment entry for Analytics/Audit if paid at counter
-                        if (isPaid && paymentMethod !== 'ledger') {
-                            initialTimeline.push({
-                                action: 'payment_status_change',
-                                value: 'paid',
-                                at: new Date().toISOString(),
-                                user: timelineUser,
-                                note: 'Paid at Counter'
-                            });
-                        }
-
-                        if (paymentMethod === 'ledger') {
-                            initialTimeline.push({
-                                action: 'payment_status_change',
-                                value: 'ledger',
-                                at: new Date().toISOString(),
-                                user: timelineUser,
-                                note: 'Added to Customer Ledger'
-                            });
-                        }
-
-                        await setDoc(orderSnapshot, {
-                            ...finalOrderData,
-                            createdAt: serverTimestamp(),
-                            timeline: initialTimeline
-                        });
+                        await setDoc(orderSnapshot, { ...finalOrderData, createdAt: serverTimestamp(), timeline: initialTimeline });
                         updateAnalyticsVault(finalOrderData, null, finalOrderData.status).catch(() => { });
-                        if (orderType === 'dine_in' && tableNumber) {
-                            const t = tables.find(tbl => tbl.number === tableNumber);
-                            if (t) updateDoc(doc(db, 'tables', t.id), { status: 'occupied' }).catch(() => { });
-                        }
-
                     }
 
-                    // Update Customer Ledger Balance if applicable
-                    if (selectedCustomer?.id) {
-                        const prevMethod = originalOrder?.paymentMethod || 'cash';
-                        const wasLedger = prevMethod === 'ledger';
-                        const isNowLedger = paymentMethod === 'ledger';
-
-                        const oldLedgerAmount = wasLedger ? (originalOrder?.total || 0) : 0;
-                        const newLedgerAmount = isNowLedger ? total : 0;
-
-                        const ledgerDiff = newLedgerAmount - oldLedgerAmount;
-
-                        if (ledgerDiff !== 0) {
-                            updateDoc(doc(db, 'users', selectedCustomer.id), {
-                                ledgerBalance: increment(ledgerDiff)
-                            }).catch(err => console.error("[Ledger] Update Error:", err));
-                        }
-                    }
-
-                    if (user?.email) {
-                        const prevStatus = originalOrder?.paymentStatus || 'unpaid';
-                        const prevMethod = originalOrder?.paymentMethod || 'cash';
-
-                        const wasPaidAtCounter = prevStatus === 'paid' && prevMethod !== 'ledger';
-                        const isNowPaidAtCounter = isPaid && paymentMethod !== 'ledger';
-
-                        const oldWalletAmount = wasPaidAtCounter ? (originalOrder?.total || 0) : 0;
-                        const newWalletAmount = isNowPaidAtCounter ? total : 0;
-
-                        const walletDiff = newWalletAmount - oldWalletAmount;
-
-                        if (walletDiff !== 0) {
-                            updateDoc(doc(db, 'admins', user.email.toLowerCase()), {
-                                walletBalance: increment(walletDiff)
-                            }).catch(err => console.error("[Wallet] Update Error:", err));
-                        }
-                    }
-
-                    // Push success notification for background sync
                     addNotification({
                         title: `Order #${confirmedNumber} Synced`,
-                        message: `Order successfully saved to cloud. Total: ${total}`,
+                        message: `Order successfully saved to cloud. Total: ${baseOrderData.total}`,
                         type: 'success'
                     });
-
                 } catch (e) {
                     console.error("BG Save Error:", e);
-                    addNotification({
-                        title: `Sync Failed: #${confirmedNumber}`,
-                        message: `Check your internet. Database was not updated.`,
-                        type: 'error',
-                        persistent: true
-                    });
+                    addNotification({ title: `Sync Failed: #${confirmedNumber}`, message: `Check your internet.`, type: 'error', persistent: true });
                 }
             };
             saveToDb();

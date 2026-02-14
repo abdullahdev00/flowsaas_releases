@@ -73,7 +73,9 @@ export default function OrderDetailsModal({ order: initialOrder, onClose }: Orde
     };
 
     const handleTogglePayment = async () => {
-        if (isUpdatingPayment || paymentMethod === 'ledger') return;
+        // Toggle allowed for cash/online OR ledger orders if they have a UID
+        const canToggle = paymentMethod !== 'ledger' || order.uid;
+        if (isUpdatingPayment || !canToggle) return;
 
         const newStatus = paymentStatus === 'paid' ? 'unpaid' : 'paid';
         const prevStatus = paymentStatus;
@@ -111,11 +113,21 @@ export default function OrderDetailsModal({ order: initialOrder, onClose }: Orde
                 timeline: arrayUnion(timelineEntry)
             });
 
-            // 1.5 Wallet Allocation & Handover Logic
-            if (user?.email) {
-                const amount = Number(total || 0);
-                const isPaid = newStatus === 'paid';
+            const amount = Number(total || 0);
 
+            // 2. Ledger Update Logic (For Khata Orders)
+            if (paymentMethod === 'ledger' && order.uid) {
+                const userRef = doc(db, 'users', order.uid);
+                // If marked as Paid -> Subtract from Ledger
+                // If marked as Unpaid -> Add back to Ledger
+                await updateDoc(userRef, {
+                    ledgerBalance: increment(isPaid ? -amount : amount)
+                }).catch(err => console.error("[Ledger Sync] Error:", err));
+            }
+
+            // 3. Wallet Allocation & Handover Logic
+            if (user?.email) {
+                // Determine target: current user (if paid) or original payer (if reversing)
                 let targetAdminEmail = user.email.toLowerCase();
 
                 if (!isPaid) {
@@ -131,35 +143,35 @@ export default function OrderDetailsModal({ order: initialOrder, onClose }: Orde
 
                 const adminRef = doc(db, 'admins', targetAdminEmail);
 
-                // 1. Mark Admin's hand as carrying the cash (+ on Paid, - on Unpaid)
+                // Mark Admin's hand as carrying the cash (+ on Paid, - on Unpaid)
                 await updateDoc(adminRef, {
                     walletBalance: increment(isPaid ? amount : -amount)
-                });
+                }).catch(err => console.error("[Wallet Sync] Error:", err));
 
-                // 2. Clear Staff/Rider debt automatically (Handover)
-                if (order.riderId && order.riderId.toLowerCase() !== user.email.toLowerCase()) {
+                // Clear Staff/Rider debt automatically (Handover Logic)
+                if (order.riderId && order.riderId.toLowerCase() !== targetAdminEmail) {
                     const riderRef = doc(db, 'admins', order.riderId.toLowerCase());
                     await updateDoc(riderRef, {
                         walletBalance: increment(isPaid ? -amount : amount)
-                    });
-                }
-
-                // 3. Update Analytics Vault
-                try {
-                    const { updateAnalyticsVault } = await import('../../utils/analytics_vault');
-                    await updateAnalyticsVault({ ...order, paymentStatus: newStatus }, order.status, order.status);
-                } catch (aErr) {
-                    console.error("Failed to update analytics on payment toggle:", aErr);
+                    }).catch(() => { }); // Silence errors for guest riders/deleted accounts
                 }
             }
 
-            // 2. Sync history locally as well
+            // 4. Update Analytics Vault
+            try {
+                const { updateAnalyticsVault } = await import('../../utils/analytics_vault');
+                await updateAnalyticsVault({ ...order, paymentStatus: newStatus }, order.status, order.status);
+            } catch (aErr) {
+                console.error("Failed to update analytics on payment toggle:", aErr);
+            }
+
+            // 5. Sync history locally as well
             setOrder((prev: any) => ({
                 ...prev,
                 timeline: [...(prev.timeline || []), timelineEntry]
             }));
         } catch (error) {
-            // 3. Revert on failure
+            // 6. Revert on failure
             setOrder((prev: any) => ({ ...prev, paymentStatus: prevStatus }));
             console.error("Error updating payment status:", error);
             alert("Failed to sync payment. Check your connection.");
@@ -374,7 +386,17 @@ export default function OrderDetailsModal({ order: initialOrder, onClose }: Orde
                                                     <div className="flex-1 min-w-0">
                                                         <div className="flex items-center justify-between gap-2">
                                                             <p className="text-[10px] text-text-main font-black uppercase tracking-tight">
-                                                                {entry.status || entry.action?.replace(/_/g, ' ') || 'Record Update'}
+                                                                {entry.action === 'payment_status_change' ? (
+                                                                    <span className="flex items-center gap-1.5">
+                                                                        Payment: <span className={entry.value === 'paid' ? 'text-green-500' : 'text-orange-500'}>{entry.value}</span>
+                                                                    </span>
+                                                                ) : entry.action === 'status_change' || entry.action === 'order_placed' || entry.action === 'order_updated' ? (
+                                                                    <span className="flex items-center gap-1.5 text-blue-400">
+                                                                        Status: <span>{entry.value || entry.status || entry.action?.split('_')[1] || entry.action}</span>
+                                                                    </span>
+                                                                ) : (
+                                                                    entry.status || entry.value || entry.action?.replace(/_/g, ' ') || 'Record Update'
+                                                                )}
                                                             </p>
                                                             <span className="text-[9px] text-text-muted font-bold uppercase tracking-widest">
                                                                 {isValidDate
@@ -529,20 +551,20 @@ export default function OrderDetailsModal({ order: initialOrder, onClose }: Orde
                                 {paymentStatus === 'paid' ? 'Paid' : 'Unpaid'}
                             </span>
                         </div>
-                        <label className={`relative inline-flex items-center group ${isUpdatingPayment || paymentMethod === 'ledger' ? 'opacity-30 cursor-not-allowed grayscale' : 'cursor-pointer'}`}>
+                        <label className={`relative inline-flex items-center group ${isUpdatingPayment ? 'opacity-30 cursor-not-allowed grayscale' : 'cursor-pointer'}`}>
                             <input
                                 type="checkbox"
                                 checked={paymentStatus === 'paid'}
                                 onChange={handleTogglePayment}
                                 className="sr-only peer"
-                                disabled={isUpdatingPayment || paymentMethod === 'ledger'}
+                                disabled={isUpdatingPayment}
                             />
                             <div className="w-9 h-5 bg-surface-lighter rounded-full peer peer-checked:after:translate-x-full after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-text-muted after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-green-500 peer-checked:after:bg-white border border-border-subtle"></div>
                         </label>
-                        {paymentMethod === 'ledger' && (
+                        {paymentMethod === 'ledger' && !order.uid && (
                             <div className="hidden lg:block absolute -top-8 left-0 right-0 text-center">
-                                <span className="text-[7px] font-black bg-indigo-500/10 text-indigo-400 px-2 py-1 rounded-md border border-indigo-500/20 uppercase tracking-widest whitespace-nowrap">
-                                    Settle via Customer Profile
+                                <span className="text-[7px] font-black bg-red-500/10 text-red-500 px-2 py-1 rounded-md border border-red-500/20 uppercase tracking-widest whitespace-nowrap">
+                                    Guest Ledger: Cannot Toggle
                                 </span>
                             </div>
                         )}
