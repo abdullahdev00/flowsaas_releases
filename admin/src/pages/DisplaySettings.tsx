@@ -73,7 +73,7 @@ const DEFAULT_CONFIG: DisplayConfig = {
 };
 
 const ORDER_TYPES = [
-    { id: 'pickup', label: 'Pickup / Takeaway' },
+    { id: 'pickup', label: 'Pickup' },
     { id: 'dine_in', label: 'Dine In (Table)' },
     { id: 'delivery', label: 'Delivery' }
 ];

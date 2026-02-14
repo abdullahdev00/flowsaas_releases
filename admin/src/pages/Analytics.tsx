@@ -6,10 +6,11 @@ import { useMenuStore } from '../store/useMenuStore';
 import { useAuth } from '../context/AuthContext';
 import {
     Calendar, ChevronDown, Wallet, Database, ShoppingCart,
-    LineChart, Activity, ShieldCheck, TrendingUp,
+    LineChart as LucideLineChart, Activity, ShieldCheck, TrendingUp,
     TrendingDown, PieChart, Package, ArrowRight, ChevronUp, Package2, BarChart3,
     BookOpen, CreditCard, DollarSign
 } from 'lucide-react';
+import RevenueLineChart from '../components/analytics/RevenueLineChart';
 
 
 export default function Analytics() {
@@ -21,6 +22,7 @@ export default function Analytics() {
         return `Last ${h} Hours`;
     });
     const [showFullPortfolio, setShowFullPortfolio] = useState(false);
+    const [chartView, setChartView] = useState<'performance' | 'liquidity' | 'logistics'>('performance');
 
     // --- STORE INTEGRATION ---
     const { user, role, permissions, categoryAccess, deliveryMethodAccess } = useAuth();
@@ -344,7 +346,7 @@ export default function Analytics() {
         if (loading) return [];
 
         const now = new Date();
-        const dataPoints: { label: string, val1: number, val2: number, isActive: boolean, originalVal1: number, originalVal2: number }[] = [];
+        const dataPoints: any[] = [];
         const isPulseRange = ['Last 12 Hours', 'Last 16 Hours', 'Last 24 Hours'].includes(selectedTimeRange);
 
         if (isPulseRange) {
@@ -356,12 +358,56 @@ export default function Analytics() {
                     const d = o.createdAt?.toDate();
                     return d && d.getHours() === date.getHours() && d.getDate() === date.getDate();
                 });
-                const rev = hourlyOrders.reduce((sum, o) => {
+
+                let rev = 0;
+                let prof = 0;
+                let cash = 0;
+                let online = 0;
+                let ledger = 0;
+                let dineIn = 0;
+                let delivery = 0;
+                let takeaway = 0;
+
+                hourlyOrders.forEach(o => {
                     const isAccounted = o.status === 'completed' || (o.paymentStatus === 'paid' && !['cancelled', 'rejected', 'returned'].includes((o.status || '').toLowerCase()));
-                    return sum + (isAccounted ? (o.total || 0) : 0);
-                }, 0);
-                const count = hourlyOrders.length;
-                dataPoints.push({ label: hourStr, val1: count, val2: rev, isActive: i === 0, originalVal1: count, originalVal2: rev });
+                    if (isAccounted) {
+                        rev += (o.total || 0);
+
+                        // Profit
+                        const orderCost = o.items?.reduce((iSum: number, item: any) => {
+                            const cp = item.selectedVariant?.costPrice || item.costPrice || 0;
+                            return iSum + (cp * (item.quantity || 1));
+                        }, 0) || 0;
+                        const netAmount = (o.total || 0) - ((o.tax || 0) + (o.deliveryFee || 0) + (o.packagingCharges || 0));
+                        prof += (netAmount - orderCost);
+
+                        // Payments
+                        const method = (o.paymentMethod || 'cash').toLowerCase();
+                        if (method === 'card' || method === 'online') online += (o.total || 0);
+                        else if (method === 'ledger') ledger += (o.total || 0);
+                        else cash += (o.total || 0);
+                    }
+
+                    // Order Type
+                    const type = (o.deliveryMethod || 'dine-in').toLowerCase();
+                    if (type.includes('delivery')) delivery++;
+                    else if (type.includes('takeaway') || type.includes('pickup')) takeaway++;
+                    else dineIn++;
+                });
+
+                dataPoints.push({
+                    label: hourStr,
+                    revenue: Math.round(rev),
+                    profit: Math.round(prof),
+                    orders: hourlyOrders.length,
+                    cash: Math.round(cash),
+                    online: Math.round(online),
+                    ledger: Math.round(ledger),
+                    dineIn,
+                    delivery,
+                    takeaway,
+                    isActive: i === 0
+                });
             }
         } else {
             const daysCount = selectedTimeRange === 'Yesterday' ? 2 : (selectedTimeRange === 'Last 7 Days' ? 7 : (selectedTimeRange === 'Last 30 Days' ? 30 : 90));
@@ -373,32 +419,76 @@ export default function Analytics() {
                 const dateId = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
 
                 let rev = 0;
+                let prof = 0;
+                let cash = 0;
+                let online = 0;
+                let ledger = 0;
+                let dineIn = 0;
+                let delivery = 0;
+                let takeaway = 0;
                 let count = 0;
 
                 if (i === 0) {
                     const completedOrders = effectiveOrders.filter(o => o.status === 'completed' || (o.paymentStatus === 'paid' && !['cancelled', 'rejected', 'returned'].includes((o.status || '').toLowerCase())));
                     rev = completedOrders.reduce((sum, o) => sum + (o.total || 0), 0);
                     count = effectiveOrders.length;
+
+                    completedOrders.forEach(o => {
+                        const orderCost = o.items?.reduce((iSum: number, item: any) => {
+                            const cp = item.selectedVariant?.costPrice || item.costPrice || 0;
+                            return iSum + (cp * (item.quantity || 1));
+                        }, 0) || 0;
+                        const netAmount = (o.total || 0) - ((o.tax || 0) + (o.deliveryFee || 0) + (o.packagingCharges || 0));
+                        prof += (netAmount - orderCost);
+
+                        const method = (o.paymentMethod || 'cash').toLowerCase();
+                        if (method === 'card' || method === 'online') online += (o.total || 0);
+                        else if (method === 'ledger') ledger += (o.total || 0);
+                        else cash += (o.total || 0);
+                    });
+
+                    effectiveOrders.forEach(o => {
+                        const type = (o.deliveryMethod || 'dine-in').toLowerCase();
+                        if (type.includes('delivery')) delivery++;
+                        else if (type.includes('takeaway') || type.includes('pickup')) takeaway++;
+                        else dineIn++;
+                    });
                 } else {
                     const snap = snapshots.find(s => s.id === dateId);
                     if (snap) {
                         rev = snap.totals?.revenue || 0;
+                        prof = snap.totals?.profit || 0;
                         count = snap.totals?.orderCount || 0;
+
+                        const snapPayments = snap.insights?.payments || {};
+                        cash = snapPayments.cash || 0;
+                        online = snapPayments.card || 0;
+                        ledger = snapPayments.ledger || 0;
+
+                        const snapBreakdown = snap.breakdowns?.deliveryMethod || {};
+                        dineIn = (snapBreakdown.dine_in || 0) + (snapBreakdown['dine-in'] || 0);
+                        delivery = snapBreakdown.delivery || 0;
+                        takeaway = snapBreakdown.takeaway || 0;
                     }
                 }
 
-                dataPoints.push({ label: dateStr, val1: count, val2: rev, isActive: i === 0, originalVal1: count, originalVal2: rev });
+                dataPoints.push({
+                    label: dateStr,
+                    revenue: Math.round(rev),
+                    profit: Math.round(prof),
+                    orders: count,
+                    cash: Math.round(cash),
+                    online: Math.round(online),
+                    ledger: Math.round(ledger),
+                    dineIn,
+                    delivery,
+                    takeaway,
+                    isActive: i === 0
+                });
             }
         }
 
-        const maxVal1 = Math.max(...dataPoints.map(d => d.val1), 1);
-        const maxVal2 = Math.max(...dataPoints.map(d => d.val2), 1);
-
-        return dataPoints.map(d => ({
-            ...d,
-            val1: (d.val1 / maxVal1) * 100,
-            val2: (d.val2 / maxVal2) * 100
-        }));
+        return dataPoints;
     }, [effectiveOrders, snapshots, selectedTimeRange, loading]);
 
     if (loading) {
@@ -472,7 +562,7 @@ export default function Analytics() {
                     value={stats.avgValue}
                     trend="+1.2%"
                     trendUp={true}
-                    icon={<LineChart size={24} />}
+                    icon={< LucideLineChart size={24} />}
                     bgIcon={<Activity size={120} />}
                 />
                 <StatCard
@@ -522,33 +612,67 @@ export default function Analytics() {
                             <h3 className="text-lg md:text-xl font-black text-text-main uppercase tracking-tight">Revenue Dynamics</h3>
                             <p className="text-[9px] md:text-xs text-text-muted font-bold uppercase tracking-widest">Chronological performance distribution</p>
                         </div>
-                        <div className="flex items-center gap-4 md:gap-6 px-3 py-1.5 bg-dark/20 rounded-xl border border-border-subtle w-full sm:w-auto justify-center sm:justify-start">
-                            <div className="flex items-center gap-2">
-                                <span className="size-2 rounded-full bg-primary shadow-[0_0_10px_rgba(212,175,55,0.5)]"></span>
-                                <span className="text-[10px] font-black uppercase tracking-widest text-text-muted/60">Revenue</span>
-                            </div>
-                            <div className="flex items-center gap-2">
-                                <span className="size-2 rounded-full bg-surface-lighter"></span>
-                                <span className="text-[10px] font-black uppercase tracking-widest text-text-muted/60">Orders</span>
+                        <div className="flex flex-col sm:flex-row items-center gap-3 w-full sm:w-auto">
+                            <select
+                                value={chartView}
+                                onChange={(e: any) => setChartView(e.target.value)}
+                                className="appearance-none bg-dark/40 border border-border-subtle text-text-main text-[9px] font-black uppercase tracking-[0.2em] rounded-xl px-4 py-2 focus:ring-1 focus:ring-primary/50 outline-none cursor-pointer transition-all w-full sm:w-auto"
+                            >
+                                <option value="performance">Revenue & Profit</option>
+                                <option value="liquidity">Cash & Online</option>
+                                <option value="logistics">Order Logistics</option>
+                            </select>
+                            <div className="flex items-center gap-4 md:gap-6 px-4 py-1.5 bg-dark/20 rounded-xl border border-border-subtle w-full sm:w-auto justify-center sm:justify-start">
+                                {chartView === 'performance' && (
+                                    <>
+                                        <div className="flex items-center gap-2">
+                                            <div className="size-2 rounded-full bg-amber-500 shadow-[0_0_10px_rgba(245,158,11,0.5)]"></div>
+                                            <span className="text-[10px] font-black uppercase tracking-widest text-text-muted/60">Revenue</span>
+                                        </div>
+                                        <div className="flex items-center gap-2">
+                                            <div className="size-2 rounded-full bg-green-500 shadow-[0_0_10px_rgba(34,197,94,0.5)]"></div>
+                                            <span className="text-[10px] font-black uppercase tracking-widest text-text-muted/60">Profit</span>
+                                        </div>
+                                    </>
+                                )}
+                                {chartView === 'liquidity' && (
+                                    <>
+                                        <div className="flex items-center gap-2">
+                                            <div className="size-2 rounded-full bg-green-500 shadow-[0_0_10px_rgba(34,197,94,0.5)]"></div>
+                                            <span className="text-[10px] font-black uppercase tracking-widest text-text-muted/60">Cash</span>
+                                        </div>
+                                        <div className="flex items-center gap-2">
+                                            <div className="size-2 rounded-full bg-orange-500 shadow-[0_0_10px_rgba(249,115,22,0.5)]"></div>
+                                            <span className="text-[10px] font-black uppercase tracking-widest text-text-muted/60">Online</span>
+                                        </div>
+                                        <div className="flex items-center gap-2">
+                                            <div className="size-2 rounded-full bg-blue-500 shadow-[0_0_10px_rgba(59,130,246,0.5)]"></div>
+                                            <span className="text-[10px] font-black uppercase tracking-widest text-text-muted/60">Khata</span>
+                                        </div>
+                                    </>
+                                )}
+                                {chartView === 'logistics' && (
+                                    <>
+                                        <div className="flex items-center gap-2">
+                                            <div className="size-2 rounded-full bg-emerald-500"></div>
+                                            <span className="text-[10px] font-black uppercase tracking-widest text-text-muted/60">Dining</span>
+                                        </div>
+                                        <div className="flex items-center gap-2">
+                                            <div className="size-2 rounded-full bg-indigo-500"></div>
+                                            <span className="text-[10px] font-black uppercase tracking-widest text-text-muted/60">Delivery</span>
+                                        </div>
+                                        <div className="flex items-center gap-2">
+                                            <div className="size-2 rounded-full bg-amber-500"></div>
+                                            <span className="text-[10px] font-black uppercase tracking-widest text-text-muted/60">Pickup</span>
+                                        </div>
+                                    </>
+                                )}
                             </div>
                         </div>
                     </div>
 
-                    <div className="flex-1 min-h-[220px] md:min-h-[300px] w-full relative z-10 overflow-x-auto no-scrollbar pb-4 pt-10">
-                        <div className="flex items-stretch gap-2 md:gap-4 px-2 min-w-max h-full">
-                            {revenueChartData.map((data, idx) => (
-                                <BarChartCol
-                                    key={data.label + idx}
-                                    label={data.label}
-                                    val1={data.val1}
-                                    val2={data.val2}
-                                    originalVal1={data.originalVal1}
-                                    originalVal2={data.originalVal2}
-                                    isActive={data.isActive}
-                                    delay={`${idx * 0.02}s`}
-                                />
-                            ))}
-                        </div>
+                    <div className="flex-1 min-h-[350px] w-full relative z-10">
+                        <RevenueLineChart data={revenueChartData} mode={chartView} />
                     </div>
                 </div>
 
@@ -717,47 +841,6 @@ function StatCard({ label, value, trend, trendUp, icon, bgIcon }: any) {
     );
 }
 
-function BarChartCol({ label, val1, val2, originalVal1, originalVal2, isActive, delay }: any) {
-    const [isHovered, setIsHovered] = useState(false);
-
-    return (
-        <div
-            className="flex-none h-full flex flex-col justify-end gap-2 group/bar cursor-pointer w-7 md:w-12 relative"
-            onMouseEnter={() => setIsHovered(true)}
-            onMouseLeave={() => setIsHovered(false)}
-            onClick={() => setIsHovered(!isHovered)}
-        >
-            {/* Value Hover Tooltip - Now outside the clipping container */}
-            <div className={`absolute bottom-[calc(100%-10px)] left-1/2 -translate-x-1/2 transition-all duration-300 pointer-events-none z-30 ${isHovered ? 'opacity-100 -translate-y-2' : 'opacity-0 translate-y-2'}`}>
-                <div className="bg-black/95 backdrop-blur-md border border-white/20 text-white px-3 py-2 rounded-xl shadow-[0_10px_30px_rgba(0,0,0,0.5)] whitespace-nowrap flex flex-col items-center gap-0.5">
-                    <div className="text-primary font-black text-[10px] md:text-xs">{originalVal2.toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 0 })}</div>
-                    <div className="text-gray-400 font-bold text-[8px] md:text-[9px] uppercase tracking-widest">{originalVal1} Orders</div>
-                    {/* Tooltip Arrow */}
-                    <div className="absolute top-full left-1/2 -translate-x-1/2 border-8 border-transparent border-t-black/95"></div>
-                </div>
-            </div>
-
-            <div className="flex-1 bg-white/[0.03] rounded-2xl relative w-full flex flex-col justify-end overflow-hidden border border-white/[0.05] min-h-[100px]">
-                {/* Secondary Bar (Volume) */}
-                <div
-                    className="absolute bottom-0 w-full bg-white/[0.05] rounded-xl group-hover/bar:bg-white/[0.08] transition-all duration-700 ease-out"
-                    style={{ height: `${Math.max(val1, 2)}%`, transitionDelay: delay }}
-                ></div>
-                {/* Primary Bar (Revenue) */}
-                <div
-                    className={`relative w-full rounded-xl transition-all duration-1000 ease-out shadow-[0_0_20px_rgba(212,175,55,0.15)] ${isActive || isHovered ? 'bg-primary opacity-100' : 'bg-primary/40 group-hover/bar:bg-primary/80'
-                        }`}
-                    style={{ height: `${Math.max(val2, 2)}%`, transitionDelay: delay }}
-                >
-                    <div className="w-full h-1 bg-white/40 opacity-20 absolute top-0"></div>
-                </div>
-            </div>
-            <span className={`text-[8px] md:text-[9px] text-center font-black uppercase tracking-widest transition-colors ${isActive || isHovered ? 'text-primary' : 'text-text-muted/60 group-hover/bar:text-text-muted'}`}>
-                {label}
-            </span>
-        </div>
-    );
-}
 
 function CategoryProgress({ label, percent, color }: any) {
     const isPrimary = color === 'primary';

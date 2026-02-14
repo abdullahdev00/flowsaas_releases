@@ -185,7 +185,7 @@ export const DispatchOrderCard = memo(({
                             </div>
                         ) : order.deliveryMethod === 'takeaway' || order.deliveryMethod === 'pickup' ? (
                             <div className="bg-purple-500/20 text-purple-400 text-[9px] font-black uppercase px-2 py-0.5 rounded-full border border-purple-500/20">
-                                {order.deliveryMethod === 'pickup' || order.deliveryMethod === 'takeaway' ? 'Pickup' : 'Takeaway'}
+                                Pickup
                             </div>
                         ) : (
                             <div className="bg-blue-500/20 text-blue-400 text-[9px] font-black uppercase px-2 py-0.5 rounded-full border border-blue-500/20">
