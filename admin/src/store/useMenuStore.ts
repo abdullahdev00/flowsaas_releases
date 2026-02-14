@@ -78,7 +78,7 @@ export const useMenuStore = create<MenuState>((set, get) => ({
         // Products Listener
         unsubs.push(onSnapshot(qProducts, (snap) => {
             const items = snap.docs.map(d => ({ id: d.id, ...d.data() }));
-            monitor.log('menu-store', 'read', snap.docChanges().length || snap.docs.length, 'products');
+            monitor.log('menu-store', snap.metadata.fromCache ? 'cache_hit' : 'read', snap.docChanges().length || snap.docs.length, 'products');
             set({ products: items });
         }));
 
@@ -89,25 +89,25 @@ export const useMenuStore = create<MenuState>((set, get) => ({
                 ...d.data(),
                 category: 'deals'
             }));
-            monitor.log('menu-store', 'read', snap.docChanges().length || snap.docs.length, 'deals');
+            monitor.log('menu-store', snap.metadata.fromCache ? 'cache_hit' : 'read', snap.docChanges().length || snap.docs.length, 'deals');
             set({ deals: deals });
         }));
 
         // Categories Listener
         unsubs.push(onSnapshot(qCategories, (snap) => {
-            monitor.log('menu-store', 'read', snap.docChanges().length || snap.docs.length, 'categories');
+            monitor.log('menu-store', snap.metadata.fromCache ? 'cache_hit' : 'read', snap.docChanges().length || snap.docs.length, 'categories');
             set({ categories: snap.docs.map(d => ({ id: d.id, ...d.data() })) });
         }));
 
         // Tables Listener
         unsubs.push(onSnapshot(qTables, (snap) => {
-            monitor.log('menu-store', 'read', snap.docChanges().length || snap.docs.length, 'tables');
+            monitor.log('menu-store', snap.metadata.fromCache ? 'cache_hit' : 'read', snap.docChanges().length || snap.docs.length, 'tables');
             set({ tables: snap.docs.map(d => ({ id: d.id, ...d.data() })) });
         }));
 
         // Inventory Listener
         unsubs.push(onSnapshot(collection(db, 'inventory'), (snap) => {
-            monitor.log('menu-store', 'read', snap.docChanges().length || snap.docs.length, 'inventory');
+            monitor.log('menu-store', snap.metadata.fromCache ? 'cache_hit' : 'read', snap.docChanges().length || snap.docs.length, 'inventory');
             const invMap: Record<string, number> = {};
             const invList: any[] = [];
             snap.docs.forEach(d => {
@@ -119,8 +119,11 @@ export const useMenuStore = create<MenuState>((set, get) => ({
         }));
 
         // Restaurant Settings
-        unsubs.push(onSnapshot(doc(db, 'settings', 'restaurant'), (d) => {
-            if (d.exists()) set({ restaurantSettings: d.data() });
+        unsubs.push(onSnapshot(doc(db, 'settings', 'restaurant'), (snap) => {
+            if (snap.exists()) {
+                monitor.log('menu-store', snap.metadata.fromCache ? 'cache_hit' : 'read', 1, 'settings/restaurant');
+                set({ restaurantSettings: snap.data() });
+            }
         }));
 
         set({ _unsubs: unsubs, isSynced: true, loading: false });

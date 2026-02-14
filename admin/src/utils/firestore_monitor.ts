@@ -1,5 +1,5 @@
 
-type InteractionType = 'read' | 'write' | 'listener_init';
+type InteractionType = 'read' | 'write' | 'listener_init' | 'cache_hit';
 
 interface LogEntry {
     page: string;
@@ -22,8 +22,8 @@ class FirestoreMonitor {
         this.logs.push(entry);
 
         // Fancy Console Logging
-        const color = type === 'write' ? '#ef4444' : '#3b82f6';
-        const icon = type === 'write' ? '✍️' : '📖';
+        const color = type === 'write' ? '#ef4444' : (type === 'cache_hit' ? '#22c55e' : '#3b82f6');
+        const icon = type === 'write' ? '✍️' : (type === 'cache_hit' ? '⚡' : '📖');
 
         console.groupCollapsed(
             `%c${icon} Firestore ${type.toUpperCase()} | ${page} | +${count} | Total: ${type === 'write' ? this.totalWrites : this.totalReads}`,

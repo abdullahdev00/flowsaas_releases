@@ -10,7 +10,6 @@ import {
     Timestamp,
     and,
     or,
-    limit as firestoreLimit,
     type Unsubscribe
 } from 'firebase/firestore';
 
@@ -164,13 +163,8 @@ export const useOrderStore = create<OrderState>((set, get) => ({
 
         const combinedFilter = logicPart ? and(createdAtFilter, logicPart) : createdAtFilter;
 
-        const finalConstraints: any[] = [
-            combinedFilter,
-            orderBy('createdAt', 'desc'),
-            firestoreLimit(200)
-        ];
-
-        const q = query(collection(db, 'orders'), ...finalConstraints);
+        const constraints: any[] = [combinedFilter, orderBy('createdAt', 'desc')];
+        const q = query(collection(db, 'orders'), ...constraints);
 
         const unsubscribe = onSnapshot(q, (snapshot) => {
             const ordersData = snapshot.docs.map(doc => ({
@@ -178,9 +172,10 @@ export const useOrderStore = create<OrderState>((set, get) => ({
                 ...doc.data()
             }));
 
-            // Track Reads
+            // Track Reads accurately (Only count server updates as billable reads)
+            const isFromCache = snapshot.metadata.fromCache;
             const count = snapshot.docChanges().length || snapshot.docs.length;
-            monitor.log(pageId, 'read', count, 'orders');
+            monitor.log(pageId, isFromCache ? 'cache_hit' : 'read', count, 'orders');
 
             set({
                 orders: ordersData,

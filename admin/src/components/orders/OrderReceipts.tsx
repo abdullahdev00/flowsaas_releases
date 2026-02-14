@@ -34,9 +34,13 @@ export default function OrderReceipts({ order, settings, receiptSettings, printT
     } = order;
 
     const orderDate = createdAt?.seconds ? new Date(createdAt.seconds * 1000) : new Date(createdAt);
-    const formattedDate = new Intl.DateTimeFormat('en-US', {
-        dateStyle: 'short',
-        timeStyle: 'short'
+    const formattedDate = new Intl.DateTimeFormat('en-GB', {
+        day: '2-digit',
+        month: '2-digit',
+        year: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+        hour12: true
     }).format(orderDate);
 
     const restaurantInfo = settings || {
@@ -139,14 +143,14 @@ export default function OrderReceipts({ order, settings, receiptSettings, printT
                             {s.showItems && (
                                 <div className="space-y-4 my-4">
                                     {items.map((item: any, idx: number) => (
-                                        <div key={idx} className="flex flex-col">
-                                            <span className="text-[16px] font-bold uppercase tracking-tight mb-1 leading-normal">{item.title}</span>
+                                        <div key={idx} className="flex flex-col border-b border-black/5 pb-2">
+                                            <span className="text-[16px] font-black uppercase tracking-tight mb-0.5 leading-normal text-black">{item.title}</span>
                                             <div className="flex justify-between items-baseline">
-                                                <div className="text-[11px] font-semibold">
+                                                <div className="text-[14px] font-black text-black">
                                                     {item.quantity}x {item.price.toFixed(0)}
-                                                    {item.selectedVariant && <span className="ml-2 italic text-[10px]">- {item.selectedVariant.label}</span>}
+                                                    {item.selectedVariant && <span className="ml-1 italic text-[11px] font-bold text-black">- {item.selectedVariant.label}</span>}
                                                 </div>
-                                                <span className="text-[12px] font-bold">{(item.price * item.quantity).toFixed(0)}</span>
+                                                <span className="text-[15px] font-black text-black">{(item.price * item.quantity).toFixed(0)}</span>
                                             </div>
                                             {item.category === 'deals' && item.items && item.items.map((sub: any, sIdx: number) => (
                                                 <div key={sIdx} className="pl-3 text-[10px] font-semibold italic">
@@ -161,37 +165,37 @@ export default function OrderReceipts({ order, settings, receiptSettings, printT
                             {/* 6. Financial Summary (Fully Black) */}
                             {s.showTotals && (
                                 <div className="mt-4 pt-3 border-t border-dashed border-black space-y-1.5">
-                                    <div className="flex justify-between text-[12px] font-bold">
+                                    <div className="flex justify-between text-[13px] font-black text-black">
                                         <span>Subtotal:</span>
                                         <span>{subtotal.toFixed(0)}</span>
                                     </div>
                                     {discount > 0 && (
-                                        <div className="flex justify-between text-[12px] font-bold">
+                                        <div className="flex justify-between text-[13px] font-black text-black">
                                             <span>Discount:</span>
                                             <span>-{discount.toFixed(0)}</span>
                                         </div>
                                     )}
                                     {tax > 0 && (
-                                        <div className="flex justify-between text-[12px] font-bold">
+                                        <div className="flex justify-between text-[13px] font-black text-black">
                                             <span>Tax:</span>
                                             <span>{tax.toFixed(0)}</span>
                                         </div>
                                     )}
                                     {deliveryFee > 0 && (
-                                        <div className="flex justify-between text-[12px] font-bold">
+                                        <div className="flex justify-between text-[13px] font-black text-black">
                                             <span>Delivery Fee:</span>
                                             <span>{deliveryFee.toFixed(0)}</span>
                                         </div>
                                     )}
                                     {packagingCharges > 0 && (
-                                        <div className="flex justify-between text-[12px] font-bold">
+                                        <div className="flex justify-between text-[13px] font-black text-black">
                                             <span>Service Charge:</span>
                                             <span>{packagingCharges.toFixed(0)}</span>
                                         </div>
                                     )}
-                                    <div className="flex justify-between text-[15px] font-bold border-t border-black pt-2 mt-2">
+                                    <div className="flex justify-between text-[16px] font-black border-t-2 border-black pt-2 mt-2 text-black">
                                         <span className="uppercase tracking-tighter">Total:</span>
-                                        <span className="text-[17px]">{total.toFixed(0)}</span>
+                                        <span className="text-[19px]">{total.toFixed(0)}</span>
                                     </div>
                                 </div>
                             )}

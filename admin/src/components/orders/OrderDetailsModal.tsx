@@ -143,6 +143,14 @@ export default function OrderDetailsModal({ order: initialOrder, onClose }: Orde
                         walletBalance: increment(isPaid ? -amount : amount)
                     });
                 }
+
+                // 3. Update Analytics Vault
+                try {
+                    const { updateAnalyticsVault } = await import('../../utils/analytics_vault');
+                    await updateAnalyticsVault({ ...order, paymentStatus: newStatus }, order.status, order.status);
+                } catch (aErr) {
+                    console.error("Failed to update analytics on payment toggle:", aErr);
+                }
             }
 
             // 2. Sync history locally as well

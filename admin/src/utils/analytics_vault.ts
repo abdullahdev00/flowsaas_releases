@@ -3,7 +3,7 @@ import { doc, setDoc, updateDoc, increment, serverTimestamp } from 'firebase/fir
 
 /**
  * Utility to update the daily analytics snapshot in 'analytics_vault'.
- * This ensures historical data is preserved even if raw orders are purged.
+ * Counts revenue if order is COMPLETED OR PAID (and not cancelled/returned).
  */
 export const updateAnalyticsVault = async (order: any, oldOrderOrStatus: any | string | null, newStatus: string, forcedDate?: string) => {
     try {
@@ -18,22 +18,28 @@ export const updateAnalyticsVault = async (order: any, oldOrderOrStatus: any | s
 
         const updates: any = {};
 
-        // Handle if oldOrderOrStatus is a full order object (Update scenario) or just a status string
+        // Resolve Old and New States
         const oldOrder = typeof oldOrderOrStatus === 'object' ? oldOrderOrStatus : null;
-        const oldStatus = oldOrder ? oldOrder.status : oldOrderOrStatus;
+        const oldStatus = oldOrder ? oldOrder.status : (typeof oldOrderOrStatus === 'string' ? oldOrderOrStatus : order.status);
+        const oldPaymentStatus = oldOrder ? oldOrder.paymentStatus : (order.paymentStatus); // Fallback to current if only status changed
 
-        const safeOldStatus = typeof oldStatus === 'string' ? oldStatus : null;
-        const safeNewStatus = typeof newStatus === 'string' ? newStatus : 'unknown';
+        const checkAccounted = (status: string, payStatus: string) => {
+            const isFinished = status === 'completed';
+            const isPaid = payStatus === 'paid';
+            const isBadStatus = ['cancelled', 'rejected', 'returned'].includes(status);
+            return (isFinished || isPaid) && !isBadStatus;
+        };
 
-        // 1. Status Breakdown Logic
-        if (safeOldStatus && !oldOrder) {
-            updates[`breakdowns.status.${safeOldStatus}`] = increment(-1);
+        const wasAccounted = checkAccounted(oldStatus, oldPaymentStatus);
+        const isNowAccounted = checkAccounted(newStatus, order.paymentStatus);
+
+        // 1. Status Breakdown Logic (Purely status based)
+        if (oldStatus !== newStatus) {
+            if (oldStatus) updates[`breakdowns.status.${oldStatus}`] = increment(-1);
+            updates[`breakdowns.status.${newStatus}`] = increment(1);
         }
-        if (!oldOrder) {
-            updates[`breakdowns.status.${safeNewStatus}`] = increment(1);
-        }
 
-        // 2. HELPER: Function to build atomic increments (Positive or Negative)
+        // 2. HELPER: Function to build atomic increments
         const applyOrderImpact = (o: any, multiplier: number) => {
             updates['totals.revenue'] = increment((o.total || 0) * multiplier);
             updates['totals.orderCount'] = increment(1 * multiplier);
@@ -48,8 +54,13 @@ export const updateAnalyticsVault = async (order: any, oldOrderOrStatus: any | s
             const paymentMethod = o.paymentMethod || 'cash';
             const deliveryMethod = o.deliveryMethod || 'pickup';
 
-            updates[`breakdowns.payment.${paymentMethod}`] = increment(1 * multiplier);
-            updates[`breakdowns.method.${deliveryMethod}`] = increment(1 * multiplier);
+            if (multiplier > 0) {
+                updates[`breakdowns.payment.${paymentMethod}`] = increment(1);
+                updates[`breakdowns.method.${deliveryMethod}`] = increment(1);
+            } else {
+                updates[`breakdowns.payment.${paymentMethod}`] = increment(-1);
+                updates[`breakdowns.method.${deliveryMethod}`] = increment(-1);
+            }
 
             o.items?.forEach((item: any) => {
                 const variantId = item.selectedVariant?.id || '';
@@ -78,18 +89,15 @@ export const updateAnalyticsVault = async (order: any, oldOrderOrStatus: any | s
             updates['totals.profit'] = increment((netAmount - totalOrderCost) * multiplier);
         };
 
-        // 3. APPLY LOGIC
-        // Case A: UNDO Old Order if it was completed
-        if (oldOrder && oldStatus === 'completed') {
-            applyOrderImpact(oldOrder, -1);
-        } else if (!oldOrder && safeOldStatus === 'completed' && safeNewStatus !== 'completed') {
+        // 3. APPLY IMPACT LOGIC
+        if (isNowAccounted && !wasAccounted) {
+            // New entry to analytics
+            applyOrderImpact(order, 1);
+        } else if (!isNowAccounted && wasAccounted) {
+            // Withdrawal from analytics
             applyOrderImpact(order, -1);
         }
-
-        // Case B: APPLY New Order if it is now completed
-        if (safeNewStatus === 'completed') {
-            applyOrderImpact(order, 1);
-        }
+        // If both are true or both are false, no net impact on revenue metrics (only status counts)
 
         if (Object.keys(updates).length > 0) {
             await updateDoc(vaultRef, updates);

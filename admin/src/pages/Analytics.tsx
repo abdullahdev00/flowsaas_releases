@@ -1,6 +1,9 @@
 import { useState, useEffect, useMemo } from 'react';
 import { collection, query, onSnapshot, orderBy, where, Timestamp } from 'firebase/firestore';
 import { db } from '../firebase';
+import { useOrderStore } from '../store/useOrderStore';
+import { useMenuStore } from '../store/useMenuStore';
+import { useAuth } from '../context/AuthContext';
 import {
     Calendar, ChevronDown, Wallet, Database, ShoppingCart,
     LineChart, Activity, ShieldCheck, TrendingUp,
@@ -12,13 +15,61 @@ import {
 export default function Analytics() {
     const [orders, setOrders] = useState<any[]>([]);
     const [snapshots, setSnapshots] = useState<any[]>([]); // New: Daily snapshots from vault
-    const [products, setProducts] = useState<any[]>([]);
-    const [deals, setDeals] = useState<any[]>([]);
-    const [categories, setCategories] = useState<any[]>([]);
     const [loading, setLoading] = useState(true);
-    const [selectedTimeRange, setSelectedTimeRange] = useState('Last 24 Hours');
+    const [selectedTimeRange, setSelectedTimeRange] = useState(() => {
+        const h = localStorage.getItem('global_pulse_hours') || '12';
+        return `Last ${h} Hours`;
+    });
     const [showFullPortfolio, setShowFullPortfolio] = useState(false);
 
+    // --- STORE INTEGRATION ---
+    const { user, role, permissions, categoryAccess, deliveryMethodAccess } = useAuth();
+    const { orders: storeOrders, sync: syncOrders, unsync: unsyncOrders, pulseHours, setPulseHours } = useOrderStore();
+    const { products, deals, categories, sync: syncMenu, unsync: unsyncMenu } = useMenuStore();
+
+    // 🚀 Sync Menu Store
+    useEffect(() => {
+        syncMenu('analytics-page');
+        return () => unsyncMenu('analytics-page');
+    }, [syncMenu, unsyncMenu]);
+
+    const isWithinPulseRange = useMemo(() => {
+        return ['Last 12 Hours', 'Last 16 Hours', 'Last 24 Hours'].includes(selectedTimeRange);
+    }, [selectedTimeRange]);
+
+    const effectiveOrders = isWithinPulseRange ? storeOrders : orders;
+
+    // 🚀 Bidirectional Sync: Keep UI in sync with Global Pulse
+    useEffect(() => {
+        if (isWithinPulseRange) {
+            const h = parseInt(selectedTimeRange.replace('Last ', '').replace(' Hours', ''));
+            if (pulseHours !== h) {
+                setPulseHours(h);
+            }
+        }
+    }, [selectedTimeRange, isWithinPulseRange]);
+
+    useEffect(() => {
+        const rangeStr = `Last ${pulseHours} Hours`;
+        if (isWithinPulseRange && selectedTimeRange !== rangeStr) {
+            setSelectedTimeRange(rangeStr);
+        }
+    }, [pulseHours]);
+
+    const syncConfig = useMemo(() => ({
+        user,
+        role,
+        permissions: permissions || [],
+        categoryAccess: categoryAccess || [],
+        deliveryMethodAccess: deliveryMethodAccess || []
+    }), [user?.uid, role, permissions, categoryAccess, deliveryMethodAccess]);
+
+    useEffect(() => {
+        if (isWithinPulseRange && user && role) {
+            syncOrders('analytics-page', syncConfig);
+            return () => unsyncOrders('analytics-page');
+        }
+    }, [isWithinPulseRange, syncConfig, syncOrders, unsyncOrders, pulseHours]);
 
     useEffect(() => {
         setLoading(true);
@@ -26,23 +77,24 @@ export default function Analytics() {
         const startOfToday = new Date(now);
         startOfToday.setHours(0, 0, 0, 0);
 
-        // ALWAYS fetch Raw Orders for Today (or last 24h if selected)
-        const fetchStartTime = selectedTimeRange === 'Last 24 Hours'
-            ? new Date(now.getTime() - 24 * 60 * 60 * 1000)
-            : startOfToday;
+        // Fetch Raw Orders ONLY if NOT using store pulse range
+        let unsubscribeOrders = () => { };
+        if (!isWithinPulseRange) {
+            const fetchStartTime = startOfToday; // Default for 'Today' or local ranges
 
-        const qToday = query(
-            collection(db, 'orders'),
-            where('createdAt', '>=', Timestamp.fromDate(fetchStartTime)),
-            orderBy('createdAt', 'desc')
-        );
+            const qToday = query(
+                collection(db, 'orders'),
+                where('createdAt', '>=', Timestamp.fromDate(fetchStartTime)),
+                orderBy('createdAt', 'desc')
+            );
 
-        const unsubscribeOrders = onSnapshot(qToday, (snapshot) => {
-            setOrders(snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() })));
-            if (selectedTimeRange === 'Last 24 Hours' || selectedTimeRange === 'Today') {
-                setLoading(false);
-            }
-        });
+            unsubscribeOrders = onSnapshot(qToday, (snapshot) => {
+                setOrders(snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() })));
+                if (selectedTimeRange === 'Today') {
+                    setLoading(false);
+                }
+            });
+        }
 
         // Fetch Snapshots for Historical Data
         let startDate = new Date();
@@ -77,34 +129,20 @@ export default function Analytics() {
             setLoading(false);
         });
 
-        const unsubscribeProducts = onSnapshot(collection(db, 'products'), (snapshot) => {
-            setProducts(snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() })));
-        });
-
-        const unsubscribeDeals = onSnapshot(collection(db, 'deals'), (snapshot) => {
-            setDeals(snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() })));
-        });
-
-        const unsubscribeCategories = onSnapshot(collection(db, 'categories'), (snapshot) => {
-            setCategories(snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() })));
-        });
-
         return () => {
             unsubscribeOrders();
             unsubscribeSnapshots();
-            unsubscribeProducts();
-            unsubscribeDeals();
-            unsubscribeCategories();
         };
-    }, [selectedTimeRange]);
+    }, [selectedTimeRange, isWithinPulseRange]);
 
 
     const paymentStats = useMemo(() => {
         const distribution: Record<string, number> = { cash: 0, card: 0, ledger: 0 };
 
         // 1. Process Raw Orders (Today)
-        orders.forEach(order => {
-            if (order.status !== 'completed') return;
+        effectiveOrders.forEach(order => {
+            const isAccounted = order.status === 'completed' || (order.paymentStatus === 'paid' && !['cancelled', 'rejected', 'returned'].includes((order.status || '').toLowerCase()));
+            if (!isAccounted) return;
             const method = order.paymentMethod || 'cash';
             if (distribution[method] !== undefined) {
                 distribution[method] += (order.total || 0);
@@ -128,13 +166,13 @@ export default function Analytics() {
             { id: 'card', label: 'Online Payment', amount: distribution.card, percent: total > 0 ? (distribution.card / total) * 100 : 0, icon: <CreditCard size={14} />, color: 'bg-orange-500' },
             { id: 'ledger', label: 'Khata Payment', amount: distribution.ledger, percent: total > 0 ? (distribution.ledger / total) * 100 : 0, icon: <BookOpen size={14} />, color: 'bg-blue-500' },
         ];
-    }, [orders, snapshots]);
+    }, [effectiveOrders, snapshots]);
 
     const stats = useMemo(() => {
         // Raw data from today
-        const completedOrders = orders.filter(o => o.status === 'completed');
+        const completedOrders = effectiveOrders.filter(o => o.status === 'completed' || (o.paymentStatus === 'paid' && !['cancelled', 'rejected', 'returned'].includes((o.status || '').toLowerCase())));
         const todayRevenue = completedOrders.reduce((sum, o) => sum + (o.total || 0), 0);
-        const todayOrders = orders.length;
+        const todayOrders = effectiveOrders.length;
 
         // Calculate today's profit
         const todayProfit = completedOrders.reduce((sum, o) => {
@@ -169,14 +207,15 @@ export default function Analytics() {
             successRate: `${successRate}%`,
             paymentBreakdown: paymentStats
         };
-    }, [orders, snapshots, paymentStats]);
+    }, [effectiveOrders, snapshots, paymentStats]);
 
     const itemsSummary = useMemo(() => {
         const counts: Record<string, any> = {};
 
         // 1. Process Raw Orders (Today)
-        orders.forEach(order => {
-            if (order.status !== 'completed') return;
+        effectiveOrders.forEach(order => {
+            const isAccounted = order.status === 'completed' || (order.paymentStatus === 'paid' && !['cancelled', 'rejected', 'returned'].includes((order.status || '').toLowerCase()));
+            if (!isAccounted) return;
             order.items?.forEach((item: any) => {
                 const variantId = item.selectedVariant?.id || '';
                 const key = variantId ? `${item.id}-${variantId}` : item.id;
@@ -242,7 +281,7 @@ export default function Analytics() {
         });
 
         return Object.values(counts).sort((a: any, b: any) => b.sold - a.sold);
-    }, [orders, snapshots, products, deals]);
+    }, [effectiveOrders, snapshots, products, deals]);
 
     const categoryStats = useMemo(() => {
         const cats: Record<string, { revenue: number, profit: number }> = {};
@@ -250,8 +289,9 @@ export default function Analytics() {
         let totalProfit = 0;
 
         // Today
-        orders.forEach(order => {
-            if (order.status !== 'completed') return;
+        effectiveOrders.forEach(order => {
+            const isAccounted = order.status === 'completed' || (order.paymentStatus === 'paid' && !['cancelled', 'rejected', 'returned'].includes((order.status || '').toLowerCase()));
+            if (!isAccounted) return;
             order.items?.forEach((item: any) => {
                 const cat = item.category || 'General';
                 const rev = (item.price || 0) * (item.quantity || 1);
@@ -305,16 +345,21 @@ export default function Analytics() {
 
         const now = new Date();
         const dataPoints: { label: string, val1: number, val2: number, isActive: boolean, originalVal1: number, originalVal2: number }[] = [];
+        const isPulseRange = ['Last 12 Hours', 'Last 16 Hours', 'Last 24 Hours'].includes(selectedTimeRange);
 
-        if (selectedTimeRange === 'Last 24 Hours') {
-            for (let i = 23; i >= 0; i--) {
+        if (isPulseRange) {
+            const hoursCount = parseInt(selectedTimeRange.replace('Last ', '').replace(' Hours', '')) || 24;
+            for (let i = hoursCount - 1; i >= 0; i--) {
                 const date = new Date(now.getTime() - i * 60 * 60 * 1000);
                 const hourStr = date.getHours() + ':00';
-                const hourlyOrders = orders.filter(o => {
+                const hourlyOrders = effectiveOrders.filter(o => {
                     const d = o.createdAt?.toDate();
                     return d && d.getHours() === date.getHours() && d.getDate() === date.getDate();
                 });
-                const rev = hourlyOrders.reduce((sum, o) => sum + (o.status === 'completed' ? (o.total || 0) : 0), 0);
+                const rev = hourlyOrders.reduce((sum, o) => {
+                    const isAccounted = o.status === 'completed' || (o.paymentStatus === 'paid' && !['cancelled', 'rejected', 'returned'].includes((o.status || '').toLowerCase()));
+                    return sum + (isAccounted ? (o.total || 0) : 0);
+                }, 0);
                 const count = hourlyOrders.length;
                 dataPoints.push({ label: hourStr, val1: count, val2: rev, isActive: i === 0, originalVal1: count, originalVal2: rev });
             }
@@ -331,9 +376,9 @@ export default function Analytics() {
                 let count = 0;
 
                 if (i === 0) {
-                    const completedOrders = orders.filter(o => o.status === 'completed');
+                    const completedOrders = effectiveOrders.filter(o => o.status === 'completed' || (o.paymentStatus === 'paid' && !['cancelled', 'rejected', 'returned'].includes((o.status || '').toLowerCase())));
                     rev = completedOrders.reduce((sum, o) => sum + (o.total || 0), 0);
-                    count = orders.length;
+                    count = effectiveOrders.length;
                 } else {
                     const snap = snapshots.find(s => s.id === dateId);
                     if (snap) {
@@ -354,7 +399,7 @@ export default function Analytics() {
             val1: (d.val1 / maxVal1) * 100,
             val2: (d.val2 / maxVal2) * 100
         }));
-    }, [orders, snapshots, selectedTimeRange, loading]);
+    }, [effectiveOrders, snapshots, selectedTimeRange, loading]);
 
     if (loading) {
         return (
@@ -387,7 +432,7 @@ export default function Analytics() {
                             onChange={(e) => setSelectedTimeRange(e.target.value)}
                             className="appearance-none w-full bg-dark/40 border border-border-subtle text-text-main text-[10px] md:text-xs font-black uppercase tracking-[0.2em] rounded-2xl pl-12 pr-10 py-3 focus:ring-1 focus:ring-primary/50 outline-none cursor-pointer transition-all shadow-xl"
                         >
-                            {['Last 24 Hours', 'Yesterday', 'Last 7 Days', 'Last 30 Days', 'This Year', 'All Time'].map(range => (
+                            {['Last 12 Hours', 'Last 16 Hours', 'Last 24 Hours', 'Yesterday', 'Last 7 Days', 'Last 30 Days', 'This Year', 'All Time'].map(range => (
                                 <option key={range} value={range} className="bg-surface">{range}</option>
                             ))}
                         </select>
@@ -469,15 +514,15 @@ export default function Analytics() {
             {/* Performance Visualizations */}
             < div className="grid grid-cols-1 lg:grid-cols-3 gap-6" >
                 {/* Revenue Momentum Chart */}
-                < div className="lg:col-span-2 bg-surface border border-border-subtle rounded-[2rem] md:rounded-[2.5rem] p-6 md:p-10 flex flex-col shadow-2xl relative overflow-hidden" >
+                <div className="lg:col-span-2 bg-surface border border-border-subtle rounded-[2rem] md:rounded-[2.5rem] p-4 md:p-10 flex flex-col shadow-2xl relative overflow-hidden">
                     <div className="absolute top-0 right-0 size-64 bg-primary/5 blur-[100px] -mr-32 -mt-32"></div>
 
-                    <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-6 mb-12 relative z-10">
+                    <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-8 md:mb-12 relative z-10">
                         <div className="space-y-1">
-                            <h3 className="text-xl font-black text-text-main uppercase tracking-tight">Revenue Dynamics</h3>
-                            <p className="text-[10px] md:text-xs text-text-muted font-bold uppercase tracking-widest">Chronological performance distribution</p>
+                            <h3 className="text-lg md:text-xl font-black text-text-main uppercase tracking-tight">Revenue Dynamics</h3>
+                            <p className="text-[9px] md:text-xs text-text-muted font-bold uppercase tracking-widest">Chronological performance distribution</p>
                         </div>
-                        <div className="flex items-center gap-6 px-4 py-2 bg-dark/20 rounded-xl border border-border-subtle">
+                        <div className="flex items-center gap-4 md:gap-6 px-3 py-1.5 bg-dark/20 rounded-xl border border-border-subtle w-full sm:w-auto justify-center sm:justify-start">
                             <div className="flex items-center gap-2">
                                 <span className="size-2 rounded-full bg-primary shadow-[0_0_10px_rgba(212,175,55,0.5)]"></span>
                                 <span className="text-[10px] font-black uppercase tracking-widest text-text-muted/60">Revenue</span>
@@ -489,8 +534,8 @@ export default function Analytics() {
                         </div>
                     </div>
 
-                    <div className="flex-1 flex items-end justify-between gap-2 md:gap-4 h-[250px] md:h-[350px] w-full px-1 relative z-10 overflow-x-auto no-scrollbar pb-2 pt-10">
-                        <div className="min-w-full h-full flex items-end justify-between gap-1.5 md:gap-3 px-2">
+                    <div className="flex-1 min-h-[220px] md:min-h-[300px] w-full relative z-10 overflow-x-auto no-scrollbar pb-4 pt-10">
+                        <div className="flex items-stretch gap-2 md:gap-4 px-2 min-w-max h-full">
                             {revenueChartData.map((data, idx) => (
                                 <BarChartCol
                                     key={data.label + idx}
@@ -505,13 +550,13 @@ export default function Analytics() {
                             ))}
                         </div>
                     </div>
-                </div >
+                </div>
 
                 {/* Segment Allocation */}
-                < div className="bg-surface border border-border-subtle rounded-[2rem] md:rounded-[2.5rem] p-6 md:p-10 flex flex-col shadow-2xl relative overflow-hidden" >
+                <div className="bg-surface border border-border-subtle rounded-[2rem] md:rounded-[2.5rem] p-4 md:p-10 flex flex-col shadow-2xl relative overflow-hidden">
                     <div className="absolute bottom-0 left-0 size-64 bg-primary/5 blur-[100px] -ml-32 -mb-32"></div>
 
-                    <h3 className="text-xl font-black text-text-main uppercase tracking-tight mb-8 relative z-10">Category Saturation</h3>
+                    <h3 className="text-lg md:text-xl font-black text-text-main uppercase tracking-tight mb-6 md:mb-8 relative z-10">Category Saturation</h3>
                     <div className="flex-1 flex flex-col justify-center gap-8 relative z-10">
                         {categoryStats.length > 0 ? categoryStats.slice(0, 4).map((cat, idx) => (
                             <CategoryProgress
@@ -611,12 +656,12 @@ export default function Analytics() {
                             <div className="size-14 rounded-[1.2rem] bg-dark/40 border border-border-subtle shrink-0 overflow-hidden">
                                 <img src={item.img} alt={item.name} className="size-full object-cover grayscale-[0.2] hover:grayscale-0 transition-all" />
                             </div>
-                            <div className="flex-1 min-w-0">
-                                <p className="text-text-main font-black text-xs uppercase truncate tracking-tight">
+                            <div className="flex-1 min-w-0 overflow-hidden">
+                                <p className="text-text-main font-black text-xs uppercase truncate tracking-tight" title={`${item.name} ${item.variantLabel ? `[${item.variantLabel}]` : ''}`}>
                                     {item.name}
                                     {item.variantLabel && <span className="text-primary ml-1.5 opacity-80">[{item.variantLabel}]</span>}
                                 </p>
-                                <p className="text-text-muted text-[8px] font-black uppercase tracking-widest mt-0.5">{item.category}</p>
+                                <p className="text-text-muted text-[8px] font-black uppercase tracking-widest mt-0.5 truncate">{item.category}</p>
                                 <div className="flex flex-col gap-1 mt-2">
                                     <div className="flex items-center gap-3">
                                         <span className="text-primary font-black text-[10px]">Rev: {item.revenue.toFixed(2)}</span>
@@ -677,32 +722,32 @@ function BarChartCol({ label, val1, val2, originalVal1, originalVal2, isActive, 
 
     return (
         <div
-            className="flex-1 h-full flex flex-col justify-end gap-3 group/bar cursor-pointer min-w-[30px] md:min-w-[40px] relative"
+            className="flex-none h-full flex flex-col justify-end gap-2 group/bar cursor-pointer w-7 md:w-12 relative"
             onMouseEnter={() => setIsHovered(true)}
             onMouseLeave={() => setIsHovered(false)}
             onClick={() => setIsHovered(!isHovered)}
         >
             {/* Value Hover Tooltip - Now outside the clipping container */}
-            <div className={`absolute bottom-[calc(100%-40px)] left-1/2 -translate-x-1/2 transition-all duration-300 pointer-events-none z-30 ${isHovered ? 'opacity-100 -translate-y-2' : 'opacity-0 translate-y-2'}`}>
+            <div className={`absolute bottom-[calc(100%-10px)] left-1/2 -translate-x-1/2 transition-all duration-300 pointer-events-none z-30 ${isHovered ? 'opacity-100 -translate-y-2' : 'opacity-0 translate-y-2'}`}>
                 <div className="bg-black/95 backdrop-blur-md border border-white/20 text-white px-3 py-2 rounded-xl shadow-[0_10px_30px_rgba(0,0,0,0.5)] whitespace-nowrap flex flex-col items-center gap-0.5">
-                    <div className="text-primary font-black text-[10px] md:text-xs">{originalVal2.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</div>
+                    <div className="text-primary font-black text-[10px] md:text-xs">{originalVal2.toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 0 })}</div>
                     <div className="text-gray-400 font-bold text-[8px] md:text-[9px] uppercase tracking-widest">{originalVal1} Orders</div>
                     {/* Tooltip Arrow */}
                     <div className="absolute top-full left-1/2 -translate-x-1/2 border-8 border-transparent border-t-black/95"></div>
                 </div>
             </div>
 
-            <div className="flex-1 bg-surface-light rounded-2xl relative w-full flex flex-col justify-end overflow-hidden">
+            <div className="flex-1 bg-white/[0.03] rounded-2xl relative w-full flex flex-col justify-end overflow-hidden border border-white/[0.05] min-h-[100px]">
                 {/* Secondary Bar (Volume) */}
                 <div
-                    className="absolute bottom-0 w-full bg-surface-lighter rounded-xl group-hover/bar:bg-surface-lighter/60 transition-all duration-700 ease-out"
-                    style={{ height: `${val1}%`, transitionDelay: delay }}
+                    className="absolute bottom-0 w-full bg-white/[0.05] rounded-xl group-hover/bar:bg-white/[0.08] transition-all duration-700 ease-out"
+                    style={{ height: `${Math.max(val1, 2)}%`, transitionDelay: delay }}
                 ></div>
                 {/* Primary Bar (Revenue) */}
                 <div
-                    className={`relative w-full rounded-xl transition-all duration-1000 ease-out shadow-[0_0_20px_rgba(212,175,55,0.15)] ${isActive || isHovered ? 'bg-primary opacity-100' : 'bg-primary opacity-40 group-hover/bar:opacity-80'
+                    className={`relative w-full rounded-xl transition-all duration-1000 ease-out shadow-[0_0_20px_rgba(212,175,55,0.15)] ${isActive || isHovered ? 'bg-primary opacity-100' : 'bg-primary/40 group-hover/bar:bg-primary/80'
                         }`}
-                    style={{ height: `${val2}%`, transitionDelay: delay }}
+                    style={{ height: `${Math.max(val2, 2)}%`, transitionDelay: delay }}
                 >
                     <div className="w-full h-1 bg-white/40 opacity-20 absolute top-0"></div>
                 </div>
@@ -745,10 +790,10 @@ function TopItemRow({ name, variantLabel, category, price, sold, revenue, profit
                         <img src={img} alt={name} className="size-full object-cover grayscale-[0.5] group-hover:grayscale-0 group-hover:scale-110 transition-all duration-500" />
                         <div className="absolute inset-0 bg-primary/5 opacity-0 group-hover:opacity-100 transition-opacity"></div>
                     </div>
-                    <div className="flex flex-col">
-                        <p className="font-black text-text-main text-sm uppercase tracking-tight group-hover:text-primary transition-colors">{name}</p>
+                    <div className="flex flex-col min-w-0 overflow-hidden">
+                        <p className="font-black text-text-main text-sm uppercase tracking-tight group-hover:text-primary transition-colors truncate" title={`${name} ${variantLabel ? `[${variantLabel}]` : ''}`}>{name}</p>
                         {variantLabel && (
-                            <p className="text-[10px] font-bold text-primary/70 uppercase tracking-widest mt-0.5">{variantLabel}</p>
+                            <p className="text-[10px] font-bold text-primary/70 uppercase tracking-widest mt-0.5 truncate">{variantLabel}</p>
                         )}
                     </div>
                 </div>
