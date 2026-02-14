@@ -24,11 +24,12 @@ import {
     Copy,
     CheckCircle2,
     AlertCircle,
-    ScrollText,
     ChefHat
 } from 'lucide-react';
 import KitchenSections from '../components/settings/KitchenSections';
-import { FeatureToggle } from '../context/ConfigContext';
+import BrandingSettings from '../components/settings/BrandingSettings';
+import type { BrandingConfig } from '../components/settings/BrandingSettings';
+import { FeatureToggle, useConfig } from '../context/ConfigContext';
 
 interface DaySchedule {
     isOpen: boolean;
@@ -176,11 +177,14 @@ const DAYS_LIST = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'satu
 
 export default function Settings() {
     const { role } = useAuth();
+    const { branding: globalBranding } = useConfig();
     const [settings, setSettings] = useState<RestaurantSettings>(() => {
         // Try local cache first
         const cache = localStorage.getItem(SETTINGS_LS_KEY);
         return cache ? JSON.parse(cache) : INITIAL_SETTINGS;
     });
+
+    const [branding, setBranding] = useState<BrandingConfig>(globalBranding);
 
     // State management
 
@@ -233,9 +237,6 @@ export default function Settings() {
             try {
                 const secSnap = await getDoc(doc(db, 'settings', 'security'));
                 if (secSnap.exists()) {
-                    // We don't set the maintenancePin state to the hash, 
-                    // because we don't want to show the hash in the UI.
-                    // We just keep it as the default or empty for the user to change.
                     setMaintenancePin('');
                 }
             } catch (err) {
@@ -243,9 +244,22 @@ export default function Settings() {
             }
         };
 
+        const fetchBranding = async () => {
+            try {
+                const docRef = doc(db, 'settings', 'config');
+                const docSnap = await getDoc(docRef);
+                if (docSnap.exists() && docSnap.data().branding) {
+                    setBranding(docSnap.data().branding);
+                }
+            } catch (err) {
+                console.error("Error fetching branding:", err);
+            }
+        };
+
         fetchSettings();
         fetchCounter();
         fetchSecurity();
+        fetchBranding();
     }, []);
 
     const resetCounter = async () => {
@@ -286,6 +300,16 @@ export default function Settings() {
                     isHashed: true
                 });
             }
+
+            // Save Branding to config - Preserve logoUrl while updating color & name
+            await setDoc(doc(db, 'settings', 'config'), {
+                branding: {
+                    ...globalBranding,
+                    ...branding,
+                    restaurantName: settings.restaurantName
+                },
+                updatedAt: serverTimestamp()
+            }, { merge: true });
 
             // Sync local storage
             localStorage.setItem(SETTINGS_LS_KEY, JSON.stringify(settingsToSave));
@@ -438,6 +462,14 @@ export default function Settings() {
                         />
                     </div>
                 </div>
+            </div>
+
+            {/* Branding & Theme */}
+            <div className="bg-surface border border-border-subtle rounded-[1.5rem] md:rounded-[2.5rem] p-5 md:p-8 shadow-2xl">
+                <BrandingSettings
+                    branding={branding}
+                    onChange={setBranding}
+                />
             </div>
 
             {/* Financials & Delivery */}
@@ -1127,26 +1159,7 @@ export default function Settings() {
                 </div>
             </FeatureToggle>
 
-            {/* Receipt Configuration Link */}
-            <div className="bg-surface border border-border-subtle rounded-[1.5rem] md:rounded-[2.5rem] p-5 md:p-8 shadow-2xl relative overflow-hidden group">
-                <div className="absolute top-0 right-0 p-32 bg-primary/5 rounded-full blur-3xl group-hover:bg-primary/10 transition-all"></div>
 
-                <div className="relative z-10 flex flex-col md:flex-row items-center justify-between gap-6">
-                    <div className="flex items-center gap-4">
-                        <div className="p-4 bg-primary/10 rounded-2xl text-primary">
-                            <ScrollText className="size-8" />
-                        </div>
-                        <div>
-                            <h2 className="text-xl font-black text-text-main uppercase tracking-tight">Receipt Architecture</h2>
-                            <p className="text-sm text-text-muted mt-1 uppercase tracking-wide font-medium">Configure thermal print layouts for Deliveries, Dine-in & KOTs.</p>
-                        </div>
-                    </div>
-
-                    <a href="/receipt-settings" className="px-8 py-4 bg-primary text-black font-black uppercase tracking-widest rounded-2xl hover:scale-105 transition-all shadow-lg shadow-primary/20 flex items-center gap-2">
-                        Configure Now
-                    </a>
-                </div>
-            </div>
 
             {/* Success Message Mobile */}
             {
