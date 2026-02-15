@@ -13,7 +13,8 @@ import {
     ChevronLeft,
     ChevronRight,
     Package,
-    Users
+    Users,
+    ShoppingBag
 } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -30,6 +31,7 @@ export const DashboardSidebar: React.FC<SidebarProps> = ({ isOpen, setOpen }) =>
     const navLinks = [
         { href: "/dashboard", label: "Overview", icon: LayoutDashboard },
         { href: "/websites", label: "Websites", icon: Globe },
+        { href: "/softwares", label: "Softwares", icon: ShoppingBag },
         { href: "/billing", label: "Billing", icon: CreditCard },
         { href: "/request", label: "Requests", icon: Package },
         { href: "/affiliate", label: "Affiliate", icon: Users },

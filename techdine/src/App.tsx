@@ -6,6 +6,7 @@ import Requests from './pages/Requests'
 import Billing from './pages/Billing'
 import Leads from './pages/Leads'
 import Plans from './pages/Plans'
+import Softwares from './pages/Softwares'
 import { useAuth } from './hooks/useAuth'
 import { Loader2 } from 'lucide-react'
 
@@ -62,6 +63,10 @@ function App() {
                     <Route
                         path="/plans"
                         element={<ProtectedRoute><Plans /></ProtectedRoute>}
+                    />
+                    <Route
+                        path="/softwares"
+                        element={<ProtectedRoute><Softwares /></ProtectedRoute>}
                     />
                     <Route path="/" element={<Navigate to="/dashboard" />} />
                     <Route path="*" element={<Navigate to="/dashboard" />} />

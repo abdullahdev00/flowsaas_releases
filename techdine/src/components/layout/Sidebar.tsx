@@ -10,7 +10,8 @@ import {
     Flame,
     Menu,
     X,
-    Activity
+    Activity,
+    ShoppingBag
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 
@@ -22,6 +23,7 @@ export const Sidebar: React.FC = () => {
         { to: '/dashboard', label: 'Dashboard', icon: LayoutDashboard },
         { to: '/clients', label: 'Client Directory', icon: Users },
         { to: '/plans', label: 'Ecosystem Plans', icon: Activity },
+        { to: '/softwares', label: 'Software Marketplace', icon: ShoppingBag },
         { to: '/requests', label: 'Service Requests', icon: Box },
         { to: '/leads', label: 'Marketing Hub', icon: Flame },
         { to: '/billing', label: 'Billing History', icon: CreditCard },
