@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Calendar, Layers, ChevronDown, Filter, X, ArrowLeft } from 'lucide-react';
+import { useOrderStore } from '../../store/useOrderStore';
 
 interface OrderFiltersProps {
     selectedMethod: string;
@@ -22,6 +23,7 @@ export default function OrderFilters({
     selectedPaymentStatus,
     onPaymentStatusChange
 }: OrderFiltersProps) {
+    const { currentResetTimestamp } = useOrderStore();
     const [isExpanded, setIsExpanded] = useState(false);
 
     const handleClear = () => {
@@ -34,7 +36,7 @@ export default function OrderFilters({
 
     const methods = ['All', 'Delivery', 'Pickup', 'Dine In', 'Kiosk'];
     const statuses = ['All', 'waiting_payment', 'pending', 'cooking', 'ready', 'out_for_delivery', 'completed', 'returned', 'cancelled'];
-    const timeRanges = ['Last 12 Hours', 'Last 16 Hours', 'Last 24 Hours', 'Yesterday', 'Last 7 Days', 'Last 30 Days', 'All Time'];
+    const timeRanges = ['Current', 'Last 12 Hours', 'Last 16 Hours', 'Last 24 Hours', 'Yesterday', 'Last 7 Days', 'Last 30 Days', 'All Time'];
     const paymentStatuses = ['All', 'Paid', 'Unpaid', 'Ledger'];
 
     return (
@@ -97,9 +99,19 @@ export default function OrderFilters({
                                 onChange={(e) => onTimeRangeChange(e.target.value)}
                                 className="appearance-none w-full bg-surface-light border border-border-subtle text-text-main text-[9px] md:text-[10px] font-black uppercase tracking-widest rounded-lg pl-9 pr-8 py-2.5 md:py-3 focus:border-primary/50 outline-none cursor-pointer transition-all shadow-sm"
                             >
-                                {timeRanges.map(range => (
-                                    <option key={range} value={range} className="bg-surface">{range}</option>
-                                ))}
+                                {timeRanges.map(range => {
+                                    const isDisabled = range === 'Current' && !currentResetTimestamp;
+                                    return (
+                                        <option
+                                            key={range}
+                                            value={range}
+                                            disabled={isDisabled}
+                                            className="bg-surface disabled:opacity-30"
+                                        >
+                                            {range}{isDisabled ? ' (Not Available)' : ''}
+                                        </option>
+                                    );
+                                })}
                             </select>
                             <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 text-text-muted/40 pointer-events-none" size={10} />
                         </div>

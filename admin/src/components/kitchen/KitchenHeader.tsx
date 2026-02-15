@@ -21,7 +21,7 @@ const ActionMenu = ({
     onToggleSummary,
     onToggleHeader
 }: any) => {
-    const { pulseHours, setPulseHours } = useOrderStore();
+    const { pulseHours, setPulseHours, currentResetTimestamp } = useOrderStore();
     const [isOpen, setIsOpen] = useState(false);
     const menuRef = useRef<HTMLDivElement>(null);
 
@@ -77,21 +77,29 @@ const ActionMenu = ({
 
                     <div className="h-px bg-border-subtle my-1 mx-2"></div>
 
-                    <div className="px-3 py-1 flex items-center justify-between gap-2">
-                        <div className="flex items-center gap-2 text-text-muted">
+                    <div className="px-3 py-1 flex items-center justify-between gap-3">
+                        <div className="flex items-center gap-2 text-text-muted shrink-0">
                             <Clock size={12} />
-                            <span className="text-[9px] font-black uppercase tracking-wider italic">Time Window</span>
+                            <span className="text-[9px] font-black uppercase tracking-wider italic">Pulse Range</span>
                         </div>
-                        <div className="flex bg-surface-light p-1 rounded-lg border border-border-subtle">
-                            {[12, 16, 24].map(h => (
-                                <button
-                                    key={h}
-                                    onClick={() => setPulseHours(h)}
-                                    className={`px-3 py-1 rounded-md text-[10px] font-black transition-all cursor-pointer ${pulseHours === h ? 'bg-primary text-white shadow-sm' : 'text-text-muted hover:text-primary'}`}
-                                >
-                                    {h}H
-                                </button>
-                            ))}
+                        <div className="relative flex-1">
+                            <select
+                                value={pulseHours}
+                                onChange={(e) => setPulseHours(parseInt(e.target.value))}
+                                className="w-full bg-surface-light border border-border-subtle rounded-lg px-3 py-1.5 text-[10px] font-black uppercase appearance-none text-text-main focus:ring-1 focus:ring-primary focus:border-primary outline-none cursor-pointer"
+                            >
+                                <option value={0} disabled={!currentResetTimestamp}>
+                                    Current {!currentResetTimestamp ? '(Never Reset)' : ''}
+                                </option>
+                                <option value={12}>12 Hours</option>
+                                <option value={16}>16 Hours</option>
+                                <option value={24}>24 Hours</option>
+                            </select>
+                            <div className="absolute right-2 top-1/2 -translate-y-1/2 pointer-events-none text-text-muted">
+                                <svg width="10" height="6" viewBox="0 0 10 6" fill="none" xmlns="http://www.w3.org/2000/svg">
+                                    <path d="M1 1L5 5L9 1" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+                                </svg>
+                            </div>
                         </div>
                     </div>
 

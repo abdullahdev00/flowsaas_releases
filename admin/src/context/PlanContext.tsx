@@ -1,12 +1,14 @@
 import React, { createContext, useContext, useState, useEffect, useRef } from 'react';
 import { doc, onSnapshot, Timestamp } from 'firebase/firestore';
 import { db } from '../firebase';
+import { useAuth } from './AuthContext';
 
 export interface PlanDetails {
     name: string;
     startDate: Timestamp;
     expiryDate: Timestamp;
     status: 'active' | 'expired';
+    isLifetime?: boolean;
     price?: number;
     billingCycle?: string;
 }
@@ -28,6 +30,7 @@ function safeToDate(timestamp: any): Date | null {
 }
 
 export function PlanProvider({ children }: { children: React.ReactNode }) {
+    const { user } = useAuth();
     const [plan, setPlan] = useState<PlanDetails | null>(null);
     const [isExpired, setIsExpired] = useState(false);
     const [loading, setLoading] = useState(true);
@@ -35,8 +38,15 @@ export function PlanProvider({ children }: { children: React.ReactNode }) {
     const retryCount = useRef(0);
 
     useEffect(() => {
+        if (!user) {
+            setPlan(null);
+            setLoading(false);
+            return;
+        }
+
         let timeoutId: any = null;
         setLoading(true);
+        retryCount.current = 0; // Reset retry count on user change or manual refresh
 
         const unsub = onSnapshot(doc(db, 'settings', 'plan'), (docSnapshot) => {
             if (docSnapshot.exists()) {
@@ -44,25 +54,29 @@ export function PlanProvider({ children }: { children: React.ReactNode }) {
                 setPlan(data);
                 if (timeoutId) clearTimeout(timeoutId);
 
-                const expiryDate = safeToDate(data.expiryDate);
-                if (expiryDate) {
-                    const now = new Date();
-                    const isPastDate = expiryDate.getTime() <= now.getTime();
-                    const isManualExpired = data.status === 'expired';
-
-                    // Only expire if we are SURE it's past date or manual
-                    if (isPastDate || isManualExpired) {
-                        setIsExpired(true);
-                    } else {
-                        setIsExpired(false);
-                        const timeUntilExpiry = expiryDate.getTime() - now.getTime();
-                        // Refresh when it actually expires
-                        if (timeUntilExpiry > 0 && timeUntilExpiry < 2147483647) {
-                            timeoutId = setTimeout(() => setIsExpired(true), timeUntilExpiry);
-                        }
-                    }
+                if (data.isLifetime) {
+                    setIsExpired(false);
                 } else {
-                    setIsExpired(data.status === 'expired');
+                    const expiryDate = safeToDate(data.expiryDate);
+                    if (expiryDate) {
+                        const now = new Date();
+                        const isPastDate = expiryDate.getTime() <= now.getTime();
+                        const isManualExpired = data.status === 'expired';
+
+                        // Only expire if we are SURE it's past date or manual
+                        if (isPastDate || isManualExpired) {
+                            setIsExpired(true);
+                        } else {
+                            setIsExpired(false);
+                            const timeUntilExpiry = expiryDate.getTime() - now.getTime();
+                            // Refresh when it actually expires
+                            if (timeUntilExpiry > 0 && timeUntilExpiry < 2147483647) {
+                                timeoutId = setTimeout(() => setIsExpired(true), timeUntilExpiry);
+                            }
+                        }
+                    } else {
+                        setIsExpired(data.status === 'expired');
+                    }
                 }
                 setLoading(false);
                 retryCount.current = 0;
@@ -96,7 +110,7 @@ export function PlanProvider({ children }: { children: React.ReactNode }) {
             unsub();
             if (timeoutId) clearTimeout(timeoutId);
         };
-    }, [refreshTrigger]);
+    }, [refreshTrigger, user?.uid]);
 
     const refreshPlan = () => {
         setLoading(true);

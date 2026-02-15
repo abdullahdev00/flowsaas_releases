@@ -124,6 +124,7 @@ export default function Orders() {
     const { orders: storeOrders, sync, unsync, pulseHours, setPulseHours } = useOrderStore();
     const [selectedTimeRange, setSelectedTimeRange] = useState(() => {
         const stored = localStorage.getItem('global_pulse_hours') || '12';
+        if (stored === '0') return 'Current';
         if (stored === '24') return 'Last 24 Hours';
         if (stored === '16') return 'Last 16 Hours';
         return 'Last 12 Hours';
@@ -171,7 +172,8 @@ export default function Orders() {
     useEffect(() => {
         const h = parseInt(String(pulseHours));
         // Local -> Store
-        if (selectedTimeRange === 'Last 12 Hours' && h !== 12) setPulseHours(12);
+        if (selectedTimeRange === 'Current' && h !== 0) setPulseHours(0);
+        else if (selectedTimeRange === 'Last 12 Hours' && h !== 12) setPulseHours(12);
         else if (selectedTimeRange === 'Last 16 Hours' && h !== 16) setPulseHours(16);
         else if (selectedTimeRange === 'Last 24 Hours' && h !== 24) setPulseHours(24);
     }, [selectedTimeRange, pulseHours, setPulseHours]);
@@ -179,9 +181,9 @@ export default function Orders() {
     useEffect(() => {
         // Store -> Local (Reverse Sync)
         const h = parseInt(String(pulseHours));
-        const isPulse = selectedTimeRange === 'Last 12 Hours' || selectedTimeRange === 'Last 16 Hours' || selectedTimeRange === 'Last 24 Hours';
+        const isPulse = selectedTimeRange === 'Current' || selectedTimeRange === 'Last 12 Hours' || selectedTimeRange === 'Last 16 Hours' || selectedTimeRange === 'Last 24 Hours';
         if (isPulse) {
-            const expectedRange = h === 12 ? 'Last 12 Hours' : (h === 16 ? 'Last 16 Hours' : 'Last 24 Hours');
+            const expectedRange = h === 0 ? 'Current' : h === 12 ? 'Last 12 Hours' : (h === 16 ? 'Last 16 Hours' : 'Last 24 Hours');
             if (selectedTimeRange !== expectedRange) {
                 setSelectedTimeRange(expectedRange);
             }
@@ -195,9 +197,10 @@ export default function Orders() {
         setSelectedIndex(0);
     }, [selectedTimeRange, selectedMethod, selectedStatus, selectedPaymentStatus]);
 
-    // 🌐 GLOBAL STORE CONNECTION (For 12H / 16H / 24H)
+    // 🌐 GLOBAL STORE CONNECTION (For Current / 12H / 16H / 24H)
     const isWithinPulseRange = useMemo(() => {
-        return selectedTimeRange === 'Last 12 Hours' ||
+        return selectedTimeRange === 'Current' ||
+            selectedTimeRange === 'Last 12 Hours' ||
             selectedTimeRange === 'Last 16 Hours' ||
             selectedTimeRange === 'Last 24 Hours';
     }, [selectedTimeRange]);

@@ -10,6 +10,7 @@ import {
     Timestamp,
     and,
     or,
+    doc,
     type Unsubscribe
 } from 'firebase/firestore';
 
@@ -21,9 +22,12 @@ interface OrderState {
 
     // Internal listener management
     _unsubscribe: Unsubscribe | null;
+    _counterUnsubscribe: Unsubscribe | null;
     _activePages: Set<string>;
     _currentPulseKey: string | null;
     _killTimeout: any | null;
+    currentResetTimestamp: Timestamp | null;
+    _lastSyncParams: any | null;
 
     // Actions
     sync: (pageId: string, constraints: {
@@ -45,9 +49,12 @@ export const useOrderStore = create<OrderState>((set, get) => ({
     error: null,
     isSynced: false,
     _unsubscribe: null,
+    _counterUnsubscribe: null,
     _activePages: new Set(),
     _currentPulseKey: null,
     _killTimeout: null,
+    currentResetTimestamp: null,
+    _lastSyncParams: null,
     pulseHours: parseInt(localStorage.getItem('global_pulse_hours') || '12'),
 
     setPulseHours: (hours) => {
@@ -55,8 +62,9 @@ export const useOrderStore = create<OrderState>((set, get) => ({
         set({ pulseHours: hours });
     },
 
-    sync: (pageId, { user, role, permissions, categoryAccess, deliveryMethodAccess }) => {
+    sync: (pageId, params) => {
         const state = get();
+        const { user, role, permissions, categoryAccess, deliveryMethodAccess } = params;
 
         // 0. If there's a pending kill, cancel it
         if (state._killTimeout) {
@@ -64,20 +72,51 @@ export const useOrderStore = create<OrderState>((set, get) => ({
             set({ _killTimeout: null });
         }
 
-        const safePerms = permissions || [];
+        // Clean arrays for consistent key generation
+        const safeCats = [...(categoryAccess || [])].sort().join(',');
+        const safeMethods = [...(deliveryMethodAccess || [])].sort().join(',');
         const safeCatsList = categoryAccess || [];
-        const safeMethodsList = deliveryMethodAccess || [];
-
-        const safeCats = [...safeCatsList].sort().join(',');
-        const safeMethods = [...safeMethodsList].sort().join(',');
+        const safePerms = permissions || [];
         const safePermsKey = [...safePerms].sort().join(',');
 
-        const pulseKey = `${role}-${user?.uid}-${safeCats}-${safeMethods}-${safePermsKey}-${state.pulseHours}`;
+        const currentTsMillis = state.currentResetTimestamp?.toMillis() || 0;
+        const pulseKey = `${role}-${user?.uid}-${safeCats}-${safeMethods}-${safePermsKey}-${state.pulseHours}-${currentTsMillis}`;
 
-        // 1. Check if ANY page is already synced with THIS EXACT criteria
-        // If the key matches and we have a listener, we don't need a new one!
+        // Save for potential automated re-sync (on counter reset)
+        set({ _lastSyncParams: params });
+
+        // 1. Ensure Counter Listener is active (for Current pulse)
+        if (!state._counterUnsubscribe) {
+            const unsubCounter = onSnapshot(doc(db, 'settings', 'counters'), (snap) => {
+                if (snap.exists()) {
+                    const data = snap.data();
+                    const newTs = data.updatedAt;
+                    if (newTs) {
+                        const oldStoreState = get();
+                        const oldTs = oldStoreState.currentResetTimestamp;
+
+                        if (oldTs?.toMillis() !== newTs.toMillis()) {
+                            console.log("[OrderStore] Master Counter Updated. Reset Detected.");
+                            set({ currentResetTimestamp: newTs });
+
+                            // 🔥 THE FIX: If in 'Current' mode and timestamp changed, trigger a re-sync
+                            if (oldStoreState.pulseHours === 0 && oldStoreState._activePages.size > 0 && oldStoreState._lastSyncParams) {
+                                console.log("[OrderStore] Forcing re-sync for Current pulse...");
+                                // Re-run sync with same pageId and params. 
+                                // Since we updated currentResetTimestamp above, the pulseKey will now be different.
+                                const firstPage = Array.from(oldStoreState._activePages)[0];
+                                get().sync(firstPage, oldStoreState._lastSyncParams);
+                            }
+                        }
+                    }
+                }
+            });
+            set({ _counterUnsubscribe: unsubCounter });
+        }
+
+        // 2. Check if ANY page is already synced with THIS EXACT criteria
         if (state._unsubscribe && state._currentPulseKey === pulseKey) {
-            // Just register this page as an observer if it's not already
+            // ... (rest of the logic)
             if (!state._activePages.has(pageId)) {
                 set(v => ({ _activePages: new Set(v._activePages).add(pageId) }));
             }
@@ -88,12 +127,12 @@ export const useOrderStore = create<OrderState>((set, get) => ({
             return; // 🚀 STOP HERE! Zero new reads.
         }
 
-        // 2. Manage active pages set for a fresh listener
+        // 3. Manage active pages set for a fresh listener
         if (!state._activePages.has(pageId)) {
             set(v => ({ _activePages: new Set(v._activePages).add(pageId) }));
         }
 
-        // 3. New connection required (or security/pulse changed)
+        // 4. New connection required (or security/pulse changed)
         if (state._unsubscribe) {
             console.log(`[OrderStore] Pulse Scope Shift (${state._currentPulseKey} -> ${pulseKey}). New Listener Required.`);
             state._unsubscribe();
@@ -106,7 +145,8 @@ export const useOrderStore = create<OrderState>((set, get) => ({
 
         set({ loading: true, _currentPulseKey: pulseKey, orders: [] });
 
-        // 2. Build Airtight Role-Based Query (Combined Roles Supported)
+        // Build Logic Part...
+        // ... (skipping some lines for brevity)
         const isManagement = role === 'superadmin' ||
             role === 'admin' ||
             role === 'manager' ||
@@ -117,19 +157,12 @@ export const useOrderStore = create<OrderState>((set, get) => ({
         const isKitchen = safePerms.includes('kitchen') || role === 'chef' || role === 'kitchen';
         const isDispatch = safePerms.includes('dispatch') || role === 'rider' || role === 'waiter' || role === 'staff';
 
-        const timeLimit = new Date();
-        timeLimit.setHours(timeLimit.getHours() - state.pulseHours);
-
         let logicPart: any = null;
 
         if (isManagement) {
-            // Managers see EVERYTHING in the pulse window
             logicPart = null;
         } else {
-            // Staff/Riders might have multiple roles (e.g. Kitchen + Dispatch)
-            // We build a list of all applicable filters
             const applicableFilters: any[] = [];
-
             if (isKitchen) {
                 const kitchenStatuses = where('status', 'in', ['pending', 'cooking', 'preparing']);
                 if (safeCatsList.length > 0 && safeCatsList.length <= 10) {
@@ -138,7 +171,6 @@ export const useOrderStore = create<OrderState>((set, get) => ({
                     applicableFilters.push(kitchenStatuses);
                 }
             }
-
             if (isDispatch) {
                 const myUid = user?.uid || 'NONE';
                 const myEmail = user?.email?.toLowerCase() || 'NONE';
@@ -148,18 +180,23 @@ export const useOrderStore = create<OrderState>((set, get) => ({
                     and(where('status', 'in', ['ready', 'out_for_delivery', 'cooking', 'pending']), where('riderId', '==', null))
                 ));
             }
-
-            // Fallback for simple Order Takers (Staff with no specific Kitchen/Dispatch role)
             if (applicableFilters.length === 0) {
                 applicableFilters.push(where('processedBy.uid', '==', user?.uid));
             }
-
-            // Combine all filter branches into a single OR query
             logicPart = applicableFilters.length > 1 ? or(...applicableFilters) : applicableFilters[0];
         }
 
-        // 3. Assemble Query
-        const createdAtFilter = where('createdAt', '>=', Timestamp.fromDate(timeLimit));
+        // 5. Assemble Query with proper Time Limit
+        let createdAtFilter;
+        if (state.pulseHours === 0) {
+            // "Current" range (since last reset)
+            const ts = state.currentResetTimestamp || Timestamp.fromDate(new Date(Date.now() - 12 * 60 * 60 * 1000));
+            createdAtFilter = where('createdAt', '>=', ts);
+        } else {
+            const timeLimit = new Date();
+            timeLimit.setHours(timeLimit.getHours() - state.pulseHours);
+            createdAtFilter = where('createdAt', '>=', Timestamp.fromDate(timeLimit));
+        }
 
         const combinedFilter = logicPart ? and(createdAtFilter, logicPart) : createdAtFilter;
 

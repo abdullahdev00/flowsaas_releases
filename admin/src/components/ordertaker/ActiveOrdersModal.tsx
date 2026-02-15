@@ -35,7 +35,7 @@ interface ActiveOrdersModalProps {
 
 const ActiveOrdersModal: FC<ActiveOrdersModalProps> = ({ orders, onClose, onEdit, onPrint, config, onUpdateConfig }) => {
     const { role, deliveryMethodAccess } = useAuth();
-    const { pulseHours, setPulseHours } = useOrderStore();
+    const { pulseHours, setPulseHours, currentResetTimestamp } = useOrderStore();
     const isSuperAdmin = role === 'superadmin';
 
     const [filter, setFilter] = useState<'all' | 'dine_in' | 'pickup' | 'delivery'>('all');
@@ -290,15 +290,23 @@ const ActiveOrdersModal: FC<ActiveOrdersModalProps> = ({ orders, onClose, onEdit
 
                             {/* Time Window (Pulse) */}
                             <div className="flex bg-surface-light p-1 rounded-2xl border border-border-subtle w-full mb-8">
-                                {[12, 16, 24].map(h => (
-                                    <button
-                                        key={h}
-                                        onClick={() => setPulseHours(h)}
-                                        className={`flex-1 py-3.5 rounded-xl text-[10px] font-black uppercase tracking-[0.2em] transition-all cursor-pointer ${pulseHours === h ? 'bg-primary text-black shadow-lg shadow-primary/20 scale-[1.02]' : 'text-text-muted hover:text-text-main hover:bg-surface-lighter'}`}
-                                    >
-                                        Last {h} Hours
-                                    </button>
-                                ))}
+                                {[0, 12, 16, 24].map(h => {
+                                    const isDisabled = h === 0 && !currentResetTimestamp;
+                                    if (isDisabled && pulseHours === 0) {
+                                        setTimeout(() => setPulseHours(12), 0);
+                                    }
+                                    return (
+                                        <button
+                                            key={h}
+                                            onClick={() => !isDisabled && setPulseHours(h)}
+                                            disabled={isDisabled}
+                                            className={`flex-1 py-3.5 rounded-xl text-[10px] font-black uppercase tracking-[0.2em] transition-all ${pulseHours === h ? 'bg-primary text-black shadow-lg shadow-primary/20 scale-[1.02]' : 'text-text-muted hover:text-text-main hover:bg-surface-lighter'} ${isDisabled ? 'opacity-20 cursor-not-allowed' : 'cursor-pointer'}`}
+                                            title={isDisabled ? "Counter never reset" : ""}
+                                        >
+                                            {h === 0 ? 'Current' : `Last ${h}H`}
+                                        </button>
+                                    );
+                                })}
                             </div>
 
                             <div className="space-y-4">

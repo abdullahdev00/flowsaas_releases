@@ -1,6 +1,6 @@
 import { createPortal } from 'react-dom';
 import { usePlan } from '../../context/PlanContext';
-import { ShieldCheck, Calendar, Clock, AlertCircle, X, Cpu } from 'lucide-react';
+import { ShieldCheck, Calendar, Clock, AlertCircle, X, Cpu, RefreshCw, Infinity } from 'lucide-react';
 import packageJson from '../../../package.json';
 
 interface PlanModalProps {
@@ -9,7 +9,7 @@ interface PlanModalProps {
 }
 
 export default function PlanModal({ isOpen, onClose }: PlanModalProps) {
-    const { plan, isExpired } = usePlan();
+    const { plan, isExpired, loading, refreshPlan } = usePlan();
 
     if (!isOpen) return null;
 
@@ -36,12 +36,22 @@ export default function PlanModal({ isOpen, onClose }: PlanModalProps) {
                                 <p className="text-[10px] text-text-muted font-bold uppercase tracking-widest">Enterprise Class Security</p>
                             </div>
                         </div>
-                        <button
-                            onClick={onClose}
-                            className="p-2 rounded-xl border border-border-subtle text-text-muted hover:text-text-main transition-all cursor-pointer bg-dark/20"
-                        >
-                            <X size={20} />
-                        </button>
+                        <div className="flex items-center gap-2">
+                            <button
+                                onClick={refreshPlan}
+                                disabled={loading}
+                                className={`p-2 rounded-xl border border-border-subtle text-text-muted hover:text-text-main transition-all cursor-pointer bg-dark/20 ${loading ? 'animate-spin opacity-50' : ''}`}
+                                title="Sync with Cloud"
+                            >
+                                <RefreshCw size={20} />
+                            </button>
+                            <button
+                                onClick={onClose}
+                                className="p-2 rounded-xl border border-border-subtle text-text-muted hover:text-text-main transition-all cursor-pointer bg-dark/20"
+                            >
+                                <X size={20} />
+                            </button>
+                        </div>
                     </div>
 
                     {!plan ? (
@@ -79,7 +89,14 @@ export default function PlanModal({ isOpen, onClose }: PlanModalProps) {
                                         <span className="text-[9px] font-black uppercase tracking-widest text-red-400">Expiration</span>
                                     </div>
                                     <p className="text-sm font-black text-text-main font-mono">
-                                        {plan.expiryDate?.toDate().toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}
+                                        {plan.isLifetime ? (
+                                            <span className="flex items-center gap-1.5 text-secondary">
+                                                <Infinity size={16} strokeWidth={3} />
+                                                LIFETIME
+                                            </span>
+                                        ) : (
+                                            plan.expiryDate?.toDate().toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
+                                        )}
                                     </p>
                                 </div>
                             </div>
