@@ -265,7 +265,10 @@ export default function Settings() {
     const resetCounter = async () => {
         setIsResetting(true);
         try {
-            await setDoc(doc(db, 'settings', 'counters'), { lastOrderNumber: 0 }, { merge: true });
+            await setDoc(doc(db, 'settings', 'counters'), { 
+                lastOrderNumber: 0,
+                updatedAt: serverTimestamp() 
+            }, { merge: true });
             setCurrentCounter(0);
             setMessage('Order counter reset to 001!');
             setTimeout(() => setMessage(''), 3000);
