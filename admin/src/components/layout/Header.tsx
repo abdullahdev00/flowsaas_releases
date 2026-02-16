@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { useSpeechToText } from '../../hooks/useSpeechToText';
 import { createPortal } from 'react-dom';
 import { auth } from '../../firebase';
@@ -190,9 +190,13 @@ export default function Header({ onMenuClick, onOpenShortcuts }: HeaderProps) {
         }
     };
 
+    const searchInputRef = useRef<HTMLInputElement>(null);
+
     // Add Keyboard Shortcut (Alt+Q) to trigger active search mode
+    // Add Alt+K to focus search bar
     useKeyboardShortcuts({
-        'alt+q': handleFABClick
+        'alt+q': handleFABClick,
+        'alt+k': () => searchInputRef.current?.focus()
     });
 
     // Listen to today's attendance for the logged-in user
@@ -242,8 +246,9 @@ export default function Header({ onMenuClick, onOpenShortcuts }: HeaderProps) {
                 <div className="flex flex-1 min-w-0 sm:min-w-[200px] md:min-w-[400px] max-w-2xl relative group">
                     <Search className="absolute left-3 md:left-4 top-1/2 -translate-y-1/2 text-text-muted group-focus-within:text-primary transition-colors text-lg md:text-xl" size={20} />
                     <input
+                        ref={searchInputRef}
                         className={`w-full bg-surface-light border border-border-subtle rounded-xl md:rounded-2xl py-2 md:py-2.5 pl-10 md:pl-12 text-[10px] md:text-sm text-text-main placeholder-text-muted/50 focus:ring-1 focus:ring-primary focus:border-primary/50 outline-none transition-all group-hover:bg-surface-lighter ${searchQuery ? 'pr-32 md:pr-36' : 'pr-24 md:pr-28'}`}
-                        placeholder={getPlaceholder()}
+                        placeholder={`${getPlaceholder()} (Alt + K)`}
                         type="text"
                         value={searchQuery}
                         onChange={(e) => setSearchQuery(e.target.value)}

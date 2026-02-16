@@ -11,6 +11,8 @@ interface KitchenHeaderProps {
     showSummary: boolean;
     onToggleSummary: () => void;
     onToggleHeader: () => void;
+    sortOrder: 'asc' | 'desc';
+    onSortOrderChange: (order: 'asc' | 'desc') => void;
 }
 
 const ActionMenu = ({
@@ -19,7 +21,9 @@ const ActionMenu = ({
     isPrinterConnected,
     showSummary,
     onToggleSummary,
-    onToggleHeader
+    onToggleHeader,
+    sortOrder,
+    onSortOrderChange
 }: any) => {
     const { pulseHours, setPulseHours, currentResetTimestamp } = useOrderStore();
     const [isOpen, setIsOpen] = useState(false);
@@ -74,6 +78,19 @@ const ActionMenu = ({
                         <span className="text-[11px] font-black uppercase tracking-wider">{showSummary ? 'Hide Summary' : 'Show Summary'}</span>
                     </button>
 
+                    <button
+                        onClick={() => { onSortOrderChange(sortOrder === 'asc' ? 'desc' : 'asc'); setIsOpen(false); }}
+                        className="w-full flex items-center gap-3 px-4 py-3 rounded-xl transition-all mb-1 hover:bg-surface-light text-text-muted hover:text-primary"
+                    >
+                        <div className={`p-1 rounded-md bg-surface-lighter border border-border-subtle group-hover:border-primary/30 transition-all ${sortOrder === 'desc' ? 'rotate-180' : ''}`}>
+                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><path d="m3 16 4 4 4-4" /><path d="M7 20V4" /><path d="m21 8-4-4-4 4" /><path d="M17 4v16" /></svg>
+                        </div>
+                        <div className="flex flex-col items-start leading-none">
+                            <span className="text-[11px] font-black uppercase tracking-wider">{sortOrder === 'asc' ? 'Oldest First' : 'Newest First'}</span>
+                            <span className="text-[8px] opacity-60 font-medium uppercase mt-0.5 tracking-tighter">Switch to {sortOrder === 'asc' ? 'Newest' : 'Oldest'}</span>
+                        </div>
+                    </button>
+
 
                     <div className="h-px bg-border-subtle my-1 mx-2"></div>
 
@@ -126,7 +143,9 @@ export const KitchenHeader: React.FC<KitchenHeaderProps> = ({
     isPrinterConnected = false,
     showSummary,
     onToggleSummary,
-    onToggleHeader
+    onToggleHeader,
+    sortOrder,
+    onSortOrderChange
 }) => {
     return (
         <div className="flex flex-col gap-6">
@@ -158,6 +177,8 @@ export const KitchenHeader: React.FC<KitchenHeaderProps> = ({
                         showSummary={showSummary}
                         onToggleSummary={onToggleSummary}
                         onToggleHeader={onToggleHeader}
+                        sortOrder={sortOrder}
+                        onSortOrderChange={onSortOrderChange}
                     />
                 </div>
             </div>

@@ -24,7 +24,7 @@ export const useKeyboardShortcuts = (actions: UseKeyboardShortcutsProps) => {
             const finalKey = keyParts.join('+');
 
             // List of specific combinations that ARE allowed in inputs (e.g., Ctrl+Enter)
-            const allowedInInput = ['ctrl+enter', 'escape', 'alt+1', 'alt+2', 'alt+3'];
+            const allowedInInput = ['ctrl+enter', 'escape', 'alt+1', 'alt+2', 'alt+3', 'alt+k'];
 
             if (isInput && !allowedInInput.includes(finalKey)) {
                 return;

@@ -36,6 +36,7 @@ export default function Dispatch() {
     const [soundOnLimit, setSoundOnLimit] = useState(() => localStorage.getItem('dispatch_sound_limit_enabled') === 'true');
     const [selectedIndex, setSelectedIndex] = useState(0);
     const [showHeader, setShowHeader] = useState(() => localStorage.getItem('dispatch_header_visible') !== 'false');
+    const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('asc');
 
     // 1. Fetch Dispatch Settings
     useEffect(() => {
@@ -123,8 +124,16 @@ export default function Dispatch() {
             const q = searchQuery.toLowerCase().trim();
             results = results.filter(order => order.id.toLowerCase().includes(q) || order.orderNumber?.toString().includes(q) || order.contactInfo?.fullName?.toLowerCase().includes(q) || order.contactInfo?.phoneNumber?.toLowerCase().includes(q) || order.riderName?.toLowerCase().includes(q));
         }
-        return results;
-    }, [allOrders, role, user, deliveryMethodAccess, dispatchSettings, searchQuery]);
+        return results.sort((a, b) => {
+            const numA = Number(a.orderNumber) || 0;
+            const numB = Number(b.orderNumber) || 0;
+            if (numA !== numB) return sortOrder === 'asc' ? numA - numB : numB - numA;
+
+            const timeA = a.createdAt?.seconds || 0;
+            const timeB = b.createdAt?.seconds || 0;
+            return sortOrder === 'asc' ? timeA - timeB : timeB - timeA;
+        });
+    }, [allOrders, role, user, deliveryMethodAccess, dispatchSettings, searchQuery, sortOrder]);
 
     const ridersActiveCounts = useMemo(() => {
         const counts: Record<string, number> = {};
@@ -153,8 +162,16 @@ export default function Dispatch() {
             const q = searchQuery.toLowerCase().trim();
             results = results.filter(order => order.id.toLowerCase().includes(q) || order.orderNumber?.toString().includes(q) || order.contactInfo?.fullName?.toLowerCase().includes(q) || order.contactInfo?.phoneNumber?.toLowerCase().includes(q) || order.riderName?.toLowerCase().includes(q));
         }
-        return results;
-    }, [allOrders, role, user, searchQuery]);
+        return results.sort((a, b) => {
+            const numA = Number(a.orderNumber) || 0;
+            const numB = Number(b.orderNumber) || 0;
+            if (numA !== numB) return sortOrder === 'asc' ? numA - numB : numB - numA;
+
+            const timeA = a.createdAt?.seconds || 0;
+            const timeB = b.createdAt?.seconds || 0;
+            return sortOrder === 'asc' ? timeA - timeB : timeB - timeA;
+        });
+    }, [allOrders, role, user, searchQuery, sortOrder]);
 
     const ledgerRiders = useMemo(() => {
         if (role === 'superadmin' || role === 'admin' || role === 'manager') return riders;
@@ -257,7 +274,8 @@ export default function Dispatch() {
             if (selected) window.dispatchEvent(new CustomEvent('dispatch-open-details', { detail: selected.id }));
         },
         'alt+s': () => { const next = !soundEnabled; setSoundEnabled(next); localStorage.setItem('dispatch_sound_enabled', String(next)); },
-        'alt+f': () => { const next = !soundOnLimit; setSoundOnLimit(next); localStorage.setItem('dispatch_sound_limit_enabled', String(next)); }
+        'alt+f': () => { const next = !soundOnLimit; setSoundOnLimit(next); localStorage.setItem('dispatch_sound_limit_enabled', String(next)); },
+        'alt+z': () => setSortOrder(prev => prev === 'asc' ? 'desc' : 'asc'),
     });
 
     useEffect(() => { setSelectedIndex(0); }, [activeTab, filteredOrders.length]);
@@ -268,7 +286,7 @@ export default function Dispatch() {
     return (
         <div className="flex flex-col gap-8 pb-10 animate-in fade-in duration-700">
             {showHeader ? (
-                <DispatchHeader readyCount={stats.ready} outForDeliveryCount={stats.outForDelivery} soundEnabled={soundEnabled} onToggleSound={() => { setSoundEnabled(!soundEnabled); localStorage.setItem('dispatch_sound_enabled', String(!soundEnabled)); }} soundOnLimit={soundOnLimit} onToggleLimitSound={() => { setSoundOnLimit(!soundOnLimit); localStorage.setItem('dispatch_sound_limit_enabled', String(!soundOnLimit)); }} onToggleHeader={() => { setShowHeader(false); localStorage.setItem('dispatch_header_visible', 'false'); }} activeTab={activeTab} onTabChange={setActiveTab} showLedgerTab={true} />
+                <DispatchHeader readyCount={stats.ready} outForDeliveryCount={stats.outForDelivery} soundEnabled={soundEnabled} onToggleSound={() => { setSoundEnabled(!soundEnabled); localStorage.setItem('dispatch_sound_enabled', String(!soundEnabled)); }} soundOnLimit={soundOnLimit} onToggleLimitSound={() => { setSoundOnLimit(!soundOnLimit); localStorage.setItem('dispatch_sound_limit_enabled', String(!soundOnLimit)); }} onToggleHeader={() => { setShowHeader(false); localStorage.setItem('dispatch_header_visible', 'false'); }} activeTab={activeTab} onTabChange={setActiveTab} showLedgerTab={true} sortOrder={sortOrder} onSortOrderChange={setSortOrder} />
             ) : (
                 <div className="flex items-center justify-between p-3 bg-surface border border-border-subtle rounded-3xl animate-in slide-in-from-top-4 duration-500">
                     <div className="flex items-center gap-8 px-5">

@@ -13,7 +13,7 @@ import {
     increment,
     getDocs
 } from 'firebase/firestore';
-import { ClipboardList, Printer, ChartPie, List, FileDown, Eye, EyeOff, SearchCode, SearchX, MoreVertical } from 'lucide-react';
+import { ClipboardList, Printer, ChartPie, List, FileDown, Eye, EyeOff, SearchCode, SearchX, MoreVertical, ChevronUp } from 'lucide-react';
 import { useSearch } from '../context/SearchContext';
 import { useAuth } from '../context/AuthContext';
 import { isPrinterActive } from '../utils/printer';
@@ -163,6 +163,20 @@ export default function Orders() {
     const [selectedOrder, setSelectedOrder] = useState<any | null>(null);
     const [isPrinterModalOpen, setIsPrinterModalOpen] = useState(false);
     const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('desc');
+    const [batchSize, setBatchSize] = useState<'30' | '50' | '100' | 'All'>(() => {
+        return (localStorage.getItem('orders_batch_size') as '30' | '50' | '100' | 'All') || '50';
+    });
+
+    const scrollBottomRef = useRef<HTMLDivElement>(null);
+    const scrollTopRef = useRef<HTMLDivElement>(null);
+
+    const scrollToTop = () => {
+        scrollTopRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    };
+
+    const scrollToBottom = () => {
+        scrollBottomRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
+    };
 
     const [printerStatus, setPrinterStatus] = useState(isPrinterActive());
     const { user, name, role, permissions, categoryAccess, deliveryMethodAccess } = useAuth();
@@ -375,7 +389,8 @@ export default function Orders() {
 
     const handleLoadMore = () => {
         if (!loading && hasMore) {
-            setLimitCount(prev => prev + 20);
+            const increment = batchSize === 'All' ? 500 : Number(batchSize);
+            setLimitCount(prev => prev + increment);
         }
     };
 
@@ -456,18 +471,24 @@ export default function Orders() {
     }, [effectiveOrders, selectedMethod, selectedStatus, selectedPaymentStatus, searchQuery, sortOrder]);
 
     // --- RENDER PAGINATION (Virtualization alternative for 400+ orders) ---
-    const [renderLimit, setRenderLimit] = useState(50);
+    const [renderLimit, setRenderLimit] = useState(() => {
+        const saved = localStorage.getItem('orders_batch_size');
+        if (saved === 'All') return 1000;
+        return Number(saved) || 50;
+    });
     const visibleOrdersInDOM = useMemo(() => filteredOrders.slice(0, renderLimit), [filteredOrders, renderLimit]);
 
     useEffect(() => {
-        setRenderLimit(50);
-    }, [selectedMethod, selectedStatus, selectedPaymentStatus, searchQuery, selectedTimeRange]);
+        if (batchSize === 'All') setRenderLimit(1000);
+        else setRenderLimit(Number(batchSize));
+    }, [selectedMethod, selectedStatus, selectedPaymentStatus, searchQuery, selectedTimeRange, batchSize]);
 
     const handleInitialLoadMore = useCallback(() => {
         if (renderLimit < filteredOrders.length) {
-            setRenderLimit(prev => prev + 50);
+            const increment = batchSize === 'All' ? filteredOrders.length : Number(batchSize);
+            setRenderLimit(prev => prev + increment);
         }
-    }, [renderLimit, filteredOrders.length]);
+    }, [renderLimit, filteredOrders.length, batchSize]);
 
     // Keyboard Shortcuts - Memoized Actions to prevent listener churn
     const shortcutActions = useMemo(() => ({
@@ -772,6 +793,7 @@ export default function Orders() {
                     onPaymentStatusChange={setSelectedPaymentStatus}
                     sortOrder={sortOrder}
                     onSortOrderChange={setSortOrder}
+                    onScrollToBottom={scrollToBottom}
                 />}
 
                 {showAnalytics ? (
@@ -785,7 +807,7 @@ export default function Orders() {
                     </div>
                 ) : (
                     <div className="flex flex-col h-full overflow-hidden">
-                        <div className="hidden lg:grid grid-cols-12 gap-4 px-8 py-5 bg-surface-lighter border-b border-border-subtle text-[9px] font-black uppercase tracking-[0.2em] text-text-muted">
+                        <div ref={scrollTopRef} className="hidden lg:grid grid-cols-12 gap-4 px-8 py-5 bg-surface-lighter border-b border-border-subtle text-[9px] font-black uppercase tracking-[0.2em] text-text-muted">
                             <div className="lg:col-span-1">ID</div>
                             <div className="lg:col-span-3">Entity Profile</div>
                             <div className="lg:col-span-2">Protocol</div>
@@ -826,29 +848,58 @@ export default function Orders() {
                                     />
                                 ))
                             )}
+                            <div ref={scrollBottomRef} />
                         </div>
 
                         {/* Record Counter & Pagination */}
                         <div className="px-4 md:px-8 py-4 md:py-6 border-t border-border-subtle flex flex-col md:flex-row justify-between items-center gap-4 bg-surface-lighter">
-                            <p className="text-[10px] font-black uppercase tracking-widest text-text-muted italic">
-                                Indexing <span className="text-primary">{filteredOrders.length}</span> active records
-                            </p>
+                            <div className="flex items-center gap-4">
+                                <p className="text-[10px] font-black uppercase tracking-widest text-text-muted italic">
+                                    Indexing <span className="text-primary">{filteredOrders.length}</span> active records
+                                </p>
+                                <button
+                                    onClick={scrollToTop}
+                                    className="p-2 bg-surface-light border border-border-subtle hover:border-primary/50 text-text-muted hover:text-primary rounded-lg transition-all cursor-pointer group flex items-center gap-2"
+                                    title="Go to Top"
+                                >
+                                    <ChevronUp size={14} className="group-hover:-translate-y-0.5 transition-transform" />
+                                    <span className="text-[9px] font-black uppercase tracking-tighter">Back to Top</span>
+                                </button>
+                            </div>
 
 
                             {(hasMore || renderLimit < filteredOrders.length) && (
-                                <button
-                                    onClick={() => {
-                                        if (isWithinPulseRange) {
-                                            handleInitialLoadMore();
-                                        } else {
-                                            handleLoadMore();
-                                        }
-                                    }}
-                                    disabled={effectiveLoading}
-                                    className="px-6 py-2 bg-surface-light hover:bg-surface-lighter border border-border-subtle rounded-xl text-[10px] font-black uppercase tracking-widest text-text-main transition-all active:scale-95 disabled:opacity-50"
-                                >
-                                    {effectiveLoading ? 'Processing...' : 'Load More Records'}
-                                </button>
+                                <div className="flex items-center gap-3">
+                                    <div className="flex items-center gap-2 bg-surface p-1 rounded-xl border border-border-subtle group hover:border-primary/30 transition-all">
+                                        <span className="text-[9px] font-black uppercase tracking-widest text-text-muted px-2 py-1">Batch:</span>
+                                        {(['30', '50', '100', 'All'] as const).map((size) => (
+                                            <button
+                                                key={size}
+                                                onClick={() => {
+                                                    setBatchSize(size);
+                                                    localStorage.setItem('orders_batch_size', size);
+                                                    if (size === 'All') setRenderLimit(filteredOrders.length);
+                                                }}
+                                                className={`px-3 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-tighter transition-all cursor-pointer ${batchSize === size ? 'bg-primary text-black' : 'text-text-muted hover:bg-surface-light hover:text-primary'}`}
+                                            >
+                                                {size}
+                                            </button>
+                                        ))}
+                                    </div>
+                                    <button
+                                        onClick={() => {
+                                            if (isWithinPulseRange) {
+                                                handleInitialLoadMore();
+                                            } else {
+                                                handleLoadMore();
+                                            }
+                                        }}
+                                        disabled={effectiveLoading}
+                                        className="px-6 py-2.5 bg-primary text-black font-black hover:scale-105 border border-primary/20 rounded-xl text-[10px] uppercase tracking-[0.15em] transition-all active:scale-95 disabled:opacity-50 shadow-lg shadow-primary/10"
+                                    >
+                                        {effectiveLoading ? 'Processing...' : 'Load More Records'}
+                                    </button>
+                                </div>
                             )}
                         </div>
                     </div>

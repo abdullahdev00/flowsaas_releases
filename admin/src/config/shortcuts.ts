@@ -24,6 +24,7 @@ export const GLOBAL_SHORTCUTS: Record<string, ShortcutConfig[]> = {
         { key: 'n', description: 'Focus Full Name', category: 'Ordering', alt: true },
         { key: 'm', description: 'Focus Phone Number', category: 'Ordering', alt: true },
         { key: 'd', description: 'Focus Delivery Address', category: 'Ordering', alt: true },
+        { key: 'e', description: 'Edit Last Order', category: 'Ordering', alt: true },
     ],
     'Orders': [
         { key: 'ArrowUp', description: 'Navigate Up', category: 'Navigation' },
@@ -50,6 +51,8 @@ export const GLOBAL_SHORTCUTS: Record<string, ShortcutConfig[]> = {
         { key: '?', description: 'Global Shortcut Help', category: 'System' },
         { key: 'b', description: 'Toggle Sidebar', category: 'System', alt: true },
         { key: 't', description: 'Theme Toggle', category: 'System', alt: true },
+        { key: 'k', description: 'Global Search Focus', category: 'Management', alt: true },
+        { key: 'q', description: 'Voice / Scanner Trigger', category: 'System', alt: true },
     ]
 };
 

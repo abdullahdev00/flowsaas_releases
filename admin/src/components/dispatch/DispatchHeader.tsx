@@ -13,6 +13,8 @@ interface DispatchHeaderProps {
     activeTab: 'queue' | 'ledger';
     onTabChange: (tab: 'queue' | 'ledger') => void;
     showLedgerTab?: boolean;
+    sortOrder: 'asc' | 'desc';
+    onSortOrderChange: (order: 'asc' | 'desc') => void;
 }
 
 const ActionMenu = ({
@@ -20,7 +22,9 @@ const ActionMenu = ({
     onToggleSound,
     soundOnLimit,
     onToggleLimitSound,
-    onToggleHeader
+    onToggleHeader,
+    sortOrder,
+    onSortOrderChange
 }: any) => {
     const { pulseHours, setPulseHours, currentResetTimestamp } = useOrderStore();
     const [isOpen, setIsOpen] = useState(false);
@@ -65,6 +69,19 @@ const ActionMenu = ({
                     >
                         {soundOnLimit ? <Bell size={18} /> : <BellOff size={18} />}
                         <span className="text-[11px] font-black uppercase tracking-wider">{soundOnLimit ? 'Limit Alert: ON' : 'Limit Alert: OFF'}</span>
+                    </button>
+
+                    <button
+                        onClick={() => { onSortOrderChange(sortOrder === 'asc' ? 'desc' : 'asc'); setIsOpen(false); }}
+                        className="w-full flex items-center gap-3 px-4 py-3 rounded-xl transition-all mb-1 hover:bg-surface-light text-text-muted hover:text-primary"
+                    >
+                        <div className={`p-1 rounded-md bg-surface-lighter border border-border-subtle group-hover:border-primary/30 transition-all ${sortOrder === 'desc' ? 'rotate-180' : ''}`}>
+                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><path d="m3 16 4 4 4-4" /><path d="M7 20V4" /><path d="m21 8-4-4-4 4" /><path d="M17 4v16" /></svg>
+                        </div>
+                        <div className="flex flex-col items-start leading-none">
+                            <span className="text-[11px] font-black uppercase tracking-wider">{sortOrder === 'asc' ? 'Oldest First' : 'Newest First'}</span>
+                            <span className="text-[8px] opacity-60 font-medium uppercase mt-0.5 tracking-tighter">Switch to {sortOrder === 'asc' ? 'Newest' : 'Oldest'}</span>
+                        </div>
                     </button>
 
 
@@ -121,7 +138,9 @@ export const DispatchHeader: React.FC<DispatchHeaderProps> = ({
     onToggleHeader,
     activeTab,
     onTabChange,
-    showLedgerTab = true
+    showLedgerTab = true,
+    sortOrder,
+    onSortOrderChange
 }) => {
 
     return (
@@ -175,6 +194,8 @@ export const DispatchHeader: React.FC<DispatchHeaderProps> = ({
                         soundOnLimit={soundOnLimit}
                         onToggleLimitSound={onToggleLimitSound}
                         onToggleHeader={onToggleHeader}
+                        sortOrder={sortOrder}
+                        onSortOrderChange={onSortOrderChange}
                     />
                 </div>
             </div>

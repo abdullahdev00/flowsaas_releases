@@ -76,6 +76,7 @@ export default function Kitchen() {
         } catch (e) { return {}; }
     });
     const [selectedIndex, setSelectedIndex] = useState(0);
+    const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('asc');
 
     const { printOrder, lastOrder, isPrinting, activePrintType } = useThermalPrint();
 
@@ -134,11 +135,15 @@ export default function Kitchen() {
         });
 
         return filtered.sort((a, b) => {
+            const numA = Number(a.orderNumber) || 0;
+            const numB = Number(b.orderNumber) || 0;
+            if (numA !== numB) return sortOrder === 'asc' ? numA - numB : numB - numA;
+
             const timeA = a.createdAt?.seconds || 0;
             const timeB = b.createdAt?.seconds || 0;
-            return timeA - timeB;
+            return sortOrder === 'asc' ? timeA - timeB : timeB - timeA;
         });
-    }, [allOrders, selectedSectionId, role, categoryAccess, activeCategories, searchQuery]);
+    }, [allOrders, selectedSectionId, role, categoryAccess, activeCategories, searchQuery, sortOrder]);
 
     useEffect(() => {
         if (!storeLoading) setLoading(false);
@@ -298,7 +303,8 @@ export default function Kitchen() {
         'enter': () => {
             const selected = visibleOrders[selectedIndex];
             if (selected) selected.status === 'pending' ? updateStatus(selected.id, 'cooking') : handleFinishAction(selected.id);
-        }
+        },
+        'alt+z': () => setSortOrder(prev => prev === 'asc' ? 'desc' : 'asc'),
     });
 
     useEffect(() => { setSelectedIndex(0); }, [visibleOrders.length, selectedSectionId]);
@@ -322,6 +328,8 @@ export default function Kitchen() {
                     showSummary={showSummary}
                     onToggleSummary={() => { setShowSummary(!showSummary); localStorage.setItem('kitchen_show_summary', String(!showSummary)); }}
                     onToggleHeader={() => { setShowHeader(!showHeader); localStorage.setItem('kitchen_show_header', String(!showHeader)); }}
+                    sortOrder={sortOrder}
+                    onSortOrderChange={setSortOrder}
                 />
             ) : (
                 <div className="flex items-center justify-between gap-4 -mb-4 bg-surface/50 backdrop-blur-sm p-2 rounded-2xl border border-border-subtle/50">

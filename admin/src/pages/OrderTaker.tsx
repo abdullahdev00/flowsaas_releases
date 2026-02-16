@@ -306,6 +306,11 @@ export default function OrderTaker() {
         'alt+n': () => document.getElementById('customer-fullname')?.focus(),
         'alt+m': () => document.getElementById('customer-phone')?.focus(),
         'alt+d': () => document.getElementById('delivery-address')?.focus(),
+        'alt+e': () => {
+            if (activeOrders.length > 0) {
+                handleEditOrder(activeOrders[0]);
+            }
+        },
         '?': () => setShowShortcutsHelp(true),
         'ctrl+p': () => {
             if (lastPlacedOrder) {
@@ -1186,7 +1191,7 @@ export default function OrderTaker() {
 
             <div className={`
                 ${isFullScreen
-                    ? 'fixed inset-0 z-[9999] bg-dark p-2 lg:p-6 flex flex-col lg:grid lg:grid-cols-[1fr_350px] xxl:grid-cols-[1fr_450px] h-[100dvh] w-screen overflow-hidden'
+                    ? 'fixed inset-0 z-[100] bg-dark p-2 lg:p-6 flex flex-col lg:grid lg:grid-cols-[1fr_350px] xxl:grid-cols-[1fr_450px] h-[100dvh] w-screen overflow-hidden'
                     : 'flex flex-col lg:grid lg:grid-cols-[1fr_350px] xxl:grid-cols-[1fr_400px] h-full lg:h-[calc(100vh-120px)] pb-10 lg:pb-0'
                 }
                 gap-2 lg:gap-6 animate-in fade-in slide-in-from-bottom-4 duration-700 w-full max-w-full overflow-hidden no-scrollbar no-print

@@ -13,6 +13,7 @@ interface OrderFiltersProps {
     onPaymentStatusChange: (status: string) => void;
     sortOrder: 'asc' | 'desc';
     onSortOrderChange: (order: 'asc' | 'desc') => void;
+    onScrollToBottom?: () => void;
 }
 
 const OrderFilters = memo(({
@@ -25,7 +26,8 @@ const OrderFilters = memo(({
     selectedPaymentStatus,
     onPaymentStatusChange,
     sortOrder,
-    onSortOrderChange
+    onSortOrderChange,
+    onScrollToBottom
 }: OrderFiltersProps) => {
     const { currentResetTimestamp } = useOrderStore();
     const [isExpanded, setIsExpanded] = useState(false);
@@ -73,6 +75,13 @@ const OrderFilters = memo(({
                         >
                             <ArrowUpDown size={14} className={`${sortOrder === 'asc' ? 'rotate-180' : ''} text-primary/70 transition-transform`} />
                             {sortOrder === 'desc' ? 'DESC' : 'ASC'}
+                        </button>
+                        <button
+                            onClick={onScrollToBottom}
+                            className="hidden lg:flex items-center justify-center size-10 bg-surface-light border border-border-subtle hover:border-primary/50 text-text-muted hover:text-primary rounded-xl transition-all cursor-pointer group"
+                            title="Go to Bottom"
+                        >
+                            <ChevronDown size={18} className="group-hover:translate-y-0.5 transition-transform" />
                         </button>
                         <button
                             onClick={() => setIsExpanded(true)}
