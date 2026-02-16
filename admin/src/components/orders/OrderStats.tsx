@@ -1,3 +1,4 @@
+import { memo } from 'react';
 import { Wallet, AlertCircle, CookingPot, CheckCircle2, RotateCcw } from 'lucide-react';
 
 interface OrderStatsProps {
@@ -8,7 +9,7 @@ interface OrderStatsProps {
     returned: number;
 }
 
-export default function OrderStats({ waitingPayment, newOrders, inKitchen, ready, returned }: OrderStatsProps) {
+const OrderStats = memo(({ waitingPayment, newOrders, inKitchen, ready, returned }: OrderStatsProps) => {
     return (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4 md:gap-6 w-full max-w-full px-1 md:px-0">
             <OrderStatCard
@@ -48,7 +49,9 @@ export default function OrderStats({ waitingPayment, newOrders, inKitchen, ready
             />
         </div>
     );
-}
+});
+
+export default OrderStats;
 
 interface OrderStatCardProps {
     icon: React.ReactNode;
@@ -58,7 +61,7 @@ interface OrderStatCardProps {
     color: 'primary' | 'red' | 'orange' | 'green' | 'indigo';
 }
 
-function OrderStatCard({ icon, count, label, badge, color }: OrderStatCardProps) {
+const OrderStatCard = memo(({ icon, count, label, badge, color }: OrderStatCardProps) => {
     const allStyles = {
         primary: {
             text: 'text-primary',
@@ -126,4 +129,4 @@ function OrderStatCard({ icon, count, label, badge, color }: OrderStatCardProps)
             <div className={`absolute bottom-0 left-0 w-full h-1 ${styles.bar} opacity-20 group-hover:opacity-100 transition-all`}></div>
         </div>
     );
-}
+});

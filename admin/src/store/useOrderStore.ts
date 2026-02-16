@@ -79,7 +79,7 @@ export const useOrderStore = create<OrderState>((set, get) => ({
         const safePerms = permissions || [];
         const safePermsKey = [...safePerms].sort().join(',');
 
-        const currentTsMillis = state.currentResetTimestamp?.toMillis() || 0;
+        const currentTsMillis = (state.pulseHours === 0) ? (state.currentResetTimestamp?.toMillis() || 0) : 0;
         const pulseKey = `${role}-${user?.uid}-${safeCats}-${safeMethods}-${safePermsKey}-${state.pulseHours}-${currentTsMillis}`;
 
         // Save for potential automated re-sync (on counter reset)
@@ -236,7 +236,7 @@ export const useOrderStore = create<OrderState>((set, get) => ({
 
         // Kill listener only if NO pages are watching
         if (newPages.size === 0 && state._unsubscribe) {
-            // Wait 5s before killing (Grace period for navigation)
+            // Wait 5minutes before killing (Grace period for navigation)
             const timeout = setTimeout(() => {
                 const innerState = get();
                 if (innerState._activePages.size === 0 && innerState._unsubscribe) {
@@ -245,7 +245,7 @@ export const useOrderStore = create<OrderState>((set, get) => ({
                     set({ _unsubscribe: null, isSynced: false, _currentPulseKey: null, orders: [] });
                 }
                 set({ _killTimeout: null });
-            }, 900000); // 15 Minutes
+            }, 300000); // 5 Minutes
 
             set({ _killTimeout: timeout, loading: true });
         }

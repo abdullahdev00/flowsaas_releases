@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, memo } from 'react';
 import type { FC } from 'react';
 import { LayoutGrid, List } from 'lucide-react';
 import type { Category, MenuItem } from './types';
@@ -14,7 +14,7 @@ interface ProductMenuProps {
     itemCardDesign?: 'classic' | 'modern';
 }
 
-const ProductMenu: FC<ProductMenuProps> = ({
+const ProductMenu: FC<ProductMenuProps> = memo(({
     categories,
     selectedCategory,
     setSelectedCategory,
@@ -106,6 +106,6 @@ const ProductMenu: FC<ProductMenuProps> = ({
             </div>
         </div>
     );
-};
+});
 
 export default ProductMenu;

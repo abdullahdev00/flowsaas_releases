@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import { useState, memo } from 'react';
 import { Clock, X, Check, Flame, CheckCircle2 } from 'lucide-react';
 import { Timestamp } from 'firebase/firestore';
 
@@ -13,14 +13,14 @@ interface KitchenOrderCardProps {
     isFocused?: boolean;
 }
 
-export const KitchenOrderCard: React.FC<KitchenOrderCardProps> = ({
+export const KitchenOrderCard = memo(({
     order,
     onUpdateStatus,
     onToggleItemReady,
     onFinishAction,
     targetTime,
     isFocused = false
-}) => {
+}: KitchenOrderCardProps) => {
     const [loadingItems, setLoadingItems] = useState<Record<number, boolean>>({});
     const [isBulkLoading, setIsBulkLoading] = useState(false);
     const [isStatusLoading, setIsStatusLoading] = useState(false);
@@ -47,7 +47,7 @@ export const KitchenOrderCard: React.FC<KitchenOrderCardProps> = ({
     const waitTime = getMinutesElapsed(order.createdAt);
     const isDelayed = waitTime >= targetTime;
     const isWarning = waitTime >= (targetTime * 0.7); // Warning at 70% of target time
-    const readyCount = order.items.filter(i => i.isReady).length;
+    const readyCount = order.items.filter((i: any) => i.isReady).length;
     const progress = Math.round((readyCount / order.items.length) * 100);
 
     // Cross-section check
@@ -244,4 +244,4 @@ export const KitchenOrderCard: React.FC<KitchenOrderCardProps> = ({
             </div>
         </div>
     );
-};
+});

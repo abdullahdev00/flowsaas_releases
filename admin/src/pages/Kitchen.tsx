@@ -53,7 +53,10 @@ export default function Kitchen() {
     const { user, role, categoryAccess, permissions, deliveryMethodAccess, name } = useAuth();
     const { settings, features, receiptSettings } = useConfig();
     const { searchQuery } = useSearch();
-    const { orders: allOrders, sync, unsync, loading: storeLoading, pulseHours } = useOrderStore();
+    const { sync, unsync, pulseHours } = useOrderStore();
+    const allOrders = useOrderStore(state => state.orders);
+    const storeLoading = useOrderStore(state => state.loading);
+
     const [sections, setSections] = useState<any[]>([]);
     const [selectedSectionId, setSelectedSectionId] = useState<string | null>(() => {
         return localStorage.getItem('kitchen_selected_section_id');

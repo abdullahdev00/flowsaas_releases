@@ -1,3 +1,4 @@
+import { memo } from 'react';
 import {
     CheckCircle2,
     CookingPot,
@@ -20,63 +21,70 @@ interface OrderCardMobileProps {
     onViewDetails: (order: any) => void;
 }
 
-export default function OrderCardMobile({ order, onStatusChange, onViewDetails }: OrderCardMobileProps) {
-    const { id, items, deliveryMethod, status, total, createdAt, source, paymentMethod } = order;
+// Fixed formatters outside component range to prevent re-creation
+const timeFormatter = new Intl.DateTimeFormat('en-US', {
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: true
+});
 
-    const getStatusStyles = (status: string) => {
-        switch (status.toLowerCase()) {
-            case 'waiting_payment':
-                return { border: 'border-blue-500/20', text: 'text-blue-400', bg: 'bg-blue-500/5', dot: 'bg-blue-500' };
-            case 'pending':
-                return { border: 'border-red-500/20', text: 'text-red-400', bg: 'bg-red-500/5', dot: 'bg-red-500' };
-            case 'verifying':
-                return { border: 'border-yellow-500/20', text: 'text-yellow-400', bg: 'bg-yellow-500/5', dot: 'bg-yellow-500' };
-            case 'cooking':
-                return { border: 'border-orange-500/20', text: 'text-orange-400', bg: 'bg-orange-500/5', dot: 'bg-orange-500' };
-            case 'ready':
-                return { border: 'border-green-500/20', text: 'text-green-400', bg: 'bg-green-500/5', dot: 'bg-green-500' };
-            case 'out_for_delivery':
-                return { border: 'border-blue-500/20', text: 'text-blue-400', bg: 'bg-blue-500/5', dot: 'bg-blue-500' };
-            case 'completed':
-                return { border: 'border-border-subtle', text: 'text-text-muted', bg: 'bg-surface-light', dot: 'bg-text-muted/50' };
-            case 'returned':
-                return { border: 'border-purple-500/20', text: 'text-purple-400', bg: 'bg-purple-500/5', dot: 'bg-purple-500' };
-            default:
-                return { border: 'border-border-subtle', text: 'text-text-muted', bg: 'bg-surface-light', dot: 'bg-text-muted/50' };
-        }
-    };
+const getStatusStyles = (status: string) => {
+    switch (status.toLowerCase()) {
+        case 'waiting_payment':
+            return { border: 'border-blue-500/20', text: 'text-blue-400', bg: 'bg-blue-500/5', dot: 'bg-blue-500' };
+        case 'pending':
+            return { border: 'border-red-500/20', text: 'text-red-400', bg: 'bg-red-500/5', dot: 'bg-red-500' };
+        case 'verifying':
+            return { border: 'border-yellow-500/20', text: 'text-yellow-400', bg: 'bg-yellow-500/5', dot: 'bg-yellow-500' };
+        case 'cooking':
+            return { border: 'border-orange-500/20', text: 'text-orange-400', bg: 'bg-orange-500/5', dot: 'bg-orange-500' };
+        case 'ready':
+            return { border: 'border-green-500/20', text: 'text-green-400', bg: 'bg-green-500/5', dot: 'bg-green-500' };
+        case 'out_for_delivery':
+            return { border: 'border-blue-500/20', text: 'text-blue-400', bg: 'bg-blue-500/5', dot: 'bg-blue-500' };
+        case 'completed':
+            return { border: 'border-border-subtle', text: 'text-text-muted', bg: 'bg-surface-light', dot: 'bg-text-muted/50' };
+        case 'returned':
+            return { border: 'border-purple-500/20', text: 'text-purple-400', bg: 'bg-purple-500/5', dot: 'bg-purple-500' };
+        default:
+            return { border: 'border-border-subtle', text: 'text-text-muted', bg: 'bg-surface-light', dot: 'bg-text-muted/50' };
+    }
+};
+
+const getNextStatus = (currentStatus: string, deliveryMethod: string, paymentMethod?: string) => {
+    switch (currentStatus.toLowerCase()) {
+        case 'waiting_payment':
+        case 'verifying':
+            if (paymentMethod === 'ledger') {
+                return { status: 'pending', label: 'Khata Accept', Icon: BookOpen, color: 'bg-indigo-600 text-white' };
+            }
+            return { status: 'pending', label: 'Accept', Icon: CheckCircle2, color: 'bg-primary text-black' };
+        case 'pending':
+            return { status: 'cooking', label: 'Cook', Icon: CookingPot, color: 'bg-orange-500 text-white' };
+        case 'cooking':
+            return { status: 'ready', label: 'Ready', Icon: BellRing, color: 'bg-green-500 text-white' };
+        case 'ready':
+            if (deliveryMethod === 'delivery') {
+                return { status: 'out_for_delivery', label: 'Dispatch', Icon: Bike, color: 'bg-blue-500 text-white' };
+            }
+            return { status: 'completed', label: 'Done', Icon: CheckCheck, color: 'bg-gray-600 text-white' };
+        case 'out_for_delivery':
+            return { status: 'completed', label: 'Delivered', Icon: BadgeCheck, color: 'bg-primary text-black' };
+        default:
+            return null;
+    }
+};
+
+const OrderCardMobile = memo(({ order, onStatusChange, onViewDetails }: OrderCardMobileProps) => {
+    const { id, items, deliveryMethod, status, total, createdAt, source, paymentMethod } = order;
 
     const styles = getStatusStyles(status);
     const orderDate = createdAt?.seconds ? new Date(createdAt.seconds * 1000) : new Date();
-    const formattedTime = new Intl.DateTimeFormat('en-US', { hour: '2-digit', minute: '2-digit', hour12: true }).format(orderDate);
+    const formattedTime = timeFormatter.format(orderDate);
 
     const itemsSummary = items.map((i: any) => `${i.quantity}x ${i.title}`).join(', ');
 
-    const getNextStatus = (currentStatus: string, deliveryMethod: string) => {
-        switch (currentStatus.toLowerCase()) {
-            case 'waiting_payment':
-            case 'verifying':
-                if (paymentMethod === 'ledger') {
-                    return { status: 'pending', label: 'Khata Accept', Icon: BookOpen, color: 'bg-indigo-600 text-white' };
-                }
-                return { status: 'pending', label: 'Accept', Icon: CheckCircle2, color: 'bg-primary text-black' };
-            case 'pending':
-                return { status: 'cooking', label: 'Cook', Icon: CookingPot, color: 'bg-orange-500 text-white' };
-            case 'cooking':
-                return { status: 'ready', label: 'Ready', Icon: BellRing, color: 'bg-green-500 text-white' };
-            case 'ready':
-                if (deliveryMethod === 'delivery') {
-                    return { status: 'out_for_delivery', label: 'Dispatch', Icon: Bike, color: 'bg-blue-500 text-white' };
-                }
-                return { status: 'completed', label: 'Done', Icon: CheckCheck, color: 'bg-gray-600 text-white' };
-            case 'out_for_delivery':
-                return { status: 'completed', label: 'Delivered', Icon: BadgeCheck, color: 'bg-primary text-black' };
-            default:
-                return null;
-        }
-    };
-
-    const nextAction = getNextStatus(status, deliveryMethod);
+    const nextAction = getNextStatus(status, deliveryMethod, paymentMethod);
 
     return (
         <div
@@ -208,4 +216,6 @@ export default function OrderCardMobile({ order, onStatusChange, onViewDetails }
             {/* Handled by dynamic nextAction button */}
         </div>
     );
-}
+});
+
+export default OrderCardMobile;

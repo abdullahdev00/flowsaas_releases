@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { Calendar, Layers, ChevronDown, Filter, X, ArrowLeft } from 'lucide-react';
+import { useState, memo } from 'react';
+import { Calendar, Layers, ChevronDown, Filter, X, ArrowLeft, ArrowUpDown } from 'lucide-react';
 import { useOrderStore } from '../../store/useOrderStore';
 
 interface OrderFiltersProps {
@@ -11,9 +11,11 @@ interface OrderFiltersProps {
     onTimeRangeChange: (range: string) => void;
     selectedPaymentStatus: string;
     onPaymentStatusChange: (status: string) => void;
+    sortOrder: 'asc' | 'desc';
+    onSortOrderChange: (order: 'asc' | 'desc') => void;
 }
 
-export default function OrderFilters({
+const OrderFilters = memo(({
     selectedMethod,
     onMethodChange,
     selectedStatus,
@@ -21,8 +23,10 @@ export default function OrderFilters({
     selectedTimeRange,
     onTimeRangeChange,
     selectedPaymentStatus,
-    onPaymentStatusChange
-}: OrderFiltersProps) {
+    onPaymentStatusChange,
+    sortOrder,
+    onSortOrderChange
+}: OrderFiltersProps) => {
     const { currentResetTimestamp } = useOrderStore();
     const [isExpanded, setIsExpanded] = useState(false);
 
@@ -38,7 +42,7 @@ export default function OrderFilters({
     const statuses = ['All', 'waiting_payment', 'pending', 'cooking', 'ready', 'out_for_delivery', 'completed', 'returned', 'cancelled'];
     const timeRanges = ['Current', 'Last 12 Hours', 'Last 16 Hours', 'Last 24 Hours', 'Yesterday', 'Last 7 Days', 'Last 30 Days', 'All Time'];
     const paymentStatuses = ['All', 'Paid', 'Unpaid', 'Ledger'];
-
+    // ... rest of the component remains the same ...
     return (
         <div className="sticky top-0 z-20 border-b border-border-subtle bg-surface/80 backdrop-blur-xl overflow-hidden min-h-[60px] md:min-h-[80px] flex items-center shadow-sm">
             {/* View 1: Default Fulfillment Tabs + Filter Button */}
@@ -61,13 +65,23 @@ export default function OrderFilters({
                         </div>
                     </div>
 
-                    <button
-                        onClick={() => setIsExpanded(true)}
-                        className="w-full lg:w-auto flex items-center justify-center gap-2 px-5 py-2.5 bg-surface-light border border-border-subtle hover:border-primary/50 text-text-main rounded-xl text-[9px] md:text-[10px] font-black uppercase tracking-widest transition-all hover:shadow-lg hover:shadow-primary/5 cursor-pointer group shrink-0"
-                    >
-                        <Filter size={14} className="text-primary group-hover:rotate-12 transition-transform" />
-                        Options
-                    </button>
+                    <div className="flex items-center gap-2 w-full lg:w-auto">
+                        <button
+                            onClick={() => onSortOrderChange(sortOrder === 'asc' ? 'desc' : 'asc')}
+                            className="flex-1 lg:flex-none flex items-center justify-center gap-2 px-4 py-2.5 bg-surface-light border border-border-subtle hover:border-primary/50 text-text-main rounded-xl text-[9px] md:text-[10px] font-black uppercase tracking-widest transition-all cursor-pointer group"
+                            title={`Current: ${sortOrder === 'desc' ? 'Newest First' : 'Oldest First'}`}
+                        >
+                            <ArrowUpDown size={14} className={`${sortOrder === 'asc' ? 'rotate-180' : ''} text-primary/70 transition-transform`} />
+                            {sortOrder === 'desc' ? 'DESC' : 'ASC'}
+                        </button>
+                        <button
+                            onClick={() => setIsExpanded(true)}
+                            className="flex-[2] lg:flex-none flex items-center justify-center gap-2 px-5 py-2.5 bg-surface-light border border-border-subtle hover:border-primary/50 text-text-main rounded-xl text-[9px] md:text-[10px] font-black uppercase tracking-widest transition-all hover:shadow-lg hover:shadow-primary/5 cursor-pointer group shrink-0"
+                        >
+                            <Filter size={14} className="text-primary group-hover:rotate-12 transition-transform" />
+                            Options
+                        </button>
+                    </div>
                 </div>
             ) : (
                 /* View 2: Full Width Advanced Filters Bar */
@@ -171,4 +185,6 @@ export default function OrderFilters({
             )}
         </div>
     );
-}
+});
+
+export default OrderFilters;

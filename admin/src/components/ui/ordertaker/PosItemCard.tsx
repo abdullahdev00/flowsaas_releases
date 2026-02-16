@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, memo } from 'react';
 import type { FC } from 'react';
 import { Check, Plus, PenLine, X } from 'lucide-react';
 import type { MenuItem } from '../../ordertaker/types';
@@ -10,13 +10,13 @@ interface PosItemCardProps {
     cardDesign?: 'classic' | 'modern';
 }
 
-const PosItemCard: FC<PosItemCardProps> = ({ item, addToCart, viewMode, cardDesign = 'classic' }) => {
-    const [isAdded, setIsAdded] = useState(false);
+const isUrdu = (text: string) => {
+    const urduPattern = /[\u0600-\u06FF\u0750-\u077F\uFB50-\uFDFF\uFE70-\uFEFF]/;
+    return urduPattern.test(text);
+};
 
-    const isUrdu = (text: string) => {
-        const urduPattern = /[\u0600-\u06FF\u0750-\u077F\uFB50-\uFDFF\uFE70-\uFEFF]/;
-        return urduPattern.test(text);
-    };
+const PosItemCard: FC<PosItemCardProps> = memo(({ item, addToCart, viewMode, cardDesign = 'classic' }) => {
+    const [isAdded, setIsAdded] = useState(false);
 
     const isUrduTitle = isUrdu(item.title);
 
@@ -153,6 +153,6 @@ const PosItemCard: FC<PosItemCardProps> = ({ item, addToCart, viewMode, cardDesi
             </div>
         </button>
     );
-};
+});
 
 export default PosItemCard;

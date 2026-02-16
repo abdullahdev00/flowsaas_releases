@@ -1,4 +1,4 @@
-import { useState, type FC } from 'react';
+import { useState, memo, type FC } from 'react';
 import {
     Edit,
     Trash2,
@@ -47,7 +47,7 @@ interface CartSectionProps {
     isManualPackaging?: boolean;
 }
 
-const CartSection: FC<CartSectionProps> = ({
+const CartSection: FC<CartSectionProps> = memo(({
     cart,
     setCart,
     updateQuantity,
@@ -358,6 +358,6 @@ const CartSection: FC<CartSectionProps> = ({
             </div>
         </div>
     );
-};
+});
 
 export default CartSection;

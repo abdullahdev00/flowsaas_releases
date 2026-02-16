@@ -19,6 +19,7 @@ export default function Analytics() {
     const [loading, setLoading] = useState(true);
     const [selectedTimeRange, setSelectedTimeRange] = useState(() => {
         const h = localStorage.getItem('global_pulse_hours') || '12';
+        if (h === '0') return 'Current';
         return `Last ${h} Hours`;
     });
     const [showFullPortfolio, setShowFullPortfolio] = useState(false);
@@ -26,7 +27,7 @@ export default function Analytics() {
 
     // --- STORE INTEGRATION ---
     const { user, role, permissions, categoryAccess, deliveryMethodAccess } = useAuth();
-    const { orders: storeOrders, sync: syncOrders, unsync: unsyncOrders, pulseHours, setPulseHours } = useOrderStore();
+    const { orders: storeOrders, sync: syncOrders, unsync: unsyncOrders, pulseHours, setPulseHours, currentResetTimestamp } = useOrderStore();
     const { products, deals, categories, sync: syncMenu, unsync: unsyncMenu } = useMenuStore();
 
     // 🚀 Sync Menu Store
@@ -36,7 +37,7 @@ export default function Analytics() {
     }, [syncMenu, unsyncMenu]);
 
     const isWithinPulseRange = useMemo(() => {
-        return ['Last 12 Hours', 'Last 16 Hours', 'Last 24 Hours'].includes(selectedTimeRange);
+        return ['Current', 'Last 12 Hours', 'Last 16 Hours', 'Last 24 Hours'].includes(selectedTimeRange);
     }, [selectedTimeRange]);
 
     const effectiveOrders = isWithinPulseRange ? storeOrders : orders;
@@ -44,7 +45,7 @@ export default function Analytics() {
     // 🚀 Bidirectional Sync: Keep UI in sync with Global Pulse
     useEffect(() => {
         if (isWithinPulseRange) {
-            const h = parseInt(selectedTimeRange.replace('Last ', '').replace(' Hours', ''));
+            const h = selectedTimeRange === 'Current' ? 0 : parseInt(selectedTimeRange.replace('Last ', '').replace(' Hours', ''));
             if (pulseHours !== h) {
                 setPulseHours(h);
             }
@@ -52,9 +53,10 @@ export default function Analytics() {
     }, [selectedTimeRange, isWithinPulseRange]);
 
     useEffect(() => {
-        const rangeStr = `Last ${pulseHours} Hours`;
-        if (isWithinPulseRange && selectedTimeRange !== rangeStr) {
-            setSelectedTimeRange(rangeStr);
+        const h = parseInt(String(pulseHours));
+        const expectedRange = h === 0 ? 'Current' : `Last ${h} Hours`;
+        if (isWithinPulseRange && selectedTimeRange !== expectedRange) {
+            setSelectedTimeRange(expectedRange);
         }
     }, [pulseHours]);
 
@@ -347,10 +349,15 @@ export default function Analytics() {
 
         const now = new Date();
         const dataPoints: any[] = [];
-        const isPulseRange = ['Last 12 Hours', 'Last 16 Hours', 'Last 24 Hours'].includes(selectedTimeRange);
+        const isPulseRange = isWithinPulseRange;
 
         if (isPulseRange) {
-            const hoursCount = parseInt(selectedTimeRange.replace('Last ', '').replace(' Hours', '')) || 24;
+            let hoursCount = 24;
+            if (selectedTimeRange === 'Current') {
+                const resetTime = currentResetTimestamp?.toMillis() || (now.getTime() - 12 * 60 * 60 * 1000);
+                const diffHours = Math.ceil((now.getTime() - resetTime) / (1000 * 60 * 60));
+                hoursCount = Math.min(48, Math.max(12, diffHours + 1));
+            } else hoursCount = parseInt(selectedTimeRange.replace('Last ', '').replace(' Hours', '')) || 24;
             for (let i = hoursCount - 1; i >= 0; i--) {
                 const date = new Date(now.getTime() - i * 60 * 60 * 1000);
                 const hourStr = date.getHours() + ':00';
@@ -522,7 +529,7 @@ export default function Analytics() {
                             onChange={(e) => setSelectedTimeRange(e.target.value)}
                             className="appearance-none w-full bg-dark/40 border border-border-subtle text-text-main text-[10px] md:text-xs font-black uppercase tracking-[0.2em] rounded-2xl pl-12 pr-10 py-3 focus:ring-1 focus:ring-primary/50 outline-none cursor-pointer transition-all shadow-xl"
                         >
-                            {['Last 12 Hours', 'Last 16 Hours', 'Last 24 Hours', 'Yesterday', 'Last 7 Days', 'Last 30 Days', 'This Year', 'All Time'].map(range => (
+                            {['Current', 'Last 12 Hours', 'Last 16 Hours', 'Last 24 Hours', 'Yesterday', 'Last 7 Days', 'Last 30 Days', 'This Year', 'All Time'].map(range => (
                                 <option key={range} value={range} className="bg-surface">{range}</option>
                             ))}
                         </select>

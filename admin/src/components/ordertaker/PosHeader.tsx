@@ -1,4 +1,4 @@
-import { useState, useCallback, useEffect, type FC, type RefObject, type KeyboardEvent } from 'react';
+import { useState, useCallback, useEffect, memo, type FC, type RefObject, type KeyboardEvent } from 'react';
 import { useSpeechToText } from '../../hooks/useSpeechToText';
 import {
     Utensils,
@@ -74,7 +74,7 @@ interface PosHeaderProps {
     canAssignStaff?: boolean;
 }
 
-const PosHeader: FC<PosHeaderProps> = ({
+const PosHeader: FC<PosHeaderProps> = memo(({
     orderType,
     setOrderType,
     tableNumber,
@@ -617,6 +617,6 @@ const PosHeader: FC<PosHeaderProps> = ({
             }
         </div >
     );
-};
+});
 
 export default PosHeader;

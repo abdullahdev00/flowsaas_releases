@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo, useRef } from 'react';
+import { useState, useEffect, useMemo, useRef, useCallback, memo, lazy, Suspense } from 'react';
 import { db } from '../firebase';
 import {
     collection,
@@ -14,7 +14,6 @@ import {
     getDocs
 } from 'firebase/firestore';
 import { ClipboardList, Printer, ChartPie, List, FileDown, Eye, EyeOff, SearchCode, SearchX, MoreVertical } from 'lucide-react';
-import { generateOrderLogPDF } from '../services/pdf/orderLogReport';
 import { useSearch } from '../context/SearchContext';
 import { useAuth } from '../context/AuthContext';
 import { isPrinterActive } from '../utils/printer';
@@ -32,9 +31,35 @@ import { updateAnalyticsVault } from '../utils/analytics_vault';
 import { processOrderInventory } from '../utils/inventory_control';
 import { useKeyboardShortcuts } from '../hooks/useKeyboardShortcuts';
 import { useThermalPrint } from '../hooks/useThermalPrint';
-import OrderAnalytics from '../components/orders/OrderAnalytics';
 import { arrayUnion, serverTimestamp } from 'firebase/firestore';
 import { useOrderStore } from '../store/useOrderStore';
+
+// --- LAZY COMPONENTS ---
+const OrderAnalytics = lazy(() => import('../components/orders/OrderAnalytics'));
+
+// --- ROW COMPONENT TO ISOLATE RE-RENDERS ---
+const OrderRow = memo(({ order, index, isSelected, onStatusChange, onViewDetails, onHover }: any) => (
+    <div
+        id={`order-row-${index}`}
+        className={`w-full transition-all duration-300 ${isSelected ? 'ring-2 ring-primary ring-inset bg-primary/5' : ''}`}
+        onMouseEnter={onHover}
+    >
+        <div className="hidden lg:block">
+            <OrderListItem
+                order={order}
+                onStatusChange={onStatusChange}
+                onViewDetails={onViewDetails}
+            />
+        </div>
+        <div className="block lg:hidden">
+            <OrderCardMobile
+                order={order}
+                onStatusChange={onStatusChange}
+                onViewDetails={onViewDetails}
+            />
+        </div>
+    </div>
+));
 
 // --- Memoized Local Components for Performance Optimization ---
 
@@ -117,11 +142,15 @@ const OrderActionMenu = ({
 };
 
 export default function Orders() {
+    const [isPageMounted, setIsPageMounted] = useState(false);
     const [orders, setOrders] = useState<any[]>([]);
     const [loading, setLoading] = useState(true);
     const [selectedMethod, setSelectedMethod] = useState('All');
     const [selectedStatus, setSelectedStatus] = useState('All');
-    const { orders: storeOrders, sync, unsync, pulseHours, setPulseHours } = useOrderStore();
+    const { sync, unsync, pulseHours, setPulseHours } = useOrderStore();
+    // Optimization: Selective store picking
+    const storeOrders = useOrderStore(state => state.orders);
+    const storeLoading = useOrderStore(state => state.loading);
     const [selectedTimeRange, setSelectedTimeRange] = useState(() => {
         const stored = localStorage.getItem('global_pulse_hours') || '12';
         if (stored === '0') return 'Current';
@@ -133,10 +162,13 @@ export default function Orders() {
     const { searchQuery } = useSearch();
     const [selectedOrder, setSelectedOrder] = useState<any | null>(null);
     const [isPrinterModalOpen, setIsPrinterModalOpen] = useState(false);
+    const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('desc');
 
     const [printerStatus, setPrinterStatus] = useState(isPrinterActive());
     const { user, name, role, permissions, categoryAccess, deliveryMethodAccess } = useAuth();
     const { settings, receiptSettings, branding } = useConfig();
+
+    const handleViewDetails = useCallback((order: any) => setSelectedOrder(order), []);
 
     // Confirmation Modal State
     const [confirmAction, setConfirmAction] = useState<{
@@ -164,6 +196,12 @@ export default function Orders() {
         return localStorage.getItem('orders_show_stats') !== 'false';
     });
     const [isDeepSearch, setIsDeepSearch] = useState(false);
+
+    // 🚀 STAGE 1: DELAYED MOUNT (For absolute fluid navigation)
+    useEffect(() => {
+        const timer = setTimeout(() => setIsPageMounted(true), 50);
+        return () => clearTimeout(timer);
+    }, []);
 
 
 
@@ -205,11 +243,9 @@ export default function Orders() {
             selectedTimeRange === 'Last 24 Hours';
     }, [selectedTimeRange]);
 
-    const storeLoading = useOrderStore(state => state.loading);
-
     // Stable configuration to prevent re-sync loops
     const syncConfig = useMemo(() => ({
-        user,
+        userUid: user?.uid, // Use UID instead of object to stabilize
         role,
         permissions: permissions || [],
         categoryAccess: categoryAccess || [],
@@ -217,18 +253,23 @@ export default function Orders() {
     }), [user?.uid, role, permissions, categoryAccess, deliveryMethodAccess]);
 
     useEffect(() => {
-        if (isWithinPulseRange && user && role) {
-            sync('orders-page', syncConfig);
+        if (isWithinPulseRange && user && role && isPageMounted) {
+            sync('orders-page', {
+                user,
+                role,
+                permissions: syncConfig.permissions,
+                categoryAccess: syncConfig.categoryAccess,
+                deliveryMethodAccess: syncConfig.deliveryMethodAccess
+            });
             return () => unsync('orders-page');
         }
-    }, [isWithinPulseRange, syncConfig, sync, unsync, pulseHours]); // Added pulseHours here!
+    }, [isWithinPulseRange, syncConfig, sync, unsync, pulseHours, isPageMounted]);
 
-    // Use store data if in pulse range, otherwise fallback to local query state
     const effectiveOrders = isWithinPulseRange ? storeOrders : orders;
     const effectiveLoading = isWithinPulseRange ? storeLoading : loading;
 
     useEffect(() => {
-        if (isWithinPulseRange) return; // Managed by Global Store
+        if (isWithinPulseRange || !isPageMounted) return; // Managed by Global Store or Waiting for mount
         setLoading(true);
         let startDate = new Date();
         let q;
@@ -339,13 +380,28 @@ export default function Orders() {
     };
 
     const filteredOrders = useMemo(() => {
+        // Optimization: If no search and all filters are 'All', we still need to apply sorting
+        if (!searchQuery && selectedMethod === 'All' && selectedStatus === 'All' && selectedPaymentStatus === 'All') {
+            return [...effectiveOrders].sort((a, b) => {
+                const numA = Number(a.orderNumber) || 0;
+                const numB = Number(b.orderNumber) || 0;
+                if (numA !== numB) return sortOrder === 'asc' ? numA - numB : numB - numA;
+
+                const extractTime = (order: any) => {
+                    if (order.createdAt?.toMillis) return order.createdAt.toMillis();
+                    if (order.createdAt?.seconds) return order.createdAt.seconds * 1000;
+                    return new Date(order.createdAt).getTime() || 0;
+                };
+                return sortOrder === 'asc' ? extractTime(a) - extractTime(b) : extractTime(b) - extractTime(a);
+            });
+        }
+
         const query = searchQuery.toLowerCase().trim();
         return effectiveOrders.filter(order => {
             const methodKey = order.deliveryMethod?.toLowerCase() || '';
             const filterMethod = selectedMethod === 'Dine In' ? 'dine_in' : selectedMethod.toLowerCase();
             const matchesMethod = selectedMethod === 'All' || methodKey === filterMethod;
 
-            // Handle case-insensitive status matching correctly including waiting_payment
             const orderStatus = order.status?.toLowerCase() || '';
             const filterStatus = selectedStatus?.toLowerCase() || '';
             const matchesStatus = selectedStatus === 'All' || orderStatus === filterStatus;
@@ -355,46 +411,66 @@ export default function Orders() {
             const matchesPayment = selectedPaymentStatus === 'All' || orderPaymentStatus === filterPaymentStatus;
 
             if (!matchesMethod || !matchesStatus || !matchesPayment) {
-                // EXCEPTION: If it is an exact ID match, show it even if other filters (status/method) don't match
                 if (order.id !== searchQuery.trim()) return false;
             }
 
             if (!query) return true;
 
-            // 1. EXACT ID MATCH (QR SCAN) - Check against Document ID (preserving case)
             if (order.id === searchQuery.trim()) return true;
 
             const cleanQuery = query.startsWith('#') ? query.slice(1) : query;
-            const orderNum = order.orderNumber?.toString().toLowerCase() || '';
+            const orderNum = order.orderNumber?.toString() || '';
             const customerName = order.contactInfo?.fullName?.toLowerCase() || '';
-            const phoneNumber = order.contactInfo?.phoneNumber?.toLowerCase() || '';
-            const whatsappNumber = order.contactInfo?.whatsappNumber?.toLowerCase() || '';
+            const phoneNumber = order.contactInfo?.phoneNumber || '';
+            const whatsappNumber = order.contactInfo?.whatsappNumber || '';
             const address = order.shippingAddress?.toLowerCase() || '';
-            const total = order.total?.toString() || '';
 
-            // Order Number - prioritize this for short numeric queries
-            const matchesOrderNum = orderNum.includes(cleanQuery);
+            if (orderNum.includes(cleanQuery)) return true;
+            if (customerName.includes(query)) return true;
+            if (phoneNumber.includes(cleanQuery) || whatsappNumber.includes(cleanQuery)) return true;
+            if (address.includes(query)) return true;
 
-            // Item search
-            const matchesItems = order.items?.some((item: any) =>
+            return order.items?.some((item: any) =>
                 item.title?.toLowerCase().includes(query)
             );
+        }).sort((a, b) => {
+            // Sort by Order Number (Preferred by user)
+            const numA = Number(a.orderNumber) || 0;
+            const numB = Number(b.orderNumber) || 0;
 
-            // Phone search - be a bit stricter to avoid '030' matching everything
-            const matchesPhone = (phoneNumber.includes(cleanQuery) || whatsappNumber.includes(cleanQuery)) &&
-                (cleanQuery.length > 3 || phoneNumber === cleanQuery || whatsappNumber === cleanQuery);
+            if (numA !== numB) {
+                return sortOrder === 'asc' ? numA - numB : numB - numA;
+            }
 
-            return matchesOrderNum ||
-                customerName.includes(query) ||
-                matchesPhone ||
-                address.includes(query) ||
-                total.includes(query) ||
-                matchesItems;
+            // Fallback to Timestamps if orderNumber is equal or missing
+            const extractTime = (order: any) => {
+                if (order.createdAt?.toMillis) return order.createdAt.toMillis();
+                if (order.createdAt?.seconds) return order.createdAt.seconds * 1000;
+                return new Date(order.createdAt).getTime() || 0;
+            };
+
+            const timeA = extractTime(a);
+            const timeB = extractTime(b);
+            return sortOrder === 'asc' ? timeA - timeB : timeB - timeA;
         });
-    }, [effectiveOrders, selectedMethod, selectedStatus, selectedPaymentStatus, searchQuery]);
+    }, [effectiveOrders, selectedMethod, selectedStatus, selectedPaymentStatus, searchQuery, sortOrder]);
 
-    // Keyboard Shortcuts
-    useKeyboardShortcuts({
+    // --- RENDER PAGINATION (Virtualization alternative for 400+ orders) ---
+    const [renderLimit, setRenderLimit] = useState(50);
+    const visibleOrdersInDOM = useMemo(() => filteredOrders.slice(0, renderLimit), [filteredOrders, renderLimit]);
+
+    useEffect(() => {
+        setRenderLimit(50);
+    }, [selectedMethod, selectedStatus, selectedPaymentStatus, searchQuery, selectedTimeRange]);
+
+    const handleInitialLoadMore = useCallback(() => {
+        if (renderLimit < filteredOrders.length) {
+            setRenderLimit(prev => prev + 50);
+        }
+    }, [renderLimit, filteredOrders.length]);
+
+    // Keyboard Shortcuts - Memoized Actions to prevent listener churn
+    const shortcutActions = useMemo(() => ({
         'arrowdown': () => setSelectedIndex(prev => Math.min(prev + 1, filteredOrders.length - 1)),
         'arrowup': () => setSelectedIndex(prev => Math.max(prev - 1, 0)),
         'enter': () => {
@@ -414,6 +490,7 @@ export default function Orders() {
         'alt+3': () => setSelectedMethod('Pickup'),
         'alt+4': () => setSelectedMethod('Dine In'),
         'alt+5': () => setSelectedMethod('Kiosk'),
+        'alt+z': () => setSortOrder(prev => prev === 'asc' ? 'desc' : 'asc'),
         'ctrl+f': () => {
             const searchInput = document.querySelector('input[placeholder*="Search"]') as HTMLInputElement;
             searchInput?.focus();
@@ -422,20 +499,26 @@ export default function Orders() {
             if (selectedOrder) setSelectedOrder(null);
             if (confirmAction.isOpen) setConfirmAction(prev => ({ ...prev, isOpen: false }));
         }
-    });
+    }), [filteredOrders, selectedIndex, printOrder, selectedOrder, confirmAction.isOpen, setSelectedOrder, setSelectedMethod]);
 
-    // Auto-scroll to selected index
+    useKeyboardShortcuts(shortcutActions);
+
+    // Auto-scroll to selected index with a small delay or rAF to avoid stutter
     useEffect(() => {
         const selectedElement = document.getElementById(`order-row-${selectedIndex}`);
         if (selectedElement) {
-            selectedElement.scrollIntoView({
-                behavior: 'smooth',
-                block: 'nearest',
-            });
+            const timeoutId = setTimeout(() => {
+                selectedElement.scrollIntoView({
+                    behavior: 'smooth',
+                    block: 'nearest',
+                });
+            }, 50); // Small debounce
+            return () => clearTimeout(timeoutId);
         }
     }, [selectedIndex]);
 
     const stats = useMemo(() => {
+        if (!isPageMounted || !showStats || effectiveOrders.length === 0) return { waitingPayment: 0, newOrders: 0, inKitchen: 0, ready: 0, returned: 0 };
         return effectiveOrders.reduce((acc, order) => {
             if (order.status === 'waiting_payment') acc.waitingPayment++;
             if (order.status === 'pending' || order.status === 'verifying') acc.newOrders++;
@@ -445,22 +528,9 @@ export default function Orders() {
 
             return acc;
         }, { waitingPayment: 0, newOrders: 0, inKitchen: 0, ready: 0, returned: 0 });
-    }, [orders]);
+    }, [effectiveOrders, showStats, isPageMounted]);
 
-    const handleStatusChangeClick = (orderId: string, newStatus: string) => {
-        if (newStatus === 'cancelled') {
-            setConfirmAction({
-                isOpen: true,
-                orderId,
-                newStatus,
-                isLoading: false
-            });
-        } else {
-            updateOrderStatus(orderId, newStatus);
-        }
-    };
-
-    const updateOrderStatus = async (orderId: string, newStatus: string) => {
+    const updateOrderStatus = useCallback(async (orderId: string, newStatus: string) => {
         const previousOrders = [...effectiveOrders]; // Create backup for rollback
 
         try {
@@ -601,16 +671,35 @@ export default function Orders() {
             setOrders(previousOrders);
             alert("Action Failed: " + err.message + ". Reverting changes...");
         }
-    };
+    }, [effectiveOrders, name, user, role]);
 
-    const handleExportPDF = () => {
-        generateOrderLogPDF(filteredOrders, {
-            restaurantName: branding?.restaurantName || 'Hafiz Sons',
-            primaryColor: branding?.primaryColor || '#D4AF37',
-            filterMethod: selectedMethod,
-            filterStatus: selectedStatus,
-            timeRange: selectedTimeRange
-        });
+    const handleStatusChangeClick = useCallback((orderId: string, newStatus: string) => {
+        if (newStatus === 'cancelled') {
+            setConfirmAction({
+                isOpen: true,
+                orderId,
+                newStatus,
+                isLoading: false
+            });
+        } else {
+            updateOrderStatus(orderId, newStatus);
+        }
+    }, [updateOrderStatus]);
+
+    const handleExportPDF = async () => {
+        if (filteredOrders.length === 0) return;
+        try {
+            const { generateOrderLogPDF } = await import('../services/pdf/orderLogReport');
+            generateOrderLogPDF(filteredOrders, {
+                restaurantName: branding?.restaurantName || 'Hafiz Sons',
+                primaryColor: branding?.primaryColor || '#D4AF37',
+                filterMethod: selectedMethod,
+                filterStatus: selectedStatus,
+                timeRange: selectedTimeRange
+            });
+        } catch (err) {
+            console.error("PDF generation failed:", err);
+        }
     };
 
     return (
@@ -681,14 +770,18 @@ export default function Orders() {
                     onTimeRangeChange={setSelectedTimeRange}
                     selectedPaymentStatus={selectedPaymentStatus}
                     onPaymentStatusChange={setSelectedPaymentStatus}
+                    sortOrder={sortOrder}
+                    onSortOrderChange={setSortOrder}
                 />}
 
                 {showAnalytics ? (
-                    <div className="p-1">
-                        <OrderAnalytics
-                            orders={filteredOrders}
-                            onOrderClick={setSelectedOrder}
-                        />
+                    <div className="flex-1 min-w-0 overflow-hidden">
+                        <Suspense fallback={<div className="p-20 text-center uppercase font-black text-[10px] tracking-widest opacity-30">Initializing Intelligence...</div>}>
+                            <OrderAnalytics
+                                orders={effectiveOrders}
+                                onOrderClick={handleViewDetails}
+                            />
+                        </Suspense>
                     </div>
                 ) : (
                     <div className="flex flex-col h-full overflow-hidden">
@@ -703,7 +796,7 @@ export default function Orders() {
 
                         {/* Table Body */}
                         <div className="lg:divide-y lg:divide-border-subtle min-h-[400px] flex flex-col gap-4 lg:gap-0 p-3 lg:p-0">
-                            {effectiveLoading ? (
+                            {(effectiveLoading && effectiveOrders.length === 0) ? (
                                 <OrderSkeleton />
                             ) : filteredOrders.length === 0 ? (
                                 <div className="flex flex-col items-center justify-center py-20 opacity-30 grayscale">
@@ -721,27 +814,16 @@ export default function Orders() {
                                     )}
                                 </div>
                             ) : (
-                                filteredOrders.map((order, index) => (
-                                    <div
+                                visibleOrdersInDOM.map((order, index) => (
+                                    <OrderRow
                                         key={order.id}
-                                        id={`order-row-${index}`}
-                                        className={`w-full transition-all duration-300 ${index === selectedIndex ? 'ring-2 ring-primary ring-inset bg-primary/5' : ''}`}
-                                    >
-                                        <div className="hidden lg:block">
-                                            <OrderListItem
-                                                order={order}
-                                                onStatusChange={handleStatusChangeClick}
-                                                onViewDetails={setSelectedOrder}
-                                            />
-                                        </div>
-                                        <div className="block lg:hidden" onMouseEnter={() => setSelectedIndex(index)}>
-                                            <OrderCardMobile
-                                                order={order}
-                                                onStatusChange={handleStatusChangeClick}
-                                                onViewDetails={setSelectedOrder}
-                                            />
-                                        </div>
-                                    </div>
+                                        order={order}
+                                        index={index}
+                                        isSelected={index === selectedIndex}
+                                        onStatusChange={handleStatusChangeClick}
+                                        onViewDetails={handleViewDetails}
+                                        onHover={() => setSelectedIndex(index)}
+                                    />
                                 ))
                             )}
                         </div>
@@ -753,9 +835,15 @@ export default function Orders() {
                             </p>
 
 
-                            {hasMore && (
+                            {(hasMore || renderLimit < filteredOrders.length) && (
                                 <button
-                                    onClick={handleLoadMore}
+                                    onClick={() => {
+                                        if (isWithinPulseRange) {
+                                            handleInitialLoadMore();
+                                        } else {
+                                            handleLoadMore();
+                                        }
+                                    }}
                                     disabled={effectiveLoading}
                                     className="px-6 py-2 bg-surface-light hover:bg-surface-lighter border border-border-subtle rounded-xl text-[10px] font-black uppercase tracking-widest text-text-main transition-all active:scale-95 disabled:opacity-50"
                                 >
@@ -774,6 +862,8 @@ export default function Orders() {
                     onClose={() => setSelectedOrder(null)}
                 />
             )}
+
+            {/* Analytics has been moved inside the main content area for better layout control */}
 
             {isPrinting && (
                 <OrderReceipts

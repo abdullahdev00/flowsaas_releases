@@ -66,17 +66,37 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
                 docUnsubscribe = onSnapshot(docRef, (docSnap) => {
                     if (docSnap.exists()) {
                         const data = docSnap.data();
+
+                        // Deep compare arrays and objects before setting state to avoid excessive re-renders
+                        const isDeepEqual = (a: any, b: any) => JSON.stringify(a) === JSON.stringify(b);
+
                         setIsAdmin(true);
-                        setRole(data.role || 'staff');
-                        setPermissions(data.permissions || []);
-                        setCategoryAccess(data.categoryAccess || []);
-                        setDeliveryMethodAccess(data.deliveryMethodAccess || []);
-                        setName(data.displayName || data.name || currentUser.displayName || 'Admin');
-                        setWalletBalance(data.walletBalance || 0);
-                        setShiftStart(data.shiftStart || '10:00');
-                        setShiftEnd(data.shiftEnd || '22:00');
-                        setCanAssignStaff(data.canAssignStaff || data.role === 'superadmin' || false);
-                        setStaffRoleAccess(data.staffRoleAccess || []);
+
+                        const nextRole = data.role || 'staff';
+                        if (role !== nextRole) setRole(nextRole);
+
+                        const nextPermissions = data.permissions || [];
+                        const nextCategoryAccess = data.categoryAccess || [];
+                        const nextDeliveryMethodAccess = data.deliveryMethodAccess || [];
+                        const nextStaffRoleAccess = data.staffRoleAccess || [];
+
+                        if (!isDeepEqual(permissions, nextPermissions)) setPermissions(nextPermissions);
+                        if (!isDeepEqual(categoryAccess, nextCategoryAccess)) setCategoryAccess(nextCategoryAccess);
+                        if (!isDeepEqual(deliveryMethodAccess, nextDeliveryMethodAccess)) setDeliveryMethodAccess(nextDeliveryMethodAccess);
+                        if (!isDeepEqual(staffRoleAccess, nextStaffRoleAccess)) setStaffRoleAccess(nextStaffRoleAccess);
+
+                        const nextName = data.displayName || data.name || currentUser.displayName || 'Admin';
+                        if (name !== nextName) setName(nextName);
+
+                        if (walletBalance !== (data.walletBalance || 0)) setWalletBalance(data.walletBalance || 0);
+
+                        const nextShiftStart = data.shiftStart || '10:00';
+                        const nextShiftEnd = data.shiftEnd || '22:00';
+                        if (shiftStart !== nextShiftStart) setShiftStart(nextShiftStart);
+                        if (shiftEnd !== nextShiftEnd) setShiftEnd(nextShiftEnd);
+
+                        const nextCanAssign = data.canAssignStaff || data.role === 'superadmin' || false;
+                        if (canAssignStaff !== nextCanAssign) setCanAssignStaff(nextCanAssign);
                     } else {
                         // Handle case where user is authenticated but no doc exists (fallback to claims)
                         currentUser.getIdTokenResult().then(token => {
@@ -95,9 +115,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
                             } else {
                                 setIsAdmin(false);
                                 setRole(null);
+                                setPermissions([]);
+                                setCategoryAccess([]);
+                                setDeliveryMethodAccess([]);
                                 setWalletBalance(0);
                                 setShiftStart(null);
                                 setShiftEnd(null);
+                                setStaffRoleAccess([]);
                             }
                         });
                     }

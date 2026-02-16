@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo, useRef } from 'react';
+import { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { db } from '../firebase';
 import {
     collection,
@@ -68,7 +68,7 @@ export default function OrderTaker() {
     const [allCustomers, setAllCustomers] = useState<Customer[]>([]);
     const [isCustomerLoading, setIsCustomerLoading] = useState(false);
     const [searchCache, setSearchCache] = useState<Record<string, Customer[]>>({});
-    const { addNotification } = useNotificationStore();
+    const addNotification = useNotificationStore(state => state.addNotification);
     const [selectedCategory, setSelectedCategory] = useState('all');
 
     const [cart, setCart] = useState<CartItem[]>([]);
@@ -82,7 +82,12 @@ export default function OrderTaker() {
     const [customerSearchQuery, setCustomerSearchQuery] = useState('');
     const [isPaid, setIsPaid] = useState(false);
     const [paymentMethod, setPaymentMethod] = useState<'cash' | 'card' | 'ledger'>('cash');
-    const { orders: allOrders, sync, unsync, pulseHours } = useOrderStore();
+
+    const allOrders = useOrderStore(state => state.orders);
+    const sync = useOrderStore(state => state.sync);
+    const unsync = useOrderStore(state => state.unsync);
+    const pulseHours = useOrderStore(state => state.pulseHours);
+
     const [showActiveOrdersModal, setShowActiveOrdersModal] = useState(false);
     const [editingOrderId, setEditingOrderId] = useState<string | null>(null);
     const [originalOrder, setOriginalOrder] = useState<any>(null);
@@ -90,11 +95,11 @@ export default function OrderTaker() {
     const [showStationSettings, setShowStationSettings] = useState(false);
     const [showServeQueue, setShowServeQueue] = useState(false);
     const [showWalletModal, setShowWalletModal] = useState(false);
-    const {
-        staffMembers,
-        sync: syncStaff,
-        unsync: unsyncStaff
-    } = useStaffStore();
+
+    const staffMembers = useStaffStore(state => state.staffMembers);
+    const syncStaff = useStaffStore(state => state.sync);
+    const unsyncStaff = useStaffStore(state => state.unsync);
+
     const [alertModal, setAlertModal] = useState<{ isOpen: boolean; title: string; message: string; type?: 'error' | 'warning' | 'success' }>({
         isOpen: false, title: '', message: '', type: 'warning'
     });
@@ -113,10 +118,10 @@ export default function OrderTaker() {
         activeOrdersTimeRange: '24h' as '24h' | 'all',
         defaultAssignToMe: false,
         hideAssignToMe: false,
-        readyNotifications: true,
+        readyNotifications: false,
         showReadyToasts: true,
-        autoFocusActiveOrders: true,
-        autoVoiceActiveOrders: true,
+        autoFocusActiveOrders: false,
+        autoVoiceActiveOrders: false,
         assignStaffDineIn: false,
         assignStaffPickup: false,
         assignStaffDelivery: false,
@@ -128,12 +133,75 @@ export default function OrderTaker() {
         showOutOfStockItems: false
     });
 
+    const [manualAdjustments, setManualAdjustments] = useState<{
+        tax: number | null,
+        deliveryFee: number | null,
+        packagingCharges: number | null
+    }>({
+        tax: null,
+        deliveryFee: null,
+        packagingCharges: null
+    });
+    const [persistentAdjustments, setPersistentAdjustments] = useState(false);
+
+    const handleEditOrder = useCallback((o: any) => {
+        setEditingOrderId(o.id);
+        setOriginalOrder(o);
+        setCart(o.items.map((i: any) => ({ ...i, id: i.id || Math.random().toString() })));
+        setOrderType(o.deliveryMethod);
+        setTableNumber(o.tableNumber || '');
+        setFormData({ fullName: o.contactInfo.fullName, phoneNumber: o.contactInfo.phoneNumber, whatsappNumber: o.contactInfo.whatsappNumber || '', address: o.shippingAddress || '' });
+        setIsPaid(o.paymentStatus === 'paid');
+        setPaymentMethod(o.paymentMethod || 'cash');
+
+        // 🟢 SYNC CUSTOMER DATA
+        // If order has a uid, fetch the full customer object to enable Khata/Update Profile
+        if (o.uid) {
+            getDoc(doc(db, 'users', o.uid)).then(snap => {
+                if (snap.exists()) {
+                    setSelectedCustomer({ id: snap.id, ...snap.data() } as Customer);
+                }
+            }).catch(err => console.error("Error fetching customer during edit:", err));
+        } else {
+            setSelectedCustomer(null);
+        }
+
+        setShowActiveOrdersModal(false);
+        setActiveTab('cart');
+    }, []);
+
+    const clearManualAdjustments = useCallback(() => {
+        if (!persistentAdjustments) {
+            setManualAdjustments({ tax: null, deliveryFee: null, packagingCharges: null });
+        }
+    }, [persistentAdjustments]);
+
+    const handleCancelEdit = useCallback(() => {
+        setEditingOrderId(null);
+        setOriginalOrder(null);
+        setCart([]);
+        setTableNumber('');
+        setSelectedCustomer(null); // Reset customer
+        setCustomerSearchQuery(''); // Clear search query
+        setFormData({ fullName: '', phoneNumber: '', whatsappNumber: '', address: '' });
+        setIsPaid(stationConfig.defaultPaymentPaid);
+        setPaymentMethod(stationConfig.defaultPaymentMethod);
+        setPendingStaffAssignment(null);
+        clearManualAdjustments();
+    }, [stationConfig.defaultPaymentPaid, stationConfig.defaultPaymentMethod, clearManualAdjustments]);
+
     const prevOrdersRef = useRef<Record<string, any>>({});
     const configRef = useRef(stationConfig);
 
     useEffect(() => {
         configRef.current = stationConfig;
     }, [stationConfig]);
+
+    const playReadySound = useCallback(() => {
+        if (!configRef.current.readyNotifications) return;
+        const audio = new Audio('https://assets.mixkit.co/active_storage/sfx/2869/2869-preview.mp3');
+        audio.play().catch(e => console.log('Audio playback blocked:', e));
+    }, []);
 
     const menuItems = useMemo(() => {
         // If showOutOfStockItems is true, we show all products regardless of isAvailable
@@ -158,16 +226,6 @@ export default function OrderTaker() {
     const [showShortcutsHelp, setShowShortcutsHelp] = useState(false);
     const { lastOrder: lastPlacedOrder, printOrder: handlePrint, activePrintType, isPrinting } = useThermalPrint();
     const [showChargeAdjustmentModal, setShowChargeAdjustmentModal] = useState(false);
-    const [manualAdjustments, setManualAdjustments] = useState<{
-        tax: number | null,
-        deliveryFee: number | null,
-        packagingCharges: number | null
-    }>({
-        tax: null,
-        deliveryFee: null,
-        packagingCharges: null
-    });
-    const [persistentAdjustments, setPersistentAdjustments] = useState(false);
 
     const [formData, setFormData] = useState({ fullName: '', phoneNumber: '', whatsappNumber: '', address: '' });
     const [isCreatingCustomer, setIsCreatingCustomer] = useState(false);
@@ -176,7 +234,7 @@ export default function OrderTaker() {
     const searchRef = useRef<HTMLDivElement>(null);
     const [activeTab, setActiveTab] = useState<'menu' | 'cart'>('menu');
     const [isFullScreen, setIsFullScreen] = useState(false);
-    const [isDetailsHidden, setIsDetailsHidden] = useState(() => localStorage.getItem('pos_details_hidden') === 'true');
+    const [isDetailsHidden, setIsDetailsHidden] = useState(() => localStorage.getItem('pos_details_hidden') !== 'false');
 
     // Memoized filtering from Global Store
     const activeOrders = useMemo(() => {
@@ -320,13 +378,8 @@ export default function OrderTaker() {
         }
     }, []);
 
-    const playReadySound = () => {
-        if (!configRef.current.readyNotifications) return;
-        const audio = new Audio('https://assets.mixkit.co/active_storage/sfx/2869/2869-preview.mp3');
-        audio.play().catch(e => console.log('Audio playback blocked:', e));
-    };
 
-    const handleSaveStationConfig = (newConfig: any) => {
+    const handleSaveStationConfig = useCallback((newConfig: any) => {
         setStationConfig(newConfig);
         localStorage.setItem('pos_station_config', JSON.stringify(newConfig));
 
@@ -334,9 +387,22 @@ export default function OrderTaker() {
         if (newConfig.defaultAssignToMe !== undefined) {
             setAssignToMe(newConfig.defaultAssignToMe);
         }
-    };
+    }, [stationConfig]);
 
-    const handleSettleCash = async (orderId: string) => {
+    const handleSavePrintSettings = useCallback((s: any) => { setPrintSettings(s); localStorage.setItem('pos_print_settings', JSON.stringify(s)); }, []);
+
+    const handleManualPrint = useCallback((o: any, forceTarget?: 'customer' | 'kot' | 'all') => {
+        if (forceTarget) {
+            handlePrint(o, forceTarget);
+            return;
+        }
+        const type = o.deliveryMethod || o.orderType || 'dine_in';
+        const sR = printSettings.receipt[type as keyof typeof printSettings.receipt];
+        const sK = printSettings.kot[type as keyof typeof printSettings.kot];
+        handlePrint(o, sR && sK ? 'all' : sR ? 'customer' : 'kot');
+    }, [handlePrint, printSettings]);
+
+    const handleSettleCash = useCallback(async (orderId: string) => {
         try {
             const order = activeOrders.find(o => o.id === orderId);
             if (!order) return;
@@ -386,7 +452,7 @@ export default function OrderTaker() {
             console.error("Settlement failed:", error);
             addNotification({ title: 'Error', message: 'Failed to settle payment.', type: 'error' });
         }
-    };
+    }, [activeOrders, user, name, addNotification]);
 
 
     // GLOBAL STORE SYNC
@@ -564,16 +630,14 @@ export default function OrderTaker() {
             });
     }, [menuItems, selectedCategory, searchQuery, categoryAccess, categories, role]);
 
-    const handleSearchCustomers = async (qs: string) => {
+    const handleSearchCustomers = useCallback(async (qs: string) => {
         const q = qs.trim(); if (!q) { setAllCustomers([]); return; }
 
         // 1. QUICK ORDER SEARCH (Scan-Friendly)
-        // Check if it's an Order ID (long string) or Order Number (3 digits)
         const isPotentialOrderNumber = /^\d{1,4}$/.test(q);
         const isPotentialOrderId = q.length >= 15;
 
         if (isPotentialOrderId || isPotentialOrderNumber) {
-            // First search locally in active orders (fastest)
             const localMatch = activeOrders.find(o =>
                 o.id === q || (isPotentialOrderNumber && (o.orderNumber === q || o.orderNumber === q.padStart(3, '0')))
             );
@@ -585,7 +649,6 @@ export default function OrderTaker() {
                 return;
             }
 
-            // Then try Firestore for ID
             if (isPotentialOrderId) {
                 setIsCustomerLoading(true);
                 try {
@@ -599,7 +662,6 @@ export default function OrderTaker() {
                 } catch (e) { } finally { setIsCustomerLoading(false); }
             }
 
-            // Finally try Firestore for Order Number (most recent)
             if (isPotentialOrderNumber) {
                 setIsCustomerLoading(true);
                 try {
@@ -616,17 +678,17 @@ export default function OrderTaker() {
             }
         }
 
-        // 2. FALLBACK TO CUSTOMER SEARCH
+        // 2. REMOTE CUSTOMER SEARCH
         if (searchCache[q]) { setAllCustomers(searchCache[q]); setShowCustomerSearch(true); return; }
+
         setIsCustomerLoading(true);
         try {
-            const isNum = /^\+?[\d\s-]+$/.test(q);
             let res: Customer[] = [];
+            const isNum = /^\+?[\d\s-]+$/.test(q);
             if (isNum) {
                 let c = q.replace(/[\s-+]/g, ''); if (c.startsWith('92')) c = c.slice(2); if (c.startsWith('0')) c = c.slice(1);
                 const searchValues = ['0' + c, '+92' + c, '92' + c, c];
 
-                // Query both phone and whatsapp
                 const [phoneSnap, whatsappSnap] = await Promise.all([
                     getDocs(query(collection(db, 'users'), where('phoneNumber', 'in', searchValues), limit(5))),
                     getDocs(query(collection(db, 'users'), where('whatsappNumber', 'in', searchValues), limit(5)))
@@ -635,34 +697,30 @@ export default function OrderTaker() {
                 const resultsMap = new Map();
                 phoneSnap.docs.forEach(d => resultsMap.set(d.id, { id: d.id, ...d.data() }));
                 whatsappSnap.docs.forEach(d => resultsMap.set(d.id, { id: d.id, ...d.data() }));
-
                 res = Array.from(resultsMap.values()) as Customer[];
             } else {
                 if (q.length < 1) return;
                 const queryLower = q.toLowerCase();
-
-                // Smart Search: Check keywords (name segments, phone segments)
-                const snap = await getDocs(query(
-                    collection(db, 'users'),
-                    where('searchKeywords', 'array-contains', queryLower),
-                    limit(10)
-                ));
+                const snap = await getDocs(query(collection(db, 'users'), where('searchKeywords', 'array-contains', queryLower), limit(10)));
                 res = snap.docs.map(d => ({ id: d.id, ...d.data() } as Customer));
 
-                // BACKWARD COMPATIBILITY: If no keywords found, try original prefix search 
-                // (for users created before this update)
                 if (res.length === 0) {
                     const cap = q.charAt(0).toUpperCase() + q.slice(1).toLowerCase();
                     const snapPrefix = await getDocs(query(collection(db, 'users'), where('displayName', '>=', cap), where('displayName', '<=', cap + '\uf8ff'), limit(5)));
                     res = snapPrefix.docs.map(d => ({ id: d.id, ...d.data() } as Customer));
                 }
             }
-            setAllCustomers(res); setSearchCache(p => ({ ...p, [q]: res })); setShowCustomerSearch(true);
-        } finally { setIsCustomerLoading(false); }
+            setAllCustomers(res);
+            setSearchCache(p => ({ ...p, [q]: res }));
+            setShowCustomerSearch(true);
+        } catch (error) {
+            console.error(error);
+        } finally {
+            setIsCustomerLoading(false);
+        }
+    }, [activeOrders, searchCache, handleEditOrder]);
 
-    };
-
-    const addToCart = (item: MenuItem, variant?: Variant) => {
+    const addToCart = useCallback((item: MenuItem, variant?: Variant) => {
         if (!variant && item.variants && item.variants.length > 0) { setVariantSelectionItem(item); return; }
         const config = variant?.inventoryConfig || item.inventoryConfig;
         const tracked = config?.mode === 'stock' || config?.mode === 'ready';
@@ -675,18 +733,13 @@ export default function OrderTaker() {
                 return prev.map(i => (i.selectedVariant ? `${i.id}-${i.selectedVariant.id}` : i.id) === key ? { ...i, quantity: i.quantity + 1 } : i);
             }
             if (tracked && stock <= 0) { setAlertModal({ isOpen: true, title: 'Out of Stock', message: `${item.title} is out of stock!`, type: 'error' }); return prev; }
-            return [...prev, { ...item, quantity: 1, price: variant ? variant.price : item.price, selectedVariant: variant } as CartItem];
+            return [...prev, { ...item, quantity: 1, price: variant ? variant.price : item.price, selectedVariant: variant, costPrice: variant ? (variant.costPrice || item.costPrice || 0) : (item.costPrice || 0) } as CartItem];
         });
         if (!variant) setVariantSelectionItem(null);
-    };
+    }, []);
 
-    const clearManualAdjustments = () => {
-        if (!persistentAdjustments) {
-            setManualAdjustments({ tax: null, deliveryFee: null, packagingCharges: null });
-        }
-    };
 
-    const updateQuantity = (key: string, delta: number) => {
+    const updateQuantity = useCallback((key: string, delta: number) => {
         setCart(prev => prev.map(i => {
             if ((i.selectedVariant ? `${i.id}-${i.selectedVariant.id}` : i.id) === key) {
                 const config = i.selectedVariant?.inventoryConfig || i.inventoryConfig;
@@ -696,9 +749,10 @@ export default function OrderTaker() {
             }
             return i;
         }).filter(i => i.quantity > 0));
-    };
+    }, []);
 
-    const subtotal = cart.reduce((acc, i) => acc + (i.price * i.quantity), 0);
+
+    const subtotal = useMemo(() => cart.reduce((acc, i) => acc + (i.price * i.quantity), 0), [cart]);
 
     const calculatedTax = (settings?.taxEnabled ?? false) ? subtotal * ((settings?.taxPercentage ?? 0) / 100) : 0;
     const calculatedDeliveryFee = (orderType === 'delivery' && subtotal < (settings?.freeDeliveryMinOrder ?? 0)) ? (settings?.deliveryCharges ?? 0) : 0;
@@ -710,60 +764,8 @@ export default function OrderTaker() {
 
     const total = subtotal + tax + deliveryFee + packagingCharges;
 
-    const handleEditOrder = (o: any) => {
-        setEditingOrderId(o.id);
-        setOriginalOrder(o);
-        setCart(o.items.map((i: any) => ({ ...i, id: i.id || Math.random().toString() })));
-        setOrderType(o.deliveryMethod);
-        setTableNumber(o.tableNumber || '');
-        setFormData({ fullName: o.contactInfo.fullName, phoneNumber: o.contactInfo.phoneNumber, whatsappNumber: o.contactInfo.whatsappNumber || '', address: o.shippingAddress || '' });
-        setIsPaid(o.paymentStatus === 'paid');
-        setPaymentMethod(o.paymentMethod || 'cash');
 
-        // 🟢 SYNC CUSTOMER DATA
-        // If order has a uid, fetch the full customer object to enable Khata/Update Profile
-        if (o.uid) {
-            getDoc(doc(db, 'users', o.uid)).then(snap => {
-                if (snap.exists()) {
-                    setSelectedCustomer({ id: snap.id, ...snap.data() } as Customer);
-                }
-            }).catch(err => console.error("Error fetching customer during edit:", err));
-        } else {
-            setSelectedCustomer(null);
-        }
-
-        setShowActiveOrdersModal(false);
-        setActiveTab('cart');
-    };
-
-    const handleCancelEdit = () => {
-        setEditingOrderId(null);
-        setOriginalOrder(null);
-        setCart([]);
-        setTableNumber('');
-        setSelectedCustomer(null); // Reset customer
-        setCustomerSearchQuery(''); // Clear search query
-        setFormData({ fullName: '', phoneNumber: '', whatsappNumber: '', address: '' });
-        setIsPaid(stationConfig.defaultPaymentPaid);
-        setPaymentMethod(stationConfig.defaultPaymentMethod);
-        setPendingStaffAssignment(null);
-        clearManualAdjustments();
-    };
-
-    const handleSavePrintSettings = (s: any) => { setPrintSettings(s); localStorage.setItem('pos_print_settings', JSON.stringify(s)); };
-
-    const handleManualPrint = (o: any, forceTarget?: 'customer' | 'kot' | 'all') => {
-        if (forceTarget) {
-            handlePrint(o, forceTarget);
-            return;
-        }
-        const type = o.deliveryMethod || o.orderType || 'dine_in';
-        const sR = printSettings.receipt[type as keyof typeof printSettings.receipt];
-        const sK = printSettings.kot[type as keyof typeof printSettings.kot];
-        handlePrint(o, sR && sK ? 'all' : sR ? 'customer' : 'kot');
-    };
-
-    const handleCreateCustomer = async () => {
+    const handleCreateCustomer = useCallback(async () => {
         if (!formData.phoneNumber || !formData.fullName) {
             setAlertModal({ isOpen: true, title: 'Missing Data', message: "Name and Phone are required to create a profile.", type: 'warning' });
             return;
@@ -821,9 +823,9 @@ export default function OrderTaker() {
         } finally {
             setIsCreatingCustomer(false);
         }
-    };
+    }, [formData, db, setSelectedCustomer, setCustomerActionStatus, setSearchCache, setIsCreatingCustomer]);
 
-    const handleUpdateCustomer = async () => {
+    const handleUpdateCustomer = useCallback(async () => {
         if (!selectedCustomer) return;
         if (!formData.phoneNumber || !formData.fullName) {
             setAlertModal({ isOpen: true, title: 'Missing Data', message: "Name and Phone are required to update a profile.", type: 'warning' });
@@ -896,9 +898,9 @@ export default function OrderTaker() {
         } finally {
             setIsUpdatingCustomer(false);
         }
-    };
+    }, [selectedCustomer, formData, db, setSelectedCustomer, setCustomerActionStatus, setSearchCache, setIsUpdatingCustomer]);
 
-    const handlePlaceOrder = async (confirmedStaff?: any, skipShopCheck = false) => {
+    const handlePlaceOrder = useCallback(async (confirmedStaff?: any, skipShopCheck = false) => {
         if (cart.length === 0) return;
 
         // Shop Status Check: Block non-superadmins if shop is closed
@@ -1176,7 +1178,7 @@ export default function OrderTaker() {
             console.error(err);
             alert("Order placement failed. Check connection.");
         }
-    };
+    }, [cart, settings, role, orderType, stationConfig, tables, tableNumber, formData, subtotal, canAssignStaff, pendingStaffAssignment, assignToMe, deliveryMethodAccess, user, name, selectedCustomer, editingOrderId, originalOrder, db, tax, deliveryFee, packagingCharges, total, isPaid, paymentMethod, printSettings, handlePrint, addNotification, clearManualAdjustments]);
 
     return (
         <>

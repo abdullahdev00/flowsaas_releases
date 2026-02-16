@@ -178,7 +178,7 @@ export default function OrderAnalytics({ orders, onOrderClick }: OrderAnalyticsP
     }, [rawLogs]);
 
     return (
-        <div className="flex flex-col gap-6 animate-in fade-in duration-500 overflow-x-hidden">
+        <div className="flex flex-col gap-6 animate-in fade-in duration-500 overflow-x-hidden w-full max-w-full min-w-0">
             {/* Staff Selector Bar */}
             <div className="bg-surface border border-border-subtle rounded-3xl p-4 md:p-6 shadow-xl text-left">
                 <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-6">
@@ -204,7 +204,7 @@ export default function OrderAnalytics({ orders, onOrderClick }: OrderAnalyticsP
                     </div>
                 </div>
 
-                <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-4 pt-2 px-1 -mx-1 touch-pan-x">
+                <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-4 pt-2 px-1 touch-pan-x">
                     {filteredStaffList.map(staff => (
                         <button
                             key={staff}
@@ -252,25 +252,25 @@ export default function OrderAnalytics({ orders, onOrderClick }: OrderAnalyticsP
             </div>
 
             {/* Advanced Audit Trail Section */}
-            <div className="bg-surface border border-border-subtle rounded-[2.5rem] overflow-hidden shadow-2xl flex flex-col">
+            <div className="bg-surface border border-border-subtle rounded-3xl md:rounded-[2.5rem] overflow-hidden shadow-2xl flex flex-col w-full max-w-full min-w-0">
                 <div className="p-6 md:p-8 border-b border-border-subtle bg-surface-light flex flex-col lg:flex-row lg:items-center justify-between gap-6">
-                    <div className="flex items-center gap-4 text-left">
-                        <div className="size-12 rounded-2xl bg-primary/10 border border-primary/20 flex items-center justify-center text-primary">
+                    <div className="flex-1 min-w-0 flex items-center gap-4 text-left">
+                        <div className="size-10 md:size-12 rounded-2xl bg-primary/10 border border-primary/20 flex items-center justify-center text-primary shrink-0">
                             <Clock size={24} />
                         </div>
-                        <div>
-                            <h3 className="text-lg font-black text-text-main uppercase tracking-tighter">Audit Logs</h3>
-                            <p className="text-[10px] text-text-muted font-bold uppercase tracking-widest">{selectedStaff === 'All Staff' ? 'Aggregate history for all users' : `Action history for ${selectedStaff}`}</p>
+                        <div className="min-w-0">
+                            <h3 className="text-base md:text-lg font-black text-text-main uppercase tracking-tighter truncate">Audit Logs</h3>
+                            <p className="text-[9px] md:text-[10px] text-text-muted font-bold uppercase tracking-widest truncate">{selectedStaff === 'All Staff' ? 'Aggregate history for all users' : `Action history for ${selectedStaff}`}</p>
                         </div>
                     </div>
 
                     <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
                         {/* Internal Log Search */}
-                        <div className="relative group min-w-[200px]">
+                        <div className="relative group w-full sm:min-w-[200px]">
                             <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-text-muted" size={12} />
                             <input
                                 type="text"
-                                placeholder="Search logs (ID, Staff, Action)..."
+                                placeholder="Logs search..."
                                 value={logSearch}
                                 onChange={(e) => setLogSearch(e.target.value)}
                                 className="w-full bg-surface border border-border-subtle rounded-xl py-2 pl-9 pr-4 text-[9px] font-black uppercase tracking-widest outline-none focus:border-primary/50 transition-all"
@@ -278,14 +278,14 @@ export default function OrderAnalytics({ orders, onOrderClick }: OrderAnalyticsP
                         </div>
 
                         {/* Action Filter */}
-                        <div className="relative min-w-[140px]">
+                        <div className="relative w-full sm:min-w-[140px]">
                             <Filter className="absolute left-3 top-1/2 -translate-y-1/2 text-text-muted" size={12} />
                             <select
                                 value={actionFilter}
                                 onChange={(e) => setActionFilter(e.target.value)}
                                 className="w-full bg-surface border border-border-subtle rounded-xl py-2 pl-9 pr-4 text-[9px] font-black uppercase tracking-widest outline-none appearance-none focus:border-primary/50 cursor-pointer"
                             >
-                                <option value="all">All Actions</option>
+                                <option value="all">Actions</option>
                                 {actionOptions.filter(a => a !== 'all').map(opt => (
                                     <option key={opt} value={opt}>{opt.replace('_', ' ')}</option>
                                 ))}
@@ -294,32 +294,32 @@ export default function OrderAnalytics({ orders, onOrderClick }: OrderAnalyticsP
                     </div>
                 </div>
 
-                <div className="overflow-x-auto no-scrollbar">
-                    <table className="w-full text-left border-collapse">
+                <div className="w-full overflow-x-auto custom-scrollbar-horizontal scrollbar-thin">
+                    <table className="w-full text-left border-collapse min-w-[800px]">
                         <thead className="bg-surface-light/50 text-[9px] font-black text-text-muted uppercase tracking-[0.2em] border-b border-border-subtle">
                             <tr>
-                                <th onClick={() => toggleSort('action')} className="px-8 py-5 cursor-pointer hover:text-primary transition-colors group whitespace-nowrap">
+                                <th onClick={() => toggleSort('action')} className="px-4 md:px-8 py-5 cursor-pointer hover:text-primary transition-colors group whitespace-nowrap">
                                     <div className="flex items-center gap-2">
                                         Action Type
                                         <ArrowUpDown size={10} className={`${sortField === 'action' ? 'text-primary' : 'opacity-20 group-hover:opacity-100'}`} />
                                     </div>
                                 </th>
                                 {selectedStaff === 'All Staff' && (
-                                    <th className="px-8 py-5 whitespace-nowrap">Subject</th>
+                                    <th className="px-4 md:px-8 py-5 whitespace-nowrap">Subject</th>
                                 )}
-                                <th onClick={() => toggleSort('orderId')} className="px-8 py-5 cursor-pointer hover:text-primary transition-colors group whitespace-nowrap">
+                                <th onClick={() => toggleSort('orderId')} className="px-4 md:px-8 py-5 cursor-pointer hover:text-primary transition-colors group whitespace-nowrap">
                                     <div className="flex items-center gap-2">
                                         Ref #
                                         <ArrowUpDown size={10} className={`${sortField === 'orderId' ? 'text-primary' : 'opacity-20 group-hover:opacity-100'}`} />
                                     </div>
                                 </th>
-                                <th onClick={() => toggleSort('at')} className="px-8 py-5 cursor-pointer hover:text-primary transition-colors group whitespace-nowrap">
+                                <th onClick={() => toggleSort('at')} className="px-4 md:px-8 py-5 cursor-pointer hover:text-primary transition-colors group whitespace-nowrap">
                                     <div className="flex items-center gap-2">
                                         Timestamp
                                         <ArrowUpDown size={10} className={`${sortField === 'at' ? 'text-primary' : 'opacity-20 group-hover:opacity-100'}`} />
                                     </div>
                                 </th>
-                                <th onClick={() => toggleSort('total')} className="px-8 py-5 text-right cursor-pointer hover:text-primary transition-colors group whitespace-nowrap">
+                                <th onClick={() => toggleSort('total')} className="px-4 md:px-8 py-5 text-right cursor-pointer hover:text-primary transition-colors group whitespace-nowrap">
                                     <div className="flex items-center justify-end gap-2">
                                         Valuation
                                         <ArrowUpDown size={10} className={`${sortField === 'total' ? 'text-primary' : 'opacity-20 group-hover:opacity-100'}`} />
@@ -353,11 +353,11 @@ export default function OrderAnalytics({ orders, onOrderClick }: OrderAnalyticsP
 
                                     return (
                                         <tr key={i} className="group hover:bg-primary/[0.03] transition-all">
-                                            <td className="px-8 py-5">
+                                            <td className="px-4 md:px-8 py-5">
                                                 <div className="flex flex-col">
                                                     <div className="flex items-center gap-2 mb-1">
                                                         <ArrowRightCircle size={12} className="text-primary group-hover:translate-x-1 transition-transform" />
-                                                        <span className="text-[11px] font-black text-text-main uppercase tracking-tight">
+                                                        <span className="text-[10px] md:text-[11px] font-black text-text-main uppercase tracking-tight">
                                                             {getActionLabel()}
                                                         </span>
                                                     </div>
@@ -369,11 +369,11 @@ export default function OrderAnalytics({ orders, onOrderClick }: OrderAnalyticsP
                                                 </div>
                                             </td>
                                             {selectedStaff === 'All Staff' && (
-                                                <td className="px-8 py-5">
+                                                <td className="px-4 md:px-8 py-5">
                                                     <span className="text-[10px] font-black text-text-main uppercase tracking-widest">{act.staffName}</span>
                                                 </td>
                                             )}
-                                            <td className="px-8 py-5">
+                                            <td className="px-4 md:px-8 py-5">
                                                 <button
                                                     onClick={() => onOrderClick?.(act.originalOrder)}
                                                     className="text-[10px] font-bold text-text-muted hover:text-primary transition-colors cursor-pointer lowercase tracking-tighter"
@@ -381,7 +381,7 @@ export default function OrderAnalytics({ orders, onOrderClick }: OrderAnalyticsP
                                                     #{act.orderId}
                                                 </button>
                                             </td>
-                                            <td className="px-8 py-5">
+                                            <td className="px-4 md:px-8 py-5">
                                                 <div className="flex flex-col">
                                                     <span className="text-[10px] font-black text-text-main uppercase tracking-widest">
                                                         {timeMs > 0 ? format(new Date(timeMs), 'HH:mm:ss') : 'N/A'}
@@ -391,8 +391,8 @@ export default function OrderAnalytics({ orders, onOrderClick }: OrderAnalyticsP
                                                     </span>
                                                 </div>
                                             </td>
-                                            <td className="px-8 py-5 text-right">
-                                                <span className="text-[11px] font-black text-primary px-3 py-1 rounded-lg bg-primary/5 border border-primary/10 whitespace-nowrap">
+                                            <td className="px-4 md:px-8 py-5 text-right">
+                                                <span className="text-[10px] md:text-[11px] font-black text-primary px-3 py-1 rounded-lg bg-primary/5 border border-primary/10 whitespace-nowrap">
                                                     {act.total ? `${Number(act.total).toLocaleString()}` : '-'}
                                                 </span>
                                             </td>

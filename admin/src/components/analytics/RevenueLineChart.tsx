@@ -45,7 +45,7 @@ export default function RevenueLineChart({ data, mode = 'performance' }: Revenue
                                     <span className="text-[10px] font-black text-text-main/70 uppercase tracking-widest leading-none">{entry.name}</span>
                                 </div>
                                 <span className="text-xs font-black text-text-main tabular-nums leading-none">
-                                    {['Orders', 'Dine-In', 'Delivery', 'Pickup'].includes(entry.name)
+                                    {['orders', 'dining', 'delivery', 'pickup'].includes(entry.name?.toLowerCase())
                                         ? entry.value.toLocaleString()
                                         : entry.value.toLocaleString('en-US', { style: 'currency', currency: 'PKR', minimumFractionDigits: 0 })}
                                 </span>
