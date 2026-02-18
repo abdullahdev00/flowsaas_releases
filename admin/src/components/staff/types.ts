@@ -14,6 +14,8 @@ export interface Staff {
     shiftEnd?: string;   // "18:00"
     walletBalance?: number; // Current cash in hand
     canAssignStaff?: boolean;
+    canEditOrder?: boolean;
+    canAddDiscount?: boolean;
     staffRoleAccess?: string[];
     createdAt?: any;
 }

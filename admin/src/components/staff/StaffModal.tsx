@@ -54,6 +54,8 @@ export default function StaffModal({ isOpen, onClose, editingStaff, categories, 
         shiftEnd: '22:00',
         walletBalance: 0 as number,
         canAssignStaff: false,
+        canEditOrder: false,
+        canAddDiscount: false,
         staffRoleAccess: [] as string[]
     });
     const [showPassword, setShowPassword] = useState(false);
@@ -80,6 +82,8 @@ export default function StaffModal({ isOpen, onClose, editingStaff, categories, 
                 shiftEnd: editingStaff.shiftEnd || '22:00',
                 walletBalance: editingStaff.walletBalance || 0,
                 canAssignStaff: editingStaff.canAssignStaff || false,
+                canEditOrder: editingStaff.canEditOrder || false,
+                canAddDiscount: editingStaff.canAddDiscount || false,
                 staffRoleAccess: editingStaff.staffRoleAccess || []
             });
 
@@ -105,6 +109,8 @@ export default function StaffModal({ isOpen, onClose, editingStaff, categories, 
                 shiftEnd: '22:00',
                 walletBalance: 0,
                 canAssignStaff: false,
+                canEditOrder: false,
+                canAddDiscount: false,
                 staffRoleAccess: []
             });
             setIsCustomRole(false);
@@ -120,16 +126,20 @@ export default function StaffModal({ isOpen, onClose, editingStaff, categories, 
                 ...prev,
                 permissions: ALL_PAGES.map(p => p.id),
                 canAssignStaff: true,
+                canEditOrder: true,
+                canAddDiscount: true,
                 staffRoleAccess: ['superadmin', 'admin', 'manager', 'general_manager', 'cashier', 'waiter', 'chef', 'rider'],
                 deliveryMethodAccess: ['pickup', 'delivery', 'dine_in', 'kiosk'],
                 categoryAccess: categories.map(c => c.id)
             }));
         } else if (!editingStaff) {
-            // If switching AWAY from superadmin while creating NEW staff, reset to defaults
+            // ONLY reset if this is a NEW staff being created and the role is NOT superadmin
             setFormData(prev => ({
                 ...prev,
                 permissions: [],
                 canAssignStaff: false,
+                canEditOrder: false,
+                canAddDiscount: false,
                 staffRoleAccess: [],
                 deliveryMethodAccess: [],
                 categoryAccess: []
@@ -575,6 +585,46 @@ export default function StaffModal({ isOpen, onClose, editingStaff, categories, 
                                     </div>
                                     <div className={`size-6 rounded-full border flex items-center justify-center transition-all ${formData.canAssignStaff ? 'bg-primary border-primary text-black' : 'border-border-subtle'}`}>
                                         {formData.canAssignStaff && <Tag className="size-3" />}
+                                    </div>
+                                </button>
+
+                                <button
+                                    type="button"
+                                    onClick={() => setFormData({ ...formData, canEditOrder: !formData.canEditOrder })}
+                                    className={`flex items-center gap-4 p-4 rounded-2xl border transition-all cursor-pointer ${formData.canEditOrder
+                                        ? 'bg-primary/10 border-primary shadow-lg shadow-primary/5'
+                                        : 'bg-surface-light border-border-subtle text-text-muted hover:border-primary/40'
+                                        }`}
+                                >
+                                    <div className={`size-10 rounded-xl flex items-center justify-center transition-all ${formData.canEditOrder ? 'bg-primary text-black' : 'bg-dark/40 text-primary'}`}>
+                                        <Ticket className="size-5" />
+                                    </div>
+                                    <div className="flex-1 text-left">
+                                        <p className={`text-[10px] font-black uppercase tracking-widest ${formData.canEditOrder ? 'text-primary' : 'text-text-main'}`}>Edit Existing Orders</p>
+                                        <p className="text-[9px] text-text-muted opacity-60">Allows staff to modify items in active/previous orders</p>
+                                    </div>
+                                    <div className={`size-6 rounded-full border flex items-center justify-center transition-all ${formData.canEditOrder ? 'bg-primary border-primary text-black' : 'border-border-subtle'}`}>
+                                        {formData.canEditOrder && <Tag className="size-3" />}
+                                    </div>
+                                </button>
+
+                                <button
+                                    type="button"
+                                    onClick={() => setFormData({ ...formData, canAddDiscount: !formData.canAddDiscount })}
+                                    className={`flex items-center gap-4 p-4 rounded-2xl border transition-all cursor-pointer ${formData.canAddDiscount
+                                        ? 'bg-primary/10 border-primary shadow-lg shadow-primary/5'
+                                        : 'bg-surface-light border-border-subtle text-text-muted hover:border-primary/40'
+                                        }`}
+                                >
+                                    <div className={`size-10 rounded-xl flex items-center justify-center transition-all ${formData.canAddDiscount ? 'bg-primary text-black' : 'bg-dark/40 text-primary'}`}>
+                                        <Tag className="size-5" />
+                                    </div>
+                                    <div className="flex-1 text-left">
+                                        <p className={`text-[10px] font-black uppercase tracking-widest ${formData.canAddDiscount ? 'text-primary' : 'text-text-main'}`}>Apply Manual Discounts</p>
+                                        <p className="text-[9px] text-text-muted opacity-60">Allows staff to apply manual discounts to orders</p>
+                                    </div>
+                                    <div className={`size-6 rounded-full border flex items-center justify-center transition-all ${formData.canAddDiscount ? 'bg-primary border-primary text-black' : 'border-border-subtle'}`}>
+                                        {formData.canAddDiscount && <Tag className="size-3" />}
                                     </div>
                                 </button>
 

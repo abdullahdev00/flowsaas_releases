@@ -16,6 +16,8 @@ interface AuthContextType {
     shiftStart: string | null;
     shiftEnd: string | null;
     canAssignStaff: boolean;
+    canEditOrder: boolean;
+    canAddDiscount: boolean;
     staffRoleAccess: string[];
 }
 
@@ -32,6 +34,8 @@ const AuthContext = createContext<AuthContextType>({
     shiftStart: null,
     shiftEnd: null,
     canAssignStaff: false,
+    canEditOrder: false,
+    canAddDiscount: false,
     staffRoleAccess: []
 });
 
@@ -50,6 +54,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const [shiftStart, setShiftStart] = useState<string | null>(null);
     const [shiftEnd, setShiftEnd] = useState<string | null>(null);
     const [canAssignStaff, setCanAssignStaff] = useState(false);
+    const [canEditOrder, setCanEditOrder] = useState(false);
+    const [canAddDiscount, setCanAddDiscount] = useState(false);
     const [staffRoleAccess, setStaffRoleAccess] = useState<string[]>([]);
 
     useEffect(() => {
@@ -86,17 +92,23 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
                         if (!isDeepEqual(staffRoleAccess, nextStaffRoleAccess)) setStaffRoleAccess(nextStaffRoleAccess);
 
                         const nextName = data.displayName || data.name || currentUser.displayName || 'Admin';
-                        if (name !== nextName) setName(nextName);
+                        setName(nextName);
 
-                        if (walletBalance !== (data.walletBalance || 0)) setWalletBalance(data.walletBalance || 0);
+                        setWalletBalance(data.walletBalance || 0);
 
                         const nextShiftStart = data.shiftStart || '10:00';
                         const nextShiftEnd = data.shiftEnd || '22:00';
-                        if (shiftStart !== nextShiftStart) setShiftStart(nextShiftStart);
-                        if (shiftEnd !== nextShiftEnd) setShiftEnd(nextShiftEnd);
+                        setShiftStart(nextShiftStart);
+                        setShiftEnd(nextShiftEnd);
 
                         const nextCanAssign = data.canAssignStaff || data.role === 'superadmin' || false;
-                        if (canAssignStaff !== nextCanAssign) setCanAssignStaff(nextCanAssign);
+                        setCanAssignStaff(nextCanAssign);
+
+                        const nextCanEditOrder = data.canEditOrder || data.role === 'superadmin' || false;
+                        setCanEditOrder(nextCanEditOrder);
+
+                        const nextCanAddDiscount = data.canAddDiscount || data.role === 'superadmin' || false;
+                        setCanAddDiscount(nextCanAddDiscount);
                     } else {
                         // Handle case where user is authenticated but no doc exists (fallback to claims)
                         currentUser.getIdTokenResult().then(token => {
@@ -108,6 +120,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
                                 setDeliveryMethodAccess([]);
                                 setName(currentUser.displayName || 'Superadmin');
                                 setCanAssignStaff(true);
+                                setCanEditOrder(true);
+                                setCanAddDiscount(true);
                                 setWalletBalance(0);
                                 setShiftStart(null);
                                 setShiftEnd(null);
@@ -118,6 +132,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
                                 setPermissions([]);
                                 setCategoryAccess([]);
                                 setDeliveryMethodAccess([]);
+                                setCanEditOrder(false);
+                                setCanAddDiscount(false);
                                 setWalletBalance(0);
                                 setShiftStart(null);
                                 setShiftEnd(null);
@@ -139,6 +155,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
                 setShiftStart(null);
                 setShiftEnd(null);
                 setCanAssignStaff(false);
+                setCanEditOrder(false);
+                setCanAddDiscount(false);
                 setLoading(false);
             }
         });
@@ -152,7 +170,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     return (
         <AuthContext.Provider value={{
             user, isAdmin, role, permissions, categoryAccess, deliveryMethodAccess,
-            loading, name, walletBalance, shiftStart, shiftEnd, canAssignStaff, staffRoleAccess
+            loading, name, walletBalance, shiftStart, shiftEnd, canAssignStaff, canEditOrder, canAddDiscount, staffRoleAccess
         }}>
             {children}
         </AuthContext.Provider>

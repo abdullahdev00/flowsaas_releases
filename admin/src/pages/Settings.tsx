@@ -117,10 +117,10 @@ const DEFAULT_SCHEDULE: DaySchedule = {
 
 
 const INITIAL_SETTINGS: RestaurantSettings = {
-    restaurantName: 'Hafiz Sons',
-    address: '123 Main St, City',
-    phone: '+92 300 1234567',
-    email: 'contact@hafizsons.com',
+    restaurantName: 'Restaurant Name',
+    address: 'City, Country',
+    phone: '+92 000 0000000',
+    email: 'contact@restaurant.com',
     taxEnabled: true,
     taxPercentage: 5,
     serviceChargeEnabled: false,
@@ -200,7 +200,7 @@ export default function Settings() {
     const [tempStatusToggle, setTempStatusToggle] = useState(false);
     const [currentCounter, setCurrentCounter] = useState<number>(0);
     const [isResetting, setIsResetting] = useState(false);
-    const [maintenancePin, setMaintenancePin] = useState('HS-92');
+    const [maintenancePin, setMaintenancePin] = useState('00-00');
 
     useEffect(() => {
         const fetchSettings = async () => {
@@ -265,9 +265,9 @@ export default function Settings() {
     const resetCounter = async () => {
         setIsResetting(true);
         try {
-            await setDoc(doc(db, 'settings', 'counters'), { 
+            await setDoc(doc(db, 'settings', 'counters'), {
                 lastOrderNumber: 0,
-                updatedAt: serverTimestamp() 
+                updatedAt: serverTimestamp()
             }, { merge: true });
             setCurrentCounter(0);
             setMessage('Order counter reset to 001!');

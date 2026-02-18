@@ -3,6 +3,7 @@ import { X, CheckCircle2, Loader2, BookOpen, DollarSign, Download, Share2, Histo
 import { doc, increment, collection, serverTimestamp, runTransaction, query, where, orderBy, getDocs, writeBatch } from 'firebase/firestore';
 import { db } from '../../firebase';
 import { useAuth } from '../../context/AuthContext';
+import { useConfig } from '../../context/ConfigContext';
 import { generateLedgerPDF } from '../../services/pdf/ledgerReport';
 import ConfirmationModal from '../ui/ConfirmationModal';
 
@@ -23,6 +24,8 @@ export default function LedgerSettlementModal({ customer, onClose, onSuccess }: 
     const [fetchingData, setFetchingData] = useState(true);
     const [isConfirmingClear, setIsConfirmingClear] = useState(false);
     const { user, role } = useAuth();
+    const { branding, settings: siteSettings } = useConfig();
+    const restaurantName = siteSettings?.restaurantName || branding.restaurantName || "Our Restaurant";
 
     useEffect(() => {
         fetchData();
@@ -173,6 +176,7 @@ export default function LedgerSettlementModal({ customer, onClose, onSuccess }: 
 
     const generatePDF = () => {
         const doc = generateLedgerPDF({
+            brandName: restaurantName,
             customer: {
                 displayName: customer.displayName,
                 phoneNumber: customer.phoneNumber,
@@ -185,7 +189,7 @@ export default function LedgerSettlementModal({ customer, onClose, onSuccess }: 
     };
 
     const shareOnWhatsApp = async () => {
-        const message = `Hello *${customer.displayName}*,\n\nI hope you are doing well. This is your updated Khata statement from *HAFIZ SONS*.\n\n*Current Outstanding:* ${customer.ledgerBalance?.toFixed(0)}\n\n*Last 3 Unpaid Orders:*\n${unpaidOrders.slice(0, 3).map(o => `• #${o.orderNumber || o.id.slice(-6).toUpperCase()}: ${o.total.toFixed(0)}`).join('\n')}\n\nI am sharing the PDF statement herewith. Please review and settle the balance at your earliest convenience.\n\nThank you!`;
+        const message = `Hello *${customer.displayName}*,\n\nI hope you are doing well. This is your updated Khata statement from *${restaurantName}*.\n\n*Current Outstanding:* ${customer.ledgerBalance?.toFixed(0)}\n\n*Last 3 Unpaid Orders:*\n${unpaidOrders.slice(0, 3).map(o => `• #${o.orderNumber || o.id.slice(-6).toUpperCase()}: ${o.total.toFixed(0)}`).join('\n')}\n\nI am sharing the PDF statement herewith. Please review and settle the balance at your earliest convenience.\n\nThank you!`;
 
         let rawNumber = customer.whatsappNumber || customer.phoneNumber || '';
         let cleanNumber = rawNumber.replace(/\D/g, '');
@@ -196,6 +200,7 @@ export default function LedgerSettlementModal({ customer, onClose, onSuccess }: 
         }
 
         const pdfDoc = generateLedgerPDF({
+            brandName: restaurantName,
             customer: {
                 displayName: customer.displayName,
                 phoneNumber: customer.phoneNumber,
@@ -210,7 +215,7 @@ export default function LedgerSettlementModal({ customer, onClose, onSuccess }: 
         if (navigator.share && navigator.canShare && navigator.canShare({ files: [pdfFile] })) {
             try {
                 await navigator.share({
-                    title: 'Khata Statement - Hafiz Sons',
+                    title: `Khata Statement - ${restaurantName}`,
                     text: message,
                     files: [pdfFile]
                 });

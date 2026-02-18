@@ -3,6 +3,7 @@ import { doc, collection, query, where, orderBy, getDocs, onSnapshot, getDoc, de
 import ConfirmationModal from '../components/ui/ConfirmationModal';
 import { db } from '../firebase';
 import { useSearch } from '../context/SearchContext';
+import { useConfig } from '../context/ConfigContext';
 import CustomerDetailsModal from '../components/customers/CustomerDetailsModal';
 import CustomerEditModal from '../components/customers/CustomerEditModal';
 import { Users, Crown, UserPlus, Wallet, UserX, Star, Eye, AtSign, Phone, Edit2, Trash2, Loader2, BookOpen, DollarSign, ChevronUp, ChevronDown, FileDown, FileText } from 'lucide-react';
@@ -11,7 +12,6 @@ import { generateCustomerListPDF } from '../services/pdf/customerListReport';
 
 const CUSTOMERS_CACHE_KEY = 'admin_customers_cache';
 const ORDERS_CACHE_KEY = 'admin_orders_cache';
-const PAGE_SIZE = 10;
 
 export default function Customers() {
     const [users, setUsers] = useState<any[]>(() => {
@@ -37,35 +37,42 @@ export default function Customers() {
     const [isFetchingAll, setIsFetchingAll] = useState(false);
     const [showStats, setShowStats] = useState(true);
     const [searchCache, setSearchCache] = useState<Record<string, any[]>>({});
+
+    const [pageSize, setPageSize] = useState(() => {
+        return Number(localStorage.getItem('admin_customers_page_size')) || 20;
+    });
+
     const { searchQuery } = useSearch();
+    const { branding, settings: configSettings } = useConfig();
+    const restaurantName = configSettings?.restaurantName || branding.restaurantName || "Our Restaurant";
+
+    const fetchInitialUsers = async (size = pageSize) => {
+        setLoading(true);
+        try {
+            const usersRef = collection(db, 'users');
+            const usersQuery = query(usersRef, limit(size));
+
+            const snapshot = await getDocs(usersQuery);
+            const userData = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as any));
+
+            const sortedData = userData.sort((a: any, b: any) => {
+                const dateA = a.createdAt?.seconds || 0;
+                const dateB = b.createdAt?.seconds || 0;
+                return dateB - dateA;
+            });
+
+            setUsers(sortedData);
+            setLastDoc(snapshot.docs[snapshot.docs.length - 1]);
+            setHasMore(snapshot.docs.length === size);
+            localStorage.setItem(CUSTOMERS_CACHE_KEY, JSON.stringify(sortedData));
+        } catch (err) {
+            console.error("Error fetching users:", err);
+        } finally {
+            setLoading(false);
+        }
+    };
 
     useEffect(() => {
-        const fetchInitialUsers = async () => {
-            if (users.length === 0) setLoading(true);
-            try {
-                const usersRef = collection(db, 'users');
-                const usersQuery = query(usersRef, limit(PAGE_SIZE));
-
-                const snapshot = await getDocs(usersQuery);
-                const userData = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as any));
-
-                const sortedData = userData.sort((a: any, b: any) => {
-                    const dateA = a.createdAt?.seconds || 0;
-                    const dateB = b.createdAt?.seconds || 0;
-                    return dateB - dateA;
-                });
-
-                setUsers(sortedData);
-                setLastDoc(snapshot.docs[snapshot.docs.length - 1]);
-                setHasMore(snapshot.docs.length === PAGE_SIZE);
-                localStorage.setItem(CUSTOMERS_CACHE_KEY, JSON.stringify(sortedData));
-            } catch (err) {
-                console.error("Error fetching users:", err);
-            } finally {
-                setLoading(false);
-            }
-        };
-
         const ordersQuery = query(
             collection(db, 'orders'),
             orderBy('createdAt', 'desc'),
@@ -182,7 +189,7 @@ export default function Customers() {
             collection(db, 'users'),
             orderBy('createdAt', 'desc'),
             startAfter(lastDoc),
-            limit(PAGE_SIZE)
+            limit(pageSize)
         );
 
         const snapshot = await getDocs(nextQuery);
@@ -194,7 +201,7 @@ export default function Customers() {
             return combined;
         });
         setLastDoc(snapshot.docs[snapshot.docs.length - 1]);
-        setHasMore(snapshot.docs.length === PAGE_SIZE);
+        setHasMore(snapshot.docs.length === pageSize);
     };
 
     const loadAll = async () => {
@@ -355,7 +362,7 @@ export default function Customers() {
             joinedDate: c.createdAt?.seconds ? new Date(c.createdAt.seconds * 1000).toLocaleDateString() : 'N/A'
         }));
 
-        const doc = generateCustomerListPDF(reportData);
+        const doc = generateCustomerListPDF(reportData, restaurantName);
         doc.save(`Customer_Directory_${new Date().toLocaleDateString().replace(/\//g, '-')}.pdf`);
     };
 
@@ -520,7 +527,7 @@ export default function Customers() {
                                     orders={`${customer.totalOrders} Orders`}
                                     lastOrder={customer.lastOrderDate?.seconds ? `Last Order: ${new Date(customer.lastOrderDate.seconds * 1000).toLocaleDateString()}` : 'No orders yet'}
                                     spent={`${customer.totalSpent.toFixed(0)}`}
-                                    ledgerBalance={customer.ledgerBalance}
+                                    ledgerBalance={customer.ledgerBalance || 0}
                                     isLedgerEnabled={customer.isLedgerEnabled}
                                     status={customer.status}
                                     statusType={customer.statusType}
@@ -530,31 +537,6 @@ export default function Customers() {
                                     onSettle={() => setSettlingCustomer(customer)}
                                 />
                             ))}
-                            {hasMore && (
-                                <tr>
-                                    <td colSpan={6} className="px-8 py-8 text-center">
-                                        <div className="flex flex-col items-center gap-4">
-                                            <div className="flex items-center gap-3">
-                                                <button
-                                                    onClick={loadMore}
-                                                    disabled={isFetchingAll}
-                                                    className="px-8 py-4 bg-primary text-black rounded-2xl text-[10px] font-black uppercase tracking-widest hover:scale-105 transition-all cursor-pointer shadow-xl shadow-primary/20 disabled:opacity-50"
-                                                >
-                                                    Load More
-                                                </button>
-                                                <button
-                                                    onClick={() => setConfirmLoadAll(true)}
-                                                    disabled={isFetchingAll}
-                                                    className="px-8 py-4 bg-surface-light border border-border-subtle rounded-2xl text-[10px] font-black text-text-muted uppercase tracking-widest hover:bg-surface-lighter transition-all cursor-pointer disabled:opacity-50"
-                                                >
-                                                    {isFetchingAll ? <Loader2 className="animate-spin" size={16} /> : 'Load All Customers'}
-                                                </button>
-                                            </div>
-                                            <p className="text-[8px] font-black text-text-muted uppercase tracking-widest opacity-50">Fetching all users will ignore pagination limits for the current filter.</p>
-                                        </div>
-                                    </td>
-                                </tr>
-                            )}
                             {filteredCustomers.length === 0 && (
                                 <tr>
                                     <td colSpan={6} className="px-8 py-32 text-center opacity-30 grayscale">
@@ -624,23 +606,6 @@ export default function Customers() {
                                     </div>
                                 </div>
 
-                                <div className="grid grid-cols-2 gap-3 pt-4 border-t border-border-subtle">
-                                    <div className="flex flex-col">
-                                        <p className="text-[7px] font-black text-text-muted uppercase tracking-widest mb-1">Activity</p>
-                                        <p className="text-text-main font-black text-xs italic">{customer.totalOrders} Orders</p>
-                                        <p className="text-[7px] text-text-muted font-bold uppercase mt-0.5">Total Spent: {customer.totalSpent.toFixed(0)}</p>
-                                    </div>
-                                    <div className="flex flex-col items-end">
-                                        <p className="text-[7px] font-black text-text-muted uppercase tracking-widest mb-1">Status</p>
-                                        <span className={`px-2.5 py-1 rounded-lg text-[8px] font-black uppercase border shadow-sm ${customer.statusType === 'vip' ? 'bg-primary/10 text-primary border-primary/20' :
-                                            customer.statusType === 'active' ? 'bg-green-500/10 text-green-500 border-green-500/20' :
-                                                'bg-surface-light text-text-muted border-border-subtle'
-                                            }`}>
-                                            {customer.status}
-                                        </span>
-                                    </div>
-                                </div>
-
                                 <div className="flex gap-2">
                                     <button
                                         onClick={() => setSelectedCustomer(customer)}
@@ -666,6 +631,55 @@ export default function Customers() {
                                 </div>
                             </div>
                         ))
+                    )}
+                </div>
+
+                {/* Professional Pagination Footer */}
+                <div className="px-6 md:px-8 py-6 border-t border-border-subtle flex flex-col md:flex-row justify-between items-center gap-6 bg-surface-lighter">
+                    {/* Left: Info & Batch Selection */}
+                    <div className="flex flex-col md:flex-row items-center gap-4 w-full md:w-auto">
+                        <p className="text-[10px] font-black uppercase tracking-widest text-text-muted italic flex items-center gap-2">
+                            <Users className="w-3 h-3 text-primary" />
+                            Showing <span className="text-primary">{filteredCustomers.length}</span> verified records
+                        </p>
+
+                        <div className="flex items-center gap-2 bg-surface p-1 rounded-xl border border-border-subtle group hover:border-primary/30 transition-all shadow-inner">
+                            <span className="text-[9px] font-black uppercase tracking-widest text-text-muted px-2 py-1">Batch:</span>
+                            {([20, 50, 100] as const).map((size) => (
+                                <button
+                                    key={size}
+                                    onClick={() => {
+                                        setPageSize(size);
+                                        localStorage.setItem('admin_customers_page_size', size.toString());
+                                        fetchInitialUsers(size);
+                                    }}
+                                    className={`px-4 py-1.5 rounded-lg text-[9px] font-black transition-all active:scale-95 ${pageSize === size
+                                        ? 'bg-primary text-black shadow-lg shadow-primary/20'
+                                        : 'text-text-muted hover:bg-surface-light hover:text-text-main'
+                                        }`}
+                                >
+                                    {size}
+                                </button>
+                            ))}
+                            <button
+                                onClick={() => setConfirmLoadAll(true)}
+                                disabled={isFetchingAll}
+                                className={`px-4 py-1.5 rounded-lg text-[9px] font-black transition-all text-text-muted hover:bg-surface-light hover:text-text-main disabled:opacity-50`}
+                            >
+                                {isFetchingAll ? <Loader2 className="animate-spin" size={10} /> : 'ALL'}
+                            </button>
+                        </div>
+                    </div>
+
+                    {/* Right: Load More Button */}
+                    {hasMore && !isFetchingAll && (
+                        <button
+                            onClick={loadMore}
+                            className="group flex items-center gap-3 px-10 py-3.5 bg-primary text-black rounded-2xl text-[10px] font-black uppercase tracking-widest hover:scale-[1.02] active:scale-[0.98] transition-all cursor-pointer shadow-xl shadow-primary/20 w-full md:w-auto justify-center"
+                        >
+                            Load Next Batch
+                            <ChevronDown className="w-3 h-3 group-hover:translate-y-0.5 transition-transform" />
+                        </button>
                     )}
                 </div>
             </div>

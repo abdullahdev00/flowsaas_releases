@@ -61,7 +61,7 @@ export function ConfigProvider({ children }: { children: React.ReactNode }) {
     const [branding, setBranding] = useState({
         primaryColor: '#D4AF37',
         logoUrl: '',
-        restaurantName: 'Hafiz Sons',
+        restaurantName: 'Restaurant Name',
     });
     const [settings, setSettings] = useState<any>(null);
     const [receiptSettings, setReceiptSettings] = useState<any>(null);

@@ -32,11 +32,13 @@ interface NotificationStore {
     clearAll: () => void;
     toggleMute: () => void;
     updateSettings: (settings: Partial<NotificationSettings>) => void;
+    markAllAsRead: () => void;
+    clearRead: () => void;
     unreadCount: () => number;
 }
 
 const DEFAULT_SETTINGS: NotificationSettings = {
-    showSuccessToasts: true,
+    showSuccessToasts: false,
     showErrorToasts: true,
     showWarningToasts: true,
     showInfoToasts: true
@@ -130,6 +132,12 @@ export const useNotificationStore = create<NotificationStore>()(
             toggleMute: () => set((state) => ({ isMuted: !state.isMuted })),
             updateSettings: (newSettings) => set((state) => ({
                 settings: { ...state.settings, ...newSettings }
+            })),
+            markAllAsRead: () => set((state) => ({
+                notifications: state.notifications.map((n) => ({ ...n, isRead: true }))
+            })),
+            clearRead: () => set((state) => ({
+                notifications: state.notifications.filter((n) => !n.isRead)
             })),
             unreadCount: () => get().notifications.filter((n) => !n.isRead && (n.type === 'error' || n.type === 'warning' || n.persistent)).length,
         }),

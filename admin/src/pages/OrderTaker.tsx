@@ -7,7 +7,6 @@ import {
     doc,
     serverTimestamp,
     query,
-    orderBy,
     arrayUnion,
     runTransaction,
     where,
@@ -52,7 +51,7 @@ import type { MenuItem, Customer, CartItem, OrderType, Variant } from '../compon
 
 export default function OrderTaker() {
     const { searchQuery } = useSearch();
-    const { user, deliveryMethodAccess, categoryAccess, permissions, role, name, canAssignStaff, staffRoleAccess } = useAuth();
+    const { user, deliveryMethodAccess, categoryAccess, permissions, role, name, canAssignStaff, canEditOrder, canAddDiscount, staffRoleAccess } = useAuth();
     const { settings: globalSettings, receiptSettings } = useConfig();
     const {
         products: storeProducts,
@@ -136,15 +135,23 @@ export default function OrderTaker() {
     const [manualAdjustments, setManualAdjustments] = useState<{
         tax: number | null,
         deliveryFee: number | null,
-        packagingCharges: number | null
+        packagingCharges: number | null,
+        discountAmount: number | null,
+        discountType: 'percentage' | 'fixed'
     }>({
         tax: null,
         deliveryFee: null,
-        packagingCharges: null
+        packagingCharges: null,
+        discountAmount: null,
+        discountType: 'fixed'
     });
     const [persistentAdjustments, setPersistentAdjustments] = useState(false);
 
     const handleEditOrder = useCallback((o: any) => {
+        if (!canEditOrder) {
+            addNotification({ title: 'Access Denied', message: 'You do not have permission to edit orders.', type: 'error' });
+            return;
+        }
         setEditingOrderId(o.id);
         setOriginalOrder(o);
         setCart(o.items.map((i: any) => ({ ...i, id: i.id || Math.random().toString() })));
@@ -154,7 +161,16 @@ export default function OrderTaker() {
         setIsPaid(o.paymentStatus === 'paid');
         setPaymentMethod(o.paymentMethod || 'cash');
 
-        // 🟢 SYNC CUSTOMER DATA
+        // � LOAD ADJUSTMENTS & DISCOUNTS
+        setManualAdjustments({
+            tax: o.tax !== undefined ? o.tax : null,
+            deliveryFee: o.deliveryFee !== undefined ? o.deliveryFee : null,
+            packagingCharges: o.packagingCharges !== undefined ? o.packagingCharges : null,
+            discountAmount: o.manualDiscount?.amount !== undefined ? o.manualDiscount.amount : (o.discount > 0 ? o.discount : null),
+            discountType: o.manualDiscount?.type || 'fixed'
+        });
+
+        // �🟢 SYNC CUSTOMER DATA
         // If order has a uid, fetch the full customer object to enable Khata/Update Profile
         if (o.uid) {
             getDoc(doc(db, 'users', o.uid)).then(snap => {
@@ -172,7 +188,7 @@ export default function OrderTaker() {
 
     const clearManualAdjustments = useCallback(() => {
         if (!persistentAdjustments) {
-            setManualAdjustments({ tax: null, deliveryFee: null, packagingCharges: null });
+            setManualAdjustments({ tax: null, deliveryFee: null, packagingCharges: null, discountAmount: null, discountType: 'percentage' });
         }
     }, [persistentAdjustments]);
 
@@ -638,51 +654,6 @@ export default function OrderTaker() {
     const handleSearchCustomers = useCallback(async (qs: string) => {
         const q = qs.trim(); if (!q) { setAllCustomers([]); return; }
 
-        // 1. QUICK ORDER SEARCH (Scan-Friendly)
-        const isPotentialOrderNumber = /^\d{1,4}$/.test(q);
-        const isPotentialOrderId = q.length >= 15;
-
-        if (isPotentialOrderId || isPotentialOrderNumber) {
-            const localMatch = activeOrders.find(o =>
-                o.id === q || (isPotentialOrderNumber && (o.orderNumber === q || o.orderNumber === q.padStart(3, '0')))
-            );
-
-            if (localMatch) {
-                handleEditOrder(localMatch);
-                setCustomerSearchQuery('');
-                setShowCustomerSearch(false);
-                return;
-            }
-
-            if (isPotentialOrderId) {
-                setIsCustomerLoading(true);
-                try {
-                    const oDoc = await getDoc(doc(db, 'orders', q));
-                    if (oDoc.exists()) {
-                        handleEditOrder({ id: oDoc.id, ...oDoc.data() });
-                        setCustomerSearchQuery('');
-                        setShowCustomerSearch(false);
-                        return;
-                    }
-                } catch (e) { } finally { setIsCustomerLoading(false); }
-            }
-
-            if (isPotentialOrderNumber) {
-                setIsCustomerLoading(true);
-                try {
-                    const qOrder = query(collection(db, 'orders'), where('orderNumber', '==', q.padStart(3, '0')), orderBy('createdAt', 'desc'), limit(1));
-                    const oSnap = await getDocs(qOrder);
-                    if (!oSnap.empty) {
-                        const ord = oSnap.docs[0];
-                        handleEditOrder({ id: ord.id, ...ord.data() });
-                        setCustomerSearchQuery('');
-                        setShowCustomerSearch(false);
-                        return;
-                    }
-                } catch (e) { } finally { setIsCustomerLoading(false); }
-            }
-        }
-
         // 2. REMOTE CUSTOMER SEARCH
         if (searchCache[q]) { setAllCustomers(searchCache[q]); setShowCustomerSearch(true); return; }
 
@@ -723,7 +694,7 @@ export default function OrderTaker() {
         } finally {
             setIsCustomerLoading(false);
         }
-    }, [activeOrders, searchCache, handleEditOrder]);
+    }, [searchCache]);
 
     const addToCart = useCallback((item: MenuItem, variant?: Variant) => {
         if (!variant && item.variants && item.variants.length > 0) { setVariantSelectionItem(item); return; }
@@ -767,7 +738,12 @@ export default function OrderTaker() {
     const deliveryFee = manualAdjustments.deliveryFee !== null ? manualAdjustments.deliveryFee : calculatedDeliveryFee;
     const packagingCharges = manualAdjustments.packagingCharges !== null ? manualAdjustments.packagingCharges : calculatedPackagingCharges;
 
-    const total = subtotal + tax + deliveryFee + packagingCharges;
+    const discountAmount = manualAdjustments.discountAmount || 0;
+    const discount = manualAdjustments.discountType === 'percentage'
+        ? (subtotal * (discountAmount / 100))
+        : discountAmount;
+
+    const total = subtotal + tax + deliveryFee + packagingCharges - discount;
 
 
     const handleCreateCustomer = useCallback(async () => {
@@ -991,7 +967,7 @@ export default function OrderTaker() {
             const confirmedNumber = editingOrderId ? originalOrder?.orderNumber : await getFinalNumber();
 
             const baseOrderData = {
-                id: finalId, // Explicitly set ID
+                id: finalId,
                 contactInfo: { fullName: finalFullName, phoneNumber: finalPhone, whatsappNumber: finalWhatsapp },
                 shippingAddress: orderType === 'delivery' ? formData.address : (orderType === 'dine_in' ? `Table No: ${tableNumber}` : 'Pickup at Counter'),
                 uid: selectedCustomer?.id || originalOrder?.uid || null,
@@ -1005,11 +981,9 @@ export default function OrderTaker() {
                     const wasReady = originalItem?.isReady === true;
                     const wasServed = originalItem?.isServed === true;
 
-                    // Logic: If quantity increased, it's not "fully ready" or "fully served" anymore
                     const finalIsReady = newQty > oldQty ? false : (i.isReady || false);
                     const finalIsServed = newQty > oldQty ? false : (i.isServed || false);
 
-                    // Correctly track what was ALREADY done
                     const alreadyReady = originalItem?.readyQuantity || (wasReady ? oldQty : 0);
                     const alreadyServed = originalItem?.servedQuantity || (wasServed ? oldQty : 0);
 
@@ -1025,18 +999,28 @@ export default function OrderTaker() {
                         isReady: finalIsReady,
                         readyQuantity: alreadyReady,
                         inventoryDeducted: i.inventoryDeducted || false,
-                        deductedQuantity: i.deductedQuantity || oldQty, // Track what we already subtracted
+                        deductedQuantity: i.deductedQuantity || oldQty,
                         isServed: finalIsServed,
-                        servedQuantity: alreadyServed // Carry over previously served count
+                        servedQuantity: alreadyServed
                     };
                 }),
                 categories: Array.from(new Set(cart.map(i => i.category).filter(Boolean))),
-                subtotal, tax, deliveryFee, packagingCharges, total,
+                subtotal,
+                tax,
+                deliveryFee,
+                packagingCharges,
+                discount,
+                total,
+                manualDiscount: {
+                    amount: manualAdjustments.discountAmount,
+                    type: manualAdjustments.discountType
+                },
                 paymentStatus: isPaid ? 'paid' : (paymentMethod === 'ledger' ? 'ledger' : 'unpaid'),
                 paymentMethod,
-                deliveryMethod: orderType, orderType,
+                deliveryMethod: orderType,
                 tableNumber: orderType === 'dine_in' ? tableNumber : null,
-                updatedAt: serverTimestamp()
+                updatedAt: serverTimestamp(),
+                orderNumber: confirmedNumber
             };
 
             // Staff Assignment (Automatic or Manual)
@@ -1081,20 +1065,33 @@ export default function OrderTaker() {
                             ledgerBalance: increment(ledgerDiff)
                         }).catch(err => console.error("[Ledger Sync] Error:", err));
                     }
+
+                    // If it's a NEW order (not editing), increment totalOrders
+                    if (!editingOrderId) {
+                        await updateDoc(doc(db, 'users', newUid), {
+                            totalOrders: increment(1)
+                        }).catch(err => console.error("[Order Count] Error:", err));
+                    }
                 }
             } else {
                 // Case 2: Customer Swapped during Edit
-                // 2a. Revert old customer if they had a liability
-                if (oldUid && wasLedgerLiability) {
-                    await updateDoc(doc(db, 'users', oldUid), {
-                        ledgerBalance: increment(-(originalOrder?.total || 0))
-                    }).catch(err => console.error("[Ledger Revert] Error:", err));
+                // 2a. Revert old customer if they had a liability or order count
+                if (oldUid) {
+                    const updatePayload: any = {};
+                    if (wasLedgerLiability) updatePayload.ledgerBalance = increment(-(originalOrder?.total || 0));
+
+                    // Since the order is being moved AWAY from this user, decrement their count
+                    updatePayload.totalOrders = increment(-1);
+
+                    await updateDoc(doc(db, 'users', oldUid), updatePayload).catch(err => console.error("[User Revert] Error:", err));
                 }
-                // 2b. Add to new customer if they now have a liability
-                if (newUid && isNowLedgerLiability) {
-                    await updateDoc(doc(db, 'users', newUid), {
-                        ledgerBalance: increment(baseOrderData.total || 0)
-                    }).catch(err => console.error("[Ledger Add] Error:", err));
+
+                // 2b. Add to new customer
+                if (newUid) {
+                    const updatePayload: any = { totalOrders: increment(1) };
+                    if (isNowLedgerLiability) updatePayload.ledgerBalance = increment(baseOrderData.total || 0);
+
+                    await updateDoc(doc(db, 'users', newUid), updatePayload).catch(err => console.error("[User Sync] Error:", err));
                 }
             }
 
@@ -1276,6 +1273,9 @@ export default function OrderTaker() {
                         isManualTax={manualAdjustments.tax !== null}
                         isManualDelivery={manualAdjustments.deliveryFee !== null}
                         isManualPackaging={manualAdjustments.packagingCharges !== null}
+                        discount={discount}
+                        discountAmount={manualAdjustments.discountAmount}
+                        discountType={manualAdjustments.discountType}
                     />
                 </div>
             </div>
@@ -1297,6 +1297,7 @@ export default function OrderTaker() {
                     onPrint={handleManualPrint}
                     config={stationConfig}
                     onUpdateConfig={handleSaveStationConfig}
+                    canEditOrder={canEditOrder}
                 />
             )}
             {showServeQueue && (
@@ -1377,6 +1378,7 @@ export default function OrderTaker() {
                 isPersistent={persistentAdjustments}
                 setIsPersistent={setPersistentAdjustments}
                 orderType={orderType}
+                canAddDiscount={canAddDiscount}
             />
         </>
     );

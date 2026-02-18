@@ -72,6 +72,8 @@ export default function Header({ onMenuClick, onOpenShortcuts }: HeaderProps) {
     const {
         notifications,
         markAsRead,
+        markAllAsRead,
+        clearRead,
         clearAll,
         removeNotification,
         unreadCount,
@@ -209,6 +211,41 @@ export default function Header({ onMenuClick, onOpenShortcuts }: HeaderProps) {
         });
         return () => unsub();
     }, [user?.email]);
+
+    // Mark notifications as read when menu is closed, then auto-clear after delay
+    const wasNotifOpen = useRef(false);
+    const clearTimerRef = useRef<any>(null);
+
+    useEffect(() => {
+        if (isNotificationOpen) {
+            wasNotifOpen.current = true;
+            // Cancel any pending clear if menu is re-opened
+            if (clearTimerRef.current) {
+                clearTimeout(clearTimerRef.current);
+                clearTimerRef.current = null;
+            }
+        } else if (wasNotifOpen.current) {
+            // 1. Mark as read immediately on close
+            if (notifications.some(n => !n.isRead)) {
+                markAllAsRead();
+            }
+
+            // 2. Schedule automatic clear of read notifications after 2 minutes
+            if (clearTimerRef.current) clearTimeout(clearTimerRef.current);
+            clearTimerRef.current = setTimeout(() => {
+                clearRead();
+                clearTimerRef.current = null;
+            }, 120000); // 2 minutes (Adjusted "kuch time" for better UX)
+
+            wasNotifOpen.current = false;
+        }
+
+        return () => {
+            if (clearTimerRef.current) {
+                // We don't necessarily want to clear on unmount, but good practice to consider
+            }
+        };
+    }, [isNotificationOpen, notifications, markAllAsRead, clearRead]);
 
     const staffName = name && name !== 'Admin' && name !== 'Superadmin'
         ? name

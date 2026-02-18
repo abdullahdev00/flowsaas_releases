@@ -6,9 +6,9 @@ import { useMenuStore } from '../store/useMenuStore';
 import { useAuth } from '../context/AuthContext';
 import {
     Calendar, ChevronDown, Wallet, Database, ShoppingCart,
-    LineChart as LucideLineChart, Activity, ShieldCheck, TrendingUp,
+    LineChart as LucideLineChart, Activity, TrendingUp,
     TrendingDown, PieChart, Package, ArrowRight, ChevronUp, Package2, BarChart3,
-    BookOpen, CreditCard, DollarSign
+    BookOpen, CreditCard, DollarSign, Tag, Ticket
 } from 'lucide-react';
 import RevenueLineChart from '../components/analytics/RevenueLineChart';
 
@@ -177,6 +177,7 @@ export default function Analytics() {
         const completedOrders = effectiveOrders.filter(o => o.status === 'completed' || (o.paymentStatus === 'paid' && !['cancelled', 'rejected', 'returned'].includes((o.status || '').toLowerCase())));
         const todayRevenue = completedOrders.reduce((sum, o) => sum + (o.total || 0), 0);
         const todayOrders = effectiveOrders.length;
+        const todayDiscount = completedOrders.reduce((sum, o) => sum + (o.discount || 0), 0);
 
         // Calculate today's profit
         const todayProfit = completedOrders.reduce((sum, o) => {
@@ -193,22 +194,22 @@ export default function Analytics() {
         const histProfit = snapshots.reduce((sum, s) => sum + (Number(s.totals?.profit) || 0), 0);
         const histOrders = snapshots.reduce((sum, s) => sum + (Number(s.totals?.orderCount) || 0), 0);
         const histCompletedCount = snapshots.reduce((sum, s) => sum + (Number(s.breakdowns?.status?.completed) || 0), 0);
+        const histDiscount = snapshots.reduce((sum, s) => sum + (Number(s.totals?.discount) || 0), 0);
 
         const totalRevenue = todayRevenue + histRevenue;
         const totalProfit = todayProfit + histProfit;
         const totalOrdersCount = todayOrders + histOrders;
         const totalCompletedCount = completedOrders.length + histCompletedCount;
+        const totalDiscountCount = todayDiscount + histDiscount;
 
         const avgOrderValue = totalCompletedCount > 0 ? (totalRevenue / totalCompletedCount) : 0;
 
-        const successRate = totalOrdersCount > 0 ? Math.round((totalCompletedCount / totalOrdersCount) * 100) : 0;
-
         return {
-            revenue: totalRevenue.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }),
-            profit: totalProfit.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }),
+            revenue: totalRevenue.toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 0 }),
+            profit: totalProfit.toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 0 }),
             orders: totalOrdersCount.toLocaleString(),
-            avgValue: avgOrderValue.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }),
-            successRate: `${successRate}%`,
+            avgValue: avgOrderValue.toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 0 }),
+            discounts: totalDiscountCount.toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 0 }),
             paymentBreakdown: paymentStats
         };
     }, [effectiveOrders, snapshots, paymentStats]);
@@ -374,11 +375,13 @@ export default function Analytics() {
                 let dineIn = 0;
                 let delivery = 0;
                 let takeaway = 0;
+                let disc = 0;
 
                 hourlyOrders.forEach(o => {
                     const isAccounted = o.status === 'completed' || (o.paymentStatus === 'paid' && !['cancelled', 'rejected', 'returned'].includes((o.status || '').toLowerCase()));
                     if (isAccounted) {
                         rev += (o.total || 0);
+                        disc += (o.discount || 0);
 
                         // Profit
                         const orderCost = o.items?.reduce((iSum: number, item: any) => {
@@ -410,6 +413,7 @@ export default function Analytics() {
                     cash: Math.round(cash),
                     online: Math.round(online),
                     ledger: Math.round(ledger),
+                    discount: Math.round(disc),
                     dineIn,
                     delivery,
                     takeaway,
@@ -434,10 +438,12 @@ export default function Analytics() {
                 let delivery = 0;
                 let takeaway = 0;
                 let count = 0;
+                let disc = 0;
 
                 if (i === 0) {
                     const completedOrders = effectiveOrders.filter(o => o.status === 'completed' || (o.paymentStatus === 'paid' && !['cancelled', 'rejected', 'returned'].includes((o.status || '').toLowerCase())));
                     rev = completedOrders.reduce((sum, o) => sum + (o.total || 0), 0);
+                    disc = completedOrders.reduce((sum, o) => sum + (o.discount || 0), 0);
                     count = effectiveOrders.length;
 
                     completedOrders.forEach(o => {
@@ -471,6 +477,7 @@ export default function Analytics() {
                         cash = snapPayments.cash || 0;
                         online = snapPayments.card || 0;
                         ledger = snapPayments.ledger || 0;
+                        disc = snap.totals?.discount || 0;
 
                         const snapBreakdown = snap.breakdowns?.deliveryMethod || {};
                         dineIn = (snapBreakdown.dine_in || 0) + (snapBreakdown['dine-in'] || 0);
@@ -487,6 +494,7 @@ export default function Analytics() {
                     cash: Math.round(cash),
                     online: Math.round(online),
                     ledger: Math.round(ledger),
+                    discount: Math.round(disc),
                     dineIn,
                     delivery,
                     takeaway,
@@ -557,6 +565,14 @@ export default function Analytics() {
                     bgIcon={<BarChart3 size={120} />}
                 />
                 <StatCard
+                    label="Giveaway (Discount)"
+                    value={stats.discounts}
+                    trend="Market Strategy"
+                    trendUp={true}
+                    icon={<Tag size={24} className="text-primary" />}
+                    bgIcon={<Ticket size={120} />}
+                />
+                <StatCard
                     label="Total Orders"
                     value={stats.orders}
                     trend="+5.4%"
@@ -571,14 +587,6 @@ export default function Analytics() {
                     trendUp={true}
                     icon={< LucideLineChart size={24} />}
                     bgIcon={<Activity size={120} />}
-                />
-                <StatCard
-                    label="Success Rate"
-                    value={stats.successRate}
-                    trend="+0.4%"
-                    trendUp={true}
-                    icon={<ShieldCheck size={24} />}
-                    bgIcon={<ShieldCheck size={120} />}
                 />
             </div >
 
@@ -639,6 +647,10 @@ export default function Analytics() {
                                         <div className="flex items-center gap-2">
                                             <div className="size-2 rounded-full bg-green-500 shadow-[0_0_10px_rgba(34,197,94,0.5)]"></div>
                                             <span className="text-[10px] font-black uppercase tracking-widest text-text-muted/60">Profit</span>
+                                        </div>
+                                        <div className="flex items-center gap-2">
+                                            <div className="size-2 rounded-full bg-primary/40 shadow-[0_0_10px_rgba(245,158,11,0.2)]"></div>
+                                            <span className="text-[10px] font-black uppercase tracking-widest text-text-muted/60">Discount</span>
                                         </div>
                                     </>
                                 )}

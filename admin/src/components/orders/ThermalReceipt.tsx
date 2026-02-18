@@ -18,7 +18,7 @@ export const generateThermalReceiptData = async (
     type: 'customer' | 'kot' = 'customer'
 ): Promise<Uint8Array> => {
     const isKOT = type === 'kot';
-    const restaurantName = settings?.restaurantName || 'HAFIZ SONS';
+    const restaurantName = settings?.restaurantName || 'RESTAURANT';
 
     // Resolve Settings based on Order Type
     const orderType = order.deliveryMethod === 'kiosk' ? 'kiosk' : (order.deliveryMethod || 'default');

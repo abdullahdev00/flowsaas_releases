@@ -33,10 +33,12 @@ import { useKeyboardShortcuts } from '../../hooks/useKeyboardShortcuts';
 interface OrderDetailsModalProps {
     order: any;
     onClose: () => void;
+    canAddDiscount?: boolean;
 }
 
-export default function OrderDetailsModal({ order: initialOrder, onClose }: OrderDetailsModalProps) {
-    const { user, role, name } = useAuth();
+export default function OrderDetailsModal({ order: initialOrder, onClose, canAddDiscount: propCanAddDiscount }: OrderDetailsModalProps) {
+    const { user, role, name, canAddDiscount: authCanAddDiscount } = useAuth();
+    const canAddDiscount = propCanAddDiscount ?? authCanAddDiscount;
     const { settings, receiptSettings } = useConfig();
     const [order, setOrder] = useState(initialOrder);
     if (!order) return null;
@@ -502,10 +504,16 @@ export default function OrderDetailsModal({ order: initialOrder, onClose }: Orde
                                         <span>Subtotal Yield</span>
                                         <span>{subtotal?.toFixed(0)}</span>
                                     </div>
-                                    {appliedCoupon && (
-                                        <div className="flex justify-between text-[10px] text-green-500 uppercase font-black tracking-widest">
-                                            <span>Promo Yield Adjustment</span>
-                                            <span>{(discount && discount > 0) ? `-${discount.toFixed(0)}` : '0'}</span>
+                                    {discount > 0 && canAddDiscount && (
+                                        <div className="flex justify-between text-[10px] text-primary uppercase font-black tracking-widest px-3 py-2 bg-primary/5 rounded-xl border border-primary/10">
+                                            <span>Discount Applied</span>
+                                            <span>-{discount.toFixed(0)}</span>
+                                        </div>
+                                    )}
+                                    {discount > 0 && !canAddDiscount && (
+                                        <div className="flex justify-between text-[10px] text-text-muted uppercase font-black tracking-widest opacity-50 italic">
+                                            <span>Discount (Restricted View)</span>
+                                            <span>Locked</span>
                                         </div>
                                     )}
                                     {deliveryFee > 0 && (

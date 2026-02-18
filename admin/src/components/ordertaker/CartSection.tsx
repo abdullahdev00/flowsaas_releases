@@ -11,7 +11,8 @@ import {
     CreditCard,
     DollarSign,
     ChevronDown,
-    Check
+    Check,
+    Tag
 } from 'lucide-react';
 import type { CartItem, OrderType, Customer } from './types';
 
@@ -45,6 +46,9 @@ interface CartSectionProps {
     isManualTax?: boolean;
     isManualDelivery?: boolean;
     isManualPackaging?: boolean;
+    discount: number;
+    discountAmount: number | null;
+    discountType: 'percentage' | 'fixed';
 }
 
 const CartSection: FC<CartSectionProps> = memo(({
@@ -76,7 +80,10 @@ const CartSection: FC<CartSectionProps> = memo(({
     onOpenAdjustments,
     isManualTax,
     isManualDelivery,
-    isManualPackaging
+    isManualPackaging,
+    discount,
+    discountAmount,
+    discountType
 }) => {
     const [isPaymentMenuOpen, setIsPaymentMenuOpen] = useState(false);
 
@@ -240,6 +247,15 @@ const CartSection: FC<CartSectionProps> = memo(({
                                 {isManualPackaging && <span className="size-1 bg-primary rounded-full" />}
                             </span>
                             <span className="text-text-main font-mono">{packagingCharges.toFixed(0)}</span>
+                        </div>
+                    )}
+                    {discount > 0 && (
+                        <div className="flex justify-between text-[7.5px] lg:text-[11px] text-primary font-black uppercase tracking-wider mt-1 items-center bg-primary/5 py-1 px-1.5 rounded-lg border border-primary/10">
+                            <span className="flex items-center gap-1.5">
+                                <Tag size={10} className="lg:w-3 lg:h-3" />
+                                Discount {discountAmount !== null && discountType === 'percentage' && `(${discountAmount}%)`}
+                            </span>
+                            <span className="font-mono">-{discount.toFixed(0)}</span>
                         </div>
                     )}
 

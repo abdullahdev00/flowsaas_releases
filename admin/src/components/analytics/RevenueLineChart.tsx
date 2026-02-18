@@ -45,9 +45,7 @@ export default function RevenueLineChart({ data, mode = 'performance' }: Revenue
                                     <span className="text-[10px] font-black text-text-main/70 uppercase tracking-widest leading-none">{entry.name}</span>
                                 </div>
                                 <span className="text-xs font-black text-text-main tabular-nums leading-none">
-                                    {['orders', 'dining', 'delivery', 'pickup'].includes(entry.name?.toLowerCase())
-                                        ? entry.value.toLocaleString()
-                                        : entry.value.toLocaleString('en-US', { style: 'currency', currency: 'PKR', minimumFractionDigits: 0 })}
+                                    {entry.value.toLocaleString()}
                                 </span>
                             </div>
                         ))}
@@ -113,6 +111,7 @@ export default function RevenueLineChart({ data, mode = 'performance' }: Revenue
                         <>
                             <Area name="Profit" type="monotone" dataKey="profit" stroke="#22c55e" strokeWidth={3} fillOpacity={1} fill="url(#colorGreen)" animationDuration={1000} />
                             <Area name="Revenue" type="monotone" dataKey="revenue" stroke="#f59e0b" strokeWidth={4} fillOpacity={1} fill="url(#colorPrimary)" activeDot={{ r: 6 }} animationDuration={1500} />
+                            <Line name="Giveaway" type="monotone" dataKey="discount" stroke="#f59e0b" strokeWidth={2} strokeDasharray="3 3" dot={false} animationDuration={1800} />
                             <Line name="Orders" type="monotone" dataKey="orders" stroke="#3b82f6" strokeWidth={2} strokeDasharray="5 5" dot={false} animationDuration={2000} />
                         </>
                     )}

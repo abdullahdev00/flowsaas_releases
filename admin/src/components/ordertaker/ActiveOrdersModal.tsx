@@ -31,9 +31,10 @@ interface ActiveOrdersModalProps {
         [key: string]: any;
     };
     onUpdateConfig: (config: any) => void;
+    canEditOrder: boolean;
 }
 
-const ActiveOrdersModal: FC<ActiveOrdersModalProps> = ({ orders, onClose, onEdit, onPrint, config, onUpdateConfig }) => {
+const ActiveOrdersModal: FC<ActiveOrdersModalProps> = ({ orders, onClose, onEdit, onPrint, config, onUpdateConfig, canEditOrder }) => {
     const { role, deliveryMethodAccess } = useAuth();
     const { pulseHours, setPulseHours, currentResetTimestamp } = useOrderStore();
     const isSuperAdmin = role === 'superadmin';
@@ -121,7 +122,7 @@ const ActiveOrdersModal: FC<ActiveOrdersModalProps> = ({ orders, onClose, onEdit
             // 2. Action for selected order
             else if (e.key === 'Enter') {
                 const selected = filteredOrders[selectedIndex];
-                if (selected) {
+                if (selected && canEditOrder) {
                     e.preventDefault();
                     onEdit(selected);
                 }
@@ -190,7 +191,9 @@ const ActiveOrdersModal: FC<ActiveOrdersModalProps> = ({ orders, onClose, onEdit
                                 <History className="text-primary w-5 h-5 sm:w-6 sm:h-6" />
                                 Active Orders
                             </h2>
-                            <p className="text-[8px] sm:text-[9px] text-text-muted font-bold uppercase tracking-widest mt-1 opacity-50">You can Edit any Order</p>
+                            <p className="text-[8px] sm:text-[9px] text-text-muted font-bold uppercase tracking-widest mt-1 opacity-50">
+                                {canEditOrder ? 'You can Edit any Order' : 'View only mode'}
+                            </p>
                         </div>
                         <div className="flex items-center gap-2">
                             <button
@@ -442,12 +445,14 @@ const ActiveOrdersModal: FC<ActiveOrdersModalProps> = ({ orders, onClose, onEdit
                                             >
                                                 <Printer className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
                                             </button>
-                                            <button
-                                                onClick={() => onEdit(order)}
-                                                className={`px-3 sm:px-5 py-2 sm:py-2.5 rounded-xl font-black uppercase text-[9px] sm:text-[10px] tracking-widest hover:scale-105 active:scale-95 transition-all shadow-lg cursor-pointer ${index === selectedIndex ? 'bg-primary text-black shadow-primary/20' : 'bg-surface-lighter text-text-muted hover:text-text-main border border-border-subtle'}`}
-                                            >
-                                                {index === selectedIndex ? 'Edit' : 'Edit'}
-                                            </button>
+                                            {canEditOrder && (
+                                                <button
+                                                    onClick={() => onEdit(order)}
+                                                    className={`px-3 sm:px-5 py-2 sm:py-2.5 rounded-xl font-black uppercase text-[9px] sm:text-[10px] tracking-widest hover:scale-105 active:scale-95 transition-all shadow-lg cursor-pointer ${index === selectedIndex ? 'bg-primary text-black shadow-primary/20' : 'bg-surface-lighter text-text-muted hover:text-text-main border border-border-subtle'}`}
+                                                >
+                                                    {index === selectedIndex ? 'Edit' : 'Edit'}
+                                                </button>
+                                            )}
                                         </div>
                                         {index === selectedIndex && (
                                             <div className="absolute left-1 top-1/2 -translate-y-1/2 w-1 h-8 bg-primary rounded-full" />

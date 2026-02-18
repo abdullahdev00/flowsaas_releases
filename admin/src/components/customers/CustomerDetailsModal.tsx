@@ -1,6 +1,6 @@
 
 import { useState, useEffect } from 'react';
-import { collection, query, where, orderBy, limit, startAfter, getDocs, getCountFromServer } from 'firebase/firestore';
+import { collection, query, where, orderBy, limit, startAfter, getDocs, getCountFromServer, doc, updateDoc } from 'firebase/firestore';
 import { db } from '../../firebase';
 import { X, Mail, Phone, MessageSquare, Calendar, MapPin, ShoppingBag, History, Crown, BookOpen } from 'lucide-react';
 
@@ -28,7 +28,8 @@ export default function CustomerDetailsModal({ customer, onClose }: CustomerDeta
                 // 1. Fetch Total Count
                 const countQuery = query(collection(db, 'orders'), where('uid', '==', customer.id));
                 const countSnap = await getCountFromServer(countQuery);
-                setTotalCount(countSnap.data().count);
+                const liveCount = countSnap.data().count;
+                setTotalCount(liveCount);
 
                 // 2. Fetch Orders with OrderBy
                 const q = query(
@@ -39,6 +40,22 @@ export default function CustomerDetailsModal({ customer, onClose }: CustomerDeta
                 );
                 const snapshot = await getDocs(q);
                 const docs = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+
+                // Calculate live total spent if there's a discrepancy (optional but good for accuracy)
+                // Since we only have 10 docs, we might need more to sync totalSpent accurately.
+                // However, syncing totalOrders is the priority here.
+
+                if (liveCount !== customer.totalOrders) {
+                    console.log(`Syncing order count for ${customer.displayName}: ${customer.totalOrders} -> ${liveCount}`);
+                    const userRef = doc(db, 'users', customer.id);
+
+                    // Basic sync for count
+                    await updateDoc(userRef, {
+                        totalOrders: liveCount,
+                        // If we wanted to sync totalSpent, we'd need to fetch all orders or use a sum aggregation
+                    });
+                }
+
                 setUserOrders(docs);
                 setLastDoc(snapshot.docs[snapshot.docs.length - 1]);
                 setHasMore(snapshot.docs.length === PAGE_SIZE);
@@ -66,7 +83,7 @@ export default function CustomerDetailsModal({ customer, onClose }: CustomerDeta
         };
 
         fetchInitialData();
-    }, [customer?.id]);
+    }, [customer?.id, customer.totalOrders]);
 
     const loadMore = async () => {
         if (!lastDoc || !hasMore || loading) return;

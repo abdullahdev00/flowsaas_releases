@@ -13,9 +13,8 @@ interface CustomerReportData {
     joinedDate: string;
 }
 
-export const generateCustomerListPDF = (customers: CustomerReportData[]) => {
+export const generateCustomerListPDF = (customers: CustomerReportData[], brandName: string = "Restaurant") => {
     const doc = new jsPDF('l', 'mm', 'a4'); // Landscape for more columns
-    const brandName = "HAFIZ SONS";
     const primaryColor: [number, number, number] = [153, 101, 21]; // Professional Gold/Brown
     const accentColor: [number, number, number] = [255, 252, 230]; // Light Creamy Yellow
 

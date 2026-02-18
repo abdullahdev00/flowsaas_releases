@@ -159,6 +159,7 @@ export default function Orders() {
         return 'Last 12 Hours';
     });
     const [selectedPaymentStatus, setSelectedPaymentStatus] = useState('All');
+    const [selectedDiscountFilter, setSelectedDiscountFilter] = useState('All');
     const { searchQuery } = useSearch();
     const [selectedOrder, setSelectedOrder] = useState<any | null>(null);
     const [isPrinterModalOpen, setIsPrinterModalOpen] = useState(false);
@@ -179,7 +180,7 @@ export default function Orders() {
     };
 
     const [printerStatus, setPrinterStatus] = useState(isPrinterActive());
-    const { user, name, role, permissions, categoryAccess, deliveryMethodAccess } = useAuth();
+    const { user, name, role, permissions, categoryAccess, deliveryMethodAccess, canAddDiscount } = useAuth();
     const { settings, receiptSettings, branding } = useConfig();
 
     const handleViewDetails = useCallback((order: any) => setSelectedOrder(order), []);
@@ -396,7 +397,7 @@ export default function Orders() {
 
     const filteredOrders = useMemo(() => {
         // Optimization: If no search and all filters are 'All', we still need to apply sorting
-        if (!searchQuery && selectedMethod === 'All' && selectedStatus === 'All' && selectedPaymentStatus === 'All') {
+        if (!searchQuery && selectedMethod === 'All' && selectedStatus === 'All' && selectedPaymentStatus === 'All' && selectedDiscountFilter === 'All') {
             return [...effectiveOrders].sort((a, b) => {
                 const numA = Number(a.orderNumber) || 0;
                 const numB = Number(b.orderNumber) || 0;
@@ -425,7 +426,17 @@ export default function Orders() {
             const filterPaymentStatus = selectedPaymentStatus.toLowerCase();
             const matchesPayment = selectedPaymentStatus === 'All' || orderPaymentStatus === filterPaymentStatus;
 
-            if (!matchesMethod || !matchesStatus || !matchesPayment) {
+            const dVal = typeof order.discount === 'number' ? order.discount :
+                (typeof order.discount === 'object' ? (Number(order.discount?.calculatedValue) || 0) : Number(order.discount || 0));
+
+            const manualDVal = Number(order.manualDiscount?.amount || 0);
+            const hasDiscount = dVal > 0 || manualDVal > 0 || !!order.appliedCoupon;
+
+            const matchesDiscount = selectedDiscountFilter === 'All' ||
+                (selectedDiscountFilter === 'Applied' && hasDiscount) ||
+                (selectedDiscountFilter === 'No Discount' && !hasDiscount);
+
+            if (!matchesMethod || !matchesStatus || !matchesPayment || !matchesDiscount) {
                 if (order.id !== searchQuery.trim()) return false;
             }
 
@@ -468,7 +479,7 @@ export default function Orders() {
             const timeB = extractTime(b);
             return sortOrder === 'asc' ? timeA - timeB : timeB - timeA;
         });
-    }, [effectiveOrders, selectedMethod, selectedStatus, selectedPaymentStatus, searchQuery, sortOrder]);
+    }, [effectiveOrders, selectedMethod, selectedStatus, selectedPaymentStatus, selectedDiscountFilter, searchQuery, sortOrder]);
 
     // --- RENDER PAGINATION (Virtualization alternative for 400+ orders) ---
     const [renderLimit, setRenderLimit] = useState(() => {
@@ -712,7 +723,7 @@ export default function Orders() {
         try {
             const { generateOrderLogPDF } = await import('../services/pdf/orderLogReport');
             generateOrderLogPDF(filteredOrders, {
-                restaurantName: branding?.restaurantName || 'Hafiz Sons',
+                restaurantName: branding?.restaurantName || 'Our Restaurant',
                 primaryColor: branding?.primaryColor || '#D4AF37',
                 filterMethod: selectedMethod,
                 filterStatus: selectedStatus,
@@ -791,6 +802,8 @@ export default function Orders() {
                     onTimeRangeChange={setSelectedTimeRange}
                     selectedPaymentStatus={selectedPaymentStatus}
                     onPaymentStatusChange={setSelectedPaymentStatus}
+                    selectedDiscountFilter={selectedDiscountFilter}
+                    onDiscountFilterChange={setSelectedDiscountFilter}
                     sortOrder={sortOrder}
                     onSortOrderChange={setSortOrder}
                     onScrollToBottom={scrollToBottom}
@@ -911,6 +924,7 @@ export default function Orders() {
                 <OrderDetailsModal
                     order={selectedOrder}
                     onClose={() => setSelectedOrder(null)}
+                    canAddDiscount={canAddDiscount}
                 />
             )}
 

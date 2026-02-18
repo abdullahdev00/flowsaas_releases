@@ -205,6 +205,8 @@ export default function StaffManagement() {
                 shiftEnd: formData.shiftEnd || '22:00',
                 walletBalance: Number(formData.walletBalance) || 0,
                 canAssignStaff: formData.canAssignStaff || false,
+                canEditOrder: formData.canEditOrder || false,
+                canAddDiscount: formData.canAddDiscount || false,
                 staffRoleAccess: formData.staffRoleAccess || [],
                 updatedAt: serverTimestamp(),
                 createdAt: editingStaff?.createdAt || serverTimestamp()
@@ -213,6 +215,8 @@ export default function StaffManagement() {
             if (formData.role === 'superadmin') {
                 staffData.permissions = ALL_PAGE_IDS;
                 staffData.canAssignStaff = true;
+                staffData.canEditOrder = true;
+                staffData.canAddDiscount = true;
                 staffData.staffRoleAccess = ['superadmin', 'admin', 'manager', 'general_manager', 'cashier', 'waiter', 'chef', 'rider'];
             }
 

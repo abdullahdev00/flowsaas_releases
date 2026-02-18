@@ -44,9 +44,9 @@ export default function OrderReceipts({ order, settings, receiptSettings, printT
     }).format(orderDate);
 
     const restaurantInfo = settings || {
-        restaurantName: 'HAFIZ SONS',
-        address: 'Main Boulevard, G-Block, Phase 5 DHA',
-        phone: '0300-1234567',
+        restaurantName: 'Restaurant',
+        address: '',
+        phone: '',
     };
 
     const showCustomer = printType === 'customer' || printType === 'all';

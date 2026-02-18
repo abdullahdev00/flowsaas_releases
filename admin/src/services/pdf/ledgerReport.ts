@@ -20,6 +20,7 @@ interface Settlement {
 }
 
 interface LedgerConfig {
+    brandName?: string;
     customer: {
         displayName: string;
         phoneNumber: string;
@@ -30,9 +31,8 @@ interface LedgerConfig {
 }
 
 export const generateLedgerPDF = (config: LedgerConfig) => {
-    const { customer, unpaidOrders, settlements } = config;
+    const { customer, unpaidOrders, settlements, brandName = "TechDine Customer" } = config;
     const doc = new jsPDF();
-    const brandName = "HAFIZ SONS";
     const primaryColor: [number, number, number] = [153, 101, 21]; // Professional Gold/Brown
     const accentColor: [number, number, number] = [255, 252, 230]; // Light Creamy Yellow
 

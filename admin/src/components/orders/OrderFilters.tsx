@@ -11,6 +11,8 @@ interface OrderFiltersProps {
     onTimeRangeChange: (range: string) => void;
     selectedPaymentStatus: string;
     onPaymentStatusChange: (status: string) => void;
+    selectedDiscountFilter: string;
+    onDiscountFilterChange: (filter: string) => void;
     sortOrder: 'asc' | 'desc';
     onSortOrderChange: (order: 'asc' | 'desc') => void;
     onScrollToBottom?: () => void;
@@ -25,6 +27,8 @@ const OrderFilters = memo(({
     onTimeRangeChange,
     selectedPaymentStatus,
     onPaymentStatusChange,
+    selectedDiscountFilter,
+    onDiscountFilterChange,
     sortOrder,
     onSortOrderChange,
     onScrollToBottom
@@ -37,6 +41,7 @@ const OrderFilters = memo(({
         onStatusChange('All');
         onTimeRangeChange('Last 24 Hours');
         onPaymentStatusChange('All');
+        onDiscountFilterChange('All');
         setIsExpanded(false);
     };
 
@@ -44,6 +49,7 @@ const OrderFilters = memo(({
     const statuses = ['All', 'waiting_payment', 'pending', 'cooking', 'ready', 'out_for_delivery', 'completed', 'returned', 'cancelled'];
     const timeRanges = ['Current', 'Last 12 Hours', 'Last 16 Hours', 'Last 24 Hours', 'Yesterday', 'Last 7 Days', 'Last 30 Days', 'All Time'];
     const paymentStatuses = ['All', 'Paid', 'Unpaid', 'Ledger'];
+    const discountFilters = ['All', 'Applied', 'No Discount'];
     // ... rest of the component remains the same ...
     return (
         <div className="sticky top-0 z-20 border-b border-border-subtle bg-surface/80 backdrop-blur-xl overflow-hidden min-h-[60px] md:min-h-[80px] flex items-center shadow-sm">
@@ -171,6 +177,22 @@ const OrderFilters = memo(({
                                         }`}
                                 >
                                     {status}
+                                </button>
+                            ))}
+                        </div>
+
+                        {/* Discount Filter Segmented Control */}
+                        <div className="flex items-center gap-1 p-1 bg-dark/20 rounded-lg border border-border-subtle shadow-inner overflow-x-auto no-scrollbar shrink-0">
+                            {discountFilters.map(filter => (
+                                <button
+                                    key={filter}
+                                    onClick={() => onDiscountFilterChange(filter)}
+                                    className={`px-3 md:px-5 py-2 md:py-2 rounded-md text-[8px] md:text-[10px] font-black uppercase tracking-tight transition-all duration-300 whitespace-nowrap cursor-pointer ${selectedDiscountFilter === filter
+                                        ? 'bg-primary text-black shadow-lg shadow-primary/20 scale-[1.02]'
+                                        : 'text-text-muted/60 hover:text-text-main hover:bg-surface-light/40'
+                                        }`}
+                                >
+                                    {filter === 'All' ? 'All Discounts' : filter}
                                 </button>
                             ))}
                         </div>
