@@ -21,6 +21,20 @@
           "happy-food-609ef"
         ]
       }
+    },
+    "pizzaroute88-34638": {
+      "hosting": {
+        "customer-app": [
+          "pizzaroute88-34638"
+        ]
+      }
+    },
+    "canal-view-cafe": {
+      "hosting": {
+        "customer-app": [
+          "canal-view-cafe"
+        ]
+      }
     }
   },
   "etags": {}

@@ -21,6 +21,20 @@
           "happyfood-admin"
         ]
       }
+    },
+    "pizzaroute88-34638": {
+      "hosting": {
+        "admin-app": [
+          "pizzaroute88admin"
+        ]
+      }
+    },
+    "canal-view-cafe": {
+      "hosting": {
+        "admin-app": [
+          "canalviewcafeadmin"
+        ]
+      }
     }
   },
   "etags": {}
