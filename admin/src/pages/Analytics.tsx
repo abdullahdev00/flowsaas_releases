@@ -8,7 +8,7 @@ import {
     Calendar, ChevronDown, Wallet, Database, ShoppingCart,
     LineChart as LucideLineChart, Activity, TrendingUp,
     TrendingDown, PieChart, Package, ArrowRight, ChevronUp, Package2, BarChart3,
-    BookOpen, CreditCard, DollarSign, Tag, Ticket
+    BookOpen, CreditCard, DollarSign, Tag, Ticket, HelpCircle
 } from 'lucide-react';
 import RevenueLineChart from '../components/analytics/RevenueLineChart';
 
@@ -18,12 +18,21 @@ export default function Analytics() {
     const [snapshots, setSnapshots] = useState<any[]>([]); // New: Daily snapshots from vault
     const [loading, setLoading] = useState(true);
     const [selectedTimeRange, setSelectedTimeRange] = useState(() => {
-        const h = localStorage.getItem('global_pulse_hours') || '12';
+        const h = localStorage.getItem('global_pulse_hours') || '0';
         if (h === '0') return 'Current';
         return `Last ${h} Hours`;
     });
     const [showFullPortfolio, setShowFullPortfolio] = useState(false);
-    const [chartView, setChartView] = useState<'performance' | 'liquidity' | 'logistics'>('performance');
+    const [chartView, setChartView] = useState<'performance' | 'liquidity' | 'logistics' | 'segmentation' | 'settlement' | 'origination' | 'status'>('performance');
+    const [customRange, setCustomRange] = useState({
+        start: new Date().toISOString().split('T')[0],
+        end: new Date().toISOString().split('T')[0]
+    });
+    const [appliedCustomRange, setAppliedCustomRange] = useState({
+        start: new Date().toISOString().split('T')[0],
+        end: new Date().toISOString().split('T')[0]
+    });
+    const [showLegend, setShowLegend] = useState(false);
 
     // --- STORE INTEGRATION ---
     const { user, role, permissions, categoryAccess, deliveryMethodAccess } = useAuth();
@@ -83,28 +92,32 @@ export default function Analytics() {
 
         // Fetch Raw Orders ONLY if NOT using store pulse range
         let unsubscribeOrders = () => { };
-        if (!isWithinPulseRange) {
-            const fetchStartTime = startOfToday; // Default for 'Today' or local ranges
+        if (!isWithinPulseRange && selectedTimeRange !== 'Single Date') {
+            const startOfToday = new Date(now);
+            startOfToday.setHours(0, 0, 0, 0);
 
             const qToday = query(
                 collection(db, 'orders'),
-                where('createdAt', '>=', Timestamp.fromDate(fetchStartTime)),
+                where('createdAt', '>=', Timestamp.fromDate(startOfToday)),
                 orderBy('createdAt', 'desc')
             );
 
             unsubscribeOrders = onSnapshot(qToday, (snapshot) => {
                 setOrders(snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() })));
-                if (selectedTimeRange === 'Today') {
-                    setLoading(false);
-                }
+                setLoading(false);
             });
         }
 
         // Fetch Snapshots for Historical Data
         let startDate = new Date();
+        let endDate = new Date(now);
+        endDate.setHours(23, 59, 59, 999);
+
         if (selectedTimeRange === 'Yesterday') {
             startDate.setDate(startDate.getDate() - 1);
             startDate.setHours(0, 0, 0, 0);
+            endDate.setDate(endDate.getDate() - 1);
+            endDate.setHours(23, 59, 59, 999);
         } else if (selectedTimeRange === 'Last 7 Days') {
             startDate.setDate(startDate.getDate() - 7);
         } else if (selectedTimeRange === 'Last 30 Days') {
@@ -113,6 +126,16 @@ export default function Analytics() {
             startDate = new Date(now.getFullYear(), 0, 1);
         } else if (selectedTimeRange === 'All Time') {
             startDate = new Date(2020, 0, 1); // Older date
+        } else if (selectedTimeRange === 'Custom Range') {
+            startDate = new Date(appliedCustomRange.start);
+            startDate.setHours(0, 0, 0, 0);
+            endDate = new Date(appliedCustomRange.end);
+            endDate.setHours(23, 59, 59, 999);
+        } else if (selectedTimeRange === 'Single Date') {
+            startDate = new Date(appliedCustomRange.start);
+            startDate.setHours(0, 0, 0, 0);
+            endDate = new Date(appliedCustomRange.start);
+            endDate.setHours(23, 59, 59, 999);
         }
 
         // Format dates for snapshot IDs (YYYY-MM-DD)
@@ -121,12 +144,28 @@ export default function Analytics() {
         };
 
         const todayId = dateToId(now);
-        const qSnapshots = query(
-            collection(db, 'analytics_vault'),
-            where('metadata.date', '>=', dateToId(startDate)),
-            where('metadata.date', '<', todayId),
-            orderBy('metadata.date', 'desc')
-        );
+        const startId = dateToId(startDate);
+        const endId = dateToId(endDate);
+
+        // Define query - For 'Single Date', we allow Today's snapshot. 
+        // For other ranges, we exclude Today to avoid double-counting with live effectiveOrders.
+        let qSnapshots;
+        if (selectedTimeRange === 'Single Date') {
+            qSnapshots = query(
+                collection(db, 'analytics_vault'),
+                where('metadata.date', '>=', startId),
+                where('metadata.date', '<=', endId + '\uf8ff'),
+                orderBy('metadata.date', 'desc')
+            );
+        } else {
+            qSnapshots = query(
+                collection(db, 'analytics_vault'),
+                where('metadata.date', '>=', startId),
+                where('metadata.date', '<=', endId + '\uf8ff'),
+                where('metadata.date', '!=', todayId),
+                orderBy('metadata.date', 'desc')
+            );
+        }
 
         const unsubscribeSnapshots = onSnapshot(qSnapshots, (snapshot) => {
             setSnapshots(snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() })));
@@ -137,7 +176,7 @@ export default function Analytics() {
             unsubscribeOrders();
             unsubscribeSnapshots();
         };
-    }, [selectedTimeRange, isWithinPulseRange]);
+    }, [selectedTimeRange, isWithinPulseRange, appliedCustomRange]);
 
 
     const paymentStats = useMemo(() => {
@@ -147,19 +186,18 @@ export default function Analytics() {
         effectiveOrders.forEach(order => {
             const isAccounted = order.status === 'completed' || (order.paymentStatus === 'paid' && !['cancelled', 'rejected', 'returned'].includes((order.status || '').toLowerCase()));
             if (!isAccounted) return;
-            const method = order.paymentMethod || 'cash';
-            if (distribution[method] !== undefined) {
-                distribution[method] += (order.total || 0);
-            } else {
-                distribution.cash += (order.total || 0);
-            }
+
+            const method = (order.paymentMethod || 'cash').toLowerCase();
+            if (method === 'card' || method === 'online') distribution.card += (order.total || 0);
+            else if (method === 'ledger') distribution.ledger += (order.total || 0);
+            else distribution.cash += (order.total || 0);
         });
 
         // 2. Process Snapshots (Historical)
         snapshots.forEach(snapshot => {
-            const snapPayments = snapshot.insights?.payments || {};
+            const snapPayments = snapshot.breakdowns?.payment_revenue || snapshot.insights?.payments || {};
             distribution.cash += (Number(snapPayments.cash) || 0);
-            distribution.card += (Number(snapPayments.card) || 0);
+            distribution.card += (Number(snapPayments.card || snapPayments.online) || 0);
             distribution.ledger += (Number(snapPayments.ledger) || 0);
         });
 
@@ -172,15 +210,80 @@ export default function Analytics() {
         ];
     }, [effectiveOrders, snapshots]);
 
+    const deliveryMethodStats = useMemo(() => {
+        const distribution: Record<string, { count: number, revenue: number }> = {
+            dine_in: { count: 0, revenue: 0 },
+            delivery: { count: 0, revenue: 0 },
+            pickup: { count: 0, revenue: 0 },
+            kiosk: { count: 0, revenue: 0 }
+        };
+
+        const normalizeMethod = (m: string) => {
+            const method = m.toLowerCase();
+            return method.includes('dine') ? 'dine_in' :
+                method.includes('delivery') ? 'delivery' :
+                    (method.includes('pickup') || method.includes('takeaway')) ? 'pickup' : 'kiosk';
+        };
+
+        // 1. Raw Orders
+        effectiveOrders.forEach(o => {
+            const isAccounted = o.status === 'completed' || (o.paymentStatus === 'paid' && !['cancelled', 'rejected', 'returned'].includes((o.status || '').toLowerCase()));
+            if (!isAccounted) return;
+            const key = normalizeMethod(o.deliveryMethod || 'pickup');
+
+            if (distribution[key]) {
+                distribution[key].count++;
+                distribution[key].revenue += (o.total || 0);
+            }
+        });
+
+        // 2. Snapshots
+        snapshots.forEach(s => {
+            const counts = s.breakdowns?.method || {};
+            const revs = s.breakdowns?.method_revenue || {};
+
+            Object.entries(counts).forEach(([m, count]) => {
+                const key = normalizeMethod(m);
+                if (distribution[key]) {
+                    distribution[key].count += (Number(count) || 0);
+                    distribution[key].revenue += (Number(revs[m]) || 0);
+                }
+            });
+        });
+
+        const totalRevenue = Object.values(distribution).reduce((sum, v) => sum + v.revenue, 0);
+
+        return Object.entries(distribution).map(([key, data]) => {
+            const labels: any = { dine_in: 'Dine In', delivery: 'Delivery', pickup: 'Pickup / Takeaway', kiosk: 'Kiosk / Web' };
+            const colors: any = { dine_in: 'bg-emerald-500', delivery: 'bg-indigo-500', pickup: 'bg-amber-500', kiosk: 'bg-pink-500' };
+            const icons: any = { dine_in: <BookOpen size={14} />, delivery: <Package2 size={14} />, pickup: <ShoppingCart size={14} />, kiosk: <Activity size={14} /> };
+
+            return {
+                id: key,
+                label: labels[key],
+                revenue: data.revenue,
+                count: data.count,
+                percent: totalRevenue > 0 ? (data.revenue / totalRevenue) * 100 : 0,
+                color: colors[key],
+                icon: icons[key]
+            };
+        }).sort((a, b) => b.revenue - a.revenue);
+    }, [effectiveOrders, snapshots, categories]);
+
     const stats = useMemo(() => {
         // Raw data from today
-        const completedOrders = effectiveOrders.filter(o => o.status === 'completed' || (o.paymentStatus === 'paid' && !['cancelled', 'rejected', 'returned'].includes((o.status || '').toLowerCase())));
-        const todayRevenue = completedOrders.reduce((sum, o) => sum + (o.total || 0), 0);
-        const todayOrders = effectiveOrders.length;
-        const todayDiscount = completedOrders.reduce((sum, o) => sum + (o.discount || 0), 0);
+        const completedOrders = effectiveOrders.filter(o => !['cancelled', 'rejected', 'returned'].includes((o.status || '').toLowerCase()));
+        const completedForFinancials = completedOrders.filter(o =>
+            (o.paymentStatus || '').toLowerCase() === 'paid' ||
+            (o.paymentMethod || '').toLowerCase() === 'ledger'
+        );
+
+        const todayRevenue = completedForFinancials.reduce((sum, o) => sum + (o.total || 0), 0);
+        const todayOrders = effectiveOrders.length; // Attempted (Gross)
+        const todayDiscount = completedForFinancials.reduce((sum, o) => sum + (o.discount || 0), 0);
 
         // Calculate today's profit
-        const todayProfit = completedOrders.reduce((sum, o) => {
+        const todayProfit = completedForFinancials.reduce((sum, o) => {
             const orderCost = o.items?.reduce((iSum: number, item: any) => {
                 const cp = item.selectedVariant?.costPrice || item.costPrice || 0;
                 return iSum + (cp * (item.quantity || 1));
@@ -199,7 +302,7 @@ export default function Analytics() {
         const totalRevenue = todayRevenue + histRevenue;
         const totalProfit = todayProfit + histProfit;
         const totalOrdersCount = todayOrders + histOrders;
-        const totalCompletedCount = completedOrders.length + histCompletedCount;
+        const totalCompletedCount = completedOrders.filter(o => o.status === 'completed').length + histCompletedCount;
         const totalDiscountCount = todayDiscount + histDiscount;
 
         const avgOrderValue = totalCompletedCount > 0 ? (totalRevenue / totalCompletedCount) : 0;
@@ -210,9 +313,10 @@ export default function Analytics() {
             orders: totalOrdersCount.toLocaleString(),
             avgValue: avgOrderValue.toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 0 }),
             discounts: totalDiscountCount.toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 0 }),
-            paymentBreakdown: paymentStats
+            paymentBreakdown: paymentStats,
+            deliveryBreakdown: deliveryMethodStats
         };
-    }, [effectiveOrders, snapshots, paymentStats]);
+    }, [effectiveOrders, snapshots, paymentStats, deliveryMethodStats]);
 
     const itemsSummary = useMemo(() => {
         const counts: Record<string, any> = {};
@@ -350,82 +454,206 @@ export default function Analytics() {
 
         const now = new Date();
         const dataPoints: any[] = [];
-        const isPulseRange = isWithinPulseRange;
+        const isPulseRange = isWithinPulseRange || selectedTimeRange === 'Today';
+        const isSingleDate = selectedTimeRange === 'Single Date';
 
-        if (isPulseRange) {
+        if (isPulseRange || isSingleDate) {
             let hoursCount = 24;
-            if (selectedTimeRange === 'Current') {
+            let targetDate = now;
+
+            if (isSingleDate) {
+                targetDate = new Date(appliedCustomRange.start);
+                hoursCount = 24;
+            } else if (selectedTimeRange === 'Today') {
+                targetDate = now;
+                hoursCount = 24;
+            } else if (selectedTimeRange === 'Current') {
                 const resetTime = currentResetTimestamp?.toMillis() || (now.getTime() - 12 * 60 * 60 * 1000);
                 const diffHours = Math.ceil((now.getTime() - resetTime) / (1000 * 60 * 60));
                 hoursCount = Math.min(48, Math.max(12, diffHours + 1));
             } else hoursCount = parseInt(selectedTimeRange.replace('Last ', '').replace(' Hours', '')) || 24;
+
+            const dateToId = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+            const targetId = dateToId(targetDate);
+
+            // Collect and merge all matching snapshots for this date (handles session versions)
+            const matchingSnaps = snapshots.filter(s => s.id.startsWith(targetId));
+            let snap: any = null;
+            if (matchingSnaps.length === 1) snap = matchingSnaps[0];
+            else if (matchingSnaps.length > 1) {
+                // Merge multiple sessions into one virtual snapshot for display
+                snap = {
+                    id: targetId,
+                    breakdowns: { hourly: {} },
+                    totals: { ...matchingSnaps[0].totals }
+                };
+                // Sum totals (except unique counts which might be tricky, but revenue/profit sum up)
+                matchingSnaps.slice(1).forEach(s => {
+                    snap.totals.revenue += (s.totals.revenue || 0);
+                    snap.totals.profit += (s.totals.profit || 0);
+                    snap.totals.orderCount += (s.totals.orderCount || 0);
+                });
+                // Merge hourly metrics
+                matchingSnaps.forEach(ms => {
+                    const hourly = ms.breakdowns?.hourly || {};
+                    Object.keys(hourly).forEach(h => {
+                        const hInt = parseInt(h);
+                        if (!snap.breakdowns.hourly[hInt]) snap.breakdowns.hourly[hInt] = { ...hourly[h] };
+                        else {
+                            const target = snap.breakdowns.hourly[hInt];
+                            const source = hourly[h];
+                            Object.keys(source).forEach(key => {
+                                if (typeof source[key] === 'number') target[key] = (target[key] || 0) + source[key];
+                            });
+                        }
+                    });
+                });
+            }
+
             for (let i = hoursCount - 1; i >= 0; i--) {
-                const date = new Date(now.getTime() - i * 60 * 60 * 1000);
+                let date;
+                if (isSingleDate || selectedTimeRange === 'Today') {
+                    date = new Date(targetDate);
+                    date.setHours(23 - i, 0, 0, 0);
+                } else {
+                    date = new Date(now.getTime() - i * 60 * 60 * 1000);
+                }
                 const hourStr = date.getHours() + ':00';
-                const hourlyOrders = effectiveOrders.filter(o => {
-                    const d = o.createdAt?.toDate();
-                    return d && d.getHours() === date.getHours() && d.getDate() === date.getDate();
-                });
 
-                let rev = 0;
-                let prof = 0;
-                let cash = 0;
-                let online = 0;
-                let ledger = 0;
-                let dineIn = 0;
-                let delivery = 0;
-                let takeaway = 0;
-                let disc = 0;
+                let rev = 0, prof = 0, count = 0, cash = 0, online = 0, ledger = 0;
+                let dineIn = 0, delivery = 0, takeaway = 0, kiosk = 0;
+                let dineInRev = 0, deliveryRev = 0, takeawayRev = 0, kioskRev = 0;
+                let paidRev = 0, unpaidRev = 0, webOrdersCount = 0, staffOrdersCount = 0;
+                let completedCount = 0, cancelledCount = 0, rejectedCount = 0, disc = 0;
 
-                hourlyOrders.forEach(o => {
-                    const isAccounted = o.status === 'completed' || (o.paymentStatus === 'paid' && !['cancelled', 'rejected', 'returned'].includes((o.status || '').toLowerCase()));
-                    if (isAccounted) {
-                        rev += (o.total || 0);
-                        disc += (o.discount || 0);
+                if (isPulseRange) {
+                    const hourlyOrders = effectiveOrders.filter(o => {
+                        const d = o.createdAt?.toDate();
+                        return d && d.getHours() === date.getHours() && d.getDate() === date.getDate();
+                    });
 
-                        // Profit
-                        const orderCost = o.items?.reduce((iSum: number, item: any) => {
-                            const cp = item.selectedVariant?.costPrice || item.costPrice || 0;
-                            return iSum + (cp * (item.quantity || 1));
-                        }, 0) || 0;
-                        const netAmount = (o.total || 0) - ((o.tax || 0) + (o.deliveryFee || 0) + (o.packagingCharges || 0));
-                        prof += (netAmount - orderCost);
+                    count = hourlyOrders.length;
+                    hourlyOrders.forEach(o => {
+                        const status = (o.status || 'pending').toLowerCase();
+                        const payStatus = (o.paymentStatus || 'unpaid').toLowerCase();
+                        const isAccounted = !['cancelled', 'rejected', 'returned'].includes(status);
+                        const orderAmt = o.total || 0;
 
-                        // Payments
-                        const method = (o.paymentMethod || 'cash').toLowerCase();
-                        if (method === 'card' || method === 'online') online += (o.total || 0);
-                        else if (method === 'ledger') ledger += (o.total || 0);
-                        else cash += (o.total || 0);
-                    }
+                        const isLedger = (o.paymentMethod || '').toLowerCase() === 'ledger';
+                        const isFinanciallyAccounted = payStatus === 'paid' || isLedger;
 
-                    // Order Type
-                    const type = (o.deliveryMethod || 'dine-in').toLowerCase();
-                    if (type.includes('delivery')) delivery++;
-                    else if (type.includes('takeaway') || type.includes('pickup')) takeaway++;
-                    else dineIn++;
-                });
+                        if (isAccounted && isFinanciallyAccounted) {
+                            rev += orderAmt;
+                            disc += (o.discount || 0);
+
+                            const orderCost = o.items?.reduce((iSum: number, item: any) => {
+                                const cp = item.selectedVariant?.costPrice || item.costPrice || 0;
+                                return iSum + (cp * (item.quantity || 1));
+                            }, 0) || 0;
+                            const netAmount = (o.total || 0) - ((o.tax || 0) + (o.deliveryFee || 0) + (o.packagingCharges || 0));
+                            prof += (netAmount - orderCost);
+
+                            // Liquidity (Payment Breakdown) 
+                            const method = (o.paymentMethod || 'cash').toLowerCase();
+                            if (method === 'card' || method === 'online') online += orderAmt;
+                            else if (method === 'ledger') ledger += orderAmt;
+                            else cash += orderAmt;
+                        }
+
+                        if (isAccounted) {
+                            if (payStatus === 'paid') paidRev += orderAmt;
+                            else unpaidRev += orderAmt;
+                        }
+
+                        // Count ALL orders for Staff/Web origination metrics (Attempted)
+                        const source = (o.source || '').toLowerCase();
+                        if (source === 'web-ordering' || status === 'kiosk' || (o.deliveryMethod || '').toLowerCase().includes('kiosk')) {
+                            webOrdersCount++;
+                        } else {
+                            staffOrdersCount++;
+                        }
+
+                        const type = (o.deliveryMethod || 'dine-in').toLowerCase();
+
+                        if (status === 'completed') completedCount++;
+                        else if (['cancelled', 'rejected', 'returned'].includes(status)) {
+                            if (status === 'cancelled') cancelledCount++; else rejectedCount++;
+                        }
+
+                        if (type.includes('delivery')) { delivery++; if (isAccounted && isFinanciallyAccounted) deliveryRev += orderAmt; }
+                        else if (type.includes('takeaway') || type.includes('pickup')) { takeaway++; if (isAccounted && isFinanciallyAccounted) takeawayRev += orderAmt; }
+                        else if (type.includes('kiosk') || type.includes('web')) { kiosk++; if (isAccounted && isFinanciallyAccounted) kioskRev += orderAmt; }
+                        else { dineIn++; if (isAccounted && isFinanciallyAccounted) dineInRev += orderAmt; }
+                    });
+                } else if (isSingleDate && snap) {
+                    const hData = snap.breakdowns?.hourly?.[date.getHours()] || {};
+                    rev = hData.revenue || 0;
+                    prof = hData.profit || 0;
+                    count = hData.orders || 0;
+                    cash = hData.cash || 0;
+                    online = hData.online || 0;
+                    ledger = hData.ledger || 0;
+                    disc = hData.discount || 0;
+                    dineIn = hData.dineIn || 0;
+                    delivery = hData.delivery || 0;
+                    takeaway = hData.takeaway || 0;
+                    kiosk = hData.kiosk || 0;
+                    dineInRev = hData.dineInRev || 0;
+                    deliveryRev = hData.deliveryRev || 0;
+                    takeawayRev = hData.takeawayRev || 0;
+                    kioskRev = hData.kioskRev || 0;
+                    paidRev = hData.paidRev || 0;
+                    unpaidRev = hData.unpaidRev || 0;
+                    webOrdersCount = hData.webOrders || 0;
+                    staffOrdersCount = hData.staffOrders || 0;
+                    completedCount = hData.completedCount || 0;
+                    cancelledCount = hData.cancelledCount || 0;
+                    rejectedCount = hData.rejectedCount || 0;
+                }
 
                 dataPoints.push({
                     label: hourStr,
                     revenue: Math.round(rev),
                     profit: Math.round(prof),
-                    orders: hourlyOrders.length,
+                    orders: count,
                     cash: Math.round(cash),
                     online: Math.round(online),
                     ledger: Math.round(ledger),
                     discount: Math.round(disc),
-                    dineIn,
-                    delivery,
-                    takeaway,
+                    dineIn, delivery, takeaway, kiosk,
+                    dineInRev: Math.round(dineInRev),
+                    deliveryRev: Math.round(deliveryRev),
+                    takeawayRev: Math.round(takeawayRev),
+                    kioskRev: Math.round(kioskRev),
+                    paidRev: Math.round(paidRev),
+                    unpaidRev: Math.round(unpaidRev),
+                    webOrders: webOrdersCount,
+                    staffOrders: staffOrdersCount,
+                    completedCount,
+                    cancelledCount,
+                    rejectedCount,
                     isActive: i === 0
                 });
             }
         } else {
-            const daysCount = selectedTimeRange === 'Yesterday' ? 2 : (selectedTimeRange === 'Last 7 Days' ? 7 : (selectedTimeRange === 'Last 30 Days' ? 30 : 90));
+            let daysCount = selectedTimeRange === 'Yesterday' ? 2 :
+                selectedTimeRange === 'Today' ? 1 :
+                    (selectedTimeRange === 'Last 7 Days' ? 7 :
+                        (selectedTimeRange === 'Last 30 Days' ? 30 : 90));
+
+            if (selectedTimeRange === 'Custom Range') {
+                const s = new Date(appliedCustomRange.start);
+                const e = new Date(appliedCustomRange.end);
+                daysCount = Math.max(1, Math.ceil((e.getTime() - s.getTime()) / (1000 * 60 * 60 * 24)) + 1);
+            }
 
             for (let i = daysCount - 1; i >= 0; i--) {
                 const date = new Date(now);
-                date.setDate(date.getDate() - i);
+                if (selectedTimeRange === 'Custom Range') {
+                    date.setTime(new Date(appliedCustomRange.end).getTime() - i * 86400000);
+                } else {
+                    date.setDate(date.getDate() - i);
+                }
                 const dateStr = date.toLocaleDateString([], { day: 'numeric', month: 'short' });
                 const dateId = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
 
@@ -437,35 +665,79 @@ export default function Analytics() {
                 let dineIn = 0;
                 let delivery = 0;
                 let takeaway = 0;
+                let kiosk = 0;
+                let dineInRev = 0;
+                let deliveryRev = 0;
+                let takeawayRev = 0;
+                let kioskRev = 0;
+                let paidRev = 0;
+                let unpaidRev = 0;
+                let webOrdersCount = 0;
+                let staffOrdersCount = 0;
+                let completedCount = 0;
+                let cancelledCount = 0;
+                let rejectedCount = 0;
                 let count = 0;
                 let disc = 0;
 
                 if (i === 0) {
-                    const completedOrders = effectiveOrders.filter(o => o.status === 'completed' || (o.paymentStatus === 'paid' && !['cancelled', 'rejected', 'returned'].includes((o.status || '').toLowerCase())));
-                    rev = completedOrders.reduce((sum, o) => sum + (o.total || 0), 0);
-                    disc = completedOrders.reduce((sum, o) => sum + (o.discount || 0), 0);
-                    count = effectiveOrders.length;
-
-                    completedOrders.forEach(o => {
-                        const orderCost = o.items?.reduce((iSum: number, item: any) => {
-                            const cp = item.selectedVariant?.costPrice || item.costPrice || 0;
-                            return iSum + (cp * (item.quantity || 1));
-                        }, 0) || 0;
-                        const netAmount = (o.total || 0) - ((o.tax || 0) + (o.deliveryFee || 0) + (o.packagingCharges || 0));
-                        prof += (netAmount - orderCost);
-
-                        const method = (o.paymentMethod || 'cash').toLowerCase();
-                        if (method === 'card' || method === 'online') online += (o.total || 0);
-                        else if (method === 'ledger') ledger += (o.total || 0);
-                        else cash += (o.total || 0);
-                    });
-
                     effectiveOrders.forEach(o => {
                         const type = (o.deliveryMethod || 'dine-in').toLowerCase();
-                        if (type.includes('delivery')) delivery++;
-                        else if (type.includes('takeaway') || type.includes('pickup')) takeaway++;
-                        else dineIn++;
+                        const orderAmt = o.total || 0;
+                        const isAccounted = o.status === 'completed' || (o.paymentStatus === 'paid' && !['cancelled', 'rejected', 'returned'].includes((o.status || '').toLowerCase()));
+                        const isWeb = type.includes('kiosk') || type.includes('web');
+
+                        if (isWeb) webOrdersCount++;
+                        else staffOrdersCount++;
+
+                        const status = (o.status || '').toLowerCase();
+                        if (status === 'completed') completedCount++;
+                        else if (['cancelled', 'rejected', 'returned'].includes(status)) {
+                            if (status === 'cancelled') cancelledCount++;
+                            else rejectedCount++;
+                        }
+
+                        if (!['cancelled', 'rejected', 'returned'].includes((o.status || '').toLowerCase())) {
+                            if (o.paymentStatus === 'paid') paidRev += orderAmt;
+                            else unpaidRev += orderAmt;
+                        }
+
+                        if (isAccounted) {
+                            rev += orderAmt;
+                            disc += (o.discount || 0);
+                            count++; // Increment count for accounted orders or total? Original logic was effectiveOrders.length
+
+                            // Profit calculation
+                            const orderCost = o.items?.reduce((iSum: number, item: any) => {
+                                const cp = item.selectedVariant?.costPrice || item.costPrice || 0;
+                                return iSum + (cp * (item.quantity || 1));
+                            }, 0) || 0;
+                            const netAmount = (o.total || 0) - ((o.tax || 0) + (o.deliveryFee || 0) + (o.packagingCharges || 0));
+                            prof += (netAmount - orderCost);
+
+                            // Payments
+                            const method = (o.paymentMethod || 'cash').toLowerCase();
+                            if (method === 'card' || method === 'online') online += orderAmt;
+                            else if (method === 'ledger') ledger += orderAmt;
+                            else cash += orderAmt;
+                        }
+
+                        if (type.includes('delivery')) {
+                            delivery++;
+                            if (isAccounted) deliveryRev += orderAmt;
+                        } else if (type.includes('takeaway') || type.includes('pickup')) {
+                            takeaway++;
+                            if (isAccounted) takeawayRev += orderAmt;
+                        } else if (type.includes('kiosk') || type.includes('web')) {
+                            kiosk++;
+                            if (isAccounted) kioskRev += orderAmt;
+                        } else {
+                            dineIn++;
+                            if (isAccounted) dineInRev += orderAmt;
+                        }
                     });
+                    // Total count for the day might be more accurate as effectiveOrders.length if we want all orders
+                    count = effectiveOrders.length;
                 } else {
                     const snap = snapshots.find(s => s.id === dateId);
                     if (snap) {
@@ -473,16 +745,46 @@ export default function Analytics() {
                         prof = snap.totals?.profit || 0;
                         count = snap.totals?.orderCount || 0;
 
-                        const snapPayments = snap.insights?.payments || {};
+                        const snapPayments = snap.breakdowns?.payment_revenue || snap.insights?.payments || {};
                         cash = snapPayments.cash || 0;
-                        online = snapPayments.card || 0;
+                        online = snapPayments.card || snapPayments.online || 0;
                         ledger = snapPayments.ledger || 0;
                         disc = snap.totals?.discount || 0;
 
-                        const snapBreakdown = snap.breakdowns?.deliveryMethod || {};
-                        dineIn = (snapBreakdown.dine_in || 0) + (snapBreakdown['dine-in'] || 0);
-                        delivery = snapBreakdown.delivery || 0;
-                        takeaway = snapBreakdown.takeaway || 0;
+                        paidRev = (snapPayments.cash || 0) + (snapPayments.card || snapPayments.online || 0);
+                        unpaidRev = snapPayments.ledger || 0;
+
+                        const snapBreakdown = snap.breakdowns?.method || snap.breakdowns?.deliveryMethod || {};
+                        const snapRevBreakdown = snap.breakdowns?.method_revenue || {};
+
+                        Object.entries(snapBreakdown).forEach(([m, c]) => {
+                            const method = m.toLowerCase();
+                            const mRev = Number(snapRevBreakdown[m] || 0);
+                            const isWeb = method.includes('kiosk') || method.includes('web');
+
+                            if (isWeb) webOrdersCount += Number(c) || 0;
+                            else staffOrdersCount += Number(c) || 0;
+
+                            if (method.includes('delivery')) {
+                                delivery += Number(c) || 0;
+                                deliveryRev += mRev;
+                            } else if (method.includes('takeaway') || method.includes('pickup')) {
+                                takeaway += Number(c) || 0;
+                                takeawayRev += mRev;
+                            } else if (method.includes('kiosk') || method.includes('web')) {
+                                kiosk += Number(c) || 0;
+                                kioskRev += mRev;
+                            } else {
+                                dineIn += Number(c) || 0;
+                                dineInRev += mRev;
+                            }
+                        });
+
+                        // Status from snapshot
+                        const snapStatus = snap.breakdowns?.status || {};
+                        completedCount = Number(snapStatus.completed) || 0;
+                        cancelledCount = Number(snapStatus.cancelled) || 0;
+                        rejectedCount = (Number(snapStatus.rejected) || 0) + (Number(snapStatus.returned) || 0);
                     }
                 }
 
@@ -498,6 +800,18 @@ export default function Analytics() {
                     dineIn,
                     delivery,
                     takeaway,
+                    kiosk,
+                    dineInRev: Math.round(dineInRev),
+                    deliveryRev: Math.round(deliveryRev),
+                    takeawayRev: Math.round(takeawayRev),
+                    kioskRev: Math.round(kioskRev),
+                    paidRev: Math.round(paidRev),
+                    unpaidRev: Math.round(unpaidRev),
+                    webOrders: webOrdersCount,
+                    staffOrders: staffOrdersCount,
+                    completedCount,
+                    cancelledCount,
+                    rejectedCount,
                     isActive: i === 0
                 });
             }
@@ -505,6 +819,90 @@ export default function Analytics() {
 
         return dataPoints;
     }, [effectiveOrders, snapshots, selectedTimeRange, loading]);
+
+    const chartTotals = useMemo(() => {
+        const totals = {
+            revenue: 0, profit: 0, orders: 0, cash: 0, online: 0, ledger: 0,
+            completed: 0, cancelled: 0, rejected: 0, paid: 0, unpaid: 0,
+            web: 0, staff: 0, discount: 0,
+            dineIn: 0, delivery: 0, takeaway: 0, kiosk: 0,
+            dineInRev: 0, deliveryRev: 0, takeawayRev: 0, kioskRev: 0
+        };
+
+        revenueChartData.forEach(dp => {
+            totals.revenue += dp.revenue || 0;
+            totals.profit += dp.profit || 0;
+            totals.orders += dp.orders || 0;
+            totals.cash += dp.cash || 0;
+            totals.online += dp.online || 0;
+            totals.ledger += dp.ledger || 0;
+            totals.completed += dp.completedCount || 0;
+            totals.cancelled += dp.cancelledCount || 0;
+            totals.rejected += dp.rejectedCount || 0;
+            totals.paid += dp.paidRev || 0;
+            totals.unpaid += dp.unpaidRev || 0;
+            totals.web += dp.webOrders || 0;
+            totals.staff += dp.staffOrders || 0;
+            totals.discount += dp.discount || 0;
+            totals.dineIn += dp.dineIn || 0;
+            totals.delivery += dp.delivery || 0;
+            totals.takeaway += dp.takeaway || 0;
+            totals.kiosk += dp.kiosk || 0;
+            totals.dineInRev += dp.dineInRev || 0;
+            totals.deliveryRev += dp.deliveryRev || 0;
+            totals.takeawayRev += dp.takeawayRev || 0;
+            totals.kioskRev += dp.kioskRev || 0;
+        });
+
+        return totals;
+    }, [revenueChartData]);
+
+    const activeMetrics = useMemo(() => {
+        const t = chartTotals;
+        switch (chartView) {
+            case 'performance': return [
+                { label: 'Range Revenue', value: t.revenue.toLocaleString(), color: 'text-text-main' },
+                { label: 'Gross Profit', value: t.profit.toLocaleString(), color: 'text-green-500' },
+                { label: 'Avg Margin', value: `${t.revenue > 0 ? ((t.profit / t.revenue) * 100).toFixed(1) : 0}%`, color: 'text-primary' }
+            ];
+            case 'status': return [
+                { label: 'Completed', value: t.completed.toLocaleString(), color: 'text-emerald-500' },
+                { label: 'Dropped/Cancelled', value: (t.cancelled + t.rejected).toLocaleString(), color: 'text-red-500' },
+                { label: 'Success Rate', value: `${t.orders > 0 ? ((t.completed / t.orders) * 100).toFixed(1) : 0}%`, color: 'text-primary' }
+            ];
+            case 'liquidity': return [
+                { label: 'Physical Cash', value: t.cash.toLocaleString(), color: 'text-emerald-500' },
+                { label: 'Digital/Online', value: t.online.toLocaleString(), color: 'text-orange-500' },
+                { label: 'Unsettled Ledger', value: t.ledger.toLocaleString(), color: 'text-blue-500' }
+            ];
+            case 'logistics': return [
+                { label: 'Dine-In', value: t.dineIn.toLocaleString(), color: 'text-emerald-500' },
+                { label: 'Delivery', value: t.delivery.toLocaleString(), color: 'text-indigo-500' },
+                { label: 'Kiosk', value: t.kiosk.toLocaleString(), color: 'text-pink-500' },
+                { label: 'Pickup', value: t.takeaway.toLocaleString(), color: 'text-amber-500' }
+            ];
+            case 'segmentation': return [
+                { label: 'Dine-In Revenue', value: t.dineInRev.toLocaleString(), color: 'text-emerald-500' },
+                { label: 'Delivery Revenue', value: t.deliveryRev.toLocaleString(), color: 'text-indigo-500' },
+                { label: 'Kiosk Revenue', value: t.kioskRev.toLocaleString(), color: 'text-pink-500' },
+                { label: 'Pickup Revenue', value: t.takeawayRev.toLocaleString(), color: 'text-amber-500' }
+            ];
+            case 'settlement': return [
+                { label: 'Settled (Paid)', value: t.paid.toLocaleString(), color: 'text-emerald-500' },
+                { label: 'Pending (Unpaid)', value: t.unpaid.toLocaleString(), color: 'text-red-500' },
+                { label: 'Collection Rate', value: `${(t.paid + t.unpaid) > 0 ? ((t.paid / (t.paid + t.unpaid)) * 100).toFixed(1) : 0}%`, color: 'text-primary' }
+            ];
+            case 'origination': return [
+                { label: 'Web/Kiosk Port', value: t.web.toLocaleString(), color: 'text-cyan-500' },
+                { label: 'Direct Staff', value: t.staff.toLocaleString(), color: 'text-purple-500' },
+                { label: 'Web %', value: `${t.orders > 0 ? ((t.web / t.orders) * 100).toFixed(1) : 0}%`, color: 'text-primary' }
+            ];
+            default: return [
+                { label: 'Total Volume', value: t.revenue.toLocaleString(), color: 'text-text-main' },
+                { label: 'Order Count', value: t.orders.toLocaleString(), color: 'text-primary' }
+            ];
+        }
+    }, [chartTotals, chartView]);
 
     if (loading) {
         return (
@@ -530,14 +928,63 @@ export default function Analytics() {
                     <p className="text-text-muted text-xs md:text-sm italic font-medium">Monitoring your business growth and performance</p>
                 </div>
                 <div className="flex flex-col sm:flex-row items-center gap-4 w-full lg:w-auto">
-                    <div className="relative w-full sm:w-48">
+                    {selectedTimeRange === 'Custom Range' && (
+                        <div className="flex items-center gap-2 bg-dark/40 border border-border-subtle p-1.5 rounded-2xl shadow-xl animate-in fade-in zoom-in duration-300">
+                            <div className="flex items-center gap-1 px-2 border-r border-border-subtle/30">
+                                <span className="text-[8px] font-black text-text-muted/60 uppercase">From</span>
+                                <input
+                                    type="date"
+                                    value={customRange.start}
+                                    onChange={(e) => setCustomRange(prev => ({ ...prev, start: e.target.value }))}
+                                    className="bg-transparent border-none text-text-main text-[10px] font-black uppercase outline-none py-1 cursor-pointer"
+                                />
+                            </div>
+                            <div className="flex items-center gap-1 px-2">
+                                <span className="text-[8px] font-black text-text-muted/60 uppercase">To</span>
+                                <input
+                                    type="date"
+                                    value={customRange.end}
+                                    onChange={(e) => setCustomRange(prev => ({ ...prev, end: e.target.value }))}
+                                    className="bg-transparent border-none text-text-main text-[10px] font-black uppercase outline-none py-1 cursor-pointer"
+                                />
+                            </div>
+                            <button
+                                onClick={() => setAppliedCustomRange({ ...customRange })}
+                                className="bg-primary hover:bg-primary-light text-black px-4 py-1.5 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all active:scale-95 flex items-center gap-2"
+                            >
+                                <LucideLineChart size={12} />
+                                Search
+                            </button>
+                        </div>
+                    )}
+                    {selectedTimeRange === 'Single Date' && (
+                        <div className="flex items-center gap-2 bg-dark/40 border border-border-subtle p-1.5 rounded-2xl shadow-xl animate-in fade-in zoom-in duration-300">
+                            <div className="flex items-center gap-1 px-4">
+                                <span className="text-[8px] font-black text-text-muted/60 uppercase mr-2">Target Date</span>
+                                <input
+                                    type="date"
+                                    value={customRange.start}
+                                    onChange={(e) => setCustomRange(prev => ({ ...prev, start: e.target.value, end: e.target.value }))}
+                                    className="bg-transparent border-none text-text-main text-[10px] font-black uppercase outline-none py-1 cursor-pointer"
+                                />
+                            </div>
+                            <button
+                                onClick={() => setAppliedCustomRange({ ...customRange, end: customRange.start })}
+                                className="bg-primary hover:bg-primary-light text-black px-4 py-1.5 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all active:scale-95 flex items-center gap-2"
+                            >
+                                <LucideLineChart size={12} />
+                                Search
+                            </button>
+                        </div>
+                    )}
+                    <div className="relative w-full sm:w-56">
                         <Calendar className="absolute left-4 top-1/2 -translate-y-1/2 text-primary text-lg z-10" size={18} />
                         <select
                             value={selectedTimeRange}
                             onChange={(e) => setSelectedTimeRange(e.target.value)}
                             className="appearance-none w-full bg-dark/40 border border-border-subtle text-text-main text-[10px] md:text-xs font-black uppercase tracking-[0.2em] rounded-2xl pl-12 pr-10 py-3 focus:ring-1 focus:ring-primary/50 outline-none cursor-pointer transition-all shadow-xl"
                         >
-                            {['Current', 'Last 12 Hours', 'Last 16 Hours', 'Last 24 Hours', 'Yesterday', 'Last 7 Days', 'Last 30 Days', 'This Year', 'All Time'].map(range => (
+                            {['Current', 'Last 12 Hours', 'Last 16 Hours', 'Last 24 Hours', 'Yesterday', 'Today', 'Last 7 Days', 'Last 30 Days', 'This Year', 'All Time', 'Single Date', 'Custom Range'].map(range => (
                                 <option key={range} value={range} className="bg-surface">{range}</option>
                             ))}
                         </select>
@@ -573,7 +1020,7 @@ export default function Analytics() {
                     bgIcon={<Ticket size={120} />}
                 />
                 <StatCard
-                    label="Total Orders"
+                    label="Attempted Orders"
                     value={stats.orders}
                     trend="+5.4%"
                     trendUp={true}
@@ -588,36 +1035,10 @@ export default function Analytics() {
                     icon={< LucideLineChart size={24} />}
                     bgIcon={<Activity size={120} />}
                 />
-            </div >
-
-            {/* Financial Distribution Stats */}
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4 md:gap-6">
-                {stats.paymentBreakdown.map((item: any) => (
-                    <div key={item.id} className="bg-surface border border-border-subtle p-5 rounded-[1.8rem] relative overflow-hidden group hover:border-primary/30 transition-all duration-300 shadow-lg">
-                        <div className="flex items-center justify-between mb-4">
-                            <div className="flex items-center gap-3">
-                                <div className={`size-10 rounded-xl ${item.color}/10 border ${item.color.replace('bg-', 'border-')}/20 flex items-center justify-center ${item.color.replace('bg-', 'text-')} group-hover:scale-110 transition-transform`}>
-                                    {item.icon}
-                                </div>
-                                <div>
-                                    <p className="text-[8px] text-text-muted font-black uppercase tracking-[0.2em] mb-0.5">{item.label}</p>
-                                    <h4 className="text-sm font-black text-text-main uppercase tracking-tight">{item.amount.toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 0 })}</h4>
-                                </div>
-                            </div>
-                            <span className="text-xs font-black text-text-muted/60">{item.percent.toFixed(1)}%</span>
-                        </div>
-                        <div className="w-full h-1.5 bg-dark/40 rounded-full overflow-hidden p-[1px] border border-border-subtle/50">
-                            <div
-                                className={`h-full rounded-full ${item.id === 'cash' ? 'bg-green-500' : item.id === 'card' ? 'bg-orange-500' : 'bg-blue-500'}`}
-                                style={{ width: `${item.percent}%` }}
-                            ></div>
-                        </div>
-                    </div>
-                ))}
             </div>
 
             {/* Performance Visualizations */}
-            < div className="grid grid-cols-1 lg:grid-cols-3 gap-6" >
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
                 {/* Revenue Momentum Chart */}
                 <div className="lg:col-span-2 bg-surface border border-border-subtle rounded-[2rem] md:rounded-[2.5rem] p-4 md:p-10 flex flex-col shadow-2xl relative overflow-hidden">
                     <div className="absolute top-0 right-0 size-64 bg-primary/5 blur-[100px] -mr-32 -mt-32"></div>
@@ -636,61 +1057,106 @@ export default function Analytics() {
                                 <option value="performance">Revenue & Profit</option>
                                 <option value="liquidity">Cash & Online</option>
                                 <option value="logistics">Order Logistics</option>
+                                <option value="segmentation">Distribution (Revenue)</option>
+                                <option value="settlement">Settlement (Paid vs Unpaid)</option>
+                                <option value="origination">Origination (Web vs Staff)</option>
+                                <option value="status">Status (Progress Analysis)</option>
                             </select>
-                            <div className="flex items-center gap-4 md:gap-6 px-4 py-1.5 bg-dark/20 rounded-xl border border-border-subtle w-full sm:w-auto justify-center sm:justify-start">
-                                {chartView === 'performance' && (
-                                    <>
-                                        <div className="flex items-center gap-2">
-                                            <div className="size-2 rounded-full bg-amber-500 shadow-[0_0_10px_rgba(245,158,11,0.5)]"></div>
-                                            <span className="text-[10px] font-black uppercase tracking-widest text-text-muted/60">Revenue</span>
+                            <div className="relative">
+                                <button
+                                    onClick={() => setShowLegend(!showLegend)}
+                                    className={`size-10 rounded-xl flex items-center justify-center transition-all shadow-lg active:scale-90 border cursor-pointer ${showLegend ? 'bg-primary text-black border-primary' : 'bg-dark/20 text-text-muted border-border-subtle hover:text-primary hover:border-primary/30'}`}
+                                >
+                                    <HelpCircle size={20} />
+                                </button>
+
+                                {showLegend && (
+                                    <div className="absolute right-0 top-12 min-w-[180px] bg-surface/90 backdrop-blur-2xl border border-border-subtle p-5 rounded-[1.8rem] shadow-[0_25px_50px_-12px_rgba(0,0,0,0.5)] z-[100] animate-in fade-in slide-in-from-top-4 duration-300">
+                                        <div className="flex flex-col gap-4">
+                                            <p className="text-[10px] font-black uppercase tracking-[0.2em] text-text-muted border-b border-border-subtle/50 pb-3">Legend Key</p>
+                                            {chartView === 'performance' && (
+                                                <div className="space-y-4">
+                                                    <LegendItem color="bg-amber-500" label="Revenue" />
+                                                    <LegendItem color="bg-green-500" label="Profit" />
+                                                    <LegendItem color="bg-primary/40" label="Discount" />
+                                                </div>
+                                            )}
+                                            {chartView === 'liquidity' && (
+                                                <div className="space-y-4">
+                                                    <LegendItem color="bg-green-500" label="Cash" />
+                                                    <LegendItem color="bg-orange-500" label="Online" />
+                                                    <LegendItem color="bg-blue-500" label="Khata" />
+                                                </div>
+                                            )}
+                                            {chartView === 'logistics' && (
+                                                <div className="space-y-4">
+                                                    <LegendItem color="bg-emerald-500" label="Dining" />
+                                                    <LegendItem color="bg-indigo-500" label="Delivery" />
+                                                    <LegendItem color="bg-pink-500" label="Kiosk" />
+                                                    <LegendItem color="bg-amber-500" label="Pickup" />
+                                                </div>
+                                            )}
+                                            {chartView === 'segmentation' && (
+                                                <div className="space-y-4">
+                                                    <LegendItem color="bg-emerald-500" label="Dining Rev" />
+                                                    <LegendItem color="bg-indigo-500" label="Delivery Rev" />
+                                                    <LegendItem color="bg-pink-500" label="Kiosk Rev" />
+                                                    <LegendItem color="bg-orange-500" label="Pickup Rev" />
+                                                </div>
+                                            )}
+                                            {chartView === 'settlement' && (
+                                                <div className="space-y-4">
+                                                    <LegendItem color="bg-emerald-500" label="Paid Revenue" />
+                                                    <LegendItem color="bg-red-500" label="Unpaid/Pending" />
+                                                </div>
+                                            )}
+                                            {chartView === 'origination' && (
+                                                <div className="space-y-4">
+                                                    <LegendItem color="bg-cyan-500" label="Web Portal" />
+                                                    <LegendItem color="bg-purple-500" label="Staff Entry" />
+                                                </div>
+                                            )}
+                                            {chartView === 'status' && (
+                                                <div className="space-y-4">
+                                                    <LegendItem color="bg-emerald-500" label="Completed" />
+                                                    <LegendItem color="bg-red-500" label="Cancelled" />
+                                                    <LegendItem color="bg-orange-500" label="Rejected/Returned" />
+                                                </div>
+                                            )}
                                         </div>
-                                        <div className="flex items-center gap-2">
-                                            <div className="size-2 rounded-full bg-green-500 shadow-[0_0_10px_rgba(34,197,94,0.5)]"></div>
-                                            <span className="text-[10px] font-black uppercase tracking-widest text-text-muted/60">Profit</span>
-                                        </div>
-                                        <div className="flex items-center gap-2">
-                                            <div className="size-2 rounded-full bg-primary/40 shadow-[0_0_10px_rgba(245,158,11,0.2)]"></div>
-                                            <span className="text-[10px] font-black uppercase tracking-widest text-text-muted/60">Discount</span>
-                                        </div>
-                                    </>
-                                )}
-                                {chartView === 'liquidity' && (
-                                    <>
-                                        <div className="flex items-center gap-2">
-                                            <div className="size-2 rounded-full bg-green-500 shadow-[0_0_10px_rgba(34,197,94,0.5)]"></div>
-                                            <span className="text-[10px] font-black uppercase tracking-widest text-text-muted/60">Cash</span>
-                                        </div>
-                                        <div className="flex items-center gap-2">
-                                            <div className="size-2 rounded-full bg-orange-500 shadow-[0_0_10px_rgba(249,115,22,0.5)]"></div>
-                                            <span className="text-[10px] font-black uppercase tracking-widest text-text-muted/60">Online</span>
-                                        </div>
-                                        <div className="flex items-center gap-2">
-                                            <div className="size-2 rounded-full bg-blue-500 shadow-[0_0_10px_rgba(59,130,246,0.5)]"></div>
-                                            <span className="text-[10px] font-black uppercase tracking-widest text-text-muted/60">Khata</span>
-                                        </div>
-                                    </>
-                                )}
-                                {chartView === 'logistics' && (
-                                    <>
-                                        <div className="flex items-center gap-2">
-                                            <div className="size-2 rounded-full bg-emerald-500"></div>
-                                            <span className="text-[10px] font-black uppercase tracking-widest text-text-muted/60">Dining</span>
-                                        </div>
-                                        <div className="flex items-center gap-2">
-                                            <div className="size-2 rounded-full bg-indigo-500"></div>
-                                            <span className="text-[10px] font-black uppercase tracking-widest text-text-muted/60">Delivery</span>
-                                        </div>
-                                        <div className="flex items-center gap-2">
-                                            <div className="size-2 rounded-full bg-amber-500"></div>
-                                            <span className="text-[10px] font-black uppercase tracking-widest text-text-muted/60">Pickup</span>
-                                        </div>
-                                    </>
+                                    </div>
                                 )}
                             </div>
                         </div>
                     </div>
 
+                    {/* Range Summary Ticker */}
+                    <div className="flex flex-wrap items-center gap-x-12 gap-y-4 mb-10 px-2 relative z-10 animate-in fade-in slide-in-from-left-4 duration-700 border-l-2 border-primary/20 ml-1">
+                        {activeMetrics.map((metric, idx) => (
+                            <div key={idx} className="flex flex-col group cursor-default">
+                                <span className="text-[9px] md:text-[10px] font-black uppercase tracking-[0.2em] text-text-muted/60 group-hover:text-primary/60 transition-colors">
+                                    {metric.label}
+                                </span>
+                                <span className={`text-sm md:text-xl font-black tracking-tight ${metric.color}`}>
+                                    {metric.value}
+                                </span>
+                            </div>
+                        ))}
+                    </div>
+
                     <div className="flex-1 min-h-[350px] w-full relative z-10">
+                        {selectedTimeRange === 'Single Date' && !loading && snapshots.length === 0 && (
+                            <div className="absolute inset-0 z-[100] flex items-center justify-center bg-surface/60 backdrop-blur-md rounded-[2.5rem]">
+                                <div className="flex flex-col items-center gap-4 p-10 bg-dark/80 border border-primary/20 rounded-3xl shadow-2xl animate-in fade-in zoom-in duration-500">
+                                    <Calendar className="text-primary animate-pulse" size={48} />
+                                    <div className="text-center">
+                                        <h4 className="text-text-main font-black text-lg uppercase tracking-tight">Report Unavailable</h4>
+                                        <p className="text-text-muted text-[10px] font-bold uppercase tracking-widest mt-1 px-4">No vault data found for {appliedCustomRange.start}</p>
+                                        <p className="text-text-muted/60 text-[8px] mt-4 uppercase font-bold tracking-widest">Recalculate in Settings if needed</p>
+                                    </div>
+                                </div>
+                            </div>
+                        )}
                         <RevenueLineChart data={revenueChartData} mode={chartView} />
                     </div>
                 </div>
@@ -727,11 +1193,11 @@ export default function Analytics() {
                             </div>
                         )}
                     </div>
-                </div >
-            </div >
+                </div>
+            </div>
 
             {/* High-Velocity Assets (Items) */}
-            < div className="lg:col-span-3 bg-surface border border-border-subtle rounded-[2rem] md:rounded-[2.5rem] flex flex-col overflow-hidden shadow-2xl" >
+            <div className="lg:col-span-3 bg-surface border border-border-subtle rounded-[2rem] md:rounded-[2.5rem] flex flex-col overflow-hidden shadow-2xl">
                 <div className="p-6 md:p-8 border-b border-border-subtle flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 bg-dark/20">
                     <div className="flex items-center gap-3">
                         <div className="size-8 rounded-lg bg-primary/10 border border-primary/20 flex items-center justify-center">
@@ -820,8 +1286,8 @@ export default function Analytics() {
                         </div>
                     ))}
                 </div>
-            </div >
-        </div >
+            </div>
+        </div>
     );
 }
 
@@ -925,3 +1391,13 @@ function TopItemRow({ name, variantLabel, category, price, sold, revenue, profit
     );
 }
 
+function LegendItem({ color, label }: { color: string; label: string }) {
+    return (
+        <div className="flex items-center gap-3 group">
+            <div className={`size-3 rounded-full ${color} shadow-lg transition-transform group-hover:scale-125`} />
+            <span className="text-[10px] font-black uppercase tracking-widest text-text-main group-hover:text-primary transition-colors cursor-default">
+                {label}
+            </span>
+        </div>
+    );
+}

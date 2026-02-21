@@ -17,6 +17,13 @@ interface ConfigContextType {
         primaryColor: string;
         logoUrl: string;
         restaurantName: string;
+        socials?: {
+            facebook?: string;
+            instagram?: string;
+            tiktok?: string;
+            youtube?: string;
+        };
+        googleMapUrl?: string;
     };
     loading: boolean;
 }
@@ -38,6 +45,13 @@ export function ConfigProvider({ children }: { children: React.ReactNode }) {
         primaryColor: '#D4AF37',
         logoUrl: '',
         restaurantName: 'Hafiz Sons',
+        socials: {
+            facebook: '',
+            instagram: '',
+            tiktok: '',
+            youtube: '',
+        },
+        googleMapUrl: '',
     });
     const [loading, setLoading] = useState(true);
 

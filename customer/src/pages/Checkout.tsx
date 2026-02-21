@@ -9,7 +9,7 @@ import { useUserProfileStore } from '../store/useUserProfileStore';
 import { useCartStore } from '../store/useCartStore';
 import { useOrderStore } from '../store/useOrderStore';
 import { useSettingsStore } from '../store/useSettingsStore';
-import { updateAnalyticsVault } from '../utils/analytics_vault';
+
 import ConfirmationModal from '../components/ui/ConfirmationModal';
 
 export type DeliveryMethod = 'delivery' | 'pickup' | 'dine_in' | 'kiosk';
@@ -257,24 +257,26 @@ export default function Checkout() {
             // 2. START CRITICAL OPERATIONS IN PARALLEL
             const securityAndNumberPromises = (async () => {
                 // Parallel Security Check & Order Number Generation
-                const [userSnap, generatedNumber] = await Promise.all([
+                const [userSnap, result] = await Promise.all([
                     getDoc(doc(db, 'users', profile.uid)),
                     (async () => {
                         try {
                             const counterRef = doc(db, 'settings', 'counters');
-                            const nextNum = await runTransaction(db, async (transaction) => {
+                            return await runTransaction(db, async (transaction) => {
                                 const counterDoc = await transaction.get(counterRef);
                                 let num = 1;
+                                let resetTs = null;
                                 if (counterDoc.exists()) {
-                                    num = (counterDoc.data().lastOrderNumber || 0) + 1;
+                                    const data = counterDoc.data();
+                                    num = (data.lastOrderNumber || 0) + 1;
+                                    resetTs = data.updatedAt || null;
                                 }
                                 transaction.set(counterRef, { lastOrderNumber: num }, { merge: true });
-                                return num.toString().padStart(3, '0');
+                                return { orderNum: num.toString().padStart(3, '0'), sessionStartDate: resetTs };
                             });
-                            return nextNum;
                         } catch (err) {
                             console.error("Order number generation failed:", err);
-                            return Math.floor(100 + Math.random() * 899).toString();
+                            return { orderNum: Math.floor(100 + Math.random() * 899).toString(), sessionStartDate: null };
                         }
                     })()
                 ]);
@@ -283,11 +285,11 @@ export default function Checkout() {
                 if (userData?.isBlocked) {
                     throw new Error("SECURITY_BLOCKED");
                 }
-                return generatedNumber;
+                return result;
             })();
 
             // Wait only for the Order Number (and security check)
-            const orderNumber = await securityAndNumberPromises;
+            const { orderNum: orderNumber, sessionStartDate } = await securityAndNumberPromises;
 
             // 2. PREPARE DATA (Synchronous)
             const subtotal = getTotalPrice();
@@ -378,6 +380,7 @@ export default function Checkout() {
                 paymentMethod: paymentMethod,
                 paymentStatus: paymentMethod === 'ledger' ? 'ledger' : 'unpaid',
                 paymentTiming: timing || 'after',
+                sessionStartDate: sessionStartDate,
                 createdAt: serverTimestamp()
             };
 
@@ -415,11 +418,7 @@ export default function Checkout() {
                     promise: setDoc(newOrderDoc, orderPayload)
                 });
 
-                // 5.2 Analytics Vault
-                backgroundPromises.push({
-                    name: 'Analytics Vault',
-                    promise: updateAnalyticsVault({ items: orderItems, total, subtotal, tax, deliveryFee, packagingCharges: packingFee, paymentMethod: paymentMethod, deliveryMethod: isCounterOrder ? 'kiosk' : deliveryMethod }, null, initialStatus)
-                });
+
 
                 // 5.3 Coupon & User Stats
                 if (appliedCoupon) {

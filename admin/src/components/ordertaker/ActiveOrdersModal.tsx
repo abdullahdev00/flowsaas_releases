@@ -19,6 +19,7 @@ import {
 import { useConfig } from '../../context/ConfigContext';
 import { useSpeechToText } from '../../hooks/useSpeechToText';
 import { useAuth } from '../../context/AuthContext';
+import OrderPreviewModal from './OrderPreviewModal';
 
 interface ActiveOrdersModalProps {
     orders: any[];
@@ -44,6 +45,7 @@ const ActiveOrdersModal: FC<ActiveOrdersModalProps> = ({ orders, onClose, onEdit
     const [isFilterOpen, setIsFilterOpen] = useState(false);
     const [isSettingsOpen, setIsSettingsOpen] = useState(false);
     const [selectedIndex, setSelectedIndex] = useState(0);
+    const [selectedOrderDetail, setSelectedOrderDetail] = useState<any | null>(null);
     const searchInputRef = useRef<HTMLInputElement>(null);
 
     const { isListening, isSupported, startListening, stopListening } = useSpeechToText(
@@ -377,6 +379,21 @@ const ActiveOrdersModal: FC<ActiveOrdersModalProps> = ({ orders, onClose, onEdit
                                         <div className={`absolute top-1 size-3 rounded-full bg-white transition-all ${config.autoVoiceActiveOrders ? 'right-1' : 'left-1'}`} />
                                     </div>
                                 </button>
+
+                                <button
+                                    onClick={() => onUpdateConfig({ ...config, showActiveOrdersPrint: !config.showActiveOrdersPrint })}
+                                    className={`w-full flex items-center justify-between p-4 rounded-2xl border transition-all cursor-pointer ${config.showActiveOrdersPrint ? 'bg-primary/5 border-primary/30' : 'bg-surface-light border-border-subtle hover:border-text-muted/30'}`}
+                                >
+                                    <div className="flex items-center gap-3">
+                                        <div className={`size-8 rounded-lg flex items-center justify-center ${config.showActiveOrdersPrint ? 'bg-primary text-black' : 'bg-surface-lighter text-text-muted'}`}>
+                                            <Printer size={14} />
+                                        </div>
+                                        <span className="text-[10px] font-black uppercase tracking-widest">Show Print Button</span>
+                                    </div>
+                                    <div className={`w-10 h-5 rounded-full relative transition-all ${config.showActiveOrdersPrint ? 'bg-primary' : 'bg-surface-lighter'}`}>
+                                        <div className={`absolute top-1 size-3 rounded-full bg-white transition-all ${config.showActiveOrdersPrint ? 'right-1' : 'left-1'}`} />
+                                    </div>
+                                </button>
                             </div>
 
                             {!config.fetchActiveOrders && (
@@ -408,8 +425,11 @@ const ActiveOrdersModal: FC<ActiveOrdersModalProps> = ({ orders, onClose, onEdit
                                             }`}
                                         onMouseEnter={() => setSelectedIndex(index)}
                                     >
-                                        <div className="space-y-1 min-w-0 flex-1 mr-2">
-                                            <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap">
+                                        <div
+                                            className="space-y-1 min-w-0 flex-1 mr-2 cursor-pointer no-select"
+                                            onClick={() => setSelectedOrderDetail(order)}
+                                        >
+                                            <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap mb-1">
                                                 <span className={`text-[10px] sm:text-xs font-black uppercase tracking-tighter ${index === selectedIndex ? 'text-primary' : 'text-text-main'}`}>
                                                     #{order.orderNumber ? order.orderNumber.toString().padStart(3, '0') : order.id.slice(-6).toUpperCase()}
                                                 </span>
@@ -429,25 +449,27 @@ const ActiveOrdersModal: FC<ActiveOrdersModalProps> = ({ orders, onClose, onEdit
                                                     }`}>
                                                     {order.status || 'Active'}
                                                 </span>
+                                                <span className={`text-[7px] sm:text-[8px] px-1.5 sm:px-2 py-0.5 rounded-lg border font-black uppercase tracking-widest shrink-0 ${order.paymentStatus === 'paid' ? 'bg-emerald-500/10 border-emerald-500/20 text-emerald-500' : 'bg-red-500/10 border-red-500/20 text-red-500'}`}>
+                                                    {order.paymentStatus === 'paid' ? 'Paid' : 'Unpaid'}
+                                                </span>
                                             </div>
-                                            <p className="text-[9px] sm:text-[10px] text-text-muted font-bold uppercase tracking-widest truncate">
-                                                {order.contactInfo?.fullName || 'Customer'} •  {order.total?.toFixed(0) || '0'}
-                                            </p>
-                                            <p className="text-[8px] sm:text-[9px] text-text-muted opacity-60">
-                                                {order.items?.length || 0} Items • {order.createdAt?.seconds ? new Date(order.createdAt.seconds * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : 'Just now'}
+                                            <p className={`text-xs sm:text-sm font-black uppercase tracking-tight truncate ${index === selectedIndex ? 'text-primary' : 'text-text-main'}`}>
+                                                {order.contactInfo?.fullName || 'Customer'} • <span className="text-primary">{order.total?.toFixed(0) || '0'}</span>
                                             </p>
                                         </div>
                                         <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
-                                            <button
-                                                onClick={() => onPrint(order, 'customer')}
-                                                className={`size-8 sm:size-10 rounded-xl bg-surface-light border border-border-subtle flex items-center justify-center transition-all cursor-pointer ${index === selectedIndex ? 'border-primary/30 text-primary' : 'text-text-muted hover:text-text-main hover:bg-surface-lighter'}`}
-                                                title="Print Receipt (Ctrl+P)"
-                                            >
-                                                <Printer className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
-                                            </button>
+                                            {config.showActiveOrdersPrint !== false && (
+                                                <button
+                                                    onClick={(e) => { e.stopPropagation(); onPrint(order, 'customer'); }}
+                                                    className={`size-8 sm:size-10 rounded-xl bg-surface-light border border-border-subtle flex items-center justify-center transition-all cursor-pointer ${index === selectedIndex ? 'border-primary/30 text-primary' : 'text-text-muted hover:text-text-main hover:bg-surface-lighter'}`}
+                                                    title="Print Receipt (Ctrl+P)"
+                                                >
+                                                    <Printer className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+                                                </button>
+                                            )}
                                             {canEditOrder && (
                                                 <button
-                                                    onClick={() => onEdit(order)}
+                                                    onClick={(e) => { e.stopPropagation(); onEdit(order); }}
                                                     className={`px-3 sm:px-5 py-2 sm:py-2.5 rounded-xl font-black uppercase text-[9px] sm:text-[10px] tracking-widest hover:scale-105 active:scale-95 transition-all shadow-lg cursor-pointer ${index === selectedIndex ? 'bg-primary text-black shadow-primary/20' : 'bg-surface-lighter text-text-muted hover:text-text-main border border-border-subtle'}`}
                                                 >
                                                     {index === selectedIndex ? 'Edit' : 'Edit'}
@@ -468,6 +490,14 @@ const ActiveOrdersModal: FC<ActiveOrdersModalProps> = ({ orders, onClose, onEdit
                     <p className="text-[8px] text-text-muted font-black uppercase tracking-[0.3em]">{branding.restaurantName} POS Terminal — Filtered View</p>
                 </div>
             </div>
+
+            {/* Order Preview Overlay */}
+            {selectedOrderDetail && (
+                <OrderPreviewModal
+                    order={selectedOrderDetail}
+                    onClose={() => setSelectedOrderDetail(null)}
+                />
+            )}
         </div>
     );
 };

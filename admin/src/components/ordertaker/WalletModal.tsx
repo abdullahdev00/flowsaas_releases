@@ -12,7 +12,7 @@ interface WalletModalProps {
 }
 
 const WalletModal: FC<WalletModalProps> = ({ isOpen, onClose, orders, staff, onSettle }) => {
-    const { role, user } = useAuth();
+    const { role, user, canAssignStaff } = useAuth();
     const [settleAllConfirm, setSettleAllConfirm] = useState<{ isOpen: boolean, staff: any | null }>({
         isOpen: false,
         staff: null
@@ -28,9 +28,9 @@ const WalletModal: FC<WalletModalProps> = ({ isOpen, onClose, orders, staff, onS
         const sUid = member.uid || member.id;
 
         const staffOrders = orders.filter(o => {
-            const matchesId = sUid && o.riderId === sUid;
-            const matchesEmail = sEmail && o.riderId?.toLowerCase() === sEmail;
-            const matchesName = sName && o.riderName?.toLowerCase() === sName;
+            const matchesId = sUid && (o.riderId === sUid || o.assignedById === sUid);
+            const matchesEmail = sEmail && (o.riderId?.toLowerCase() === sEmail || o.assignedByEmail?.toLowerCase() === sEmail);
+            const matchesName = sName && (o.riderName?.toLowerCase() === sName || o.assignedByName?.toLowerCase() === sName || o.processedBy?.name?.toLowerCase() === sName);
             return matchesId || matchesEmail || matchesName;
         });
 
@@ -41,7 +41,11 @@ const WalletModal: FC<WalletModalProps> = ({ isOpen, onClose, orders, staff, onS
             o.paymentMethod !== 'ledger'
         );
 
-        const totalDue = activeDebtOrders.reduce((sum, o) => sum + (o.total || 0), 0);
+        const totalDue = activeDebtOrders.reduce((sum, o) => {
+            // Logic: If I assigned it to someone else, but it's in my ledger, 
+            // the user wants to see the payment due for tracking.
+            return sum + (o.total || 0);
+        }, 0);
 
         return {
             ...member,
@@ -49,12 +53,13 @@ const WalletModal: FC<WalletModalProps> = ({ isOpen, onClose, orders, staff, onS
             totalDue
         };
     }).filter(s => {
-        // Management see everyone with debt
-        if (role === 'superadmin' || role === 'admin' || role === 'manager') {
+        // Management or staff with assignment permission see everyone in their allowed staff list who has debt
+        if (role === 'superadmin' || role === 'admin' || role === 'manager' || canAssignStaff) {
             return s.totalDue > 0;
         }
-        // Others only see their own wallet
-        return (s.uid === user?.uid || s.email === user?.email);
+        // Others only see their own wallet (including orders they assigned)
+        const isSelf = (s.uid === user?.uid || (s.id && s.id === user?.uid) || s.email === user?.email);
+        return isSelf && s.totalDue > 0;
     });
 
     const handleSettleAll = async () => {
@@ -124,7 +129,7 @@ const WalletModal: FC<WalletModalProps> = ({ isOpen, onClose, orders, staff, onS
                                                     {st.totalDue.toLocaleString()}
                                                 </span>
                                             </div>
-                                            {(role === 'superadmin' || role === 'admin' || role === 'manager') && (
+                                            {(role === 'superadmin' || role === 'admin' || role === 'manager' || canAssignStaff) && (
                                                 <button
                                                     onClick={() => setSettleAllConfirm({ isOpen: true, staff: st })}
                                                     className="px-4 py-2 bg-primary text-black rounded-lg text-[9px] font-black uppercase tracking-wider cursor-pointer hover:scale-105 active:scale-95 transition-all shadow-lg shadow-primary/20"
@@ -138,30 +143,33 @@ const WalletModal: FC<WalletModalProps> = ({ isOpen, onClose, orders, staff, onS
                                     {/* Orders List */}
                                     <div className="p-3 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2">
                                         {st.activeDebtOrders.map((order: any) => (
-                                            <div key={order.id} className="bg-dark/20 border border-border-subtle rounded-xl p-3 flex items-center justify-between gap-3 hover:border-primary/30 transition-all">
-                                                <div className="flex items-center gap-3">
-                                                    <div className="flex flex-col">
-                                                        <span className="text-[7px] font-black text-text-muted uppercase tracking-widest">ID</span>
-                                                        <span className="text-[10px] font-black text-text-main">#{order.orderNumber || order.id.slice(-6).toUpperCase()}</span>
+                                            <div key={order.id} className="bg-dark/20 border border-border-subtle rounded-xl p-3 flex flex-col gap-2 hover:border-primary/30 transition-all">
+                                                <div className="flex items-center justify-between gap-3">
+                                                    <div className="flex items-center gap-3">
+                                                        <div className="flex flex-col">
+                                                            <span className="text-[7px] font-black text-text-muted uppercase tracking-widest">ID</span>
+                                                            <span className="text-[10px] font-black text-text-main">#{order.orderNumber || order.id.slice(-6).toUpperCase()}</span>
+                                                        </div>
+                                                        <ArrowRight className="size-2.5 text-text-muted/30" />
+                                                        <div className="flex flex-col">
+                                                            <span className="text-[7px] font-black text-text-muted uppercase tracking-widest">Amount</span>
+                                                            <span className="text-[10px] font-black text-primary">{order.total?.toLocaleString()}</span>
+                                                        </div>
                                                     </div>
-                                                    <ArrowRight className="size-2.5 text-text-muted/30" />
-                                                    <div className="flex flex-col">
-                                                        <span className="text-[7px] font-black text-text-muted uppercase tracking-widest">Amount</span>
-                                                        <span className="text-[10px] font-black text-primary">{order.total?.toLocaleString()}</span>
+
+                                                    <div className="flex items-center gap-2">
+                                                        {(role === 'superadmin' || role === 'admin' || role === 'manager' || canAssignStaff) && (
+                                                            <button
+                                                                onClick={() => onSettle(order.id)}
+                                                                className="size-7 flex items-center justify-center bg-primary/10 hover:bg-primary text-primary hover:text-black rounded-lg transition-all cursor-pointer border border-primary/20"
+                                                                title="Settle Order"
+                                                            >
+                                                                <CheckCircle2 className="size-3.5" />
+                                                            </button>
+                                                        )}
                                                     </div>
                                                 </div>
 
-                                                <div className="flex items-center gap-2">
-                                                    {(role === 'superadmin' || role === 'admin' || role === 'manager') && (
-                                                        <button
-                                                            onClick={() => onSettle(order.id)}
-                                                            className="size-7 flex items-center justify-center bg-primary/10 hover:bg-primary text-primary hover:text-black rounded-lg transition-all cursor-pointer border border-primary/20"
-                                                            title="Settle Order"
-                                                        >
-                                                            <CheckCircle2 className="size-3.5" />
-                                                        </button>
-                                                    )}
-                                                </div>
                                             </div>
                                         ))}
                                     </div>

@@ -163,8 +163,13 @@ const OrderListItem = memo(({ order, onStatusChange, onViewDetails }: OrderListI
                 {/* Registry Lifecycle */}
                 <div className="lg:col-span-2 flex flex-col items-end lg:items-start text-right lg:text-left">
                     <span className="text-[7px] lg:text-[9px] text-text-muted font-black uppercase tracking-[0.2em] leading-none mb-1">Registry Time</span>
-                    <div className="flex items-center gap-2 text-[10px] lg:text-xs text-text-muted font-black tracking-widest uppercase leading-none">
+                    <div className="flex flex-wrap items-center justify-end lg:justify-start gap-2 text-[10px] lg:text-xs text-text-muted font-black tracking-widest uppercase leading-none">
                         {formattedTime}
+                        {order.sessionStartDate && (
+                            <span className="text-[8px] text-primary/80 font-black border-l border-border-subtle pl-2">
+                                S: {new Intl.DateTimeFormat('en-US', { month: 'short', day: '2-digit' }).format(order.sessionStartDate?.seconds ? new Date(order.sessionStartDate.seconds * 1000) : (order.sessionStartDate?.toDate ? order.sessionStartDate.toDate() : new Date(order.sessionStartDate)))}
+                            </span>
+                        )}
                         {(status === 'pending' || status === 'verifying' || status === 'waiting_payment') && (
                             <span className="relative flex h-2 w-2">
                                 <span className={`animate-ping absolute inline-flex h-full w-full rounded-full ${status === 'verifying' ? 'bg-yellow-400' : status === 'waiting_payment' ? 'bg-blue-400' : 'bg-red-400'} opacity-75`}></span>

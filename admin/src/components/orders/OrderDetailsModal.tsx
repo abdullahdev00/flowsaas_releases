@@ -65,10 +65,14 @@ export default function OrderDetailsModal({ order: initialOrder, onClose, canAdd
         timeline,
         paymentStatus,
         packagingCharges,
-        paymentMethod
+        paymentMethod,
+        sessionStartDate,
+        riderName,
+        riderRole
     } = order;
 
     const orderDate = createdAt?.seconds ? new Date(createdAt.seconds * 1000) : new Date();
+    const sessionDate = sessionStartDate?.seconds ? new Date(sessionStartDate.seconds * 1000) : (sessionStartDate?.toDate ? sessionStartDate.toDate() : null);
 
     const handlePrint = (type: 'customer' | 'kot' | 'all') => {
         printOrder(order, type);
@@ -160,12 +164,7 @@ export default function OrderDetailsModal({ order: initialOrder, onClose, canAdd
             }
 
             // 4. Update Analytics Vault
-            try {
-                const { updateAnalyticsVault } = await import('../../utils/analytics_vault');
-                await updateAnalyticsVault({ ...order, paymentStatus: newStatus }, order.status, order.status);
-            } catch (aErr) {
-                console.error("Failed to update analytics on payment toggle:", aErr);
-            }
+            // Analytics update is now handled in batch during counter reset.
 
             // 5. Sync history locally as well
             setOrder((prev: any) => ({
@@ -211,7 +210,17 @@ export default function OrderDetailsModal({ order: initialOrder, onClose, canAdd
                                 </span>
                             )}
                         </h2>
-                        <p className="text-text-muted text-[10px] md:text-xs mt-1 font-medium">{new Intl.DateTimeFormat('en-US', { dateStyle: 'medium', timeStyle: 'short' }).format(orderDate)}</p>
+                        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 mt-1">
+                            <p className="text-text-muted text-[10px] md:text-xs font-medium">
+                                {new Intl.DateTimeFormat('en-US', { dateStyle: 'medium', timeStyle: 'short' }).format(orderDate)}
+                            </p>
+                            {sessionDate && (
+                                <span className="text-[9px] font-black text-primary uppercase tracking-widest border-l border-border-subtle pl-2 flex items-center gap-1">
+                                    <Clock size={10} className="mb-0.5" />
+                                    Session: {new Intl.DateTimeFormat('en-US', { dateStyle: 'medium' }).format(sessionDate)}
+                                </span>
+                            )}
+                        </div>
                     </div>
                     <button onClick={onClose} className="size-10 flex items-center justify-center hover:bg-surface-lighter rounded-full text-text-muted hover:text-text-main transition-colors cursor-pointer">
                         <X className="w-5 h-5" />
@@ -354,6 +363,37 @@ export default function OrderDetailsModal({ order: initialOrder, onClose, canAdd
                                             </span>
                                         </div>
                                     </div>
+                                </div>
+                            </section>
+
+                            {/* Staff Assignment */}
+                            <section>
+                                <h3 className="text-[10px] font-black text-indigo-500 uppercase tracking-widest mb-3 flex items-center gap-2">
+                                    <span className="size-1 bg-indigo-500 rounded-full"></span>
+                                    Assignment Protocol
+                                </h3>
+                                <div className="bg-surface-light rounded-2xl p-4 border border-border-subtle">
+                                    {riderName ? (
+                                        <div className="flex items-center gap-3">
+                                            <div className="size-10 rounded-xl bg-indigo-500/10 flex items-center justify-center text-indigo-500 border border-indigo-500/20">
+                                                <User size={18} />
+                                            </div>
+                                            <div>
+                                                <p className="text-[7px] text-text-muted font-black uppercase tracking-widest leading-none mb-1">Assigned Staff</p>
+                                                <div className="flex items-center gap-2">
+                                                    <span className="text-sm font-black text-text-main uppercase tracking-tight">{riderName}</span>
+                                                    <span className="text-[8px] font-black bg-indigo-500/20 text-indigo-400 px-1.5 py-0.5 rounded uppercase tracking-widest">{riderRole || 'Staff'}</span>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    ) : (
+                                        <div className="flex items-center gap-3 opacity-50">
+                                            <div className="size-10 rounded-xl bg-surface-lighter flex items-center justify-center text-text-muted border border-border-subtle">
+                                                <User size={18} className="opacity-30" />
+                                            </div>
+                                            <span className="text-xs font-black text-text-muted uppercase tracking-widest italic">Unassigned Units</span>
+                                        </div>
+                                    )}
                                 </div>
                             </section>
 

@@ -14,11 +14,11 @@ import { useAuth } from '../context/AuthContext';
 import { DispatchHeader } from '../components/dispatch/DispatchHeader';
 import { DispatchGrid } from '../components/dispatch/DispatchGrid';
 import { RiderLedger } from '../components/dispatch/RiderLedger';
-import { updateAnalyticsVault } from '../utils/analytics_vault';
+
 import { useKeyboardShortcuts } from '../hooks/useKeyboardShortcuts';
 import { useSearch } from '../context/SearchContext';
 import { useOrderStore } from '../store/useOrderStore';
-import { useStaffStore } from '../store/useStaffStore';
+import { useStaffStore, ALL_STAFF_ROLES } from '../store/useStaffStore';
 
 export default function Dispatch() {
     const { searchQuery } = useSearch();
@@ -51,8 +51,7 @@ export default function Dispatch() {
 
     useEffect(() => {
         if (canAssignStaff) {
-            const dispatchRoles = ['waiter', 'rider', 'cashier', 'admin', 'manager', 'general_manager', 'superadmin', 'chef'];
-            syncStaff('dispatch', dispatchRoles, { canAssignStaff, staffRoleAccess });
+            syncStaff('dispatch', ALL_STAFF_ROLES, { canAssignStaff, staffRoleAccess });
             return () => unsyncStaff('dispatch');
         } else {
             console.log("[Dispatch] Staff access denied. Skipping staff listener.");
@@ -214,11 +213,15 @@ export default function Dispatch() {
                 updateData.items = (orderData.items || []).map((item: any) => ({ ...item, isServed: true, servedQuantity: item.quantity || 1, servedAt: item.servedAt || new Date(), servedBy: item.servedBy || staffInfo }));
                 if (orderData.riderId && orderData.paymentStatus !== 'paid') {
                     updateData.riderPaymentStatus = 'collected';
-                    await updateDoc(doc(db, 'admins', orderData.riderId.toLowerCase()), { walletBalance: increment(orderData.total || 0) });
+                    const riderRef = doc(db, 'admins', orderData.riderId.toLowerCase());
+                    const riderSnap = await getDoc(riderRef);
+                    if (riderSnap.exists()) {
+                        await updateDoc(riderRef, { walletBalance: increment(orderData.total || 0) });
+                    }
                 } else updateData.riderPaymentStatus = 'settled';
             }
             await updateDoc(orderRef, updateData);
-            updateAnalyticsVault({ id: orderId, ...orderData, status: newStatus }, orderData.status, newStatus).catch(err => console.error(err));
+
         } catch (error: any) { alert(error.message || "Failed to update status."); }
     };
 
@@ -238,8 +241,20 @@ export default function Dispatch() {
                     const lastPaidEntry = [...(order.timeline || [])].reverse().find((t: any) => t.action === 'payment_status_change' && t.value === 'paid');
                     if (lastPaidEntry?.user?.email) targetAdminEmail = lastPaidEntry.user.email.toLowerCase();
                 }
-                await updateDoc(doc(db, 'admins', targetAdminEmail), { walletBalance: increment(isPaid ? amount : -amount) });
-                if (order.riderId && order.riderId.toLowerCase() !== targetAdminEmail) await updateDoc(doc(db, 'admins', order.riderId.toLowerCase()), { walletBalance: increment(isPaid ? -amount : amount) });
+
+                const adminRef = doc(db, 'admins', targetAdminEmail);
+                const adminSnap = await getDoc(adminRef);
+                if (adminSnap.exists()) {
+                    await updateDoc(adminRef, { walletBalance: increment(isPaid ? amount : -amount) });
+                }
+
+                if (order.riderId && order.riderId.toLowerCase() !== targetAdminEmail) {
+                    const riderRef = doc(db, 'admins', order.riderId.toLowerCase());
+                    const riderSnap = await getDoc(riderRef);
+                    if (riderSnap.exists()) {
+                        await updateDoc(riderRef, { walletBalance: increment(isPaid ? -amount : amount) });
+                    }
+                }
             }
         } catch (error) { console.error(error); alert("Failed to update payment."); }
     };

@@ -461,8 +461,8 @@ export default function StaffModal({ isOpen, onClose, editingStaff, categories, 
 
                     {/* Conditional Access Row */}
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                        {/* Delivery Method Access - Only show if POS or Dispatch is selected */}
-                        {(formData.permissions.includes('order-taker') || formData.permissions.includes('dispatch')) && (
+                        {/* Delivery Method Access - Only show if POS, Dispatch, or Kitchen is selected */}
+                        {(formData.permissions.includes('order-taker') || formData.permissions.includes('dispatch') || formData.permissions.includes('kitchen')) && (
                             <div className="space-y-4 animate-in fade-in slide-in-from-top-2">
                                 <div className="flex items-center justify-between">
                                     <h3 className="text-[10px] font-black text-primary uppercase tracking-widest">Delivery Method Access</h3>

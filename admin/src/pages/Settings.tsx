@@ -27,6 +27,7 @@ import {
     ChefHat
 } from 'lucide-react';
 import KitchenSections from '../components/settings/KitchenSections';
+import ResetCounterModal from '../components/settings/ResetCounterModal';
 import BrandingSettings from '../components/settings/BrandingSettings';
 import type { BrandingConfig } from '../components/settings/BrandingSettings';
 import { FeatureToggle, useConfig } from '../context/ConfigContext';
@@ -199,6 +200,8 @@ export default function Settings() {
     const [showCounterResetConfirm, setShowCounterResetConfirm] = useState(false);
     const [tempStatusToggle, setTempStatusToggle] = useState(false);
     const [currentCounter, setCurrentCounter] = useState<number>(0);
+    const [lastResetAt, setLastResetAt] = useState<Date | null>(null);
+    const [vaultEntryExists, setVaultEntryExists] = useState(false);
     const [isResetting, setIsResetting] = useState(false);
     const [maintenancePin, setMaintenancePin] = useState('00-00');
 
@@ -226,7 +229,11 @@ export default function Settings() {
             try {
                 const counterSnap = await getDoc(doc(db, 'settings', 'counters'));
                 if (counterSnap.exists()) {
-                    setCurrentCounter(counterSnap.data().lastOrderNumber || 0);
+                    const data = counterSnap.data();
+                    setCurrentCounter(data.lastOrderNumber || 0);
+                    if (data.lastResetAt) {
+                        setLastResetAt(data.lastResetAt.toDate());
+                    }
                 }
             } catch (err) {
                 console.error("Error fetching counter:", err);
@@ -262,19 +269,77 @@ export default function Settings() {
         fetchBranding();
     }, []);
 
-    const resetCounter = async () => {
+    const onPreviewReport = async (_params: { sessionMode: 'update' | 'new' }) => {
+        try {
+            const counterRef = doc(db, 'settings', 'counters');
+            const counterSnap = await getDoc(counterRef);
+            const counterData = counterSnap.data();
+
+            let startTime = new Date();
+            startTime.setHours(0, 0, 0, 0);
+            if (counterData?.lastResetAt) startTime = counterData.lastResetAt.toDate();
+
+            const { recalculateAnalyticsForRange } = await import('../utils/analytics_vault');
+            // Use a temporary key for preview, saveToVault: false
+            const data = await recalculateAnalyticsForRange(startTime, new Date(), 'preview', false);
+            return data;
+        } catch (err) {
+            console.error("Preview failed:", err);
+            return null;
+        }
+    };
+
+    const resetCounter = async (params: { generateReport: boolean; resetCounter: boolean; sessionMode: 'update' | 'new' }) => {
         setIsResetting(true);
         try {
-            await setDoc(doc(db, 'settings', 'counters'), {
-                lastOrderNumber: 0,
-                updatedAt: serverTimestamp()
-            }, { merge: true });
-            setCurrentCounter(0);
-            setMessage('Order counter reset to 001!');
+            const counterRef = doc(db, 'settings', 'counters');
+            const counterSnap = await getDoc(counterRef);
+            const counterData = counterSnap.data();
+
+            let startTime = new Date();
+            startTime.setHours(0, 0, 0, 0);
+
+            if (counterData?.lastResetAt) {
+                startTime = counterData.lastResetAt.toDate();
+            }
+
+            const endTime = new Date();
+            let dateKey = `${startTime.getFullYear()}-${String(startTime.getMonth() + 1).padStart(2, '0')}-${String(startTime.getDate()).padStart(2, '0')}`;
+
+            // If new session, add timestamp to prevent overwrite
+            if (params.sessionMode === 'new') {
+                const now = new Date();
+                const timeSuffix = `${String(now.getHours()).padStart(2, '0')}${String(now.getMinutes()).padStart(2, '0')}`;
+                dateKey = `${dateKey}_Session_${timeSuffix}`;
+            }
+
+            // 1. Perform Batch Analytics Sync (Shift Closing)
+            if (params.generateReport) {
+                const { recalculateAnalyticsForRange } = await import('../utils/analytics_vault');
+                await recalculateAnalyticsForRange(startTime, endTime, dateKey);
+            }
+
+            // 2. Reset Counter if toggled
+            if (params.resetCounter) {
+                await setDoc(counterRef, {
+                    lastOrderNumber: 0,
+                    lastResetAt: serverTimestamp(),
+                    updatedAt: serverTimestamp()
+                }, { merge: true });
+                setCurrentCounter(0);
+            }
+
+            const activeMsg = params.resetCounter && params.generateReport
+                ? `Shift Closed & Counter Reset! Report synced to ${dateKey}.`
+                : params.resetCounter
+                    ? 'Order sequence reset to #001.'
+                    : `Report generated successfully for ${dateKey}.`;
+
+            setMessage(activeMsg);
             setTimeout(() => setMessage(''), 3000);
         } catch (err) {
-            console.error("Error resetting counter:", err);
-            setMessage('Failed to reset counter.');
+            console.error("Error in counter reset/sync:", err);
+            setMessage('Operation failed. Please try again.');
         } finally {
             setIsResetting(false);
             setShowCounterResetConfirm(false);
@@ -828,7 +893,16 @@ export default function Settings() {
                     </div>
 
                     <button
-                        onClick={() => setShowCounterResetConfirm(true)}
+                        onClick={async () => {
+                            // Check if vault entry already exists for today/session date
+                            let startTime = lastResetAt || new Date();
+                            if (!lastResetAt) startTime.setHours(0, 0, 0, 0);
+
+                            const dateKey = `${startTime.getFullYear()}-${String(startTime.getMonth() + 1).padStart(2, '0')}-${String(startTime.getDate()).padStart(2, '0')}`;
+                            const vaultSnap = await getDoc(doc(db, 'analytics_vault', dateKey));
+                            setVaultEntryExists(vaultSnap.exists());
+                            setShowCounterResetConfirm(true);
+                        }}
                         className="px-6 py-3 bg-red-500/10 hover:bg-red-500 text-red-500 hover:text-white border border-red-500/20 rounded-xl transition-all cursor-pointer text-[10px] font-black uppercase tracking-widest flex items-center gap-2 group"
                     >
                         <RefreshCw className="size-4 group-hover:rotate-180 transition-transform duration-500" />
@@ -1197,15 +1271,15 @@ export default function Settings() {
                 isLoading={saving}
             />
 
-            <ConfirmationModal
+            <ResetCounterModal
                 isOpen={showCounterResetConfirm}
                 onClose={() => setShowCounterResetConfirm(false)}
+                onPreview={onPreviewReport}
                 onConfirm={resetCounter}
-                title="Reset Order Counter?"
-                message={`Are you sure you want to reset the order sequence? Next order will be #001. Current count is ${currentCounter}.`}
-                confirmText="Yes, Reset Now"
                 isLoading={isResetting}
-                variant="danger"
+                currentCount={currentCounter}
+                sessionStart={lastResetAt}
+                entryExists={vaultEntryExists}
             />
         </div>
     );

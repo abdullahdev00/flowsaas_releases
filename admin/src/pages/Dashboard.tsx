@@ -12,7 +12,7 @@ import { useAuth } from '../context/AuthContext';
 
 export default function Dashboard() {
     // 🌍 Shared Stores integration
-    const { orders: storeOrders, loading: storeOrdersLoading, sync: syncOrders, unsync: unsyncOrders, pulseHours, setPulseHours, currentResetTimestamp } = useOrderStore();
+    const { orders: storeOrders, loading: storeOrdersLoading, sync: syncOrders, unsync: unsyncOrders, pulseHours, setPulseHours } = useOrderStore();
     const { products, deals, loading: menuLoading, sync: syncMenu, unsync: syncUnsyncMenu } = useMenuStore();
     const { user, role, permissions, categoryAccess, deliveryMethodAccess } = useAuth();
 
@@ -62,7 +62,13 @@ export default function Dashboard() {
         }).length;
 
         const activeRevenueStatuses = ['completed', 'preparing', 'shipped', 'ready', 'out_for_delivery', 'cooking'];
-        const rollingSales = storeOrders.filter((o: any) => activeRevenueStatuses.includes(o.status)).reduce((sum: number, o: any) => sum + (o.total || 0), 0);
+        const rollingSales = storeOrders
+            .filter((o: any) => {
+                const isPaidStatus = (o.paymentStatus || '').toLowerCase() === 'paid';
+                const isLedger = (o.paymentMethod || '').toLowerCase() === 'ledger';
+                return activeRevenueStatuses.includes(o.status) && (isPaidStatus || isLedger);
+            })
+            .reduce((sum: number, o: any) => sum + (o.total || 0), 0);
 
         // Use Vault for yesterday's stats
         const yesterdaySales = Number(yesterdayStats?.totals?.revenue) || 0;
@@ -92,11 +98,17 @@ export default function Dashboard() {
             highlight: val === maxSeg && val > 0
         }));
 
+        // Total Gross Origination (Attempted)
+        const webGross = storeOrders.filter((o: any) => o.source === 'web-ordering').length;
+        const staffGross = storeOrders.length - webGross;
+
         return {
             revenue: `${rollingSales.toLocaleString('en-US', { minimumFractionDigits: 0 })}`,
             trend: salesTrend >= 0 ? `+${salesTrend}% vs Yesterday` : `${salesTrend}% vs Yesterday`,
             unprocessed: unprocessedPulse,
             volume: storeOrders.length,
+            webGross,
+            staffGross,
             activeNow: activeCount,
             hourlyData: chartData
         };
@@ -164,18 +176,11 @@ export default function Dashboard() {
                             Pulse
                         </div>
                         {[0, 12, 16, 24].map((h) => {
-                            const isDisabled = h === 0 && !currentResetTimestamp;
-                            if (isDisabled && pulseHours === 0) {
-                                // Fallback to 12h if Current was selected but now unavailable
-                                setTimeout(() => setPulseHours(12), 0);
-                            }
                             return (
                                 <button
                                     key={h}
-                                    onClick={() => !isDisabled && setPulseHours(h)}
-                                    disabled={isDisabled}
-                                    className={`px-4 py-2 rounded-xl text-[10px] font-black transition-all ${pulseHours === h ? 'bg-primary text-surface shadow-md' : 'text-text-muted hover:text-text-main'} ${isDisabled ? 'opacity-20 cursor-not-allowed' : 'cursor-pointer'}`}
-                                    title={isDisabled ? "Counter never reset" : ""}
+                                    onClick={() => setPulseHours(h)}
+                                    className={`px-4 py-2 rounded-xl text-[10px] font-black transition-all ${pulseHours === h ? 'bg-primary text-surface shadow-md' : 'text-text-muted hover:text-text-main'} cursor-pointer`}
                                 >
                                     {h === 0 ? 'CUR' : `${h}H`}
                                 </button>
@@ -219,9 +224,9 @@ export default function Dashboard() {
                 <StatCard
                     icon={<Activity size={48} />}
                     iconLabel={<RefreshCw size={16} />}
-                    label="Active Now"
-                    value={stats.activeNow.toString()}
-                    trend="Live Operations"
+                    label="Origination (Gross)"
+                    value={`${stats.staffGross} / ${stats.webGross}`}
+                    trend="Staff / Web Sources"
                     color="primary"
                 />
             </div>

@@ -35,7 +35,7 @@ import { ChargeAdjustmentModal } from '../components/ordertaker/ChargeAdjustment
 import OrderReceipts from '../components/orders/OrderReceipts';
 import { useThermalPrint } from '../hooks/useThermalPrint';
 import { useConfig } from '../context/ConfigContext';
-import { updateAnalyticsVault } from '../utils/analytics_vault';
+
 import { useNotificationStore } from '../store/useNotificationStore';
 import { generateSearchKeywords } from '../utils/search_utils';
 
@@ -44,7 +44,7 @@ import { ShortcutsHelpModal } from '../components/ordertaker/ShortcutsHelpModal'
 import WalletModal from '../components/ordertaker/WalletModal';
 import { useOrderStore } from '../store/useOrderStore';
 import { useMenuStore } from '../store/useMenuStore';
-import { useStaffStore } from '../store/useStaffStore';
+import { useStaffStore, ALL_STAFF_ROLES } from '../store/useStaffStore';
 
 // Types
 import type { MenuItem, Customer, CartItem, OrderType, Variant } from '../components/ordertaker/types';
@@ -86,6 +86,7 @@ export default function OrderTaker() {
     const sync = useOrderStore(state => state.sync);
     const unsync = useOrderStore(state => state.unsync);
     const pulseHours = useOrderStore(state => state.pulseHours);
+    const currentResetTimestamp = useOrderStore(state => state.currentResetTimestamp);
 
     const [showActiveOrdersModal, setShowActiveOrdersModal] = useState(false);
     const [editingOrderId, setEditingOrderId] = useState<string | null>(null);
@@ -129,7 +130,8 @@ export default function OrderTaker() {
         showCartImages: true,
         showWallet: !!canAssignStaff,
         showServeQueue: true,
-        showOutOfStockItems: false
+        showOutOfStockItems: false,
+        showActiveOrdersPrint: true
     });
 
     const [manualAdjustments, setManualAdjustments] = useState<{
@@ -148,7 +150,9 @@ export default function OrderTaker() {
     const [persistentAdjustments, setPersistentAdjustments] = useState(false);
 
     const handleEditOrder = useCallback((o: any) => {
-        if (!canEditOrder) {
+        const isPrivileged = role === 'superadmin' || role === 'admin' || role === 'manager';
+
+        if (!canEditOrder && !isPrivileged) {
             addNotification({ title: 'Access Denied', message: 'You do not have permission to edit orders.', type: 'error' });
             return;
         }
@@ -161,7 +165,7 @@ export default function OrderTaker() {
         setIsPaid(o.paymentStatus === 'paid');
         setPaymentMethod(o.paymentMethod || 'cash');
 
-        // � LOAD ADJUSTMENTS & DISCOUNTS
+        //  LOAD ADJUSTMENTS & DISCOUNTS
         setManualAdjustments({
             tax: o.tax !== undefined ? o.tax : null,
             deliveryFee: o.deliveryFee !== undefined ? o.deliveryFee : null,
@@ -170,7 +174,7 @@ export default function OrderTaker() {
             discountType: o.manualDiscount?.type || 'fixed'
         });
 
-        // �🟢 SYNC CUSTOMER DATA
+        // 🟢 SYNC CUSTOMER DATA
         // If order has a uid, fetch the full customer object to enable Khata/Update Profile
         if (o.uid) {
             getDoc(doc(db, 'users', o.uid)).then(snap => {
@@ -182,9 +186,31 @@ export default function OrderTaker() {
             setSelectedCustomer(null);
         }
 
+        // 🔵 SYNC STAFF ASSIGNMENT
+        if (o.riderId) {
+            const currentStaff = {
+                id: o.riderId,
+                uid: o.riderId,
+                displayName: o.riderName,
+                name: o.riderName,
+                role: o.riderRole || 'waiter'
+            };
+            setPendingStaffAssignment(currentStaff);
+
+            // If the order is already assigned to the current user, set 'Assign to Me' to true
+            if (o.riderId === user?.uid) {
+                setAssignToMe(true);
+            } else {
+                setAssignToMe(false);
+            }
+        } else {
+            setPendingStaffAssignment(null);
+            setAssignToMe(stationConfig.defaultAssignToMe);
+        }
+
         setShowActiveOrdersModal(false);
         setActiveTab('cart');
-    }, []);
+    }, [canEditOrder, addNotification, user?.uid, stationConfig.defaultAssignToMe]);
 
     const clearManualAdjustments = useCallback(() => {
         if (!persistentAdjustments) {
@@ -205,6 +231,39 @@ export default function OrderTaker() {
         setPendingStaffAssignment(null);
         clearManualAdjustments();
     }, [stationConfig.defaultPaymentPaid, stationConfig.defaultPaymentMethod, clearManualAdjustments]);
+
+    const handleClearCart = useCallback(() => {
+        if (editingOrderId && originalOrder) {
+            const hasRestrictedItems = cart.some(i => {
+                const itemKey = i.selectedVariant ? `${i.id}-${i.selectedVariant.id}` : i.id;
+                const originalItem = originalOrder.items?.find((oi: any) =>
+                    (oi.selectedVariant ? `${oi.id}-${oi.selectedVariant.id}` : (oi.id || oi.productId)) === itemKey
+                );
+                if (!originalItem) return false;
+
+                const readyQty = originalItem.readyQuantity || (originalItem.isReady ? originalItem.quantity : 0);
+                const isCommitted = ['cooking', 'ready', 'out_for_delivery'].includes(originalOrder.status);
+
+                // If some items are ready, we can't clear them (floor > 0)
+                if (readyQty > 0) return true;
+
+                // If cooking started and nothing is ready, we still can't clear it (floor = originalQty)
+                if (isCommitted && originalItem.quantity > 0) return true;
+
+                return false;
+            });
+
+            if (hasRestrictedItems) {
+                addNotification({
+                    title: 'Restricted',
+                    message: "Cannot clear cart. Items are in kitchen or partially ready.",
+                    type: 'warning'
+                });
+                return;
+            }
+        }
+        setCart([]);
+    }, [cart, editingOrderId, originalOrder, addNotification]);
 
     const prevOrdersRef = useRef<Record<string, any>>({});
     const configRef = useRef(stationConfig);
@@ -261,6 +320,9 @@ export default function OrderTaker() {
             : stationConfig.activeOrderTypes.filter(type => deliveryMethodAccess.includes(type));
 
         return allOrders.filter((o: any) => {
+            const badStatuses = ['cancelled', 'rejected', 'returned', 'returned_to_kitchen'];
+            if (badStatuses.includes(o.status)) return false;
+
             const matchesStatus = o.status !== 'completed' || o.paymentStatus === 'unpaid';
             const matchesType = allowedTypes.includes(o.deliveryMethod);
             return matchesStatus && matchesType;
@@ -280,10 +342,25 @@ export default function OrderTaker() {
 
     // Waiter-Pilot: Count of orders ready to be served by current user
     const readyOrdersCount = useMemo(() => {
-        return activeOrders.filter(o =>
-            (o.status === 'ready' || o.status === 'out_for_delivery') &&
-            (o.riderId === user?.uid || o.riderId === user?.email)
-        ).length;
+        return activeOrders.filter(o => {
+            const isAssignedToMe = (o.riderId === user?.uid || o.riderId === user?.email) && o.riderId;
+            if (!isAssignedToMe) return false;
+
+            // Only count if there's something left to serve
+            const isFullyServed = o.items?.every((i: any) => i.isServed === true);
+            if (isFullyServed) return false;
+
+            // Count if entire order is ready OR if any unserved item is ready
+            const isOrderReady = (o.status === 'ready' || o.status === 'out_for_delivery');
+            const hasUnservedReadyItems = o.items?.some((i: any) => {
+                const total = i.quantity || 1;
+                const served = i.servedQuantity || 0;
+                const ready = i.isReady ? total : (i.readyQuantity || 0);
+                return ready > served;
+            });
+
+            return isOrderReady || hasUnservedReadyItems;
+        }).length;
     }, [activeOrders, user, stationConfig.readyNotifications]);
 
     // KEYBOARD SHORTCUTS IMPLEMENTATION
@@ -456,18 +533,36 @@ export default function OrderTaker() {
                 const adminRef = doc(db, 'admins', targetAdminEmail);
 
                 // Admin gets the cash
-                await updateDoc(adminRef, {
-                    walletBalance: increment(amount)
-                });
+                const adminSnap = await getDoc(adminRef);
+                if (adminSnap.exists()) {
+                    await updateDoc(adminRef, {
+                        walletBalance: increment(amount)
+                    });
+                } else {
+                    console.warn(`Admin document for ${targetAdminEmail} not found. Skipping wallet balance update.`);
+                }
 
                 // Clear staff debt
                 if (order.riderId && order.riderId.toLowerCase() !== targetAdminEmail) {
                     const riderRef = doc(db, 'admins', order.riderId.toLowerCase());
-                    await updateDoc(riderRef, {
-                        walletBalance: increment(-amount)
-                    });
+                    const riderSnap = await getDoc(riderRef);
+                    if (riderSnap.exists()) {
+                        await updateDoc(riderRef, {
+                            walletBalance: increment(-amount)
+                        });
+                    } else {
+                        console.warn(`Rider document for ${order.riderId} not found. Skipping wallet balance adjustment.`);
+                    }
                 }
             }
+            // 3. Update Analytics Vault
+            try {
+                // We pass the updated state (paid) and the previous state (order)
+
+            } catch (aErr) {
+                console.error("Analytics update failed during settlement:", aErr);
+            }
+
             addNotification({ title: 'Payment Settled', message: `${amount.toLocaleString()} received.`, type: 'success' });
         } catch (error) {
             console.error("Settlement failed:", error);
@@ -493,7 +588,7 @@ export default function OrderTaker() {
         const anyAssignmentEnabled = stationConfig.assignStaffDineIn || stationConfig.assignStaffPickup || stationConfig.assignStaffDelivery;
 
         if (canAssignStaff && anyAssignmentEnabled) {
-            syncStaff('order-taker', ['waiter', 'rider', 'cashier', 'admin', 'manager', 'general_manager', 'superadmin', 'chef'], { canAssignStaff, staffRoleAccess });
+            syncStaff('order-taker', ALL_STAFF_ROLES, { canAssignStaff, staffRoleAccess: staffRoleAccess || [] });
             return () => unsyncStaff('order-taker');
         } else {
             unsyncStaff('order-taker');
@@ -716,16 +811,62 @@ export default function OrderTaker() {
 
 
     const updateQuantity = useCallback((key: string, delta: number) => {
-        setCart(prev => prev.map(i => {
-            if ((i.selectedVariant ? `${i.id}-${i.selectedVariant.id}` : i.id) === key) {
-                const config = i.selectedVariant?.inventoryConfig || i.inventoryConfig;
-                const stock = config?.currentStock ?? 999;
-                if (delta > 0 && (config?.mode === 'stock' || config?.mode === 'ready') && i.quantity >= stock) { setAlertModal({ isOpen: true, title: 'Limit Exceeded', message: `Only ${stock} in stock!`, type: 'warning' }); return i; }
-                return { ...i, quantity: Math.max(0, i.quantity + delta) };
+        const item = cart.find(i => (i.selectedVariant ? `${i.id}-${i.selectedVariant.id}` : i.id) === key);
+        if (!item) return;
+
+        // [EDIT RESTRICTION LOGIC] - Managers/Admins can override restrictions
+        const isManagement = role === 'superadmin' || role === 'admin' || role === 'manager';
+        if (editingOrderId && originalOrder && !isManagement) {
+            const originalItem = originalOrder.items?.find((oi: any) =>
+                (oi.selectedVariant ? `${oi.id}-${oi.selectedVariant.id}` : (oi.id || oi.productId)) === key
+            );
+
+            if (originalItem) {
+                const readyQty = originalItem.readyQuantity || (originalItem.isReady ? originalItem.quantity : 0);
+                const isCommitted = ['cooking', 'ready', 'out_for_delivery'].includes(originalOrder.status);
+                const originalQty = originalItem.quantity || 0;
+
+                if (delta < 0) {
+                    const newQty = item.quantity + delta;
+
+                    // Rule 1: Cannot go below ready quantity (e.g., if 2/3 are ready, floor is 2)
+                    if (newQty < readyQty) {
+                        addNotification({
+                            title: 'Restricted',
+                            message: `Cannot decrease below ready quantity (${readyQty}).`,
+                            type: 'warning'
+                        });
+                        return;
+                    }
+
+                    // Rule 2: If cooking has started but NOTHING is ready yet, cannot decrease at all
+                    if (isCommitted && readyQty === 0 && newQty < originalQty) {
+                        addNotification({
+                            title: 'Restricted',
+                            message: `Cooking has started. Cannot decrease items that are not ready yet.`,
+                            type: 'warning'
+                        });
+                        return;
+                    }
+                }
             }
-            return i;
-        }).filter(i => i.quantity > 0));
-    }, []);
+        }
+
+        setCart(prev => {
+            return prev.map(i => {
+                if ((i.selectedVariant ? `${i.id}-${i.selectedVariant.id}` : i.id) === key) {
+                    const config = i.selectedVariant?.inventoryConfig || i.inventoryConfig;
+                    const stock = config?.currentStock ?? 999;
+                    if (delta > 0 && (config?.mode === 'stock' || config?.mode === 'ready') && i.quantity >= stock) {
+                        setAlertModal({ isOpen: true, title: 'Limit Exceeded', message: `Only ${stock} in stock!`, type: 'warning' });
+                        return i;
+                    }
+                    return { ...i, quantity: Math.max(0, i.quantity + delta) };
+                }
+                return i;
+            }).filter(i => i.quantity > 0);
+        });
+    }, [cart, editingOrderId, originalOrder, addNotification]);
 
 
     const subtotal = useMemo(() => cart.reduce((acc, i) => acc + (i.price * i.quantity), 0), [cart]);
@@ -939,7 +1080,7 @@ export default function OrderTaker() {
 
         try {
             const staff = {
-                uid: user?.uid || 'unknown',
+                uid: user?.email?.toLowerCase() || user?.uid || 'unknown', // Use email as primary key for admins collection compatibility
                 name: name || user?.displayName || user?.email?.split('@')[0] || 'Staff',
                 email: user?.email || 'N/A',
                 role: role || 'waiter'
@@ -1016,6 +1157,9 @@ export default function OrderTaker() {
                     type: manualAdjustments.discountType
                 },
                 paymentStatus: isPaid ? 'paid' : (paymentMethod === 'ledger' ? 'ledger' : 'unpaid'),
+                paymentTiming: originalOrder?.paymentTiming || 'after',
+                sessionStartDate: currentResetTimestamp || null,
+                createdAt: editingOrderId ? originalOrder?.createdAt : serverTimestamp(),
                 paymentMethod,
                 deliveryMethod: orderType,
                 tableNumber: orderType === 'dine_in' ? tableNumber : null,
@@ -1024,15 +1168,20 @@ export default function OrderTaker() {
             };
 
             // Staff Assignment (Automatic or Manual)
-            if (activeStaff && activeStaff.id) {
-                (baseOrderData as any).riderId = activeStaff.id;
-                (baseOrderData as any).riderName = activeStaff.displayName || activeStaff.name;
-                (baseOrderData as any).riderRole = activeStaff.role;
-            } else if (assignToMe) {
+            if (assignToMe) {
                 (baseOrderData as any).riderId = staff.uid;
                 (baseOrderData as any).riderName = staff.name;
                 (baseOrderData as any).riderRole = staff.role;
+            } else if (activeStaff && activeStaff.id) {
+                (baseOrderData as any).riderId = activeStaff.id;
+                (baseOrderData as any).riderName = activeStaff.displayName || activeStaff.name;
+                (baseOrderData as any).riderRole = activeStaff.role;
             }
+
+            // [Assignment Tracking] Track who actually processed/assigned this order
+            (baseOrderData as any).assignedById = staff.uid;
+            (baseOrderData as any).assignedByName = staff.name;
+            (baseOrderData as any).assignedByEmail = staff.email;
 
             // Trigger Print & Clear UI (After confirmed number)
             const sR = printSettings.receipt[orderType as keyof typeof printSettings.receipt];
@@ -1130,7 +1279,22 @@ export default function OrderTaker() {
             const saveToDb = async () => {
                 try {
                     const orderSnapshot = orderRef;
-                    const finalOrderData = { ...baseOrderData, orderNumber: confirmedNumber, status: settings?.orderVerification?.staff ? 'verifying' : 'pending', source: 'order-taker-pos', processedBy: staff };
+
+                    // SMART STATUS LOGIC: 
+                    // If editing and items haven't changed, keep the previous status.
+                    // This prevents "Completed" orders from jumping back to "Pending" just because of a payment toggle.
+                    let targetStatus = settings?.orderVerification?.staff ? 'verifying' : 'pending';
+
+                    if (editingOrderId && originalOrder) {
+                        const itemsStructure = (list: any[]) => JSON.stringify(list.map(i => ({ id: i.id, q: i.quantity, v: i.selectedVariant?.id })));
+                        const itemsChanged = itemsStructure(baseOrderData.items) !== itemsStructure(originalOrder.items || []);
+
+                        if (!itemsChanged) {
+                            targetStatus = originalOrder.status;
+                        }
+                    }
+
+                    const finalOrderData = { ...baseOrderData, orderNumber: confirmedNumber, status: targetStatus, source: 'order-taker-pos', processedBy: staff };
 
                     const timelineUser = {
                         uid: staff.uid,
@@ -1157,10 +1321,10 @@ export default function OrderTaker() {
                             note: paymentChanged ? (isPaid ? 'Paid at Counter' : 'Reversed to Unpaid') : ''
                         }];
                         await updateDoc(orderSnapshot, { ...finalOrderData, timeline: arrayUnion(...timelineEntries) });
-                        updateAnalyticsVault(finalOrderData, originalOrder || null, finalOrderData.status).catch(() => { });
+
                     } else {
                         await setDoc(orderSnapshot, { ...finalOrderData, createdAt: serverTimestamp(), timeline: initialTimeline });
-                        updateAnalyticsVault(finalOrderData, null, finalOrderData.status).catch(() => { });
+
                     }
 
                     addNotification({
@@ -1245,7 +1409,7 @@ export default function OrderTaker() {
                 <div className={`flex-1 lg:flex-none w-full lg:w-auto bg-surface rounded-2xl lg:rounded-[2.5rem] border border-border-subtle flex flex-col overflow-hidden shadow-2xl relative ${activeTab === 'menu' ? 'hidden lg:flex' : 'flex'}`}>
                     <CartSection
                         cart={cart}
-                        setCart={setCart}
+                        onClearCart={handleClearCart}
                         updateQuantity={updateQuantity}
                         addToCart={addToCart}
                         orderType={orderType}
@@ -1269,6 +1433,8 @@ export default function OrderTaker() {
                         stationConfig={stationConfig}
                         assignToMe={assignToMe}
                         setAssignToMe={setAssignToMe}
+                        pendingStaffAssignment={pendingStaffAssignment}
+                        onChangeStaff={() => setShowAssignStaffModal(true)}
                         onOpenAdjustments={() => setShowChargeAdjustmentModal(true)}
                         isManualTax={manualAdjustments.tax !== null}
                         isManualDelivery={manualAdjustments.deliveryFee !== null}

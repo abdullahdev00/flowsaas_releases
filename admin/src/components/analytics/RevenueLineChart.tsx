@@ -17,15 +17,25 @@ interface DataPoint {
     cash: number;
     online: number;
     ledger: number;
-    dineIn: number;
-    delivery: number;
     takeaway: number;
+    kiosk: number;
+    dineInRev: number;
+    deliveryRev: number;
+    takeawayRev: number;
+    kioskRev: number;
+    paidRev: number;
+    unpaidRev: number;
+    webOrders: number;
+    staffOrders: number;
+    completedCount: number;
+    cancelledCount: number;
+    rejectedCount: number;
     [key: string]: any;
 }
 
 interface RevenueLineChartProps {
     data: DataPoint[];
-    mode?: 'performance' | 'liquidity' | 'logistics';
+    mode?: 'performance' | 'liquidity' | 'logistics' | 'segmentation' | 'settlement' | 'origination' | 'status';
 }
 
 export default function RevenueLineChart({ data, mode = 'performance' }: RevenueLineChartProps) {
@@ -80,6 +90,26 @@ export default function RevenueLineChart({ data, mode = 'performance' }: Revenue
                             <stop offset="5%" stopColor="#3b82f6" stopOpacity={0.3} />
                             <stop offset="95%" stopColor="#3b82f6" stopOpacity={0} />
                         </linearGradient>
+                        <linearGradient id="colorPink" x1="0" y1="0" x2="0" y2="1">
+                            <stop offset="5%" stopColor="#ec4899" stopOpacity={0.3} />
+                            <stop offset="95%" stopColor="#ec4899" stopOpacity={0} />
+                        </linearGradient>
+                        <linearGradient id="colorIndigo" x1="0" y1="0" x2="0" y2="1">
+                            <stop offset="5%" stopColor="#6366f1" stopOpacity={0.3} />
+                            <stop offset="95%" stopColor="#6366f1" stopOpacity={0} />
+                        </linearGradient>
+                        <linearGradient id="colorPurple" x1="0" y1="0" x2="0" y2="1">
+                            <stop offset="5%" stopColor="#a855f7" stopOpacity={0.3} />
+                            <stop offset="95%" stopColor="#a855f7" stopOpacity={0} />
+                        </linearGradient>
+                        <linearGradient id="colorRed" x1="0" y1="0" x2="0" y2="1">
+                            <stop offset="5%" stopColor="#ef4444" stopOpacity={0.3} />
+                            <stop offset="95%" stopColor="#ef4444" stopOpacity={0} />
+                        </linearGradient>
+                        <linearGradient id="colorCyan" x1="0" y1="0" x2="0" y2="1">
+                            <stop offset="5%" stopColor="#06b6d4" stopOpacity={0.3} />
+                            <stop offset="95%" stopColor="#06b6d4" stopOpacity={0} />
+                        </linearGradient>
                     </defs>
 
                     <CartesianGrid
@@ -128,7 +158,39 @@ export default function RevenueLineChart({ data, mode = 'performance' }: Revenue
                         <>
                             <Area name="Dining" type="monotone" dataKey="dineIn" stroke="#10b981" strokeWidth={3} fillOpacity={1} fill="url(#colorGreen)" animationDuration={1000} />
                             <Area name="Delivery" type="monotone" dataKey="delivery" stroke="#6366f1" strokeWidth={3} fillOpacity={1} fill="url(#colorBlue)" animationDuration={1500} />
+                            <Area name="Kiosk/Web" type="monotone" dataKey="kiosk" stroke="#ec4899" strokeWidth={2} fillOpacity={1} fill="url(#colorPink)" animationDuration={1800} />
                             <Line name="Pickup" type="monotone" dataKey="takeaway" stroke="#f59e0b" strokeWidth={2} strokeDasharray="3 3" animationDuration={2000} />
+                        </>
+                    )}
+
+                    {mode === 'segmentation' && (
+                        <>
+                            <Area name="Dine-in Rev" type="monotone" dataKey="dineInRev" stroke="#10b981" strokeWidth={3} fillOpacity={1} fill="url(#colorGreen)" animationDuration={1000} />
+                            <Area name="Delivery Rev" type="monotone" dataKey="deliveryRev" stroke="#6366f1" strokeWidth={3} fillOpacity={1} fill="url(#colorIndigo)" animationDuration={1500} />
+                            <Area name="Kiosk Rev" type="monotone" dataKey="kioskRev" stroke="#ec4899" strokeWidth={2} fillOpacity={1} fill="url(#colorPink)" animationDuration={1800} />
+                            <Area name="Pickup Rev" type="monotone" dataKey="takeawayRev" stroke="#f59e0b" strokeWidth={2} fillOpacity={1} fill="url(#colorOrange)" animationDuration={2000} />
+                        </>
+                    )}
+
+                    {mode === 'settlement' && (
+                        <>
+                            <Area name="Paid Rev" type="monotone" dataKey="paidRev" stroke="#10b981" strokeWidth={3} fillOpacity={1} fill="url(#colorGreen)" animationDuration={1000} />
+                            <Area name="Unpaid/Pending" type="monotone" dataKey="unpaidRev" stroke="#ef4444" strokeWidth={2} fillOpacity={1} fill="url(#colorRed)" animationDuration={1500} />
+                        </>
+                    )}
+
+                    {mode === 'origination' && (
+                        <>
+                            <Area name="Web Portal" type="monotone" dataKey="webOrders" stroke="#06b6d4" strokeWidth={3} fillOpacity={1} fill="url(#colorCyan)" animationDuration={1000} />
+                            <Area name="Staff Entry" type="monotone" dataKey="staffOrders" stroke="#a855f7" strokeWidth={2} fillOpacity={1} fill="url(#colorPurple)" animationDuration={1500} />
+                        </>
+                    )}
+
+                    {mode === 'status' && (
+                        <>
+                            <Area name="Completed" type="monotone" dataKey="completedCount" stroke="#10b981" strokeWidth={3} fillOpacity={1} fill="url(#colorGreen)" animationDuration={1000} />
+                            <Area name="Cancelled" type="monotone" dataKey="cancelledCount" stroke="#ef4444" strokeWidth={2} fillOpacity={1} fill="url(#colorRed)" animationDuration={1500} />
+                            <Area name="Rejected/Returned" type="monotone" dataKey="rejectedCount" stroke="#f59e0b" strokeWidth={2} fillOpacity={1} fill="url(#colorOrange)" animationDuration={2000} />
                         </>
                     )}
                 </AreaChart>

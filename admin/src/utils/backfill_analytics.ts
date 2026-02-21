@@ -72,12 +72,15 @@ export const syncVaultDates = async (
 
             if (!dailyAggregates[dateId]) {
                 dailyAggregates[dateId] = {
-                    metadata: { date: dateId, lastUpdated: Timestamp.now(), isVerified: false },
-                    totals: { revenue: 0, orderCount: 0, discount: 0, tax: 0, cost: 0, profit: 0, netAmount: 0 },
+                    metadata: { date: dateId, lastUpdated: Timestamp.now(), isVerified: true },
+                    totals: { revenue: 0, orderCount: 0, discount: 0, tax: 0, cost: 0, profit: 0, netAmount: 0, delivery: 0, packaging: 0 },
                     breakdowns: {
                         status: {},
                         payment: {},
-                        method: {}
+                        payment_revenue: {},
+                        method: {},
+                        method_revenue: {},
+                        hourly: {}
                     },
                     insights: {
                         items: {},
@@ -88,26 +91,95 @@ export const syncVaultDates = async (
             }
 
             const agg = dailyAggregates[dateId];
-            const status = data.status || 'pending';
-            const method = data.deliveryMethod || 'dine_in';
-            const payment = data.paymentMethod || 'cash';
+            const status = (data.status || 'pending').toLowerCase();
+            const method = (data.deliveryMethod || 'pickup').toLowerCase();
+            const payment = (data.paymentMethod || 'cash').toLowerCase();
+            const payStatus = (data.paymentStatus || 'unpaid').toLowerCase();
+            const source = (data.source || '').toLowerCase();
+            const hour = date.getHours();
 
+            // Status Breakdown (Daily)
             agg.breakdowns.status[status] = (agg.breakdowns.status[status] || 0) + 1;
 
-            if (status === 'completed') {
-                agg.totals.orderCount++;
-                agg.totals.revenue += (data.total || 0);
-                agg.totals.discount += (data.discount || 0);
-                agg.totals.tax += (data.tax || 0);
+            // Hourly Initialization
+            if (!agg.breakdowns.hourly[hour]) {
+                agg.breakdowns.hourly[hour] = {
+                    orders: 0, revenue: 0, profit: 0,
+                    cash: 0, online: 0, ledger: 0,
+                    dineIn: 0, delivery: 0, takeaway: 0, kiosk: 0,
+                    dineInRev: 0, deliveryRev: 0, takeawayRev: 0, kioskRev: 0,
+                    paidRev: 0, unpaidRev: 0,
+                    webOrders: 0, staffOrders: 0,
+                    completedCount: 0, cancelledCount: 0, rejectedCount: 0,
+                    discount: 0
+                };
+            }
+            const hr = agg.breakdowns.hourly[hour];
 
-                const netAmount = (data.total || 0) - ((data.tax || 0) + (data.deliveryFee || 0) + (data.packagingCharges || 0));
+            // 1. Status Tracking (Hourly)
+            if (status === 'completed') hr.completedCount++;
+            else if (status === 'cancelled') hr.cancelledCount++;
+            else if (['rejected', 'returned'].includes(status)) hr.rejectedCount++;
+
+            const isAccounted = !['cancelled', 'rejected', 'returned'].includes(status);
+
+            if (isAccounted) {
+                const total = data.total || 0;
+                const disc = data.discount || 0;
+                const tax = data.tax || 0;
+                const delFee = data.deliveryFee || 0;
+                const pkgCharge = data.packagingCharges || 0;
+
+                agg.totals.orderCount++;
+                agg.totals.revenue += total;
+                agg.totals.discount += disc;
+                agg.totals.tax += tax;
+                agg.totals.delivery += delFee;
+                agg.totals.packaging += pkgCharge;
+
+                const netAmount = total - (tax + delFee + pkgCharge);
                 agg.totals.netAmount += netAmount;
 
-                agg.breakdowns.method[method] = (agg.breakdowns.method[method] || 0) + 1;
-                agg.breakdowns.payment[payment] = (agg.breakdowns.payment[payment] || 0) + 1;
+                // Hourly Totals
+                hr.orders++;
+                hr.revenue += total;
+                hr.discount += disc;
 
+                // Settlement & Liquidity
+                agg.breakdowns.payment[payment] = (agg.breakdowns.payment[payment] || 0) + 1;
+                agg.breakdowns.payment_revenue[payment] = (agg.breakdowns.payment_revenue[payment] || 0) + total;
+
+                if (payStatus === 'paid' || payStatus === 'ledger') hr.paidRev += total;
+                else hr.unpaidRev += total;
+
+                if (payment === 'cash') hr.cash += total;
+                else if (payment === 'ledger') hr.ledger += total;
+                else hr.online += total;
+
+                // Logistics & Segmentation (Daily & Hourly)
+                agg.breakdowns.method[method] = (agg.breakdowns.method[method] || 0) + 1;
+                agg.breakdowns.method_revenue[method] = (agg.breakdowns.method_revenue[method] || 0) + total;
+
+                if (method.includes('dine')) {
+                    hr.dineIn++;
+                    hr.dineInRev += total;
+                } else if (method.includes('delivery')) {
+                    hr.delivery++;
+                    hr.deliveryRev += total;
+                } else if (source.includes('kiosk') || method.includes('kiosk')) {
+                    hr.kiosk++;
+                    hr.kioskRev += total;
+                } else {
+                    hr.takeaway++;
+                    hr.takeawayRev += total;
+                }
+
+                // Origination
+                if (source === 'web-ordering') hr.webOrders++;
+                else hr.staffOrders++;
+
+                let orderCost = 0;
                 if (data.items) {
-                    let orderCost = 0;
                     data.items.forEach((item: any) => {
                         const variantId = item.selectedVariant?.id || '';
                         const itemKey = variantId ? `${item.id}-${variantId}` : item.id;
@@ -117,7 +189,6 @@ export const syncVaultDates = async (
 
                         const itemRevenue = (item.price || 0) * (item.quantity || 1);
 
-                        // Cost Fallback
                         let cp = item.costPrice || item.selectedVariant?.costPrice;
                         if (cp === undefined) {
                             const master = productsMap[item.id] || dealsMap[item.id];
@@ -136,13 +207,7 @@ export const syncVaultDates = async (
                         orderCost += itemCost;
 
                         if (!agg.insights.items[itemKey]) {
-                            agg.insights.items[itemKey] = {
-                                name: displayName,
-                                qty: 0,
-                                revenue: 0,
-                                cost: 0,
-                                profit: 0
-                            };
+                            agg.insights.items[itemKey] = { name: displayName, qty: 0, revenue: 0, cost: 0, profit: 0 };
                         }
                         agg.insights.items[itemKey].qty += (item.quantity || 1);
                         agg.insights.items[itemKey].revenue += itemRevenue;
@@ -152,10 +217,12 @@ export const syncVaultDates = async (
                         agg.insights.categories_revenue[categoryId] = (agg.insights.categories_revenue[categoryId] || 0) + itemRevenue;
                         agg.insights.categories_profit[categoryId] = (agg.insights.categories_profit[categoryId] || 0) + itemProfit;
                     });
-
-                    agg.totals.cost += orderCost;
-                    agg.totals.profit += (netAmount - orderCost);
                 }
+
+                const profitValue = netAmount - orderCost;
+                agg.totals.cost += orderCost;
+                agg.totals.profit += profitValue;
+                hr.profit += profitValue;
             }
         });
 

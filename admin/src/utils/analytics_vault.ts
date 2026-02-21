@@ -1,108 +1,227 @@
 import { db } from '../firebase';
-import { doc, setDoc, updateDoc, increment, serverTimestamp } from 'firebase/firestore';
+import { collection, query, where, getDocs, Timestamp, doc, setDoc, serverTimestamp } from 'firebase/firestore';
 
 /**
- * Utility to update the daily analytics snapshot in 'analytics_vault'.
- * Counts revenue if order is COMPLETED OR PAID (and not cancelled/returned).
+ * Utility to update the daily analytics snapshot.
+ * Incremental updates are disabled to save on Firestore writes.
  */
-export const updateAnalyticsVault = async (order: any, oldOrderOrStatus: any | string | null, newStatus: string, forcedDate?: string) => {
+export const updateAnalyticsVault = async (_order: any, _oldOrderOrStatus: any | string | null, _newStatus: string, _forcedDate?: string) => {
+    // DISBLED: Incremental updates are costly. 
+    // Analytics are now recalculated in batch during counter reset.
+    return;
+};
+
+/**
+ * Batch recalculates analytics for a specific time range by scanning all orders.
+ * This is the new "Source of Truth" for analytics.
+ */
+export const recalculateAnalyticsForRange = async (startTime: Date, endTime: Date, vaultKey: string, saveToVault: boolean = true) => {
     try {
-        let today = forcedDate;
-        if (!today) {
-            const now = new Date();
-            today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
-        }
+        console.log(`[Analytics] Syncing range: ${startTime.toLocaleString()} to ${endTime.toLocaleString()} into vault key: ${vaultKey}`);
 
-        const vaultRef = doc(db, 'analytics_vault', today);
-        await setDoc(vaultRef, { metadata: { date: today, lastUpdated: serverTimestamp(), isVerified: false } }, { merge: true });
+        const q = query(
+            collection(db, 'orders'),
+            where('createdAt', '>=', Timestamp.fromDate(startTime)),
+            where('createdAt', '<=', Timestamp.fromDate(endTime))
+        );
 
-        const updates: any = {};
+        const snapshot = await getDocs(q);
+        const orders = snapshot.docs.map(d => ({ id: d.id, ...d.data() } as any));
 
-        // Resolve Old and New States
-        const oldOrder = typeof oldOrderOrStatus === 'object' ? oldOrderOrStatus : null;
-        const oldStatus = oldOrder ? oldOrder.status : (typeof oldOrderOrStatus === 'string' ? oldOrderOrStatus : order.status);
-        const oldPaymentStatus = oldOrder ? oldOrder.paymentStatus : (order.paymentStatus); // Fallback to current if only status changed
-
-        const checkAccounted = (status: string, payStatus: string) => {
-            const isFinished = status === 'completed';
-            const isPaid = payStatus === 'paid';
-            const isBadStatus = ['cancelled', 'rejected', 'returned'].includes(status);
-            return (isFinished || isPaid) && !isBadStatus;
+        // 2. Initialize Aggregate State
+        const data: any = {
+            metadata: {
+                date: vaultKey,
+                syncRange: {
+                    start: Timestamp.fromDate(startTime),
+                    end: Timestamp.fromDate(endTime)
+                },
+                lastUpdated: serverTimestamp(),
+                isVerified: true,
+                orderCount: orders.length
+            },
+            totals: {
+                revenue: 0,
+                netAmount: 0,
+                tax: 0,
+                delivery: 0,
+                packaging: 0,
+                cost: 0,
+                profit: 0,
+                orderCount: 0
+            },
+            breakdowns: {
+                status: {},
+                payment: {},
+                payment_revenue: {},
+                method: {},
+                method_revenue: {},
+                hourly: {} // NEW: Track performance by hour
+            },
+            insights: {
+                items: {},
+                categories_revenue: {},
+                categories_profit: {}
+            }
         };
 
-        const wasAccounted = checkAccounted(oldStatus, oldPaymentStatus);
-        const isNowAccounted = checkAccounted(newStatus, order.paymentStatus);
+        const checkAccounted = (status: string | null) => {
+            if (!status) return false;
+            const s = status.toLowerCase();
+            // Count any order that hasn't been cancelled or rejected
+            return !['cancelled', 'rejected', 'returned'].includes(s);
+        };
 
-        // 1. Status Breakdown Logic (Purely status based)
-        if (oldStatus !== newStatus) {
-            if (oldStatus) updates[`breakdowns.status.${oldStatus}`] = increment(-1);
-            updates[`breakdowns.status.${newStatus}`] = increment(1);
-        }
+        // 3. Aggregate Logic
+        orders.forEach(o => {
+            const status = (o.status || 'pending').toLowerCase();
+            const payStatus = (o.paymentStatus || 'unpaid').toLowerCase();
+            const payMethod = (o.paymentMethod || 'cash').toLowerCase();
+            const delMethod = (o.deliveryMethod || 'pickup').toLowerCase();
+            const source = (o.source || '').toLowerCase();
+            const createdAt = o.createdAt instanceof Timestamp ? o.createdAt.toDate() : new Date((o.createdAt?.seconds || 0) * 1000);
+            const hour = createdAt.getHours();
 
-        // 2. HELPER: Function to build atomic increments
-        const applyOrderImpact = (o: any, multiplier: number) => {
-            updates['totals.revenue'] = increment((o.total || 0) * multiplier);
-            updates['totals.orderCount'] = increment(1 * multiplier);
-            updates['totals.tax'] = increment((o.tax || 0) * multiplier);
-            updates['totals.delivery'] = increment((o.deliveryFee || 0) * multiplier);
-            updates['totals.packaging'] = increment((o.packagingCharges || 0) * multiplier);
+            // Financial Eligibility: Paid OR Ledger (Credit)
+            const isFinanciallyAccounted = payStatus === 'paid' || payMethod === 'ledger';
 
-            const netAmount = (o.total || 0) - ((o.tax || 0) + (o.deliveryFee || 0) + (o.packagingCharges || 0));
-            updates['totals.netAmount'] = increment(netAmount * multiplier);
+            // Daily Status Tracking (Attempted)
+            data.breakdowns.status[status] = (data.breakdowns.status[status] || 0) + 1;
 
-            let totalOrderCost = 0;
-            const paymentMethod = o.paymentMethod || 'cash';
-            const deliveryMethod = o.deliveryMethod || 'pickup';
+            // Initialize Hourly if not exists
+            if (!data.breakdowns.hourly[hour]) {
+                data.breakdowns.hourly[hour] = {
+                    orders: 0, revenue: 0, profit: 0,
+                    cash: 0, online: 0, ledger: 0,
+                    dineIn: 0, delivery: 0, takeaway: 0, kiosk: 0,
+                    dineInRev: 0, deliveryRev: 0, takeawayRev: 0, kioskRev: 0,
+                    paidRev: 0, unpaidRev: 0,
+                    webOrders: 0, staffOrders: 0,
+                    completedCount: 0, cancelledCount: 0, rejectedCount: 0,
+                    discount: 0
+                };
+            }
+            const hr = data.breakdowns.hourly[hour];
 
-            if (multiplier > 0) {
-                updates[`breakdowns.payment.${paymentMethod}`] = increment(1);
-                updates[`breakdowns.method.${deliveryMethod}`] = increment(1);
+            // 1. Status Tracking (Hourly & Daily)
+            if (status === 'completed') hr.completedCount++;
+            else if (status === 'cancelled') hr.cancelledCount++;
+            else if (['rejected', 'returned'].includes(status)) hr.rejectedCount++;
+
+            // Increment Total Attempted Orders (Gross Count) Daily & Hourly
+            data.totals.orderCount += 1;
+            hr.orders += 1;
+
+            // Origination (Hourly & Daily) - Count for ALL attempted orders
+            if (source === 'web-ordering') hr.webOrders++;
+            else hr.staffOrders++;
+
+            // Logistics Tracking (Hourly & Daily) - Count for ALL attempted orders
+            data.breakdowns.method[delMethod] = (data.breakdowns.method[delMethod] || 0) + 1;
+            if (delMethod.includes('dine')) {
+                hr.dineIn++;
+            } else if (delMethod.includes('delivery')) {
+                hr.delivery++;
+            } else if (source.includes('kiosk') || delMethod.includes('kiosk')) {
+                hr.kiosk++;
             } else {
-                updates[`breakdowns.payment.${paymentMethod}`] = increment(-1);
-                updates[`breakdowns.method.${deliveryMethod}`] = increment(-1);
+                hr.takeaway++;
             }
 
-            o.items?.forEach((item: any) => {
-                const variantId = item.selectedVariant?.id || '';
-                const itemKey = variantId ? `${item.id}-${variantId}` : item.id;
-                const categoryId = item.category;
-                const itemRevenue = (item.price || 0) * (item.quantity || 1);
-                const cp = item.costPrice || item.selectedVariant?.costPrice || 0;
-                const itemCost = cp * (item.quantity || 1);
-                const itemProfit = itemRevenue - itemCost;
-                totalOrderCost += itemCost;
+            const total = o.total || 0;
+            const disc = o.discount || 0;
+            const tax = o.tax || 0;
+            const delFee = o.deliveryFee || 0;
+            const pkg = o.packagingCharges || 0;
+            const netAmount = total - (tax + delFee + pkg);
 
-                if (itemKey) {
-                    if (multiplier > 0) updates[`insights.items.${itemKey}.name`] = item.title || 'Unknown';
-                    updates[`insights.items.${itemKey}.qty`] = increment((item.quantity || 1) * multiplier);
-                    updates[`insights.items.${itemKey}.revenue`] = increment(itemRevenue * multiplier);
-                    updates[`insights.items.${itemKey}.cost`] = increment(itemCost * multiplier);
-                    updates[`insights.items.${itemKey}.profit`] = increment(itemProfit * multiplier);
+            // FINANCIALS: count if status is accounted AND (Paid OR Ledger)
+            if (checkAccounted(status) && isFinanciallyAccounted) {
+                data.totals.revenue += total;
+                data.totals.tax += tax;
+                data.totals.delivery += delFee;
+                data.totals.packaging += pkg;
+                data.totals.netAmount += netAmount;
+
+                // Hourly Financial Totals
+                hr.revenue += total;
+                hr.discount += disc;
+
+                // Settlement Metrics (Hourly & Daily)
+                data.breakdowns.payment[payMethod] = (data.breakdowns.payment[payMethod] || 0) + 1;
+                data.breakdowns.payment_revenue[payMethod] = (data.breakdowns.payment_revenue[payMethod] || 0) + total;
+
+                // Liquidity (Hourly)
+                if (payMethod === 'cash') hr.cash += total;
+                else if (payMethod === 'ledger') hr.ledger += total;
+                else hr.online += total;
+
+                // Logistics & Segmentation (Daily) - Financial only
+                data.breakdowns.method_revenue[delMethod] = (data.breakdowns.method_revenue[delMethod] || 0) + total;
+
+                if (delMethod.includes('dine')) {
+                    hr.dineInRev += total;
+                } else if (delMethod.includes('delivery')) {
+                    hr.deliveryRev += total;
+                } else if (source.includes('kiosk') || delMethod.includes('kiosk')) {
+                    hr.kioskRev += total;
+                } else {
+                    hr.takeawayRev += total;
                 }
-                if (categoryId) {
-                    updates[`insights.categories_revenue.${categoryId}`] = increment(itemRevenue * multiplier);
-                    updates[`insights.categories_profit.${categoryId}`] = increment(itemProfit * multiplier);
-                }
-            });
 
-            updates['totals.cost'] = increment(totalOrderCost * multiplier);
-            updates['totals.profit'] = increment((netAmount - totalOrderCost) * multiplier);
-        };
+                // Calculate Costs and Profits ONLY for Financial Accounted Orders
+                let totalOrderCost = 0;
+                o.items?.forEach((item: any) => {
+                    const variantId = item.selectedVariant?.id || '';
+                    const itemKey = variantId ? `${item.id}-${variantId}` : item.id;
+                    const catId = item.category;
+                    const qty = item.quantity || 1;
+                    const rev = (item.price || 0) * qty;
+                    const cp = item.costPrice || item.selectedVariant?.costPrice || 0;
+                    const cost = cp * qty;
+                    const profit = rev - cost;
+                    totalOrderCost += cost;
 
-        // 3. APPLY IMPACT LOGIC
-        if (isNowAccounted && !wasAccounted) {
-            // New entry to analytics
-            applyOrderImpact(order, 1);
-        } else if (!isNowAccounted && wasAccounted) {
-            // Withdrawal from analytics
-            applyOrderImpact(order, -1);
+                    if (itemKey) {
+                        if (!data.insights.items[itemKey]) {
+                            data.insights.items[itemKey] = { name: item.title || 'Unknown', qty: 0, revenue: 0, cost: 0, profit: 0 };
+                        }
+                        data.insights.items[itemKey].qty += qty;
+                        data.insights.items[itemKey].revenue += rev;
+                        data.insights.items[itemKey].cost += cost;
+                        data.insights.items[itemKey].profit += profit;
+                    }
+
+                    if (catId) {
+                        data.insights.categories_revenue[catId] = (data.insights.categories_revenue[catId] || 0) + rev;
+                        data.insights.categories_profit[catId] = (data.insights.categories_profit[catId] || 0) + profit;
+                    }
+                });
+
+                const orderProfit = (netAmount - totalOrderCost);
+                data.totals.cost += totalOrderCost;
+                data.totals.profit += orderProfit;
+
+                // Add to hourly profit
+                hr.profit += orderProfit;
+            }
+
+            // Track Paid/Unpaid Revenue breakdown separately (Hourly)
+            if (!['cancelled', 'rejected', 'returned'].includes(status)) {
+                if (payStatus === 'paid') hr.paidRev += total;
+                else hr.unpaidRev += total;
+            }
+        });
+
+        // 4. Save to Vault (Overwrite)
+        if (saveToVault) {
+            const vaultRef = doc(db, 'analytics_vault', vaultKey);
+            await setDoc(vaultRef, data);
+            console.log(`[Analytics] Successfully synced ${orders.length} orders for ${vaultKey}`);
         }
-        // If both are true or both are false, no net impact on revenue metrics (only status counts)
-
-        if (Object.keys(updates).length > 0) {
-            await updateDoc(vaultRef, updates);
-        }
+        return data;
     } catch (err) {
-        console.error("Critical error updating analytics vault:", err);
+        console.error("Critical error in batch analytics sync:", err);
+        return null;
     }
 };

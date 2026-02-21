@@ -22,6 +22,13 @@ interface ConfigContextType {
         primaryColor: string;
         logoUrl: string;
         restaurantName: string;
+        socials?: {
+            facebook?: string;
+            instagram?: string;
+            tiktok?: string;
+            youtube?: string;
+        };
+        googleMapUrl?: string;
     };
     settings: {
         restaurantName?: string;
@@ -62,6 +69,13 @@ export function ConfigProvider({ children }: { children: React.ReactNode }) {
         primaryColor: '#D4AF37',
         logoUrl: '',
         restaurantName: 'Restaurant Name',
+        socials: {
+            facebook: '',
+            instagram: '',
+            tiktok: '',
+            youtube: '',
+        },
+        googleMapUrl: '',
     });
     const [settings, setSettings] = useState<any>(null);
     const [receiptSettings, setReceiptSettings] = useState<any>(null);

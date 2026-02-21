@@ -27,7 +27,7 @@ import OrderSkeleton from '../components/orders/OrderSkeleton';
 import ConfirmationModal from '../components/ui/ConfirmationModal';
 import OrderReceipts from '../components/orders/OrderReceipts';
 import { useConfig } from '../context/ConfigContext';
-import { updateAnalyticsVault } from '../utils/analytics_vault';
+
 import { processOrderInventory } from '../utils/inventory_control';
 import { useKeyboardShortcuts } from '../hooks/useKeyboardShortcuts';
 import { useThermalPrint } from '../hooks/useThermalPrint';
@@ -152,7 +152,7 @@ export default function Orders() {
     const storeOrders = useOrderStore(state => state.orders);
     const storeLoading = useOrderStore(state => state.loading);
     const [selectedTimeRange, setSelectedTimeRange] = useState(() => {
-        const stored = localStorage.getItem('global_pulse_hours') || '12';
+        const stored = localStorage.getItem('global_pulse_hours') || '0';
         if (stored === '0') return 'Current';
         if (stored === '24') return 'Last 24 Hours';
         if (stored === '16') return 'Last 16 Hours';
@@ -650,7 +650,13 @@ export default function Orders() {
 
             // Analytics - Fail silently if error
             try {
-                await updateAnalyticsVault(currentOrder, currentOrder.status, newStatus);
+                const updatedOrder = { ...currentOrder, status: newStatus };
+                // Mirror the paid status logic used in the optimistic update
+                const activeStatusList = ['pending', 'cooking', 'ready', 'out_for_delivery', 'completed'];
+                if (currentOrder.status === 'waiting_payment' && activeStatusList.includes(newStatus) && currentOrder.paymentMethod !== 'ledger') {
+                    updatedOrder.paymentStatus = 'paid';
+                }
+
             } catch (analyticsErr) {
                 console.error("Analytics update failed:", analyticsErr);
             }

@@ -18,7 +18,7 @@ import type { CartItem, OrderType, Customer } from './types';
 
 interface CartSectionProps {
     cart: CartItem[];
-    setCart: (cart: CartItem[]) => void;
+    onClearCart: () => void;
     updateQuantity: (cartItemKey: string, delta: number) => void;
     addToCart: (item: any, variant?: any) => void;
     orderType: OrderType;
@@ -42,6 +42,8 @@ interface CartSectionProps {
     stationConfig?: any;
     assignToMe: boolean;
     setAssignToMe: (val: boolean) => void;
+    pendingStaffAssignment?: any | null;
+    onChangeStaff?: () => void;
     onOpenAdjustments: () => void;
     isManualTax?: boolean;
     isManualDelivery?: boolean;
@@ -53,7 +55,7 @@ interface CartSectionProps {
 
 const CartSection: FC<CartSectionProps> = memo(({
     cart,
-    setCart,
+    onClearCart,
     updateQuantity,
     addToCart,
     orderType,
@@ -77,6 +79,8 @@ const CartSection: FC<CartSectionProps> = memo(({
     stationConfig,
     assignToMe,
     setAssignToMe,
+    pendingStaffAssignment,
+    onChangeStaff,
     onOpenAdjustments,
     isManualTax,
     isManualDelivery,
@@ -136,7 +140,7 @@ const CartSection: FC<CartSectionProps> = memo(({
                 <div className="flex items-center gap-2 lg:gap-3 shrink-0">
                     {cart.length > 0 && (
                         <button
-                            onClick={() => setCart([])}
+                            onClick={onClearCart}
                             title="Clear Cart"
                             className="size-9 lg:size-11 rounded-2xl border border-red-500/20 text-red-500 hover:bg-red-500 hover:text-white transition-all flex items-center justify-center cursor-pointer shadow-lg shadow-red-500/5 active:scale-95 bg-red-500/5 group/clear"
                         >
@@ -289,8 +293,16 @@ const CartSection: FC<CartSectionProps> = memo(({
                             <div className="flex justify-between items-center py-2 px-3 bg-dark/20 rounded-xl border border-border-subtle/50">
                                 <div className="flex flex-col">
                                     <span className="text-[7px] text-text-muted font-black uppercase tracking-widest leading-none mb-0.5">Order Assignment</span>
-                                    <span className={`text-[9px] font-black uppercase tracking-tight leading-none ${assignToMe ? 'text-primary' : 'text-text-muted'}`}>
-                                        {assignToMe ? 'Assigned to Me' : 'Unassigned'}
+                                    <span className={`text-[9px] font-black uppercase tracking-tight leading-none ${assignToMe || pendingStaffAssignment ? 'text-primary' : 'text-text-muted'}`}>
+                                        {assignToMe ? 'Assigned to Me' : (pendingStaffAssignment ? `Assigned: ${pendingStaffAssignment.displayName || pendingStaffAssignment.name}` : 'Unassigned')}
+                                        {!assignToMe && onChangeStaff && (
+                                            <button
+                                                onClick={onChangeStaff}
+                                                className="ml-2 text-[7px] text-text-muted hover:text-primary underline cursor-pointer"
+                                            >
+                                                Change
+                                            </button>
+                                        )}
                                     </span>
                                 </div>
                                 <label className="relative inline-flex items-center cursor-pointer group origin-right scale-95">

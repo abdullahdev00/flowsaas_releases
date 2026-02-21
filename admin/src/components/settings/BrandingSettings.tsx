@@ -2,6 +2,13 @@ import { Palette, Check } from 'lucide-react';
 
 export interface BrandingConfig {
     primaryColor: string;
+    socials?: {
+        facebook?: string;
+        instagram?: string;
+        tiktok?: string;
+        youtube?: string;
+    };
+    googleMapUrl?: string;
 }
 
 interface BrandingSettingsProps {
@@ -156,6 +163,76 @@ export default function BrandingSettings({ branding, onChange }: BrandingSetting
                             >
                                 <Check className="size-4" />
                                 Theme Identity
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            {/* Social Links & Maps */}
+            <div className="space-y-4">
+                <label className="text-[10px] font-black text-text-muted uppercase tracking-widest pl-1">Online Presence</label>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                    <div className="space-y-4 p-6 bg-surface-light border border-border-subtle rounded-[2rem]">
+                        <label className="text-[10px] font-black text-text-muted uppercase tracking-widest pl-1 tracking-widest">Social Media Links</label>
+                        <div className="space-y-4">
+                            <div className="space-y-1">
+                                <label className="text-[9px] font-black text-text-muted uppercase tracking-tight pl-1">Facebook</label>
+                                <input
+                                    type="text"
+                                    value={branding.socials?.facebook || ''}
+                                    onChange={(e) => onChange({ ...branding, socials: { ...branding.socials, facebook: e.target.value } })}
+                                    placeholder="https://facebook.com/yourpage"
+                                    className="w-full bg-surface-lighter border border-border-subtle rounded-xl py-3 px-4 text-xs font-bold text-text-main outline-none focus:border-primary transition-all"
+                                />
+                            </div>
+                            <div className="space-y-1">
+                                <label className="text-[9px] font-black text-text-muted uppercase tracking-tight pl-1">Instagram</label>
+                                <input
+                                    type="text"
+                                    value={branding.socials?.instagram || ''}
+                                    onChange={(e) => onChange({ ...branding, socials: { ...branding.socials, instagram: e.target.value } })}
+                                    placeholder="https://instagram.com/yourprofile"
+                                    className="w-full bg-surface-lighter border border-border-subtle rounded-xl py-3 px-4 text-xs font-bold text-text-main outline-none focus:border-primary transition-all"
+                                />
+                            </div>
+                            <div className="space-y-1">
+                                <label className="text-[9px] font-black text-text-muted uppercase tracking-tight pl-1">TikTok</label>
+                                <input
+                                    type="text"
+                                    value={branding.socials?.tiktok || ''}
+                                    onChange={(e) => onChange({ ...branding, socials: { ...branding.socials, tiktok: e.target.value } })}
+                                    placeholder="https://tiktok.com/@yourprofile"
+                                    className="w-full bg-surface-lighter border border-border-subtle rounded-xl py-3 px-4 text-xs font-bold text-text-main outline-none focus:border-primary transition-all"
+                                />
+                            </div>
+                            <div className="space-y-1">
+                                <label className="text-[9px] font-black text-text-muted uppercase tracking-tight pl-1">YouTube</label>
+                                <input
+                                    type="text"
+                                    value={branding.socials?.youtube || ''}
+                                    onChange={(e) => onChange({ ...branding, socials: { ...branding.socials, youtube: e.target.value } })}
+                                    placeholder="https://youtube.com/@yourchannel"
+                                    className="w-full bg-surface-lighter border border-border-subtle rounded-xl py-3 px-4 text-xs font-bold text-text-main outline-none focus:border-primary transition-all"
+                                />
+                            </div>
+                        </div>
+                    </div>
+
+                    <div className="space-y-4 p-6 bg-surface-light border border-border-subtle rounded-[2rem]">
+                        <label className="text-[10px] font-black text-text-muted uppercase tracking-widest pl-1">Google Maps Location</label>
+                        <div className="space-y-4">
+                            <div className="space-y-1">
+                                <label className="text-[9px] font-black text-text-muted uppercase tracking-tight pl-1">Share Link (Shortened)</label>
+                                <input
+                                    type="text"
+                                    value={branding.googleMapUrl || ''}
+                                    onChange={(e) => onChange({ ...branding, googleMapUrl: e.target.value })}
+                                    placeholder="https://maps.app.goo.gl/..."
+                                    className="w-full bg-surface-lighter border border-border-subtle rounded-xl py-3 px-4 text-xs font-bold text-text-main outline-none focus:border-primary transition-all"
+                                />
+                            </div>
+                            <div className="p-4 bg-primary/5 rounded-2xl border border-primary/10">
+                                <p className="text-[10px] text-primary leading-relaxed font-medium"> This link will be used for "Visit Us" buttons and your restaurant's location on the customer menu website.</p>
                             </div>
                         </div>
                     </div>

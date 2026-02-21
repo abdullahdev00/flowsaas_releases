@@ -1,24 +1,13 @@
 export const RESTAURANT_CONFIG = {
-    name: 'Happy Food',
-    social: {
-        facebook: 'https://facebook.com/Happyfoods786/',
-        instagram: '#',
-        twitter: '#',
-    },
-    links: {
-        directions: 'https://maps.app.goo.gl/25YU1wNfEVqpsC9U6',
-        privacyPolicy: '#',
-        termsOfService: '#',
-    },
+    // Social and map links are now managed via Admin -> Settings -> Branding (DB)
     navigation: [
         { label: 'View Menu', href: '/menu' },
         { label: 'About Us', href: '/about' },
-        { label: 'Visit Us', href: 'https://maps.app.goo.gl/25YU1wNfEVqpsC9U6' },
-        { label: 'Contact Us', href: '03053036000' },
+        { label: 'Visit Us', href: '#' },
+        { label: 'Contact Us', href: '#' },
     ],
     hero: {
         backgroundImage: 'https://lh3.googleusercontent.com/aida-public/AB6AXuAtcQhPNwCDIw0LTrgmWiIOtCgC6PUg_CvSycF1b9fHRaCpydKAftKcIEjwBzUi1pd2ZXqzrpIXcqEGkopmlNwr3O6Iqo-qsJrwtx5EB5_cwwGJrH6qJNlKAIERDq15vvOUFegmb0BCviVt8_LJCWT86d7iaadSMwUArqB6V8L3MPrm8AQkPqyN9t52nlNjVaqFni51ozo1QQYbhOQgtsK7K9meddBTUqL2WAx-ub_ESHizMrh9_C3dlW0c0ZGANjmC_nX9IbRYK88',
-        title: 'Taste of Elegance',
         subtitle: 'Experience modern gastronomy in a sophisticated setting. Hand-crafted dishes made from locally sourced ingredients.',
     },
     menu: {

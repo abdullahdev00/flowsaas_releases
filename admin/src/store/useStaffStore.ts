@@ -9,6 +9,8 @@ import {
     type Unsubscribe
 } from 'firebase/firestore';
 
+export const ALL_STAFF_ROLES = ['waiter', 'rider', 'cashier', 'admin', 'manager', 'general_manager', 'superadmin', 'chef'];
+
 interface StaffState {
     staffMembers: any[];
     loading: boolean;
@@ -64,9 +66,6 @@ export const useStaffStore = create<StaffState>((set, get) => ({
         const uniqueRequestedRoles = Array.from(new Set(allRequestedRoles));
 
         // 5. Intersect with user's specific staffRoleAccess (if defined)
-        // If staffRoleAccess is empty, it means "No roles allowed" (unless superadmin logic handled earlier)
-        // If userPerms.staffRoleAccess is ['*'] or has all, use all. 
-        // For now, assume it's a specific list.
         let allowedRoles = uniqueRequestedRoles;
         if (userPerms.staffRoleAccess && userPerms.staffRoleAccess.length > 0) {
             allowedRoles = uniqueRequestedRoles.filter(r => userPerms.staffRoleAccess.includes(r));

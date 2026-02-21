@@ -116,9 +116,15 @@ export default function Kitchen() {
     const orders = useMemo(() => {
         const isMasterView = !selectedSectionId;
         const hasFullAccess = (role === 'superadmin' && isMasterView) || (!selectedSectionId && (categoryAccess?.length === 0 || !categoryAccess));
+        const hasSpecificTypes = deliveryMethodAccess && deliveryMethodAccess.length > 0;
 
         const filtered = allOrders.filter((order: any) => {
             if (order.status !== 'pending' && order.status !== 'cooking') return false;
+
+            // Type Access Control (Dine-in, Pickup, Delivery)
+            if (!hasFullAccess && hasSpecificTypes) {
+                if (!deliveryMethodAccess.includes(order.deliveryMethod)) return false;
+            }
 
             // Search Query
             if (searchQuery) {
@@ -143,7 +149,7 @@ export default function Kitchen() {
             const timeB = b.createdAt?.seconds || 0;
             return sortOrder === 'asc' ? timeA - timeB : timeB - timeA;
         });
-    }, [allOrders, selectedSectionId, role, categoryAccess, activeCategories, searchQuery, sortOrder]);
+    }, [allOrders, selectedSectionId, role, categoryAccess, activeCategories, searchQuery, sortOrder, deliveryMethodAccess]);
 
     useEffect(() => {
         if (!storeLoading) setLoading(false);

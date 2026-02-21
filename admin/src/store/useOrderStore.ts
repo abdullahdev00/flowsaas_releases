@@ -55,7 +55,7 @@ export const useOrderStore = create<OrderState>((set, get) => ({
     _killTimeout: null,
     currentResetTimestamp: null,
     _lastSyncParams: null,
-    pulseHours: parseInt(localStorage.getItem('global_pulse_hours') || '12'),
+    pulseHours: parseInt(localStorage.getItem('global_pulse_hours') || '0'),
 
     setPulseHours: (hours) => {
         localStorage.setItem('global_pulse_hours', String(hours));
@@ -181,7 +181,10 @@ export const useOrderStore = create<OrderState>((set, get) => ({
                 ));
             }
             if (applicableFilters.length === 0) {
-                applicableFilters.push(where('processedBy.uid', '==', user?.uid));
+                applicableFilters.push(or(
+                    where('processedBy.uid', '==', user?.uid),
+                    where('processedBy.uid', '==', user?.email?.toLowerCase())
+                ));
             }
             logicPart = applicableFilters.length > 1 ? or(...applicableFilters) : applicableFilters[0];
         }

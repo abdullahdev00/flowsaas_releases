@@ -114,6 +114,11 @@ const OrderCardMobile = memo(({ order, onStatusChange, onViewDetails }: OrderCar
                 <div className="text-right shrink-0">
                     <span className="text-[8px] text-text-muted font-black uppercase tracking-tight leading-none block mb-0.5 opacity-60">Registry</span>
                     <span className="text-[10px] text-text-main font-black leading-none">{formattedTime}</span>
+                    {order.sessionStartDate && (
+                        <span className="text-[7px] text-primary font-black uppercase tracking-tighter leading-none block mt-1">
+                            S: {new Intl.DateTimeFormat('en-US', { month: 'short', day: '2-digit' }).format(order.sessionStartDate?.seconds ? new Date(order.sessionStartDate.seconds * 1000) : (order.sessionStartDate?.toDate ? order.sessionStartDate.toDate() : new Date(order.sessionStartDate)))}
+                        </span>
+                    )}
                 </div>
             </div>
 
