@@ -1,4 +1,4 @@
-import { Printer, Settings, Eye, EyeOff, MoreVertical, Clock } from 'lucide-react';
+import { Printer, Settings, Eye, EyeOff, MoreVertical, Clock, Filter, Check } from 'lucide-react';
 import React, { useState, useRef, useEffect } from 'react';
 import { useOrderStore } from '../../store/useOrderStore';
 
@@ -13,6 +13,8 @@ interface KitchenHeaderProps {
     onToggleHeader: () => void;
     sortOrder: 'asc' | 'desc';
     onSortOrderChange: (order: 'asc' | 'desc') => void;
+    selectedOrderType: string;
+    onOrderTypeChange: (type: string) => void;
 }
 
 const ActionMenu = ({
@@ -135,6 +137,80 @@ const ActionMenu = ({
     );
 };
 
+const FilterMenu = ({
+    selectedOrderType,
+    onOrderTypeChange
+}: {
+    selectedOrderType: string,
+    onOrderTypeChange: (type: string) => void
+}) => {
+    const [isOpen, setIsOpen] = useState(false);
+    const menuRef = useRef<HTMLDivElement>(null);
+
+    const orderTypes = [
+        { id: 'all', label: 'All Orders', color: 'bg-surface-lighter', dot: 'bg-text-muted/30' },
+        { id: 'dine_in', label: 'Dine In', color: 'bg-blue-500/10', dot: 'bg-blue-500' },
+        { id: 'pickup', label: 'Pickup', color: 'bg-orange-500/10', dot: 'bg-orange-500' },
+        { id: 'delivery', label: 'Delivery', color: 'bg-purple-500/10', dot: 'bg-purple-500' },
+        { id: 'kiosk', label: 'Kiosk', color: 'bg-emerald-500/10', dot: 'bg-emerald-500' }
+    ];
+
+    useEffect(() => {
+        const handleClickOutside = (event: MouseEvent) => {
+            if (menuRef.current && !menuRef.current.contains(event.target as Node)) {
+                setIsOpen(false);
+            }
+        };
+        if (isOpen) document.addEventListener('mousedown', handleClickOutside);
+        return () => document.removeEventListener('mousedown', handleClickOutside);
+    }, [isOpen]);
+
+    const activeType = orderTypes.find(t => t.id === selectedOrderType);
+
+    return (
+        <div className="relative" ref={menuRef}>
+            <button
+                onClick={() => setIsOpen(!isOpen)}
+                className={`flex items-center gap-2 px-4 h-10 rounded-xl cursor-pointer transition-all border bg-surface-light border-border-subtle text-text-muted hover:text-primary hover:border-primary/50 group ${isOpen ? 'ring-2 ring-primary/20 border-primary shadow-lg shadow-primary/10' : ''}`}
+            >
+                <Filter size={18} className={selectedOrderType !== 'all' ? 'text-primary' : ''} />
+                <span className="text-[10px] font-black uppercase tracking-widest hidden sm:block">
+                    {activeType?.label || 'Filter'}
+                </span>
+                {selectedOrderType !== 'all' && (
+                    <div className="size-1.5 rounded-full bg-primary animate-pulse shadow-[0_0_8px_rgba(var(--primary-rgb),0.8)]" />
+                )}
+            </button>
+
+            {isOpen && (
+                <div className="absolute right-0 top-full mt-2 w-56 bg-surface-dark/95 backdrop-blur-xl border border-border-subtle rounded-2xl shadow-2xl p-2 z-[100] animate-in fade-in zoom-in-95 duration-200">
+                    <div className="px-3 py-2 border-b border-border-subtle/50 mb-1">
+                        <span className="text-[9px] font-black uppercase tracking-[0.2em] text-primary/60">Service Filters</span>
+                    </div>
+
+                    <div className="space-y-1">
+                        {orderTypes.map((type) => (
+                            <button
+                                key={type.id}
+                                onClick={() => { onOrderTypeChange(type.id); setIsOpen(false); }}
+                                className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl transition-all cursor-pointer group ${selectedOrderType === type.id ? 'bg-primary/5 text-primary' : 'hover:bg-surface-light text-text-muted hover:text-text-main'}`}
+                            >
+                                <div className="flex items-center gap-3">
+                                    <div className={`size-2 rounded-full ${type.dot} shadow-sm group-hover:scale-125 transition-transform`} />
+                                    <span className="text-[11px] font-black uppercase tracking-wider">{type.label}</span>
+                                </div>
+                                {selectedOrderType === type.id && (
+                                    <Check size={14} className="text-primary" />
+                                )}
+                            </button>
+                        ))}
+                    </div>
+                </div>
+            )}
+        </div>
+    );
+};
+
 export const KitchenHeader: React.FC<KitchenHeaderProps> = ({
     orderCount,
     pendingCount,
@@ -145,41 +221,50 @@ export const KitchenHeader: React.FC<KitchenHeaderProps> = ({
     onToggleSummary,
     onToggleHeader,
     sortOrder,
-    onSortOrderChange
+    onSortOrderChange,
+    selectedOrderType,
+    onOrderTypeChange
 }) => {
+
     return (
         <div className="flex flex-col gap-6">
-            <div className="flex items-center justify-between gap-4">
+            <div className="flex items-start justify-between gap-4 lg:items-center">
                 <div className="flex-1">
                     <h1 className="text-xl md:text-3xl font-black text-text-main tracking-tighter uppercase leading-none">
                         Kitchen <span className="text-primary italic">Display</span>
                     </h1>
-                    <p className="text-text-muted text-[10px] mt-1 font-black uppercase tracking-widest opacity-40 italic">Fulfillment & Queue Management</p>
+                    <p className="text-text-muted text-[8px] md:text-[10px] mt-1 font-black uppercase tracking-widest opacity-40 italic">Fulfillment & Queue Management</p>
                 </div>
 
-                <div className="flex items-center gap-4">
-                    {/* Stats - Horizontal on desktop, hidden in grid on mobile */}
-                    <div className="hidden lg:flex items-center gap-3">
-                        <div className="bg-surface border border-border-subtle py-2 px-4 rounded-xl flex flex-col items-center min-w-[100px]">
+                <div className="flex items-center gap-2 md:gap-3">
+                    <div className="hidden sm:flex items-center gap-2">
+                        <div className="bg-surface border border-border-subtle py-2 px-4 rounded-xl flex flex-col items-center min-w-[90px]">
                             <span className="text-xl font-black text-text-main leading-none">{orderCount}</span>
                             <span className="text-[7px] font-black uppercase tracking-widest text-text-muted mt-1">All orders</span>
                         </div>
-                        <div className="bg-primary/10 border border-primary/20 py-2 px-4 rounded-xl flex flex-col items-center min-w-[100px]">
+                        <div className="bg-primary/10 border border-primary/20 py-2 px-4 rounded-xl flex flex-col items-center min-w-[90px]">
                             <span className="text-xl font-black text-primary leading-none">{pendingCount}</span>
                             <span className="text-[7px] font-black uppercase tracking-widest text-primary/60 mt-1">New orders</span>
                         </div>
                     </div>
 
-                    <ActionMenu
-                        onConnectPrinter={onConnectPrinter}
-                        onOpenCalibration={onOpenCalibration}
-                        isPrinterConnected={isPrinterConnected}
-                        showSummary={showSummary}
-                        onToggleSummary={onToggleSummary}
-                        onToggleHeader={onToggleHeader}
-                        sortOrder={sortOrder}
-                        onSortOrderChange={onSortOrderChange}
-                    />
+                    <div className="flex items-center gap-2">
+                        <FilterMenu
+                            selectedOrderType={selectedOrderType}
+                            onOrderTypeChange={onOrderTypeChange}
+                        />
+
+                        <ActionMenu
+                            onConnectPrinter={onConnectPrinter}
+                            onOpenCalibration={onOpenCalibration}
+                            isPrinterConnected={isPrinterConnected}
+                            showSummary={showSummary}
+                            onToggleSummary={onToggleSummary}
+                            onToggleHeader={onToggleHeader}
+                            sortOrder={sortOrder}
+                            onSortOrderChange={onSortOrderChange}
+                        />
+                    </div>
                 </div>
             </div>
 

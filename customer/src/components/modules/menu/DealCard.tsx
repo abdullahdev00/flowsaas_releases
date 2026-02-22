@@ -8,9 +8,10 @@ import { Gift, X, Ban, CheckCircle, Zap } from 'lucide-react';
 
 interface DealCardProps {
     deal: DealItem;
+    variant?: 'list' | 'grid';
 }
 
-export default function DealCard({ deal }: DealCardProps) {
+export default function DealCard({ deal, variant = 'list' }: DealCardProps) {
     const addItem = useCartStore(state => state.addItem);
     const tableNumber = useCartStore(state => state.tableNumber);
     const isCounterOrder = useCartStore(state => state.isCounterOrder);
@@ -50,7 +51,7 @@ export default function DealCard({ deal }: DealCardProps) {
     };
 
     return (
-        <Link to={`/menu/${dealSlug}`} className="group relative bg-surface border border-dark/5 rounded-[2rem] overflow-hidden hover:border-primary/40 transition-all duration-500 shadow-xl flex flex-col h-full cursor-pointer">
+        <Link to={`/menu/${dealSlug}`} className={`group relative bg-surface border border-dark/5 ${variant === 'grid' ? 'rounded-2xl' : 'rounded-[2rem]'} overflow-hidden hover:border-primary/40 transition-all duration-500 shadow-xl flex flex-col h-full cursor-pointer`}>
             {/* Top Badges */}
             <div className="absolute top-4 left-4 z-10 flex flex-col gap-2">
                 {discount > 0 && (
@@ -67,7 +68,7 @@ export default function DealCard({ deal }: DealCardProps) {
             </div>
 
             {/* Image Wrapper */}
-            <div className="relative h-64 overflow-hidden">
+            <div className={`relative ${variant === 'grid' ? 'aspect-square' : 'h-64'} overflow-hidden`}>
                 <OptimizedImage
                     src={imageUrl || 'https://placehold.co/800x600/121212/D4AF37?text=Master+Deal'}
                     alt={title}
@@ -76,40 +77,44 @@ export default function DealCard({ deal }: DealCardProps) {
                 <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-black/20 to-transparent"></div>
 
                 {/* Floating Content over image */}
-                <div className="absolute bottom-4 left-6 right-6">
+                <div className={`absolute ${variant === 'grid' ? 'bottom-2 left-3 right-3' : 'bottom-4 left-6 right-6'}`}>
                     <div className="flex items-center gap-2 mb-1">
-                        <span className="text-[10px] font-bold text-primary uppercase tracking-[0.2em]">{items?.length || 0} Items Bundle</span>
+                        <span className={`${variant === 'grid' ? 'text-[8px]' : 'text-[10px]'} font-bold text-primary uppercase tracking-[0.2em]`}>{items?.length || 0} Items Bundle</span>
                     </div>
-                    <h3 className="text-2xl font-black text-white leading-tight drop-shadow-lg truncate">{title}</h3>
+                    <h3 className={`${variant === 'grid' ? 'text-sm font-bold' : 'text-2xl font-black'} text-white leading-tight drop-shadow-lg truncate`}>{title}</h3>
                 </div>
             </div>
 
             {/* Content Section */}
-            <div className="p-6 pt-2 flex-1 flex flex-col">
-                <p className="text-muted text-sm leading-relaxed mb-6 line-clamp-2">
-                    {description}
-                </p>
+            <div className={`${variant === 'grid' ? 'p-3 md:p-4' : 'p-6 pt-2'} flex-1 flex flex-col`}>
+                {variant !== 'grid' && (
+                    <>
+                        <p className="text-muted text-sm leading-relaxed mb-6 line-clamp-2">
+                            {description}
+                        </p>
 
-                {/* Items Breakdown Snippet */}
-                <div className="flex flex-wrap gap-2 mb-6">
-                    {items?.slice(0, 3).map((item, idx) => (
-                        <span key={idx} className="text-[9px] font-bold bg-dark/5 border border-dark/5 px-2 py-1 rounded-md text-body uppercase flex items-center gap-1">
-                            {item.quantity}x {item.productTitle}
-                            {item.variantLabel && <span className="text-[7px] text-muted-foreground opacity-70">({item.variantLabel})</span>}
-                        </span>
-                    ))}
-                    {items && items.length > 3 && (
-                        <span className="text-[9px] font-bold text-primary px-1 py-1">+{items.length - 3} More</span>
-                    )}
-                </div>
+                        {/* Items Breakdown Snippet */}
+                        <div className="flex flex-wrap gap-2 mb-6">
+                            {items?.slice(0, 3).map((item, idx) => (
+                                <span key={idx} className="text-[9px] font-bold bg-dark/5 border border-dark/5 px-2 py-1 rounded-md text-body uppercase flex items-center gap-1">
+                                    {item.quantity}x {item.productTitle}
+                                    {item.variantLabel && <span className="text-[7px] text-muted-foreground opacity-70">({item.variantLabel})</span>}
+                                </span>
+                            ))}
+                            {items && items.length > 3 && (
+                                <span className="text-[9px] font-bold text-primary px-1 py-1">+{items.length - 3} More</span>
+                            )}
+                        </div>
+                    </>
+                )}
 
-                <div className="mt-auto flex items-center justify-between gap-4">
-                    <div className="flex flex-col">
-                        <span className="text-[10px] font-black text-muted uppercase tracking-widest mb-1">Price</span>
+                <div className={`mt-auto flex ${variant === 'grid' ? 'flex-col gap-2' : 'items-center justify-between gap-4'}`}>
+                    <div className={`flex ${variant === 'grid' ? 'flex-row items-center gap-2' : 'flex-col'}`}>
+                        <span className={`${variant === 'grid' ? 'text-[8px]' : 'text-[10px]'} font-black text-muted uppercase tracking-widest ${variant === 'grid' ? '' : 'mb-1'}`}>Price</span>
                         <div className="flex items-center gap-2">
-                            <span className="text-2xl font-black text-main">{price.toFixed(2)}</span>
+                            <span className={`${variant === 'grid' ? 'text-lg' : 'text-2xl'} font-black text-main`}>{price.toFixed(2)}</span>
                             {originalPrice > price && (
-                                <span className="text-sm text-muted line-through font-bold">{originalPrice.toFixed(2)}</span>
+                                <span className={`${variant === 'grid' ? 'text-[10px]' : 'text-sm'} text-muted line-through font-bold`}>{originalPrice.toFixed(2)}</span>
                             )}
                         </div>
                     </div>
@@ -117,7 +122,7 @@ export default function DealCard({ deal }: DealCardProps) {
                     <button
                         onClick={handleAddToCart}
                         disabled={isAdded || isStoreClosed || isInvalidMethod}
-                        className={`h-12 px-6 rounded-full font-black text-[10px] uppercase tracking-widest transition-all duration-300 active:scale-95 flex items-center gap-2 cursor-pointer shadow-lg relative overflow-hidden ${isStoreClosed || isInvalidMethod
+                        className={`${variant === 'grid' ? 'h-10 text-[9px]' : 'h-12 text-[10px]'} w-full px-6 rounded-full font-black uppercase tracking-widest transition-all duration-300 active:scale-95 flex items-center justify-center gap-2 cursor-pointer shadow-lg relative overflow-hidden ${isStoreClosed || isInvalidMethod
                             ? 'bg-dark/20 text-muted border border-dark/10 cursor-not-allowed shadow-none'
                             : isAdded
                                 ? 'bg-primary text-white shadow-primary/20 animate-pop scale-105'
@@ -125,21 +130,21 @@ export default function DealCard({ deal }: DealCardProps) {
                             }`}
                     >
                         {isStoreClosed ? (
-                            <>Closed <X size={18} /></>
+                            <>Closed <X size={variant === 'grid' ? 14 : 18} /></>
                         ) : isInvalidMethod ? (
-                            <span className="text-danger flex items-center gap-2">
-                                {isCounterOrder ? 'Kiosk Off' : (isDineInOff ? 'Dine-in Off' : 'Table Inactive')}
-                                <Ban size={18} />
+                            <span className="text-danger flex items-center gap-1">
+                                <Ban size={variant === 'grid' ? 14 : 18} />
+                                {variant !== 'grid' && (isCounterOrder ? 'Kiosk Off' : (isDineInOff ? 'Dine-in Off' : 'Table Inactive'))}
                             </span>
                         ) : isAdded ? (
                             <>
-                                Grabbed!
-                                <CheckCircle size={18} className="animate-success-check" />
+                                {variant === 'grid' ? 'Grabbed' : 'Grabbed!'}
+                                <CheckCircle size={variant === 'grid' ? 14 : 18} className="animate-success-check" />
                             </>
                         ) : (
                             <>
-                                Grab Deal
-                                <Zap size={18} />
+                                {variant === 'grid' ? 'Grab' : 'Grab Deal'}
+                                <Zap size={variant === 'grid' ? 14 : 18} />
                             </>
                         )}
                         {/* Shimmer effect for success */}

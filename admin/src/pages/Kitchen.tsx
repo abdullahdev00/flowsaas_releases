@@ -77,6 +77,7 @@ export default function Kitchen() {
     });
     const [selectedIndex, setSelectedIndex] = useState(0);
     const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('asc');
+    const [selectedOrderType, setSelectedOrderType] = useState('all');
 
     const { printOrder, lastOrder, isPrinting, activePrintType } = useThermalPrint();
 
@@ -136,6 +137,11 @@ export default function Kitchen() {
                 if (!matchesSearch) return false;
             }
 
+            // Order Type Filter
+            if (selectedOrderType !== 'all') {
+                if (order.deliveryMethod !== selectedOrderType) return false;
+            }
+
             if (hasFullAccess) return true;
             return order.categories?.some((cat: string) => activeCategories.includes(cat));
         });
@@ -149,7 +155,7 @@ export default function Kitchen() {
             const timeB = b.createdAt?.seconds || 0;
             return sortOrder === 'asc' ? timeA - timeB : timeB - timeA;
         });
-    }, [allOrders, selectedSectionId, role, categoryAccess, activeCategories, searchQuery, sortOrder, deliveryMethodAccess]);
+    }, [allOrders, selectedSectionId, role, categoryAccess, activeCategories, searchQuery, sortOrder, deliveryMethodAccess, selectedOrderType]);
 
     useEffect(() => {
         if (!storeLoading) setLoading(false);
@@ -336,6 +342,8 @@ export default function Kitchen() {
                     onToggleHeader={() => { setShowHeader(!showHeader); localStorage.setItem('kitchen_show_header', String(!showHeader)); }}
                     sortOrder={sortOrder}
                     onSortOrderChange={setSortOrder}
+                    selectedOrderType={selectedOrderType}
+                    onOrderTypeChange={setSelectedOrderType}
                 />
             ) : (
                 <div className="flex items-center justify-between gap-4 -mb-4 bg-surface/50 backdrop-blur-sm p-2 rounded-2xl border border-border-subtle/50">

@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect } from 'react';
-import { Search, X } from 'lucide-react';
+import { Search, X, LayoutGrid, List as ListIcon } from 'lucide-react';
 import type { Category } from '../../../types/menu';
 
 interface MenuFiltersProps {
@@ -9,6 +9,9 @@ interface MenuFiltersProps {
     hasDeals?: boolean;
     searchTerm: string;
     onSearchChange: (term: string) => void;
+    layout: 'list' | 'grid';
+    onLayoutChange: (layout: 'list' | 'grid') => void;
+    showLayoutToggle?: boolean;
 }
 
 export default function MenuFilters({
@@ -17,7 +20,10 @@ export default function MenuFilters({
     onCategoryChange,
     hasDeals,
     searchTerm,
-    onSearchChange
+    onSearchChange,
+    layout,
+    onLayoutChange,
+    showLayoutToggle = true
 }: MenuFiltersProps) {
     const [isSearchOpen, setIsSearchOpen] = useState(false);
     const inputRef = useRef<HTMLInputElement>(null);
@@ -99,6 +105,19 @@ export default function MenuFilters({
                                 >
                                     <X size={18} />
                                 </button>
+                            )}
+
+                            {/* Layout Toggle - Only show if search is not taking full width and feature is enabled */}
+                            {!isSearchOpen && showLayoutToggle && (
+                                <div className="flex items-center ml-1 md:ml-2 border-l border-white/10 pl-1 md:pl-2">
+                                    <button
+                                        onClick={() => onLayoutChange(layout === 'grid' ? 'list' : 'grid')}
+                                        className="size-10 rounded-full flex items-center justify-center text-muted hover:text-primary hover:bg-white/5 transition-all cursor-pointer"
+                                        title={layout === 'grid' ? "Switch to List View" : "Switch to Grid View"}
+                                    >
+                                        {layout === 'grid' ? <ListIcon size={20} /> : <LayoutGrid size={20} />}
+                                    </button>
+                                </div>
                             )}
                         </div>
                     </div>

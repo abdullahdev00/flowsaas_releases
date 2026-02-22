@@ -16,11 +16,12 @@ interface MenuItemCardProps {
     isAvailable?: boolean;
     variants?: any[];
     onAdd?: (variant?: any) => void;
+    variant?: 'list' | 'grid';
 }
 
 import { useCartStore } from '../../../store/useCartStore';
 
-export default function MenuItemCard({ id, title, price, description, image, badge, isAvailable = true, variants, onAdd }: MenuItemCardProps) {
+export default function MenuItemCard({ id, title, price, description, image, badge, isAvailable = true, variants, onAdd, variant = 'list' }: MenuItemCardProps) {
     const { profile, toggleFavorite } = useUserProfileStore();
     const { settings, isTableActive } = useSettingsStore();
     const tableNumber = useCartStore(state => state.tableNumber);
@@ -73,9 +74,9 @@ export default function MenuItemCard({ id, title, price, description, image, bad
 
     return (
         <>
-            <div className={`group bg-surface rounded-3xl overflow-hidden border border-dark/5 hover:border-primary/40 transition-all duration-300 hover:shadow-[0_20px_50px_-12px_rgba(0,0,0,0.1)] hover:-translate-y-1 flex flex-col h-full relative ${!isAvailable ? 'opacity-60 saturate-50' : ''}`}>
+            <div className={`group bg-surface ${variant === 'grid' ? 'rounded-2xl' : 'rounded-3xl'} overflow-hidden border border-dark/5 hover:border-primary/40 transition-all duration-300 hover:shadow-[0_20px_50px_-12px_rgba(0,0,0,0.1)] hover:-translate-y-1 flex flex-col h-full relative ${!isAvailable ? 'opacity-60 saturate-50' : ''}`}>
                 <Link to={isAvailable ? `/menu/${slug}` : '#'} className={`block h-full flex flex-col ${!isAvailable ? 'cursor-not-allowed' : ''}`}>
-                    <div className="aspect-[4/3] overflow-hidden relative">
+                    <div className={`${variant === 'grid' ? 'aspect-square' : 'aspect-[4/3]'} overflow-hidden relative`}>
                         <OptimizedImage
                             src={image}
                             alt={title}
@@ -84,12 +85,12 @@ export default function MenuItemCard({ id, title, price, description, image, bad
                         <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/20 to-transparent opacity-80 group-hover:opacity-60 transition-opacity pointer-events-none"></div>
 
                         {/* Favorite Button */}
-                        <div className="absolute top-4 right-4 z-10">
+                        <div className={`absolute ${variant === 'grid' ? 'top-2 right-2' : 'top-4 right-4'} z-10`}>
                             <button
-                                className={`size-10 backdrop-blur-md rounded-full flex items-center justify-center transition-colors border border-dark/10 cursor-pointer ${isFavorite ? 'bg-primary text-white hover:bg-primary-light' : 'bg-white/40 text-main hover:bg-primary hover:text-white'}`}
+                                className={`${variant === 'grid' ? 'size-8' : 'size-10'} backdrop-blur-md rounded-full flex items-center justify-center transition-colors border border-dark/10 cursor-pointer ${isFavorite ? 'bg-primary text-white hover:bg-primary-light' : 'bg-white/40 text-main hover:bg-primary hover:text-white'}`}
                                 onClick={handleToggleFavorite}
                             >
-                                <Heart size={18} className={`${isFavorite ? 'fill-current' : ''}`} />
+                                <Heart size={variant === 'grid' ? 14 : 18} className={`${isFavorite ? 'fill-current' : ''}`} />
                             </button>
                         </div>
 
@@ -104,17 +105,19 @@ export default function MenuItemCard({ id, title, price, description, image, bad
                         </div>
                     </div>
 
-                    <div className="p-6 flex flex-col flex-1">
-                        <div className="flex justify-between items-start gap-4 mb-3">
-                            <h3 className="text-xl font-bold text-main group-hover:text-primary transition-colors truncate flex-1 min-w-0">{title}</h3>
-                            <div className="flex flex-col items-end shrink-0">
-                                <span className="text-primary font-bold text-xl">
+                    <div className={`${variant === 'grid' ? 'p-3 md:p-4' : 'p-6'} flex flex-col flex-1`}>
+                        <div className={`flex ${variant === 'grid' ? 'flex-col items-start gap-1 mb-2' : 'justify-between items-start gap-4 mb-3'}`}>
+                            <h3 className={`${variant === 'grid' ? 'text-sm font-bold' : 'text-xl font-bold'} text-main group-hover:text-primary transition-colors line-clamp-2 flex-1 min-w-0`}>{title}</h3>
+                            <div className={`flex ${variant === 'grid' ? 'flex-row items-center gap-2' : 'flex-col items-end'} shrink-0`}>
+                                <span className={`text-primary font-bold ${variant === 'grid' ? 'text-sm' : 'text-xl'}`}>
                                     {hasVariants ? `${Math.min(...variants.map(v => v.price))}+` : `${price}`}
                                 </span>
-                                {hasVariants && <span className="text-[8px] font-black uppercase tracking-tighter text-muted">Options Available</span>}
+                                {hasVariants && <span className={`${variant === 'grid' ? 'text-[6px]' : 'text-[8px]'} font-black uppercase tracking-tighter text-muted`}>Options</span>}
                             </div>
                         </div>
-                        <p className="text-muted text-sm leading-relaxed mb-6 flex-1 line-clamp-3">{description}</p>
+                        {variant !== 'grid' && (
+                            <p className="text-muted text-sm leading-relaxed mb-6 flex-1 line-clamp-3">{description}</p>
+                        )}
 
                         <div onClick={(e) => e.stopPropagation()}>
                             <button
@@ -124,30 +127,29 @@ export default function MenuItemCard({ id, title, price, description, image, bad
                                         ? 'bg-primary text-white shadow-lg shadow-primary/20 animate-pop scale-105'
                                         : 'bg-darker text-main border border-dark/10 hover:bg-primary hover:text-white hover:border-primary cursor-pointer'
                                     : 'bg-dark/5 text-muted border border-dark/10 cursor-not-allowed'
-                                    }`}
+                                    } ${variant === 'grid' ? 'h-10' : 'h-14'}`}
                                 onClick={handleAdd}
                             >
                                 {isStoreClosed ? (
-                                    <>Store Closed <X size={18} /></>
+                                    <>Closed <X size={variant === 'grid' ? 14 : 18} /></>
                                 ) : isInvalidMethod ? (
-                                    <span className="text-danger flex items-center gap-2">
-                                        {isCounterOrder ? 'Kiosk Off' : (isDineInOff ? 'Dine-in Off' : 'Table Inactive')}
-                                        <Ban size={18} />
+                                    <span className="text-danger flex items-center gap-1">
+                                        <Ban size={variant === 'grid' ? 14 : 18} />
                                     </span>
                                 ) : isAvailable ? (
                                     isAdded ? (
                                         <>
-                                            <CheckCircle size={20} className="animate-success-check" />
-                                            <span className="tracking-[0.2em]">In your cart!</span>
+                                            <CheckCircle size={variant === 'grid' ? 16 : 20} className="animate-success-check" />
+                                            <span className={variant === 'grid' ? '' : 'tracking-[0.2em]'}>{variant === 'grid' ? 'Added' : 'In your cart!'}</span>
                                         </>
                                     ) : (
                                         <>
-                                            {hasVariants ? 'Select Options' : 'Add to Order'}
-                                            {hasVariants ? <List size={18} /> : <ShoppingCart size={18} />}
+                                            {hasVariants ? (variant === 'grid' ? 'Select' : 'Select Options') : (variant === 'grid' ? 'Add' : 'Add to Order')}
+                                            {hasVariants ? <List size={variant === 'grid' ? 14 : 18} /> : <ShoppingCart size={variant === 'grid' ? 14 : 18} />}
                                         </>
                                     )
                                 ) : (
-                                    <>Out of Stock <Ban size={18} /></>
+                                    <>OOS <Ban size={variant === 'grid' ? 14 : 18} /></>
                                 )}
 
                                 {/* Shimmer effect for success */}

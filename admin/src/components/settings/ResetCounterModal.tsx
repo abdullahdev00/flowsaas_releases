@@ -6,7 +6,6 @@ interface ResetCounterModalProps {
     isOpen: boolean;
     onClose: () => void;
     onConfirm: (params: { generateReport: boolean; resetCounter: boolean; sessionMode: 'update' | 'new' }) => void;
-    onPreview: (params: { sessionMode: 'update' | 'new' }) => Promise<any>;
     isLoading: boolean;
     currentCount: number;
     sessionStart: Date | null;
@@ -14,13 +13,11 @@ interface ResetCounterModalProps {
 }
 
 const ResetCounterModal: FC<ResetCounterModalProps> = ({
-    isOpen, onClose, onConfirm, onPreview, isLoading, currentCount, sessionStart, entryExists
+    isOpen, onClose, onConfirm, isLoading, currentCount, sessionStart, entryExists
 }) => {
     const [generateReport, setGenerateReport] = useState(true);
     const [resetCounter, setResetCounter] = useState(true);
     const [sessionMode, setSessionMode] = useState<'update' | 'new'>('update');
-    const [previewData, setPreviewData] = useState<any>(null);
-    const [isPreviewing, setIsPreviewing] = useState(false);
     const [mounted, setMounted] = useState(false);
 
     useEffect(() => {
@@ -37,9 +34,9 @@ const ResetCounterModal: FC<ResetCounterModalProps> = ({
 
     return createPortal(
         <div className="fixed inset-0 z-[200] flex items-center justify-center p-4 bg-dark/90 backdrop-blur-md animate-in fade-in duration-300">
-            <div className="bg-surface border border-border-subtle w-full max-w-md rounded-[2.5rem] overflow-hidden shadow-2xl flex flex-col animate-in zoom-in-95 duration-300">
+            <div className="bg-surface border border-border-subtle w-full max-w-md rounded-[2.5rem] overflow-hidden shadow-2xl flex flex-col animate-in zoom-in-95 duration-300 max-h-[90vh]">
                 {/* Header */}
-                <div className="p-8 border-b border-border-subtle bg-red-500/5">
+                <div className="p-8 border-b border-border-subtle bg-red-500/5 shrink-0">
                     <div className="flex flex-col items-center text-center gap-4">
                         <div className="size-16 rounded-3xl bg-red-500/10 flex items-center justify-center text-red-500 shadow-inner">
                             <RefreshCw className="size-8 animate-pulse" />
@@ -58,8 +55,8 @@ const ResetCounterModal: FC<ResetCounterModalProps> = ({
                     </div>
                 </div>
 
-                {/* Body */}
-                <div className="p-8 space-y-6">
+                {/* Body - Scrollable */}
+                <div className="overflow-y-auto p-8 space-y-6 flex-1">
                     {/* Reset Counter Toggle */}
                     <div
                         onClick={() => setResetCounter(!resetCounter)}
@@ -83,10 +80,7 @@ const ResetCounterModal: FC<ResetCounterModalProps> = ({
 
                     {/* Report Toggle */}
                     <div
-                        onClick={() => {
-                            setGenerateReport(!generateReport);
-                            if (generateReport) setPreviewData(null);
-                        }}
+                        onClick={() => setGenerateReport(!generateReport)}
                         className={`p-5 rounded-3xl border transition-all cursor-pointer select-none group ${generateReport ? 'bg-primary/5 border-primary/30' : 'bg-surface-light border-border-subtle opacity-60'}`}
                     >
                         <div className="flex items-center gap-4">
@@ -105,65 +99,20 @@ const ResetCounterModal: FC<ResetCounterModalProps> = ({
                         </div>
                     </div>
 
-                    {/* Preview Button & Data */}
-                    {generateReport && (
-                        <div className="animate-in fade-in slide-in-from-top-2 duration-300 space-y-4">
-                            {!previewData ? (
-                                <button
-                                    onClick={async () => {
-                                        setIsPreviewing(true);
-                                        const data = await onPreview({ sessionMode });
-                                        setPreviewData(data);
-                                        setIsPreviewing(false);
-                                    }}
-                                    disabled={isPreviewing}
-                                    className="w-full p-4 bg-primary/10 border border-primary/20 rounded-2xl text-primary text-[10px] font-black uppercase tracking-widest flex items-center justify-center gap-2 hover:bg-primary hover:text-black transition-all disabled:opacity-50 cursor-pointer"
-                                >
-                                    {isPreviewing ? <div className="size-3 border-2 border-primary/30 border-t-primary rounded-full animate-spin" /> : <FileText size={14} />}
-                                    {isPreviewing ? 'Calculating Stats...' : 'Preview Report Stats'}
-                                </button>
-                            ) : (
-                                <div className="space-y-3">
-                                    <div className="grid grid-cols-2 gap-3 p-4 bg-primary/5 rounded-[1.5rem] border border-primary/20 border-dashed animate-in zoom-in-95 duration-300">
-                                        <div className="flex flex-col items-center text-center p-2 bg-dark/20 rounded-xl border border-white/5">
-                                            <span className="text-[7px] font-black text-text-muted uppercase tracking-widest mb-1">Attempted</span>
-                                            <span className="text-sm font-black text-primary">{previewData.totals?.orderCount || 0}</span>
-                                        </div>
-                                        <div className="flex flex-col items-center text-center p-2 bg-dark/20 rounded-xl border border-white/5">
-                                            <span className="text-[7px] font-black text-text-muted uppercase tracking-widest mb-1">Successful</span>
-                                            <span className="text-sm font-black text-emerald-500">{previewData.breakdowns?.status?.completed || 0}</span>
-                                        </div>
-                                    </div>
-
-                                    <div className="grid grid-cols-2 gap-3 p-4 bg-primary/5 rounded-[1.5rem] border border-primary/20 border-dashed animate-in zoom-in-95 duration-300">
-                                        <div className="flex flex-col items-center text-center border-r border-primary/10 px-2">
-                                            <span className="text-[7px] font-black text-text-muted uppercase tracking-widest mb-1">Total Revenue</span>
-                                            <span className="text-xs font-black text-primary">Rs. {previewData.totals?.revenue?.toLocaleString() || 0}</span>
-                                        </div>
-                                        <div className="flex flex-col items-center text-center">
-                                            <span className="text-[7px] font-black text-text-muted uppercase tracking-widest mb-1">Est. Profit</span>
-                                            <span className="text-xs font-black text-green-500">Rs. {Math.round(previewData.totals?.profit || 0).toLocaleString()}</span>
-                                        </div>
-                                    </div>
-                                </div>
-                            )}
-                        </div>
-                    )}
-
                     {/* Session Mode Selector (Only if report enabled AND entry exists) */}
                     {generateReport && entryExists && (
                         <div className="space-y-3 animate-in fade-in slide-in-from-top-2 duration-300">
                             <span className="text-[10px] font-black uppercase tracking-[0.2em] text-text-muted ml-1">Archive Strategy</span>
                             <div className="grid grid-cols-2 gap-3">
                                 <button
-                                    onClick={() => { setSessionMode('update'); setPreviewData(null); }}
+                                    onClick={() => setSessionMode('update')}
                                     className={`p-4 rounded-2xl border flex flex-col items-center gap-2 transition-all cursor-pointer ${sessionMode === 'update' ? 'bg-primary/10 border-primary text-primary' : 'bg-surface-light border-border-subtle text-text-muted'}`}
                                 >
                                     <LayoutGrid size={18} />
                                     <span className="text-[9px] font-black uppercase tracking-widest">Update Today</span>
                                 </button>
                                 <button
-                                    onClick={() => { setSessionMode('new'); setPreviewData(null); }}
+                                    onClick={() => setSessionMode('new')}
                                     className={`p-4 rounded-2xl border flex flex-col items-center gap-2 transition-all cursor-pointer ${sessionMode === 'new' ? 'bg-primary/10 border-primary text-primary' : 'bg-surface-light border-border-subtle text-text-muted'}`}
                                 >
                                     <Clock size={18} />
@@ -189,7 +138,7 @@ const ResetCounterModal: FC<ResetCounterModalProps> = ({
                 </div>
 
                 {/* Footer */}
-                <div className="p-8 bg-surface-light/50 border-t border-border-subtle flex gap-4">
+                <div className="p-8 bg-surface-light/50 border-t border-border-subtle flex gap-4 shrink-0">
                     <button
                         onClick={onClose}
                         disabled={isLoading}

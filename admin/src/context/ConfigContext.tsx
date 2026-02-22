@@ -2,7 +2,7 @@ import React, { createContext, useContext, useState, useEffect } from 'react';
 import { doc, onSnapshot } from 'firebase/firestore';
 import { db } from '../firebase';
 
-interface Features {
+export interface Features {
     loyaltyPoints: boolean;
     inventoryManagement: boolean;
     expenseTracking: boolean;
@@ -14,6 +14,7 @@ interface Features {
     directPrinting: boolean;
     kitchenSections: boolean;
     speechSearch: boolean;
+    menuGridMode: boolean;
 }
 
 interface ConfigContextType {
@@ -61,6 +62,7 @@ const DEFAULT_FEATURES: Features = {
     directPrinting: true,
     kitchenSections: true,
     speechSearch: true,
+    menuGridMode: true,
 };
 
 export function ConfigProvider({ children }: { children: React.ReactNode }) {

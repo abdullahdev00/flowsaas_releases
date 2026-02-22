@@ -9,6 +9,7 @@ interface Features {
     deliveryService: boolean;
     pickupService: boolean;
     promotions: boolean;
+    menuGridMode: boolean;
 }
 
 interface ConfigContextType {
@@ -37,6 +38,7 @@ const DEFAULT_FEATURES: Features = {
     deliveryService: true,
     pickupService: true,
     promotions: true,
+    menuGridMode: true,
 };
 
 export function ConfigProvider({ children }: { children: React.ReactNode }) {

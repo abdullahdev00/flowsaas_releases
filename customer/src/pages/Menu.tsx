@@ -12,8 +12,18 @@ import DealCard from '../components/modules/menu/DealCard';
 import MenuSkeleton from '../components/modules/menu/MenuSkeleton';
 import MenuEmptyState from '../components/modules/menu/MenuEmptyState';
 import { useSettingsStore } from '../store/useSettingsStore';
+import { useConfig } from '../context/ConfigContext';
 
 export default function Menu() {
+    const { features } = useConfig();
+    const menuGridMode = features?.menuGridMode || false;
+    const [layout, setLayout] = useState<'list' | 'grid'>(menuGridMode ? 'grid' : 'list');
+
+    // Sync layout with config if it changes
+    useEffect(() => {
+        setLayout(menuGridMode ? 'grid' : 'list');
+    }, [menuGridMode]);
+
     const location = useLocation();
     const [searchTerm, setSearchTerm] = useState("");
     const [activeCategory, setActiveCategory] = useState("all");
@@ -113,6 +123,7 @@ export default function Menu() {
         : ((activeCategory === 'all' || activeCategory === 'deals') && deals.length > 0);
 
     const showEmptyState = !isLoading && !hasProductsInActive && !hasDealsInActive;
+    const isGrid = layout === 'grid';
 
     return (
         <div className="w-full bg-dark">
@@ -126,15 +137,18 @@ export default function Menu() {
                     hasDeals={deals.length > 0}
                     searchTerm={searchTerm}
                     onSearchChange={setSearchTerm}
+                    layout={layout}
+                    onLayoutChange={setLayout}
+                    showLayoutToggle={menuGridMode}
                 />
 
                 {/* Deals Section */}
                 {filteredDeals.length > 0 && (searchTerm || activeCategory === 'all' || activeCategory === 'deals') && (
                     <div className="mb-24 animate-in fade-in slide-in-from-bottom-8 duration-700">
                         <SectionHeader title="Master Deals" />
-                        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-10">
+                        <div className={`grid gap-4 md:gap-8 ${isGrid ? 'grid-cols-2 lg:grid-cols-3 xl:grid-cols-4' : 'grid-cols-1 md:grid-cols-2 lg:grid-cols-3'}`}>
                             {filteredDeals.map((deal) => (
-                                <DealCard key={deal.id} deal={deal} />
+                                <DealCard key={deal.id} deal={deal} variant={layout} />
                             ))}
                         </div>
                     </div>
@@ -158,10 +172,12 @@ export default function Menu() {
                     const categoryProducts = (searchTerm ? filteredProducts : products).filter(p => p.category === category.id);
                     if (categoryProducts.length === 0) return null;
 
+
+
                     return (
                         <div key={category.id} className="mb-24 animate-in fade-in slide-in-from-bottom-8 duration-700">
                             <SectionHeader title={category.label} />
-                            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
+                            <div className={`grid gap-4 md:gap-8 ${isGrid ? 'grid-cols-2 lg:grid-cols-3 xl:grid-cols-4' : 'grid-cols-1 md:grid-cols-2 lg:grid-cols-3'}`}>
                                 {categoryProducts.map((item) => (
                                     <MenuItemCard
                                         key={item.id}
@@ -173,6 +189,7 @@ export default function Menu() {
                                         badge={item.tags && item.tags.length > 0 ? item.tags[0] : undefined}
                                         isAvailable={item.isAvailable}
                                         variants={item.variants}
+                                        variant={layout}
                                         onAdd={(variant) => {
                                             if (settings && !settings.isOpen) {
                                                 alert("Sorry, we are currently closed.");

@@ -24,13 +24,14 @@ import {
     Copy,
     CheckCircle2,
     AlertCircle,
-    ChefHat
+    ChefHat,
+    LayoutGrid
 } from 'lucide-react';
 import KitchenSections from '../components/settings/KitchenSections';
 import ResetCounterModal from '../components/settings/ResetCounterModal';
 import BrandingSettings from '../components/settings/BrandingSettings';
 import type { BrandingConfig } from '../components/settings/BrandingSettings';
-import { FeatureToggle, useConfig } from '../context/ConfigContext';
+import { FeatureToggle, useConfig, type Features } from '../context/ConfigContext';
 
 interface DaySchedule {
     isOpen: boolean;
@@ -178,7 +179,8 @@ const DAYS_LIST = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'satu
 
 export default function Settings() {
     const { role } = useAuth();
-    const { branding: globalBranding } = useConfig();
+    const { branding: globalBranding, features: globalFeatures } = useConfig();
+    const [features, setFeatures] = useState<Features>(globalFeatures);
     const [settings, setSettings] = useState<RestaurantSettings>(() => {
         // Try local cache first
         const cache = localStorage.getItem(SETTINGS_LS_KEY);
@@ -269,25 +271,6 @@ export default function Settings() {
         fetchBranding();
     }, []);
 
-    const onPreviewReport = async (_params: { sessionMode: 'update' | 'new' }) => {
-        try {
-            const counterRef = doc(db, 'settings', 'counters');
-            const counterSnap = await getDoc(counterRef);
-            const counterData = counterSnap.data();
-
-            let startTime = new Date();
-            startTime.setHours(0, 0, 0, 0);
-            if (counterData?.lastResetAt) startTime = counterData.lastResetAt.toDate();
-
-            const { recalculateAnalyticsForRange } = await import('../utils/analytics_vault');
-            // Use a temporary key for preview, saveToVault: false
-            const data = await recalculateAnalyticsForRange(startTime, new Date(), 'preview', false);
-            return data;
-        } catch (err) {
-            console.error("Preview failed:", err);
-            return null;
-        }
-    };
 
     const resetCounter = async (params: { generateReport: boolean; resetCounter: boolean; sessionMode: 'update' | 'new' }) => {
         setIsResetting(true);
@@ -375,6 +358,10 @@ export default function Settings() {
                     ...globalBranding,
                     ...branding,
                     restaurantName: settings.restaurantName
+                },
+                features: {
+                    ...globalFeatures,
+                    ...features
                 },
                 updatedAt: serverTimestamp()
             }, { merge: true });
@@ -538,6 +525,40 @@ export default function Settings() {
                     branding={branding}
                     onChange={setBranding}
                 />
+            </div>
+
+            {/* Feature Management */}
+            <div className="bg-surface border border-border-subtle rounded-[1.5rem] md:rounded-[2.5rem] p-5 md:p-8 shadow-2xl">
+                <div className="flex items-center gap-3 mb-8 pb-4 border-b border-border-subtle">
+                    <LayoutGrid className="text-primary size-6" />
+                    <h2 className="text-lg md:text-xl font-black text-text-main uppercase tracking-tight">Feature Management</h2>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                    {/* Menu Grid Mode Toggle */}
+                    <div className="p-6 bg-surface-light rounded-2xl border border-border-subtle group hover:border-primary/30 transition-all flex flex-col justify-between">
+                        <div className="space-y-4">
+                            <div className="flex items-center justify-between">
+                                <div className="space-y-1">
+                                    <span className="text-[10px] font-black text-text-main uppercase tracking-widest block">Menu Grid Mode</span>
+                                    <p className="text-[9px] text-text-muted font-medium">Allow customers to toggle between List and Grid view (2 items per row) on the menu page.</p>
+                                </div>
+                                <label className="relative inline-flex items-center cursor-pointer">
+                                    <input
+                                        type="checkbox"
+                                        checked={features.menuGridMode}
+                                        onChange={(e) => setFeatures({ ...features, menuGridMode: e.target.checked })}
+                                        className="sr-only peer"
+                                    />
+                                    <div className="w-11 h-6 bg-gray-400 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-primary"></div>
+                                </label>
+                            </div>
+                        </div>
+                        <div className="mt-4 p-3 bg-primary/5 rounded-xl border border-primary/10 border-dashed">
+                            <p className="text-[8px] text-primary/60 font-black uppercase tracking-widest text-center">Recommended for images-rich menus</p>
+                        </div>
+                    </div>
+                </div>
             </div>
 
             {/* Financials & Delivery */}
@@ -1274,7 +1295,6 @@ export default function Settings() {
             <ResetCounterModal
                 isOpen={showCounterResetConfirm}
                 onClose={() => setShowCounterResetConfirm(false)}
-                onPreview={onPreviewReport}
                 onConfirm={resetCounter}
                 isLoading={isResetting}
                 currentCount={currentCounter}
