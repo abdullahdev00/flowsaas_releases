@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ChevronLeft, ChevronRight, CheckCircle2, XCircle, AlertCircle, Clock, CreditCard, Briefcase, Loader2 } from 'lucide-react';
+import { ChevronLeft, ChevronRight, CheckCircle2, XCircle, AlertCircle, Clock, CreditCard, Briefcase, Loader2, DollarSign } from 'lucide-react';
 import { format } from 'date-fns';
 import type { Staff, AttendanceRecord } from './types';
 
@@ -12,6 +12,7 @@ interface StaffAttendanceProps {
     attendanceStats: { present: number; absent: number; leave: number; total: number };
     onMarkAttendance: (staff: Staff, status: AttendanceRecord['status']) => void;
     onCheckOut: (staff: Staff) => void;
+    onTogglePaid?: (staff: Staff, date: string) => void;
 }
 
 export default function StaffAttendance({
@@ -22,7 +23,8 @@ export default function StaffAttendance({
     attendanceRecords,
     attendanceStats,
     onMarkAttendance,
-    onCheckOut
+    onCheckOut,
+    onTogglePaid
 }: StaffAttendanceProps) {
     const [processingIds, setProcessingIds] = useState<Set<string>>(new Set());
 
@@ -170,56 +172,83 @@ export default function StaffAttendance({
                                 <div className="w-full md:w-auto flex flex-col gap-3">
 
                                     {/* Action Buttons Grid */}
-                                    <div className="grid grid-cols-2 md:flex md:items-center gap-2 md:gap-2">
+                                    {/* Action Buttons Grid */}
+                                    <div className="flex flex-col md:flex-row md:items-center gap-3">
+                                        <div className="grid grid-cols-2 md:flex md:items-center gap-2 md:gap-2 flex-1">
 
-                                        {/* Present */}
-                                        <button
-                                            onClick={() => onMarkAttendance(member, 'present')}
-                                            className={`cursor-pointer relative h-12 md:h-10 flex items-center justify-center gap-2 px-4 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all border ${record?.status === 'present'
-                                                ? 'bg-green-500 text-black border-green-500 shadow-lg shadow-green-500/20 scale-[1.02]'
-                                                : 'bg-surface-light border-border-subtle text-text-muted hover:border-green-500/50 hover:text-green-500'
-                                                }`}
-                                        >
-                                            <CheckCircle2 className="size-4" />
-                                            Present
-                                            {record?.status === 'present' && <div className="absolute inset-0 rounded-xl ring-2 ring-green-500 ring-offset-2 ring-offset-surface opacity-50 md:hidden"></div>}
-                                        </button>
+                                            {/* Present */}
+                                            <button
+                                                onClick={() => onMarkAttendance(member, 'present')}
+                                                className={`cursor-pointer relative h-12 md:h-10 flex items-center justify-center gap-2 px-4 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all border ${record?.status === 'present'
+                                                    ? 'bg-green-500 text-black border-green-500 shadow-lg shadow-green-500/20 scale-[1.02]'
+                                                    : 'bg-surface-light border-border-subtle text-text-muted hover:border-green-500/50 hover:text-green-500'
+                                                    }`}
+                                            >
+                                                <CheckCircle2 className="size-4" />
+                                                Present
+                                            </button>
 
-                                        {/* Half Day */}
-                                        <button
-                                            onClick={() => onMarkAttendance(member, 'half-day')}
-                                            className={`cursor-pointer relative h-12 md:h-10 flex items-center justify-center gap-2 px-4 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all border ${record?.status === 'half-day'
-                                                ? 'bg-yellow-500 text-black border-yellow-500 shadow-lg shadow-yellow-500/20 scale-[1.02]'
-                                                : 'bg-surface-light border-border-subtle text-text-muted hover:border-yellow-500/50 hover:text-yellow-500'
-                                                }`}
-                                        >
-                                            <Clock className="size-4" />
-                                            Half Day
-                                        </button>
+                                            {/* Half Day */}
+                                            <button
+                                                onClick={() => onMarkAttendance(member, 'half-day')}
+                                                className={`cursor-pointer relative h-12 md:h-10 flex items-center justify-center gap-2 px-4 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all border ${record?.status === 'half-day'
+                                                    ? 'bg-yellow-500 text-black border-yellow-500 shadow-lg shadow-yellow-500/20 scale-[1.02]'
+                                                    : 'bg-surface-light border-border-subtle text-text-muted hover:border-yellow-500/50 hover:text-yellow-500'
+                                                    }`}
+                                            >
+                                                <Clock className="size-4" />
+                                                Half Day
+                                            </button>
 
-                                        {/* Absent */}
-                                        <button
-                                            onClick={() => onMarkAttendance(member, 'absent')}
-                                            className={`cursor-pointer relative h-12 md:h-10 flex items-center justify-center gap-2 px-4 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all border ${record?.status === 'absent'
-                                                ? 'bg-red-500 text-white border-red-500 shadow-lg shadow-red-500/20 scale-[1.02]'
-                                                : 'bg-surface-light border-border-subtle text-text-muted hover:border-red-500/50 hover:text-red-500'
-                                                }`}
-                                        >
-                                            <XCircle className="size-4" />
-                                            Absent
-                                        </button>
+                                            {/* Absent */}
+                                            <button
+                                                onClick={() => onMarkAttendance(member, 'absent')}
+                                                className={`cursor-pointer relative h-12 md:h-10 flex items-center justify-center gap-2 px-4 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all border ${record?.status === 'absent'
+                                                    ? 'bg-red-500 text-white border-red-500 shadow-lg shadow-red-500/20 scale-[1.02]'
+                                                    : 'bg-surface-light border-border-subtle text-text-muted hover:border-red-500/50 hover:text-red-500'
+                                                    }`}
+                                            >
+                                                <XCircle className="size-4" />
+                                                Absent
+                                            </button>
 
-                                        {/* Leave */}
-                                        <button
-                                            onClick={() => onMarkAttendance(member, 'leave')}
-                                            className={`cursor-pointer relative h-12 md:h-10 flex items-center justify-center gap-2 px-4 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all border ${record?.status === 'leave'
-                                                ? 'bg-orange-500 text-black border-orange-500 shadow-lg shadow-orange-500/20 scale-[1.02]'
-                                                : 'bg-surface-light border-border-subtle text-text-muted hover:border-orange-500/50 hover:text-orange-500'
-                                                }`}
-                                        >
-                                            <Briefcase className="size-4" />
-                                            Leave
-                                        </button>
+                                            {/* Leave */}
+                                            <button
+                                                onClick={() => onMarkAttendance(member, 'leave')}
+                                                className={`cursor-pointer relative h-12 md:h-10 flex items-center justify-center gap-2 px-4 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all border ${record?.status === 'leave'
+                                                    ? 'bg-orange-500 text-black border-orange-500 shadow-lg shadow-orange-500/20 scale-[1.02]'
+                                                    : 'bg-surface-light border-border-subtle text-text-muted hover:border-orange-500/50 hover:text-orange-500'
+                                                    }`}
+                                            >
+                                                <Briefcase className="size-4" />
+                                                Leave
+                                            </button>
+                                        </div>
+
+                                        {/* SMART SALARY SETTLEMENT */}
+                                        {record && (record.status === 'present' || record.status === 'half-day') && (
+                                            <div className="h-full border-l border-border-subtle pl-3 hidden md:block"></div>
+                                        )}
+                                        {record && (record.status === 'present' || record.status === 'half-day') && (
+                                            <button
+                                                onClick={() => onTogglePaid?.(member, record.date)}
+                                                className={`cursor-pointer h-12 md:h-10 px-5 rounded-xl transition-all border group flex items-center justify-center gap-3 ${record.isPaid
+                                                    ? 'bg-primary/20 border-primary text-primary shadow-inner opacity-100 hover:scale-95'
+                                                    : 'bg-surface-light border-border-subtle text-text-muted hover:border-primary/50 hover:text-primary animate-pulse'
+                                                    }`}
+                                                title={record.isPaid ? 'Salary Settled for today' : 'Mark as Salary Paid'}
+                                            >
+                                                <div className={`p-1 rounded-md transition-all ${record.isPaid ? 'bg-primary text-black' : 'bg-dark/40 text-text-muted group-hover:bg-primary/20 group-hover:text-primary'}`}>
+                                                    <DollarSign size={14} className={record.isPaid ? 'scale-110' : 'opacity-40'} />
+                                                </div>
+                                                <div className="flex flex-col items-start min-w-[70px]">
+                                                    <span className="text-[8px] font-black uppercase tracking-widest leading-none">Status</span>
+                                                    <span className="text-[10px] font-black uppercase tracking-tight mt-0.5 whitespace-nowrap">
+                                                        {record.isPaid ? 'SETTLED' : 'UNPAID'}
+                                                    </span>
+                                                </div>
+                                            </button>
+                                        )}
                                     </div>
 
                                     {/* Checkout Button - Full width on mobile if present */}

@@ -53,6 +53,7 @@ export default function StaffModal({ isOpen, onClose, editingStaff, categories, 
         shiftStart: '10:00',
         shiftEnd: '22:00',
         walletBalance: 0 as number,
+        loanBalance: 0 as number,
         canAssignStaff: false,
         canEditOrder: false,
         canAddDiscount: false,
@@ -65,7 +66,7 @@ export default function StaffModal({ isOpen, onClose, editingStaff, categories, 
 
     useEffect(() => {
         if (editingStaff) {
-            const predefinedRoles = ['cashier', 'waiter', 'chef', 'rider', 'manager', 'accountant', 'superadmin', 'admin', 'general_manager', 'floor_captain', 'security'];
+            const predefinedRoles = ['cashier', 'waiter', 'chef', 'rider', 'manager', 'accountant', 'superadmin', 'admin', 'general_manager', 'floor_captain', 'security', 'partner'];
             const isCustom = !predefinedRoles.includes(editingStaff.role);
 
             setFormData({
@@ -81,6 +82,7 @@ export default function StaffModal({ isOpen, onClose, editingStaff, categories, 
                 shiftStart: editingStaff.shiftStart || '10:00',
                 shiftEnd: editingStaff.shiftEnd || '22:00',
                 walletBalance: editingStaff.walletBalance || 0,
+                loanBalance: editingStaff.loanBalance || 0,
                 canAssignStaff: editingStaff.canAssignStaff || false,
                 canEditOrder: editingStaff.canEditOrder || false,
                 canAddDiscount: editingStaff.canAddDiscount || false,
@@ -108,6 +110,7 @@ export default function StaffModal({ isOpen, onClose, editingStaff, categories, 
                 shiftStart: '10:00',
                 shiftEnd: '22:00',
                 walletBalance: 0,
+                loanBalance: 0,
                 canAssignStaff: false,
                 canEditOrder: false,
                 canAddDiscount: false,
@@ -306,6 +309,7 @@ export default function StaffModal({ isOpen, onClose, editingStaff, categories, 
                                                 <option value="admin">Admin</option>
                                                 <option value="manager">Manager</option>
                                                 <option value="general_manager">General Manager</option>
+                                                <option value="partner">Business Partner</option>
                                                 <option value="superadmin">Superadmin</option>
                                             </optgroup>
                                             <optgroup label="Other">
@@ -385,28 +389,47 @@ export default function StaffModal({ isOpen, onClose, editingStaff, categories, 
                                     </div>
                                 </div>
                             </div>
-                            {/* Wallet Balance */}
-                            <div className="space-y-4">
-                                <h3 className="text-[10px] font-black text-primary uppercase tracking-widest">Wallet Balance</h3>
-                                <div className="space-y-1.5">
-                                    <label className="text-[10px] font-black text-text-muted uppercase tracking-widest ml-1">Current Balance </label>
-                                    <div className="relative">
-                                        <input
-                                            type="number"
-                                            disabled={currentUserRole !== 'superadmin'}
-                                            value={formData.walletBalance}
-                                            onChange={(e) => setFormData({ ...formData, walletBalance: Number(e.target.value) })}
-                                            className="w-full bg-surface-light border border-border-subtle rounded-xl p-4 text-text-main focus:border-primary outline-none transition-all font-bold text-sm disabled:opacity-50"
-                                            placeholder="0.00"
-                                        />
-                                        <div className="absolute right-4 top-1/2 -translate-y-1/2 text-[10px] font-black text-primary uppercase"></div>
+                            {/* Wallet & Loan Balances */}
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                                <div className="space-y-4">
+                                    <h3 className="text-[10px] font-black text-primary uppercase tracking-widest">Wallet Balance</h3>
+                                    <div className="space-y-1.5">
+                                        <label className="text-[10px] font-black text-text-muted uppercase tracking-widest ml-1">Cash in Hand </label>
+                                        <div className="relative">
+                                            <input
+                                                type="number"
+                                                disabled={currentUserRole !== 'superadmin'}
+                                                value={formData.walletBalance}
+                                                onChange={(e) => setFormData({ ...formData, walletBalance: Number(e.target.value) })}
+                                                className="w-full bg-surface-light border border-border-subtle rounded-xl p-4 text-text-main focus:border-primary outline-none transition-all font-bold text-sm disabled:opacity-50"
+                                                placeholder="0.00"
+                                            />
+                                        </div>
                                     </div>
-                                    {currentUserRole !== 'superadmin' && (
-                                        <p className="text-[9px] text-danger italic px-1 opacity-70">
-                                            Note: Only Superadmins can manually modify staff wallet balances.
-                                        </p>
-                                    )}
                                 </div>
+
+                                <div className="space-y-4">
+                                    <h3 className="text-[10px] font-black text-primary uppercase tracking-widest">Dues / Loan</h3>
+                                    <div className="space-y-1.5">
+                                        <label className="text-[10px] font-black text-text-muted uppercase tracking-widest ml-1">Personal Dues </label>
+                                        <div className="relative">
+                                            <input
+                                                type="number"
+                                                disabled={currentUserRole !== 'superadmin'}
+                                                value={formData.loanBalance}
+                                                onChange={(e) => setFormData({ ...formData, loanBalance: Number(e.target.value) })}
+                                                className="w-full bg-surface-light border border-border-subtle rounded-xl p-4 text-text-main focus:border-primary outline-none transition-all font-bold text-sm disabled:opacity-50"
+                                                placeholder="0.00"
+                                            />
+                                        </div>
+                                    </div>
+                                </div>
+
+                                {currentUserRole !== 'superadmin' && (
+                                    <p className="col-span-full text-[9px] text-danger italic px-1 opacity-70 mt-1">
+                                        Note: Only Superadmins can manually modify staff financial balances.
+                                    </p>
+                                )}
                             </div>
                         </div>
 

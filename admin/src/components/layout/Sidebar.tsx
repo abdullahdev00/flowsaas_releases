@@ -5,7 +5,7 @@ import {
     LayoutDashboard, ScrollText, ChefHat, Truck, MonitorSmartphone, Armchair,
     UtensilsCrossed, Package2, Wallet, Tag, Ticket, Users,
     UserCog, LineChart, Settings, Tv, Database, ShieldCheck,
-    X, Download, ChevronRight, BookUser, Receipt
+    X, Download, ChevronRight, BookUser, Receipt, Landmark
 } from 'lucide-react';
 
 
@@ -47,6 +47,7 @@ export default function Sidebar({ isCollapsed, setIsCollapsed, isMobileOpen, set
         { id: 'customers', label: 'Customers', path: '/customers', icon: <Users size={24} /> },
         { id: 'staff', label: 'Staff', path: '/staff', icon: <UserCog size={24} /> },
         { id: 'analytics', label: 'Analytics', path: '/analytics', icon: <LineChart size={24} /> },
+        { id: 'finance', label: 'Finance Center', path: '/finance', icon: <Landmark size={24} /> },
         { id: 'display-settings', label: 'TV Display', path: '/display-settings', icon: <Tv size={24} /> },
         { id: 'settings', label: 'Settings', path: '/settings', icon: <Settings size={24} /> },
         { id: 'settings', label: 'Receipt Settings', path: '/receipt-settings', icon: <Receipt size={24} /> },

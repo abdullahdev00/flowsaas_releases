@@ -21,7 +21,8 @@ import {
     Receipt,
     CreditCard,
     BookOpen,
-    DollarSign
+    DollarSign,
+    ShieldCheck
 } from 'lucide-react';
 import { doc, updateDoc, arrayUnion, serverTimestamp, increment } from 'firebase/firestore';
 import { useAuth } from '../../context/AuthContext';
@@ -29,6 +30,7 @@ import OrderReceipts from './OrderReceipts';
 import { useThermalPrint } from '../../hooks/useThermalPrint';
 import { useConfig } from '../../context/ConfigContext';
 import { useKeyboardShortcuts } from '../../hooks/useKeyboardShortcuts';
+import { syncOrderWithTaxAuthority } from '../../services/taxSync';
 
 interface OrderDetailsModalProps {
     order: any;
@@ -44,6 +46,37 @@ export default function OrderDetailsModal({ order: initialOrder, onClose, canAdd
     if (!order) return null;
     const { printOrder, activePrintType, isPrinting } = useThermalPrint();
     const [isUpdatingPayment, setIsUpdatingPayment] = useState(false);
+    const [isSyncingTax, setIsSyncingTax] = useState(false);
+
+    const handleSyncTax = async () => {
+        if (!settings?.taxConfig || settings.taxConfig.authority === 'NONE' || isSyncingTax) return;
+
+        setIsSyncingTax(true);
+        try {
+            const result = await syncOrderWithTaxAuthority(order, settings.taxConfig);
+            if (result.success) {
+                // Update local state to reflect sync
+                setOrder((prev: any) => ({
+                    ...prev,
+                    taxSyncStatus: 'synced',
+                    taxRegistration: {
+                        authority: settings.taxConfig?.authority,
+                        posId: settings.taxConfig?.posId,
+                        irn: result.irn,
+                        qrData: result.qrData,
+                        syncedAt: new Date().toISOString()
+                    }
+                }));
+                alert('Successfully synced with Tax Authority!');
+            } else {
+                alert(`Sync Failed: ${result.error}`);
+            }
+        } catch (err: any) {
+            alert(`Error: ${err.message}`);
+        } finally {
+            setIsSyncingTax(false);
+        }
+    };
 
     const {
         id,
@@ -365,6 +398,57 @@ export default function OrderDetailsModal({ order: initialOrder, onClose, canAdd
                                     </div>
                                 </div>
                             </section>
+
+                            {/* Tax Compliance (FBR/PRA) */}
+                            {settings?.taxConfig?.authority && settings.taxConfig.authority !== 'NONE' && (
+                                <section>
+                                    <h3 className="text-[10px] font-black text-primary uppercase tracking-widest mb-3 flex items-center gap-2">
+                                        <span className="size-1 bg-primary rounded-full"></span>
+                                        Tax Compliance ( {settings.taxConfig.authority} )
+                                    </h3>
+                                    <div className="bg-surface-light rounded-2xl p-4 border border-border-subtle space-y-4">
+                                        <div className="flex items-center justify-between">
+                                            <div className="flex items-center gap-3">
+                                                <div className={`size-8 rounded-lg flex items-center justify-center bg-surface border border-border-subtle ${order.taxSyncStatus === 'synced' ? 'text-green-500' : 'text-orange-500'}`}>
+                                                    <ShieldCheck size={16} />
+                                                </div>
+                                                <div>
+                                                    <p className="text-[7px] text-text-muted font-black uppercase tracking-widest leading-none mb-1">Sync Status</p>
+                                                    <p className={`text-xs font-black uppercase tracking-tight ${order.taxSyncStatus === 'synced' ? 'text-green-500' : 'text-orange-500'}`}>
+                                                        {order.taxSyncStatus === 'synced' ? 'Synced' : (order.taxSyncStatus === 'failed' ? 'Sync Failed' : 'Pending Sync')}
+                                                    </p>
+                                                </div>
+                                            </div>
+                                            <button
+                                                onClick={handleSyncTax}
+                                                disabled={isSyncingTax || order.taxSyncStatus === 'synced'}
+                                                className={`px-3 py-1.5 rounded-lg text-[9px] font-black uppercase tracking-widest border transition-all ${order.taxSyncStatus === 'synced' ? 'bg-green-500/10 border-green-500/20 text-green-500 opacity-50' : 'bg-primary/10 border-primary/20 text-primary hover:bg-primary text-black hover:border-transparent cursor-pointer'}`}
+                                            >
+                                                {isSyncingTax ? 'Syncing...' : (order.taxSyncStatus === 'synced' ? 'Synced' : 'Retry Sync')}
+                                            </button>
+                                        </div>
+                                        <div className="pt-3 border-t border-border-subtle space-y-2">
+                                            <div className="flex justify-between">
+                                                <span className="text-[8px] text-text-muted font-black uppercase">IRN:</span>
+                                                <span className="text-[9px] font-mono font-bold text-text-main">
+                                                    {order.taxRegistration?.irn || (order.taxSyncStatus === 'synced' ? 'Pending Update...' : 'Sync Required')}
+                                                </span>
+                                            </div>
+                                            <div className="flex justify-between">
+                                                <span className="text-[8px] text-text-muted font-black uppercase">POS ID:</span>
+                                                <span className="text-[9px] font-mono font-bold text-text-main">
+                                                    {order.taxRegistration?.posId || settings.taxConfig.posId || '---'}
+                                                </span>
+                                            </div>
+                                        </div>
+                                        {order.taxSyncError && (
+                                            <div className="pt-2 px-3 py-2 bg-red-500/5 border border-red-500/10 rounded-xl text-[8px] text-red-500 font-medium">
+                                                Error: {order.taxSyncError}
+                                            </div>
+                                        )}
+                                    </div>
+                                </section>
+                            )}
 
                             {/* Staff Assignment */}
                             <section>

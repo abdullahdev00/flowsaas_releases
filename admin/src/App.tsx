@@ -26,6 +26,7 @@ import Expenses from './pages/Expenses';
 import Suppliers from './pages/Suppliers';
 import DatabaseHealth from './pages/DatabaseHealth';
 import ResetPassword from './pages/ResetPassword';
+import FinanceHub from './pages/FinanceHub';
 import NotFound from './pages/NotFound';
 import { useAuth } from './context/AuthContext';
 import { ConfigProvider, useConfig } from './context/ConfigContext';
@@ -162,6 +163,7 @@ function App() {
                             <Route path="/inventory" element={<RouteGuard permission="inventory" feature="inventoryManagement"><Inventory /></RouteGuard>} />
                             <Route path="/expenses" element={<RouteGuard permission="expenses" feature="expenseTracking"><Expenses /></RouteGuard>} />
                             <Route path="/suppliers" element={<RouteGuard permission="expenses" feature="expenseTracking"><Suppliers /></RouteGuard>} />
+                            <Route path="/finance" element={<RouteGuard permission="finance" feature="advancedAccounting"><FinanceHub /></RouteGuard>} />
                             <Route path="/staff" element={<RouteGuard permission="staff"><Staff /></RouteGuard>} />
                             <Route path="/settings" element={<RouteGuard permission="settings"><Settings /></RouteGuard>} />
                             <Route path="/receipt-settings" element={<RouteGuard permission="settings"><ReceiptSettings /></RouteGuard>} />

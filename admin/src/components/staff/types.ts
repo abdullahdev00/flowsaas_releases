@@ -13,6 +13,7 @@ export interface Staff {
     shiftStart?: string; // "09:00"
     shiftEnd?: string;   // "18:00"
     walletBalance?: number; // Current cash in hand
+    loanBalance?: number;   // Personal dues, food, loans, advances
     canAssignStaff?: boolean;
     canEditOrder?: boolean;
     canAddDiscount?: boolean;
@@ -30,5 +31,6 @@ export interface AttendanceRecord {
     checkInTime: any;
     checkOutTime?: any;
     isLate?: boolean;
+    isPaid?: boolean;
     markedBy: string;
 }

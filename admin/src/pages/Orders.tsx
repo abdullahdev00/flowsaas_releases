@@ -33,6 +33,7 @@ import { useKeyboardShortcuts } from '../hooks/useKeyboardShortcuts';
 import { useThermalPrint } from '../hooks/useThermalPrint';
 import { arrayUnion, serverTimestamp } from 'firebase/firestore';
 import { useOrderStore } from '../store/useOrderStore';
+import { syncOrderWithTaxAuthority } from '../services/taxSync';
 
 // --- LAZY COMPONENTS ---
 const OrderAnalytics = lazy(() => import('../components/orders/OrderAnalytics'));
@@ -667,6 +668,14 @@ export default function Orders() {
             if (newStatus === 'completed' && hasPendingInventory) {
                 processOrderInventory(currentOrder).catch(invErr => {
                     console.error("[Inventory] Background deduction failed:", invErr);
+                });
+            }
+
+            // --- TAX COMPLIANCE SYNC ---
+            // Trigger on 'completed' if feature is enabled and order is not already synced
+            if (newStatus === 'completed' && settings?.taxConfig?.authority && settings.taxConfig.authority !== 'NONE' && !currentOrder.taxRegistration) {
+                syncOrderWithTaxAuthority(currentOrder, settings.taxConfig).catch(taxErr => {
+                    console.error("[TaxSync] Background trigger failed:", taxErr);
                 });
             }
 

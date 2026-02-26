@@ -30,6 +30,7 @@ import {
 import KitchenSections from '../components/settings/KitchenSections';
 import ResetCounterModal from '../components/settings/ResetCounterModal';
 import BrandingSettings from '../components/settings/BrandingSettings';
+import TaxComplianceSettings from '../components/settings/TaxComplianceSettings';
 import type { BrandingConfig } from '../components/settings/BrandingSettings';
 import { FeatureToggle, useConfig, type Features } from '../context/ConfigContext';
 
@@ -107,6 +108,18 @@ interface RestaurantSettings {
 
     maintenancePin?: string;
     updatedAt?: any;
+
+    // Tax Compliance (FBR/PRA)
+    taxConfig?: {
+        authority: 'FBR' | 'PRA' | 'NONE';
+        posId: string;
+        licenseKey: string;
+        sandboxUrl: string;
+        productionUrl: string;
+        environment: 'sandbox' | 'production';
+        ntn: string;
+        strn: string;
+    };
 }
 
 const DEFAULT_SCHEDULE: DaySchedule = {
@@ -168,7 +181,17 @@ const INITIAL_SETTINGS: RestaurantSettings = {
         assignmentMode: 'rider',
         maxActiveOrders: 3
     },
-    maintenancePin: '1234'
+    maintenancePin: '1234',
+    taxConfig: {
+        authority: 'NONE',
+        posId: '',
+        licenseKey: '',
+        sandboxUrl: 'https://ims.pral.com.pk/ims/sandbox/api/Live/PostData',
+        productionUrl: 'https://ims.pral.com.pk/ims/production/api/Live/PostData',
+        environment: 'sandbox',
+        ntn: '',
+        strn: ''
+    }
 };
 
 const SETTINGS_LS_KEY = 'restaurant_settings_cache';
@@ -527,6 +550,16 @@ export default function Settings() {
                 />
             </div>
 
+            {/* Tax Compliance (FBR/PRA) */}
+            {features.taxIntegration && (
+                <div className="bg-surface border border-border-subtle rounded-[1.5rem] md:rounded-[2.5rem] p-5 md:p-8 shadow-2xl">
+                    <TaxComplianceSettings
+                        config={settings.taxConfig || INITIAL_SETTINGS.taxConfig!}
+                        onChange={(taxConfig) => setSettings({ ...settings, taxConfig })}
+                    />
+                </div>
+            )}
+
             {/* Feature Management */}
             <div className="bg-surface border border-border-subtle rounded-[1.5rem] md:rounded-[2.5rem] p-5 md:p-8 shadow-2xl">
                 <div className="flex items-center gap-3 mb-8 pb-4 border-b border-border-subtle">
@@ -556,6 +589,30 @@ export default function Settings() {
                         </div>
                         <div className="mt-4 p-3 bg-primary/5 rounded-xl border border-primary/10 border-dashed">
                             <p className="text-[8px] text-primary/60 font-black uppercase tracking-widest text-center">Recommended for images-rich menus</p>
+                        </div>
+                    </div>
+
+                    {/* Tax Integration Toggle */}
+                    <div className="p-6 bg-surface-light rounded-2xl border border-border-subtle group hover:border-primary/30 transition-all flex flex-col justify-between">
+                        <div className="space-y-4">
+                            <div className="flex items-center justify-between">
+                                <div className="space-y-1">
+                                    <span className="text-[10px] font-black text-text-main uppercase tracking-widest block">Authority Tax Integration</span>
+                                    <p className="text-[9px] text-text-muted font-medium">Link sales with FBR (Federal) or PRA (Punjab) for real-time compliance reporting.</p>
+                                </div>
+                                <label className="relative inline-flex items-center cursor-pointer">
+                                    <input
+                                        type="checkbox"
+                                        checked={features.taxIntegration}
+                                        onChange={(e) => setFeatures({ ...features, taxIntegration: e.target.checked })}
+                                        className="sr-only peer"
+                                    />
+                                    <div className="w-11 h-6 bg-gray-400 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-primary"></div>
+                                </label>
+                            </div>
+                        </div>
+                        <div className="mt-4 p-3 bg-green-500/5 rounded-xl border border-green-500/10 border-dashed">
+                            <p className="text-[8px] text-green-500/60 font-black uppercase tracking-widest text-center">Mandatory for Tier-1 Retailers</p>
                         </div>
                     </div>
                 </div>

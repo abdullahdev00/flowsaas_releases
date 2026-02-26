@@ -107,11 +107,21 @@ const OrderListItem = memo(({ order, onStatusChange, onViewDetails }: OrderListI
                 </span>
             </div>
 
-            {/* 1. Primary Identity (Hidden on Mobile/Tablet Header already) */}
-            <div className="hidden lg:flex lg:col-span-1 items-center">
+            {/* 1. Primary Identity with Tax Sync Badge */}
+            <div className="hidden lg:flex lg:col-span-1 flex-col items-center gap-1">
                 <span className={`font-mono font-black text-[13px] tracking-[0.2em] ${status === 'pending' ? 'text-primary' : 'text-text-muted'}`}>
                     #{order.orderNumber ? order.orderNumber.toString().padStart(3, '0') : id.slice(-4).toUpperCase()}
                 </span>
+                {order.taxSyncStatus && (
+                    <div
+                        title={order.taxSyncStatus === 'failed' ? order.taxSyncError : ''}
+                        className={`px-1.5 py-0.5 rounded-md text-[7px] font-black uppercase tracking-tighter border ${order.taxSyncStatus === 'synced' ? 'bg-green-500/10 text-green-500 border-green-500/20' :
+                            order.taxSyncStatus === 'failed' ? 'bg-red-500/10 text-red-500 border-red-500/20 cursor-help' :
+                                'bg-orange-500/10 text-orange-400 border-orange-500/20 animate-pulse'
+                            }`}>
+                        {order.taxSyncStatus === 'synced' ? 'Tax OK' : order.taxSyncStatus === 'failed' ? 'Tax Fail' : 'Tax Sync'}
+                    </div>
+                )}
             </div>
 
             {/* 2. Client Profile & Financials */}

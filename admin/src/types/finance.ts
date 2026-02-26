@@ -1,0 +1,42 @@
+import { Timestamp } from 'firebase/firestore';
+
+export interface FinanceAccount {
+    id: string;
+    name: string;
+    type: 'cash' | 'bank' | 'vault' | 'ledger';
+    category: 'asset' | 'liability' | 'equity' | 'income' | 'expense';
+    balance: number;
+    updatedAt: any;
+}
+
+export interface FinanceTransaction {
+    id: string;
+    type: 'income' | 'expense' | 'transfer';
+    amount: number;
+    fromAccountId?: string;
+    toAccountId?: string;
+    category: string;
+    description: string;
+    reference?: string;
+    voucherNo: string;
+    entityId?: string;
+    entityType?: 'supplier' | 'staff' | 'customer' | 'partner';
+    entityName?: string;
+    staffBalanceType?: 'wallet' | 'loan';
+    status: 'posted' | 'pending';
+    date: Timestamp;
+    businessDate?: string;
+    tags?: string[];
+}
+
+export interface Entity {
+    id: string;
+    name: string;
+    type: 'supplier' | 'staff' | 'customer' | 'partner';
+    balance?: number;
+    loanBalance?: number;
+    salary?: {
+        amount: number;
+        frequency: 'daily' | 'monthly';
+    };
+}

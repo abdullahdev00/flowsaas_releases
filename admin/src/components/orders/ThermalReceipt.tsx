@@ -143,6 +143,25 @@ export const generateThermalReceiptData = async (
                         </>
                     )}
 
+                    {/* Tax Compliance (FBR/PRA) */}
+                    {order.taxRegistration && (
+                        <>
+                            <Line />
+                            <Text align="center" bold>{order.taxRegistration.authority} COMPLIANT INVOICE</Text>
+                            <Text align="center">POS ID: {order.taxRegistration.posId}</Text>
+                            <Text align="center">IRN: {order.taxRegistration.irn}</Text>
+                            {order.taxRegistration.qrData && (
+                                <>
+                                    <Br />
+                                    <QRCode content={order.taxRegistration.qrData} align="center" />
+                                    <Br />
+                                </>
+                            )}
+                            <Line />
+                            <Br />
+                        </>
+                    )}
+
                     {/* 7. QR Code */}
                     {showQRCode && (
                         <>
@@ -277,6 +296,23 @@ export const generateThermalReceiptData = async (
                         <>
                             <Text bold>KITCHEN MSG:</Text>
                             <Text>{order.kitchenInstructions || order.instructions}</Text>
+                            <Line />
+                        </>
+                    )}
+
+                    {/* Tax Compliance (FBR/PRA) */}
+                    {!isKOT && order.taxRegistration && (
+                        <>
+                            <Text align="center" bold>{order.taxRegistration.authority} COMPLIANT</Text>
+                            <Text align="center">POS ID: {order.taxRegistration.posId}</Text>
+                            <Text align="center">IRN: {order.taxRegistration.irn}</Text>
+                            {order.taxRegistration.qrData && (
+                                <>
+                                    <Br />
+                                    <QRCode content={order.taxRegistration.qrData} align="center" />
+                                    <Br />
+                                </>
+                            )}
                             <Line />
                         </>
                     )}

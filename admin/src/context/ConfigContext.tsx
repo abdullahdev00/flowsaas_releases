@@ -15,6 +15,8 @@ export interface Features {
     kitchenSections: boolean;
     speechSearch: boolean;
     menuGridMode: boolean;
+    taxIntegration: boolean;
+    advancedAccounting: boolean;
 }
 
 interface ConfigContextType {
@@ -43,6 +45,16 @@ interface ConfigContextType {
         minimumOrderAmount?: number;
         maintenancePin?: string;
         isOpen?: boolean;
+        taxConfig?: {
+            authority: 'FBR' | 'PRA' | 'NONE';
+            posId: string;
+            licenseKey: string;
+            sandboxUrl: string;
+            productionUrl: string;
+            environment: 'sandbox' | 'production';
+            ntn: string;
+            strn: string;
+        };
     } | null;
     receiptSettings: any;
     loading: boolean;
@@ -63,6 +75,8 @@ const DEFAULT_FEATURES: Features = {
     kitchenSections: true,
     speechSearch: true,
     menuGridMode: true,
+    taxIntegration: false,
+    advancedAccounting: true,
 };
 
 export function ConfigProvider({ children }: { children: React.ReactNode }) {

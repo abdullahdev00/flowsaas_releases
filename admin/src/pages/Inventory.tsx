@@ -24,6 +24,7 @@ interface InventoryItem {
     unit: string;
     minStock: number;
     alertDays: number;
+    unitCost?: number; // Added: Cost per unit for valuation
     expiryDate: Timestamp | null;
     updatedAt: Timestamp;
 }
@@ -87,6 +88,7 @@ export default function Inventory() {
         unit: 'kg',
         minStock: 5,
         alertDays: 7,
+        unitCost: 0,
         expiryDate: '',
     });
 
@@ -124,6 +126,7 @@ export default function Inventory() {
             quantity: Number(formData.quantity),
             minStock: Number(formData.minStock),
             alertDays: Number(formData.alertDays),
+            unitCost: Number(formData.unitCost),
             expiryDate: formData.expiryDate ? Timestamp.fromDate(new Date(formData.expiryDate)) : null,
             updatedAt: Timestamp.now()
         };
@@ -170,6 +173,7 @@ export default function Inventory() {
             unit: 'kg',
             minStock: 5,
             alertDays: 7,
+            unitCost: 0,
             expiryDate: '',
         });
         setEditingItem(null);
@@ -301,6 +305,7 @@ export default function Inventory() {
                                                                 unit: item.unit,
                                                                 minStock: item.minStock,
                                                                 alertDays: item.alertDays || 7,
+                                                                unitCost: item.unitCost || 0,
                                                                 expiryDate: item.expiryDate ? safeToDate(item.expiryDate)?.toISOString().split('T')[0] || '' : '',
                                                             });
                                                             setIsModalOpen(true);
@@ -359,6 +364,7 @@ export default function Inventory() {
                                                         unit: item.unit,
                                                         minStock: item.minStock,
                                                         alertDays: item.alertDays || 7,
+                                                        unitCost: item.unitCost || 0,
                                                         expiryDate: item.expiryDate ? safeToDate(item.expiryDate)?.toISOString().split('T')[0] || '' : '',
                                                     });
                                                     setIsModalOpen(true);
@@ -478,6 +484,18 @@ export default function Inventory() {
                                         className="w-full bg-surface-light border border-border-subtle rounded-2xl px-4 sm:px-6 py-3 sm:py-4 text-xs sm:text-sm text-text-main focus:outline-none focus:border-primary transition-all"
                                         value={formData.minStock}
                                         onChange={e => setFormData({ ...formData, minStock: Number(e.target.value) })}
+                                    />
+                                </div>
+                                <div className="space-y-2">
+                                    <label className="text-[10px] font-black text-text-muted uppercase tracking-widest ml-1">Cost Price (Per Unit)</label>
+                                    <input
+                                        required
+                                        type="number"
+                                        step="any"
+                                        placeholder="e.g. 1500"
+                                        className="w-full bg-surface-light border border-border-subtle rounded-2xl px-4 sm:px-6 py-3 sm:py-4 text-xs sm:text-sm text-text-main focus:outline-none focus:border-primary transition-all"
+                                        value={formData.unitCost}
+                                        onChange={e => setFormData({ ...formData, unitCost: Number(e.target.value) })}
                                     />
                                 </div>
                                 <div className="space-y-2">

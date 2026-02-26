@@ -185,6 +185,25 @@ export default function StaffManagement() {
         }
     };
 
+    const handleTogglePaidStatus = async (staff: Staff, date: string) => {
+        try {
+            const docId = `${staff.email}_${date}`;
+            const ref = doc(db, 'staff_attendance', docId);
+
+            // We need to check current status in Firebase to toggle accurately
+            const q = query(collection(db, 'staff_attendance'), where('id', '==', docId));
+            const snap = await getDocs(q);
+            if (snap.empty) return;
+
+            const currentData = snap.docs[0].data();
+            await setDoc(ref, {
+                isPaid: !currentData.isPaid
+            }, { merge: true });
+        } catch (error) {
+            console.error("Error toggling paid status:", error);
+        }
+    };
+
     const handleSaveStaff = async (formData: any) => {
         if (isSubmitting) return;
         setIsSubmitting(true);
@@ -204,6 +223,7 @@ export default function StaffManagement() {
                 shiftStart: formData.shiftStart || '10:00',
                 shiftEnd: formData.shiftEnd || '22:00',
                 walletBalance: Number(formData.walletBalance) || 0,
+                loanBalance: Number(formData.loanBalance) || 0,
                 canAssignStaff: formData.canAssignStaff || false,
                 canEditOrder: formData.canEditOrder || false,
                 canAddDiscount: formData.canAddDiscount || false,
@@ -381,6 +401,7 @@ export default function StaffManagement() {
                     attendanceStats={attendanceStats}
                     onMarkAttendance={handleMarkAttendance}
                     onCheckOut={handleCheckOut}
+                    onTogglePaid={handleTogglePaidStatus}
                 />
             ) : currentView === 'cash' ? (
                 <StaffCashReconciliation
@@ -407,6 +428,7 @@ export default function StaffManagement() {
                 isOpen={!!analyticsStaff}
                 onClose={() => setAnalyticsStaff(null)}
                 staff={analyticsStaff}
+                onTogglePaid={handleTogglePaidStatus}
             />
 
             <StaffModal

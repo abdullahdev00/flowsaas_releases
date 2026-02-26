@@ -60,6 +60,7 @@ export default function StaffList({ staffList, loading, onEdit, onDelete, onView
                             <th className="p-6">Name / Email</th>
                             <th className="p-6">Role</th>
                             {isPrivileged && <th className="p-6 text-primary">Cash in Hand</th>}
+                            {isPrivileged && <th className="p-6 text-orange-500">Personal Dues</th>}
                             <th className="p-6">Salary</th>
                             <th className="p-6">Permissions</th>
                             <th className="p-6 text-right pr-10">Actions</th>
@@ -85,13 +86,22 @@ export default function StaffList({ staffList, loading, onEdit, onDelete, onView
                                     </span>
                                 </td>
                                 {isPrivileged && (
-                                    <td className="p-6">
-                                        <div className="flex flex-col">
-                                            <span className={`text-sm font-black tracking-tighter ${member.walletBalance && member.walletBalance > 0 ? 'text-green-500' : 'text-text-muted'}`}>
-                                                {(member.walletBalance || 0).toLocaleString()}
-                                            </span>
-                                        </div>
-                                    </td>
+                                    <>
+                                        <td className="p-6">
+                                            <div className="flex flex-col">
+                                                <span className={`text-sm font-black tracking-tighter ${member.walletBalance && member.walletBalance > 0 ? 'text-green-500' : 'text-text-muted'}`}>
+                                                    {(member.walletBalance || 0).toLocaleString()}
+                                                </span>
+                                            </div>
+                                        </td>
+                                        <td className="p-6">
+                                            <div className="flex flex-col">
+                                                <span className={`text-sm font-black tracking-tighter ${member.loanBalance && member.loanBalance > 0 ? 'text-orange-500' : 'text-text-muted'}`}>
+                                                    {(member.loanBalance || 0).toLocaleString()}
+                                                </span>
+                                            </div>
+                                        </td>
+                                    </>
                                 )}
                                 <td className="p-6">
                                     {member.salary?.amount ? (
@@ -167,11 +177,19 @@ export default function StaffList({ staffList, loading, onEdit, onDelete, onView
                         </div>
 
                         {isPrivileged && (
-                            <div className="mt-2 flex items-center justify-between bg-dark/30 p-2.5 rounded-xl border border-border-subtle">
-                                <span className="text-[9px] font-black text-text-muted uppercase tracking-widest">In Wallet</span>
-                                <span className={`text-sm font-black tracking-tighter ${member.walletBalance && member.walletBalance > 0 ? 'text-green-500' : 'text-text-muted'}`}>
-                                    {(member.walletBalance || 0).toLocaleString()}
-                                </span>
+                            <div className="grid grid-cols-2 gap-2 mt-2">
+                                <div className="bg-dark/30 p-2.5 rounded-xl border border-border-subtle flex flex-col items-center">
+                                    <span className="text-[8px] font-black text-text-muted uppercase tracking-widest mb-1">Cash in Hand</span>
+                                    <span className={`text-sm font-black tracking-tighter ${member.walletBalance && member.walletBalance > 0 ? 'text-green-500' : 'text-text-muted'}`}>
+                                        {(member.walletBalance || 0).toLocaleString()}
+                                    </span>
+                                </div>
+                                <div className="bg-dark/30 p-2.5 rounded-xl border border-border-subtle flex flex-col items-center">
+                                    <span className="text-[8px] font-black text-text-muted uppercase tracking-widest mb-1">Personal Dues</span>
+                                    <span className={`text-sm font-black tracking-tighter ${member.loanBalance && member.loanBalance > 0 ? 'text-orange-500' : 'text-text-muted'}`}>
+                                        {(member.loanBalance || 0).toLocaleString()}
+                                    </span>
+                                </div>
                             </div>
                         )}
 

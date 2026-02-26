@@ -110,6 +110,17 @@ const OrderCardMobile = memo(({ order, onStatusChange, onViewDetails }: OrderCar
                             <span className="text-[8px] font-black uppercase tracking-wider text-indigo-400">Khata</span>
                         </div>
                     )}
+                    {order.taxSyncStatus && (
+                        <div
+                            title={order.taxSyncStatus === 'failed' ? order.taxSyncError : ''}
+                            className={`px-1.5 py-0.5 rounded-lg border flex items-center gap-1 shrink-0 ${order.taxSyncStatus === 'synced' ? 'bg-green-500/10 text-green-500 border-green-500/20' :
+                                order.taxSyncStatus === 'failed' ? 'bg-red-500/10 text-red-500 border-red-500/20' :
+                                    'bg-orange-500/10 text-orange-400 border-orange-500/20'
+                                }`}>
+                            <span className={`size-1 rounded-full ${order.taxSyncStatus === 'synced' ? 'bg-green-500' : order.taxSyncStatus === 'failed' ? 'bg-red-500' : 'bg-orange-500'}`}></span>
+                            <span className="text-[8px] font-black uppercase tracking-wider">{order.taxSyncStatus === 'synced' ? 'Tax OK' : order.taxSyncStatus === 'failed' ? 'Tax Fail' : 'Tax Sync'}</span>
+                        </div>
+                    )}
                 </div>
                 <div className="text-right shrink-0">
                     <span className="text-[8px] text-text-muted font-black uppercase tracking-tight leading-none block mb-0.5 opacity-60">Registry</span>
