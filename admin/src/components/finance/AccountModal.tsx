@@ -24,7 +24,7 @@ export default function AccountModal({
     if (!isOpen) return null;
 
     return (
-        <div className="fixed inset-0 z-[110] flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-[250] flex items-center justify-center p-4">
             <div className="absolute inset-0 bg-dark/95 backdrop-blur-3xl" onClick={onClose}></div>
             <div className="relative w-full max-w-lg bg-surface border border-border-subtle rounded-3xl shadow-2xl overflow-hidden animate-in zoom-in-95 duration-300">
                 <div className={`p-8 border-b border-border-subtle flex items-center justify-between ${editingAccount ? 'bg-orange-500/10' : 'bg-primary/10'}`}>
@@ -65,9 +65,9 @@ export default function AccountModal({
                                 <Scale size={12} /> Classification
                             </label>
                             <select className="w-full bg-surface-light border border-border-subtle rounded-xl px-5 py-4 text-[9px] font-black uppercase tracking-widest text-text-main focus:border-primary outline-none appearance-none cursor-pointer" value={newAccountData.category} onChange={e => setNewAccountData({ ...newAccountData, category: e.target.value as any })}>
-                                <option value="asset">Asset (Malkiyat)</option>
-                                <option value="liability">Liability (Karz/Zimadari)</option>
-                                <option value="equity">Equity (Investment)</option>
+                                <option value="asset">Asset</option>
+                                <option value="liability">Liability</option>
+                                <option value="equity">Equity</option>
                                 <option value="income">Income Head</option>
                                 <option value="expense">Expense Head</option>
                             </select>
@@ -79,11 +79,11 @@ export default function AccountModal({
                             <label className="flex items-center gap-2 text-[9px] font-black text-text-muted uppercase tracking-[0.2em] pl-1">
                                 <DollarSign size={12} /> Initial Balance (Optional)
                             </label>
-                            <input type="number" placeholder="0.00" className="w-full bg-surface-light border border-border-subtle rounded-xl px-5 py-4 text-[11px] font-black uppercase tracking-widest text-text-main focus:border-primary outline-none transition-all shadow-inner" value={newAccountData.initialBalance} onChange={e => setNewAccountData({ ...newAccountData, initialBalance: e.target.value })} />
+                            <input type="number" min="0" placeholder="0.00" className="w-full bg-surface-light border border-border-subtle rounded-xl px-5 py-4 text-[11px] font-black uppercase tracking-widest text-text-main focus:border-primary outline-none transition-all shadow-inner" value={newAccountData.initialBalance} onChange={e => setNewAccountData({ ...newAccountData, initialBalance: e.target.value })} />
                         </div>
                     )}
 
-                    <button type="submit" disabled={isSaving} className={`w-full py-4 md:py-5 rounded-2xl text-[10px] font-black uppercase tracking-[0.3em] text-black transition-all flex items-center justify-center gap-3 shadow-2xl hover:scale-[1.02] active:scale-95 disabled:opacity-50 mt-4 ${editingAccount ? 'bg-orange-500 shadow-orange-500/20' : 'bg-primary shadow-primary/20'}`}>
+                    <button type="submit" disabled={isSaving} className={`w-full py-4 md:py-5 rounded-2xl text-[10px] font-black uppercase tracking-[0.3em] text-black transition-all flex items-center justify-center gap-3 shadow-2xl hover:scale-[1.02] active:scale-95 disabled:opacity-50 mt-4 cursor-pointer ${editingAccount ? 'bg-orange-500 shadow-orange-500/20' : 'bg-primary shadow-primary/20'}`}>
                         {isSaving ? <Landmark className="animate-spin" size={18} /> : <CheckCircle2 size={18} />}
                         {isSaving ? 'Processing...' : (editingAccount ? 'Update Protocol' : 'Initialize Account')}
                     </button>

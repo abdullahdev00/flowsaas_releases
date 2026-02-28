@@ -34,6 +34,7 @@ interface InventoryItem {
     name: string;
     quantity: number;
     unit: string;
+    unitCost?: number;
 }
 
 interface Supplier {
@@ -101,7 +102,8 @@ export default function Expenses() {
         unitsBought: 0,
         unitPrice: 0,
         linkedSupplierId: '',
-        supplierTransactionType: 'BILL' as 'BILL' | 'PAYMENT',
+        supplierTransactionType: 'BILL' as 'BILL' | 'PAYMENT' | 'PAID' | 'PARTIAL',
+        paidAmount: 0,
         linkedStaffId: ''
     });
 
@@ -122,7 +124,8 @@ export default function Expenses() {
                 id: doc.id,
                 name: doc.data().name,
                 quantity: doc.data().quantity,
-                unit: doc.data().unit
+                unit: doc.data().unit,
+                unitCost: doc.data().unitCost
             })) as InventoryItem[];
             setInventoryItems(items);
         });
@@ -217,7 +220,7 @@ export default function Expenses() {
 
         try {
             await runTransaction(db, async (transaction) => {
-                let inventoryUpdateData: { ref: any, newQty: number } | null = null;
+                let inventoryUpdateData: { ref: any, newQty: number, newUnitCost: number } | null = null;
                 let supplierRef: any = null;
                 let newSupplierBalance = 0;
 
@@ -227,7 +230,8 @@ export default function Expenses() {
                     if (invDoc.exists()) {
                         inventoryUpdateData = {
                             ref: invRef,
-                            newQty: (invDoc.data().quantity || 0) + Number(formData.unitsBought)
+                            newQty: (invDoc.data().quantity || 0) + Number(formData.unitsBought),
+                            newUnitCost: Number(formData.unitPrice)
                         };
                     }
                 }
@@ -240,8 +244,14 @@ export default function Expenses() {
                         const val = Number(formData.amount);
                         if (formData.supplierTransactionType === 'BILL') {
                             newSupplierBalance = currentBal + val;
-                        } else {
+                        } else if (formData.supplierTransactionType === 'PAYMENT') {
                             newSupplierBalance = currentBal - val;
+                        } else if (formData.supplierTransactionType === 'PARTIAL') {
+                            const unpaid = val - Number(formData.paidAmount || 0);
+                            newSupplierBalance = currentBal + unpaid;
+                        } else {
+                            // PAID/NEUTRAL - no balance change
+                            newSupplierBalance = currentBal;
                         }
                     }
                 }
@@ -255,6 +265,7 @@ export default function Expenses() {
                     if (inventoryUpdateData) {
                         transaction.update(inventoryUpdateData.ref, {
                             quantity: inventoryUpdateData.newQty,
+                            unitCost: inventoryUpdateData.newUnitCost,
                             updatedAt: Timestamp.now()
                         });
                     }
@@ -266,11 +277,21 @@ export default function Expenses() {
                         });
 
                         const newTxRef = doc(collection(db, 'supplier_transactions'));
+                        let txDesc = `Expense: ${formData.title}`;
+                        let txAmount = Number(formData.amount);
+
+                        if (formData.supplierTransactionType === 'PAID') {
+                            txDesc += ` (Paid In Full)`;
+                        } else if (formData.supplierTransactionType === 'PARTIAL') {
+                            txDesc += ` (Partial: Paid ${formData.paidAmount})`;
+                            txAmount = Number(formData.amount) - Number(formData.paidAmount);
+                        }
+
                         transaction.set(newTxRef, {
                             supplierId: formData.linkedSupplierId,
                             type: formData.supplierTransactionType,
-                            amount: Number(formData.amount),
-                            description: `Expense: ${formData.title}`,
+                            amount: txAmount,
+                            description: txDesc,
                             date: Timestamp.now()
                         });
                     }
@@ -315,6 +336,7 @@ export default function Expenses() {
             unitPrice: 0,
             linkedSupplierId: '',
             supplierTransactionType: 'BILL',
+            paidAmount: 0,
             linkedStaffId: ''
         });
         setEditingExpense(null);
@@ -327,7 +349,9 @@ export default function Expenses() {
                 ...prev,
                 linkedInventoryId: id,
                 title: `Purchase: ${item.name}`,
-                category: 'Supplies'
+                category: 'Supplies',
+                unitPrice: item.unitCost || 0,
+                amount: (prev.unitsBought || 0) * (item.unitCost || 0)
             }));
         } else {
             setFormData(prev => ({ ...prev, linkedInventoryId: '' }));
@@ -502,6 +526,7 @@ export default function Expenses() {
                                                                 unitPrice: exp.unitPrice || 0,
                                                                 linkedSupplierId: '', // Default for edit
                                                                 supplierTransactionType: 'BILL',
+                                                                paidAmount: 0,
                                                                 linkedStaffId: exp.linkedStaffId || ''
                                                             });
                                                             setIsModalOpen(true);
@@ -568,6 +593,7 @@ export default function Expenses() {
                                                         unitPrice: exp.unitPrice || 0,
                                                         linkedSupplierId: '', // Default for edit
                                                         supplierTransactionType: 'BILL',
+                                                        paidAmount: 0,
                                                         linkedStaffId: exp.linkedStaffId || ''
                                                     });
                                                     setIsModalOpen(true);
@@ -724,8 +750,30 @@ export default function Expenses() {
                                                         : 'bg-dark/20 border-border-subtle text-text-muted hover:bg-dark/40'
                                                         }`}
                                                 >
-                                                    <span className="text-[10px] font-black uppercase tracking-widest">Payable Check</span>
-                                                    <span className="text-[8px] font-bold opacity-60">Add to Balance</span>
+                                                    <span className="text-[10px] font-black uppercase tracking-widest leading-none">Bill (Udhaar)</span>
+                                                    <span className="text-[8px] font-bold opacity-60">Add to Debt</span>
+                                                </button>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => setFormData({ ...formData, supplierTransactionType: 'PAID' })}
+                                                    className={`p-4 rounded-2xl border flex flex-col items-center justify-center transition-all gap-1 cursor-pointer ${formData.supplierTransactionType === 'PAID'
+                                                        ? 'bg-primary/10 border-primary text-primary shadow-lg shadow-primary/10'
+                                                        : 'bg-dark/20 border-border-subtle text-text-muted hover:bg-dark/40'
+                                                        }`}
+                                                >
+                                                    <span className="text-[10px] font-black uppercase tracking-widest leading-none">Paid (Cash)</span>
+                                                    <span className="text-[8px] font-bold opacity-60">No Bal Change</span>
+                                                </button>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => setFormData({ ...formData, supplierTransactionType: 'PARTIAL' })}
+                                                    className={`p-4 rounded-2xl border flex flex-col items-center justify-center transition-all gap-1 cursor-pointer ${formData.supplierTransactionType === 'PARTIAL'
+                                                        ? 'bg-orange-500/10 border-orange-500 text-orange-500 shadow-lg shadow-orange-500/10'
+                                                        : 'bg-dark/20 border-border-subtle text-text-muted hover:bg-dark/40'
+                                                        }`}
+                                                >
+                                                    <span className="text-[10px] font-black uppercase tracking-widest leading-none">Partial</span>
+                                                    <span className="text-[8px] font-bold opacity-60">Split Payment</span>
                                                 </button>
                                                 <button
                                                     type="button"
@@ -735,9 +783,26 @@ export default function Expenses() {
                                                         : 'bg-dark/20 border-border-subtle text-text-muted hover:bg-dark/40'
                                                         }`}
                                                 >
-                                                    <span className="text-[10px] font-black uppercase tracking-widest">Make Payment</span>
-                                                    <span className="text-[8px] font-bold opacity-60">Reduce Balance</span>
+                                                    <span className="text-[10px] font-black uppercase tracking-widest leading-none">Payment</span>
+                                                    <span className="text-[8px] font-bold opacity-60">Pay Old Debt</span>
                                                 </button>
+                                            </div>
+                                        )}
+
+                                        {formData.linkedSupplierId && formData.supplierTransactionType === 'PARTIAL' && (
+                                            <div className="p-4 bg-orange-500/5 border border-orange-500/10 rounded-2xl space-y-2 animate-in slide-in-from-top-2">
+                                                <label className="text-[10px] font-black text-orange-500 uppercase tracking-widest pl-1">Amount Paid Today</label>
+                                                <div className="relative">
+                                                    <input
+                                                        type="number"
+                                                        max={formData.amount}
+                                                        className="w-full bg-dark/40 border border-orange-500/30 rounded-xl px-4 py-3 text-text-main text-xs focus:border-orange-500 outline-none transition-all"
+                                                        placeholder="How much cash was paid?"
+                                                        value={formData.paidAmount}
+                                                        onChange={e => setFormData({ ...formData, paidAmount: Number(e.target.value) })}
+                                                    />
+                                                    <span className="absolute right-4 top-1/2 -translate-y-1/2 text-[10px] font-black text-orange-500/50 uppercase">Balance Add: {formData.amount - formData.paidAmount}</span>
+                                                </div>
                                             </div>
                                         )}
                                     </div>

@@ -12,6 +12,7 @@ interface ConfirmationModalProps {
     cancelText?: string;
     isLoading?: boolean;
     variant?: 'danger' | 'warning' | 'primary';
+    children?: React.ReactNode;
 }
 
 export default function ConfirmationModal({
@@ -23,7 +24,8 @@ export default function ConfirmationModal({
     confirmText = "Confirm",
     cancelText = "Cancel",
     isLoading = false,
-    variant = 'danger'
+    variant = 'danger',
+    children
 }: ConfirmationModalProps) {
     const [mounted, setMounted] = useState(false);
 
@@ -86,6 +88,12 @@ export default function ConfirmationModal({
                         <h3 className="text-xl font-bold text-text-main">{title}</h3>
                         <p className="text-text-muted text-sm leading-relaxed">{message}</p>
                     </div>
+
+                    {children && (
+                        <div className="w-full mt-2">
+                            {children}
+                        </div>
+                    )}
 
                     <div className="flex w-full gap-3 mt-4">
                         <button

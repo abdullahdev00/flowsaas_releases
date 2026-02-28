@@ -50,6 +50,7 @@ export default function StaffManagement() {
     // State
     const [staffList, setStaffList] = useState<Staff[]>([]);
     const [categories, setCategories] = useState<any[]>([]);
+    const [financeAccounts, setFinanceAccounts] = useState<any[]>([]);
     const [loading, setLoading] = useState(true);
 
     // View Toggle: 'directory' | 'attendance' | 'cash'
@@ -93,9 +94,19 @@ export default function StaffManagement() {
             setCategories(list);
         });
 
+        const qAccounts = query(collection(db, 'finance_accounts'), orderBy('name', 'asc'));
+        const unsubscribeAccounts = onSnapshot(qAccounts, (snapshot) => {
+            const list = snapshot.docs.map(doc => ({
+                id: doc.id,
+                ...doc.data()
+            }));
+            setFinanceAccounts(list);
+        });
+
         return () => {
             unsubscribeAdmins();
             unsubscribeCats();
+            unsubscribeAccounts();
         };
     }, []);
 
@@ -228,6 +239,9 @@ export default function StaffManagement() {
                 canEditOrder: formData.canEditOrder || false,
                 canAddDiscount: formData.canAddDiscount || false,
                 staffRoleAccess: formData.staffRoleAccess || [],
+                financeAccountAccess: formData.financeAccountAccess || [],
+                defaultFinanceAccount: formData.defaultFinanceAccount || null,
+                requireOnlineVerification: formData.requireOnlineVerification ?? true,
                 updatedAt: serverTimestamp(),
                 createdAt: editingStaff?.createdAt || serverTimestamp()
             };
@@ -238,6 +252,8 @@ export default function StaffManagement() {
                 staffData.canEditOrder = true;
                 staffData.canAddDiscount = true;
                 staffData.staffRoleAccess = ['superadmin', 'admin', 'manager', 'general_manager', 'cashier', 'waiter', 'chef', 'rider'];
+                staffData.financeAccountAccess = financeAccounts.map(a => a.id);
+                // Note: defaultFinanceAccount and requireOnlineVerification are kept from formData if any
             }
 
             if (!editingStaff) {
@@ -436,6 +452,7 @@ export default function StaffManagement() {
                 onClose={() => setIsModalOpen(false)}
                 editingStaff={editingStaff}
                 categories={categories}
+                financeAccounts={financeAccounts}
                 onSave={handleSaveStaff}
                 isSubmitting={isSubmitting}
                 currentUserRole={role || undefined}

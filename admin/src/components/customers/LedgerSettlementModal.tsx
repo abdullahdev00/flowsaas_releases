@@ -40,8 +40,7 @@ export default function LedgerSettlementModal({ customer, onClose, onSuccess }: 
             const usersOrdersQuery = query(
                 collection(db, 'orders'),
                 where('uid', '==', customer.id),
-                where('paymentMethod', '==', 'ledger'),
-                where('paymentStatus', '==', 'ledger'),
+                where('paymentStatus', 'in', ['ledger', 'partial_ledger']),
                 orderBy('createdAt', 'desc')
             );
 
@@ -53,8 +52,7 @@ export default function LedgerSettlementModal({ customer, onClose, onSuccess }: 
                 const phoneOrdersQuery = query(
                     collection(db, 'orders'),
                     where('contactInfo.phoneNumber', '==', customer.phoneNumber),
-                    where('paymentMethod', '==', 'ledger'),
-                    where('paymentStatus', '==', 'ledger'),
+                    where('paymentStatus', 'in', ['ledger', 'partial_ledger']),
                     orderBy('createdAt', 'desc')
                 );
                 const phoneOrdersSnap = await getDocs(phoneOrdersQuery);
@@ -147,7 +145,7 @@ export default function LedgerSettlementModal({ customer, onClose, onSuccess }: 
 
     const settleSelectedOrders = () => {
         const selected = unpaidOrders.filter(o => selectedOrders.includes(o.id));
-        const totalSelected = selected.reduce((sum, o) => sum + (o.total || 0), 0);
+        const totalSelected = selected.reduce((sum, o) => sum + (o.paymentMethod === 'split' ? (o.settlement?.ledger || 0) : (o.total || 0)), 0);
         handleSettle(totalSelected, selectedOrders);
     };
 
@@ -399,10 +397,14 @@ export default function LedgerSettlementModal({ customer, onClose, onSuccess }: 
                                                     </div>
                                                 </div>
                                                 <div className="text-right">
-                                                    <p className="text-sm font-black text-text-main">{order.total?.toFixed(0)}</p>
+                                                    <p className="text-sm font-black text-text-main">
+                                                        {(order.paymentMethod === 'split' ? (order.settlement?.ledger || 0) : (order.total || 0)).toFixed(0)}
+                                                    </p>
                                                     <div className="flex items-center gap-1 justify-end mt-1">
                                                         <span className="size-1 rounded-full bg-orange-500 animate-pulse"></span>
-                                                        <span className="text-[8px] font-black text-orange-500 uppercase tracking-widest">Unpaid</span>
+                                                        <span className="text-[8px] font-black text-orange-500 uppercase tracking-widest">
+                                                            {order.paymentStatus === 'partial_ledger' ? 'Partial' : 'Unpaid'}
+                                                        </span>
                                                     </div>
                                                 </div>
                                             </div>
@@ -472,7 +474,7 @@ export default function LedgerSettlementModal({ customer, onClose, onSuccess }: 
                                 <div className="flex-1">
                                     <p className="text-[8px] text-text-muted font-black uppercase tracking-widest mb-1">Selected Yield</p>
                                     <h4 className="text-xl font-black text-text-main">
-                                        {unpaidOrders.filter(o => selectedOrders.includes(o.id)).reduce((sum, o) => sum + (o.total || 0), 0).toFixed(0)}
+                                        {unpaidOrders.filter(o => selectedOrders.includes(o.id)).reduce((sum, o) => sum + (o.paymentMethod === 'split' ? (o.settlement?.ledger || 0) : (o.total || 0)), 0).toFixed(0)}
                                     </h4>
                                 </div>
                                 <button

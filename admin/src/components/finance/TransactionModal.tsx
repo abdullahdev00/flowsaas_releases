@@ -1,7 +1,7 @@
 import type { Dispatch, SetStateAction, FormEvent } from 'react';
 import {
     X, Download, Calendar, DollarSign,
-    Landmark, CheckCircle2, Edit3, Trash2
+    Landmark, CheckCircle2, Edit3, Trash2, AlertCircle
 } from 'lucide-react';
 import type { FinanceAccount, FinanceTransaction, Entity } from '../../types/finance';
 
@@ -39,7 +39,7 @@ export default function TransactionModal({
     if (!isOpen) return null;
 
     return (
-        <div className="fixed inset-0 z-[100] flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-[300] flex items-center justify-center p-4">
             <div className="absolute inset-0 bg-dark/95 backdrop-blur-3xl" onClick={onClose}></div>
             <div className="relative w-full max-w-2xl bg-surface border border-border-subtle rounded-3xl shadow-2xl overflow-hidden animate-in zoom-in-95 duration-300">
                 <div className={`p-6 md:p-8 border-b border-border-subtle flex items-center justify-between ${txType === 'income' ? 'bg-green-500/10' : txType === 'expense' ? 'bg-red-500/10' : 'bg-blue-500/10'}`}>
@@ -53,24 +53,26 @@ export default function TransactionModal({
                                 {onDelete && (
                                     <button
                                         type="button"
+                                        disabled={isSaving}
                                         onClick={onDelete}
-                                        className="size-10 md:size-12 rounded-full flex items-center justify-center text-red-500 hover:bg-red-500/10 transition-all cursor-pointer border border-border-subtle shadow-inner"
-                                        title="Void Transaction"
+                                        className={`size-10 md:size-12 rounded-full flex items-center justify-center text-red-500 hover:bg-red-500/10 transition-all cursor-pointer border border-border-subtle shadow-inner ${isSaving ? 'opacity-50 cursor-not-allowed' : ''}`}
+                                        title="Delete Transaction"
                                     >
-                                        <Trash2 size={18} />
+                                        {isSaving ? <Landmark size={18} className="animate-spin" /> : <Trash2 size={18} />}
                                     </button>
                                 )}
                                 <button
                                     type="button"
+                                    disabled={isSaving}
                                     onClick={() => generatePDF(editingTx)}
-                                    className="size-10 md:size-12 rounded-full flex items-center justify-center text-text-muted hover:text-blue-500 hover:bg-blue-500/10 transition-all cursor-pointer border border-border-subtle shadow-inner"
+                                    className="size-10 md:size-12 rounded-full flex items-center justify-center text-text-muted hover:text-blue-500 hover:bg-blue-500/10 transition-all cursor-pointer border border-border-subtle shadow-inner disabled:opacity-50"
                                     title="Export PDF"
                                 >
                                     <Download size={20} />
                                 </button>
                             </>
                         )}
-                        <button onClick={onClose} className="size-10 md:size-12 rounded-full flex items-center justify-center text-text-muted hover:text-text-main hover:bg-surface-light transition-all cursor-pointer border border-border-subtle shadow-inner">
+                        <button onClick={onClose} disabled={isSaving} className="size-10 md:size-12 rounded-full flex items-center justify-center text-text-muted hover:text-text-main hover:bg-surface-light transition-all cursor-pointer border border-border-subtle shadow-inner disabled:opacity-50">
                             <X size={20} />
                         </button>
                     </div>
@@ -90,7 +92,7 @@ export default function TransactionModal({
                                 <label className="text-[10px] font-black text-text-muted uppercase tracking-widest pl-1">Amount</label>
                                 <div className="relative">
                                     <DollarSign size={14} className="absolute left-4 top-1/2 -translate-y-1/2 text-primary opacity-40" />
-                                    <input required type="number" placeholder="0.00" className="w-full bg-surface-light border border-border-subtle rounded-xl pl-12 pr-5 py-4 text-[12px] font-black uppercase tracking-widest text-text-main focus:border-primary outline-none transition-all shadow-inner" value={formData.amount} onChange={e => setFormData({ ...formData, amount: e.target.value })} />
+                                    <input required type="number" min="0" placeholder="0.00" className="w-full bg-surface-light border border-border-subtle rounded-xl pl-12 pr-5 py-4 text-[12px] font-black uppercase tracking-widest text-text-main focus:border-primary outline-none transition-all shadow-inner" value={formData.amount} onChange={e => setFormData({ ...formData, amount: e.target.value })} />
                                 </div>
                             </div>
                         </div>
@@ -201,8 +203,8 @@ export default function TransactionModal({
                             <div className="p-4 bg-orange-500/5 border border-orange-500/10 rounded-2xl space-y-3">
                                 <label className="text-[8px] font-black text-orange-500 uppercase tracking-widest">Select Staff Protocol</label>
                                 <div className="flex bg-surface border border-orange-500/20 rounded-xl p-1">
-                                    <button type="button" onClick={() => setFormData({ ...formData, staffBalanceType: 'wallet' })} className={`flex-1 py-3 rounded-lg text-[9px] font-black uppercase tracking-widest transition-all ${formData.staffBalanceType === 'wallet' ? 'bg-orange-500 text-white' : 'text-text-muted hover:text-text-main'}`}>Wallet</button>
-                                    <button type="button" onClick={() => setFormData({ ...formData, staffBalanceType: 'loan' })} className={`flex-1 py-3 rounded-lg text-[9px] font-black uppercase tracking-widest transition-all ${formData.staffBalanceType === 'loan' ? 'bg-orange-500 text-white shadow-lg' : 'text-text-muted hover:text-text-main'}`}>Loan/Adv</button>
+                                    <button type="button" onClick={() => setFormData({ ...formData, staffBalanceType: 'wallet' })} className={`flex-1 py-3 rounded-lg text-[9px] font-black uppercase tracking-widest transition-all cursor-pointer ${formData.staffBalanceType === 'wallet' ? 'bg-orange-500 text-white' : 'text-text-muted hover:text-text-main'}`}>Wallet</button>
+                                    <button type="button" onClick={() => setFormData({ ...formData, staffBalanceType: 'loan' })} className={`flex-1 py-3 rounded-lg text-[9px] font-black uppercase tracking-widest transition-all cursor-pointer ${formData.staffBalanceType === 'loan' ? 'bg-orange-500 text-white shadow-lg' : 'text-text-muted hover:text-text-main'}`}>Loan/Adv</button>
                                 </div>
                             </div>
                         )}
@@ -226,27 +228,42 @@ export default function TransactionModal({
                                 <button
                                     type="button"
                                     onClick={() => setFormData({ ...formData, status: 'posted' })}
-                                    className={`flex-1 py-3.5 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all ${formData.status === 'posted' ? 'bg-primary text-black shadow-lg' : 'text-text-muted hover:text-text-main'}`}
+                                    className={`flex-1 py-3.5 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all cursor-pointer ${formData.status === 'posted' ? 'bg-primary text-black shadow-lg' : 'text-text-muted hover:text-text-main'}`}
                                 >
                                     Posted (Active)
                                 </button>
                                 <button
                                     type="button"
                                     onClick={() => setFormData({ ...formData, status: 'pending' })}
-                                    className={`flex-1 py-3.5 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all ${formData.status === 'pending' ? 'bg-orange-500 text-white shadow-lg' : 'text-text-muted hover:text-text-main'}`}
+                                    className={`flex-1 py-3.5 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all cursor-pointer ${formData.status === 'pending' ? 'bg-orange-500 text-white shadow-lg' : 'text-text-muted hover:text-text-main'}`}
                                 >
                                     Pending (Draft)
                                 </button>
+                                {formData.status === 'pending_verification' && (
+                                    <button
+                                        type="button"
+                                        disabled
+                                        className={`flex-1 py-3.5 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all bg-yellow-500 text-black shadow-lg cursor-not-allowed`}
+                                    >
+                                        Pending Verify
+                                    </button>
+                                )}
                             </div>
+                            {formData.status === 'pending_verification' && (
+                                <p className="text-[9px] font-black text-yellow-500 mt-2 px-1">
+                                    <AlertCircle size={10} className="inline mr-1" />
+                                    POS Verification Request: Select 'Posted (Active)' to verify and process this voucher.
+                                </p>
+                            )}
                             <p className="text-[8px] font-black text-text-muted uppercase tracking-widest mt-2 px-1 opacity-50">
-                                {formData.status === 'posted' ? 'Financial movement will be applied immediately.' : 'Voucher saved as draft. No balance impact.'}
+                                {formData.status === 'posted' ? 'Financial movement will be applied immediately.' : formData.status === 'pending_verification' ? 'Awaiting verification from Finance.' : 'Voucher saved as draft. No balance impact.'}
                             </p>
                         </div>
                     </div>
 
                     <div className="flex flex-col md:flex-row gap-4 pt-6">
-                        <button type="button" onClick={onClose} disabled={isSaving} className="flex-1 py-4 rounded-2xl text-[10px] font-black uppercase tracking-widest text-text-muted hover:bg-surface-light transition-all border border-border-subtle">Cancel Entry</button>
-                        <button type="submit" disabled={isSaving} className={`flex-1 py-4 rounded-2xl text-[10px] font-black uppercase tracking-[0.2em] text-black transition-all flex items-center justify-center gap-3 shadow-2xl hover:scale-[1.02] active:scale-95 disabled:opacity-50 ${txType === 'income' ? 'bg-green-500' : txType === 'expense' ? 'bg-red-500' : 'bg-blue-500'}`}>
+                        <button type="button" onClick={onClose} disabled={isSaving} className="flex-1 py-4 rounded-2xl text-[10px] font-black uppercase tracking-widest text-text-muted hover:bg-surface-light transition-all border border-border-subtle cursor-pointer">Cancel Entry</button>
+                        <button type="submit" disabled={isSaving} className={`flex-1 py-4 rounded-2xl text-[10px] font-black uppercase tracking-[0.2em] text-black transition-all flex items-center justify-center gap-3 shadow-2xl hover:scale-[1.02] active:scale-95 disabled:opacity-50 cursor-pointer ${txType === 'income' ? 'bg-green-500' : txType === 'expense' ? 'bg-red-500' : 'bg-blue-500'}`}>
                             {isSaving ? <Landmark className="animate-spin" size={18} /> : (editingTx ? <Edit3 size={18} /> : <CheckCircle2 size={18} />)}
                             {isSaving ? 'Processing...' : (editingTx ? 'Update Voucher' : 'Post Voucher')}
                         </button>

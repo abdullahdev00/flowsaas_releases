@@ -70,7 +70,7 @@ export const generateOrderLogPDF = (orders: Order[], config: ExportConfig) => {
         const customer = order.contactInfo?.fullName || 'Guest';
         const method = order.deliveryMethod?.toUpperCase();
         const status = order.status?.toUpperCase();
-        const payment = (order.paymentStatus || 'unpaid').toUpperCase();
+        const payment = order.paymentStatus === 'partial_ledger' ? 'PARTIAL' : (order.paymentStatus || 'unpaid').toUpperCase();
         const amount = order.total || 0;
 
         // Calculate Profit

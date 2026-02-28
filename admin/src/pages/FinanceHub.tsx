@@ -1,14 +1,16 @@
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useRef } from 'react';
+import { useAuth } from '../context/AuthContext';
+import { useNotificationStore } from '../store/useNotificationStore';
 import { db } from '../firebase';
+import { useConfig } from '../context/ConfigContext';
+import { useFinanceStore } from '../store/useFinanceStore';
+import { useInventoryStore } from '../store/useInventoryStore';
 import { generateTransactionVoucherPDF } from '../services/pdf/transactionVoucher';
+import { generateAccountStatementPDF } from '../services/pdf/accountStatementPDF';
 import {
     collection,
     onSnapshot,
-    query,
-    orderBy,
-    where,
     doc,
-    limit,
     serverTimestamp,
     runTransaction,
     Timestamp
@@ -31,10 +33,14 @@ import {
     AlertCircle,
     CheckCircle,
     ChevronDown,
+    Filter,
+    X,
+    Calendar,
+    RefreshCcw,
 } from 'lucide-react';
 
 // Shared Types
-import type { FinanceAccount, FinanceTransaction, Entity } from '../types/finance';
+import type { FinanceAccount, FinanceTransaction } from '../types/finance';
 
 // Sub-components
 import { MetricCard, AssetRow } from '../components/finance/FinanceHelperComponents';
@@ -43,22 +49,29 @@ import AccountModal from '../components/finance/AccountModal';
 import LedgerTimeline from '../components/finance/LedgerTimeline';
 import ReportsView from '../components/finance/ReportsView';
 import AccountGrid from '../components/finance/AccountGrid';
+import AccountHistoryModal from '../components/finance/AccountHistoryModal';
 
 export default function FinanceHub() {
+    const { user } = useAuth();
+    const addNotification = useNotificationStore(state => state.addNotification);
+    const { branding } = useConfig();
     const [activeTab, setActiveTab] = useState<'overview' | 'accounts' | 'ledger' | 'reports'>('overview');
 
-    // Data States
-    const [accounts, setAccounts] = useState<FinanceAccount[]>([]);
-    const [transactions, setTransactions] = useState<FinanceTransaction[]>([]);
-    const [vaultSnapshots, setVaultSnapshots] = useState<any[]>([]);
-    const [inventoryValue, setInventoryValue] = useState(0);
-    const [accountsPayable, setAccountsPayable] = useState(0);
-    const [accountsReceivable, setAccountsReceivable] = useState(0);
-    const [staffWallets, setStaffWallets] = useState(0);
-    const [loading, setLoading] = useState(true);
+    // Stores
+    const {
+        accounts, transactions, entities, vaultSnapshots,
+        loading: financeLoading, startSync: startFinanceSync, stopSync: stopFinanceSync,
+        refreshAll
+    } = useFinanceStore();
 
-    // Entity States
-    const [entities, setEntities] = useState<Entity[]>([]);
+    const {
+        inventoryValuation, isRealtimeEnabled, loading: inventoryLoading,
+        startSync: startInventorySync, stopSync: stopInventorySync,
+        setRealtimeEnabled, fetchInventoryValuation
+    } = useInventoryStore();
+
+    const storeLoading = financeLoading || inventoryLoading;
+
     const [searchTerm, setSearchTerm] = useState('');
     const [businessDate, setBusinessDate] = useState<string>(new Date().toISOString().split('T')[0]);
     const [filterMode, setFilterMode] = useState<'single' | 'range'>('single');
@@ -76,6 +89,8 @@ export default function FinanceHub() {
     const [isSaving, setIsSaving] = useState(false);
     const [editingTx, setEditingTx] = useState<FinanceTransaction | null>(null);
     const [editingAccount, setEditingAccount] = useState<FinanceAccount | null>(null);
+    const [isHistoryModalOpen, setIsHistoryModalOpen] = useState(false);
+    const [historyAccount, setHistoryAccount] = useState<FinanceAccount | null>(null);
 
     const [confirmConfig, setConfirmConfig] = useState<{
         isOpen: boolean;
@@ -90,6 +105,19 @@ export default function FinanceHub() {
         onConfirm: null,
         type: 'info'
     });
+
+    const dropdownRef = useRef<HTMLDivElement>(null);
+
+    useEffect(() => {
+        const handleClickOutside = (event: MouseEvent) => {
+            if (dropdownRef.current && !dropdownRef.current.contains(event.target as Node)) {
+                setIsLedgerFilterOpen(false);
+            }
+        };
+        if (isLedgerFilterOpen) document.addEventListener('mousedown', handleClickOutside);
+        return () => document.removeEventListener('mousedown', handleClickOutside);
+    }, [isLedgerFilterOpen]);
+
 
     const confirmAction = (title: string, message: string, onConfirm: () => void, type: 'danger' | 'warning' | 'info' = 'danger') => {
         setConfirmConfig({ isOpen: true, title, message, onConfirm, type });
@@ -106,7 +134,7 @@ export default function FinanceHub() {
         setIsExporting(true);
         setExportTarget(tx);
         try {
-            const doc = generateTransactionVoucherPDF(tx);
+            const doc = generateTransactionVoucherPDF(tx, branding.restaurantName);
             doc.save(`Voucher_${tx.voucherNo}_${tx.entityName || 'General'}.pdf`);
         } catch (error) {
             console.error("PDF Profile Failed:", error);
@@ -114,6 +142,23 @@ export default function FinanceHub() {
         } finally {
             setIsExporting(false);
             setExportTarget(null);
+        }
+    };
+
+    const handleDownloadStatement = (account: FinanceAccount, txs: FinanceTransaction[]) => {
+        setIsExporting(true);
+        try {
+            const doc = generateAccountStatementPDF({
+                account,
+                transactions: txs,
+                brandName: branding.restaurantName
+            });
+            doc.save(`Statement_${account.name}_${new Date().toISOString().split('T')[0]}.pdf`);
+        } catch (error) {
+            console.error("Statement generation failed:", error);
+            showAlert("System Error", "Statement generation failed.", "danger");
+        } finally {
+            setIsExporting(false);
         }
     };
 
@@ -134,7 +179,7 @@ export default function FinanceHub() {
         entityId: '',
         entityType: '' as any,
         staffBalanceType: 'wallet' as 'wallet' | 'loan',
-        status: 'posted' as 'posted' | 'pending',
+        status: 'posted' as 'posted' | 'pending' | 'pending_verification',
         date: businessDate
     });
 
@@ -150,7 +195,7 @@ export default function FinanceHub() {
             entityId: '',
             entityType: '' as any,
             staffBalanceType: 'wallet' as 'wallet' | 'loan',
-            status: 'posted' as 'posted' | 'pending',
+            status: 'posted' as 'posted' | 'pending' | 'pending_verification',
             date: businessDate,
             ...overrides
         });
@@ -170,11 +215,22 @@ export default function FinanceHub() {
         return val.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
     };
 
+    const accountsPayable = useMemo(() =>
+        entities.filter(e => e.type === 'supplier').reduce((sum, s) => sum + (s.balance || 0), 0)
+        , [entities]);
+
+    const accountsReceivable = useMemo(() =>
+        entities.filter(e => e.type === 'customer').reduce((sum, s) => sum + (s.balance || 0), 0)
+        , [entities]);
+
+    const staffWallets = useMemo(() =>
+        entities.filter(e => e.type === 'staff' || e.type === 'partner').reduce((sum, s) => sum + (s.balance || 0), 0)
+        , [entities]);
+
+    // Initialize Core Sync
     useEffect(() => {
-        setLoading(true);
-        const unsubAccounts = onSnapshot(query(collection(db, 'finance_accounts'), orderBy('name', 'asc')), (snapshot) => {
-            setAccounts(snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as FinanceAccount)));
-        });
+        startFinanceSync();
+        startInventorySync();
 
         const unsubSession = onSnapshot(doc(db, 'settings', 'counters'), (doc) => {
             if (doc.exists()) {
@@ -188,58 +244,10 @@ export default function FinanceHub() {
             }
         });
 
-        const unsubTx = onSnapshot(query(
-            collection(db, 'finance_transactions'),
-            orderBy('date', 'desc'),
-            limit(200)
-        ), (snapshot) => {
-            setTransactions(snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as FinanceTransaction)));
-        });
-
-        const thirtyDaysAgo = new Date();
-        thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);
-        const unsubVault = onSnapshot(query(
-            collection(db, 'analytics_vault'),
-            where('metadata.date', '>=', thirtyDaysAgo.toISOString().split('T')[0]),
-            orderBy('metadata.date', 'desc')
-        ), (snapshot) => {
-            setVaultSnapshots(snapshot.docs.map(doc => doc.data()));
-        });
-
-        const unsubSuppliers = onSnapshot(collection(db, 'suppliers'), (snapshot) => {
-            const data = snapshot.docs.map(doc => ({ id: doc.id, name: doc.data().name, type: 'supplier', balance: doc.data().currentBalance } as Entity));
-            setEntities(prev => [...prev.filter(e => e.type !== 'supplier'), ...data]);
-            setAccountsPayable(data.reduce((sum, s) => sum + (s.balance || 0), 0));
-        });
-
-        const unsubStaff = onSnapshot(collection(db, 'admins'), (snapshot) => {
-            const data = snapshot.docs.map(doc => ({
-                id: doc.id,
-                name: doc.data().displayName,
-                type: (doc.data().role === 'partner' ? 'partner' : 'staff'),
-                balance: doc.data().walletBalance || 0,
-                loanBalance: doc.data().loanBalance || 0,
-                salary: doc.data().salary
-            } as Entity));
-            setEntities(prev => [...prev.filter(e => e.type !== 'staff' && e.type !== 'partner'), ...data]);
-            setStaffWallets(data.reduce((sum, s) => sum + (s.balance || 0), 0));
-        });
-
-        const unsubReceivable = onSnapshot(query(collection(db, 'users'), where('ledgerBalance', '>', 0)), (snapshot) => {
-            const data = snapshot.docs.map(doc => ({ id: doc.id, name: doc.data().displayName, type: 'customer', balance: doc.data().ledgerBalance } as Entity));
-            setEntities(prev => [...prev.filter(e => e.type !== 'customer'), ...data]);
-            setAccountsReceivable(data.reduce((sum, s) => sum + (s.balance || 0), 0));
-        });
-
-        const unsubInventory = onSnapshot(collection(db, 'inventory'), (snapshot) => {
-            const total = snapshot.docs.reduce((sum, doc) => sum + ((doc.data().quantity || 0) * (doc.data().unitCost || 0)), 0);
-            setInventoryValue(total);
-        });
-
-        setLoading(false);
         return () => {
-            unsubAccounts(); unsubTx(); unsubVault(); unsubSuppliers();
-            unsubStaff(); unsubReceivable(); unsubInventory(); unsubSession();
+            stopFinanceSync();
+            stopInventorySync();
+            unsubSession();
         };
     }, []);
 
@@ -273,7 +281,7 @@ export default function FinanceHub() {
     }, [vaultSnapshots, transactions, dateRange, filterMode]);
 
     const totalBankCash = useMemo(() => accounts.reduce((sum, acc) => sum + acc.balance, 0), [accounts]);
-    const totalAssets = useMemo(() => totalBankCash + inventoryValue + accountsReceivable + staffWallets, [totalBankCash, inventoryValue, accountsReceivable, staffWallets]);
+    const totalAssets = useMemo(() => totalBankCash + inventoryValuation + accountsReceivable + staffWallets, [totalBankCash, inventoryValuation, accountsReceivable, staffWallets]);
     const totalLiabilities = useMemo(() => accountsPayable, [accountsPayable]);
     const netWorth = totalAssets - totalLiabilities;
 
@@ -321,7 +329,17 @@ export default function FinanceHub() {
                     if (oldEntDoc?.exists() && editingTx.entityType) {
                         const prop = (editingTx.entityType === 'staff' || editingTx.entityType === 'partner') ? (editingTx.staffBalanceType === 'loan' ? 'loanBalance' : 'walletBalance') : (editingTx.entityType === 'supplier' ? 'currentBalance' : 'ledgerBalance');
                         const id = editingTx.entityId!;
-                        const mod = (editingTx.entityType === 'staff' || editingTx.entityType === 'partner') ? (editingTx.type === 'expense' ? editingTx.amount : -editingTx.amount) : -editingTx.amount;
+
+                        // Reverse Logic
+                        let mod = 0;
+                        if (editingTx.entityType === 'staff' || editingTx.entityType === 'partner' || editingTx.entityType === 'customer') {
+                            // Staff/Partner/Customer: Expense (+), Income (-)
+                            mod = editingTx.type === 'expense' ? editingTx.amount : -editingTx.amount;
+                        } else if (editingTx.entityType === 'supplier') {
+                            // Supplier: Expense (-), Income (+)
+                            mod = editingTx.type === 'expense' ? -editingTx.amount : editingTx.amount;
+                        }
+
                         balances[id] = (balances[id] ?? oldEntDoc.data()[prop]) - mod;
                     }
                 }
@@ -334,16 +352,35 @@ export default function FinanceHub() {
                     }
                     if (entRef && entDoc?.exists()) {
                         const prop = (formData.entityType === 'staff' || formData.entityType === 'partner') ? (formData.staffBalanceType === 'loan' ? 'loanBalance' : 'walletBalance') : (formData.entityType === 'supplier' ? 'currentBalance' : 'ledgerBalance');
-                        const mod = (formData.entityType === 'staff' || formData.entityType === 'partner') ? (txType === 'expense' ? amount : -amount) : -amount;
+
+                        let mod = 0;
+                        if (formData.entityType === 'staff' || formData.entityType === 'partner' || formData.entityType === 'customer') {
+                            // Staff/Partner/Customer: Expense (+), Income (-)
+                            mod = txType === 'expense' ? amount : -amount;
+                        } else if (formData.entityType === 'supplier') {
+                            // Supplier: Expense (-), Income (+)
+                            mod = txType === 'expense' ? -amount : amount;
+                        }
+
                         balances[formData.entityId] = (balances[formData.entityId] ?? (entDoc.data()[prop] || 0)) + mod;
                     }
                 }
                 let voucherNo = editingTx?.voucherNo;
-                if (!editingTx) {
+                if (!voucherNo) {
                     let next = (counterDoc.data()?.voucherCount || 0) + 1;
                     txn.update(counterRef, { voucherCount: next });
                     voucherNo = `V-${String(next).padStart(4, '0')}`;
                 }
+
+                // Balance safety logic: Prevent finance accounts from dropping below zero
+                const accountIds = Object.keys(balances).filter(id => accounts.some(a => a.id === id));
+                for (const id of accountIds) {
+                    if (balances[id] < 0) {
+                        const accName = accounts.find(a => a.id === id)?.name || "Account";
+                        throw new Error(`Insufficient Funds in ${accName}: Resulting balance (${balances[id]}) would be below zero.`);
+                    }
+                }
+
                 Object.keys(balances).forEach(id => {
                     const ref = accounts.some(a => a.id === id) ? doc(db, 'finance_accounts', id) : null;
                     if (ref) txn.update(ref, { balance: balances[id], updatedAt: serverTimestamp() });
@@ -358,6 +395,36 @@ export default function FinanceHub() {
                     }
                 });
                 const txRef = editingTx ? doc(db, 'finance_transactions', editingTx.id) : doc(collection(db, 'finance_transactions'));
+
+                // --- Supplier Ledger Integration ---
+                let sTxId = editingTx?.supplierTxId || null;
+
+                // 1. Clean up old if entity changed or status changed to pending
+                if (editingTx?.supplierTxId && (formData.entityType !== 'supplier' || formData.entityId !== editingTx.entityId || formData.status === 'pending')) {
+                    txn.delete(doc(db, 'supplier_transactions', editingTx.supplierTxId));
+                    sTxId = null;
+                }
+
+                // 2. Create or Update if current is supplier and posted
+                if (formData.entityType === 'supplier' && formData.entityId && formData.status === 'posted') {
+                    const sTxRef = sTxId ? doc(db, 'supplier_transactions', sTxId) : doc(collection(db, 'supplier_transactions'));
+                    const sTxData = {
+                        supplierId: formData.entityId,
+                        type: txType === 'expense' ? 'PAYMENT' : 'BILL', // Expense = We paid (Payment), Income = Refund (Bill/Debit)
+                        amount: amount,
+                        description: `Voucher ${voucherNo}: ${formData.description || formData.category}`,
+                        date: Timestamp.fromDate(new Date(formData.date)),
+                        reference: formData.reference || '',
+                        financeTxId: txRef.id
+                    };
+                    if (sTxId) {
+                        txn.update(sTxRef, sTxData);
+                    } else {
+                        txn.set(sTxRef, sTxData);
+                        sTxId = sTxRef.id;
+                    }
+                }
+
                 const selectedEntity = entities.find(e => e.id === formData.entityId);
                 const txData: any = {
                     type: txType, amount, description: formData.description, reference: formData.reference,
@@ -365,7 +432,9 @@ export default function FinanceHub() {
                     category: formData.category, entityId: formData.entityId || null,
                     entityType: formData.entityType || null, entityName: selectedEntity?.name || null,
                     staffBalanceType: (formData.entityType === 'staff' || formData.entityType === 'partner') ? formData.staffBalanceType : null,
-                    status: formData.status, businessDate: formData.date, updatedAt: serverTimestamp()
+                    status: formData.status, businessDate: formData.date,
+                    supplierTxId: sTxId,
+                    updatedAt: serverTimestamp()
                 };
                 if (!editingTx) txData.createdAt = serverTimestamp();
                 if (txType !== 'expense') txData.toAccountId = formData.toAccountId;
@@ -376,7 +445,7 @@ export default function FinanceHub() {
             resetTxForm();
         } catch (error) {
             console.error(error);
-            alert("Protocol Failed: " + (error instanceof Error ? error.message : "Unknown Error"));
+            showAlert("Protocol Violation", (error instanceof Error ? error.message : "Internal Server Error"), "danger");
         } finally { setIsSaving(false); }
     };
 
@@ -395,8 +464,8 @@ export default function FinanceHub() {
     const handleDeleteTransaction = async () => {
         if (!editingTx) return;
         confirmAction(
-            "Confirm VOID Protocol",
-            "Are you sure you want to VOID this voucher? This will permanently reverse all associated balance movements.",
+            "Confirm Delete",
+            "Are you sure you want to delete this voucher? This will permanently reverse all associated balance movements.",
             async () => {
                 setIsSaving(true);
                 try {
@@ -424,23 +493,114 @@ export default function FinanceHub() {
                                         : (editingTx.entityType === 'supplier' ? 'currentBalance' : 'ledgerBalance');
 
                                     const cur = oldEntDoc.data()[propName] || 0;
-                                    const mod = (editingTx.entityType === 'staff' || editingTx.entityType === 'partner') ? (editingTx.type === 'expense' ? editingTx.amount : -editingTx.amount) : -editingTx.amount;
+
+                                    let mod = 0;
+                                    if (editingTx.entityType === 'staff' || editingTx.entityType === 'partner' || editingTx.entityType === 'customer') {
+                                        mod = editingTx.type === 'expense' ? editingTx.amount : -editingTx.amount;
+                                    } else if (editingTx.entityType === 'supplier') {
+                                        mod = editingTx.type === 'expense' ? -editingTx.amount : editingTx.amount;
+                                    }
+
                                     txn.update(oldEntRef, { [propName]: cur - mod, updatedAt: serverTimestamp() });
                                 }
                             }
                         }
+
+                        if (editingTx.supplierTxId) {
+                            txn.delete(doc(db, 'supplier_transactions', editingTx.supplierTxId));
+                        }
+
                         txn.delete(doc(db, 'finance_transactions', editingTx.id));
                     });
                     setIsTxModalOpen(false);
                     resetTxForm();
                 } catch (error) {
                     console.error(error);
-                    showAlert("Void Failed", (error instanceof Error ? error.message : "Unknown Error"), "danger");
+                    showAlert("Delete Failed", (error instanceof Error ? error.message : "Unknown Error"), "danger");
                 } finally {
                     setIsSaving(false);
                 }
             },
             "danger"
+        );
+    };
+
+    const handleQuickVerify = async (tx: FinanceTransaction) => {
+        confirmAction(
+            'Quick Verify',
+            `Verify ${tx.voucherNo || 'this voucher'} for ${formatValue(tx.amount)}? This will update account balances immediately.`,
+            async () => {
+                setIsSaving(true);
+                try {
+                    await runTransaction(db, async (txn) => {
+                        const counterRef = doc(db, 'metadata', 'finance_counters');
+                        const counterDoc = await txn.get(counterRef);
+
+                        const toAccRef = tx.toAccountId ? doc(db, 'finance_accounts', tx.toAccountId) : null;
+                        const fromAccRef = tx.fromAccountId ? doc(db, 'finance_accounts', tx.fromAccountId) : null;
+
+                        const [toAccDoc, fromAccDoc] = await Promise.all([
+                            toAccRef ? txn.get(toAccRef) : Promise.resolve(null),
+                            fromAccRef ? txn.get(fromAccRef) : Promise.resolve(null)
+                        ]);
+
+                        let balances: any = {};
+
+                        if (tx.type === 'income' && toAccRef && toAccDoc?.exists()) {
+                            balances[tx.toAccountId!] = (toAccDoc.data().balance || 0) + tx.amount;
+                        } else if (tx.type === 'expense' && fromAccRef && fromAccDoc?.exists()) {
+                            balances[tx.fromAccountId!] = (fromAccDoc.data().balance || 0) - tx.amount;
+                        } else if (tx.type === 'transfer' && fromAccRef && toAccRef && fromAccDoc?.exists() && toAccDoc?.exists()) {
+                            balances[tx.fromAccountId!] = (fromAccDoc.data().balance || 0) - tx.amount;
+                            balances[tx.toAccountId!] = (toAccDoc.data().balance || 0) + tx.amount;
+                        }
+
+                        // Balance safety logic
+                        const accountIds = Object.keys(balances).filter(id => accounts.some(a => a.id === id));
+                        for (const id of accountIds) {
+                            if (balances[id] < 0) {
+                                const accName = accounts.find(a => a.id === id)?.name || "Account";
+                                throw new Error(`Insufficient Funds in ${accName}: Resulting balance (${balances[id]}) would be below zero.`);
+                            }
+                        }
+
+                        // Voucher No Generation
+                        let voucherNo = tx.voucherNo;
+                        if (!voucherNo) {
+                            let next = (counterDoc.data()?.voucherCount || 0) + 1;
+                            txn.update(counterRef, { voucherCount: next });
+                            voucherNo = `V-${String(next).padStart(4, '0')}`;
+                        }
+
+                        // Update Balances
+                        Object.keys(balances).forEach(id => {
+                            const ref = doc(db, 'finance_accounts', id);
+                            txn.update(ref, { balance: balances[id], updatedAt: serverTimestamp() });
+                        });
+
+                        // Update Transaction
+                        txn.update(doc(db, 'finance_transactions', tx.id), {
+                            status: 'posted',
+                            voucherNo,
+                            updatedAt: serverTimestamp(),
+                            verifiedBy: user?.displayName || user?.email || 'System'
+                        });
+                    });
+
+                    addNotification({
+                        type: 'success',
+                        message: `Voucher verified successfully`,
+                        title: 'Quick Verify'
+                    });
+
+                } catch (error: any) {
+                    console.error("Quick Verify Error:", error);
+                    alert(error instanceof Error ? error.message : "Quick Verify Failed");
+                } finally {
+                    setIsSaving(false);
+                }
+            },
+            'info'
         );
     };
 
@@ -459,7 +619,8 @@ export default function FinanceHub() {
                 await runTransaction(db, async (txn) => {
                     txn.set(doc(collection(db, 'finance_accounts')), {
                         name: newAccountData.name, type: newAccountData.type, category: newAccountData.category,
-                        balance: Number(newAccountData.initialBalance) || 0, updatedAt: serverTimestamp(), createdAt: serverTimestamp()
+                        balance: Number(newAccountData.initialBalance) || 0, status: 'active',
+                        updatedAt: serverTimestamp(), createdAt: serverTimestamp()
                     });
                 });
             }
@@ -477,7 +638,7 @@ export default function FinanceHub() {
             showAlert("Protocol Violation", "Cannot delete account with active balance. Transfer funds first.", "danger");
             return;
         }
-        confirmAction("Account Termination", `Confirm Termination of ${name}?`, async () => {
+        confirmAction("Account Deletion", `Confirm Deletion of ${name}?`, async () => {
             setIsSaving(true);
             try {
                 await runTransaction(db, async (txn) => { txn.delete(doc(db, 'finance_accounts', id)); });
@@ -505,12 +666,6 @@ export default function FinanceHub() {
                     <p className="text-[9px] font-black uppercase tracking-[0.2em] opacity-60 pl-1">Voucher-Based Integrated Ledger</p>
                 </div>
                 <div className="flex flex-col md:flex-row items-stretch md:items-center gap-3 w-full lg:w-auto max-w-full">
-                    {/* Session Indicator */}
-                    <div className="flex items-center bg-surface-light border border-border-subtle px-4 py-3 rounded-2xl shadow-xl gap-3">
-                        <div className="size-2 rounded-full bg-primary animate-pulse shadow-[0_0_8px_rgba(var(--brand-primary-rgb),0.5)]" />
-                        <span className="text-[10px] font-black uppercase tracking-widest text-text-main italic">Session: <span className="text-primary">{businessDate}</span></span>
-                    </div>
-
                     {/* Navigation Dropdown Selector */}
                     <div className="relative min-w-[200px]">
                         <select
@@ -528,8 +683,157 @@ export default function FinanceHub() {
                             <ChevronDown size={14} />
                         </div>
                     </div>
+
+                    {/* Filter Dropdown */}
+                    <div className="relative" ref={dropdownRef}>
+                        <button
+                            onClick={() => setIsLedgerFilterOpen(!isLedgerFilterOpen)}
+                            className={`px-4 py-3 bg-surface-light border border-border-subtle rounded-2xl shadow-xl flex items-center gap-3 transition-all hover:border-primary/50 group cursor-pointer ${isLedgerFilterOpen ? 'border-primary ring-4 ring-primary/5' : ''}`}
+                        >
+                            <Filter size={14} className={isLedgerFilterOpen ? 'text-primary' : 'text-text-muted group-hover:text-primary'} />
+                            <span className="text-[10px] font-black uppercase tracking-widest text-text-main italic">Audit Controls</span>
+                        </button>
+
+                        {isLedgerFilterOpen && (
+                            <div className="absolute right-0 top-full mt-4 w-80 bg-surface border border-border-subtle rounded-3xl shadow-2xl overflow-hidden z-[350] animate-in fade-in zoom-in-95 duration-200">
+                                <div className="p-6 border-b border-border-subtle bg-surface-light/30 flex items-center justify-between font-black uppercase tracking-widest italic">
+                                    <div className="flex items-center gap-2">
+                                        <Filter size={14} className="text-primary" />
+                                        <span className="text-[10px] text-text-main">Audit Filters</span>
+                                    </div>
+                                    <button onClick={() => setIsLedgerFilterOpen(false)} className="text-text-muted hover:text-text-main transition-colors cursor-pointer"><X size={16} /></button>
+                                </div>
+
+                                <div className="p-6 space-y-6">
+                                    {/* System Context */}
+                                    <div className="p-4 bg-surface-dark border border-border-subtle rounded-2xl space-y-3">
+                                        <div className="flex justify-between items-center">
+                                            <span className="text-[8px] font-black text-text-muted uppercase tracking-widest opacity-60">Active Session</span>
+                                            <span className="text-[10px] font-black text-primary italic">{businessDate}</span>
+                                        </div>
+                                    </div>
+
+                                    {/* Inventory Protocol Selection */}
+                                    <div className="space-y-3 pb-2 border-b border-border-subtle/50">
+                                        <label className="text-[8px] font-black text-text-muted uppercase tracking-widest block pl-1 italic">Inventory Protocol</label>
+                                        <div className="flex items-center justify-between p-2 rounded-xl bg-surface-light border border-border-subtle group hover:border-primary/30 transition-all">
+                                            <div className="flex items-center gap-3">
+                                                <div className="size-8 rounded-lg bg-primary/10 flex items-center justify-center text-primary group-hover:scale-110 transition-transform">
+                                                    <RefreshCcw size={14} className={isRealtimeEnabled ? 'animate-spin' : ''} />
+                                                </div>
+                                                <div>
+                                                    <p className="text-[10px] font-black uppercase text-text-main tracking-widest">Real-time Valuation</p>
+                                                    <p className="text-[8px] font-bold text-text-muted uppercase">{isRealtimeEnabled ? 'Auto-listening Active' : 'Manual Refresh Mode'}</p>
+                                                </div>
+                                            </div>
+                                            <button
+                                                onClick={() => setRealtimeEnabled(!isRealtimeEnabled)}
+                                                className={`relative inline-flex h-5 w-10 items-center rounded-full transition-all duration-300 focus:outline-none cursor-pointer ${isRealtimeEnabled ? 'bg-primary' : 'bg-surface-lighter'}`}
+                                            >
+                                                <span className={`inline-block h-3 w-3 transform rounded-full bg-white transition-all duration-300 shadow-lg ${isRealtimeEnabled ? 'translate-x-6' : 'translate-x-1'}`} />
+                                            </button>
+                                        </div>
+                                        <button
+                                            onClick={() => refreshAll()}
+                                            disabled={financeLoading}
+                                            className="w-full mt-2 py-2 bg-surface-dark border border-border-subtle rounded-lg text-[8px] font-black uppercase tracking-widest text-text-main hover:border-primary/50 flex items-center justify-center gap-2 cursor-pointer transition-all disabled:opacity-50"
+                                            title="Sync all finance records (Vouchers, Accounts)"
+                                        >
+                                            <RefreshCcw size={10} className={financeLoading ? 'animate-spin' : ''} />
+                                            Sync Finance Data
+                                        </button>
+                                    </div>
+
+                                    {/* Date Scope */}
+                                    <div className="space-y-3">
+                                        <label className="text-[8px] font-black text-text-muted uppercase tracking-widest block pl-1">Date Scope</label>
+                                        <div className="flex bg-surface-light border border-border-subtle rounded-xl p-0.5">
+                                            {(['single', 'range'] as const).map(m => (
+                                                <button
+                                                    key={m}
+                                                    onClick={() => setFilterMode(m)}
+                                                    className={`flex-1 py-1.5 rounded-lg text-[9px] font-black uppercase tracking-widest transition-all ${filterMode === m ? 'bg-primary text-black shadow-lg' : 'text-text-muted hover:text-text-main cursor-pointer'}`}
+                                                >
+                                                    {m}
+                                                </button>
+                                            ))}
+                                        </div>
+                                    </div>
+
+                                    {/* Protocol Period */}
+                                    <div className="space-y-3">
+                                        <label className="text-[8px] font-black text-text-muted uppercase tracking-widest block pl-1">Protocol Period</label>
+                                        <div className="space-y-2">
+                                            <div className="relative group">
+                                                <Calendar size={12} className="absolute left-3 top-1/2 -translate-y-1/2 text-primary group-hover:scale-110 transition-transform" />
+                                                <input type="date" value={dateRange.start} onChange={(e) => setDateRange(prev => ({ ...prev, start: e.target.value }))} className="bg-surface-light border border-border-subtle rounded-xl pl-8 pr-3 py-2.5 text-[9px] font-black uppercase tracking-widest text-text-main focus:border-primary outline-none transition-all w-full cursor-pointer" />
+                                            </div>
+                                            {filterMode === 'range' && (
+                                                <div className="relative group">
+                                                    <Calendar size={12} className="absolute left-3 top-1/2 -translate-y-1/2 text-primary group-hover:scale-110 transition-transform" />
+                                                    <input type="date" value={dateRange.end} onChange={(e) => setDateRange(prev => ({ ...prev, end: e.target.value }))} className="bg-surface-light border border-border-subtle rounded-xl pl-8 pr-3 py-2.5 text-[9px] font-black uppercase tracking-widest text-text-main focus:border-primary outline-none transition-all w-full cursor-pointer" />
+                                                </div>
+                                            )}
+                                        </div>
+                                    </div>
+
+                                    {/* Transaction Type */}
+                                    <div className="space-y-3">
+                                        <label className="text-[8px] font-black text-text-muted uppercase tracking-widest block pl-1">Transaction Type</label>
+                                        <div className="flex flex-wrap gap-1 bg-surface-light border border-border-subtle rounded-xl p-0.5">
+                                            {(['all', 'income', 'expense', 'transfer'] as const).map(f => (
+                                                <button
+                                                    key={f}
+                                                    onClick={() => setTxTypeFilter(f)}
+                                                    className={`flex-1 py-1.5 px-2 rounded-lg text-[8px] font-black uppercase tracking-widest transition-all ${txTypeFilter === f ? 'bg-primary text-black shadow-lg' : 'text-text-muted hover:text-text-main cursor-pointer'}`}
+                                                >
+                                                    {f}
+                                                </button>
+                                            ))}
+                                        </div>
+                                    </div>
+
+
+                                    {/* Reset Action */}
+                                    <div className="pt-2">
+                                        <button
+                                            onClick={() => { setFilterMode('single'); setDateRange({ start: businessDate, end: businessDate }); setTxTypeFilter('all'); setIsLedgerFilterOpen(false); }}
+                                            className="w-full py-3 bg-red-500/10 text-red-500 rounded-xl hover:bg-red-500 hover:text-white transition-all border border-red-500/20 text-[9px] font-black uppercase tracking-widest flex items-center justify-center gap-2 cursor-pointer"
+                                        >
+                                            Clear System Filters
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
+                        )}
+                    </div>
                 </div>
             </div>
+
+            {/* Verification Banner */}
+            {transactions.some(tx => tx.status === 'pending_verification') && (
+                <div className="bg-yellow-500/10 border border-yellow-500/30 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-lg">
+                    <div className="flex items-center gap-3">
+                        <div className="p-2 bg-yellow-500/20 text-yellow-500 rounded-lg shrink-0">
+                            <AlertCircle size={20} />
+                        </div>
+                        <div>
+                            <h3 className="text-[11px] md:text-[12px] font-black uppercase tracking-widest text-yellow-500">Action Required: Verification Pending</h3>
+                            <p className="text-[9px] md:text-[10px] text-text-muted mt-0.5 font-bold">There are {transactions.filter(tx => tx.status === 'pending_verification').length} vouchers from POS that require finance verification.</p>
+                        </div>
+                    </div>
+                    <button
+                        onClick={() => {
+                            setActiveTab('ledger');
+                            setTxTypeFilter('all');
+                        }}
+                        className="w-full sm:w-auto px-6 py-2.5 bg-yellow-500 text-black text-[10px] font-black uppercase tracking-widest rounded-xl hover:bg-yellow-400 transition-colors shadow-lg shadow-yellow-500/20 cursor-pointer"
+                    >
+                        Review Now
+                    </button>
+                </div>
+            )
+            }
 
             {/* Metrics */}
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 md:gap-6">
@@ -555,103 +859,180 @@ export default function FinanceHub() {
                 </button>
             </div>
 
-            {loading ? (
-                <div className="py-20 flex flex-col items-center justify-center gap-4">
-                    <Landmark size={48} className="animate-bounce text-primary opacity-20" />
-                    <p className="text-[10px] font-black uppercase tracking-[0.3em] text-text-muted">Loading GL...</p>
-                </div>
-            ) : (
-                <>
-                    {activeTab === 'overview' && (
-                        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 animate-in slide-in-from-top-4 duration-700">
-                            <div className="lg:col-span-1 bg-surface border border-border-subtle rounded-3xl p-6 space-y-8 shadow-2xl">
-                                <h3 className="text-lg font-black text-text-main uppercase italic">Asset <span className="text-primary text-sm">Allocation</span></h3>
-                                <div className="space-y-6">
-                                    <AssetRow label="Banks & Vaults" value={totalBankCash} total={totalAssets} color="bg-blue-500" />
-                                    <AssetRow label="Inventory Value" value={inventoryValue} total={totalAssets} color="bg-primary" />
-                                    <AssetRow label="Receivables" value={accountsReceivable} total={totalAssets} color="bg-purple-500" />
-                                    <AssetRow label="Staff Wallets" value={staffWallets} total={totalAssets} color="bg-green-500" />
-                                    <div className="pt-4 border-t border-border-subtle">
-                                        <AssetRow label="Total Payables" value={totalLiabilities} total={totalAssets} color="bg-red-500" />
+            {
+                storeLoading ? (
+                    <div className="py-20 flex flex-col items-center justify-center gap-4">
+                        <Landmark size={48} className="animate-bounce text-primary opacity-20" />
+                        <p className="text-[10px] font-black uppercase tracking-[0.3em] text-text-muted">Loading GL...</p>
+                    </div>
+                ) : (
+                    <>
+                        {activeTab === 'overview' && (
+                            <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 animate-in slide-in-from-top-4 duration-700">
+                                <div className="lg:col-span-1 bg-surface border border-border-subtle rounded-3xl p-6 space-y-8 shadow-2xl">
+                                    <h3 className="text-lg font-black text-text-main uppercase italic">Asset <span className="text-primary text-sm">Allocation</span></h3>
+                                    <div className="space-y-6">
+                                        <AssetRow label="Banks & Vaults" value={totalBankCash} total={totalAssets} color="bg-blue-500" />
+                                        <div className="flex items-center justify-between group/inv">
+                                            <div className="flex-1">
+                                                <AssetRow label="Inventory Value" value={inventoryValuation} total={totalAssets} color="bg-primary" />
+                                            </div>
+                                            {!isRealtimeEnabled && (
+                                                <button
+                                                    onClick={(e) => { e.stopPropagation(); fetchInventoryValuation(); }}
+                                                    disabled={storeLoading}
+                                                    className="ml-4 p-2 rounded-lg bg-surface-light border border-border-subtle text-primary hover:bg-primary/20 transition-all cursor-pointer disabled:opacity-50"
+                                                    title="Refresh Valuation"
+                                                >
+                                                    <RefreshCcw size={12} className={storeLoading ? 'animate-spin' : ''} />
+                                                </button>
+                                            )}
+                                        </div>
+                                        <AssetRow label="Receivables" value={accountsReceivable} total={totalAssets} color="bg-purple-500" />
+                                        <AssetRow label="Staff Wallets" value={staffWallets} total={totalAssets} color="bg-green-500" />
+                                        <div className="pt-4 border-t border-border-subtle">
+                                            <AssetRow label="Total Payables" value={totalLiabilities} total={totalAssets} color="bg-red-500" />
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <div className="lg:col-span-2 bg-surface border border-border-subtle rounded-3xl p-6 space-y-6 shadow-2xl">
+                                    <div className="flex justify-between items-center italic font-black uppercase tracking-tighter">
+                                        <h3>Voucher <span className="text-primary text-sm">Timeline</span></h3>
+                                        <button onClick={() => setActiveTab('ledger')} className="text-[9px] text-primary tracking-widest hover:underline cursor-pointer">FULL LEDGER</button>
+                                    </div>
+                                    <div className="space-y-3">
+                                        {transactions.slice(0, 5).map(tx => (
+                                            <div key={tx.id} onClick={() => handleEditClick(tx)} className="flex items-center justify-between p-4 bg-surface-light/30 rounded-2xl border border-border-subtle group hover:border-primary/40 transition-all cursor-pointer">
+                                                <div className="flex items-center gap-3 min-w-0">
+                                                    <div className={`p-3 rounded-xl ${tx.type === 'income' ? 'bg-green-500/10 text-green-500' : tx.type === 'expense' ? 'bg-red-500/10 text-red-500' : 'bg-blue-500/10 text-blue-500'}`}>
+                                                        <span className="text-[8px] font-black">{tx.voucherNo}</span>
+                                                    </div>
+                                                    <div className="min-w-0">
+                                                        <p className="text-[10px] font-black text-text-main uppercase truncate">{tx.entityName || tx.description || tx.category}</p>
+                                                        <p className="text-[7px] font-black text-text-muted uppercase opacity-60 tracking-widest">{tx.businessDate || (tx.date as any)?.toDate()?.toLocaleDateString()} • {tx.category}</p>
+                                                    </div>
+                                                </div>
+                                                <div className="flex items-center gap-4">
+                                                    {tx.status === 'pending_verification' && (
+                                                        <span className="px-2 py-0.5 rounded flex items-center bg-yellow-500/10 text-yellow-500 text-[8px] font-black uppercase tracking-widest border border-yellow-500/20 whitespace-nowrap">Review</span>
+                                                    )}
+                                                    {tx.status === 'pending' && (
+                                                        <span className="px-2 py-0.5 rounded flex items-center bg-orange-500/10 text-orange-500 text-[8px] font-black uppercase tracking-widest border border-orange-500/20 whitespace-nowrap">Draft</span>
+                                                    )}
+                                                    <p className={`text-xs font-black italic shadow-inner ${tx.type === 'income' ? 'text-green-500' : tx.type === 'expense' ? 'text-red-500' : 'text-blue-500'} ${tx.status !== 'posted' ? 'opacity-50' : ''}`}>
+                                                        {tx.type === 'income' ? '+' : tx.type === 'expense' ? '-' : ''}{formatValue(tx.amount)}
+                                                    </p>
+                                                </div>
+                                            </div>
+                                        ))}
                                     </div>
                                 </div>
                             </div>
+                        )}
 
-                            <div className="lg:col-span-2 bg-surface border border-border-subtle rounded-3xl p-6 space-y-6 shadow-2xl">
-                                <div className="flex justify-between items-center italic font-black uppercase tracking-tighter">
-                                    <h3>Voucher <span className="text-primary text-sm">Timeline</span></h3>
-                                    <button onClick={() => setActiveTab('ledger')} className="text-[9px] text-primary tracking-widest hover:underline cursor-pointer">FULL LEDGER</button>
-                                </div>
-                                <div className="space-y-3">
-                                    {transactions.slice(0, 5).map(tx => (
-                                        <div key={tx.id} onClick={() => handleEditClick(tx)} className="flex items-center justify-between p-4 bg-surface-light/30 rounded-2xl border border-border-subtle group hover:border-primary/40 transition-all cursor-pointer">
-                                            <div className="flex items-center gap-3 min-w-0">
-                                                <div className={`p-3 rounded-xl ${tx.type === 'income' ? 'bg-green-500/10 text-green-500' : tx.type === 'expense' ? 'bg-red-500/10 text-red-500' : 'bg-blue-500/10 text-blue-500'}`}>
-                                                    <span className="text-[8px] font-black">{tx.voucherNo}</span>
-                                                </div>
-                                                <div className="min-w-0">
-                                                    <p className="text-[10px] font-black text-text-main uppercase truncate">{tx.entityName || tx.description || tx.category}</p>
-                                                    <p className="text-[7px] font-black text-text-muted uppercase opacity-60 tracking-widest">{tx.businessDate || (tx.date as any)?.toDate()?.toLocaleDateString()} • {tx.category}</p>
-                                                </div>
-                                            </div>
-                                            <div className="flex items-center gap-4">
-                                                <p className={`text-xs font-black italic shadow-inner ${tx.type === 'income' ? 'text-green-500' : tx.type === 'expense' ? 'text-red-500' : 'text-blue-500'}`}>
-                                                    {tx.type === 'income' ? '+' : tx.type === 'expense' ? '-' : ''}{formatValue(tx.amount)}
-                                                </p>
-                                                <History size={12} className="text-text-muted opacity-0 group-hover:opacity-100 transition-all" />
-                                            </div>
-                                        </div>
-                                    ))}
-                                </div>
-                            </div>
-                        </div>
-                    )}
+                        {activeTab === 'accounts' && (
+                            <AccountGrid
+                                accounts={accounts}
+                                onEditAccount={(acc) => {
+                                    setEditingAccount(acc);
+                                    setNewAccountData({
+                                        name: acc.name,
+                                        type: acc.type,
+                                        category: acc.category,
+                                        initialBalance: acc.balance.toString()
+                                    });
+                                    setIsAccountModalOpen(true);
+                                }}
+                                onDeleteAccount={handleDeleteAccount}
+                                onResetAccountForm={resetAccountForm}
+                                setIsAccountModalOpen={setIsAccountModalOpen}
+                                onViewHistory={(acc) => {
+                                    setHistoryAccount(acc);
+                                    setIsHistoryModalOpen(true);
+                                }}
+                            />
+                        )}
 
-                    {activeTab === 'accounts' && (
-                        <AccountGrid accounts={accounts} onEditAccount={(acc) => { setEditingAccount(acc); setNewAccountData({ name: acc.name, type: acc.type, category: acc.category, initialBalance: acc.balance.toString() }); setIsAccountModalOpen(true); }} onDeleteAccount={handleDeleteAccount} onResetAccountForm={resetAccountForm} setIsAccountModalOpen={setIsAccountModalOpen} />
-                    )}
+                        {activeTab === 'ledger' && (
+                            <LedgerTimeline
+                                transactions={transactions}
+                                searchTerm={searchTerm}
+                                setSearchTerm={setSearchTerm}
+                                filterMode={filterMode}
+                                dateRange={dateRange}
+                                txTypeFilter={txTypeFilter}
+                                handleEditClick={handleEditClick}
+                                generatePDF={generatePDF}
+                                onQuickVerify={handleQuickVerify}
+                                isSaving={isSaving}
+                                isExporting={isExporting}
+                                exportTarget={exportTarget}
+                                formatValue={formatValue}
+                            />
+                        )}
 
-                    {activeTab === 'ledger' && (
-                        <LedgerTimeline transactions={transactions} businessDate={businessDate} searchTerm={searchTerm} setSearchTerm={setSearchTerm} filterMode={filterMode} setFilterMode={setFilterMode} dateRange={dateRange} setDateRange={setDateRange} txTypeFilter={txTypeFilter} setTxTypeFilter={setTxTypeFilter} isLedgerFilterOpen={isLedgerFilterOpen} setIsLedgerFilterOpen={setIsLedgerFilterOpen} handleEditClick={handleEditClick} generatePDF={generatePDF} isExporting={isExporting} exportTarget={exportTarget} formatValue={formatValue} />
-                    )}
-
-                    {activeTab === 'reports' && (
-                        <ReportsView pnlData={pnlData} filterMode={filterMode} dateRange={dateRange} businessDate={businessDate} accountsPayable={accountsPayable} accountsReceivable={accountsReceivable} inventoryValue={inventoryValue} staffWallets={staffWallets} formatValue={formatValue} />
-                    )}
-                </>
-            )}
+                        {activeTab === 'reports' && (
+                            <ReportsView pnlData={pnlData} filterMode={filterMode} dateRange={dateRange} businessDate={businessDate} accountsPayable={accountsPayable} accountsReceivable={accountsReceivable} inventoryValue={inventoryValuation} staffWallets={staffWallets} formatValue={formatValue} />
+                        )}
+                    </>
+                )
+            }
 
             {/* Modals */}
             <TransactionModal isOpen={isTxModalOpen} onClose={() => { setIsTxModalOpen(false); resetTxForm(); }} txType={txType} editingTx={editingTx} formData={formData} setFormData={setFormData} accounts={accounts} entities={entities} isSaving={isSaving} onSubmit={handleTransaction} generatePDF={generatePDF} onDelete={handleDeleteTransaction} formatValue={formatValue} />
             <AccountModal isOpen={isAccountModalOpen} onClose={() => { setIsAccountModalOpen(false); resetAccountForm(); }} editingAccount={editingAccount} newAccountData={newAccountData} setNewAccountData={setNewAccountData} isSaving={isSaving} onSubmit={handleCreateAccount} />
 
+            <AccountHistoryModal
+                isOpen={isHistoryModalOpen}
+                onClose={() => {
+                    setIsHistoryModalOpen(false);
+                    setHistoryAccount(null);
+                }}
+                account={historyAccount}
+                transactions={transactions}
+                onViewVoucher={(tx) => {
+                    handleEditClick(tx);
+                }}
+                onDownloadPDF={generatePDF}
+                onDownloadStatement={handleDownloadStatement}
+                isExporting={isExporting}
+                isSaving={isSaving}
+                brandName={branding.restaurantName}
+                exportTargetId={exportTarget?.id}
+            />
+
             {/* Global Confirmation Modal */}
-            {confirmConfig.isOpen && (
-                <div className="fixed inset-0 z-[200] flex items-center justify-center p-6 text-white">
-                    <div className="absolute inset-0 bg-dark/90 backdrop-blur-md" onClick={() => setConfirmConfig(prev => ({ ...prev, isOpen: false }))}></div>
-                    <div className="relative w-full max-w-sm bg-surface border border-border-subtle rounded-3xl shadow-2xl overflow-hidden animate-in zoom-in-95 duration-300">
-                        <div className={`p-8 text-center space-y-4 ${confirmConfig.type === 'danger' ? 'bg-red-500/5' : confirmConfig.type === 'warning' ? 'bg-yellow-500/5' : 'bg-blue-500/5'}`}>
-                            <div className={`size-16 rounded-2xl mx-auto flex items-center justify-center ${confirmConfig.type === 'danger' ? 'bg-red-500/20 text-red-500' : confirmConfig.type === 'warning' ? 'bg-yellow-500/20 text-yellow-500' : 'bg-blue-500/20 text-blue-500'}`}>
-                                {confirmConfig.type === 'danger' ? <Trash2 size={32} /> : confirmConfig.type === 'warning' ? <AlertCircle size={32} /> : <CheckCircle size={32} />}
+            {
+                confirmConfig.isOpen && (
+                    <div className="fixed inset-0 z-[400] flex items-center justify-center p-6 text-white">
+                        <div className="absolute inset-0 bg-dark/90 backdrop-blur-md" onClick={() => setConfirmConfig(prev => ({ ...prev, isOpen: false }))}></div>
+                        <div className="relative w-full max-w-sm bg-surface border border-border-subtle rounded-3xl shadow-2xl overflow-hidden animate-in zoom-in-95 duration-300">
+                            <div className={`p-8 text-center space-y-4 ${confirmConfig.type === 'danger' ? 'bg-red-500/5' : confirmConfig.type === 'warning' ? 'bg-yellow-500/5' : 'bg-blue-500/5'}`}>
+                                <div className={`size-16 rounded-2xl mx-auto flex items-center justify-center ${confirmConfig.type === 'danger' ? 'bg-red-500/20 text-red-500' : confirmConfig.type === 'warning' ? 'bg-yellow-500/20 text-yellow-500' : 'bg-blue-500/20 text-blue-500'}`}>
+                                    {confirmConfig.type === 'danger' ? <Trash2 size={32} /> : confirmConfig.type === 'warning' ? <AlertCircle size={32} /> : <CheckCircle size={32} />}
+                                </div>
+                                <div className="space-y-2">
+                                    <h3 className="text-xl font-black text-text-main uppercase tracking-tighter italic">{confirmConfig.title}</h3>
+                                    <p className="text-[10px] font-black text-text-muted uppercase tracking-[0.1em] leading-relaxed opacity-80">{confirmConfig.message}</p>
+                                </div>
                             </div>
-                            <div className="space-y-2">
-                                <h3 className="text-xl font-black text-text-main uppercase tracking-tighter italic">{confirmConfig.title}</h3>
-                                <p className="text-[10px] font-black text-text-muted uppercase tracking-[0.1em] leading-relaxed opacity-80">{confirmConfig.message}</p>
+                            <div className="p-4 bg-surface-light border-t border-border-subtle flex gap-3">
+                                {confirmConfig.onConfirm ? (
+                                    <>
+                                        <button onClick={() => setConfirmConfig(prev => ({ ...prev, isOpen: false }))} className="flex-1 py-3.5 rounded-xl text-[9px] font-black uppercase tracking-widest text-text-muted hover:bg-surface transition-all cursor-pointer">Cancel</button>
+                                        <button onClick={() => { if (confirmConfig.onConfirm) confirmConfig.onConfirm(); setConfirmConfig(prev => ({ ...prev, isOpen: false })); }} className={`flex-1 py-3.5 rounded-xl text-[9px] font-black uppercase tracking-widest text-black transition-all cursor-pointer hover:scale-[1.02] active:scale-95 ${confirmConfig.type === 'danger' ? 'bg-red-500' : confirmConfig.type === 'warning' ? 'bg-yellow-500' : 'bg-blue-500'}`}>
+                                            {confirmConfig.type === 'info' ? 'Verify' : 'Remove Voucher'}
+                                        </button>
+                                    </>
+                                ) : (
+                                    <button onClick={() => setConfirmConfig(prev => ({ ...prev, isOpen: false }))} className={`w-full py-4 rounded-xl text-[9px] font-black uppercase tracking-[0.3em] text-black transition-all cursor-pointer ${confirmConfig.type === 'danger' ? 'bg-red-500' : confirmConfig.type === 'warning' ? 'bg-yellow-500' : 'bg-blue-500'}`}>Acknowledge</button>
+                                )}
                             </div>
-                        </div>
-                        <div className="p-4 bg-surface-light border-t border-border-subtle flex gap-3">
-                            {confirmConfig.onConfirm ? (
-                                <>
-                                    <button onClick={() => setConfirmConfig(prev => ({ ...prev, isOpen: false }))} className="flex-1 py-3.5 rounded-xl text-[9px] font-black uppercase tracking-widest text-text-muted hover:bg-surface transition-all cursor-pointer">Cancel</button>
-                                    <button onClick={() => { if (confirmConfig.onConfirm) confirmConfig.onConfirm(); setConfirmConfig(prev => ({ ...prev, isOpen: false })); }} className={`flex-1 py-3.5 rounded-xl text-[9px] font-black uppercase tracking-widest text-black transition-all cursor-pointer hover:scale-[1.02] active:scale-95 ${confirmConfig.type === 'danger' ? 'bg-red-500' : confirmConfig.type === 'warning' ? 'bg-yellow-500' : 'bg-blue-500'}`}>Execute</button>
-                                </>
-                            ) : (
-                                <button onClick={() => setConfirmConfig(prev => ({ ...prev, isOpen: false }))} className={`w-full py-4 rounded-xl text-[9px] font-black uppercase tracking-[0.3em] text-black transition-all cursor-pointer ${confirmConfig.type === 'danger' ? 'bg-red-500' : confirmConfig.type === 'warning' ? 'bg-yellow-500' : 'bg-blue-500'}`}>Acknowledge</button>
-                            )}
                         </div>
                     </div>
-                </div>
-            )}
-        </div>
+                )
+            }
+        </div >
     );
 }

@@ -12,7 +12,8 @@ import {
     ChevronDown,
     ExternalLink,
     Eye,
-    BookOpen
+    BookOpen,
+    HandCoins
 } from 'lucide-react';
 
 interface OrderCardMobileProps {
@@ -108,6 +109,12 @@ const OrderCardMobile = memo(({ order, onStatusChange, onViewDetails }: OrderCar
                         <div className="px-1.5 py-0.5 rounded-lg bg-indigo-500/10 border border-indigo-500/20 flex items-center gap-1 shrink-0">
                             <BookOpen size={8} className="text-indigo-400" />
                             <span className="text-[8px] font-black uppercase tracking-wider text-indigo-400">Khata</span>
+                        </div>
+                    )}
+                    {paymentMethod === 'split' && (
+                        <div className="px-1.5 py-0.5 rounded-lg bg-amber-500/10 border border-amber-500/20 flex items-center gap-1 shrink-0">
+                            <HandCoins size={8} className="text-amber-500" />
+                            <span className="text-[8px] font-black uppercase tracking-wider text-amber-500">Split</span>
                         </div>
                     )}
                     {order.taxSyncStatus && (

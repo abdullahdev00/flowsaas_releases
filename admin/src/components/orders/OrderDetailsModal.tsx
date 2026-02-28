@@ -99,6 +99,7 @@ export default function OrderDetailsModal({ order: initialOrder, onClose, canAdd
         paymentStatus,
         packagingCharges,
         paymentMethod,
+        paymentSplits,
         sessionStartDate,
         riderName,
         riderRole
@@ -242,6 +243,12 @@ export default function OrderDetailsModal({ order: initialOrder, onClose, canAdd
                                     Khata Order
                                 </span>
                             )}
+                            {paymentMethod === 'split' && (
+                                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 text-[10px] font-black uppercase tracking-widest shadow-lg shadow-emerald-500/10">
+                                    <CreditCard size={12} />
+                                    Split Settlement
+                                </span>
+                            )}
                         </h2>
                         <div className="flex flex-wrap items-center gap-x-2 gap-y-1 mt-1">
                             <p className="text-text-muted text-[10px] md:text-xs font-medium">
@@ -377,25 +384,43 @@ export default function OrderDetailsModal({ order: initialOrder, onClose, canAdd
                                 <div className="bg-surface-light rounded-2xl p-4 border border-border-subtle space-y-4">
                                     <div className="flex items-center justify-between">
                                         <div className="flex items-center gap-3">
-                                            <div className={`size-8 rounded-lg flex items-center justify-center bg-surface border border-border-subtle ${order.paymentMethod === 'card' ? 'text-orange-500' : order.paymentMethod === 'ledger' ? 'text-blue-500' : 'text-green-500'}`}>
-                                                {order.paymentMethod === 'card' ? <CreditCard size={16} /> : order.paymentMethod === 'ledger' ? <BookOpen size={16} /> : <DollarSign size={16} />}
+                                            <div className={`size-8 rounded-lg flex items-center justify-center bg-surface border border-border-subtle ${order.paymentMethod === 'card' ? 'text-orange-500' : order.paymentMethod === 'ledger' ? 'text-blue-500' : order.paymentMethod === 'split' ? 'text-emerald-500' : 'text-green-500'}`}>
+                                                {order.paymentMethod === 'card' ? <CreditCard size={16} /> : order.paymentMethod === 'ledger' ? <BookOpen size={16} /> : order.paymentMethod === 'split' ? <CheckCircle2 size={16} /> : <DollarSign size={16} />}
                                             </div>
                                             <div>
                                                 <p className="text-[7px] text-text-muted font-black uppercase tracking-widest leading-none mb-1">Method</p>
                                                 <p className="text-xs font-black text-text-main uppercase tracking-tight">
-                                                    {order.paymentMethod === 'card' ? 'Online Payment' : order.paymentMethod === 'ledger' ? 'Khata (Ledger)' : 'Cash Payment'}
+                                                    {order.paymentMethod === 'card' ? 'Online Payment' : order.paymentMethod === 'ledger' ? 'Khata (Ledger)' : order.paymentMethod === 'split' ? 'Split Settlement' : 'Cash Payment'}
                                                 </p>
                                             </div>
                                         </div>
                                         <div className="text-right">
                                             <p className="text-[7px] text-text-muted font-black uppercase tracking-widest leading-none mb-1">Status</p>
-                                            <span className={`text-[10px] font-black uppercase tracking-widest ${paymentStatus === 'paid' ? 'text-green-500' : 'text-orange-500'}`}>
+                                            <span className={`text-[10px] font-black uppercase tracking-widest ${paymentStatus === 'paid' ? 'text-green-500' : (paymentStatus === 'partial_ledger' ? 'text-blue-500' : 'text-orange-500')}`}>
                                                 {order.paymentMethod === 'ledger' || paymentStatus === 'ledger'
                                                     ? (paymentStatus === 'paid' ? 'Paid (Khata)' : 'Unpaid (Khata)')
-                                                    : (paymentStatus === 'paid' ? 'Paid' : 'Unpaid')}
+                                                    : (paymentStatus === 'paid' ? 'Paid' : (paymentStatus === 'partial_ledger' ? 'Partial (Ledger)' : 'Unpaid'))}
                                             </span>
                                         </div>
                                     </div>
+
+                                    {/* Split Breakdown */}
+                                    {paymentMethod === 'split' && paymentSplits && (
+                                        <div className="pt-3 border-t border-border-subtle grid grid-cols-3 gap-2">
+                                            <div className="bg-surface-lighter p-2 rounded-xl border border-border-subtle/50">
+                                                <p className="text-[6px] text-text-muted font-black uppercase tracking-widest mb-1">Cash</p>
+                                                <p className="text-[10px] font-black text-green-500 font-mono">{(paymentSplits.cash || 0).toLocaleString()}</p>
+                                            </div>
+                                            <div className="bg-surface-lighter p-2 rounded-xl border border-border-subtle/50">
+                                                <p className="text-[6px] text-text-muted font-black uppercase tracking-widest mb-1">Online</p>
+                                                <p className="text-[10px] font-black text-orange-500 font-mono">{(paymentSplits.card || 0).toLocaleString()}</p>
+                                            </div>
+                                            <div className="bg-surface-lighter p-2 rounded-xl border border-border-subtle/50">
+                                                <p className="text-[6px] text-text-muted font-black uppercase tracking-widest mb-1">Khata</p>
+                                                <p className="text-[10px] font-black text-blue-500 font-mono">{(paymentSplits.ledger || 0).toLocaleString()}</p>
+                                            </div>
+                                        </div>
+                                    )}
                                 </div>
                             </section>
 

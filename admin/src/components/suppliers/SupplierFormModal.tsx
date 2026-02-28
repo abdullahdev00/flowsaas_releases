@@ -233,7 +233,7 @@ export default function SupplierFormModal({ onClose, onSuccess, editingSupplier 
                         type="submit"
                         className="w-full py-5 bg-primary text-black rounded-full font-black uppercase tracking-widest hover:scale-[1.01] active:scale-[0.99] transition-all shadow-xl shadow-primary/20 mt-4 disabled:opacity-70 disabled:cursor-wait cursor-pointer"
                     >
-                        {isSubmitting ? 'Processing...' : (editingSupplier ? 'Update Supplier' : 'Create Supplier Profile')}
+                        {isSubmitting ? 'Processing...' : (editingSupplier ? 'Update' : 'Create')}
                     </button>
                 </form>
             </div>

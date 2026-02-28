@@ -35,6 +35,13 @@
           "canalviewcafeadmin"
         ]
       }
+    },
+    "ip-italian-pizza": {
+      "hosting": {
+        "admin-app": [
+          "ip-italian-pizza-admin"
+        ]
+      }
     }
   },
   "etags": {}

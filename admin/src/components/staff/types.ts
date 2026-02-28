@@ -18,6 +18,9 @@ export interface Staff {
     canEditOrder?: boolean;
     canAddDiscount?: boolean;
     staffRoleAccess?: string[];
+    financeAccountAccess?: string[];
+    defaultFinanceAccount?: string;
+    requireOnlineVerification?: boolean;
     createdAt?: any;
 }
 

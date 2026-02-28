@@ -32,7 +32,7 @@ export default function SupplierCard({ supplier, onClick, onEdit, onDelete }: Su
                 }`}></div>
 
             {/* Actions (Absolute Top Right) */}
-            <div className="absolute top-4 right-4 flex gap-2 z-10 translate-x-12 group-hover:translate-x-0 transition-transform duration-300">
+            <div className="absolute top-4 right-4 flex gap-2 z-10">
                 <button
                     onClick={(e) => { e.stopPropagation(); onEdit(supplier); }}
                     className="size-8 rounded-full bg-surface shadow-md border border-border-subtle flex items-center justify-center text-text-muted hover:text-primary hover:border-primary transition-all cursor-pointer"
@@ -54,8 +54,8 @@ export default function SupplierCard({ supplier, onClick, onEdit, onDelete }: Su
                     <div className="size-12 rounded-2xl bg-surface-light border border-border-subtle flex items-center justify-center text-primary shadow-inner">
                         <User size={24} />
                     </div>
-                    <div>
-                        <h3 className="font-black text-lg text-text-main uppercase tracking-tight leading-none group-hover:text-primary transition-colors pr-8">
+                    <div className="flex-1 min-w-0">
+                        <h3 className="font-black text-sm text-text-main uppercase tracking-tight leading-loose group-hover:text-primary transition-colors pr-16 truncate" title={supplier.name}>
                             {supplier.name}
                         </h3>
                         {supplier.category && (

@@ -71,7 +71,14 @@ export const generateThermalReceiptData = async (
                         <>
                             <Line />
                             <Row left="DATE/TIME:" right={`${new Date().toLocaleDateString()} ${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`} />
-                            <Row left="PAYMENT:" right={(order.paymentMethod || 'Cash').toUpperCase()} />
+                            <Row left="PAYMENT:" right={order.paymentMethod === 'split' ? 'SPLIT (MIXED)' : (order.paymentMethod || 'Cash').toUpperCase()} />
+                            {order.paymentMethod === 'split' && order.paymentSplits && (
+                                <>
+                                    {order.paymentSplits.cash > 0 && <Row left="> Cash:" right={`${order.paymentSplits.cash}`} />}
+                                    {order.paymentSplits.card > 0 && <Row left="> Card:" right={`${order.paymentSplits.card}`} />}
+                                    {order.paymentSplits.ledger > 0 && <Row left="> Khata:" right={`${order.paymentSplits.ledger}`} />}
+                                </>
+                            )}
                             <Row left="TYPE:" right={order.deliveryMethod?.toUpperCase() || 'DEFAULT'} />
                             <Row left="RECEIPT:" right={`${order.orderNumber || '00'}-${new Date().toLocaleDateString().replace(/\//g, '-')}`} />
                             <Line />
@@ -225,10 +232,19 @@ export const generateThermalReceiptData = async (
                         right={order.tableNumber ? `TABLE: ${order.tableNumber}` : ''}
                     />
                     {!isKOT && (
-                        <Row
-                            left="PAYMENT:"
-                            right={order.paymentStatus === 'paid' ? 'PAID/ONLINE' : (order.deliveryMethod === 'delivery' ? 'CASH ON DELIVERY' : 'UNPAID/CASH')}
-                        />
+                        <>
+                            <Row
+                                left="PAYMENT:"
+                                right={order.paymentMethod === 'split' ? 'SPLIT (MIXED)' : (order.paymentStatus === 'paid' ? 'PAID/ONLINE' : (order.deliveryMethod === 'delivery' ? 'CASH ON DELIVERY' : 'UNPAID/CASH'))}
+                            />
+                            {order.paymentMethod === 'split' && order.paymentSplits && (
+                                <>
+                                    {order.paymentSplits.cash > 0 && <Row left="> Cash:" right={`${order.paymentSplits.cash}`} />}
+                                    {order.paymentSplits.card > 0 && <Row left="> Card:" right={`${order.paymentSplits.card}`} />}
+                                    {order.paymentSplits.ledger > 0 && <Row left="> Khata:" right={`${order.paymentSplits.ledger}`} />}
+                                </>
+                            )}
+                        </>
                     )}
 
                     {/* Customer Details - Controlled by Settings */}

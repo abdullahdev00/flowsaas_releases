@@ -23,9 +23,10 @@ export interface FinanceTransaction {
     entityType?: 'supplier' | 'staff' | 'customer' | 'partner';
     entityName?: string;
     staffBalanceType?: 'wallet' | 'loan';
-    status: 'posted' | 'pending';
+    status: 'posted' | 'pending' | 'pending_verification';
     date: Timestamp;
     businessDate?: string;
+    supplierTxId?: string;
     tags?: string[];
 }
 

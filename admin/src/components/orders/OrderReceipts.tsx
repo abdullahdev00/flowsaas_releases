@@ -109,11 +109,21 @@ export default function OrderReceipts({ order, settings, receiptSettings, printT
                                     <div className="flex justify-between">
                                         <span className="">Payment:</span>
                                         <span className="font-bold uppercase">
-                                            {order.paymentMethod === 'ledger' || order.paymentStatus === 'ledger'
+                                            {order.paymentMethod === 'split' ? 'SPLIT (MIXED)' : (order.paymentMethod === 'ledger' || order.paymentStatus === 'ledger'
                                                 ? (order.paymentStatus === 'paid' ? 'PAID (KHATA)' : 'UNPAID (KHATA)')
-                                                : (order.paymentStatus === 'paid' ? 'PAID' : 'UNPAID')}
+                                                : (order.paymentStatus === 'paid' ? 'PAID' : 'UNPAID'))}
                                         </span>
                                     </div>
+                                    {order.paymentMethod === 'split' && order.paymentSplits && (
+                                        <div className="flex justify-between border-t border-dashed border-black mt-1 pt-1 ml-4 text-[11px]">
+                                            <span className="">Split Breakdown:</span>
+                                            <span className="font-bold text-right tracking-tight">
+                                                {order.paymentSplits.cash > 0 && `Cash:${order.paymentSplits.cash} `}
+                                                {order.paymentSplits.card > 0 && `Card:${order.paymentSplits.card} `}
+                                                {order.paymentSplits.ledger > 0 && `Khata:${order.paymentSplits.ledger}`}
+                                            </span>
+                                        </div>
+                                    )}
                                     <div className="flex justify-between">
                                         <span className="">Type:</span>
                                         <span className="font-bold uppercase tracking-tight">
@@ -255,11 +265,21 @@ export default function OrderReceipts({ order, settings, receiptSettings, printT
                                     <div className="flex justify-between gap-2">
                                         <span className="shrink-0">Payment:</span>
                                         <span className="text-right uppercase font-black">
-                                            {order.paymentMethod === 'ledger' || order.paymentStatus === 'ledger'
+                                            {order.paymentMethod === 'split' ? 'SPLIT (MIXED)' : (order.paymentMethod === 'ledger' || order.paymentStatus === 'ledger'
                                                 ? (order.paymentStatus === 'paid' ? 'PAID (KHATA)' : 'UNPAID (KHATA)')
-                                                : (order.paymentStatus === 'paid' ? 'PAID' : 'UNPAID')}
+                                                : (order.paymentStatus === 'paid' ? 'PAID' : 'UNPAID'))}
                                         </span>
                                     </div>
+                                    {order.paymentMethod === 'split' && order.paymentSplits && (
+                                        <div className="flex justify-between gap-2 border-t border-dashed border-black mt-1 pt-1 ml-4 text-[12px]">
+                                            <span className="shrink-0 italic">Splits:</span>
+                                            <span className="text-right italic">
+                                                {order.paymentSplits.cash > 0 && `Cash:${order.paymentSplits.cash} `}
+                                                {order.paymentSplits.card > 0 && `Card:${order.paymentSplits.card} `}
+                                                {order.paymentSplits.ledger > 0 && `Khata:${order.paymentSplits.ledger}`}
+                                            </span>
+                                        </div>
+                                    )}
                                     <div className="flex justify-between gap-2 text-[15px] font-black uppercase border-b border-black py-1">
                                         <span className="shrink-0">Type:</span>
                                         <span className="text-right">

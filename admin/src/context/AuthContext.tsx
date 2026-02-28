@@ -10,6 +10,7 @@ interface AuthContextType {
     permissions: string[];
     categoryAccess: string[];
     deliveryMethodAccess: string[];
+    financeAccountAccess: string[];
     loading: boolean;
     name: string | null;
     walletBalance: number;
@@ -19,6 +20,8 @@ interface AuthContextType {
     canEditOrder: boolean;
     canAddDiscount: boolean;
     staffRoleAccess: string[];
+    defaultFinanceAccount: string | null;
+    requireOnlineVerification: boolean;
 }
 
 const AuthContext = createContext<AuthContextType>({
@@ -28,6 +31,7 @@ const AuthContext = createContext<AuthContextType>({
     permissions: [],
     categoryAccess: [],
     deliveryMethodAccess: [],
+    financeAccountAccess: [],
     loading: true,
     name: null,
     walletBalance: 0,
@@ -36,7 +40,9 @@ const AuthContext = createContext<AuthContextType>({
     canAssignStaff: false,
     canEditOrder: false,
     canAddDiscount: false,
-    staffRoleAccess: []
+    staffRoleAccess: [],
+    defaultFinanceAccount: null,
+    requireOnlineVerification: true
 });
 
 export const useAuth = () => useContext(AuthContext);
@@ -48,6 +54,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const [permissions, setPermissions] = useState<string[]>([]);
     const [categoryAccess, setCategoryAccess] = useState<string[]>([]);
     const [deliveryMethodAccess, setDeliveryMethodAccess] = useState<string[]>([]);
+    const [financeAccountAccess, setFinanceAccountAccess] = useState<string[]>([]);
     const [loading, setLoading] = useState(true);
     const [name, setName] = useState<string | null>(null);
     const [walletBalance, setWalletBalance] = useState(0);
@@ -57,6 +64,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const [canEditOrder, setCanEditOrder] = useState(false);
     const [canAddDiscount, setCanAddDiscount] = useState(false);
     const [staffRoleAccess, setStaffRoleAccess] = useState<string[]>([]);
+    const [defaultFinanceAccount, setDefaultFinanceAccount] = useState<string | null>(null);
+    const [requireOnlineVerification, setRequireOnlineVerification] = useState(true);
 
     useEffect(() => {
         let authUnsubscribe: () => void;
@@ -85,11 +94,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
                         const nextCategoryAccess = data.categoryAccess || [];
                         const nextDeliveryMethodAccess = data.deliveryMethodAccess || [];
                         const nextStaffRoleAccess = data.staffRoleAccess || [];
+                        const nextFinanceAccountAccess = data.financeAccountAccess || [];
 
                         if (!isDeepEqual(permissions, nextPermissions)) setPermissions(nextPermissions);
                         if (!isDeepEqual(categoryAccess, nextCategoryAccess)) setCategoryAccess(nextCategoryAccess);
                         if (!isDeepEqual(deliveryMethodAccess, nextDeliveryMethodAccess)) setDeliveryMethodAccess(nextDeliveryMethodAccess);
                         if (!isDeepEqual(staffRoleAccess, nextStaffRoleAccess)) setStaffRoleAccess(nextStaffRoleAccess);
+                        if (!isDeepEqual(financeAccountAccess, nextFinanceAccountAccess)) setFinanceAccountAccess(nextFinanceAccountAccess);
 
                         const nextName = data.displayName || data.name || currentUser.displayName || 'Admin';
                         setName(nextName);
@@ -109,6 +120,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
                         const nextCanAddDiscount = data.canAddDiscount || data.role === 'superadmin' || false;
                         setCanAddDiscount(nextCanAddDiscount);
+
+                        const nextDefaultAccount = data.defaultFinanceAccount || null;
+                        setDefaultFinanceAccount(nextDefaultAccount);
+
+                        const nextRequireVerification = data.requireOnlineVerification ?? true;
+                        setRequireOnlineVerification(nextRequireVerification);
                     } else {
                         // Handle case where user is authenticated but no doc exists (fallback to claims)
                         currentUser.getIdTokenResult().then(token => {
@@ -118,6 +135,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
                                 setPermissions([]);
                                 setCategoryAccess([]);
                                 setDeliveryMethodAccess([]);
+                                setFinanceAccountAccess([]);
                                 setName(currentUser.displayName || 'Superadmin');
                                 setCanAssignStaff(true);
                                 setCanEditOrder(true);
@@ -132,12 +150,15 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
                                 setPermissions([]);
                                 setCategoryAccess([]);
                                 setDeliveryMethodAccess([]);
+                                setFinanceAccountAccess([]);
                                 setCanEditOrder(false);
                                 setCanAddDiscount(false);
                                 setWalletBalance(0);
                                 setShiftStart(null);
                                 setShiftEnd(null);
                                 setStaffRoleAccess([]);
+                                setDefaultFinanceAccount(null);
+                                setRequireOnlineVerification(true);
                             }
                         });
                     }
@@ -150,6 +171,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
                 setIsAdmin(false);
                 setRole(null);
                 setPermissions([]);
+                setCategoryAccess([]);
+                setDeliveryMethodAccess([]);
+                setFinanceAccountAccess([]);
                 setName(null);
                 setWalletBalance(0);
                 setShiftStart(null);
@@ -169,8 +193,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
     return (
         <AuthContext.Provider value={{
-            user, isAdmin, role, permissions, categoryAccess, deliveryMethodAccess,
-            loading, name, walletBalance, shiftStart, shiftEnd, canAssignStaff, canEditOrder, canAddDiscount, staffRoleAccess
+            user, isAdmin, role, permissions, categoryAccess, deliveryMethodAccess, financeAccountAccess,
+            loading, name, walletBalance, shiftStart, shiftEnd, canAssignStaff, canEditOrder, canAddDiscount, staffRoleAccess,
+            defaultFinanceAccount, requireOnlineVerification
         }}>
             {children}
         </AuthContext.Provider>

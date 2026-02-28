@@ -2,18 +2,19 @@ import { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { db } from '../firebase';
 import {
     collection,
+    doc,
     setDoc,
     updateDoc,
-    doc,
-    serverTimestamp,
+    onSnapshot,
     query,
-    arrayUnion,
-    runTransaction,
     where,
+    getDoc,
+    serverTimestamp,
+    increment,
+    runTransaction,
     limit,
     getDocs,
-    getDoc,
-    increment
+    arrayUnion
 } from 'firebase/firestore';
 import { useSearch } from '../context/SearchContext';
 import { useAuth } from '../context/AuthContext';
@@ -47,11 +48,12 @@ import { useMenuStore } from '../store/useMenuStore';
 import { useStaffStore, ALL_STAFF_ROLES } from '../store/useStaffStore';
 
 // Types
+import type { FinanceAccount } from '../types/finance';
 import type { MenuItem, Customer, CartItem, OrderType, Variant } from '../components/ordertaker/types';
 
 export default function OrderTaker() {
     const { searchQuery } = useSearch();
-    const { user, deliveryMethodAccess, categoryAccess, permissions, role, name, canAssignStaff, canEditOrder, canAddDiscount, staffRoleAccess } = useAuth();
+    const { user, deliveryMethodAccess, categoryAccess, permissions, role, name, canAssignStaff, canEditOrder, canAddDiscount, staffRoleAccess, financeAccountAccess, defaultFinanceAccount, requireOnlineVerification } = useAuth();
     const { settings: globalSettings, receiptSettings } = useConfig();
     const {
         products: storeProducts,
@@ -81,6 +83,10 @@ export default function OrderTaker() {
     const [customerSearchQuery, setCustomerSearchQuery] = useState('');
     const [isPaid, setIsPaid] = useState(false);
     const [paymentMethod, setPaymentMethod] = useState<'cash' | 'card' | 'ledger'>('cash');
+    const [isPartial, setIsPartial] = useState(false);
+    const [partialAmounts, setPartialAmounts] = useState({ cash: 0, card: 0, ledger: 0 });
+    const [financeAccounts, setFinanceAccounts] = useState<FinanceAccount[]>([]);
+    const [onlineAccountId, setOnlineAccountId] = useState<string>('');
 
     const allOrders = useOrderStore(state => state.orders);
     const sync = useOrderStore(state => state.sync);
@@ -131,7 +137,8 @@ export default function OrderTaker() {
         showWallet: !!canAssignStaff,
         showServeQueue: true,
         showOutOfStockItems: false,
-        showActiveOrdersPrint: true
+        showActiveOrdersPrint: true,
+        onlinePaymentAllowed: !!(permissions?.includes('online_payment') || permissions?.includes('order-taker') || role === 'superadmin' || role === 'admin' || role === 'manager')
     });
 
     const [manualAdjustments, setManualAdjustments] = useState<{
@@ -164,6 +171,8 @@ export default function OrderTaker() {
         setFormData({ fullName: o.contactInfo.fullName, phoneNumber: o.contactInfo.phoneNumber, whatsappNumber: o.contactInfo.whatsappNumber || '', address: o.shippingAddress || '' });
         setIsPaid(o.paymentStatus === 'paid');
         setPaymentMethod(o.paymentMethod || 'cash');
+        setIsPartial(!!o.paymentSplits);
+        setPartialAmounts(o.paymentSplits || { cash: 0, card: 0, ledger: 0 });
 
         //  LOAD ADJUSTMENTS & DISCOUNTS
         setManualAdjustments({
@@ -228,10 +237,62 @@ export default function OrderTaker() {
         setFormData({ fullName: '', phoneNumber: '', whatsappNumber: '', address: '' });
         setIsPaid(stationConfig.defaultPaymentPaid);
         setPaymentMethod(stationConfig.defaultPaymentMethod);
+        setIsPartial(false);
+        setPartialAmounts({ cash: 0, card: 0, ledger: 0 });
         setPendingStaffAssignment(null);
         clearManualAdjustments();
     }, [stationConfig.defaultPaymentPaid, stationConfig.defaultPaymentMethod, clearManualAdjustments]);
 
+    // SYNC FINANCE ACCOUNTS
+    useEffect(() => {
+        if (!user) return;
+        const q = query(
+            collection(db, 'finance_accounts')
+        );
+        const unsub = onSnapshot(q, (snap) => {
+            const accs = snap.docs.map(d => ({ id: d.id, ...d.data() } as FinanceAccount));
+            const filtered = accs.filter(acc => {
+                const isOnlineAcc = acc.type === 'bank' || (acc.type === 'cash' && (
+                    acc.name.toLowerCase().includes('online') ||
+                    acc.name.toLowerCase().includes('jazz') ||
+                    acc.name.toLowerCase().includes('paisa') ||
+                    acc.name.toLowerCase().includes('bank') ||
+                    acc.name.toLowerCase().includes('card')
+                ));
+
+                // Superadmins bypass all filters and see all accounts
+                if (role === 'superadmin') {
+                    return true;
+                }
+
+                // Admins see all online-compatible accounts
+                if (role === 'admin') {
+                    return isOnlineAcc;
+                }
+
+                // Others see ONLY the accounts they have been explicitly granted access to
+                return financeAccountAccess && financeAccountAccess.includes(acc.id);
+            });
+            setFinanceAccounts(filtered);
+        });
+        return () => unsub();
+    }, [user, db, role, financeAccountAccess]);
+
+    // Auto-select first/default account if none selected
+    useEffect(() => {
+        if (financeAccounts.length > 0 && !onlineAccountId) {
+            // Priority 1: Default account set in Staff settings
+            if (defaultFinanceAccount) {
+                const defaultAcc = financeAccounts.find(a => a.id === defaultFinanceAccount);
+                if (defaultAcc) {
+                    setOnlineAccountId(defaultAcc.id);
+                    return;
+                }
+            }
+            // Priority 2: First available account
+            setOnlineAccountId(financeAccounts[0].id);
+        }
+    }, [financeAccounts, onlineAccountId, defaultFinanceAccount]);
     const handleClearCart = useCallback(() => {
         if (editingOrderId && originalOrder) {
             const hasRestrictedItems = cart.some(i => {
@@ -244,10 +305,7 @@ export default function OrderTaker() {
                 const readyQty = originalItem.readyQuantity || (originalItem.isReady ? originalItem.quantity : 0);
                 const isCommitted = ['cooking', 'ready', 'out_for_delivery'].includes(originalOrder.status);
 
-                // If some items are ready, we can't clear them (floor > 0)
                 if (readyQty > 0) return true;
-
-                // If cooking started and nothing is ready, we still can't clear it (floor = originalQty)
                 if (isCommitted && originalItem.quantity > 0) return true;
 
                 return false;
@@ -1156,11 +1214,12 @@ export default function OrderTaker() {
                     amount: manualAdjustments.discountAmount,
                     type: manualAdjustments.discountType
                 },
-                paymentStatus: isPaid ? 'paid' : (paymentMethod === 'ledger' ? 'ledger' : 'unpaid'),
+                paymentStatus: isPaid ? 'paid' : (paymentMethod === 'ledger' ? 'ledger' : (isPartial && partialAmounts.ledger > 0 ? 'partial_ledger' : 'unpaid')),
                 paymentTiming: originalOrder?.paymentTiming || 'after',
                 sessionStartDate: currentResetTimestamp || null,
                 createdAt: editingOrderId ? originalOrder?.createdAt : serverTimestamp(),
-                paymentMethod,
+                paymentMethod: isPartial ? 'split' : paymentMethod,
+                paymentSplits: isPartial ? partialAmounts : null,
                 deliveryMethod: orderType,
                 tableNumber: orderType === 'dine_in' ? tableNumber : null,
                 updatedAt: serverTimestamp(),
@@ -1205,8 +1264,8 @@ export default function OrderTaker() {
             if (oldUid === newUid) {
                 // Case 1: Same Customer
                 if (newUid) {
-                    const oldLedgerAmount = wasLedgerLiability ? (originalOrder?.total || 0) : 0;
-                    const newLedgerAmount = isNowLedgerLiability ? baseOrderData.total : 0;
+                    const oldLedgerAmount = wasLedgerLiability ? (originalOrder?.total || 0) : (originalOrder?.paymentSplits?.ledger || 0);
+                    const newLedgerAmount = isNowLedgerLiability ? baseOrderData.total : (isPartial ? partialAmounts.ledger : 0);
                     const ledgerDiff = Number(newLedgerAmount) - Number(oldLedgerAmount);
 
                     if (ledgerDiff !== 0) {
@@ -1228,6 +1287,7 @@ export default function OrderTaker() {
                 if (oldUid) {
                     const updatePayload: any = {};
                     if (wasLedgerLiability) updatePayload.ledgerBalance = increment(-(originalOrder?.total || 0));
+                    else if (originalOrder?.paymentSplits?.ledger) updatePayload.ledgerBalance = increment(-originalOrder.paymentSplits.ledger);
 
                     // Since the order is being moved AWAY from this user, decrement their count
                     updatePayload.totalOrders = increment(-1);
@@ -1239,6 +1299,7 @@ export default function OrderTaker() {
                 if (newUid) {
                     const updatePayload: any = { totalOrders: increment(1) };
                     if (isNowLedgerLiability) updatePayload.ledgerBalance = increment(baseOrderData.total || 0);
+                    else if (isPartial && partialAmounts.ledger > 0) updatePayload.ledgerBalance = increment(partialAmounts.ledger);
 
                     await updateDoc(doc(db, 'users', newUid), updatePayload).catch(err => console.error("[User Sync] Error:", err));
                 }
@@ -1248,11 +1309,14 @@ export default function OrderTaker() {
             if (user?.email) {
                 // Determine if the order counts as 'Cash in Hand'
                 // We exclude 'card' payments as they don't hit the physical cash wallet
-                const wasCashPaid = originalOrder?.paymentStatus === 'paid' && originalOrder?.paymentMethod !== 'card';
-                const isNowCashPaid = baseOrderData.paymentStatus === 'paid' && baseOrderData.paymentMethod !== 'card';
+                const wasCashPaid = originalOrder?.paymentStatus === 'paid' && originalOrder?.paymentMethod === 'cash';
+                const wasCashSplits = originalOrder?.paymentMethod === 'split' && (originalOrder?.paymentSplits?.cash || 0);
 
-                const oldWalletAmount = wasCashPaid ? (originalOrder?.total || 0) : 0;
-                const newWalletAmount = isNowCashPaid ? baseOrderData.total : 0;
+                const isNowCashPaid = baseOrderData.paymentStatus === 'paid' && baseOrderData.paymentMethod === 'cash';
+                const isNowCashSplits = isPartial && partialAmounts.cash > 0;
+
+                const oldWalletAmount = wasCashPaid ? (originalOrder?.total || 0) : (wasCashSplits || 0);
+                const newWalletAmount = isNowCashPaid ? baseOrderData.total : (isNowCashSplits ? partialAmounts.cash : 0);
                 const walletDiff = Number(newWalletAmount) - Number(oldWalletAmount);
 
                 if (walletDiff !== 0) {
@@ -1270,6 +1334,8 @@ export default function OrderTaker() {
             setPendingStaffAssignment(null);
             setIsPaid(stationConfig.defaultPaymentPaid);
             setPaymentMethod(stationConfig.defaultPaymentMethod);
+            setIsPartial(false);
+            setPartialAmounts({ cash: 0, card: 0, ledger: 0 });
             setOrderType(stationConfig.defaultOrderType);
             clearManualAdjustments();
 
@@ -1282,7 +1348,6 @@ export default function OrderTaker() {
 
                     // SMART STATUS LOGIC: 
                     // If editing and items haven't changed, keep the previous status.
-                    // This prevents "Completed" orders from jumping back to "Pending" just because of a payment toggle.
                     let targetStatus = settings?.orderVerification?.staff ? 'verifying' : 'pending';
 
                     if (editingOrderId && originalOrder) {
@@ -1294,7 +1359,16 @@ export default function OrderTaker() {
                         }
                     }
 
-                    const finalOrderData = { ...baseOrderData, orderNumber: confirmedNumber, status: targetStatus, source: 'order-taker-pos', processedBy: staff };
+                    const finalOrderData: any = { ...baseOrderData, orderNumber: confirmedNumber, status: targetStatus, source: 'order-taker-pos', processedBy: staff };
+
+                    // Online Receiving Account Info
+                    if (onlineAccountId) {
+                        const selectedAcc = financeAccounts.find(a => a.id === onlineAccountId);
+                        if (selectedAcc) {
+                            finalOrderData.receivingAccountId = onlineAccountId;
+                            finalOrderData.receivingAccountName = selectedAcc.name;
+                        }
+                    }
 
                     const timelineUser = {
                         uid: staff.uid,
@@ -1324,7 +1398,55 @@ export default function OrderTaker() {
 
                     } else {
                         await setDoc(orderSnapshot, { ...finalOrderData, createdAt: serverTimestamp(), timeline: initialTimeline });
+                    }
 
+                    // FINANCE INTEGRATION: Create Pending Voucher for Online Payments
+                    const cardAmount = isPartial ? partialAmounts.card : (paymentMethod === 'card' && isPaid ? total : 0);
+                    if (cardAmount > 0 && onlineAccountId) {
+                        const voucherRef = doc(collection(db, 'finance_transactions'));
+                        const selectedAcc = financeAccounts.find(a => a.id === onlineAccountId);
+
+                        // Calculate target business date from counter reset timestamp
+                        const targetBusinessDate = currentResetTimestamp
+                            ? currentResetTimestamp.toDate().toISOString().split('T')[0]
+                            : new Date().toISOString().split('T')[0];
+
+                        await setDoc(voucherRef, {
+                            id: voucherRef.id,
+                            type: 'income',
+                            category: 'Order Payment (Online)',
+                            amount: cardAmount,
+                            toAccountId: onlineAccountId,
+                            accountName: selectedAcc?.name || 'Unknown',
+                            date: serverTimestamp(),
+                            businessDate: targetBusinessDate,
+                            description: `Online payment for Order #${confirmedNumber}`,
+                            relatedOrderId: finalId,
+                            orderNumber: confirmedNumber,
+                            customerName: finalFullName,
+                            status: requireOnlineVerification ? 'pending_verification' : 'posted',
+                            createdBy: name || 'POS System',
+                            source: 'pos'
+                        });
+
+                        if (requireOnlineVerification) {
+                            addNotification({
+                                title: 'Finance Notification',
+                                message: `Online payment of Rs. ${cardAmount} sent to Finance for verification.`,
+                                type: 'info'
+                            });
+                        } else {
+                            // If auto-verified, update account balance immediately
+                            await updateDoc(doc(db, 'finance_accounts', onlineAccountId), {
+                                balance: increment(cardAmount)
+                            }).catch(err => console.error("[Account Sync] Failed:", err));
+
+                            addNotification({
+                                title: 'Payment Verified',
+                                message: `Online payment of Rs. ${cardAmount} recorded and ledger updated.`,
+                                type: 'success'
+                            });
+                        }
                     }
 
                     addNotification({
@@ -1344,7 +1466,7 @@ export default function OrderTaker() {
             console.error(err);
             alert("Order placement failed. Check connection.");
         }
-    }, [cart, settings, role, orderType, stationConfig, tables, tableNumber, formData, subtotal, canAssignStaff, pendingStaffAssignment, assignToMe, deliveryMethodAccess, user, name, selectedCustomer, editingOrderId, originalOrder, db, tax, deliveryFee, packagingCharges, total, isPaid, paymentMethod, printSettings, handlePrint, addNotification, clearManualAdjustments]);
+    }, [cart, settings, role, orderType, stationConfig, tables, tableNumber, formData, subtotal, canAssignStaff, pendingStaffAssignment, assignToMe, deliveryMethodAccess, user, name, selectedCustomer, editingOrderId, originalOrder, db, tax, deliveryFee, packagingCharges, total, isPaid, paymentMethod, printSettings, handlePrint, addNotification, clearManualAdjustments, defaultFinanceAccount, requireOnlineVerification]);
 
     return (
         <>
@@ -1427,6 +1549,10 @@ export default function OrderTaker() {
                         setIsPaid={setIsPaid}
                         paymentMethod={paymentMethod}
                         setPaymentMethod={setPaymentMethod}
+                        isPartial={isPartial}
+                        setIsPartial={setIsPartial}
+                        partialAmounts={partialAmounts}
+                        setPartialAmounts={setPartialAmounts}
                         selectedCustomer={selectedCustomer}
                         isEditing={!!editingOrderId}
                         onOpenPrintSettings={() => setShowPrintSettings(true)}
@@ -1442,6 +1568,10 @@ export default function OrderTaker() {
                         discount={discount}
                         discountAmount={manualAdjustments.discountAmount}
                         discountType={manualAdjustments.discountType}
+                        financeAccounts={financeAccounts}
+                        onlineAccountId={onlineAccountId}
+                        setOnlineAccountId={setOnlineAccountId}
+                        canProcessOnlinePayments={permissions?.includes('online_payment') || permissions?.includes('order-taker') || role === 'superadmin' || role === 'admin' || role === 'manager'}
                     />
                 </div>
             </div>

@@ -8,6 +8,8 @@ interface LedgerOrder {
     orderNumber?: string;
     items: any[];
     total: number;
+    paymentMethod?: string;
+    settlement?: any;
 }
 
 interface Settlement {
@@ -78,12 +80,15 @@ export const generateLedgerPDF = (config: LedgerConfig) => {
         doc.text("PENDING TRANSACTIONS", 15, currentY);
         doc.setTextColor(0, 0, 0);
 
-        const tableData = unpaidOrders.map(o => [
-            o.createdAt ? format(o.createdAt.toDate ? o.createdAt.toDate() : new Date(o.createdAt.seconds * 1000), 'dd/MM/yyyy') : 'N/A',
-            o.orderNumber || o.id.slice(-6).toUpperCase(),
-            (o.items?.map((i: any) => `${i.quantity}x ${i.title}`).join(', ') || '').slice(0, 60),
-            o.total.toLocaleString()
-        ]);
+        const tableData = unpaidOrders.map(o => {
+            const amount = o.paymentMethod === 'split' ? (o.settlement?.ledger || 0) : (o.total || 0);
+            return [
+                o.createdAt ? format(o.createdAt.toDate ? o.createdAt.toDate() : new Date(o.createdAt.seconds * 1000), 'dd/MM/yyyy') : 'N/A',
+                o.orderNumber || o.id.slice(-6).toUpperCase(),
+                (o.items?.map((i: any) => `${i.quantity}x ${i.title}`).join(', ') || '').slice(0, 60),
+                amount.toLocaleString()
+            ];
+        });
 
         autoTable(doc, {
             startY: currentY + 5,

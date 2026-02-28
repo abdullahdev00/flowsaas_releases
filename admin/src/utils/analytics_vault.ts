@@ -82,8 +82,9 @@ export const recalculateAnalyticsForRange = async (startTime: Date, endTime: Dat
             const createdAt = o.createdAt instanceof Timestamp ? o.createdAt.toDate() : new Date((o.createdAt?.seconds || 0) * 1000);
             const hour = createdAt.getHours();
 
-            // Financial Eligibility: Paid OR Ledger (Credit)
-            const isFinanciallyAccounted = payStatus === 'paid' || payMethod === 'ledger';
+            // Financial Eligibility: Paid OR Ledger (Credit) OR Split (Partial)
+            const isSplit = payMethod === 'split';
+            const isFinanciallyAccounted = ['paid', 'partial_ledger', 'ledger'].includes(payStatus) || payMethod === 'ledger' || isSplit;
 
             // Daily Status Tracking (Attempted)
             data.breakdowns.status[status] = (data.breakdowns.status[status] || 0) + 1;
@@ -149,12 +150,25 @@ export const recalculateAnalyticsForRange = async (startTime: Date, endTime: Dat
 
                 // Settlement Metrics (Hourly & Daily)
                 data.breakdowns.payment[payMethod] = (data.breakdowns.payment[payMethod] || 0) + 1;
-                data.breakdowns.payment_revenue[payMethod] = (data.breakdowns.payment_revenue[payMethod] || 0) + total;
+
+                if (payMethod === 'split' && o.paymentSplits) {
+                    data.breakdowns.payment_revenue['cash'] = (data.breakdowns.payment_revenue['cash'] || 0) + (o.paymentSplits.cash || 0);
+                    data.breakdowns.payment_revenue['card'] = (data.breakdowns.payment_revenue['card'] || 0) + (o.paymentSplits.card || 0);
+                    data.breakdowns.payment_revenue['ledger'] = (data.breakdowns.payment_revenue['ledger'] || 0) + (o.paymentSplits.ledger || 0);
+                } else {
+                    data.breakdowns.payment_revenue[payMethod] = (data.breakdowns.payment_revenue[payMethod] || 0) + total;
+                }
 
                 // Liquidity (Hourly)
-                if (payMethod === 'cash') hr.cash += total;
-                else if (payMethod === 'ledger') hr.ledger += total;
-                else hr.online += total;
+                if (payMethod === 'split' && o.paymentSplits) {
+                    hr.cash += (o.paymentSplits.cash || 0);
+                    hr.online += (o.paymentSplits.card || 0);
+                    hr.ledger += (o.paymentSplits.ledger || 0);
+                } else {
+                    if (payMethod === 'cash') hr.cash += total;
+                    else if (payMethod === 'ledger') hr.ledger += total;
+                    else hr.online += total;
+                }
 
                 // Logistics & Segmentation (Daily) - Financial only
                 data.breakdowns.method_revenue[delMethod] = (data.breakdowns.method_revenue[delMethod] || 0) + total;
@@ -208,8 +222,19 @@ export const recalculateAnalyticsForRange = async (startTime: Date, endTime: Dat
 
             // Track Paid/Unpaid Revenue breakdown separately (Hourly)
             if (!['cancelled', 'rejected', 'returned'].includes(status)) {
-                if (payStatus === 'paid') hr.paidRev += total;
-                else hr.unpaidRev += total;
+                if (payStatus === 'paid') {
+                    hr.paidRev += total;
+                } else if (payStatus === 'partial_ledger' && o.paymentMethod === 'split' && o.paymentSplits) {
+                    // Split the accounted revenue between paid and unpaid
+                    const paidPart = (o.paymentSplits.cash || 0) + (o.paymentSplits.card || 0);
+                    const unpaidPart = (o.paymentSplits.ledger || 0);
+                    hr.paidRev += paidPart;
+                    hr.unpaidRev += unpaidPart;
+                } else if (payMethod === 'ledger') {
+                    hr.unpaidRev += total;
+                } else {
+                    hr.unpaidRev += total;
+                }
             }
         });
 

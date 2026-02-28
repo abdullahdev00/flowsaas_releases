@@ -143,9 +143,9 @@ export default function Suppliers() {
                 onClose={() => setConfirmDelete({ isOpen: false, id: '' })}
                 onConfirm={confirmDeleteSupplier}
                 isLoading={isDeleting}
-                title="Delete Supplier"
+                title="Delete"
                 message="Are you sure? This will delete the supplier and ALL their transaction history permanently."
-                confirmText="Yes, Delete Everything"
+                confirmText="Delete"
                 variant="danger"
             />
         </div>

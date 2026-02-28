@@ -184,13 +184,21 @@ export default function Analytics() {
 
         // 1. Process Raw Orders (Today)
         effectiveOrders.forEach(order => {
-            const isAccounted = order.status === 'completed' || (order.paymentStatus === 'paid' && !['cancelled', 'rejected', 'returned'].includes((order.status || '').toLowerCase()));
+            const status = (order.status || '').toLowerCase();
+            const payStatus = (order.paymentStatus || '').toLowerCase();
+            const isAccounted = status === 'completed' || (['paid', 'partial_ledger', 'ledger'].includes(payStatus) && !['cancelled', 'rejected', 'returned'].includes(status));
             if (!isAccounted) return;
 
             const method = (order.paymentMethod || 'cash').toLowerCase();
-            if (method === 'card' || method === 'online') distribution.card += (order.total || 0);
-            else if (method === 'ledger') distribution.ledger += (order.total || 0);
-            else distribution.cash += (order.total || 0);
+            if (method === 'split' && order.paymentSplits) {
+                distribution.cash += (order.paymentSplits.cash || 0);
+                distribution.card += (order.paymentSplits.card || 0);
+                distribution.ledger += (order.paymentSplits.ledger || 0);
+            } else {
+                if (method === 'card' || method === 'online') distribution.card += (order.total || 0);
+                else if (method === 'ledger') distribution.ledger += (order.total || 0);
+                else distribution.cash += (order.total || 0);
+            }
         });
 
         // 2. Process Snapshots (Historical)
@@ -274,8 +282,9 @@ export default function Analytics() {
         // Raw data from today
         const completedOrders = effectiveOrders.filter(o => !['cancelled', 'rejected', 'returned'].includes((o.status || '').toLowerCase()));
         const completedForFinancials = completedOrders.filter(o =>
-            (o.paymentStatus || '').toLowerCase() === 'paid' ||
-            (o.paymentMethod || '').toLowerCase() === 'ledger'
+            ['paid', 'partial_ledger', 'ledger'].includes((o.paymentStatus || '').toLowerCase()) ||
+            (o.paymentMethod || '').toLowerCase() === 'ledger' ||
+            (o.paymentMethod || '').toLowerCase() === 'split'
         );
 
         const todayRevenue = completedForFinancials.reduce((sum, o) => sum + (o.total || 0), 0);
@@ -323,7 +332,9 @@ export default function Analytics() {
 
         // 1. Process Raw Orders (Today)
         effectiveOrders.forEach(order => {
-            const isAccounted = order.status === 'completed' || (order.paymentStatus === 'paid' && !['cancelled', 'rejected', 'returned'].includes((order.status || '').toLowerCase()));
+            const status = (order.status || '').toLowerCase();
+            const payStatus = (order.paymentStatus || '').toLowerCase();
+            const isAccounted = status === 'completed' || (['paid', 'partial_ledger', 'ledger'].includes(payStatus) && !['cancelled', 'rejected', 'returned'].includes(status));
             if (!isAccounted) return;
             order.items?.forEach((item: any) => {
                 const variantId = item.selectedVariant?.id || '';
@@ -399,7 +410,9 @@ export default function Analytics() {
 
         // Today
         effectiveOrders.forEach(order => {
-            const isAccounted = order.status === 'completed' || (order.paymentStatus === 'paid' && !['cancelled', 'rejected', 'returned'].includes((order.status || '').toLowerCase()));
+            const status = (order.status || '').toLowerCase();
+            const payStatus = (order.paymentStatus || '').toLowerCase();
+            const isAccounted = status === 'completed' || (['paid', 'partial_ledger', 'ledger'].includes(payStatus) && !['cancelled', 'rejected', 'returned'].includes(status));
             if (!isAccounted) return;
             order.items?.forEach((item: any) => {
                 const cat = item.category || 'General';
@@ -540,7 +553,8 @@ export default function Analytics() {
                         const orderAmt = o.total || 0;
 
                         const isLedger = (o.paymentMethod || '').toLowerCase() === 'ledger';
-                        const isFinanciallyAccounted = payStatus === 'paid' || isLedger;
+                        const isSplit = (o.paymentMethod || '').toLowerCase() === 'split';
+                        const isFinanciallyAccounted = ['paid', 'partial_ledger', 'ledger'].includes(payStatus) || isLedger || isSplit;
 
                         if (isAccounted && isFinanciallyAccounted) {
                             rev += orderAmt;
@@ -555,9 +569,15 @@ export default function Analytics() {
 
                             // Liquidity (Payment Breakdown) 
                             const method = (o.paymentMethod || 'cash').toLowerCase();
-                            if (method === 'card' || method === 'online') online += orderAmt;
-                            else if (method === 'ledger') ledger += orderAmt;
-                            else cash += orderAmt;
+                            if (method === 'split' && o.paymentSplits) {
+                                cash += (o.paymentSplits.cash || 0);
+                                online += (o.paymentSplits.card || 0);
+                                ledger += (o.paymentSplits.ledger || 0);
+                            } else {
+                                if (method === 'card' || method === 'online') online += orderAmt;
+                                else if (method === 'ledger') ledger += orderAmt;
+                                else cash += orderAmt;
+                            }
                         }
 
                         if (isAccounted) {
@@ -684,7 +704,7 @@ export default function Analytics() {
                     effectiveOrders.forEach(o => {
                         const type = (o.deliveryMethod || 'dine-in').toLowerCase();
                         const orderAmt = o.total || 0;
-                        const isAccounted = o.status === 'completed' || (o.paymentStatus === 'paid' && !['cancelled', 'rejected', 'returned'].includes((o.status || '').toLowerCase()));
+                        const isAccounted = o.status === 'completed' || (['paid', 'partial_ledger', 'ledger'].includes((o.paymentStatus || '').toLowerCase()) && !['cancelled', 'rejected', 'returned'].includes((o.status || '').toLowerCase()));
                         const isWeb = type.includes('kiosk') || type.includes('web');
 
                         if (isWeb) webOrdersCount++;
@@ -698,7 +718,7 @@ export default function Analytics() {
                         }
 
                         if (!['cancelled', 'rejected', 'returned'].includes((o.status || '').toLowerCase())) {
-                            if (o.paymentStatus === 'paid') paidRev += orderAmt;
+                            if (['paid', 'partial_ledger', 'ledger'].includes((o.paymentStatus || '').toLowerCase())) paidRev += orderAmt;
                             else unpaidRev += orderAmt;
                         }
 
@@ -717,9 +737,15 @@ export default function Analytics() {
 
                             // Payments
                             const method = (o.paymentMethod || 'cash').toLowerCase();
-                            if (method === 'card' || method === 'online') online += orderAmt;
-                            else if (method === 'ledger') ledger += orderAmt;
-                            else cash += orderAmt;
+                            if (method === 'split' && o.paymentSplits) {
+                                cash += (o.paymentSplits.cash || 0);
+                                online += (o.paymentSplits.card || 0);
+                                ledger += (o.paymentSplits.ledger || 0);
+                            } else {
+                                if (method === 'card' || method === 'online') online += orderAmt;
+                                else if (method === 'ledger') ledger += orderAmt;
+                                else cash += orderAmt;
+                            }
                         }
 
                         if (type.includes('delivery')) {

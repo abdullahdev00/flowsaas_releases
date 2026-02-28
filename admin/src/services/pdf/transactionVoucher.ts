@@ -14,7 +14,7 @@ interface FinanceTransaction {
     businessDate?: string;
 }
 
-export const generateTransactionVoucherPDF = (tx: FinanceTransaction, brandName: string = "Hafiz Sons") => {
+export const generateTransactionVoucherPDF = (tx: FinanceTransaction, brandName: string = "General") => {
     const doc = new jsPDF({
         orientation: 'p',
         unit: 'mm',

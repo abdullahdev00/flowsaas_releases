@@ -11,7 +11,8 @@ import {
     ShoppingBag,
     ChevronDown,
     ExternalLink,
-    BookOpen
+    BookOpen,
+    HandCoins
 } from 'lucide-react';
 
 interface OrderListItemProps {
@@ -133,6 +134,12 @@ const OrderListItem = memo(({ order, onStatusChange, onViewDetails }: OrderListI
                             <span className="ml-2 inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-indigo-500/10 border border-indigo-500/20 text-indigo-400 text-[8px] font-black uppercase tracking-tighter">
                                 <BookOpen size={10} />
                                 Khata
+                            </span>
+                        )}
+                        {paymentMethod === 'split' && (
+                            <span className="ml-2 inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-500/10 border border-amber-500/20 text-amber-500 text-[8px] font-black uppercase tracking-tighter">
+                                <HandCoins size={10} />
+                                Split
                             </span>
                         )}
                     </h4>

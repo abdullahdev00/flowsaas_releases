@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import {
     X, ChevronDown, ShoppingBag, Truck, Utensils, Smartphone, Tag,
     LayoutDashboard, Receipt, ChefHat, CreditCard, UserPlus, BarChart3, Settings,
-    Eye, EyeOff, Lock, Users, Ticket, Printer, Monitor, Activity, Tv, Boxes
+    Eye, EyeOff, Lock, Users, Ticket, Printer, Monitor, Activity, Tv, Boxes, Check
 } from 'lucide-react';
 import type { Staff } from './types';
 
@@ -34,12 +34,13 @@ interface StaffModalProps {
     onClose: () => void;
     editingStaff: Staff | null;
     categories: any[];
+    financeAccounts: any[];
     onSave: (data: any) => Promise<void>;
     isSubmitting: boolean;
     currentUserRole?: string;
 }
 
-export default function StaffModal({ isOpen, onClose, editingStaff, categories, onSave, isSubmitting, currentUserRole }: StaffModalProps) {
+export default function StaffModal({ isOpen, onClose, editingStaff, categories, financeAccounts, onSave, isSubmitting, currentUserRole }: StaffModalProps) {
     const [formData, setFormData] = useState({
         email: '',
         password: '',
@@ -57,7 +58,10 @@ export default function StaffModal({ isOpen, onClose, editingStaff, categories, 
         canAssignStaff: false,
         canEditOrder: false,
         canAddDiscount: false,
-        staffRoleAccess: [] as string[]
+        staffRoleAccess: [] as string[],
+        financeAccountAccess: [] as string[],
+        defaultFinanceAccount: '',
+        requireOnlineVerification: editingStaff?.requireOnlineVerification ?? true
     });
     const [showPassword, setShowPassword] = useState(false);
     const [isCustomRole, setIsCustomRole] = useState(false);
@@ -86,7 +90,10 @@ export default function StaffModal({ isOpen, onClose, editingStaff, categories, 
                 canAssignStaff: editingStaff.canAssignStaff || false,
                 canEditOrder: editingStaff.canEditOrder || false,
                 canAddDiscount: editingStaff.canAddDiscount || false,
-                staffRoleAccess: editingStaff.staffRoleAccess || []
+                staffRoleAccess: editingStaff.staffRoleAccess || [],
+                financeAccountAccess: editingStaff.financeAccountAccess || [],
+                defaultFinanceAccount: editingStaff.defaultFinanceAccount || '',
+                requireOnlineVerification: editingStaff.requireOnlineVerification ?? true
             });
 
             if (isCustom) {
@@ -114,7 +121,10 @@ export default function StaffModal({ isOpen, onClose, editingStaff, categories, 
                 canAssignStaff: false,
                 canEditOrder: false,
                 canAddDiscount: false,
-                staffRoleAccess: []
+                staffRoleAccess: [],
+                financeAccountAccess: [],
+                defaultFinanceAccount: '',
+                requireOnlineVerification: true
             });
             setIsCustomRole(false);
             setCustomRoleValue('');
@@ -125,16 +135,22 @@ export default function StaffModal({ isOpen, onClose, editingStaff, categories, 
     // Superadmin Auto-Override & Security Reset
     useEffect(() => {
         if (formData.role === 'superadmin') {
-            setFormData(prev => ({
-                ...prev,
-                permissions: ALL_PAGES.map(p => p.id),
-                canAssignStaff: true,
-                canEditOrder: true,
-                canAddDiscount: true,
-                staffRoleAccess: ['superadmin', 'admin', 'manager', 'general_manager', 'cashier', 'waiter', 'chef', 'rider'],
-                deliveryMethodAccess: ['pickup', 'delivery', 'dine_in', 'kiosk'],
-                categoryAccess: categories.map(c => c.id)
-            }));
+            const allPerms = [...ALL_PAGES.map(p => p.id), 'online_payment', 'order-taker'];
+
+            // Only update if current data doesn't include everything important
+            if (!formData.permissions.includes('online_payment') || !formData.canAssignStaff) {
+                setFormData(prev => ({
+                    ...prev,
+                    permissions: allPerms,
+                    canAssignStaff: true,
+                    canEditOrder: true,
+                    canAddDiscount: true,
+                    staffRoleAccess: ['superadmin', 'admin', 'manager', 'general_manager', 'cashier', 'waiter', 'chef', 'rider'],
+                    financeAccountAccess: financeAccounts.map(a => a.id),
+                    deliveryMethodAccess: ['pickup', 'delivery', 'dine_in', 'kiosk'],
+                    categoryAccess: categories.map(c => c.id)
+                }));
+            }
         } else if (!editingStaff) {
             // ONLY reset if this is a NEW staff being created and the role is NOT superadmin
             setFormData(prev => ({
@@ -144,11 +160,12 @@ export default function StaffModal({ isOpen, onClose, editingStaff, categories, 
                 canEditOrder: false,
                 canAddDiscount: false,
                 staffRoleAccess: [],
+                financeAccountAccess: [],
                 deliveryMethodAccess: [],
                 categoryAccess: []
             }));
         }
-    }, [formData.role, categories, editingStaff]);
+    }, [formData.role, categories, financeAccounts, editingStaff, ALL_PAGES]);
 
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
@@ -596,7 +613,7 @@ export default function StaffModal({ isOpen, onClose, editingStaff, categories, 
                                     onClick={() => setFormData({ ...formData, canAssignStaff: !formData.canAssignStaff })}
                                     className={`flex items-center gap-4 p-4 rounded-2xl border transition-all cursor-pointer ${formData.canAssignStaff
                                         ? 'bg-primary/10 border-primary shadow-lg shadow-primary/5'
-                                        : 'bg-surface-light border-border-subtle text-text-muted hover:border-primary/40'
+                                        : 'bg-surface-light border-border-subtle group hover:border-primary/40'
                                         }`}
                                 >
                                     <div className={`size-10 rounded-xl flex items-center justify-center transition-all ${formData.canAssignStaff ? 'bg-primary text-black' : 'bg-dark/40 text-primary'}`}>
@@ -606,8 +623,8 @@ export default function StaffModal({ isOpen, onClose, editingStaff, categories, 
                                         <p className={`text-[10px] font-black uppercase tracking-widest ${formData.canAssignStaff ? 'text-primary' : 'text-text-main'}`}>Manage Staff Assignments</p>
                                         <p className="text-[9px] text-text-muted opacity-60">Allows assigning waiters/riders to orders on POS</p>
                                     </div>
-                                    <div className={`size-6 rounded-full border flex items-center justify-center transition-all ${formData.canAssignStaff ? 'bg-primary border-primary text-black' : 'border-border-subtle'}`}>
-                                        {formData.canAssignStaff && <Tag className="size-3" />}
+                                    <div className={`w-8 h-4.5 rounded-full p-1 transition-all duration-300 ${formData.canAssignStaff ? 'bg-primary' : 'bg-dark/60'}`}>
+                                        <div className={`size-2.5 rounded-full bg-black transition-all duration-300 transform ${formData.canAssignStaff ? 'translate-x-[14px]' : 'translate-x-0'}`} />
                                     </div>
                                 </button>
 
@@ -616,7 +633,7 @@ export default function StaffModal({ isOpen, onClose, editingStaff, categories, 
                                     onClick={() => setFormData({ ...formData, canEditOrder: !formData.canEditOrder })}
                                     className={`flex items-center gap-4 p-4 rounded-2xl border transition-all cursor-pointer ${formData.canEditOrder
                                         ? 'bg-primary/10 border-primary shadow-lg shadow-primary/5'
-                                        : 'bg-surface-light border-border-subtle text-text-muted hover:border-primary/40'
+                                        : 'bg-surface-light border-border-subtle group hover:border-primary/40'
                                         }`}
                                 >
                                     <div className={`size-10 rounded-xl flex items-center justify-center transition-all ${formData.canEditOrder ? 'bg-primary text-black' : 'bg-dark/40 text-primary'}`}>
@@ -626,8 +643,8 @@ export default function StaffModal({ isOpen, onClose, editingStaff, categories, 
                                         <p className={`text-[10px] font-black uppercase tracking-widest ${formData.canEditOrder ? 'text-primary' : 'text-text-main'}`}>Edit Existing Orders</p>
                                         <p className="text-[9px] text-text-muted opacity-60">Allows staff to modify items in active/previous orders</p>
                                     </div>
-                                    <div className={`size-6 rounded-full border flex items-center justify-center transition-all ${formData.canEditOrder ? 'bg-primary border-primary text-black' : 'border-border-subtle'}`}>
-                                        {formData.canEditOrder && <Tag className="size-3" />}
+                                    <div className={`w-8 h-4.5 rounded-full p-1 transition-all duration-300 ${formData.canEditOrder ? 'bg-primary' : 'bg-dark/60'}`}>
+                                        <div className={`size-2.5 rounded-full bg-black transition-all duration-300 transform ${formData.canEditOrder ? 'translate-x-[14px]' : 'translate-x-0'}`} />
                                     </div>
                                 </button>
 
@@ -636,7 +653,7 @@ export default function StaffModal({ isOpen, onClose, editingStaff, categories, 
                                     onClick={() => setFormData({ ...formData, canAddDiscount: !formData.canAddDiscount })}
                                     className={`flex items-center gap-4 p-4 rounded-2xl border transition-all cursor-pointer ${formData.canAddDiscount
                                         ? 'bg-primary/10 border-primary shadow-lg shadow-primary/5'
-                                        : 'bg-surface-light border-border-subtle text-text-muted hover:border-primary/40'
+                                        : 'bg-surface-light border-border-subtle group hover:border-primary/40'
                                         }`}
                                 >
                                     <div className={`size-10 rounded-xl flex items-center justify-center transition-all ${formData.canAddDiscount ? 'bg-primary text-black' : 'bg-dark/40 text-primary'}`}>
@@ -646,8 +663,34 @@ export default function StaffModal({ isOpen, onClose, editingStaff, categories, 
                                         <p className={`text-[10px] font-black uppercase tracking-widest ${formData.canAddDiscount ? 'text-primary' : 'text-text-main'}`}>Apply Manual Discounts</p>
                                         <p className="text-[9px] text-text-muted opacity-60">Allows staff to apply manual discounts to orders</p>
                                     </div>
-                                    <div className={`size-6 rounded-full border flex items-center justify-center transition-all ${formData.canAddDiscount ? 'bg-primary border-primary text-black' : 'border-border-subtle'}`}>
-                                        {formData.canAddDiscount && <Tag className="size-3" />}
+                                    <div className={`w-8 h-4.5 rounded-full p-1 transition-all duration-300 ${formData.canAddDiscount ? 'bg-primary' : 'bg-dark/60'}`}>
+                                        <div className={`size-2.5 rounded-full bg-black transition-all duration-300 transform ${formData.canAddDiscount ? 'translate-x-[14px]' : 'translate-x-0'}`} />
+                                    </div>
+                                </button>
+
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                        const current = formData.permissions;
+                                        const updated = current.includes('online_payment')
+                                            ? current.filter(p => p !== 'online_payment')
+                                            : [...current, 'online_payment'];
+                                        setFormData({ ...formData, permissions: updated });
+                                    }}
+                                    className={`flex items-center gap-4 p-4 rounded-2xl border transition-all cursor-pointer ${formData.permissions.includes('online_payment')
+                                        ? 'bg-primary/10 border-primary shadow-lg shadow-primary/5'
+                                        : 'bg-surface-light border-border-subtle group hover:border-primary/40'
+                                        }`}
+                                >
+                                    <div className={`size-10 rounded-xl flex items-center justify-center transition-all ${formData.permissions.includes('online_payment') ? 'bg-primary text-black' : 'bg-dark/40 text-primary'}`}>
+                                        <CreditCard className="size-5" />
+                                    </div>
+                                    <div className="flex-1 text-left">
+                                        <p className={`text-[10px] font-black uppercase tracking-widest ${formData.permissions.includes('online_payment') ? 'text-primary' : 'text-text-main'}`}>Process Online Payments</p>
+                                        <p className="text-[9px] text-text-muted opacity-60">Allows staff to process card & online payments</p>
+                                    </div>
+                                    <div className={`w-8 h-4.5 rounded-full p-1 transition-all duration-300 ${formData.permissions.includes('online_payment') ? 'bg-primary' : 'bg-dark/60'}`}>
+                                        <div className={`size-2.5 rounded-full bg-black transition-all duration-300 transform ${formData.permissions.includes('online_payment') ? 'translate-x-[14px]' : 'translate-x-0'}`} />
                                     </div>
                                 </button>
 
@@ -700,6 +743,114 @@ export default function StaffModal({ isOpen, onClose, editingStaff, categories, 
                                                     {roleId === 'chef' ? 'Kitchen Staff' : roleId.replace('_', ' ')}
                                                 </button>
                                             ))}
+                                        </div>
+                                    </div>
+                                )}
+
+                                {/* Finance Account Access - Show if online_payment OR order-taker is checked */}
+                                {(formData.permissions.includes('online_payment') || formData.permissions.includes('order-taker')) && (
+                                    <div className="space-y-4 animate-in fade-in slide-in-from-left-2 md:col-span-2 mt-2">
+                                        <div className="flex items-center justify-between">
+                                            <div>
+                                                <h3 className="text-[10px] font-black text-primary uppercase tracking-widest">Receiving Accounts Allowed</h3>
+                                                <p className="text-[9px] text-text-muted italic px-1 -mt-0.5">Which finance accounts can they accept online payments into?</p>
+                                            </div>
+                                            <div className="flex gap-2">
+                                                <button
+                                                    type="button"
+                                                    disabled={formData.role === 'superadmin'}
+                                                    onClick={() => setFormData({ ...formData, financeAccountAccess: financeAccounts.map(a => a.id) })}
+                                                    className="text-[8px] font-black text-primary hover:text-primary-dark uppercase tracking-tighter cursor-pointer disabled:opacity-30"
+                                                >
+                                                    Select All
+                                                </button>
+                                                <span className="text-text-muted opacity-20 text-[8px]">/</span>
+                                                <button
+                                                    type="button"
+                                                    disabled={formData.role === 'superadmin'}
+                                                    onClick={() => setFormData({ ...formData, financeAccountAccess: [] })}
+                                                    className="text-[8px] font-black text-red-500 hover:text-red-600 uppercase tracking-tighter cursor-pointer disabled:opacity-30"
+                                                >
+                                                    Unselect All
+                                                </button>
+                                            </div>
+                                        </div>
+                                        <div className="flex flex-wrap gap-2">
+                                            {financeAccounts.map((account: any) => (
+                                                <button
+                                                    key={account.id}
+                                                    type="button"
+                                                    disabled={formData.role === 'superadmin'}
+                                                    onClick={() => {
+                                                        const current = formData.financeAccountAccess || [];
+                                                        const updated = current.includes(account.id)
+                                                            ? current.filter(a => a !== account.id)
+                                                            : [...current, account.id];
+
+                                                        // Update default account if it was removed
+                                                        let newDefault = formData.defaultFinanceAccount;
+                                                        if (current.includes(account.id) && account.id === newDefault) {
+                                                            newDefault = updated[0] || '';
+                                                        } else if (!current.includes(account.id) && !newDefault) {
+                                                            newDefault = account.id;
+                                                        }
+
+                                                        setFormData({
+                                                            ...formData,
+                                                            financeAccountAccess: updated,
+                                                            defaultFinanceAccount: newDefault
+                                                        });
+                                                    }}
+                                                    className={`px-3 py-2 rounded-lg border text-[9px] font-black tracking-widest transition-all cursor-pointer disabled:cursor-not-allowed ${formData.financeAccountAccess?.includes(account.id)
+                                                        ? 'bg-primary border-primary text-black'
+                                                        : 'bg-surface-light border-border-subtle text-text-muted hover:border-primary/40'
+                                                        }`}
+                                                >
+                                                    {account.name}
+                                                    {formData.defaultFinanceAccount === account.id && (
+                                                        <span className="ml-1 opacity-50 text-[7px] uppercase tracking-tighter">(Default)</span>
+                                                    )}
+                                                </button>
+                                            ))}
+                                            {financeAccounts.length === 0 && (
+                                                <span className="text-[9px] text-text-muted italic">No active finance accounts found.</span>
+                                            )}
+                                        </div>
+
+                                        {(formData.financeAccountAccess || []).length > 1 && (
+                                            <div className="space-y-1.5 animate-in fade-in slide-in-from-top-1">
+                                                <label className="text-[9px] font-black text-text-muted uppercase tracking-widest ml-1">Default Receiving Account</label>
+                                                <select
+                                                    value={formData.defaultFinanceAccount}
+                                                    onChange={(e) => setFormData({ ...formData, defaultFinanceAccount: e.target.value })}
+                                                    className="w-full bg-surface-light border border-border-subtle rounded-xl p-3 text-text-main focus:border-primary outline-none transition-all font-bold text-[10px]"
+                                                >
+                                                    <option value="">Select Default Account</option>
+                                                    {financeAccounts
+                                                        .filter(acc => formData.financeAccountAccess?.includes(acc.id))
+                                                        .map(acc => (
+                                                            <option key={acc.id} value={acc.id}>{acc.name}</option>
+                                                        ))
+                                                    }
+                                                </select>
+                                                <p className="text-[8px] text-text-muted italic px-1">This account will be pre-selected in the Order Taker.</p>
+                                            </div>
+                                        )}
+
+                                        <div className="pt-2 border-t border-border-subtle/30">
+                                            <button
+                                                type="button"
+                                                onClick={() => setFormData({ ...formData, requireOnlineVerification: !formData.requireOnlineVerification })}
+                                                className="flex items-center gap-3 group cursor-pointer"
+                                            >
+                                                <div className={`size-5 rounded-md border flex items-center justify-center transition-all ${formData.requireOnlineVerification ? 'bg-primary border-primary text-black' : 'bg-surface-light border-border-subtle group-hover:border-primary/50'}`}>
+                                                    {formData.requireOnlineVerification && <Check className="size-3 stroke-[4]" />}
+                                                </div>
+                                                <div className="text-left">
+                                                    <span className="text-[10px] font-black text-text-main uppercase tracking-widest">Require Payment Verification</span>
+                                                    <p className="text-[8px] text-text-muted italic -mt-0.5">If enabled, transactions stay "Pending Verification" until manually approved.</p>
+                                                </div>
+                                            </button>
                                         </div>
                                     </div>
                                 )}
