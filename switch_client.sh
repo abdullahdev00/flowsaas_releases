@@ -7,17 +7,36 @@ echo -e "\033[0;36m==============================================\033[0m"
 echo -e "\033[1;33m   CUSTOMER CLIENT SWITCHER v1.0   \033[0m"
 echo -e "\033[0;36m==============================================\033[0m"
 
-# 1. Get Client ID
-read -p "🔹 Enter Client ID (e.g., hafizsons, foodlab): " clientId
+# 1. Get Client ID (Interactive Selection)
+echo -e "\033[0;36m🔍 Scanning 'clients' directory...\033[0m"
 
-if [ -z "$clientId" ]; then
-    echo -e "\033[0;31m❌ Error: Client ID is required!\033[0m"
+# Get all subdirectories in clients/
+AVAILABLE_CLIENTS=($(ls -d clients/*/ 2>/dev/null | cut -f2 -d'/'))
+
+if [ ${#AVAILABLE_CLIENTS[@]} -eq 0 ]; then
+    echo -e "\033[0;31m❌ Error: No clients found in 'clients/' directory!\033[0m"
+    exit 1
+fi
+
+echo -e "\n\033[1;33m📋 AVAILABLE CLIENTS:\033[0m"
+for i in "${!AVAILABLE_CLIENTS[@]}"; do
+    echo -e "$((i+1))) \033[0;36m${AVAILABLE_CLIENTS[$i]}\033[0m"
+done
+
+read -p "$(echo -e "\033[1;33m\n🔹 Select client number: \033[0m")" choice
+
+# Validate index
+idx=$((choice-1))
+if [ "$idx" -ge 0 ] && [ "$idx" -lt "${#AVAILABLE_CLIENTS[@]}" ]; then
+    clientId="${AVAILABLE_CLIENTS[$idx]}"
+else
+    echo -e "\033[0;31m❌ Error: Invalid selection '$choice'.\033[0m"
     exit 1
 fi
 
 clientDir="clients/$clientId"
 
-# 2. Verify Directory
+# 2. Verify Directory (Redundant but safe)
 if [ ! -d "$clientDir" ]; then
     echo -e "\033[0;31m❌ Error: Client directory '$clientDir' not found!\033[0m"
     exit 1
