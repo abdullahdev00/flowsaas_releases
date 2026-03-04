@@ -1,0 +1,347 @@
+import { useState, useEffect } from 'react';
+import { db } from '../firebase';
+import {
+    collection,
+    onSnapshot,
+    doc,
+    setDoc,
+    deleteDoc,
+    query,
+    orderBy,
+    serverTimestamp,
+    updateDoc
+} from 'firebase/firestore';
+import {
+    Building2,
+    Plus,
+    Edit2,
+    Trash2,
+    MapPin,
+    Phone,
+    CheckCircle2,
+    XCircle,
+    Loader2,
+    Store
+} from 'lucide-react';
+import ConfirmationModal from '../components/ui/ConfirmationModal';
+
+interface Branch {
+    id: string;
+    name: string;
+    address: string;
+    phone: string;
+    isActive: boolean;
+    createdAt?: any;
+    updatedAt?: any;
+}
+
+export default function Branches() {
+    const [branches, setBranches] = useState<Branch[]>([]);
+    const [loading, setLoading] = useState(true);
+    const [isModalOpen, setIsModalOpen] = useState(false);
+    const [isSubmitting, setIsSubmitting] = useState(false);
+    const [editingBranch, setEditingBranch] = useState<Branch | null>(null);
+    const [confirmModal, setConfirmModal] = useState({
+        isOpen: false,
+        branchId: '',
+        title: '',
+        message: ''
+    });
+
+    const [formData, setFormData] = useState({
+        name: '',
+        address: '',
+        phone: '',
+        isActive: true
+    });
+
+    useEffect(() => {
+        const q = query(collection(db, 'branches'), orderBy('name', 'asc'));
+        const unsubscribe = onSnapshot(q, (snapshot) => {
+            const list = snapshot.docs.map(doc => ({
+                id: doc.id,
+                ...doc.data()
+            })) as Branch[];
+            setBranches(list);
+            setLoading(false);
+        });
+
+        return () => unsubscribe();
+    }, []);
+
+    const handleOpenModal = (branch?: Branch) => {
+        if (branch) {
+            setEditingBranch(branch);
+            setFormData({
+                name: branch.name,
+                address: branch.address,
+                phone: branch.phone,
+                isActive: branch.isActive
+            });
+        } else {
+            setEditingBranch(null);
+            setFormData({
+                name: '',
+                address: '',
+                phone: '',
+                isActive: true
+            });
+        }
+        setIsModalOpen(true);
+    };
+
+    const handleSubmit = async (e: React.FormEvent) => {
+        e.preventDefault();
+        if (isSubmitting) return;
+
+        setIsSubmitting(true);
+        try {
+            const branchData = {
+                ...formData,
+                updatedAt: serverTimestamp(),
+                ...(editingBranch ? {} : { createdAt: serverTimestamp() })
+            };
+
+            const branchId = editingBranch ? editingBranch.id : `branch_${Date.now()}`;
+            await setDoc(doc(db, 'branches', branchId), branchData, { merge: true });
+
+            setIsModalOpen(false);
+        } catch (error) {
+            console.error("Error saving branch:", error);
+            alert("Failed to save branch");
+        } finally {
+            setIsSubmitting(false);
+        }
+    };
+
+    const handleDelete = async () => {
+        if (isSubmitting) return;
+        setIsSubmitting(true);
+        try {
+            await deleteDoc(doc(db, 'branches', confirmModal.branchId));
+            setConfirmModal({ ...confirmModal, isOpen: false });
+        } catch (error) {
+            console.error("Error deleting branch:", error);
+            alert("Failed to delete branch");
+        } finally {
+            setIsSubmitting(false);
+        }
+    };
+
+    const toggleStatus = async (branch: Branch) => {
+        try {
+            await updateDoc(doc(db, 'branches', branch.id), {
+                isActive: !branch.isActive,
+                updatedAt: serverTimestamp()
+            });
+        } catch (error) {
+            console.error("Error toggling status:", error);
+        }
+    };
+
+    if (loading) {
+        return (
+            <div className="flex items-center justify-center min-h-[400px]">
+                <Loader2 className="animate-spin text-primary size-10" />
+            </div>
+        );
+    }
+
+    return (
+        <div className="flex flex-col gap-8 animate-in fade-in slide-in-from-bottom-4 duration-700 pb-20">
+            {/* Header */}
+            <div className="flex flex-col md:flex-row md:items-center justify-between gap-6">
+                <div className="space-y-1">
+                    <h1 className="text-xl font-black text-text-main tracking-tight uppercase">
+                        Branch Management
+                    </h1>
+                    <p className="text-text-muted text-[10px] uppercase tracking-widest font-bold opacity-60">
+                        Manage your business locations
+                    </p>
+                </div>
+
+                <button
+                    onClick={() => handleOpenModal()}
+                    className="bg-primary text-black px-6 py-4 rounded-2xl font-black uppercase tracking-widest text-xs hover:scale-[1.02] active:scale-[0.98] transition-all shadow-xl shadow-primary/20 flex items-center justify-center gap-2 cursor-pointer"
+                >
+                    <Plus size={20} />
+                    <span>Add New Branch</span>
+                </button>
+            </div>
+
+            {/* Branch Grid */}
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                {branches.length > 0 ? (
+                    branches.map((branch) => (
+                        <div
+                            key={branch.id}
+                            className="bg-surface border border-border-subtle rounded-3xl overflow-hidden hover:border-primary/20 transition-all group flex flex-col relative shadow-xl"
+                        >
+                            <div className="p-6 space-y-4 flex-1">
+                                <div className="flex items-start justify-between">
+                                    <div className="size-14 rounded-2xl bg-primary/10 border border-primary/20 flex items-center justify-center text-primary">
+                                        <Store size={28} />
+                                    </div>
+                                    <button
+                                        onClick={() => toggleStatus(branch)}
+                                        className={`px-3 py-1 rounded-full text-[10px] font-black uppercase border transition-all cursor-pointer ${branch.isActive
+                                            ? 'bg-green-500/10 text-green-500 border-green-500/20'
+                                            : 'bg-red-500/10 text-red-500 border-red-500/20'
+                                            }`}
+                                    >
+                                        {branch.isActive ? 'Active' : 'Deactive'}
+                                    </button>
+                                </div>
+
+                                <div className="space-y-2">
+                                    <h3 className="text-xl font-black text-text-main uppercase tracking-tight truncate">
+                                        {branch.name}
+                                    </h3>
+                                    <div className="space-y-2">
+                                        <div className="flex items-center gap-2 text-text-muted text-xs font-bold leading-relaxed">
+                                            <MapPin size={14} className="shrink-0 text-primary" />
+                                            <span className="line-clamp-2 uppercase tracking-tight">{branch.address}</span>
+                                        </div>
+                                        <div className="flex items-center gap-2 text-text-muted text-xs font-bold">
+                                            <Phone size={14} className="shrink-0 text-primary" />
+                                            <span>{branch.phone}</span>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div className="p-4 bg-surface-lighter border-t border-border-subtle flex gap-2">
+                                <button
+                                    onClick={() => handleOpenModal(branch)}
+                                    className="flex-1 flex items-center justify-center gap-2 py-3 bg-surface border border-border-subtle rounded-xl text-[10px] font-black uppercase tracking-widest text-text-muted hover:text-primary hover:bg-surface-light cursor-pointer transition-all"
+                                >
+                                    <Edit2 size={14} />
+                                    Edit
+                                </button>
+                                <button
+                                    onClick={() => setConfirmModal({
+                                        isOpen: true,
+                                        branchId: branch.id,
+                                        title: 'Delete Branch',
+                                        message: `Are you sure you want to delete ${branch.name}? This cannot be undone.`
+                                    })}
+                                    className="px-4 py-3 bg-red-500/10 text-red-500 border border-red-500/20 rounded-xl hover:bg-red-500 hover:text-white cursor-pointer transition-all"
+                                >
+                                    <Trash2 size={16} />
+                                </button>
+                            </div>
+                        </div>
+                    ))
+                ) : (
+                    <div className="col-span-full py-20 text-center space-y-4">
+                        <div className="size-20 bg-surface-lighter rounded-full flex items-center justify-center mx-auto text-text-muted/20">
+                            <Building2 size={40} />
+                        </div>
+                        <div>
+                            <p className="text-text-main font-black uppercase tracking-widest">No Branches Found</p>
+                            <p className="text-text-muted text-xs font-bold uppercase tracking-widest mt-1 opacity-60">Add your first location to get started</p>
+                        </div>
+                    </div>
+                )}
+            </div>
+
+            {/* Branch Modal */}
+            {isModalOpen && (
+                <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 sm:p-6">
+                    <div className="absolute inset-0 bg-black/80 backdrop-blur-md" onClick={() => setIsModalOpen(false)} />
+                    <div className="relative bg-surface border border-border-subtle w-full max-w-lg rounded-[2.5rem] overflow-hidden shadow-2xl animate-in zoom-in-95 duration-300">
+                        <div className="p-8 border-b border-border-subtle flex items-center justify-between bg-surface-lighter">
+                            <div className="flex items-center gap-4">
+                                <div className="size-12 rounded-2xl bg-primary/20 flex items-center justify-center text-primary">
+                                    <Building2 size={24} />
+                                </div>
+                                <h2 className="text-2xl font-black text-text-main uppercase tracking-tighter">
+                                    {editingBranch ? 'Edit Branch' : 'Add Branch'}
+                                </h2>
+                            </div>
+                            <button onClick={() => setIsModalOpen(false)} className="size-10 flex items-center justify-center rounded-xl bg-surface-light text-text-muted hover:text-red-500 cursor-pointer">
+                                <XCircle size={24} />
+                            </button>
+                        </div>
+
+                        <form onSubmit={handleSubmit} className="p-8 space-y-6">
+                            <div className="space-y-5">
+                                <div className="space-y-2">
+                                    <label className="text-[10px] font-black uppercase tracking-[0.2em] text-text-muted ml-1">Branch Name</label>
+                                    <input
+                                        required
+                                        type="text"
+                                        placeholder="e.g. G-11 Markaz Branch"
+                                        value={formData.name}
+                                        onChange={(e) => setFormData({ ...formData, name: e.target.value })}
+                                        className="w-full bg-dark/40 border border-border-subtle rounded-2xl px-5 py-4 text-sm text-text-main focus:border-primary outline-none transition-all"
+                                    />
+                                </div>
+
+                                <div className="space-y-2">
+                                    <label className="text-[10px] font-black uppercase tracking-[0.2em] text-text-muted ml-1">Branch Address</label>
+                                    <textarea
+                                        required
+                                        rows={3}
+                                        placeholder="Full address of the location"
+                                        value={formData.address}
+                                        onChange={(e) => setFormData({ ...formData, address: e.target.value })}
+                                        className="w-full bg-dark/40 border border-border-subtle rounded-2xl px-5 py-4 text-sm text-text-main focus:border-primary outline-none transition-all resize-none"
+                                    />
+                                </div>
+
+                                <div className="space-y-2">
+                                    <label className="text-[10px] font-black uppercase tracking-[0.2em] text-text-muted ml-1">Phone Number</label>
+                                    <input
+                                        required
+                                        type="tel"
+                                        placeholder="e.g. 051-1234567"
+                                        value={formData.phone}
+                                        onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
+                                        className="w-full bg-dark/40 border border-border-subtle rounded-2xl px-5 py-4 text-sm text-text-main focus:border-primary outline-none transition-all"
+                                    />
+                                </div>
+
+                                <div className="flex items-center gap-4 pt-2">
+                                    <button
+                                        type="button"
+                                        onClick={() => setFormData({ ...formData, isActive: !formData.isActive })}
+                                        className={`flex-1 flex items-center justify-center gap-3 py-4 rounded-2xl border transition-all cursor-pointer font-black uppercase tracking-widest text-xs ${formData.isActive
+                                            ? 'bg-green-500/10 text-green-500 border-green-500/20 hover:bg-green-500/20'
+                                            : 'bg-red-500/10 text-red-500 border-red-500/20 hover:bg-red-500/20'
+                                            }`}
+                                    >
+                                        {formData.isActive ? <CheckCircle2 size={18} /> : <XCircle size={18} />}
+                                        {formData.isActive ? 'Active Mode' : 'Deactive Mode'}
+                                    </button>
+                                </div>
+                            </div>
+
+                            <div className="pt-4">
+                                <button
+                                    type="submit"
+                                    disabled={isSubmitting}
+                                    className="w-full bg-primary text-black py-5 rounded-2xl font-black uppercase tracking-[0.2em] text-sm hover:scale-[1.02] active:scale-[0.98] transition-all shadow-2xl shadow-primary/20 flex items-center justify-center gap-3 cursor-pointer disabled:opacity-50"
+                                >
+                                    {isSubmitting ? <Loader2 className="animate-spin" size={20} /> : <Building2 size={20} />}
+                                    {editingBranch ? 'Update Branch' : 'Create Branch'}
+                                </button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+            )}
+
+            <ConfirmationModal
+                isOpen={confirmModal.isOpen}
+                onClose={() => setConfirmModal({ ...confirmModal, isOpen: false })}
+                onConfirm={handleDelete}
+                title={confirmModal.title}
+                message={confirmModal.message}
+                confirmText="Delete Branch"
+                variant="danger"
+                isLoading={isSubmitting}
+            />
+        </div>
+    );
+}

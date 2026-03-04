@@ -12,6 +12,7 @@ import Deals from './pages/Deals';
 import Coupons from './pages/Coupons';
 import OrderTaker from './pages/OrderTaker';
 import Tables from './pages/Tables';
+import Branches from './pages/Branches';
 import { AuthProvider } from './context/AuthContext';
 import { SearchProvider } from './context/SearchContext';
 import ProtectedRoute from './components/auth/ProtectedRoute';
@@ -167,6 +168,7 @@ function App() {
                             <Route path="/finance" element={<RouteGuard permission="finance" feature="advancedAccounting"><FinanceHub /></RouteGuard>} />
                             <Route path="/staff" element={<RouteGuard permission="staff"><Staff /></RouteGuard>} />
                             <Route path="/settings" element={<RouteGuard permission="settings"><Settings /></RouteGuard>} />
+                            <Route path="/branches" element={<RouteGuard permission="settings"><Branches /></RouteGuard>} />
                             <Route path="/receipt-settings" element={<RouteGuard permission="settings"><ReceiptSettings /></RouteGuard>} />
                             <Route path="/display-settings" element={<RouteGuard permission="display-settings"><DisplaySettings /></RouteGuard>} />
                             <Route path="/health" element={<RouteGuard permission="settings"><DatabaseHealth /></RouteGuard>} />
