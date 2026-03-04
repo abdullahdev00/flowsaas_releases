@@ -12,7 +12,8 @@ interface StaffListProps {
 
 export default function StaffList({ staffList, loading, onEdit, onDelete, onViewAnalytics }: StaffListProps) {
     const { role } = useAuth();
-    const isPrivileged = role === 'superadmin' || role === 'admin';
+    const isPrivileged = role === 'superadmin' || role === 'admin' || role === 'accountant';
+    const canManageStaff = role === 'superadmin' || role === 'admin';
 
     const getRoleBadgeColor = (role: string) => {
         switch (role.toLowerCase()) {
@@ -136,18 +137,22 @@ export default function StaffList({ staffList, loading, onEdit, onDelete, onView
                                         >
                                             <TrendingUp className="size-4" />
                                         </button>
-                                        <button
-                                            onClick={() => onEdit(member)}
-                                            className="size-9 rounded-full border border-border-subtle hover:border-primary/30 hover:bg-primary/10 text-text-muted hover:text-primary transition-all flex items-center justify-center cursor-pointer"
-                                        >
-                                            <Edit2 className="size-4" />
-                                        </button>
-                                        <button
-                                            onClick={() => onDelete(member)}
-                                            className="size-9 rounded-full border border-border-subtle hover:border-red-500/30 hover:bg-red-500/10 text-text-muted hover:text-red-500 transition-all flex items-center justify-center cursor-pointer"
-                                        >
-                                            <Trash2 className="size-4" />
-                                        </button>
+                                        {canManageStaff && (
+                                            <>
+                                                <button
+                                                    onClick={() => onEdit(member)}
+                                                    className="size-9 rounded-full border border-border-subtle hover:border-primary/30 hover:bg-primary/10 text-text-muted hover:text-primary transition-all flex items-center justify-center cursor-pointer"
+                                                >
+                                                    <Edit2 className="size-4" />
+                                                </button>
+                                                <button
+                                                    onClick={() => onDelete(member)}
+                                                    className="size-9 rounded-full border border-border-subtle hover:border-red-500/30 hover:bg-red-500/10 text-text-muted hover:text-red-500 transition-all flex items-center justify-center cursor-pointer"
+                                                >
+                                                    <Trash2 className="size-4" />
+                                                </button>
+                                            </>
+                                        )}
                                     </div>
                                 </td>
                             </tr>
@@ -230,27 +235,28 @@ export default function StaffList({ staffList, loading, onEdit, onDelete, onView
                             </div>
                         )}
 
-                        {/* Actions */}
-                        <div className="pt-4 border-t border-border-subtle flex gap-3">
-                            <button
-                                onClick={() => onViewAnalytics(member)}
-                                className="size-10 flex items-center justify-center bg-blue-500/10 border border-blue-500/20 text-blue-500 rounded-xl hover:bg-blue-500 hover:text-white transition-all cursor-pointer"
-                            >
-                                <TrendingUp className="size-4" />
-                            </button>
-                            <button
-                                onClick={() => onEdit(member)}
-                                className="flex-1 h-10 flex items-center justify-center gap-2 bg-primary text-black rounded-xl text-[10px] font-black uppercase tracking-widest hover:scale-[1.02] active:scale-[0.98] transition-all shadow-lg shadow-primary/20"
-                            >
-                                <Edit2 className="size-3" /> Edit Profile
-                            </button>
-                            <button
-                                onClick={() => onDelete(member)}
-                                className="size-10 flex items-center justify-center bg-red-500/10 border border-red-500/20 text-red-500 rounded-xl hover:bg-red-500 hover:text-white transition-all"
-                            >
-                                <Trash2 className="size-4" />
-                            </button>
-                        </div>
+                        {canManageStaff && (
+                            <div className="pt-4 border-t border-border-subtle flex gap-3">
+                                <button
+                                    onClick={() => onViewAnalytics(member)}
+                                    className="size-10 flex items-center justify-center bg-blue-500/10 border border-blue-500/20 text-blue-500 rounded-xl hover:bg-blue-500 hover:text-white transition-all cursor-pointer"
+                                >
+                                    <TrendingUp className="size-4" />
+                                </button>
+                                <button
+                                    onClick={() => onEdit(member)}
+                                    className="flex-1 h-10 flex items-center justify-center gap-2 bg-primary text-black rounded-xl text-[10px] font-black uppercase tracking-widest hover:scale-[1.02] active:scale-[0.98] transition-all shadow-lg shadow-primary/20"
+                                >
+                                    <Edit2 className="size-3" /> Edit Profile
+                                </button>
+                                <button
+                                    onClick={() => onDelete(member)}
+                                    className="size-10 flex items-center justify-center bg-red-500/10 border border-red-500/20 text-red-500 rounded-xl hover:bg-red-500 hover:text-white transition-all"
+                                >
+                                    <Trash2 className="size-4" />
+                                </button>
+                            </div>
+                        )}
                     </div >
                 ))
                 }

@@ -594,8 +594,8 @@ export default function Tables() {
                 title={confirmModal.title}
                 message={confirmModal.message}
                 isLoading={isProcessing}
-                confirmText={confirmModal.title === "Delete Table" ? "Delete" : (confirmModal.title === "Deactivate" ? "Deactivate" : "Activate")}
-                variant={confirmModal.title === "Delete Table" ? "danger" : (confirmModal.title === "Deactivate" ? "danger" : "primary")}
+                confirmText={confirmModal.title === "Delete Table" ? "Delete" : (confirmModal.title === "Deactivate?" ? "Deactivate" : "Activate")}
+                variant={confirmModal.title === "Delete Table" ? "danger" : (confirmModal.title === "Deactivate?" ? "danger" : "primary")}
             />
 
             {isDesignModalOpen && (

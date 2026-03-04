@@ -282,7 +282,7 @@ export default function MenuModal({ onClose, editingItem, categories, menuItems 
                                 <p className="text-[8px] text-text-muted font-bold uppercase tracking-widest ml-1 opacity-60 italic">Items will be sorted by this number in Order Taker.</p>
                             </div>
 
-                            <div className="grid grid-cols-2 gap-3 sm:gap-4">
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
                                 <div className="space-y-2">
                                     <div className="flex justify-between items-center">
                                         <label className="text-[10px] font-bold text-text-muted uppercase tracking-widest ml-1">Base Price</label>
@@ -428,7 +428,7 @@ export default function MenuModal({ onClose, editingItem, categories, menuItems 
                             {/* Mode Specific Settings */}
                             {(formData.inventoryConfig.mode === 'stock' || formData.inventoryConfig.mode === 'ready') && (
                                 <div className="bg-surface-lighter/50 p-6 rounded-3xl border border-border-subtle space-y-4">
-                                    <div className="grid grid-cols-2 gap-4">
+                                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                                         <div className="space-y-2">
                                             <label className="text-[10px] font-black text-text-muted uppercase tracking-widest ml-1 text-primary">Current Stock</label>
                                             <div className="flex items-center gap-3">
@@ -673,7 +673,7 @@ export default function MenuModal({ onClose, editingItem, categories, menuItems 
                                         {v.inventoryConfig && v.inventoryConfig.mode !== 'none' && (
                                             <div className="p-4 bg-surface-light/30 border-t border-border-subtle space-y-4">
                                                 {(v.inventoryConfig.mode === 'stock' || v.inventoryConfig.mode === 'ready') && (
-                                                    <div className="grid grid-cols-2 gap-4">
+                                                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                                                         <div className="space-y-2">
                                                             <label className="text-[9px] font-black text-text-muted uppercase tracking-widest ml-1 text-primary">Current Stock</label>
                                                             <div className="flex items-center gap-2">

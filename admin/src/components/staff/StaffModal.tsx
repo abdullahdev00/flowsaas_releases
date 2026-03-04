@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import {
     X, ChevronDown, ShoppingBag, Truck, Utensils, Smartphone, Tag,
     LayoutDashboard, Receipt, ChefHat, CreditCard, UserPlus, BarChart3, Settings,
-    Eye, EyeOff, Lock, Users, Ticket, Printer, Monitor, Activity, Tv, Boxes, Check
+    Eye, EyeOff, Lock, Users, Ticket, Printer, Monitor, Activity, Tv, Boxes, Check, Landmark
 } from 'lucide-react';
 import type { Staff } from './types';
 
@@ -22,6 +22,7 @@ const ALL_PAGES = [
     { id: 'suppliers', label: 'Suppliers', icon: <Boxes className="size-4" />, path: '/suppliers' },
     { id: 'staff', label: 'Staff Admin', icon: <UserPlus className="size-4" />, path: '/staff' },
     { id: 'analytics', label: 'Analytics', icon: <BarChart3 className="size-4" />, path: '/analytics' },
+    { id: 'finance', label: 'Finance Center', icon: <Landmark className="size-4" />, path: '/finance' },
     { id: 'settings', label: 'Settings', icon: <Settings className="size-4" />, path: '/settings' },
     { id: 'receipt-settings', label: 'Receipts', icon: <Printer className="size-4" />, path: '/receipt-settings' },
     { id: 'display-settings', label: 'Display', icon: <Monitor className="size-4" />, path: '/display-settings' },
@@ -149,6 +150,18 @@ export default function StaffModal({ isOpen, onClose, editingStaff, categories, 
                     financeAccountAccess: financeAccounts.map(a => a.id),
                     deliveryMethodAccess: ['pickup', 'delivery', 'dine_in', 'kiosk'],
                     categoryAccess: categories.map(c => c.id)
+                }));
+            }
+        } else if (formData.role === 'accountant' && !editingStaff) {
+            // Auto setup for new accountant
+            const accountantPerms = ['finance', 'expenses', 'suppliers', 'analytics', 'dashboard'];
+            if (formData.permissions.length === 0) {
+                setFormData(prev => ({
+                    ...prev,
+                    permissions: accountantPerms,
+                    canAssignStaff: false,
+                    canEditOrder: false,
+                    canAddDiscount: false
                 }));
             }
         } else if (!editingStaff) {
@@ -321,6 +334,7 @@ export default function StaffModal({ isOpen, onClose, editingStaff, categories, 
                                                 <option value="waiter">Waiter</option>
                                                 <option value="chef">Kitchen Staff</option>
                                                 <option value="rider">Rider</option>
+                                                <option value="accountant">Accountant</option>
                                             </optgroup>
                                             <optgroup label="Management">
                                                 <option value="admin">Admin</option>

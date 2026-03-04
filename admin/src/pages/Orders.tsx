@@ -11,7 +11,11 @@ import {
     limit,
     Timestamp,
     increment,
-    getDocs
+
+    type QuerySnapshot,
+    type DocumentData,
+    type FirestoreError,
+    type QueryDocumentSnapshot
 } from 'firebase/firestore';
 import { ClipboardList, Printer, ChartPie, List, FileDown, Eye, EyeOff, SearchCode, SearchX, MoreVertical, ChevronUp } from 'lucide-react';
 import { useSearch } from '../context/SearchContext';
@@ -293,6 +297,13 @@ export default function Orders() {
         const isLikelyId = searchQuery.trim().length >= 15;
         const shouldDoRemoteSearch = isDeepSearch && isLikelyId;
 
+        const applyRestrictions = (baseQuery: any) => {
+            if (role !== 'superadmin' && role !== 'admin' && deliveryMethodAccess?.length > 0) {
+                return query(baseQuery, where('deliveryMethod', 'in', deliveryMethodAccess));
+            }
+            return baseQuery;
+        };
+
         if (shouldDoRemoteSearch) {
             // When searching for a specific ID, fetch it directly (bypassing time filters)
             q = query(
@@ -305,55 +316,55 @@ export default function Orders() {
             const endDate = new Date(startDate);
             endDate.setHours(23, 59, 59, 999); // End of yesterday
 
-            q = query(
+            q = applyRestrictions(query(
                 collection(db, 'orders'),
                 where('createdAt', '>=', Timestamp.fromDate(startDate)),
                 where('createdAt', '<=', Timestamp.fromDate(endDate)),
                 orderBy('createdAt', 'desc'),
                 limit(limitCount)
-            );
+            ));
         } else if (selectedTimeRange === 'Last 7 Days') {
             startDate.setDate(startDate.getDate() - 7);
-            q = query(
+            q = applyRestrictions(query(
                 collection(db, 'orders'),
                 where('createdAt', '>=', Timestamp.fromDate(startDate)),
                 orderBy('createdAt', 'desc'),
                 limit(limitCount)
-            );
+            ));
         } else if (selectedTimeRange === 'Last 30 Days') {
             startDate.setDate(startDate.getDate() - 30);
-            q = query(
+            q = applyRestrictions(query(
                 collection(db, 'orders'),
                 where('createdAt', '>=', Timestamp.fromDate(startDate)),
                 orderBy('createdAt', 'desc'),
                 limit(limitCount)
-            );
+            ));
         } else if (selectedTimeRange === 'All Time') {
             startDate = new Date(2000, 0, 1); // A very old date to fetch all
-            q = query(
+            q = applyRestrictions(query(
                 collection(db, 'orders'),
                 where('createdAt', '>=', Timestamp.fromDate(startDate)),
                 orderBy('createdAt', 'desc'),
                 limit(limitCount)
-            );
+            ));
         } else {
             // Default Fallback
             startDate.setHours(startDate.getHours() - 24);
-            q = query(
+            q = applyRestrictions(query(
                 collection(db, 'orders'),
                 where('createdAt', '>=', Timestamp.fromDate(startDate)),
                 orderBy('createdAt', 'desc'),
                 limit(limitCount)
-            );
+            ));
         }
 
-        const unsubscribe = onSnapshot(q, (snapshot) => {
-            const ordersData = snapshot.docs.map(doc => ({
+        const unsubscribe = onSnapshot(q, (snapshot: QuerySnapshot<DocumentData>) => {
+            const ordersData = snapshot.docs.map((doc: QueryDocumentSnapshot<DocumentData>) => ({
                 id: doc.id,
                 ...doc.data()
             }));
 
-            setOrders(prev => {
+            setOrders((prev: any[]) => {
                 // Detect if any NEW order was added at the top
                 // We use the ID of the first (newest) item
                 const newestIdInPrev = prev[0]?.id;
@@ -381,7 +392,7 @@ export default function Orders() {
 
             setHasMore(snapshot.docs.length === limitCount);
             setLoading(false);
-        }, (err) => {
+        }, (err: FirestoreError) => {
             console.error("Firestore error:", err);
             setLoading(false);
         });
@@ -418,6 +429,11 @@ export default function Orders() {
             const methodKey = order.deliveryMethod?.toLowerCase() || '';
             const filterMethod = selectedMethod === 'Dine In' ? 'dine_in' : selectedMethod.toLowerCase();
             const matchesMethod = selectedMethod === 'All' || methodKey === filterMethod;
+
+            // Security: Restricted methods check
+            if (role !== 'superadmin' && role !== 'admin' && deliveryMethodAccess?.length > 0) {
+                if (!deliveryMethodAccess.includes(methodKey)) return false;
+            }
 
             const orderStatus = order.status?.toLowerCase() || '';
             const filterStatus = selectedStatus?.toLowerCase() || '';
@@ -679,39 +695,7 @@ export default function Orders() {
                 });
             }
 
-            // TABLE STATUS LOGIC
-            if (currentOrder.deliveryMethod === 'dine_in' && currentOrder.tableNumber) {
-                const closedStatuses = ['completed', 'cancelled', 'rejected', 'returned'];
-
-                if (closedStatuses.includes(newStatus)) {
-                    // Check if other active orders exist for this table
-                    const activeOrdersQuery = query(
-                        collection(db, 'orders'),
-                        where('deliveryMethod', '==', 'dine_in'),
-                        where('tableNumber', '==', currentOrder.tableNumber),
-                        where('status', 'in', ['pending', 'verifying', 'cooking', 'ready', 'waiting_payment'])
-                    );
-                    const activeOrdersSnapshot = await getDocs(activeOrdersQuery);
-
-                    // Filter out the current order from the check
-                    const otherActiveOrders = activeOrdersSnapshot.docs.filter(d => d.id !== orderId);
-
-                    if (otherActiveOrders.length === 0) {
-                        const tableQuery = query(collection(db, 'tables'), where('number', '==', currentOrder.tableNumber));
-                        const tableSnapshot = await getDocs(tableQuery);
-                        if (!tableSnapshot.empty) {
-                            await updateDoc(doc(db, 'tables', tableSnapshot.docs[0].id), { status: 'available' });
-                        }
-                    }
-                } else if (activeStatuses.includes(newStatus)) {
-                    // If moving back to an active status, ensure table is occupied
-                    const tableQuery = query(collection(db, 'tables'), where('number', '==', currentOrder.tableNumber));
-                    const tableSnapshot = await getDocs(tableQuery);
-                    if (!tableSnapshot.empty) {
-                        await updateDoc(doc(db, 'tables', tableSnapshot.docs[0].id), { status: 'occupied' });
-                    }
-                }
-            }
+            // TABLE STATUS LOGIC removed based on request
         } catch (err: any) {
             console.error("Failed to update status:", err);
             // ROLLBACK: Revert to previous state on failure
@@ -925,7 +909,7 @@ export default function Orders() {
                                         disabled={effectiveLoading}
                                         className="px-6 py-2.5 bg-primary text-black font-black hover:scale-105 border border-primary/20 rounded-xl text-[10px] uppercase tracking-[0.15em] transition-all active:scale-95 disabled:opacity-50 shadow-lg shadow-primary/10"
                                     >
-                                        {effectiveLoading ? 'Processing...' : 'Load More Records'}
+                                        {effectiveLoading ? 'Processing...' : 'Load More'}
                                     </button>
                                 </div>
                             )}

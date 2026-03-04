@@ -160,7 +160,12 @@ export const useOrderStore = create<OrderState>((set, get) => ({
         let logicPart: any = null;
 
         if (isManagement) {
-            logicPart = null;
+            // New Security: If restricted by delivery methods (and not full admin), apply filter
+            if (role !== 'superadmin' && role !== 'admin' && deliveryMethodAccess?.length > 0) {
+                logicPart = where('deliveryMethod', 'in', deliveryMethodAccess);
+            } else {
+                logicPart = null;
+            }
         } else {
             const applicableFilters: any[] = [];
             if (isKitchen) {

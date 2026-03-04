@@ -76,6 +76,7 @@ const HomeRedirect = () => {
     'customers': '/customers',
     'staff': '/staff',
     'analytics': '/analytics',
+    'finance': '/finance',
     'settings': '/settings',
     'display-settings': '/display-settings'
   };

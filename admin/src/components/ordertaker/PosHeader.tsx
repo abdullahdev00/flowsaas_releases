@@ -339,13 +339,13 @@ const PosHeader: FC<PosHeaderProps> = memo(({
                                         className={`w-full sm:w-32 lg:w-40 bg-surface border border-border-subtle rounded-xl py-2.5 lg:py-3.5 pl-4 pr-10 text-text-main font-black focus:border-primary focus:ring-1 focus:ring-primary/20 outline-none text-[12px] lg:text-sm cursor-pointer appearance-none transition-all shadow-xl ${isEditing ? 'opacity-50 cursor-not-allowed' : ''}`}
                                     >
                                         <option value="" className="bg-surface">TABLE</option>
-                                        {tables.map(t => (
+                                        {tables.filter(t => t.isActive).map(t => (
                                             <option
                                                 key={t.id}
                                                 value={t.number}
-                                                className={`bg-surface ${t.status === 'occupied' ? 'text-red-500' : 'text-text-main'}`}
+                                                className="bg-surface text-text-main"
                                             >
-                                                #{t.number} {t.status === 'occupied' ? '(OCC.)' : ''}
+                                                #{t.number}
                                             </option>
                                         ))}
                                     </select>

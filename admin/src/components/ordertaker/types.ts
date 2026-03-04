@@ -49,6 +49,7 @@ export interface Table {
     id: string;
     number: string;
     status: string;
+    isActive: boolean;
 }
 
 export interface CartItem extends MenuItem {

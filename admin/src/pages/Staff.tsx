@@ -40,7 +40,7 @@ const ALL_PAGE_IDS = [
     'dashboard', 'orders', 'kitchen', 'dispatch', 'order-taker',
     'tables', 'menu-managment', 'deals', 'coupons', 'customers',
     'inventory', 'expenses', 'suppliers', 'staff', 'analytics',
-    'settings', 'receipt-settings', 'display-settings', 'pickup-status', 'health'
+    'settings', 'receipt-settings', 'display-settings', 'pickup-status', 'health', 'finance'
 ];
 
 export default function StaffManagement() {
@@ -333,7 +333,7 @@ export default function StaffManagement() {
         s.email?.toLowerCase().includes(searchQuery.toLowerCase())
     );
 
-    if (role !== 'superadmin' && role !== 'admin' && !loading) {
+    if (role !== 'superadmin' && role !== 'admin' && role !== 'accountant' && !loading) {
         return (
             <div className="flex flex-col items-center justify-center py-20 text-center">
                 <div className="size-20 rounded-full bg-red-500/10 flex items-center justify-center mb-6">
@@ -378,7 +378,7 @@ export default function StaffManagement() {
                                 <Calendar className="size-4" />
                                 <span>Attendance</span>
                             </button>
-                            {role === 'superadmin' && (
+                            {(role === 'superadmin' || role === 'accountant') && (
                                 <button
                                     onClick={() => setCurrentView('cash')}
                                     className={`flex-none flex items-center justify-center gap-2 px-5 sm:px-6 py-2.5 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all z-10 cursor-pointer whitespace-nowrap ${currentView === 'cash'
@@ -393,16 +393,18 @@ export default function StaffManagement() {
                         </div>
                     </div>
 
-                    <button
-                        onClick={() => {
-                            setEditingStaff(null);
-                            setIsModalOpen(true);
-                        }}
-                        className="bg-primary text-black px-6 py-3.5 md:py-3 rounded-2xl font-black uppercase tracking-widest text-xs hover:scale-[1.02] active:scale-[0.98] transition-all shadow-xl shadow-primary/20 flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap"
-                    >
-                        <UserPlus className="size-4" />
-                        <span>Add Staff</span>
-                    </button>
+                    {(role === 'superadmin' || role === 'admin') && (
+                        <button
+                            onClick={() => {
+                                setEditingStaff(null);
+                                setIsModalOpen(true);
+                            }}
+                            className="bg-primary text-black px-6 py-3.5 md:py-3 rounded-2xl font-black uppercase tracking-widest text-xs hover:scale-[1.02] active:scale-[0.98] transition-all shadow-xl shadow-primary/20 flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap"
+                        >
+                            <UserPlus className="size-4" />
+                            <span>Add Staff</span>
+                        </button>
+                    )}
                 </div>
             </div>
 

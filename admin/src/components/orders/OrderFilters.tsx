@@ -1,6 +1,7 @@
 import { useState, memo } from 'react';
 import { Calendar, Layers, ChevronDown, Filter, X, ArrowLeft, ArrowUpDown } from 'lucide-react';
 import { useOrderStore } from '../../store/useOrderStore';
+import { useAuth } from '../../context/AuthContext';
 
 interface OrderFiltersProps {
     selectedMethod: string;
@@ -33,6 +34,7 @@ const OrderFilters = memo(({
     onSortOrderChange,
     onScrollToBottom
 }: OrderFiltersProps) => {
+    const { role, deliveryMethodAccess } = useAuth();
     const { currentResetTimestamp } = useOrderStore();
     const [isExpanded, setIsExpanded] = useState(false);
 
@@ -45,7 +47,20 @@ const OrderFilters = memo(({
         setIsExpanded(false);
     };
 
-    const methods = ['All', 'Delivery', 'Pickup', 'Dine In', 'Kiosk'];
+    const allMethods = ['All', 'Delivery', 'Pickup', 'Dine In', 'Kiosk'];
+    const methods = allMethods.filter(method => {
+        if (method === 'All') return true;
+        if (role === 'superadmin' || role === 'admin') return true;
+        if (!deliveryMethodAccess || deliveryMethodAccess.length === 0) return true;
+
+        const methodMap: { [key: string]: string } = {
+            'Delivery': 'delivery',
+            'Pickup': 'pickup',
+            'Dine In': 'dine_in',
+            'Kiosk': 'kiosk'
+        };
+        return deliveryMethodAccess.includes(methodMap[method]);
+    });
     const statuses = ['All', 'waiting_payment', 'pending', 'cooking', 'ready', 'out_for_delivery', 'completed', 'returned', 'cancelled'];
     const timeRanges = ['Current', 'Last 12 Hours', 'Last 16 Hours', 'Last 24 Hours', 'Yesterday', 'Last 7 Days', 'Last 30 Days', 'All Time'];
     const paymentStatuses = ['All', 'Paid', 'Unpaid', 'Ledger'];

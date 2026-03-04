@@ -1,7 +1,6 @@
 import { useState } from 'react';
 import { QRCodeSVG } from 'qrcode.react';
-import { doc, updateDoc } from 'firebase/firestore';
-import { db } from '../../firebase';
+
 import type { Table } from './types';
 import { Eye, EyeOff, Edit2, Trash2, Loader2, Download, Ticket, Check, Copy, FileSignature } from 'lucide-react';
 
@@ -27,33 +26,10 @@ export default function TableCard({
     onDownloadBranded
 }: TableCardProps) {
     const [copied, setCopied] = useState(false);
-    const [isUpdatingStatus, setIsUpdatingStatus] = useState<string | null>(null);
-
     const handleCopy = () => {
         navigator.clipboard.writeText(table.qrUrl);
         setCopied(true);
         setTimeout(() => setCopied(false), 2000);
-    };
-
-    const updateStatus = async (status: Table['status']) => {
-        setIsUpdatingStatus(status);
-        try {
-            await updateDoc(doc(db, 'tables', table.id), { status });
-        } catch (err) {
-            console.error(err);
-        } finally {
-            setIsUpdatingStatus(null);
-        }
-    };
-
-    const getStatusColor = (status: string) => {
-        switch (status) {
-            case 'available': return 'bg-green-500/10 text-green-500 border-green-500/10';
-            case 'occupied': return 'bg-red-500/10 text-red-500 border-red-500/10';
-            case 'reserved': return 'bg-amber-500/10 text-amber-500 border-amber-500/10';
-            case 'cleaning': return 'bg-blue-500/10 text-blue-500 border-blue-500/10';
-            default: return 'bg-gray-500/10 text-gray-500 border-gray-500/10';
-        }
     };
 
     return (
@@ -67,10 +43,7 @@ export default function TableCard({
                     <div>
                         <div className="flex gap-1.5 mb-1">
                             <span className={`px-1.5 py-0.5 rounded text-[7px] font-black uppercase border ${table.isActive ? 'bg-green-500/10 text-green-500 border-green-500/20' : 'bg-red-500/10 text-red-500 border-red-500/20'}`}>
-                                {table.isActive ? 'Online' : 'Offline'}
-                            </span>
-                            <span className={`px-1.5 py-0.5 rounded text-[7px] font-black uppercase border ${getStatusColor(table.status)}`}>
-                                {table.status}
+                                {table.isActive ? 'Active' : 'Deactive'}
                             </span>
                         </div>
                         <span className="text-[8px] font-bold text-text-muted uppercase tracking-tight">{table.capacity} Guests Max</span>
@@ -121,18 +94,7 @@ export default function TableCard({
                     </button>
                 </div>
 
-                <div className="flex flex-wrap gap-1 justify-center">
-                    {['available', 'occupied', 'cleaning'].map((s) => (
-                        <button
-                            key={s}
-                            disabled={isUpdatingStatus !== null}
-                            onClick={() => updateStatus(s as any)}
-                            className={`text-[7px] font-black px-2 py-0.5 rounded-full uppercase border transition-all ${table.status === s ? 'hidden' : 'bg-surface-lighter border-border-subtle text-text-muted hover:text-text-main cursor-pointer disabled:opacity-50'}`}
-                        >
-                            {isUpdatingStatus === s ? '...' : s}
-                        </button>
-                    ))}
-                </div>
+                {/* Status update buttons removed as per request */}
             </div>
 
             {/* Card Footer */}
