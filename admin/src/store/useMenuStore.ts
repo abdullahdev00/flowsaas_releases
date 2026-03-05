@@ -4,6 +4,7 @@ import { monitor } from '../utils/firestore_monitor';
 import {
     collection,
     query,
+    where,
     onSnapshot,
     orderBy,
     doc,
@@ -16,10 +17,12 @@ interface MenuState {
     deals: any[];
     tables: any[];
     inventory: any[];
+    branches: any[];
     inventoryMap: Record<string, number>;
     restaurantSettings: any | null;
     loading: boolean;
     isSynced: boolean;
+    activeBranchId: string | null;
 
     // Internal management
     _unsubs: Unsubscribe[];
@@ -27,7 +30,7 @@ interface MenuState {
     _killTimeout: any | null;
 
     // Actions
-    sync: (pageId: string) => void;
+    sync: (pageId: string, branchId?: string | null) => void;
     unsync: (pageId: string) => void;
 }
 
@@ -37,17 +40,36 @@ export const useMenuStore = create<MenuState>((set, get) => ({
     deals: [],
     tables: [],
     inventory: [],
+    branches: [],
     inventoryMap: {},
     restaurantSettings: null,
     loading: true,
     isSynced: false,
+    activeBranchId: null,
 
     _unsubs: [],
     _activePages: new Set(),
     _killTimeout: null,
 
-    sync: (pageId) => {
+    sync: (pageId, branchId = null) => {
         const state = get();
+
+        // If branch changed, we must restart everything
+        if (state.activeBranchId !== branchId && state.isSynced) {
+            console.log(`[MenuStore] Branch changed from ${state.activeBranchId} to ${branchId}. Restarting...`);
+            state._unsubs.forEach(unsub => unsub());
+            set({
+                _unsubs: [],
+                isSynced: false,
+                products: [],
+                deals: [],
+                categories: [],
+                tables: [],
+                inventory: [],
+                inventoryMap: {},
+                activeBranchId: branchId
+            });
+        }
 
         // 1. Add page to active set
         const newPages = new Set(state._activePages);
@@ -60,43 +82,73 @@ export const useMenuStore = create<MenuState>((set, get) => ({
             set({ _killTimeout: null });
         }
 
-        // 3. If already synced, don't start new listeners
-        if (state.isSynced) {
+        if (get().isSynced) {
             console.log(`[MenuStore] Reusing menu data for ${pageId} (0 new reads)`);
             return;
         }
 
-        console.log(`[MenuStore] Initializing menu listeners for ${pageId}...`);
+        const currentActiveBranchId = branchId;
+        set({ activeBranchId: currentActiveBranchId });
 
-        const qProducts = query(collection(db, 'products'), orderBy('category', 'asc'));
-        const qCategories = query(collection(db, 'categories'), orderBy('order', 'asc'));
-        const qDeals = query(collection(db, 'deals'), orderBy('createdAt', 'desc'));
-        const qTables = query(collection(db, 'tables'), orderBy('number', 'asc'));
+        console.log(`[MenuStore] Initializing menu listeners for ${pageId} (Branch: ${currentActiveBranchId})...`);
 
+        let qProducts = query(collection(db, 'products'), orderBy('category', 'asc'));
+        let qCategories = query(collection(db, 'categories'), orderBy('order', 'asc'));
+        let qDeals = query(collection(db, 'deals'), orderBy('createdAt', 'desc'));
+        let qTables = query(collection(db, 'tables'), orderBy('number', 'asc'));
+        let qInventory = query(collection(db, 'inventory'));
+
+        // Remove query-level filtering for products, categories, and deals to support backward compatibility with single branchId strings
+        // Filters will be applied in memory below
+        if (currentActiveBranchId && currentActiveBranchId !== 'all') {
+            qTables = query(qTables, where('branchId', '==', currentActiveBranchId));
+        }
         const unsubs: Unsubscribe[] = [];
 
         // Products Listener
         unsubs.push(onSnapshot(qProducts, (snap) => {
-            const items = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+            const allItems = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+            const filtered = currentActiveBranchId && currentActiveBranchId !== 'all'
+                ? allItems.filter((item: any) =>
+                    item.branchId === currentActiveBranchId ||
+                    (item.branchIds && Array.isArray(item.branchIds) && (item.branchIds.includes(currentActiveBranchId) || item.branchIds.includes('all')))
+                )
+                : allItems;
+
             monitor.log('menu-store', snap.metadata.fromCache ? 'cache_hit' : 'read', snap.docChanges().length || snap.docs.length, 'products');
-            set({ products: items });
+            set({ products: filtered });
         }));
 
         // Deals Listener
         unsubs.push(onSnapshot(qDeals, (snap) => {
-            const deals = snap.docs.map(d => ({
+            const allDeals = snap.docs.map(d => ({
                 id: d.id,
                 ...d.data(),
                 category: 'deals'
             }));
+            const filtered = currentActiveBranchId && currentActiveBranchId !== 'all'
+                ? allDeals.filter((deal: any) =>
+                    deal.branchId === currentActiveBranchId ||
+                    (deal.branchIds && Array.isArray(deal.branchIds) && (deal.branchIds.includes(currentActiveBranchId) || deal.branchIds.includes('all')))
+                )
+                : allDeals;
+
             monitor.log('menu-store', snap.metadata.fromCache ? 'cache_hit' : 'read', snap.docChanges().length || snap.docs.length, 'deals');
-            set({ deals: deals });
+            set({ deals: filtered });
         }));
 
         // Categories Listener
         unsubs.push(onSnapshot(qCategories, (snap) => {
+            const allCats = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+            const filtered = currentActiveBranchId && currentActiveBranchId !== 'all'
+                ? allCats.filter((cat: any) =>
+                    cat.branchId === currentActiveBranchId ||
+                    (cat.branchIds && Array.isArray(cat.branchIds) && (cat.branchIds.includes(currentActiveBranchId) || cat.branchIds.includes('all')))
+                )
+                : allCats;
+
             monitor.log('menu-store', snap.metadata.fromCache ? 'cache_hit' : 'read', snap.docChanges().length || snap.docs.length, 'categories');
-            set({ categories: snap.docs.map(d => ({ id: d.id, ...d.data() })) });
+            set({ categories: filtered });
         }));
 
         // Tables Listener
@@ -106,14 +158,21 @@ export const useMenuStore = create<MenuState>((set, get) => ({
         }));
 
         // Inventory Listener
-        unsubs.push(onSnapshot(collection(db, 'inventory'), (snap) => {
+        unsubs.push(onSnapshot(qInventory, (snap) => {
+            const allItems = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+            const filtered = currentActiveBranchId && currentActiveBranchId !== 'all'
+                ? allItems.filter((item: any) =>
+                    item.branchId === currentActiveBranchId ||
+                    (item.branchIds && Array.isArray(item.branchIds) && (item.branchIds.includes(currentActiveBranchId) || item.branchIds.includes('all')))
+                )
+                : allItems;
+
             monitor.log('menu-store', snap.metadata.fromCache ? 'cache_hit' : 'read', snap.docChanges().length || snap.docs.length, 'inventory');
             const invMap: Record<string, number> = {};
             const invList: any[] = [];
-            snap.docs.forEach(d => {
-                const data = d.data();
-                invMap[d.id] = data.quantity || 0;
-                invList.push({ id: d.id, ...data });
+            filtered.forEach((item: any) => {
+                invMap[item.id] = item.quantity || 0;
+                invList.push(item);
             });
             set({ inventory: invList, inventoryMap: invMap });
         }));
@@ -124,6 +183,12 @@ export const useMenuStore = create<MenuState>((set, get) => ({
                 monitor.log('menu-store', snap.metadata.fromCache ? 'cache_hit' : 'read', 1, 'settings/restaurant');
                 set({ restaurantSettings: snap.data() });
             }
+        }));
+
+        // Branches Listener
+        unsubs.push(onSnapshot(query(collection(db, 'branches'), orderBy('name', 'asc')), (snap) => {
+            monitor.log('menu-store', snap.metadata.fromCache ? 'cache_hit' : 'read', snap.docChanges().length || snap.docs.length, 'branches');
+            set({ branches: snap.docs.map(d => ({ id: d.id, ...d.data() })) });
         }));
 
         set({ _unsubs: unsubs, isSynced: true, loading: false });
@@ -142,7 +207,7 @@ export const useMenuStore = create<MenuState>((set, get) => ({
                 if (innerState._activePages.size === 0 && innerState._unsubs.length > 0) {
                     console.log("[MenuStore] Grace period expired. Killing menu listeners.");
                     innerState._unsubs.forEach(unsub => unsub());
-                    set({ _unsubs: [], isSynced: false, products: [], deals: [], categories: [], tables: [], inventory: [], inventoryMap: {} });
+                    set({ _unsubs: [], isSynced: false, products: [], deals: [], categories: [], tables: [], inventory: [], inventoryMap: {}, activeBranchId: null });
                 }
                 set({ _killTimeout: null });
             }, 3600000); // 60 Minutes (1 Hour)

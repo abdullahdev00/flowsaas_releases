@@ -31,6 +31,8 @@ import { useThermalPrint } from '../../hooks/useThermalPrint';
 import { useConfig } from '../../context/ConfigContext';
 import { useKeyboardShortcuts } from '../../hooks/useKeyboardShortcuts';
 import { syncOrderWithTaxAuthority } from '../../services/taxSync';
+import { useMenuStore } from '../../store/useMenuStore';
+import { Store, Globe } from 'lucide-react';
 
 interface OrderDetailsModalProps {
     order: any;
@@ -47,6 +49,11 @@ export default function OrderDetailsModal({ order: initialOrder, onClose, canAdd
     const { printOrder, activePrintType, isPrinting } = useThermalPrint();
     const [isUpdatingPayment, setIsUpdatingPayment] = useState(false);
     const [isSyncingTax, setIsSyncingTax] = useState(false);
+    const branches = useMenuStore(state => state.branches);
+
+    const branchName = order.branchId === 'all'
+        ? 'Global / All Branches'
+        : (branches.find(b => b.id === order.branchId)?.name || order.branchId || 'Main Branch');
 
     const handleSyncTax = async () => {
         if (!settings?.taxConfig || settings.taxConfig.authority === 'NONE' || isSyncingTax) return;
@@ -249,6 +256,12 @@ export default function OrderDetailsModal({ order: initialOrder, onClose, canAdd
                                     Split Settlement
                                 </span>
                             )}
+                            <div className="flex items-center mt-2">
+                                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-primary/10 border border-primary/20 text-primary text-[10px] font-black uppercase tracking-widest">
+                                    {order.branchId === 'all' ? <Globe size={12} /> : <Store size={12} />}
+                                    {branchName}
+                                </span>
+                            </div>
                         </h2>
                         <div className="flex flex-wrap items-center gap-x-2 gap-y-1 mt-1">
                             <p className="text-text-muted text-[10px] md:text-xs font-medium">

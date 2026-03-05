@@ -1,5 +1,7 @@
 {
-  "projects": {},
+  "projects": {
+    "default": "resturant-project-de4ec"
+  },
   "targets": {
     "resturant-project-de4ec": {
       "hosting": {

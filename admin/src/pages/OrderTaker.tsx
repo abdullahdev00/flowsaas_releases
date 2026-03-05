@@ -53,7 +53,7 @@ import type { MenuItem, Customer, CartItem, OrderType, Variant } from '../compon
 
 export default function OrderTaker() {
     const { searchQuery } = useSearch();
-    const { user, deliveryMethodAccess, categoryAccess, permissions, role, name, canAssignStaff, canEditOrder, canAddDiscount, staffRoleAccess, financeAccountAccess, defaultFinanceAccount, requireOnlineVerification } = useAuth();
+    const { user, deliveryMethodAccess, categoryAccess, permissions, role, name, canAssignStaff, canEditOrder, canAddDiscount, staffRoleAccess, financeAccountAccess, defaultFinanceAccount, requireOnlineVerification, activeBranchId } = useAuth();
     const { settings: globalSettings, receiptSettings } = useConfig();
     const {
         products: storeProducts,
@@ -419,7 +419,7 @@ export default function OrderTaker() {
 
             return isOrderReady || hasUnservedReadyItems;
         }).length;
-    }, [activeOrders, user, stationConfig.readyNotifications]);
+    }, [activeOrders, user, stationConfig.readyNotifications, activeBranchId]);
 
     // KEYBOARD SHORTCUTS IMPLEMENTATION
     useKeyboardShortcuts({
@@ -490,9 +490,9 @@ export default function OrderTaker() {
     }, [isDetailsHidden]);
 
     useEffect(() => {
-        syncMenu('order-taker');
+        syncMenu('order-taker', activeBranchId);
         return () => unsyncMenu('order-taker');
-    }, [syncMenu, unsyncMenu]);
+    }, [syncMenu, unsyncMenu, activeBranchId]);
 
     useEffect(() => {
         const savedPrintSettings = localStorage.getItem('pos_print_settings');
@@ -636,17 +636,18 @@ export default function OrderTaker() {
             role,
             permissions: permissions || [],
             categoryAccess: categoryAccess || [],
-            deliveryMethodAccess: deliveryMethodAccess || []
+            deliveryMethodAccess: deliveryMethodAccess || [],
+            activeBranchId
         });
         return () => unsync('order-taker');
-    }, [user, role, permissions, categoryAccess, deliveryMethodAccess, sync, unsync, pulseHours]);
+    }, [user, role, permissions, categoryAccess, deliveryMethodAccess, sync, unsync, pulseHours, activeBranchId]);
 
     // 🌐 Staff Sync Logic
     useEffect(() => {
         const anyAssignmentEnabled = stationConfig.assignStaffDineIn || stationConfig.assignStaffPickup || stationConfig.assignStaffDelivery;
 
         if (canAssignStaff && anyAssignmentEnabled) {
-            syncStaff('order-taker', ALL_STAFF_ROLES, { canAssignStaff, staffRoleAccess: staffRoleAccess || [] });
+            syncStaff('order-taker', ALL_STAFF_ROLES, { canAssignStaff, staffRoleAccess: staffRoleAccess || [] }, activeBranchId);
             return () => unsyncStaff('order-taker');
         } else {
             unsyncStaff('order-taker');
@@ -658,7 +659,8 @@ export default function OrderTaker() {
         unsyncStaff,
         stationConfig.assignStaffDineIn,
         stationConfig.assignStaffPickup,
-        stationConfig.assignStaffDelivery
+        stationConfig.assignStaffDelivery,
+        activeBranchId
     ]);
 
     // 🔔 Notification Logic
@@ -1223,7 +1225,8 @@ export default function OrderTaker() {
                 deliveryMethod: orderType,
                 tableNumber: orderType === 'dine_in' ? tableNumber : null,
                 updatedAt: serverTimestamp(),
-                orderNumber: confirmedNumber
+                orderNumber: confirmedNumber,
+                branchId: activeBranchId
             };
 
             // Staff Assignment (Automatic or Manual)
@@ -1414,6 +1417,7 @@ export default function OrderTaker() {
                         await setDoc(voucherRef, {
                             id: voucherRef.id,
                             type: 'income',
+                            voucherNo: `OP-${confirmedNumber}`,
                             category: 'Order Payment (Online)',
                             amount: cardAmount,
                             toAccountId: onlineAccountId,
@@ -1421,12 +1425,15 @@ export default function OrderTaker() {
                             date: serverTimestamp(),
                             businessDate: targetBusinessDate,
                             description: `Online payment for Order #${confirmedNumber}`,
+                            reference: `ORDER-${confirmedNumber} | ${finalId}`,
                             relatedOrderId: finalId,
                             orderNumber: confirmedNumber,
                             customerName: finalFullName,
                             status: requireOnlineVerification ? 'pending_verification' : 'posted',
                             createdBy: name || 'POS System',
-                            source: 'pos'
+                            source: 'pos',
+                            branchId: activeBranchId || 'all',
+                            branchIds: activeBranchId ? [activeBranchId] : ['all']
                         });
 
                         if (requireOnlineVerification) {

@@ -9,6 +9,8 @@ interface Supplier {
     category?: string;
     currentBalance: number;
     updatedAt: any;
+    branchId: string;
+    branchIds?: string[];
 }
 
 interface SupplierListProps {

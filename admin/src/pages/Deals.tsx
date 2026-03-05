@@ -12,6 +12,7 @@ import DealCard from '../components/deals/DealCard';
 import DealModal from '../components/deals/DealModal';
 import ConfirmationModal from '../components/ui/ConfirmationModal';
 import { useMenuStore } from '../store/useMenuStore';
+import { useAuth } from '../context/AuthContext';
 
 interface DealItem {
     id: string;
@@ -41,6 +42,7 @@ export default function Deals() {
         unsync: unsyncMenu
     } = useMenuStore();
 
+    const { activeBranchId } = useAuth();
     const loading = storeLoading;
     const [isModalOpen, setIsModalOpen] = useState(false);
     const [editingDeal, setEditingDeal] = useState<DealItem | null>(null);
@@ -67,9 +69,9 @@ export default function Deals() {
     const [isActionLoading, setIsActionLoading] = useState(false);
 
     useEffect(() => {
-        syncMenu('deals-page');
+        syncMenu('deals-page', activeBranchId);
         return () => unsyncMenu('deals-page');
-    }, [syncMenu, unsyncMenu]);
+    }, [syncMenu, unsyncMenu, activeBranchId]);
 
     const filteredDeals = useMemo(() => {
         return deals.filter((deal: DealItem) => {
@@ -140,14 +142,15 @@ export default function Deals() {
                     <p className="text-text-muted">Create bundle offers and discounted deals for your customers.</p>
                 </div>
                 <button
+                    disabled={activeBranchId === 'all'}
                     onClick={() => {
                         setEditingDeal(null);
                         setIsModalOpen(true);
                     }}
-                    className="flex items-center gap-2 bg-primary text-black px-6 py-3 rounded-xl font-black text-sm uppercase tracking-widest shadow-lg shadow-primary/20 hover:scale-105 transition-all cursor-pointer"
+                    className="flex items-center gap-2 bg-primary text-black px-6 py-3 rounded-xl font-black text-sm uppercase tracking-widest shadow-lg shadow-primary/20 hover:scale-105 transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                     <Plus className="mr-2" size={18} strokeWidth={3} />
-                    Create New Deal
+                    {activeBranchId === 'all' ? 'Select Branch to Add' : 'Create New Deal'}
                 </button>
             </div>
 

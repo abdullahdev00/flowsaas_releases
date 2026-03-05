@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { db } from '../firebase';
 import { collection, onSnapshot, query, orderBy, writeBatch, where, getDocs, doc } from 'firebase/firestore';
 import { useSearch } from '../context/SearchContext';
+import { useAuth } from '../context/AuthContext';
 import { PlusCircle } from 'lucide-react';
 import SupplierList from '../components/suppliers/SupplierList';
 import SupplierFormModal from '../components/suppliers/SupplierFormModal';
@@ -16,11 +17,14 @@ interface Supplier {
     category?: string;
     currentBalance: number;
     updatedAt: any;
+    branchId: string;
+    branchIds?: string[];
 }
 
 export default function Suppliers() {
     const [suppliers, setSuppliers] = useState<Supplier[]>([]);
     const [loading, setLoading] = useState(true);
+    const { activeBranchId } = useAuth();
     const { searchQuery } = useSearch();
 
     // Modal States
@@ -33,15 +37,23 @@ export default function Suppliers() {
     useEffect(() => {
         const q = query(collection(db, 'suppliers'), orderBy('updatedAt', 'desc'));
         const unsubscribe = onSnapshot(q, (snapshot) => {
-            const data = snapshot.docs.map(doc => ({
+            const allData = snapshot.docs.map(doc => ({
                 id: doc.id,
                 ...doc.data()
             })) as Supplier[];
-            setSuppliers(data);
+
+            const filtered = activeBranchId && activeBranchId !== 'all'
+                ? allData.filter((s: any) =>
+                    s.branchId === activeBranchId ||
+                    (s.branchIds && Array.isArray(s.branchIds) && (s.branchIds.includes(activeBranchId) || s.branchIds.includes('all')))
+                )
+                : allData;
+
+            setSuppliers(filtered);
             setLoading(false);
         });
         return () => unsubscribe();
-    }, []);
+    }, [activeBranchId]);
 
     const handleEditSupplier = (supplier: Supplier) => {
         setEditingSupplier(supplier);

@@ -20,10 +20,12 @@ import DomainConfig from '../components/tables/DomainConfig';
 import QRDesignModal from '../components/tables/QRDesignModal';
 import { LayoutGrid, QrCode, Image as ImageIcon, Copy, Paintbrush, Plus, Loader2, SearchX } from 'lucide-react';
 import { useSearch } from '../context/SearchContext';
+import { useAuth } from '../context/AuthContext';
 import { useMenuStore } from '../store/useMenuStore';
 
 export default function Tables() {
     const { searchQuery } = useSearch();
+    const { activeBranchId } = useAuth();
     const {
         tables,
         loading: storeLoading,
@@ -74,9 +76,9 @@ export default function Tables() {
     const [isProcessing, setIsProcessing] = useState(false);
 
     useEffect(() => {
-        syncMenu('tables-page');
+        syncMenu('tables-page', activeBranchId);
         return () => unsyncMenu('tables-page');
-    }, [syncMenu, unsyncMenu]);
+    }, [syncMenu, unsyncMenu, activeBranchId]);
 
     useEffect(() => {
         const fetchConfig = async () => {
@@ -112,13 +114,15 @@ export default function Tables() {
         return `${cleanDomain}/menu?t=${token}`;
     };
 
-    const handleFormSubmit = async (data: { number: string; capacity: number }) => {
+    const handleFormSubmit = async (data: { number: string; capacity: number; branchId: string; branchIds: string[]; showOnAllBranches: boolean }) => {
         const qrUrl = getEncryptedUrl(data.number);
         if (editingTable) {
             await updateDoc(doc(db, 'tables', editingTable.id), {
                 number: data.number,
                 capacity: data.capacity,
-                qrUrl
+                qrUrl,
+                branchId: data.branchId,
+                branchIds: data.branchIds
             });
         } else {
             await addDoc(collection(db, 'tables'), {
@@ -127,7 +131,9 @@ export default function Tables() {
                 status: 'available',
                 isActive: true,
                 qrUrl,
-                createdAt: serverTimestamp()
+                createdAt: serverTimestamp(),
+                branchId: data.branchId,
+                branchIds: data.branchIds
             });
         }
     };
@@ -488,7 +494,9 @@ export default function Tables() {
                         className="flex items-center gap-2 bg-primary h-10 px-6 rounded-xl hover:scale-105 transition-all text-black cursor-pointer shadow-lg shadow-primary/10"
                     >
                         <Plus className="text-black" size={18} strokeWidth={3} />
-                        <span className="text-[10px] font-black uppercase tracking-widest">Add Table</span>
+                        <span className="text-[10px] font-black uppercase tracking-widest">
+                            Add Table
+                        </span>
                     </button>
                 </div>
             </div>

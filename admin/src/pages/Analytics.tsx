@@ -35,15 +35,15 @@ export default function Analytics() {
     const [showLegend, setShowLegend] = useState(false);
 
     // --- STORE INTEGRATION ---
-    const { user, role, permissions, categoryAccess, deliveryMethodAccess } = useAuth();
+    const { user, role, permissions, categoryAccess, deliveryMethodAccess, activeBranchId } = useAuth();
     const { orders: storeOrders, sync: syncOrders, unsync: unsyncOrders, pulseHours, setPulseHours, currentResetTimestamp } = useOrderStore();
     const { products, deals, categories, sync: syncMenu, unsync: unsyncMenu } = useMenuStore();
 
     // 🚀 Sync Menu Store
     useEffect(() => {
-        syncMenu('analytics-page');
+        syncMenu('analytics-page', activeBranchId);
         return () => unsyncMenu('analytics-page');
-    }, [syncMenu, unsyncMenu]);
+    }, [syncMenu, unsyncMenu, activeBranchId]);
 
     const isWithinPulseRange = useMemo(() => {
         return ['Current', 'Last 12 Hours', 'Last 16 Hours', 'Last 24 Hours'].includes(selectedTimeRange);
@@ -74,8 +74,9 @@ export default function Analytics() {
         role,
         permissions: permissions || [],
         categoryAccess: categoryAccess || [],
-        deliveryMethodAccess: deliveryMethodAccess || []
-    }), [user?.uid, role, permissions, categoryAccess, deliveryMethodAccess]);
+        deliveryMethodAccess: deliveryMethodAccess || [],
+        activeBranchId
+    }), [user, role, permissions, categoryAccess, deliveryMethodAccess, activeBranchId]);
 
     useEffect(() => {
         if (isWithinPulseRange && user && role) {
@@ -96,10 +97,17 @@ export default function Analytics() {
             const startOfToday = new Date(now);
             startOfToday.setHours(0, 0, 0, 0);
 
-            const qToday = query(
-                collection(db, 'orders'),
+            const qConstraints = [
                 where('createdAt', '>=', Timestamp.fromDate(startOfToday)),
                 orderBy('createdAt', 'desc')
+            ];
+            if (activeBranchId && activeBranchId !== 'all') {
+                qConstraints.push(where('branchId', '==', activeBranchId));
+            }
+
+            const qToday = query(
+                collection(db, 'orders'),
+                ...qConstraints
             );
 
             unsubscribeOrders = onSnapshot(qToday, (snapshot) => {
@@ -149,23 +157,24 @@ export default function Analytics() {
 
         // Define query - For 'Single Date', we allow Today's snapshot. 
         // For other ranges, we exclude Today to avoid double-counting with live effectiveOrders.
-        let qSnapshots;
-        if (selectedTimeRange === 'Single Date') {
-            qSnapshots = query(
-                collection(db, 'analytics_vault'),
-                where('metadata.date', '>=', startId),
-                where('metadata.date', '<=', endId + '\uf8ff'),
-                orderBy('metadata.date', 'desc')
-            );
-        } else {
-            qSnapshots = query(
-                collection(db, 'analytics_vault'),
-                where('metadata.date', '>=', startId),
-                where('metadata.date', '<=', endId + '\uf8ff'),
-                where('metadata.date', '!=', todayId),
-                orderBy('metadata.date', 'desc')
-            );
+        const snapConstraints = [
+            where('metadata.date', '>=', startId),
+            where('metadata.date', '<=', endId + '\uf8ff'),
+            orderBy('metadata.date', 'desc')
+        ];
+
+        if (selectedTimeRange !== 'Single Date') {
+            snapConstraints.push(where('metadata.date', '!=', todayId));
         }
+
+        if (activeBranchId && activeBranchId !== 'all') {
+            snapConstraints.push(where('branchId', '==', activeBranchId));
+        }
+
+        const qSnapshots = query(
+            collection(db, 'analytics_vault'),
+            ...snapConstraints
+        );
 
         const unsubscribeSnapshots = onSnapshot(qSnapshots, (snapshot) => {
             setSnapshots(snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() })));
@@ -176,7 +185,7 @@ export default function Analytics() {
             unsubscribeOrders();
             unsubscribeSnapshots();
         };
-    }, [selectedTimeRange, isWithinPulseRange, appliedCustomRange]);
+    }, [selectedTimeRange, isWithinPulseRange, appliedCustomRange, activeBranchId]);
 
 
     const paymentStats = useMemo(() => {

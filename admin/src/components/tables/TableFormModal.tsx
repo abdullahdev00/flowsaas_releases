@@ -1,24 +1,53 @@
 import { useState, useEffect } from 'react';
 import type { Table } from './types';
+import { useAuth } from '../../context/AuthContext';
+import { useMenuStore } from '../../store/useMenuStore';
+import { Globe, Store, CheckCircle2 } from 'lucide-react';
 
 interface TableFormModalProps {
     isOpen: boolean;
     onClose: () => void;
-    onSubmit: (data: { number: string; capacity: number }) => Promise<void>;
+    onSubmit: (data: { number: string; capacity: number; branchId: string; branchIds: string[]; showOnAllBranches: boolean }) => Promise<void>;
     editingTable: Table | null;
 }
 
 export default function TableFormModal({ isOpen, onClose, onSubmit, editingTable }: TableFormModalProps) {
-    const [formData, setFormData] = useState({ number: '', capacity: 4 });
+    const { activeBranchId, role, branchAccess } = useAuth();
+    const { branches: allBranches } = useMenuStore();
+    const isSuperAdmin = role === 'superadmin';
+
+    const filteredBranches = isSuperAdmin
+        ? allBranches
+        : allBranches.filter(b => branchAccess.includes(b.id));
+
+    const [formData, setFormData] = useState({
+        number: '',
+        capacity: 4,
+        branchIds: activeBranchId && activeBranchId !== 'all' ? [activeBranchId] : [] as string[],
+        showOnAllBranches: activeBranchId === 'all'
+    });
     const [isSaving, setIsSaving] = useState(false);
 
     useEffect(() => {
         if (editingTable) {
-            setFormData({ number: editingTable.number, capacity: editingTable.capacity });
+            const isGlobal = editingTable.branchId === 'all';
+            setFormData({
+                number: editingTable.number,
+                capacity: editingTable.capacity,
+                branchIds: isGlobal
+                    ? []
+                    : (editingTable.branchIds?.length ? editingTable.branchIds : (editingTable.branchId ? [editingTable.branchId] : [])),
+                showOnAllBranches: isGlobal
+            });
         } else {
-            setFormData({ number: '', capacity: 4 });
+            setFormData({
+                number: '',
+                capacity: 4,
+                branchIds: activeBranchId && activeBranchId !== 'all' ? [activeBranchId] : [],
+                showOnAllBranches: activeBranchId === 'all'
+            });
         }
-    }, [editingTable, isOpen]);
+    }, [editingTable, isOpen, activeBranchId]);
 
     if (!isOpen) return null;
 
@@ -26,13 +55,29 @@ export default function TableFormModal({ isOpen, onClose, onSubmit, editingTable
         e.preventDefault();
         setIsSaving(true);
         try {
-            await onSubmit(formData);
+            const branchId = formData.showOnAllBranches ? 'all' : (formData.branchIds[0] || activeBranchId || 'all');
+            await onSubmit({
+                number: formData.number,
+                capacity: formData.capacity,
+                branchId,
+                branchIds: formData.showOnAllBranches ? ['all'] : formData.branchIds,
+                showOnAllBranches: formData.showOnAllBranches
+            });
             onClose();
         } catch (err) {
             console.error(err);
         } finally {
             setIsSaving(false);
         }
+    };
+
+    const toggleBranch = (branchId: string) => {
+        setFormData(prev => ({
+            ...prev,
+            branchIds: prev.branchIds.includes(branchId)
+                ? prev.branchIds.filter(id => id !== branchId)
+                : [...prev.branchIds, branchId]
+        }));
     };
 
     return (
@@ -64,6 +109,60 @@ export default function TableFormModal({ isOpen, onClose, onSubmit, editingTable
                             className="w-full bg-surface-lighter border border-border-subtle rounded-xl p-3 text-text-main focus:border-primary outline-none transition-all font-bold text-sm"
                         />
                     </div>
+
+                    {/* Branch Selection */}
+                    <div className="space-y-3 pt-2 border-t border-border-subtle">
+                        {isSuperAdmin && (
+                            <button
+                                type="button"
+                                onClick={() => setFormData(prev => ({
+                                    ...prev,
+                                    showOnAllBranches: !prev.showOnAllBranches,
+                                    branchIds: !prev.showOnAllBranches ? [] : prev.branchIds
+                                }))}
+                                className={`w-full flex items-center gap-3 p-3 rounded-xl border transition-all cursor-pointer ${formData.showOnAllBranches
+                                        ? 'bg-primary/10 border-primary/30 text-primary'
+                                        : 'bg-surface-lighter border-border-subtle text-text-muted hover:border-primary/20'
+                                    }`}
+                            >
+                                <Globe size={16} />
+                                <div className="flex flex-col items-start">
+                                    <span className="text-[9px] font-black uppercase tracking-widest">Global Coverage</span>
+                                    <span className="text-[7px] uppercase tracking-wider opacity-60">Available across all branches</span>
+                                </div>
+                                {formData.showOnAllBranches && <CheckCircle2 size={14} className="ml-auto" />}
+                            </button>
+                        )}
+
+                        {!formData.showOnAllBranches && (
+                            <div className="space-y-2">
+                                <label className="text-[9px] font-black text-text-muted uppercase tracking-widest pl-1 flex items-center gap-1.5">
+                                    <Store size={12} />
+                                    Target Branch
+                                </label>
+                                <div className="flex flex-wrap gap-2">
+                                    {filteredBranches.map(branch => {
+                                        const isSelected = formData.branchIds.includes(branch.id);
+                                        return (
+                                            <button
+                                                key={branch.id}
+                                                type="button"
+                                                onClick={() => toggleBranch(branch.id)}
+                                                className={`flex items-center gap-1.5 px-3 py-2 rounded-xl border text-[9px] font-black uppercase tracking-widest transition-all cursor-pointer ${isSelected
+                                                        ? 'bg-primary/10 border-primary/30 text-primary'
+                                                        : 'bg-surface-lighter border-border-subtle text-text-muted hover:border-primary/20'
+                                                    }`}
+                                            >
+                                                {isSelected && <CheckCircle2 size={12} />}
+                                                {branch.name}
+                                            </button>
+                                        );
+                                    })}
+                                </div>
+                            </div>
+                        )}
+                    </div>
+
                     <div className="flex gap-3 pt-4">
                         <button
                             type="button"

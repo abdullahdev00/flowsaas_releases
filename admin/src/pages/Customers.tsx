@@ -4,6 +4,7 @@ import ConfirmationModal from '../components/ui/ConfirmationModal';
 import { db } from '../firebase';
 import { useSearch } from '../context/SearchContext';
 import { useConfig } from '../context/ConfigContext';
+import { useAuth } from '../context/AuthContext';
 import CustomerDetailsModal from '../components/customers/CustomerDetailsModal';
 import CustomerEditModal from '../components/customers/CustomerEditModal';
 import { Users, Crown, UserPlus, Wallet, UserX, Star, Eye, AtSign, Phone, Edit2, Trash2, Loader2, BookOpen, DollarSign, ChevronUp, ChevronDown, FileDown, FileText } from 'lucide-react';
@@ -44,6 +45,7 @@ export default function Customers() {
 
     const { searchQuery } = useSearch();
     const { branding, settings: configSettings } = useConfig();
+    const { activeBranchId } = useAuth();
     const restaurantName = configSettings?.restaurantName || branding.restaurantName || "Our Restaurant";
 
     const fetchInitialUsers = async (size = pageSize) => {
@@ -73,10 +75,17 @@ export default function Customers() {
     };
 
     useEffect(() => {
-        const ordersQuery = query(
-            collection(db, 'orders'),
+        const qConstraints: any[] = [
             orderBy('createdAt', 'desc'),
             limit(500)
+        ];
+        if (activeBranchId && activeBranchId !== 'all') {
+            qConstraints.push(where('branchId', '==', activeBranchId));
+        }
+
+        const ordersQuery = query(
+            collection(db, 'orders'),
+            ...qConstraints
         );
         const unsubscribeOrders = onSnapshot(ordersQuery, (snapshot) => {
             const orderData = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
@@ -101,7 +110,7 @@ export default function Customers() {
         return () => {
             unsubscribeOrders();
         };
-    }, []);
+    }, [activeBranchId]);
 
     useEffect(() => {
         const queryStr = searchQuery.trim();

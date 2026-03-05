@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
+import { db, auth } from '../../firebase';
 import { useSpeechToText } from '../../hooks/useSpeechToText';
 import { createPortal } from 'react-dom';
-import { auth } from '../../firebase';
 import { useSearch } from '../../context/SearchContext';
 import { useLocation } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
@@ -13,7 +13,6 @@ import { useConfig } from '../../context/ConfigContext';
 import { useTheme } from '../../context/ThemeContext';
 import { usePlan } from '../../context/PlanContext';
 import PlanModal from './PlanModal';
-import { db } from '../../firebase';
 import QRScannerModal from '../common/QRScannerModal';
 import BackgroundScanner from '../common/BackgroundScanner';
 import {
@@ -44,9 +43,13 @@ import {
     Settings2,
     ToggleLeft,
     ToggleRight,
-    Zap
+    Zap,
+    Building2,
+    Store,
+    Globe
 } from 'lucide-react';
 import { useNotificationStore } from '../../store/useNotificationStore';
+import { useMenuStore } from '../../store/useMenuStore';
 
 interface HeaderProps {
     onMenuClick: () => void;
@@ -55,7 +58,9 @@ interface HeaderProps {
 
 export default function Header({ onMenuClick, onOpenShortcuts }: HeaderProps) {
     const { searchQuery, setSearchQuery } = useSearch();
-    const { name, role, user, permissions, walletBalance, shiftStart, shiftEnd } = useAuth();
+    const { name, role, user, permissions, walletBalance, shiftStart, shiftEnd, activeBranchId, setActiveBranchId, branchAccess } = useAuth();
+    const { branches, sync: syncMenu } = useMenuStore();
+    const [isBranchSwitcherOpen, setIsBranchSwitcherOpen] = useState(false);
     const { theme, toggleTheme } = useTheme();
     const [isCheckingOut, setIsCheckingOut] = useState(false);
     const { plan, isExpired } = usePlan();
@@ -204,7 +209,7 @@ export default function Header({ onMenuClick, onOpenShortcuts }: HeaderProps) {
     // Listen to today's attendance for the logged-in user
     useEffect(() => {
         if (!user?.email) return;
-        const dateStr = format(new Date(), 'yyyy-MM-dd');
+        const dateStr = new Date().toISOString().slice(0, 10); // format(new Date(), 'yyyy-MM-dd');
         const docId = `${user.email.toLowerCase()}_${dateStr}`;
         const unsub = onSnapshot(doc(db, 'staff_attendance', docId), (snap) => {
             setTodayAttendance(snap.exists() ? snap.data() : null);
@@ -212,9 +217,27 @@ export default function Header({ onMenuClick, onOpenShortcuts }: HeaderProps) {
         return () => unsub();
     }, [user?.email]);
 
+
+    const activeBranch = branches.find(b => b.id === activeBranchId);
+    const accessibleBranches = role === 'superadmin'
+        ? branches
+        : branches.filter(b => branchAccess.includes(b.id));
+
+    // Auto-select first branch if none selected and data loaded
+    useEffect(() => {
+        if (!activeBranchId && accessibleBranches.length > 0) {
+            setActiveBranchId(accessibleBranches[0].id);
+        }
+    }, [accessibleBranches, activeBranchId, setActiveBranchId]);
+
     // Mark notifications as read when menu is closed, then auto-clear after delay
     const wasNotifOpen = useRef(false);
     const clearTimerRef = useRef<any>(null);
+
+    useEffect(() => {
+        syncMenu('header-global', activeBranchId);
+        // We don't unsync header to keep branches/settings alive
+    }, [activeBranchId, syncMenu]);
 
     useEffect(() => {
         if (isNotificationOpen) {
@@ -407,9 +430,81 @@ export default function Header({ onMenuClick, onOpenShortcuts }: HeaderProps) {
                     </div>
                 </div>
             </div>
-
-            {/* Right Side Actions */}
+            {/* Branch Switcher & Right Side Actions */}
             <div className="flex items-center gap-2 md:gap-4 relative">
+
+                {/* Branch Switcher */}
+                {accessibleBranches.length > 0 && (
+                    <div className="relative">
+                        <button
+                            onClick={() => setIsBranchSwitcherOpen(!isBranchSwitcherOpen)}
+                            className="flex items-center gap-2 px-2.5 py-2.5 md:px-3 md:py-2 bg-primary/10 border border-primary/20 rounded-xl hover:bg-primary/20 transition-all cursor-pointer group"
+                            title="Switch Branch"
+                        >
+                            <Building2 size={18} className="text-primary md:w-4 md:h-4" />
+                            <div className="hidden md:flex flex-col items-start min-w-[120px]">
+                                <span className="text-[8px] font-black text-primary uppercase tracking-widest opacity-70">Current Branch</span>
+                                <span className="text-[10px] font-bold text-text-main truncate max-w-[150px]">
+                                    {activeBranchId === 'all' ? 'All Branches' : (activeBranch?.name || 'Select Branch')}
+                                </span>
+                            </div>
+                            <ChevronDown size={14} className={`text-text-muted transition-transform duration-300 ${isBranchSwitcherOpen ? 'rotate-180' : ''} hidden md:block`} />
+                        </button>
+
+                        {isBranchSwitcherOpen && (
+                            <>
+                                <div className="fixed inset-0 z-50" onClick={() => setIsBranchSwitcherOpen(false)}></div>
+                                <div className="absolute right-0 top-full mt-4 w-64 bg-surface/95 backdrop-blur-2xl border border-border-subtle rounded-3xl shadow-2xl z-[60] overflow-hidden animate-in fade-in slide-in-from-top-4 duration-300">
+                                    <div className="p-4 border-b border-border-subtle bg-primary/5">
+                                        <h4 className="text-[10px] font-black text-text-main uppercase tracking-widest">Switch Branch</h4>
+                                        <p className="text-[8px] text-text-muted mt-0.5">Showing branches you have access to</p>
+                                    </div>
+                                    <div className="p-2 max-h-[300px] overflow-y-auto no-scrollbar">
+                                        {role === 'superadmin' && (
+                                            <button
+                                                onClick={() => {
+                                                    setActiveBranchId('all');
+                                                    setIsBranchSwitcherOpen(false);
+                                                }}
+                                                className={`w-full flex items-center gap-3 p-3 rounded-2xl transition-all group ${activeBranchId === 'all'
+                                                    ? 'bg-primary text-black'
+                                                    : 'text-text-muted hover:bg-surface-lighter hover:text-text-main'
+                                                    }`}
+                                            >
+                                                <div className={`p-2 rounded-lg ${activeBranchId === 'all' ? 'bg-black/10' : 'bg-surface-light group-hover:bg-primary/10'}`}>
+                                                    <Globe size={14} className={activeBranchId === 'all' ? 'text-black' : 'text-primary'} />
+                                                </div>
+                                                <div className="min-w-0">
+                                                    <span className="text-xs font-black uppercase tracking-tight truncate block">All Branches</span>
+                                                </div>
+                                            </button>
+                                        )}
+                                        {accessibleBranches.map((branch) => (
+                                            <button
+                                                key={branch.id}
+                                                onClick={() => {
+                                                    setActiveBranchId(branch.id);
+                                                    setIsBranchSwitcherOpen(false);
+                                                }}
+                                                className={`w-full flex items-center gap-3 p-3 rounded-2xl transition-all group ${activeBranchId === branch.id
+                                                    ? 'bg-primary text-black'
+                                                    : 'text-text-muted hover:bg-surface-lighter hover:text-text-main'
+                                                    }`}
+                                            >
+                                                <div className={`p-2 rounded-lg ${activeBranchId === branch.id ? 'bg-black/10' : 'bg-surface-light group-hover:bg-primary/10'}`}>
+                                                    <Store size={14} className={activeBranchId === branch.id ? 'text-black' : 'text-primary'} />
+                                                </div>
+                                                <div className="min-w-0">
+                                                    <span className="text-xs font-black uppercase tracking-tight truncate block">{branch.name}</span>
+                                                </div>
+                                            </button>
+                                        ))}
+                                    </div>
+                                </div>
+                            </>
+                        )}
+                    </div>
+                )}
 
                 {/* Desktop Actions - Hidden on Mobile */}
                 <div className="hidden md:flex items-center gap-2 md:gap-4">
@@ -773,6 +868,7 @@ export default function Header({ onMenuClick, onOpenShortcuts }: HeaderProps) {
                                                         );
                                                     }
 
+                                                    if (!shiftEnd) return null;
                                                     const now = new Date();
                                                     const [endH, endM] = shiftEnd.split(':').map(Number);
                                                     const endTime = new Date();
@@ -887,44 +983,46 @@ export default function Header({ onMenuClick, onOpenShortcuts }: HeaderProps) {
             />
 
             {/* Global Portals for Modal & FAB */}
-            {typeof document !== 'undefined' && createPortal(
-                <>
-                    {/* QR Scanner Global Modal */}
-                    <QRScannerModal
-                        isOpen={isScannerOpen}
-                        onClose={() => setIsScannerOpen(false)}
-                        onScan={(data) => {
-                            setSearchQuery(data);
-                            setIsScannerOpen(false);
-                        }}
-                    />
+            {
+                typeof document !== 'undefined' && createPortal(
+                    <>
+                        {/* QR Scanner Global Modal */}
+                        <QRScannerModal
+                            isOpen={isScannerOpen}
+                            onClose={() => setIsScannerOpen(false)}
+                            onScan={(data) => {
+                                setSearchQuery(data);
+                                setIsScannerOpen(false);
+                            }}
+                        />
 
-                    {/* Background Scanner for Ultra-Fast Mode */}
-                    <BackgroundScanner
-                        enabled={searchMode === 'camera' && isUltraFast}
-                        onScan={(data) => {
-                            setSearchQuery(data);
-                        }}
-                    />
+                        {/* Background Scanner for Ultra-Fast Mode */}
+                        <BackgroundScanner
+                            enabled={searchMode === 'camera' && isUltraFast}
+                            onScan={(data) => {
+                                setSearchQuery(data);
+                            }}
+                        />
 
-                    {/* Floating Action Button (FAB) */}
-                    {showFAB && (
-                        <button
-                            onClick={handleFABClick}
-                            className={`fixed bottom-8 right-8 z-[9999] size-14 md:size-20 rounded-full flex items-center justify-center text-black shadow-2xl transition-all duration-500 hover:scale-110 active:scale-90 animate-in slide-in-from-bottom-20 cursor-pointer ${isListening || isScannerOpen || (searchMode === 'camera' && isUltraFast)
-                                ? 'bg-red-500 text-white animate-pulse ring-4 ring-red-500/20'
-                                : 'bg-primary shadow-primary/40'
-                                }`}
-                        >
-                            {searchMode === 'camera' ? <Camera size={32} /> : (isListening ? <MicOff size={32} /> : <Mic size={32} />)}
+                        {/* Floating Action Button (FAB) */}
+                        {showFAB && (
+                            <button
+                                onClick={handleFABClick}
+                                className={`fixed bottom-8 right-8 z-[9999] size-14 md:size-20 rounded-full flex items-center justify-center text-black shadow-2xl transition-all duration-500 hover:scale-110 active:scale-90 animate-in slide-in-from-bottom-20 cursor-pointer ${isListening || isScannerOpen || (searchMode === 'camera' && isUltraFast)
+                                    ? 'bg-red-500 text-white animate-pulse ring-4 ring-red-500/20'
+                                    : 'bg-primary shadow-primary/40'
+                                    }`}
+                            >
+                                {searchMode === 'camera' ? <Camera size={32} /> : (isListening ? <MicOff size={32} /> : <Mic size={32} />)}
 
-                            {/* Ring Pulse Effect */}
-                            <div className="absolute inset-0 rounded-full border-4 border-primary/20 animate-ping pointer-events-none"></div>
-                        </button>
-                    )}
-                </>,
-                document.body
-            )}
-        </header>
+                                {/* Ring Pulse Effect */}
+                                <div className="absolute inset-0 rounded-full border-4 border-primary/20 animate-ping pointer-events-none"></div>
+                            </button>
+                        )}
+                    </>,
+                    document.body
+                )
+            }
+        </header >
     );
 }

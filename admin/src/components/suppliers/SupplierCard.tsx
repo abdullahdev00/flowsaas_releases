@@ -1,5 +1,6 @@
 import { Timestamp } from 'firebase/firestore';
-import { Phone, TrendingDown, TrendingUp, User, Edit2, Trash2 } from 'lucide-react';
+import { Phone, TrendingDown, TrendingUp, User, Edit2, Trash2, Globe, Store } from 'lucide-react';
+import { useMenuStore } from '../../store/useMenuStore';
 
 interface Supplier {
     id: string;
@@ -9,6 +10,8 @@ interface Supplier {
     category?: string;
     currentBalance: number; // Positive = Payable (Udhaar), Negative = Advance
     updatedAt: Timestamp;
+    branchId: string;
+    branchIds?: string[];
 }
 
 interface SupplierCardProps {
@@ -59,9 +62,27 @@ export default function SupplierCard({ supplier, onClick, onEdit, onDelete }: Su
                             {supplier.name}
                         </h3>
                         {supplier.category && (
-                            <span className="text-[10px] font-bold text-text-muted uppercase tracking-widest">
-                                {supplier.category}
-                            </span>
+                            <div className="flex items-center gap-2">
+                                <span className="text-[10px] font-bold text-text-muted uppercase tracking-widest">
+                                    {supplier.category}
+                                </span>
+                                {/* Branch Label */}
+                                <div className="flex items-center gap-1 px-1.5 py-0.5 bg-surface-light rounded-md border border-border-subtle">
+                                    {supplier.branchId === 'all' || supplier.branchIds?.includes('all') ? (
+                                        <>
+                                            <Globe size={8} className="text-primary" />
+                                            <span className="text-[8px] font-black text-primary uppercase tracking-tighter">Global</span>
+                                        </>
+                                    ) : (
+                                        <>
+                                            <Store size={8} className="text-text-muted" />
+                                            <span className="text-[8px] font-black text-text-muted uppercase tracking-tighter truncate max-w-[50px]">
+                                                {useMenuStore.getState().branches.find(b => b.id === supplier.branchId || supplier.branchIds?.[0])?.name || 'Local'}
+                                            </span>
+                                        </>
+                                    )}
+                                </div>
+                            </div>
                         )}
                     </div>
                 </div>

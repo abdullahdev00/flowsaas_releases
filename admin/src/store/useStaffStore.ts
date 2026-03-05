@@ -15,6 +15,7 @@ interface StaffState {
     staffMembers: any[];
     loading: boolean;
     isSynced: boolean;
+    activeBranchId: string | null;
 
     // Internal management
     _unsubs: Unsubscribe[];
@@ -24,7 +25,7 @@ interface StaffState {
     _killTimeout: any | null;
 
     // Actions
-    sync: (pageId: string, requestedRoles: string[], userPerms: { canAssignStaff: boolean, staffRoleAccess: string[] }) => void;
+    sync: (pageId: string, requestedRoles: string[], userPerms: { canAssignStaff: boolean, staffRoleAccess: string[] }, branchId?: string | null) => void;
     unsync: (pageId: string) => void;
 }
 
@@ -32,6 +33,7 @@ export const useStaffStore = create<StaffState>((set, get) => ({
     staffMembers: [],
     loading: false,
     isSynced: false,
+    activeBranchId: null,
 
     _unsubs: [],
     _activePages: new Set(),
@@ -39,7 +41,7 @@ export const useStaffStore = create<StaffState>((set, get) => ({
     _currentRoles: [],
     _killTimeout: null,
 
-    sync: (pageId, requestedRoles, userPerms) => {
+    sync: (pageId, requestedRoles, userPerms, branchId = null) => {
         const state = get();
 
         // 1. Permission Check
@@ -77,11 +79,12 @@ export const useStaffStore = create<StaffState>((set, get) => ({
             return;
         }
 
-        // 6. Check if already synced with SAME roles list
+        // 6. Check if already synced with SAME roles list and branch
         const rolesKey = [...allowedRoles].sort().join(',');
         const currentRolesKey = [...state._currentRoles].sort().join(',');
+        const branchChanged = state.activeBranchId !== branchId;
 
-        if (state.isSynced && rolesKey === currentRolesKey) {
+        if (state.isSynced && rolesKey === currentRolesKey && !branchChanged) {
             console.log(`[StaffStore] Reusing staff data for ${pageId} (${allowedRoles.length} roles)`);
             set({ _activePages: newPages, _pageRoles: newPageRoles });
             return;
@@ -96,15 +99,19 @@ export const useStaffStore = create<StaffState>((set, get) => ({
         console.log(`[StaffStore] Initializing staff roles: [${allowedRoles.join(', ')}] for active pages...`);
         set({ loading: true, _activePages: newPages, _pageRoles: newPageRoles });
 
-        const q = query(
+        let q = query(
             collection(db, 'admins'),
             where('role', 'in', allowedRoles)
         );
 
+        if (branchId && branchId !== 'all') {
+            q = query(q, where('branchAccess', 'array-contains', branchId));
+        }
+
         const unsub = onSnapshot(q, (snap) => {
             const members = snap.docs.map(d => ({ id: d.id, uid: d.id, ...d.data() }));
             monitor.log('staff-store', 'read', snap.docChanges().length || snap.docs.length, `staff (${allowedRoles.length} roles)`);
-            set({ staffMembers: members, loading: false, isSynced: true, _currentRoles: allowedRoles });
+            set({ staffMembers: members, loading: false, isSynced: true, _currentRoles: allowedRoles, activeBranchId: branchId });
         }, (err) => {
             console.error("[StaffStore] Fetch Error:", err);
             set({ loading: false });

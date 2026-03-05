@@ -8,9 +8,11 @@ import {
     query,
     orderBy,
     Timestamp,
-    runTransaction
+    runTransaction,
+    where
 } from 'firebase/firestore';
 import { useSearch } from '../context/SearchContext';
+import { useAuth } from '../context/AuthContext';
 import ConfirmationModal from '../components/ui/ConfirmationModal';
 import { Clock, Filter, PlusCircle, Wallet, Package, TrendingDown, Edit2, Trash2, X, Users } from 'lucide-react';
 
@@ -27,6 +29,7 @@ interface Expense {
     unitsBought?: number;
     unitPrice?: number;
     linkedStaffId?: string;
+    branchId?: string;
 }
 
 interface InventoryItem {
@@ -53,6 +56,7 @@ interface Staff {
 }
 
 export default function Expenses() {
+    const { activeBranchId } = useAuth();
     const [expenses, setExpenses] = useState<Expense[]>(() => {
         const cached = localStorage.getItem('expenses_cache');
         return cached ? JSON.parse(cached) : [];
@@ -108,7 +112,18 @@ export default function Expenses() {
     });
 
     useEffect(() => {
-        const q = query(collection(db, 'expenses'), orderBy('date', 'desc'));
+        let q = query(collection(db, 'expenses'), orderBy('date', 'desc'));
+        let invQ = query(collection(db, 'inventory'));
+        let supQ = query(collection(db, 'suppliers'));
+        let staffQ = query(collection(db, 'admins'));
+
+        if (activeBranchId && activeBranchId !== 'all') {
+            q = query(q, where('branchId', '==', activeBranchId));
+            invQ = query(invQ, where('branchId', '==', activeBranchId));
+            supQ = query(supQ, where('branchId', '==', activeBranchId));
+            staffQ = query(staffQ, where('branchAccess', 'array-contains', activeBranchId));
+        }
+
         const unsubscribe = onSnapshot(q, (snapshot) => {
             const expenseData = snapshot.docs.map(doc => ({
                 id: doc.id,
@@ -119,18 +134,29 @@ export default function Expenses() {
             setLoading(false);
         });
 
-        const invUnsubscribe = onSnapshot(collection(db, 'inventory'), (snapshot) => {
-            const items = snapshot.docs.map(doc => ({
+        const invUnsubscribe = onSnapshot(query(collection(db, 'inventory')), (snapshot) => {
+            const allData = snapshot.docs.map(doc => ({
                 id: doc.id,
-                name: doc.data().name,
-                quantity: doc.data().quantity,
-                unit: doc.data().unit,
-                unitCost: doc.data().unitCost
-            })) as InventoryItem[];
-            setInventoryItems(items);
+                ...doc.data()
+            }));
+
+            const filteredAndMapped = (activeBranchId && activeBranchId !== 'all'
+                ? allData.filter((item: any) =>
+                    item.branchId === activeBranchId ||
+                    (item.branchIds && Array.isArray(item.branchIds) && (item.branchIds.includes(activeBranchId) || item.branchIds.includes('all')))
+                )
+                : allData).map((item: any) => ({
+                    id: item.id,
+                    name: item.name,
+                    quantity: item.quantity,
+                    unit: item.unit,
+                    unitCost: item.unitCost
+                })) as InventoryItem[];
+
+            setInventoryItems(filteredAndMapped);
         });
 
-        const supUnsubscribe = onSnapshot(collection(db, 'suppliers'), (snapshot) => {
+        const supUnsubscribe = onSnapshot(supQ, (snapshot) => {
             const data = snapshot.docs.map(doc => ({
                 id: doc.id,
                 name: doc.data().name
@@ -138,7 +164,7 @@ export default function Expenses() {
             setSuppliers(data);
         });
 
-        const staffUnsubscribe = onSnapshot(collection(db, 'admins'), (snapshot) => {
+        const staffUnsubscribe = onSnapshot(staffQ, (snapshot) => {
             const data = snapshot.docs
                 .map(doc => ({
                     id: doc.id,
@@ -201,6 +227,7 @@ export default function Expenses() {
             description: formData.description,
             paymentMethod: formData.paymentMethod,
             reference: formData.reference,
+            branchId: editingExpense?.branchId || activeBranchId,
             updatedAt: Timestamp.now()
         };
 
@@ -416,11 +443,12 @@ export default function Expenses() {
                         <Filter className="absolute right-4 top-1/2 -translate-y-1/2 text-text-muted pointer-events-none size-5 opacity-50" />
                     </div>
                     <button
+                        disabled={activeBranchId === 'all'}
                         onClick={() => { resetForm(); setIsModalOpen(true); }}
-                        className="px-6 py-4 bg-primary text-black rounded-full text-xs font-black uppercase tracking-widest hover:scale-[1.02] active:scale-[0.98] transition-all shadow-xl shadow-primary/10 cursor-pointer flex items-center gap-2 flex-1 sm:flex-none justify-center"
+                        className="px-6 py-4 bg-primary text-black rounded-full text-xs font-black uppercase tracking-widest hover:scale-[1.02] active:scale-[0.98] transition-all shadow-xl shadow-primary/10 cursor-pointer flex items-center gap-2 flex-1 sm:flex-none justify-center disabled:opacity-50 disabled:cursor-not-allowed"
                     >
                         <PlusCircle className="size-5" />
-                        Log Expense
+                        {activeBranchId === 'all' ? 'Select Branch' : 'Log Expense'}
                     </button>
                 </div>
             </div>

@@ -7,6 +7,7 @@ export interface FinanceAccount {
     category: 'asset' | 'liability' | 'equity' | 'income' | 'expense';
     balance: number;
     updatedAt: any;
+    branchId?: string | null;
 }
 
 export interface FinanceTransaction {
@@ -28,6 +29,8 @@ export interface FinanceTransaction {
     businessDate?: string;
     supplierTxId?: string;
     tags?: string[];
+    branchId?: string | null;
+    branchIds?: string[];
 }
 
 export interface Entity {

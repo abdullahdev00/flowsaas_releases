@@ -1,7 +1,9 @@
 import { useState, useEffect } from 'react';
 import { db } from '../../firebase';
 import { collection, addDoc, updateDoc, doc, Timestamp } from 'firebase/firestore';
-import { X, Contact2, Building2, User, Phone, Tag, Wallet } from 'lucide-react';
+import { X, Contact2, Building2, User, Phone, Tag, Wallet, Globe, Store } from 'lucide-react';
+import { useAuth } from '../../context/AuthContext';
+import { useMenuStore } from '../../store/useMenuStore';
 
 interface SupplierFormModalProps {
     onClose: () => void;
@@ -10,14 +12,24 @@ interface SupplierFormModalProps {
 }
 
 export default function SupplierFormModal({ onClose, onSuccess, editingSupplier }: SupplierFormModalProps) {
+    const { activeBranchId, branchAccess, role } = useAuth();
+    const isSuperAdmin = role === 'superadmin';
     const [isSubmitting, setIsSubmitting] = useState(false);
     const [formData, setFormData] = useState({
         name: '',
         contactPerson: '',
         phone: '',
         category: 'General',
-        initialBalance: 0
+        initialBalance: 0,
+        branchIds: (editingSupplier?.branchIds || (editingSupplier?.branchId ? [editingSupplier.branchId] : (activeBranchId && activeBranchId !== 'all' ? [activeBranchId] : []))) as string[],
+        showOnAllBranches: editingSupplier
+            ? ((editingSupplier.branchIds || []).includes('all') || editingSupplier.branchId === 'all')
+            : activeBranchId === 'all'
     });
+
+    const { branches: allBranches } = useMenuStore();
+    const branches = isSuperAdmin ? allBranches : allBranches.filter(b => branchAccess.includes(b.id));
+    const canSeeGlobal = isSuperAdmin;
 
     useEffect(() => {
         if (editingSupplier) {
@@ -26,7 +38,9 @@ export default function SupplierFormModal({ onClose, onSuccess, editingSupplier 
                 contactPerson: editingSupplier.contactPerson || '',
                 phone: editingSupplier.phone || '',
                 category: editingSupplier.category || 'General',
-                initialBalance: 0 // Not used in edit
+                initialBalance: 0,
+                branchIds: (editingSupplier.branchIds || (editingSupplier.branchId ? [editingSupplier.branchId] : [])) as string[],
+                showOnAllBranches: (editingSupplier.branchIds || []).includes('all') || editingSupplier.branchId === 'all'
             });
         }
     }, [editingSupplier]);
@@ -88,23 +102,35 @@ export default function SupplierFormModal({ onClose, onSuccess, editingSupplier 
         setIsSubmitting(true);
 
         try {
+            const dataToSave: any = {
+                name: formData.name,
+                contactPerson: formData.contactPerson,
+                phone: formData.phone,
+                category: formData.category,
+                updatedAt: Timestamp.now()
+            };
+
+            if (formData.showOnAllBranches) {
+                dataToSave.branchIds = ['all'];
+                dataToSave.branchId = 'all';
+            } else {
+                dataToSave.branchIds = formData.branchIds;
+                dataToSave.branchId = formData.branchIds[0] || activeBranchId;
+            }
+
+            if (dataToSave.branchIds.length === 0) {
+                alert("Please select at least one branch.");
+                setIsSubmitting(false);
+                return;
+            }
+
             if (editingSupplier) {
-                await updateDoc(doc(db, 'suppliers', editingSupplier.id), {
-                    name: formData.name,
-                    contactPerson: formData.contactPerson,
-                    phone: formData.phone,
-                    category: formData.category,
-                    updatedAt: Timestamp.now()
-                });
+                await updateDoc(doc(db, 'suppliers', editingSupplier.id), dataToSave);
             } else {
                 await addDoc(collection(db, 'suppliers'), {
-                    name: formData.name,
-                    contactPerson: formData.contactPerson,
-                    phone: formData.phone,
-                    category: formData.category,
+                    ...dataToSave,
                     currentBalance: Number(formData.initialBalance),
-                    createdAt: Timestamp.now(),
-                    updatedAt: Timestamp.now()
+                    createdAt: Timestamp.now()
                 });
             }
             onSuccess();
@@ -130,19 +156,36 @@ export default function SupplierFormModal({ onClose, onSuccess, editingSupplier 
                     </button>
                 </div>
 
-                <form onSubmit={handleSubmit} className="p-6 sm:p-8 space-y-5">
-                    <div className="space-y-2">
-                        <label className="text-[10px] font-black text-text-muted uppercase tracking-widest ml-1">Business Name</label>
-                        <div className="relative group">
-                            <Building2 className="absolute left-5 top-1/2 -translate-y-1/2 text-text-muted group-focus-within:text-primary transition-colors" size={18} />
-                            <input
-                                required
-                                type="text"
-                                placeholder="Enter business legal name"
-                                className="w-full bg-surface-light border border-border-subtle rounded-2xl pl-14 pr-5 py-4 text-sm focus:outline-none focus:border-primary transition-all placeholder:text-text-muted/40"
-                                value={formData.name}
-                                onChange={e => setFormData({ ...formData, name: e.target.value })}
-                            />
+                <form onSubmit={handleSubmit} className="p-6 sm:p-8 space-y-5 h-full max-h-[80vh] overflow-y-auto thin-scrollbar">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        <div className="space-y-2">
+                            <label className="text-[10px] font-black text-text-muted uppercase tracking-widest ml-1">Business Name</label>
+                            <div className="relative group">
+                                <Building2 className="absolute left-5 top-1/2 -translate-y-1/2 text-text-muted group-focus-within:text-primary transition-colors" size={18} />
+                                <input
+                                    required
+                                    type="text"
+                                    placeholder="Enter business legal name"
+                                    className="w-full bg-surface-light border border-border-subtle rounded-2xl pl-14 pr-5 py-4 text-sm focus:outline-none focus:border-primary transition-all placeholder:text-text-muted/40"
+                                    value={formData.name}
+                                    onChange={e => setFormData({ ...formData, name: e.target.value })}
+                                />
+                            </div>
+                        </div>
+                        <div className="space-y-2">
+                            <label className="text-[10px] font-black text-text-muted uppercase tracking-widest ml-1">Category</label>
+                            <div className="relative group">
+                                <Tag className="absolute left-5 top-1/2 -translate-y-1/2 text-text-muted group-focus-within:text-primary transition-colors pointer-events-none" size={18} />
+                                <select
+                                    className="w-full bg-surface-light border border-border-subtle rounded-2xl pl-14 pr-5 py-4 text-sm focus:outline-none focus:border-primary transition-all appearance-none cursor-pointer"
+                                    value={formData.category}
+                                    onChange={e => setFormData({ ...formData, category: e.target.value })}
+                                >
+                                    {categories.map(cat => (
+                                        <option key={cat} value={cat} className="bg-surface">{cat}</option>
+                                    ))}
+                                </select>
+                            </div>
                         </div>
                     </div>
 
@@ -185,25 +228,57 @@ export default function SupplierFormModal({ onClose, onSuccess, editingSupplier 
                         </div>
                     </div>
 
-                    <div className="space-y-2">
-                        <label className="text-[10px] font-black text-text-muted uppercase tracking-widest ml-1">Category</label>
-                        <div className="relative group">
-                            <Tag className="absolute left-5 top-1/2 -translate-y-1/2 text-text-muted group-focus-within:text-primary transition-colors pointer-events-none" size={18} />
-                            <select
-                                className="w-full bg-surface-light border border-border-subtle rounded-2xl pl-14 pr-5 py-4 text-sm focus:outline-none focus:border-primary transition-all appearance-none cursor-pointer"
-                                value={formData.category}
-                                onChange={e => setFormData({ ...formData, category: e.target.value })}
-                            >
-                                {categories.map(cat => (
-                                    <option key={cat} value={cat} className="bg-surface">{cat}</option>
-                                ))}
-                            </select>
-                            <div className="absolute right-5 top-1/2 -translate-y-1/2 pointer-events-none text-text-muted">
-                                <svg width="10" height="6" viewBox="0 0 10 6" fill="none" xmlns="http://www.w3.org/2000/svg">
-                                    <path d="M1 1L5 5L9 1" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-                                </svg>
+                    <div className="space-y-4 p-5 bg-surface-light/30 rounded-3xl border border-border-subtle shadow-inner">
+                        <div className="flex items-center justify-between">
+                            <div className="flex flex-col gap-0.5">
+                                <label className="text-[10px] font-black text-text-main uppercase tracking-widest leading-none flex items-center gap-1.5">
+                                    <Globe size={10} className="text-primary" />
+                                    Global Coverage
+                                </label>
+                                <p className="text-[9px] text-text-muted font-bold uppercase tracking-tighter">Availability across all branches</p>
                             </div>
+                            {canSeeGlobal && (
+                                <label className="inline-flex items-center cursor-pointer">
+                                    <input
+                                        type="checkbox"
+                                        className="sr-only peer"
+                                        checked={formData.showOnAllBranches}
+                                        onChange={e => setFormData({ ...formData, showOnAllBranches: e.target.checked })}
+                                    />
+                                    <div className="relative w-9 h-5 bg-border-subtle peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:start-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-primary"></div>
+                                </label>
+                            )}
                         </div>
+
+                        {(!formData.showOnAllBranches || !canSeeGlobal) && (
+                            <div className="space-y-2.5 animate-in fade-in slide-in-from-top-2 duration-300">
+                                <label className="text-[10px] font-black text-text-muted uppercase tracking-widest ml-1 flex items-center gap-1.5">
+                                    <Store size={10} />
+                                    Target Branches
+                                </label>
+                                <div className="grid grid-cols-2 gap-2 mt-1 max-h-40 overflow-y-auto no-scrollbar p-1">
+                                    {branches.map(b => (
+                                        <label key={b.id} className={`flex items-center gap-2 p-3 bg-surface border rounded-2xl cursor-pointer hover:border-primary/50 transition-all ${formData.branchIds.includes(b.id) ? 'border-primary bg-primary/5' : 'border-border-subtle'} `}>
+                                            <input
+                                                type="checkbox"
+                                                className="sr-only"
+                                                checked={formData.branchIds.includes(b.id)}
+                                                onChange={(e) => {
+                                                    const newIds = e.target.checked
+                                                        ? [...formData.branchIds, b.id]
+                                                        : formData.branchIds.filter(id => id !== b.id);
+                                                    setFormData({ ...formData, branchIds: newIds });
+                                                }}
+                                            />
+                                            <div className={`size-3.5 rounded border flex items-center justify-center transition-all ${formData.branchIds.includes(b.id) ? 'bg-primary border-primary' : 'bg-surface border-border-subtle'} `}>
+                                                {formData.branchIds.includes(b.id) && <X size={10} className="text-black rotate-45" />}
+                                            </div>
+                                            <span className="text-[10px] font-black text-text-main uppercase tracking-tight line-clamp-1">{b.name}</span>
+                                        </label>
+                                    ))}
+                                </div>
+                            </div>
+                        )}
                     </div>
 
                     {!editingSupplier && (

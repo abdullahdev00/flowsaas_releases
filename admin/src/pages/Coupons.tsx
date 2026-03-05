@@ -10,11 +10,14 @@ import {
     orderBy,
     serverTimestamp,
     addDoc,
-    getDocs
+    getDocs,
+    where
 } from 'firebase/firestore';
 import { useSearch } from '../context/SearchContext';
 import ConfirmationModal from '../components/ui/ConfirmationModal';
-import { Plus, Ticket, RotateCcw, Edit2, Trash2, CheckCircle2, PauseCircle, X, Zap } from 'lucide-react';
+import { Plus, Ticket, RotateCcw, Edit2, Trash2, CheckCircle2, PauseCircle, X, Zap, Globe, Store } from 'lucide-react';
+import { useAuth } from '../context/AuthContext';
+import { useMenuStore } from '../store/useMenuStore';
 
 interface Coupon {
     id: string;
@@ -38,6 +41,7 @@ interface Coupon {
 
 export default function Coupons() {
     const { searchQuery } = useSearch();
+    const { activeBranchId } = useAuth();
     const [coupons, setCoupons] = useState<Coupon[]>([]);
     const [loading, setLoading] = useState(true);
     const [isModalOpen, setIsModalOpen] = useState(false);
@@ -64,23 +68,38 @@ export default function Coupons() {
     });
     const [isActionLoading, setIsActionLoading] = useState(false);
 
+    const { sync: syncMenu, unsync: unsyncMenu } = useMenuStore();
+
     useEffect(() => {
+        syncMenu('coupons-page', activeBranchId);
+
         const q = query(collection(db, 'coupons'), orderBy('createdAt', 'desc'));
 
         const unsubscribe = onSnapshot(q, (snapshot) => {
-            const data = snapshot.docs.map(doc => ({
+            const allData = snapshot.docs.map(doc => ({
                 id: doc.id,
                 ...doc.data()
             })) as Coupon[];
-            setCoupons(data);
+
+            const filtered = activeBranchId && activeBranchId !== 'all'
+                ? allData.filter((c: any) =>
+                    c.branchId === activeBranchId ||
+                    (c.branchIds && Array.isArray(c.branchIds) && (c.branchIds.includes(activeBranchId) || c.branchIds.includes('all')))
+                )
+                : allData;
+
+            setCoupons(filtered);
             setLoading(false);
         }, (err) => {
             console.error("Firestore error:", err);
             setLoading(false);
         });
 
-        return () => unsubscribe();
-    }, []);
+        return () => {
+            unsubscribe();
+            unsyncMenu('coupons-page');
+        };
+    }, [activeBranchId, syncMenu, unsyncMenu]);
 
     const filteredCoupons = useMemo(() => {
         return coupons.filter(c =>
@@ -243,6 +262,22 @@ function CouponCard({ coupon, onDelete, onEdit, onToggle, onRestart }: { coupon:
                     <div className={`text-[10px] font-black uppercase tracking-widest px-3 py-1 rounded-full border border-border-subtle inline-block ${isFreeItem ? 'text-orange-500 bg-orange-500/5' : 'text-primary bg-primary/5'}`}>
                         {isFreeItem ? 'BOGO / GIFT Reward' : `${coupon.type === 'percentage' ? coupon.value + '%' : coupon.value} Discount`}
                     </div>
+                    {/* Branch Label */}
+                    <div className="flex items-center gap-1.5 px-2.5 py-1 bg-surface-lighter rounded-lg border border-border-subtle ml-2 inline-flex align-middle">
+                        {(coupon as any).branchIds?.includes('all') || (coupon as any).branchId === 'all' ? (
+                            <>
+                                <Globe size={10} className="text-primary" strokeWidth={3} />
+                                <span className="text-[9px] font-black text-primary uppercase tracking-widest">Global</span>
+                            </>
+                        ) : (
+                            <>
+                                <Store size={10} className="text-text-muted" strokeWidth={3} />
+                                <span className="text-[9px] font-black text-text-muted uppercase tracking-widest">
+                                    {useMenuStore.getState().branches.find(b => b.id === (coupon as any).branchId || (coupon as any).branchIds?.[0])?.name || 'Local'}
+                                </span>
+                            </>
+                        )}
+                    </div>
                 </div>
                 <div className="flex items-center gap-2">
                     <button onClick={() => onRestart(coupon.id)} title="Restart Campaign" className="size-8 rounded-xl bg-orange-500/5 border border-orange-500/10 hover:bg-orange-500/20 text-orange-500 transition-all cursor-pointer flex items-center justify-center">
@@ -323,6 +358,8 @@ function CouponCard({ coupon, onDelete, onEdit, onToggle, onRestart }: { coupon:
 }
 
 function CouponModal({ editingCoupon, onClose }: { editingCoupon: any, onClose: () => void }) {
+    const { activeBranchId, role, branchAccess } = useAuth();
+    const isSuperAdmin = role === 'superadmin';
     const [loading, setLoading] = useState(false);
     const [products, setProducts] = useState<any[]>([]);
     const [formData, setFormData] = useState({
@@ -332,13 +369,24 @@ function CouponModal({ editingCoupon, onClose }: { editingCoupon: any, onClose: 
         freeItems: editingCoupon?.freeItems || [],
         minOrderAmount: editingCoupon?.minOrderAmount || 0,
         usageLimit: editingCoupon?.usageLimit || 100,
-        isActive: editingCoupon ? editingCoupon.isActive : true
+        isActive: editingCoupon ? editingCoupon.isActive : true,
+        branchIds: (editingCoupon?.branchIds || (editingCoupon?.branchId ? [editingCoupon.branchId] : (activeBranchId && activeBranchId !== 'all' ? [activeBranchId] : []))) as string[],
+        showOnAllBranches: editingCoupon
+            ? ((editingCoupon.branchIds || []).includes('all') || editingCoupon.branchId === 'all')
+            : activeBranchId === 'all'
     });
     const [selectedProductForVariant, setSelectedProductForVariant] = useState<any>(null);
+    const { branches: allBranches } = useMenuStore();
+    const branches = isSuperAdmin ? allBranches : allBranches.filter(b => branchAccess.includes(b.id));
 
     useEffect(() => {
         const fetchProducts = async () => {
-            const querySnapshot = await getDocs(collection(db, 'products'));
+            let q = collection(db, 'products');
+            const branchToUse = activeBranchId;
+            if (branchToUse && branchToUse !== 'all') {
+                q = query(q, where('branchIds', 'array-contains', branchToUse)) as any;
+            }
+            const querySnapshot = await getDocs(q);
             setProducts(querySnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() })));
         };
         fetchProducts();
@@ -349,8 +397,21 @@ function CouponModal({ editingCoupon, onClose }: { editingCoupon: any, onClose: 
         setLoading(true);
 
         try {
+            const dataToSave = { ...formData };
+            delete (dataToSave as any).showOnAllBranches;
+
+            if (formData.showOnAllBranches) {
+                dataToSave.branchIds = ['all'];
+            }
+
+            if (dataToSave.branchIds.length === 0) {
+                alert("Please select at least one branch for this campaign.");
+                setLoading(false);
+                return;
+            }
+
             const data = {
-                ...formData,
+                ...dataToSave,
                 code: formData.code.toUpperCase().replace(/\s/g, ''),
                 updatedAt: serverTimestamp()
             };
@@ -408,6 +469,54 @@ function CouponModal({ editingCoupon, onClose }: { editingCoupon: any, onClose: 
                                 <option value="free_item">Free Item (BOGO)</option>
                             </select>
                         </div>
+                    </div>
+
+                    {/* Branch Selection - Moved Up */}
+                    <div className="space-y-4 p-5 bg-surface-lighter rounded-3xl border border-border-subtle">
+                        {isSuperAdmin && (
+                            <div className="flex items-center justify-between">
+                                <div className="flex flex-col gap-0.5">
+                                    <label className="text-[10px] font-black text-text-main uppercase tracking-widest leading-none">Global Coverage</label>
+                                    <p className="text-[9px] text-text-muted font-bold uppercase tracking-tighter">Enable for all branch locations</p>
+                                </div>
+                                <label className="inline-flex items-center cursor-pointer">
+                                    <input
+                                        type="checkbox"
+                                        className="sr-only peer"
+                                        checked={formData.showOnAllBranches}
+                                        onChange={e => setFormData({ ...formData, showOnAllBranches: e.target.checked })}
+                                    />
+                                    <div className="relative w-9 h-5 bg-border-subtle peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:start-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-primary"></div>
+                                </label>
+                            </div>
+                        )}
+
+                        {(!formData.showOnAllBranches || !isSuperAdmin) && (
+                            <div className="space-y-2.5 animate-in fade-in slide-in-from-top-2 duration-300">
+                                <label className="text-[10px] font-black text-text-muted uppercase tracking-widest ml-1">Target Branches</label>
+                                <div className="grid grid-cols-2 gap-2 mt-1 max-h-40 overflow-y-auto no-scrollbar p-1">
+                                    {branches.map(b => (
+                                        <label key={b.id} className={`flex items-center gap-2 p-3 bg-surface border rounded-2xl cursor-pointer hover:border-primary/50 transition-all ${formData.branchIds.includes(b.id) ? 'border-primary bg-primary/5' : 'border-border-subtle'} `}>
+                                            <input
+                                                type="checkbox"
+                                                className="sr-only"
+                                                checked={formData.branchIds.includes(b.id)}
+                                                onChange={(e) => {
+                                                    const newIds = e.target.checked
+                                                        ? [...formData.branchIds, b.id]
+                                                        : formData.branchIds.filter(id => id !== b.id);
+                                                    setFormData({ ...formData, branchIds: newIds });
+                                                }}
+                                            />
+                                            <div className={`size-3.5 rounded border flex items-center justify-center transition-all ${formData.branchIds.includes(b.id) ? 'bg-primary border-primary' : 'bg-surface border-border-subtle'} `}>
+                                                {formData.branchIds.includes(b.id) && <X size={10} className="text-black rotate-45" />}
+                                            </div>
+                                            <span className="text-[10px] font-black text-text-main uppercase tracking-tight line-clamp-1">{b.name}</span>
+                                        </label>
+                                    ))}
+                                </div>
+                            </div>
+                        )}
                     </div>
 
                     {formData.type === 'free_item' ? (

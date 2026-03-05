@@ -1,8 +1,10 @@
 import { useState, useEffect, useRef, type FormEvent } from 'react';
 import { db } from '../../firebase';
-import { collection, addDoc, updateDoc, doc, serverTimestamp, getDocs, query, orderBy } from 'firebase/firestore';
+import { collection, addDoc, updateDoc, doc, serverTimestamp, query, getDocs, orderBy } from 'firebase/firestore';
 import { X, Image, List, Plus, CheckCircle2, XCircle, Trash2, ShieldCheck, Zap, ScrollText, Link } from 'lucide-react';
 import { uploadToFirebase } from '../../utils/firebaseStorage';
+import { useAuth } from '../../context/AuthContext';
+import { useMenuStore } from '../../store/useMenuStore';
 
 interface Variant {
     id: string;
@@ -26,6 +28,8 @@ interface MenuModalProps {
 }
 
 export default function MenuModal({ onClose, editingItem, categories, menuItems }: MenuModalProps) {
+    const { activeBranchId, role, branchAccess } = useAuth();
+    const isSuperAdmin = role === 'superadmin';
     const [loading, setLoading] = useState(false);
 
     const [formData, setFormData] = useState({
@@ -44,23 +48,40 @@ export default function MenuModal({ onClose, editingItem, categories, menuItems 
             totalStock: 0,
             recipe: [] as { ingredientId: string, quantity: number }[]
         },
-        order: editingItem?.order || (menuItems.length > 0 ? Math.max(...menuItems.map(i => i.order || 0)) + 1 : 1)
+        order: editingItem?.order || (menuItems.length > 0 ? Math.max(...menuItems.map(i => i.order || 0)) + 1 : 1),
+        branchIds: (editingItem?.branchIds || (editingItem?.branchId ? [editingItem.branchId] : [])) as string[],
+        showOnAllBranches: editingItem
+            ? ((editingItem.branchIds || []).includes('all') || editingItem.branchId === 'all')
+            : true
     });
+    const { branches: allBranches } = useMenuStore();
+    const branches = isSuperAdmin ? allBranches : allBranches.filter(b => branchAccess.includes(b.id));
     const [orderError, setOrderError] = useState('');
     const [inventoryItems, setInventoryItems] = useState<any[]>([]);
 
     useEffect(() => {
         const fetchInventory = async () => {
             try {
+                // Fetch all items and filter client-side for consistency and to catch 'all' branches
                 const q = query(collection(db, 'inventory'), orderBy('name', 'asc'));
                 const snap = await getDocs(q);
-                setInventoryItems(snap.docs.map(d => ({ id: d.id, ...d.data() })));
+                const allData = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+
+                const filtered = activeBranchId && activeBranchId !== 'all'
+                    ? allData.filter((item: any) =>
+                        item.branchId === activeBranchId ||
+                        item.branchId === 'all' ||
+                        (item.branchIds && Array.isArray(item.branchIds) && (item.branchIds.includes(activeBranchId) || item.branchIds.includes('all')))
+                    )
+                    : allData;
+
+                setInventoryItems(filtered);
             } catch (err) {
                 console.error("Failed to fetch inventory:", err);
             }
         };
         fetchInventory();
-    }, []);
+    }, [activeBranchId]);
 
 
     const addVariant = () => {
@@ -115,7 +136,7 @@ export default function MenuModal({ onClose, editingItem, categories, menuItems 
             const url = await uploadToFirebase(file, 'products');
             setFormData(prev => ({ ...prev, imageUrl: url }));
         } catch (error: any) {
-            alert(`Upload failed: ${error.message}`);
+            alert(`Upload failed: ${error.message} `);
         } finally {
             setIsUploading(false);
             if (fileInputRef.current) fileInputRef.current.value = '';
@@ -140,9 +161,22 @@ export default function MenuModal({ onClose, editingItem, categories, menuItems 
         }
 
         try {
+            const dataToSave = { ...formData };
+            delete (dataToSave as any).showOnAllBranches;
+
+            if (formData.showOnAllBranches) {
+                dataToSave.branchIds = ['all'];
+            }
+
+            if (dataToSave.branchIds.length === 0) {
+                alert("Please select at least one branch for this item.");
+                setLoading(false);
+                return;
+            }
+
             const itemData = {
-                ...formData,
-                updatedAt: serverTimestamp()
+                ...dataToSave,
+                updatedAt: serverTimestamp(),
             };
 
             if (editingItem) {
@@ -206,7 +240,7 @@ export default function MenuModal({ onClose, editingItem, categories, menuItems 
                                 }}
                                 className={`aspect-video md:aspect-square w-full rounded-xl sm:rounded-2xl border border-border-subtle overflow-hidden relative bg-surface-lighter group transition-all flex items-center justify-center 
                                     ${!isStorageAvailable ? (formData.imageUrl ? 'cursor-default' : 'cursor-not-allowed') : 'cursor-pointer hover:border-primary/50'} 
-                                    ${isUploading ? 'cursor-wait opacity-70' : ''}`}
+                                    ${isUploading ? 'cursor-wait opacity-70' : ''} `}
                             >
                                 {isUploading ? (
                                     <div className="flex flex-col items-center gap-3">
@@ -225,7 +259,7 @@ export default function MenuModal({ onClose, editingItem, categories, menuItems 
                                     </>
                                 ) : (
                                     <div className="absolute inset-0 flex flex-col items-center justify-center text-text-muted gap-4 transition-colors">
-                                        <div className={`size-16 rounded-full bg-surface-light flex items-center justify-center border border-border-subtle ${isStorageAvailable ? 'group-hover:border-primary/20 group-hover:text-primary' : ''}`}>
+                                        <div className={`size-16 rounded-full bg-surface-light flex items-center justify-center border border-border-subtle ${isStorageAvailable ? 'group-hover:border-primary/20 group-hover:text-primary' : ''} `}>
                                             {isStorageAvailable ? <Image className="w-8 h-8 opacity-50" /> : <Link className="w-8 h-8 opacity-20" />}
                                         </div>
                                         <div className="text-center px-4">
@@ -270,7 +304,7 @@ export default function MenuModal({ onClose, editingItem, categories, menuItems 
                                 <input
                                     type="number"
                                     min="1"
-                                    className={`w-full bg-surface-lighter border rounded-xl py-2.5 sm:py-3 px-4 text-text-main text-sm focus:ring-1 focus:ring-primary outline-none placeholder:text-text-muted/50 font-mono transition-colors ${orderError ? 'border-red-500' : 'border-border-subtle'}`}
+                                    className={`w-full bg-surface-lighter border rounded-xl py-2.5 sm:py-3 px-4 text-text-main text-sm focus:ring-1 focus:ring-primary outline-none placeholder:text-text-muted/50 font-mono transition-colors ${orderError ? 'border-red-500' : 'border-border-subtle'} `}
                                     value={formData.order}
                                     onChange={e => {
                                         const val = parseInt(e.target.value) || 0;
@@ -287,7 +321,7 @@ export default function MenuModal({ onClose, editingItem, categories, menuItems 
                                     <div className="flex justify-between items-center">
                                         <label className="text-[10px] font-bold text-text-muted uppercase tracking-widest ml-1">Base Price</label>
                                         {formData.price > 0 && formData.costPrice > 0 && (
-                                            <span className={`text-[8px] font-black uppercase ${(formData.price - formData.costPrice) >= 0 ? 'text-green-500' : 'text-red-500'}`}>
+                                            <span className={`text-[8px] font-black uppercase ${(formData.price - formData.costPrice) >= 0 ? 'text-green-500' : 'text-red-500'} `}>
                                                 Profit: {(formData.price - formData.costPrice).toFixed(0)}
                                             </span>
                                         )}
@@ -333,6 +367,52 @@ export default function MenuModal({ onClose, editingItem, categories, menuItems 
                                         <option value="uncategorized" className="bg-surface text-text-main">Uncategorized</option>
                                     </select>
                                 </div>
+                                <div className="space-y-4 col-span-2">
+                                    {isSuperAdmin && (
+                                        <div className="flex items-center justify-between bg-surface-lighter p-3 rounded-xl border border-border-subtle">
+                                            <div className="flex flex-col gap-0.5">
+                                                <label className="text-[10px] font-black text-text-main uppercase tracking-widest leading-none">Show on All Branches</label>
+                                                <p className="text-[9px] text-text-muted font-bold uppercase tracking-tighter">Will be visible at every location</p>
+                                            </div>
+                                            <label className="inline-flex items-center cursor-pointer">
+                                                <input
+                                                    type="checkbox"
+                                                    className="sr-only peer"
+                                                    checked={formData.showOnAllBranches}
+                                                    onChange={e => setFormData({ ...formData, showOnAllBranches: e.target.checked })}
+                                                />
+                                                <div className="relative w-9 h-5 bg-border-subtle peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:start-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-primary"></div>
+                                            </label>
+                                        </div>
+                                    )}
+
+                                    {(!formData.showOnAllBranches || !isSuperAdmin) && (
+                                        <div className="space-y-2 animate-in fade-in slide-in-from-top-2 duration-300">
+                                            <label className="text-[10px] font-bold text-text-muted uppercase tracking-widest ml-1 text-primary">Target Branches</label>
+                                            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 mt-1 max-h-40 overflow-y-auto no-scrollbar p-1">
+                                                {branches.map(b => (
+                                                    <label key={b.id} className={`flex items-center gap-2 p-3 bg-surface-lighter border rounded-xl cursor-pointer hover:border-primary/50 transition-all ${formData.branchIds.includes(b.id) ? 'border-primary bg-primary/5' : 'border-border-subtle'} `}>
+                                                        <input
+                                                            type="checkbox"
+                                                            className="sr-only"
+                                                            checked={formData.branchIds.includes(b.id)}
+                                                            onChange={(e) => {
+                                                                const newIds = e.target.checked
+                                                                    ? [...formData.branchIds, b.id]
+                                                                    : formData.branchIds.filter(id => id !== b.id);
+                                                                setFormData({ ...formData, branchIds: newIds });
+                                                            }}
+                                                        />
+                                                        <div className={`size-3.5 rounded border flex items-center justify-center transition-all ${formData.branchIds.includes(b.id) ? 'bg-primary border-primary' : 'bg-surface border-border-subtle'} `}>
+                                                            {formData.branchIds.includes(b.id) && <X size={10} className="text-black rotate-45" />}
+                                                        </div>
+                                                        <span className="text-[10px] font-bold text-text-main uppercase tracking-tight line-clamp-1">{b.name}</span>
+                                                    </label>
+                                                ))}
+                                            </div>
+                                        </div>
+                                    )}
+                                </div>
                             </div>
 
                             <div className="space-y-2">
@@ -376,7 +456,7 @@ export default function MenuModal({ onClose, editingItem, categories, menuItems 
                                             className={`px-3 py-1.5 rounded-lg border text-[9px] font-black uppercase tracking-widest transition-all cursor-pointer ${formData.tags.includes(tag)
                                                 ? 'bg-primary text-black border-primary shadow-lg shadow-primary/20'
                                                 : 'bg-surface-lighter border-border-subtle text-text-muted hover:border-text-muted/40'
-                                                }`}
+                                                } `}
                                         >
                                             {tag}
                                         </button>
@@ -414,7 +494,7 @@ export default function MenuModal({ onClose, editingItem, categories, menuItems 
                                         className={`flex flex-col items-center gap-3 p-4 rounded-2xl border transition-all text-left ${formData.inventoryConfig.mode === mode.id
                                             ? 'bg-primary/10 border-primary text-primary shadow-lg shadow-primary/5'
                                             : 'bg-surface-lighter border-border-subtle text-text-muted hover:border-text-muted/30'
-                                            }`}
+                                            } `}
                                     >
                                         <mode.icon className="w-5 h-5" />
                                         <div className="text-center">
@@ -589,7 +669,7 @@ export default function MenuModal({ onClose, editingItem, categories, menuItems 
                                                 <button
                                                     type="button"
                                                     onClick={() => updateVariant(v.id, 'isAvailable', !v.isAvailable)}
-                                                    className={`size-8 rounded-lg border flex items-center justify-center transition-all cursor-pointer ${v.isAvailable ? 'bg-green-500/10 border-green-500/20 text-green-500' : 'bg-red-500/10 border-red-500/20 text-red-500'}`}
+                                                    className={`size-8 rounded-lg border flex items-center justify-center transition-all cursor-pointer ${v.isAvailable ? 'bg-green-500/10 border-green-500/20 text-green-500' : 'bg-red-500/10 border-red-500/20 text-red-500'} `}
                                                     title={v.isAvailable ? 'Available' : 'Unavailable'}
                                                 >
                                                     {v.isAvailable ? <CheckCircle2 className="w-4 h-4" /> : <XCircle className="w-4 h-4" />}
@@ -633,7 +713,7 @@ export default function MenuModal({ onClose, editingItem, categories, menuItems 
                                             <div className="sm:col-span-2 flex items-center justify-center gap-2">
                                                 <div className="text-center">
                                                     <p className="text-[7px] font-black text-text-muted uppercase tracking-tighter">Profit</p>
-                                                    <p className={`text-[10px] font-black ${(v.price - v.costPrice) >= 0 ? 'text-green-500' : 'text-red-500'}`}>
+                                                    <p className={`text-[10px] font-black ${(v.price - v.costPrice) >= 0 ? 'text-green-500' : 'text-red-500'} `}>
                                                         {(v.price - v.costPrice).toFixed(0)}
                                                     </p>
                                                 </div>
@@ -653,7 +733,7 @@ export default function MenuModal({ onClose, editingItem, categories, menuItems 
                                                         : v.inventoryConfig?.mode === 'stock'
                                                             ? 'bg-blue-500/10 border-blue-500/20 text-blue-500'
                                                             : 'bg-orange-500/10 border-orange-500/20 text-orange-500'
-                                                        }`}
+                                                        } `}
                                                 >
                                                     {v.inventoryConfig?.mode === 'recipe' ? 'Recipe' : (v.inventoryConfig?.mode === 'stock' || v.inventoryConfig?.mode === 'ready' ? 'Stock' : 'No Track')}
                                                 </button>
@@ -797,11 +877,11 @@ export default function MenuModal({ onClose, editingItem, categories, menuItems 
                         </button>
                         <button
                             type="submit"
-                            disabled={loading}
-                            className="w-full sm:w-auto px-8 py-3 bg-primary text-black font-black rounded-xl shadow-lg hover:shadow-primary/20 transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 text-xs sm:text-sm"
+                            disabled={loading || (activeBranchId === 'all' && formData.branchIds.length === 0)}
+                            className="flex-1 py-3 bg-primary text-black rounded-xl font-black uppercase tracking-widest text-[10px] hover:scale-[1.02] transition-all cursor-pointer disabled:opacity-50 flex items-center justify-center gap-2"
                         >
                             {loading && <div className="size-4 border-2 border-black/30 border-t-black rounded-full animate-spin"></div>}
-                            {editingItem ? 'Update Item' : 'Create Item'}
+                            {(activeBranchId === 'all' && formData.branchIds.length === 0) ? 'Select Branch to Save' : (editingItem ? 'Update Item' : 'Create Item')}
                         </button>
                     </div>
                 </form>

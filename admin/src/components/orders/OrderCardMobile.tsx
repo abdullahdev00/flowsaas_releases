@@ -13,8 +13,11 @@ import {
     ExternalLink,
     Eye,
     BookOpen,
-    HandCoins
+    HandCoins,
+    Store,
+    Globe
 } from 'lucide-react';
+import { useMenuStore } from '../../store/useMenuStore';
 
 interface OrderCardMobileProps {
     order: any;
@@ -77,7 +80,9 @@ const getNextStatus = (currentStatus: string, deliveryMethod: string, paymentMet
 };
 
 const OrderCardMobile = memo(({ order, onStatusChange, onViewDetails }: OrderCardMobileProps) => {
-    const { id, items, deliveryMethod, status, total, createdAt, source, paymentMethod } = order;
+    const { id, items, deliveryMethod, status, total, createdAt, source, paymentMethod, branchId } = order;
+    const branches = useMenuStore(state => state.branches);
+    const branchName = branchId === 'all' ? 'Global' : (branches.find(b => b.id === branchId)?.name || branchId || 'Main');
 
     const styles = getStatusStyles(status);
     const orderDate = createdAt?.seconds ? new Date(createdAt.seconds * 1000) : new Date();
@@ -137,6 +142,10 @@ const OrderCardMobile = memo(({ order, onStatusChange, onViewDetails }: OrderCar
                             S: {new Intl.DateTimeFormat('en-US', { month: 'short', day: '2-digit' }).format(order.sessionStartDate?.seconds ? new Date(order.sessionStartDate.seconds * 1000) : (order.sessionStartDate?.toDate ? order.sessionStartDate.toDate() : new Date(order.sessionStartDate)))}
                         </span>
                     )}
+                    <span className="inline-flex items-center gap-1 text-[7px] font-black text-primary uppercase tracking-tighter leading-none mt-1">
+                        {branchId === 'all' ? <Globe size={8} /> : <Store size={8} />}
+                        {branchName}
+                    </span>
                 </div>
             </div>
 

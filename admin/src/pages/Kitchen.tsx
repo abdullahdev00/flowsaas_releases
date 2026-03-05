@@ -50,7 +50,7 @@ export interface KitchenOrder {
 }
 
 export default function Kitchen() {
-    const { user, role, categoryAccess, permissions, deliveryMethodAccess, name } = useAuth();
+    const { user, role, categoryAccess, permissions, deliveryMethodAccess, name, activeBranchId } = useAuth();
     const { settings, features, receiptSettings } = useConfig();
     const { searchQuery } = useSearch();
     const { sync, unsync, pulseHours } = useOrderStore();
@@ -98,10 +98,11 @@ export default function Kitchen() {
             role,
             permissions: permissions || [],
             categoryAccess: categoryAccess || [],
-            deliveryMethodAccess: deliveryMethodAccess || []
+            deliveryMethodAccess: deliveryMethodAccess || [],
+            activeBranchId
         });
         return () => unsync('kitchen');
-    }, [user, role, permissions, categoryAccess, deliveryMethodAccess, sync, unsync, pulseHours]);
+    }, [user, role, permissions, categoryAccess, deliveryMethodAccess, sync, unsync, pulseHours, activeBranchId]);
 
     // Derived Categories based on Section
     const activeCategories = useMemo(() => {
@@ -240,9 +241,15 @@ export default function Kitchen() {
             const updateData: any = { items: projectedItems, status: newStatus, updatedAt: serverTimestamp(), timeline: arrayUnion({ action: 'status_change', value: newStatus, at: new Date().toISOString(), user: { uid: staffInfo.uid, name: staffInfo.name, email: user?.email || '', role: 'chef' } }) };
             if (isReadyNow) updateData.readyBy = staffInfo;
             if (newStatus === 'cooking') updateData.cookingBy = staffInfo;
-            if (newStatus === 'completed' && projectedItems.some((i: any) => !i.inventoryDeducted)) processOrderInventory(currentOrder).catch(id => console.error(id));
             await updateDoc(doc(db, 'orders', orderId), updateData);
             monitor.log('kitchen', 'write', 1, 'orders');
+
+            // Trigger inventory deduction on Ready or Completed
+            if (isReadyNow || newStatus === 'cooking') {
+                const refreshedOrder = { ...currentOrder, ...updateData, items: projectedItems };
+                processOrderInventory(refreshedOrder).catch(err => console.error("[Kitchen] Inventory deduction failed:", err));
+            }
+
             if (isReadyNow) setTimeout(() => setGhostOrders(prev => prev.filter(o => o.id !== orderId)), 1500);
         } catch (err: any) { setGhostOrders(prev => prev.filter(o => o.id !== orderId)); alert(err.message); }
     };
@@ -261,6 +268,10 @@ export default function Kitchen() {
             if (allReady) updateData.readyBy = staffInfo;
             await updateDoc(doc(db, 'orders', orderId), updateData);
             monitor.log('kitchen', 'write', 1, 'orders');
+
+            // Trigger inventory deduction if anything was marked ready or order moved to cooking/ready
+            processOrderInventory({ ...order, ...updateData }).catch(err => console.error("[Kitchen] Inventory deduction failed:", err));
+
             if (allReady) setTimeout(() => setGhostOrders(prev => prev.filter(o => o.id !== orderId)), 1500);
         } catch (err: any) { setGhostOrders(prev => prev.filter(o => o.id !== orderId)); alert(err.message); }
     };
@@ -278,6 +289,10 @@ export default function Kitchen() {
             if (allReady) updateData.readyBy = staffInfo;
             await updateDoc(doc(db, 'orders', orderId), updateData);
             monitor.log('kitchen', 'write', 1, 'orders');
+
+            // Trigger inventory deduction
+            processOrderInventory({ ...orderData, ...updateData }).catch(err => console.error("[Kitchen] Inventory deduction failed:", err));
+
             if (allReady) setTimeout(() => setGhostOrders(prev => prev.filter(o => o.id !== orderId)), 1500);
         } catch (err: any) { setGhostOrders(prev => prev.filter(o => o.id !== orderId)); alert(err.message); }
     };

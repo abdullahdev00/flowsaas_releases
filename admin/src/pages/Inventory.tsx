@@ -4,16 +4,18 @@ import {
     collection,
     onSnapshot,
     addDoc,
-    updateDoc,
     deleteDoc,
+    writeBatch,
     doc,
     query,
     orderBy,
     Timestamp
 } from 'firebase/firestore';
 import { useSearch } from '../context/SearchContext';
+import { useAuth } from '../context/AuthContext';
 import ConfirmationModal from '../components/ui/ConfirmationModal';
-import { ChevronDown, PlusSquare, Edit2, Trash2, X, Package } from 'lucide-react';
+import { ChevronDown, PlusSquare, Edit2, Trash2, X, Package, Globe, Store, CheckCircle2 } from 'lucide-react';
+import { useMenuStore } from '../store/useMenuStore';
 
 interface InventoryItem {
     id: string;
@@ -24,12 +26,17 @@ interface InventoryItem {
     unit: string;
     minStock: number;
     alertDays: number;
-    unitCost?: number; // Added: Cost per unit for valuation
+    unitCost?: number;
     expiryDate: Timestamp | null;
     updatedAt: Timestamp;
+    branchId: string;
+    branchIds?: string[];
 }
 
 export default function Inventory() {
+    const { activeBranchId, role, branchAccess } = useAuth();
+    const isSuperAdmin = role === 'superadmin';
+    const { branches, sync: syncMenu, unsync: unsyncMenu } = useMenuStore();
     const [items, setItems] = useState<InventoryItem[]>(() => {
         const cached = localStorage.getItem('inventory_cache');
         return cached ? JSON.parse(cached) : [];
@@ -81,7 +88,6 @@ export default function Inventory() {
         return badges;
     }
 
-    // Form State
     const [formData, setFormData] = useState({
         name: '',
         quantity: 0,
@@ -90,21 +96,41 @@ export default function Inventory() {
         alertDays: 7,
         unitCost: 0,
         expiryDate: '',
+        branchIds: activeBranchId === 'all' ? [] : (activeBranchId ? [activeBranchId] : []),
+        showOnAllBranches: activeBranchId === 'all',
+        branchOverrides: {} as Record<string, any>, // Store per-branch full config
     });
 
     useEffect(() => {
+        syncMenu('inventory-page', activeBranchId);
+
         const q = query(collection(db, 'inventory'), orderBy('name', 'asc'));
         const unsubscribe = onSnapshot(q, (snapshot) => {
-            const inventoryData = snapshot.docs.map(doc => ({
+            const allData = snapshot.docs.map(doc => ({
                 id: doc.id,
                 ...doc.data()
             })) as InventoryItem[];
-            setItems(inventoryData);
-            localStorage.setItem('inventory_cache', JSON.stringify(inventoryData));
+
+            const filtered = activeBranchId && activeBranchId !== 'all'
+                ? allData.filter((item: any) =>
+                    item.branchId === activeBranchId ||
+                    (item.branchIds && Array.isArray(item.branchIds) && (item.branchIds.includes(activeBranchId) || item.branchIds.includes('all')))
+                )
+                : allData;
+
+            setItems(filtered);
+            localStorage.setItem('inventory_cache', JSON.stringify(filtered));
+            setLoading(false);
+        }, (err) => {
+            console.error("Firestore error:", err);
             setLoading(false);
         });
-        return () => unsubscribe();
-    }, []);
+
+        return () => {
+            unsubscribe();
+            unsyncMenu('inventory-page');
+        };
+    }, [activeBranchId, syncMenu, unsyncMenu]);
 
     const filteredItems = useMemo(() => {
         return items.filter(item => {
@@ -121,26 +147,137 @@ export default function Inventory() {
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
         setIsSaving(true);
-        const data: any = {
-            ...formData,
-            quantity: Number(formData.quantity),
-            minStock: Number(formData.minStock),
-            alertDays: Number(formData.alertDays),
-            unitCost: Number(formData.unitCost),
-            expiryDate: formData.expiryDate ? Timestamp.fromDate(new Date(formData.expiryDate)) : null,
-            updatedAt: Timestamp.now()
-        };
-
         try {
             if (editingItem) {
-                // Keep existing track or update if missing
-                data.stockIn = editingItem.stockIn || Number(formData.quantity);
-                data.stockOut = editingItem.stockOut || 0;
-                await updateDoc(doc(db, 'inventory', editingItem.id), data);
+                const batch = writeBatch(db);
+
+                const baseData: any = { ...formData };
+                delete baseData.showOnAllBranches;
+                delete baseData.branchOverrides;
+
+                const safeDate = (d: string) => {
+                    if (!d) return null;
+                    const date = new Date(d);
+                    return isNaN(date.getTime()) ? null : Timestamp.fromDate(date);
+                };
+
+                // 1. Prepare Primary Update
+                const primaryData: any = {
+                    ...baseData,
+                    quantity: Number(formData.quantity),
+                    minStock: Number(formData.minStock),
+                    alertDays: Number(formData.alertDays),
+                    unitCost: Number(formData.unitCost),
+                    expiryDate: safeDate(formData.expiryDate),
+                    updatedAt: Timestamp.now(),
+                    branchIds: formData.showOnAllBranches ? ['all'] : formData.branchIds,
+                    branchId: formData.showOnAllBranches ? 'all' : (formData.branchIds[0] || editingItem.branchId)
+                };
+
+                primaryData.stockIn = editingItem.stockIn || Number(formData.quantity);
+                primaryData.stockOut = editingItem.stockOut || 0;
+
+                batch.update(doc(db, 'inventory', editingItem.id), primaryData);
+
+                // 2. BULK UPDATE: If user wants to propagate changes to other branches
+                // Or if they provided specific overrides during edit
+                if (!formData.showOnAllBranches && formData.branchIds.length > 1) {
+                    formData.branchIds.forEach(bId => {
+                        if (bId === editingItem.branchId) return; // Already handled
+
+                        // Look for an existing sibling document for this branch (using old name in case of rename)
+                        const sibling = items.find(it => it.name === editingItem.name && it.branchId === bId);
+                        const override = formData.branchOverrides[bId] || {};
+
+                        const bData: any = {
+                            ...formData,
+                            // Use overrides or fallback to current form values
+                            quantity: override.quantity !== undefined ? Number(override.quantity) : (sibling ? sibling.quantity : Number(formData.quantity)),
+                            minStock: override.minStock !== undefined ? Number(override.minStock) : Number(formData.minStock),
+                            unitCost: override.unitCost !== undefined ? Number(override.unitCost) : Number(formData.unitCost),
+                            alertDays: override.alertDays !== undefined ? Number(override.alertDays) : Number(formData.alertDays),
+                            expiryDate: safeDate(override.expiryDate || formData.expiryDate),
+                            updatedAt: Timestamp.now(),
+                            branchId: bId,
+                            branchIds: [bId]
+                        };
+                        delete bData.showOnAllBranches;
+                        delete bData.branchOverrides;
+
+                        if (sibling) {
+                            batch.update(doc(db, 'inventory', sibling.id), bData);
+                        } else {
+                            // Create new sibling if it doesn't exist but branch is selected
+                            const newRef = doc(collection(db, 'inventory'));
+                            bData.createdAt = Timestamp.now();
+                            bData.stockIn = bData.quantity;
+                            bData.stockOut = 0;
+                            batch.set(newRef, bData);
+                        }
+                    });
+                }
+
+                await batch.commit();
             } else {
-                data.stockIn = Number(formData.quantity);
-                data.stockOut = 0;
-                await addDoc(collection(db, 'inventory'), data);
+                // NEW ITEM MODE
+                if (!formData.showOnAllBranches && formData.branchIds.length > 1) {
+                    const batch = writeBatch(db);
+                    const baseData: any = { ...formData };
+                    delete baseData.showOnAllBranches;
+                    delete baseData.branchOverrides;
+
+                    formData.branchIds.forEach(bId => {
+                        const override = formData.branchOverrides[bId] || {};
+                        const bQty = override.quantity !== undefined ? override.quantity : Number(formData.quantity);
+                        const bMinStock = override.minStock !== undefined ? override.minStock : Number(formData.minStock);
+                        const bUnitCost = override.unitCost !== undefined ? override.unitCost : Number(formData.unitCost);
+                        const bAlertDays = override.alertDays !== undefined ? override.alertDays : Number(formData.alertDays);
+                        const bExpiryDate = override.expiryDate !== undefined ? override.expiryDate : formData.expiryDate;
+
+                        const safeDate = (d: any) => {
+                            if (!d) return null;
+                            const date = new Date(d);
+                            return isNaN(date.getTime()) ? null : Timestamp.fromDate(date);
+                        };
+
+                        const newRef = doc(collection(db, 'inventory'));
+                        batch.set(newRef, {
+                            ...baseData,
+                            quantity: Number(bQty),
+                            minStock: Number(bMinStock),
+                            unitCost: Number(bUnitCost),
+                            alertDays: Number(bAlertDays),
+                            expiryDate: safeDate(bExpiryDate),
+                            updatedAt: Timestamp.now(),
+                            createdAt: Timestamp.now(),
+                            branchId: bId,
+                            branchIds: [bId],
+                            stockIn: Number(bQty),
+                            stockOut: 0
+                        });
+                    });
+                    await batch.commit();
+                } else {
+                    const baseData: any = { ...formData };
+                    delete baseData.showOnAllBranches;
+                    delete baseData.branchOverrides;
+
+                    const data: any = {
+                        ...baseData,
+                        quantity: Number(formData.quantity),
+                        minStock: Number(formData.minStock),
+                        alertDays: Number(formData.alertDays),
+                        unitCost: Number(formData.unitCost),
+                        expiryDate: (formData.expiryDate) ? Timestamp.fromDate(new Date(formData.expiryDate)) : null,
+                        updatedAt: Timestamp.now(),
+                        createdAt: Timestamp.now(),
+                        branchIds: formData.showOnAllBranches ? ['all'] : formData.branchIds,
+                        branchId: formData.showOnAllBranches ? 'all' : (formData.branchIds[0] || activeBranchId),
+                        stockIn: Number(formData.quantity),
+                        stockOut: 0
+                    };
+                    await addDoc(collection(db, 'inventory'), data);
+                }
             }
             setIsModalOpen(false);
             resetForm();
@@ -175,6 +312,9 @@ export default function Inventory() {
             alertDays: 7,
             unitCost: 0,
             expiryDate: '',
+            branchIds: activeBranchId === 'all' ? [] : (activeBranchId ? [activeBranchId] : []),
+            showOnAllBranches: activeBranchId === 'all',
+            branchOverrides: {},
         });
         setEditingItem(null);
     };
@@ -250,6 +390,12 @@ export default function Inventory() {
                                                     <div className="flex flex-col">
                                                         <div className="flex items-center gap-2">
                                                             <span className="font-black text-text-main text-sm uppercase tracking-tight group-hover:text-primary transition-colors">{item.name}</span>
+                                                            <div className={`flex items-center gap-1 px-2 py-0.5 rounded-full text-[7px] font-black uppercase tracking-widest border ${item.branchId === 'all'
+                                                                ? 'bg-primary/10 text-primary border-primary/20'
+                                                                : 'bg-surface-lighter text-text-muted border-border-subtle'}`}>
+                                                                {item.branchId === 'all' ? <Globe className="w-2 h-2" /> : <Store className="w-2 h-2" />}
+                                                                {item.branchId === 'all' ? 'Global' : branches.find(b => b.id === item.branchId)?.name || 'Local'}
+                                                            </div>
                                                         </div>
                                                         <span className="text-[8px] text-text-muted font-bold uppercase tracking-[0.2em]">Asset ID: {item.id.slice(-6).toUpperCase()}</span>
                                                     </div>
@@ -298,6 +444,19 @@ export default function Inventory() {
                                                 <div className="flex items-center justify-end gap-2">
                                                     <button
                                                         onClick={() => {
+                                                            // Auto-detect siblings for batch editing
+                                                            const siblings = items.filter(it => it.name.trim().toLowerCase() === item.name.trim().toLowerCase());
+                                                            const allBranchIds = siblings.map(s => s.branchId);
+                                                            const overrides: any = {};
+                                                            siblings.forEach(s => {
+                                                                overrides[s.branchId] = {
+                                                                    quantity: s.quantity,
+                                                                    minStock: s.minStock,
+                                                                    unitCost: s.unitCost || 0,
+                                                                    expiryDate: s.expiryDate ? safeToDate(s.expiryDate)?.toISOString().split('T')[0] || '' : ''
+                                                                };
+                                                            });
+
                                                             setEditingItem(item);
                                                             setFormData({
                                                                 name: item.name,
@@ -307,6 +466,9 @@ export default function Inventory() {
                                                                 alertDays: item.alertDays || 7,
                                                                 unitCost: item.unitCost || 0,
                                                                 expiryDate: item.expiryDate ? safeToDate(item.expiryDate)?.toISOString().split('T')[0] || '' : '',
+                                                                branchIds: allBranchIds,
+                                                                showOnAllBranches: item.branchId === 'all',
+                                                                branchOverrides: overrides,
                                                             });
                                                             setIsModalOpen(true);
                                                         }}
@@ -350,13 +512,34 @@ export default function Inventory() {
                                                 <Package className="w-5 h-5" />
                                             </div>
                                             <div className="flex flex-col min-w-0">
-                                                <span className="font-black text-text-main text-sm uppercase tracking-tight truncate">{item.name}</span>
+                                                <div className="flex items-center gap-2 truncate">
+                                                    <span className="font-black text-text-main text-sm uppercase tracking-tight truncate">{item.name}</span>
+                                                    <span className={`flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[6px] font-black uppercase tracking-tighter border shrink-0 ${item.branchId === 'all'
+                                                        ? 'bg-primary/10 text-primary border-primary/20'
+                                                        : 'bg-surface-lighter text-text-muted border-border-subtle'}`}>
+                                                        {item.branchId === 'all' ? <Globe className="w-1.5 h-1.5" /> : <Store className="w-1.5 h-1.5" />}
+                                                        {item.branchId === 'all' ? 'Global' : branches.find(b => b.id === item.branchId)?.name || 'Local'}
+                                                    </span>
+                                                </div>
                                                 <span className="text-[7px] text-text-muted font-bold uppercase tracking-[0.2em]">ID: {item.id.slice(-8).toUpperCase()}</span>
                                             </div>
                                         </div>
                                         <div className="flex gap-2">
                                             <button
                                                 onClick={() => {
+                                                    // Auto-detect siblings for batch editing (Mobile)
+                                                    const siblings = items.filter(it => it.name.trim().toLowerCase() === item.name.trim().toLowerCase());
+                                                    const allBranchIds = siblings.map(s => s.branchId);
+                                                    const overrides: any = {};
+                                                    siblings.forEach(s => {
+                                                        overrides[s.branchId] = {
+                                                            quantity: s.quantity,
+                                                            minStock: s.minStock,
+                                                            unitCost: s.unitCost || 0,
+                                                            expiryDate: s.expiryDate ? safeToDate(s.expiryDate)?.toISOString().split('T')[0] || '' : ''
+                                                        };
+                                                    });
+
                                                     setEditingItem(item);
                                                     setFormData({
                                                         name: item.name,
@@ -366,6 +549,9 @@ export default function Inventory() {
                                                         alertDays: item.alertDays || 7,
                                                         unitCost: item.unitCost || 0,
                                                         expiryDate: item.expiryDate ? safeToDate(item.expiryDate)?.toISOString().split('T')[0] || '' : '',
+                                                        branchIds: allBranchIds,
+                                                        showOnAllBranches: item.branchId === 'all',
+                                                        branchOverrides: overrides,
                                                     });
                                                     setIsModalOpen(true);
                                                 }}
@@ -466,58 +652,236 @@ export default function Inventory() {
                                         onChange={e => setFormData({ ...formData, unit: e.target.value })}
                                     />
                                 </div>
-                                <div className="space-y-2">
-                                    <label className="text-[10px] font-black text-text-muted uppercase tracking-widest ml-1">Initial Quantity</label>
-                                    <input
-                                        required
-                                        type="number"
-                                        className="w-full bg-surface-light border border-border-subtle rounded-2xl px-4 sm:px-6 py-3 sm:py-4 text-xs sm:text-sm text-text-main focus:outline-none focus:border-primary transition-all"
-                                        value={formData.quantity}
-                                        onChange={e => setFormData({ ...formData, quantity: Number(e.target.value) })}
-                                    />
-                                </div>
-                                <div className="space-y-2">
-                                    <label className="text-[10px] font-black text-text-muted uppercase tracking-widest ml-1">Minimum Alert Level</label>
-                                    <input
-                                        required
-                                        type="number"
-                                        className="w-full bg-surface-light border border-border-subtle rounded-2xl px-4 sm:px-6 py-3 sm:py-4 text-xs sm:text-sm text-text-main focus:outline-none focus:border-primary transition-all"
-                                        value={formData.minStock}
-                                        onChange={e => setFormData({ ...formData, minStock: Number(e.target.value) })}
-                                    />
-                                </div>
-                                <div className="space-y-2">
-                                    <label className="text-[10px] font-black text-text-muted uppercase tracking-widest ml-1">Cost Price (Per Unit)</label>
-                                    <input
-                                        required
-                                        type="number"
-                                        step="any"
-                                        placeholder="e.g. 1500"
-                                        className="w-full bg-surface-light border border-border-subtle rounded-2xl px-4 sm:px-6 py-3 sm:py-4 text-xs sm:text-sm text-text-main focus:outline-none focus:border-primary transition-all"
-                                        value={formData.unitCost}
-                                        onChange={e => setFormData({ ...formData, unitCost: Number(e.target.value) })}
-                                    />
-                                </div>
-                                <div className="space-y-2">
-                                    <label className="text-[10px] font-black text-text-muted uppercase tracking-widest ml-1">Expiry Alert (Days Before)</label>
-                                    <input
-                                        required
-                                        type="number"
-                                        placeholder="e.g. 7"
-                                        className="w-full bg-surface-light border border-border-subtle rounded-2xl px-4 sm:px-6 py-3 sm:py-4 text-xs sm:text-sm text-text-main focus:outline-none focus:border-primary transition-all"
-                                        value={formData.alertDays}
-                                        onChange={e => setFormData({ ...formData, alertDays: Number(e.target.value) })}
-                                    />
-                                </div>
-                                <div className="md:col-span-2 space-y-2">
-                                    <label className="text-[10px] font-black text-text-muted uppercase tracking-widest ml-1">Expiry Protocol (Optional)</label>
-                                    <input
-                                        type="date"
-                                        style={{ colorScheme: 'dark' }}
-                                        className="w-full bg-surface-light border border-border-subtle rounded-2xl px-4 sm:px-6 py-3 sm:py-4 text-xs sm:text-sm text-text-main focus:outline-none focus:border-primary transition-all cursor-pointer"
-                                        value={formData.expiryDate}
-                                        onChange={e => setFormData({ ...formData, expiryDate: e.target.value })}
-                                    />
+                                {!(formData.branchIds.length > 1 && !formData.showOnAllBranches) && (
+                                    <>
+                                        <div className="space-y-2">
+                                            <label className="text-[10px] font-black text-text-muted uppercase tracking-widest ml-1">Initial Quantity</label>
+                                            <input
+                                                required
+                                                type="number"
+                                                className="w-full bg-surface-light border border-border-subtle rounded-2xl px-4 sm:px-6 py-3 sm:py-4 text-xs sm:text-sm text-text-main focus:outline-none focus:border-primary transition-all"
+                                                value={formData.quantity}
+                                                onChange={e => setFormData({ ...formData, quantity: Number(e.target.value) })}
+                                            />
+                                        </div>
+                                        <div className="space-y-2">
+                                            <label className="text-[10px] font-black text-text-muted uppercase tracking-widest ml-1">Minimum Alert Level</label>
+                                            <input
+                                                required
+                                                type="number"
+                                                className="w-full bg-surface-light border border-border-subtle rounded-2xl px-4 sm:px-6 py-3 sm:py-4 text-xs sm:text-sm text-text-main focus:outline-none focus:border-primary transition-all"
+                                                value={formData.minStock}
+                                                onChange={e => setFormData({ ...formData, minStock: Number(e.target.value) })}
+                                            />
+                                        </div>
+                                        <div className="space-y-2">
+                                            <label className="text-[10px] font-black text-text-muted uppercase tracking-widest ml-1">Cost Price (Per Unit)</label>
+                                            <input
+                                                required
+                                                type="number"
+                                                step="any"
+                                                placeholder="e.g. 1500"
+                                                className="w-full bg-surface-light border border-border-subtle rounded-2xl px-4 sm:px-6 py-3 sm:py-4 text-xs sm:text-sm text-text-main focus:outline-none focus:border-primary transition-all"
+                                                value={formData.unitCost}
+                                                onChange={e => setFormData({ ...formData, unitCost: Number(e.target.value) })}
+                                            />
+                                        </div>
+                                        <div className="space-y-2">
+                                            <label className="text-[10px] font-black text-text-muted uppercase tracking-widest ml-1">Expiry Alert (Days Before)</label>
+                                            <input
+                                                required
+                                                type="number"
+                                                placeholder="e.g. 7"
+                                                className="w-full bg-surface-light border border-border-subtle rounded-2xl px-4 sm:px-6 py-3 sm:py-4 text-xs sm:text-sm text-text-main focus:outline-none focus:border-primary transition-all"
+                                                value={formData.alertDays}
+                                                onChange={e => setFormData({ ...formData, alertDays: Number(e.target.value) })}
+                                            />
+                                        </div>
+                                        <div className="md:col-span-2 space-y-2">
+                                            <label className="text-[10px] font-black text-text-muted uppercase tracking-widest ml-1">Expiry Protocol (Optional)</label>
+                                            <input
+                                                type="date"
+                                                style={{ colorScheme: 'dark' }}
+                                                className="w-full bg-surface-light border border-border-subtle rounded-2xl px-4 sm:px-6 py-3 sm:py-4 text-xs sm:text-sm text-text-main focus:outline-none focus:border-primary transition-all cursor-pointer"
+                                                value={formData.expiryDate}
+                                                onChange={e => setFormData({ ...formData, expiryDate: e.target.value })}
+                                            />
+                                        </div>
+                                    </>
+                                )}
+
+                                {/* Branch Selection Logic */}
+                                <div className="md:col-span-2 space-y-4 pt-4 border-t border-border-subtle/50 mt-2">
+                                    {isSuperAdmin && (
+                                        <div className="flex items-center justify-between px-1">
+                                            <div className="flex items-center gap-3">
+                                                <div className="size-8 rounded-lg bg-primary/10 border border-primary/20 flex items-center justify-center text-primary">
+                                                    <Globe className="w-4 h-4" />
+                                                </div>
+                                                <div className="flex flex-col">
+                                                    <span className="text-[10px] font-black text-text-main uppercase tracking-widest">Global Accessibility</span>
+                                                    <span className="text-[8px] text-text-muted font-bold uppercase tracking-tight">Show this asset in all branches</span>
+                                                </div>
+                                            </div>
+                                            <button
+                                                type="button"
+                                                onClick={() => setFormData(p => {
+                                                    const newVal = !p.showOnAllBranches;
+                                                    return {
+                                                        ...p,
+                                                        showOnAllBranches: newVal,
+                                                        // If turning off global, default to current branch or empty
+                                                        branchIds: newVal ? ['all'] : (activeBranchId && activeBranchId !== 'all' ? [activeBranchId] : [])
+                                                    };
+                                                })}
+                                                className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors focus:outline-none ${formData.showOnAllBranches ? 'bg-primary' : 'bg-surface-light border border-border-subtle'}`}
+                                            >
+                                                <span className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${formData.showOnAllBranches ? 'translate-x-6' : 'translate-x-1'}`} />
+                                            </button>
+                                        </div>
+                                    )}
+
+                                    {(!formData.showOnAllBranches || !isSuperAdmin) && (
+                                        <div className="space-y-3 animate-in fade-in slide-in-from-top-2 duration-300">
+                                            <label className="text-[10px] font-black text-text-muted uppercase tracking-widest ml-1 flex items-center gap-2">
+                                                <Store className="w-3 h-3 text-primary" />
+                                                Select Active Branches
+                                            </label>
+                                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                                                {(isSuperAdmin ? branches : branches.filter(b => branchAccess.includes(b.id))).filter(b => b.isActive).map(branch => {
+                                                    const isSelected = formData.branchIds.includes(branch.id);
+                                                    return (
+                                                        <button
+                                                            key={branch.id}
+                                                            type="button"
+                                                            onClick={() => {
+                                                                setFormData(prev => ({
+                                                                    ...prev,
+                                                                    branchIds: isSelected
+                                                                        ? prev.branchIds.filter(id => id !== branch.id)
+                                                                        : [...prev.branchIds, branch.id]
+                                                                }));
+                                                            }}
+                                                            className={`flex items-center justify-between p-3 rounded-xl border transition-all text-left ${isSelected
+                                                                ? 'bg-primary/10 border-primary text-text-main'
+                                                                : 'bg-surface-light/50 border-border-subtle text-text-muted hover:border-border-subtle hover:bg-surface-light'
+                                                                }`}
+                                                        >
+                                                            <div className="flex flex-col">
+                                                                <span className="text-[10px] font-black uppercase tracking-tight">{branch.name}</span>
+                                                                <span className="text-[7px] font-bold uppercase opacity-50 tracking-widest">{branch.location || 'Retail Hub'}</span>
+                                                            </div>
+                                                            {isSelected ? (
+                                                                <CheckCircle2 className="w-4 h-4 text-primary" />
+                                                            ) : (
+                                                                <div className="size-4 rounded-full border border-border-subtle" />
+                                                            )}
+                                                        </button>
+                                                    );
+                                                })}
+                                            </div>
+                                            {formData.branchIds.length === 0 && (
+                                                <p className="text-[8px] text-red-500 font-bold uppercase tracking-widest ml-1 animate-pulse">
+                                                    ⚠️ At least one branch must be selected
+                                                </p>
+                                            )}
+
+                                            {/* Branch-Specific Details (Expanded for complete data) */}
+                                            {formData.branchIds.length > 1 && (
+                                                <div className="mt-6 space-y-4">
+                                                    <div className="flex items-center gap-2 mb-2 px-1">
+                                                        <Store size={16} className="text-primary" />
+                                                        <h4 className="text-[10px] font-black uppercase tracking-widest text-text-main">Branch Specific Operations</h4>
+                                                    </div>
+
+                                                    {formData.branchIds.map(bId => {
+                                                        const b = branches.find(branch => branch.id === bId);
+                                                        const override = formData.branchOverrides[bId] || {};
+
+                                                        return (
+                                                            <div key={bId} className="p-5 bg-surface-light border border-border-subtle rounded-3xl space-y-4 hover:border-primary/30 transition-colors">
+                                                                <div className="flex items-center justify-between border-b border-border-subtle/50 pb-3">
+                                                                    <span className="text-xs font-black uppercase tracking-tight text-primary">{b?.name}</span>
+                                                                    <span className="text-[8px] font-bold text-text-muted uppercase tracking-widest">Branch Settings</span>
+                                                                </div>
+
+                                                                <div className="grid grid-cols-2 gap-4">
+                                                                    <div className="space-y-1.5">
+                                                                        <label className="text-[8px] font-black text-text-muted uppercase tracking-widest">Quantity</label>
+                                                                        <input
+                                                                            required
+                                                                            type="number"
+                                                                            placeholder="Enter Quantity"
+                                                                            value={override.quantity !== undefined ? override.quantity : ''}
+                                                                            onChange={(e) => setFormData({
+                                                                                ...formData,
+                                                                                branchOverrides: {
+                                                                                    ...formData.branchOverrides,
+                                                                                    [bId]: { ...override, quantity: e.target.value === '' ? undefined : Number(e.target.value) }
+                                                                                }
+                                                                            })}
+                                                                            className="w-full bg-dark/40 border border-border-subtle rounded-xl py-2 px-3 text-xs outline-none focus:ring-1 focus:ring-primary/50"
+                                                                        />
+                                                                    </div>
+                                                                    <div className="space-y-1.5">
+                                                                        <label className="text-[8px] font-black text-text-muted uppercase tracking-widest">Cost/Unit</label>
+                                                                        <input
+                                                                            type="number"
+                                                                            placeholder={formData.unitCost.toString()}
+                                                                            value={override.unitCost !== undefined ? override.unitCost : ''}
+                                                                            onChange={(e) => setFormData({
+                                                                                ...formData,
+                                                                                branchOverrides: {
+                                                                                    ...formData.branchOverrides,
+                                                                                    [bId]: { ...override, unitCost: e.target.value === '' ? undefined : Number(e.target.value) }
+                                                                                }
+                                                                            })}
+                                                                            className="w-full bg-dark/40 border border-border-subtle rounded-xl py-2 px-3 text-xs outline-none focus:ring-1 focus:ring-primary/50"
+                                                                        />
+                                                                    </div>
+                                                                    <div className="space-y-1.5">
+                                                                        <label className="text-[8px] font-black text-text-muted uppercase tracking-widest">Low Stock Alert</label>
+                                                                        <input
+                                                                            type="number"
+                                                                            placeholder={formData.minStock.toString()}
+                                                                            value={override.minStock !== undefined ? override.minStock : ''}
+                                                                            onChange={(e) => setFormData({
+                                                                                ...formData,
+                                                                                branchOverrides: {
+                                                                                    ...formData.branchOverrides,
+                                                                                    [bId]: { ...override, minStock: e.target.value === '' ? undefined : Number(e.target.value) }
+                                                                                }
+                                                                            })}
+                                                                            className="w-full bg-dark/40 border border-border-subtle rounded-xl py-2 px-3 text-xs outline-none focus:ring-1 focus:ring-primary/50"
+                                                                        />
+                                                                    </div>
+                                                                    <div className="space-y-1.5">
+                                                                        <label className="text-[8px] font-black text-text-muted uppercase tracking-widest">Expiry Date</label>
+                                                                        <input
+                                                                            type="date"
+                                                                            style={{ colorScheme: 'dark' }}
+                                                                            value={override.expiryDate !== undefined ? override.expiryDate : ''}
+                                                                            onChange={(e) => setFormData({
+                                                                                ...formData,
+                                                                                branchOverrides: {
+                                                                                    ...formData.branchOverrides,
+                                                                                    [bId]: { ...override, expiryDate: e.target.value === '' ? undefined : e.target.value }
+                                                                                }
+                                                                            })}
+                                                                            className="w-full bg-dark/40 border border-border-subtle rounded-xl py-2 px-3 text-[10px] outline-none focus:ring-1 focus:ring-primary/50"
+                                                                        />
+                                                                    </div>
+                                                                </div>
+                                                            </div>
+                                                        );
+                                                    })}
+                                                    <p className="px-2 text-[8px] text-text-muted italic bg-primary/5 py-2 rounded-lg border border-primary/10">
+                                                        💡 Tip: Any empty fields will automatically use the "Default Values" set at the top.
+                                                    </p>
+                                                </div>
+                                            )}
+                                        </div>
+                                    )}
                                 </div>
 
                             </div>

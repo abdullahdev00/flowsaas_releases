@@ -14,4 +14,6 @@ export interface Table {
     qrUrl: string;
     isActive: boolean;
     createdAt?: any;
+    branchId?: string;
+    branchIds?: string[];
 }

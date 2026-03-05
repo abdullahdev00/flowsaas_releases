@@ -185,7 +185,7 @@ export default function Orders() {
     };
 
     const [printerStatus, setPrinterStatus] = useState(isPrinterActive());
-    const { user, name, role, permissions, categoryAccess, deliveryMethodAccess, canAddDiscount } = useAuth();
+    const { user, name, role, permissions, categoryAccess, deliveryMethodAccess, canAddDiscount, activeBranchId } = useAuth();
     const { settings, receiptSettings, branding } = useConfig();
 
     const handleViewDetails = useCallback((order: any) => setSelectedOrder(order), []);
@@ -253,7 +253,7 @@ export default function Orders() {
         setLimitCount(20);
         setHasMore(true);
         setSelectedIndex(0);
-    }, [selectedTimeRange, selectedMethod, selectedStatus, selectedPaymentStatus]);
+    }, [selectedTimeRange, selectedMethod, selectedStatus, selectedPaymentStatus, activeBranchId]);
 
     // 🌐 GLOBAL STORE CONNECTION (For Current / 12H / 16H / 24H)
     const isWithinPulseRange = useMemo(() => {
@@ -269,8 +269,9 @@ export default function Orders() {
         role,
         permissions: permissions || [],
         categoryAccess: categoryAccess || [],
-        deliveryMethodAccess: deliveryMethodAccess || []
-    }), [user?.uid, role, permissions, categoryAccess, deliveryMethodAccess]);
+        deliveryMethodAccess: deliveryMethodAccess || [],
+        activeBranchId
+    }), [user?.uid, role, permissions, categoryAccess, deliveryMethodAccess, activeBranchId]);
 
     useEffect(() => {
         if (isWithinPulseRange && user && role && isPageMounted) {
@@ -279,7 +280,8 @@ export default function Orders() {
                 role,
                 permissions: syncConfig.permissions,
                 categoryAccess: syncConfig.categoryAccess,
-                deliveryMethodAccess: syncConfig.deliveryMethodAccess
+                deliveryMethodAccess: syncConfig.deliveryMethodAccess,
+                activeBranchId
             });
             return () => unsync('orders-page');
         }
@@ -298,10 +300,14 @@ export default function Orders() {
         const shouldDoRemoteSearch = isDeepSearch && isLikelyId;
 
         const applyRestrictions = (baseQuery: any) => {
+            let resQ = baseQuery;
             if (role !== 'superadmin' && role !== 'admin' && deliveryMethodAccess?.length > 0) {
-                return query(baseQuery, where('deliveryMethod', 'in', deliveryMethodAccess));
+                resQ = query(resQ, where('deliveryMethod', 'in', deliveryMethodAccess));
             }
-            return baseQuery;
+            if (activeBranchId && activeBranchId !== 'all') {
+                resQ = query(resQ, where('branchId', '==', activeBranchId));
+            }
+            return resQ;
         };
 
         if (shouldDoRemoteSearch) {
@@ -398,7 +404,7 @@ export default function Orders() {
         });
 
         return () => unsubscribe();
-    }, [selectedTimeRange, limitCount, isDeepSearch ? searchQuery : '']);
+    }, [selectedTimeRange, limitCount, isDeepSearch ? searchQuery : '', activeBranchId]);
 
     const handleLoadMore = () => {
         if (!loading && hasMore) {
@@ -679,10 +685,14 @@ export default function Orders() {
             }
 
             // Inventory - Background Execution
-            // Trigger ONLY on 'completed' and any item not already processed
+            // Trigger on 'ready' or 'completed' and any item not already processed
             const hasPendingInventory = currentOrder.items?.some((i: any) => !i.inventoryDeducted);
-            if (newStatus === 'completed' && hasPendingInventory) {
-                processOrderInventory(currentOrder).catch(invErr => {
+            const isDeductionState = newStatus === 'ready' || newStatus === 'completed' || newStatus === 'cooking' || newStatus === 'out_for_delivery';
+
+            if (isDeductionState && hasPendingInventory) {
+                // Ensure we pass the updated items/status to the processor
+                const refreshedOrder = { ...currentOrder, status: newStatus, items: currentOrder.items?.map((item: any) => ({ ...item })) };
+                processOrderInventory(refreshedOrder).catch(invErr => {
                     console.error("[Inventory] Background deduction failed:", invErr);
                 });
             }

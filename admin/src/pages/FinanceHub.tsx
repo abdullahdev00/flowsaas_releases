@@ -5,6 +5,7 @@ import { db } from '../firebase';
 import { useConfig } from '../context/ConfigContext';
 import { useFinanceStore } from '../store/useFinanceStore';
 import { useInventoryStore } from '../store/useInventoryStore';
+import { useMenuStore } from '../store/useMenuStore';
 import { generateTransactionVoucherPDF } from '../services/pdf/transactionVoucher';
 import { generateAccountStatementPDF } from '../services/pdf/accountStatementPDF';
 import {
@@ -36,7 +37,7 @@ import {
     Filter,
     X,
     Calendar,
-    RefreshCcw,
+    RefreshCcw
 } from 'lucide-react';
 
 // Shared Types
@@ -52,7 +53,8 @@ import AccountGrid from '../components/finance/AccountGrid';
 import AccountHistoryModal from '../components/finance/AccountHistoryModal';
 
 export default function FinanceHub() {
-    const { user } = useAuth();
+    const { user, activeBranchId, branchAccess, role } = useAuth();
+    const isSuperAdmin = role === 'superadmin';
     const addNotification = useNotificationStore(state => state.addNotification);
     const { branding } = useConfig();
     const [activeTab, setActiveTab] = useState<'overview' | 'accounts' | 'ledger' | 'reports'>('overview');
@@ -69,6 +71,9 @@ export default function FinanceHub() {
         startSync: startInventorySync, stopSync: stopInventorySync,
         setRealtimeEnabled, fetchInventoryValuation
     } = useInventoryStore();
+
+    const { branches: allBranches } = useMenuStore();
+    const filteredBranches = isSuperAdmin ? allBranches : allBranches.filter(b => branchAccess.includes(b.id));
 
     const storeLoading = financeLoading || inventoryLoading;
 
@@ -180,7 +185,9 @@ export default function FinanceHub() {
         entityType: '' as any,
         staffBalanceType: 'wallet' as 'wallet' | 'loan',
         status: 'posted' as 'posted' | 'pending' | 'pending_verification',
-        date: businessDate
+        date: businessDate,
+        branchIds: [] as string[],
+        showOnAllBranches: activeBranchId === 'all'
     });
 
     const resetTxForm = (overrides?: Partial<typeof formData>) => {
@@ -197,6 +204,8 @@ export default function FinanceHub() {
             staffBalanceType: 'wallet' as 'wallet' | 'loan',
             status: 'posted' as 'posted' | 'pending' | 'pending_verification',
             date: businessDate,
+            branchIds: (activeBranchId === 'all' || !activeBranchId) ? [] : [activeBranchId],
+            showOnAllBranches: activeBranchId === 'all',
             ...overrides
         });
     };
@@ -229,8 +238,8 @@ export default function FinanceHub() {
 
     // Initialize Core Sync
     useEffect(() => {
-        startFinanceSync();
-        startInventorySync();
+        startFinanceSync(activeBranchId);
+        startInventorySync(activeBranchId);
 
         const unsubSession = onSnapshot(doc(db, 'settings', 'counters'), (doc) => {
             if (doc.exists()) {
@@ -249,7 +258,7 @@ export default function FinanceHub() {
             stopInventorySync();
             unsubSession();
         };
-    }, []);
+    }, [activeBranchId]);
 
     const pnlData = useMemo(() => {
         let revenue = 0; let cogs = 0; let tax = 0; let opEx = 0; let purchases = 0;
@@ -289,6 +298,12 @@ export default function FinanceHub() {
         e.preventDefault();
         const amount = Number(formData.amount);
         if (!amount || amount <= 0) return;
+
+        if (!formData.showOnAllBranches && formData.branchIds.length === 0) {
+            showAlert("Configuration Error", "Please select at least one target branch or enable global coverage.", "warning");
+            return;
+        }
+
         setIsSaving(true);
         try {
             await runTransaction(db, async (txn) => {
@@ -434,7 +449,9 @@ export default function FinanceHub() {
                     staffBalanceType: (formData.entityType === 'staff' || formData.entityType === 'partner') ? formData.staffBalanceType : null,
                     status: formData.status, businessDate: formData.date,
                     supplierTxId: sTxId,
-                    updatedAt: serverTimestamp()
+                    updatedAt: serverTimestamp(),
+                    branchId: formData.showOnAllBranches ? 'all' : (formData.branchIds[0] || (activeBranchId === 'all' ? null : activeBranchId)),
+                    branchIds: formData.showOnAllBranches ? ['all'] : formData.branchIds,
                 };
                 if (!editingTx) txData.createdAt = serverTimestamp();
                 if (txType !== 'expense') txData.toAccountId = formData.toAccountId;
@@ -456,7 +473,9 @@ export default function FinanceHub() {
             amount: tx.amount.toString(), fromAccountId: tx.fromAccountId || '', toAccountId: tx.toAccountId || '',
             category: tx.category, description: tx.description || '', reference: tx.reference || '',
             entityId: tx.entityId || '', entityType: tx.entityType || '', staffBalanceType: tx.staffBalanceType || 'wallet',
-            status: tx.status || 'posted', date: tx.businessDate || (tx.date as any)?.toDate?.().toISOString().split('T')[0] || businessDate
+            status: tx.status || 'posted', date: tx.businessDate || (tx.date as any)?.toDate?.().toISOString().split('T')[0] || businessDate,
+            branchIds: tx.branchIds || (tx.branchId ? [tx.branchId] : []),
+            showOnAllBranches: !!(tx.branchId === 'all' || tx.branchIds?.includes('all'))
         });
         setIsTxModalOpen(true);
     };
@@ -612,15 +631,22 @@ export default function FinanceHub() {
             if (editingAccount) {
                 await runTransaction(db, async (txn) => {
                     txn.update(doc(db, 'finance_accounts', editingAccount.id), {
-                        name: newAccountData.name, type: newAccountData.type, category: newAccountData.category, updatedAt: serverTimestamp()
+                        name: newAccountData.name, type: newAccountData.type, category: newAccountData.category,
+                        updatedAt: serverTimestamp(),
+                        branchId: editingAccount.branchId || (activeBranchId === 'all' ? null : activeBranchId)
                     });
                 });
             } else {
+                if (activeBranchId === 'all') {
+                    showAlert("Action Restricted", "Please select a specific branch before creating an account.", "warning");
+                    return;
+                }
                 await runTransaction(db, async (txn) => {
                     txn.set(doc(collection(db, 'finance_accounts')), {
                         name: newAccountData.name, type: newAccountData.type, category: newAccountData.category,
                         balance: Number(newAccountData.initialBalance) || 0, status: 'active',
-                        updatedAt: serverTimestamp(), createdAt: serverTimestamp()
+                        updatedAt: serverTimestamp(), createdAt: serverTimestamp(),
+                        branchId: activeBranchId
                     });
                 });
             }
@@ -879,7 +905,7 @@ export default function FinanceHub() {
                                             </div>
                                             {!isRealtimeEnabled && (
                                                 <button
-                                                    onClick={(e) => { e.stopPropagation(); fetchInventoryValuation(); }}
+                                                    onClick={(e) => { e.stopPropagation(); fetchInventoryValuation(activeBranchId); }}
                                                     disabled={storeLoading}
                                                     className="ml-4 p-2 rounded-lg bg-surface-light border border-border-subtle text-primary hover:bg-primary/20 transition-all cursor-pointer disabled:opacity-50"
                                                     title="Refresh Valuation"
@@ -966,9 +992,8 @@ export default function FinanceHub() {
                                 generatePDF={generatePDF}
                                 onQuickVerify={handleQuickVerify}
                                 isSaving={isSaving}
-                                isExporting={isExporting}
-                                exportTarget={exportTarget}
-                                formatValue={formatValue}
+                                isExporting={isExporting} exportTarget={exportTarget} formatValue={formatValue}
+                                branches={filteredBranches}
                             />
                         )}
 
@@ -980,7 +1005,7 @@ export default function FinanceHub() {
             }
 
             {/* Modals */}
-            <TransactionModal isOpen={isTxModalOpen} onClose={() => { setIsTxModalOpen(false); resetTxForm(); }} txType={txType} editingTx={editingTx} formData={formData} setFormData={setFormData} accounts={accounts} entities={entities} isSaving={isSaving} onSubmit={handleTransaction} generatePDF={generatePDF} onDelete={handleDeleteTransaction} formatValue={formatValue} />
+            <TransactionModal isOpen={isTxModalOpen} onClose={() => { setIsTxModalOpen(false); resetTxForm(); }} txType={txType} editingTx={editingTx} formData={formData} setFormData={setFormData} accounts={accounts} entities={entities} isSaving={isSaving} onSubmit={handleTransaction} generatePDF={generatePDF} onDelete={handleDeleteTransaction} formatValue={formatValue} branches={filteredBranches} />
             <AccountModal isOpen={isAccountModalOpen} onClose={() => { setIsAccountModalOpen(false); resetAccountForm(); }} editingAccount={editingAccount} newAccountData={newAccountData} setNewAccountData={setNewAccountData} isSaving={isSaving} onSubmit={handleCreateAccount} />
 
             <AccountHistoryModal

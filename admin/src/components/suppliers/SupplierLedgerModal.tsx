@@ -8,6 +8,8 @@ interface Supplier {
     id: string;
     name: string;
     currentBalance: number;
+    branchId: string;
+    branchIds?: string[];
 }
 
 interface Transaction {

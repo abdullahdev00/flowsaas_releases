@@ -1,9 +1,10 @@
 import type { Dispatch, SetStateAction, FormEvent } from 'react';
 import {
     X, Download, Calendar, DollarSign,
-    Landmark, CheckCircle2, Edit3, Trash2, AlertCircle
+    Landmark, CheckCircle2, Edit3, Trash2, AlertCircle, Globe, Store
 } from 'lucide-react';
 import type { FinanceAccount, FinanceTransaction, Entity } from '../../types/finance';
+import { useAuth } from '../../context/AuthContext';
 
 interface TransactionModalProps {
     isOpen: boolean;
@@ -19,6 +20,7 @@ interface TransactionModalProps {
     generatePDF: (tx: FinanceTransaction) => void;
     onDelete?: () => void;
     formatValue: (val: number) => string;
+    branches: any[];
 }
 
 export default function TransactionModal({
@@ -34,8 +36,13 @@ export default function TransactionModal({
     onSubmit,
     generatePDF,
     onDelete,
-    formatValue
+    formatValue,
+    branches
 }: TransactionModalProps) {
+    const { role, branchAccess } = useAuth();
+    const canSeeGlobal = role === 'superadmin';
+    const filteredBranches = canSeeGlobal ? branches : branches.filter(b => branchAccess?.includes(b.id));
+
     if (!isOpen) return null;
 
     return (
@@ -205,6 +212,60 @@ export default function TransactionModal({
                                 <div className="flex bg-surface border border-orange-500/20 rounded-xl p-1">
                                     <button type="button" onClick={() => setFormData({ ...formData, staffBalanceType: 'wallet' })} className={`flex-1 py-3 rounded-lg text-[9px] font-black uppercase tracking-widest transition-all cursor-pointer ${formData.staffBalanceType === 'wallet' ? 'bg-orange-500 text-white' : 'text-text-muted hover:text-text-main'}`}>Wallet</button>
                                     <button type="button" onClick={() => setFormData({ ...formData, staffBalanceType: 'loan' })} className={`flex-1 py-3 rounded-lg text-[9px] font-black uppercase tracking-widest transition-all cursor-pointer ${formData.staffBalanceType === 'loan' ? 'bg-orange-500 text-white shadow-lg' : 'text-text-muted hover:text-text-main'}`}>Loan/Adv</button>
+                                </div>
+                            </div>
+                        )}
+                    </div>
+
+                    {/* Branch Selection Section */}
+                    <div className="space-y-4 p-5 bg-surface-light/30 rounded-3xl border border-border-subtle shadow-inner">
+                        <div className="flex items-center justify-between">
+                            <div className="flex flex-col gap-0.5">
+                                <label className="text-[10px] font-black text-text-main uppercase tracking-widest leading-none flex items-center gap-1.5">
+                                    <Globe size={10} className="text-primary" />
+                                    Global Coverage
+                                </label>
+                                <p className="text-[9px] text-text-muted font-bold uppercase tracking-tighter">Voucher valid across all branches</p>
+                            </div>
+                            {canSeeGlobal && (
+                                <label className="inline-flex items-center cursor-pointer">
+                                    <input
+                                        type="checkbox"
+                                        className="sr-only peer"
+                                        checked={formData.showOnAllBranches}
+                                        onChange={(e) => setFormData({ ...formData, showOnAllBranches: e.target.checked })}
+                                    />
+                                    <div className="relative w-11 h-6 bg-surface border border-border-subtle peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full rtl:peer-checked:after:-translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:start-[2px] after:bg-text-muted after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-primary peer-checked:after:bg-black peer-checked:after:border-none"></div>
+                                </label>
+                            )}
+                        </div>
+
+                        {(!formData.showOnAllBranches || !canSeeGlobal) && (
+                            <div className="space-y-2.5 animate-in fade-in slide-in-from-top-2 duration-300">
+                                <label className="text-[10px] font-black text-text-muted uppercase tracking-widest ml-1 flex items-center gap-1.5">
+                                    <Store size={10} />
+                                    Target Branches
+                                </label>
+                                <div className="grid grid-cols-2 gap-2 mt-1 max-h-40 overflow-y-auto no-scrollbar p-1">
+                                    {filteredBranches.map(b => (
+                                        <label key={b.id} className={`flex items-center gap-2 p-3 bg-surface border rounded-2xl cursor-pointer hover:border-primary/50 transition-all ${formData.branchIds.includes(b.id) ? 'border-primary bg-primary/5' : 'border-border-subtle'}`}>
+                                            <input
+                                                type="checkbox"
+                                                className="sr-only"
+                                                checked={formData.branchIds.includes(b.id)}
+                                                onChange={(e) => {
+                                                    const newIds = e.target.checked
+                                                        ? [...formData.branchIds, b.id]
+                                                        : formData.branchIds.filter((id: string) => id !== b.id);
+                                                    setFormData({ ...formData, branchIds: newIds });
+                                                }}
+                                            />
+                                            <div className={`size-4 rounded-md border flex items-center justify-center transition-all ${formData.branchIds.includes(b.id) ? 'bg-primary border-primary text-black' : 'border-border-subtle text-transparent'}`}>
+                                                <CheckCircle2 size={10} strokeWidth={4} />
+                                            </div>
+                                            <span className="text-[9px] font-black uppercase tracking-wider text-text-main truncate">{b.name}</span>
+                                        </label>
+                                    ))}
                                 </div>
                             </div>
                         )}

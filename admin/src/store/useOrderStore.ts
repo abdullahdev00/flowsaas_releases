@@ -36,6 +36,7 @@ interface OrderState {
         permissions: string[];
         categoryAccess: string[];
         deliveryMethodAccess: string[];
+        activeBranchId?: string | null;
     }) => void;
     unsync: (pageId: string) => void;
     updateLocalOrder: (orderId: string, data: any) => void;
@@ -64,7 +65,7 @@ export const useOrderStore = create<OrderState>((set, get) => ({
 
     sync: (pageId, params) => {
         const state = get();
-        const { user, role, permissions, categoryAccess, deliveryMethodAccess } = params;
+        const { user, role, permissions, categoryAccess, deliveryMethodAccess, activeBranchId } = params;
 
         // 0. If there's a pending kill, cancel it
         if (state._killTimeout) {
@@ -80,7 +81,7 @@ export const useOrderStore = create<OrderState>((set, get) => ({
         const safePermsKey = [...safePerms].sort().join(',');
 
         const currentTsMillis = (state.pulseHours === 0) ? (state.currentResetTimestamp?.toMillis() || 0) : 0;
-        const pulseKey = `${role}-${user?.uid}-${safeCats}-${safeMethods}-${safePermsKey}-${state.pulseHours}-${currentTsMillis}`;
+        const pulseKey = `${role}-${user?.uid}-${safeCats}-${safeMethods}-${safePermsKey}-${state.pulseHours}-${currentTsMillis}-${activeBranchId}`;
 
         // Save for potential automated re-sync (on counter reset)
         set({ _lastSyncParams: params });
@@ -208,7 +209,14 @@ export const useOrderStore = create<OrderState>((set, get) => ({
 
         const combinedFilter = logicPart ? and(createdAtFilter, logicPart) : createdAtFilter;
 
-        const constraints: any[] = [combinedFilter, orderBy('createdAt', 'desc')];
+        const constraints: any[] = [combinedFilter];
+
+        // Add Branch Filter
+        if (activeBranchId && activeBranchId !== 'all') {
+            constraints.push(where('branchId', '==', activeBranchId));
+        }
+
+        constraints.push(orderBy('createdAt', 'desc'));
         const q = query(collection(db, 'orders'), ...constraints);
 
         const unsubscribe = onSnapshot(q, (snapshot) => {

@@ -6,6 +6,7 @@ import {
     updateDoc
 } from 'firebase/firestore';
 import { useSearch } from '../context/SearchContext';
+import { useAuth } from '../context/AuthContext';
 import { UtensilsCrossed } from 'lucide-react';
 
 import MenuStats from '../components/menu/MenuStats';
@@ -58,6 +59,7 @@ interface Category {
 
 export default function Menu() {
     const { searchQuery } = useSearch();
+    const { activeBranchId } = useAuth();
     const {
         products: menuItems,
         categories,
@@ -101,9 +103,9 @@ export default function Menu() {
     const [isActionLoading, setIsActionLoading] = useState(false);
 
     useEffect(() => {
-        syncMenu('menu-page');
+        syncMenu('menu-page', activeBranchId);
         return () => unsyncMenu('menu-page');
-    }, [syncMenu, unsyncMenu]);
+    }, [syncMenu, unsyncMenu, activeBranchId]);
 
     const filteredItems = useMemo(() => {
         return menuItems.filter(item => {

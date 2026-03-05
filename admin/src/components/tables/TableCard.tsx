@@ -2,7 +2,8 @@ import { useState } from 'react';
 import { QRCodeSVG } from 'qrcode.react';
 
 import type { Table } from './types';
-import { Eye, EyeOff, Edit2, Trash2, Loader2, Download, Ticket, Check, Copy, FileSignature } from 'lucide-react';
+import { Eye, EyeOff, Edit2, Trash2, Loader2, Download, Ticket, Check, Copy, FileSignature, Globe, Store } from 'lucide-react';
+import { useMenuStore } from '../../store/useMenuStore';
 
 interface TableCardProps {
     table: Table;
@@ -26,11 +27,15 @@ export default function TableCard({
     onDownloadBranded
 }: TableCardProps) {
     const [copied, setCopied] = useState(false);
+    const { branches } = useMenuStore();
     const handleCopy = () => {
         navigator.clipboard.writeText(table.qrUrl);
         setCopied(true);
         setTimeout(() => setCopied(false), 2000);
     };
+
+    const isGlobal = table.branchId === 'all';
+    const branchName = isGlobal ? 'Global' : (branches.find(b => b.id === table.branchId)?.name || 'Local');
 
     return (
         <div className="bg-surface border border-border-subtle rounded-2xl overflow-hidden hover:border-primary/20 transition-all group flex flex-col h-full relative">
@@ -44,6 +49,10 @@ export default function TableCard({
                         <div className="flex gap-1.5 mb-1">
                             <span className={`px-1.5 py-0.5 rounded text-[7px] font-black uppercase border ${table.isActive ? 'bg-green-500/10 text-green-500 border-green-500/20' : 'bg-red-500/10 text-red-500 border-red-500/20'}`}>
                                 {table.isActive ? 'Active' : 'Deactive'}
+                            </span>
+                            <span className={`flex items-center gap-0.5 px-1.5 py-0.5 rounded text-[7px] font-black uppercase border ${isGlobal ? 'bg-primary/10 text-primary border-primary/20' : 'bg-surface-light text-text-muted border-border-subtle'}`}>
+                                {isGlobal ? <Globe size={8} /> : <Store size={8} />}
+                                {branchName}
                             </span>
                         </div>
                         <span className="text-[8px] font-bold text-text-muted uppercase tracking-tight">{table.capacity} Guests Max</span>

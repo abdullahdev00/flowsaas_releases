@@ -18,6 +18,7 @@ import { getAuth, createUserWithEmailAndPassword, signOut } from 'firebase/auth'
 import { firebaseConfig } from '../firebase';
 import ConfirmationModal from '../components/ui/ConfirmationModal';
 import { useAuth } from '../context/AuthContext';
+import { useMenuStore } from '../store/useMenuStore';
 import { useSearch } from '../context/SearchContext';
 import {
     UserPlus,
@@ -44,13 +45,14 @@ const ALL_PAGE_IDS = [
 ];
 
 export default function StaffManagement() {
-    const { role, user, name } = useAuth();
+    const { role, user, name, activeBranchId } = useAuth();
     const { searchQuery } = useSearch();
 
     // State
     const [staffList, setStaffList] = useState<Staff[]>([]);
     const [categories, setCategories] = useState<any[]>([]);
     const [financeAccounts, setFinanceAccounts] = useState<any[]>([]);
+    const { branches } = useMenuStore();
     const [loading, setLoading] = useState(true);
 
     // View Toggle: 'directory' | 'attendance' | 'cash'
@@ -73,8 +75,12 @@ export default function StaffManagement() {
     });
     const [analyticsStaff, setAnalyticsStaff] = useState<Staff | null>(null);
 
+    const { sync: syncMenu, unsync: unsyncMenu } = useMenuStore();
+
     // Fetch Data
     useEffect(() => {
+        syncMenu('staff-page', activeBranchId);
+
         const q = query(collection(db, 'admins'), orderBy('displayName', 'asc'));
         const unsubscribeAdmins = onSnapshot(q, (snapshot) => {
             const list = snapshot.docs.map(doc => ({
@@ -103,17 +109,25 @@ export default function StaffManagement() {
             setFinanceAccounts(list);
         });
 
+
         return () => {
             unsubscribeAdmins();
             unsubscribeCats();
             unsubscribeAccounts();
+            unsyncMenu('staff-page');
         };
-    }, []);
+    }, [activeBranchId, syncMenu, unsyncMenu]);
 
-    // Listen to Attendance for Selected Date
+    // Attendance logic with branch context
     useEffect(() => {
         const dateStr = format(selectedDate, 'yyyy-MM-dd');
-        const q = query(collection(db, 'staff_attendance'), where('date', '==', dateStr));
+        let q;
+
+        if (!activeBranchId || activeBranchId === 'all') {
+            q = query(collection(db, 'staff_attendance'), where('date', '==', dateStr));
+        } else {
+            q = query(collection(db, 'staff_attendance'), where('date', '==', dateStr), where('branchId', '==', activeBranchId));
+        }
 
         const unsubscribe = onSnapshot(q, (snapshot) => {
             const records: Record<string, AttendanceRecord> = {};
@@ -133,7 +147,7 @@ export default function StaffManagement() {
         });
 
         return () => unsubscribe();
-    }, [selectedDate]);
+    }, [selectedDate, activeBranchId]);
 
     // Handlers
     const handleMarkAttendance = async (staff: Staff, status: AttendanceRecord['status']) => {
@@ -155,6 +169,7 @@ export default function StaffManagement() {
                 date: dateStr,
                 month: monthStr,
                 status,
+                branchId: activeBranchId === 'all' ? (staff.branchAccess?.[0] || 'general') : activeBranchId,
                 markedAt: serverTimestamp(),
                 markedBy: name || user?.displayName || user?.email || 'admin'
             };
@@ -242,6 +257,7 @@ export default function StaffManagement() {
                 financeAccountAccess: formData.financeAccountAccess || [],
                 defaultFinanceAccount: formData.defaultFinanceAccount || null,
                 requireOnlineVerification: formData.requireOnlineVerification ?? true,
+                branchAccess: formData.branchAccess || [],
                 updatedAt: serverTimestamp(),
                 createdAt: editingStaff?.createdAt || serverTimestamp()
             };
@@ -253,6 +269,7 @@ export default function StaffManagement() {
                 staffData.canAddDiscount = true;
                 staffData.staffRoleAccess = ['superadmin', 'admin', 'manager', 'general_manager', 'cashier', 'waiter', 'chef', 'rider'];
                 staffData.financeAccountAccess = financeAccounts.map(a => a.id);
+                staffData.branchAccess = branches.map(b => b.id);
                 // Note: defaultFinanceAccount and requireOnlineVerification are kept from formData if any
             }
 
@@ -328,10 +345,15 @@ export default function StaffManagement() {
         setIsModalOpen(true);
     };
 
-    const filteredStaff = staffList.filter(s =>
-        s.displayName?.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        s.email?.toLowerCase().includes(searchQuery.toLowerCase())
-    );
+    const filteredStaff = staffList.filter(s => {
+        const matchesSearch = s.displayName?.toLowerCase().includes(searchQuery.toLowerCase()) ||
+            s.email?.toLowerCase().includes(searchQuery.toLowerCase());
+
+        const matchesBranch = activeBranchId === 'all' ||
+            (s.branchAccess && s.branchAccess.includes(activeBranchId!));
+
+        return matchesSearch && matchesBranch;
+    });
 
     if (role !== 'superadmin' && role !== 'admin' && role !== 'accountant' && !loading) {
         return (
@@ -455,6 +477,7 @@ export default function StaffManagement() {
                 editingStaff={editingStaff}
                 categories={categories}
                 financeAccounts={financeAccounts}
+                branches={branches}
                 onSave={handleSaveStaff}
                 isSubmitting={isSubmitting}
                 currentUserRole={role || undefined}

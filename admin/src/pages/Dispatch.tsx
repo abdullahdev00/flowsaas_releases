@@ -22,7 +22,7 @@ import { useStaffStore, ALL_STAFF_ROLES } from '../store/useStaffStore';
 
 export default function Dispatch() {
     const { searchQuery } = useSearch();
-    const { user, role, permissions, categoryAccess, deliveryMethodAccess, name, canAssignStaff, staffRoleAccess } = useAuth();
+    const { user, role, permissions, categoryAccess, deliveryMethodAccess, name, canAssignStaff, staffRoleAccess, activeBranchId } = useAuth();
 
     const { orders: allOrders, sync, unsync, pulseHours, loading: storeLoading } = useOrderStore();
     const [soundEnabled, setSoundEnabled] = useState(() => localStorage.getItem('dispatch_sound_enabled') !== 'false');
@@ -51,12 +51,12 @@ export default function Dispatch() {
 
     useEffect(() => {
         if (canAssignStaff) {
-            syncStaff('dispatch', ALL_STAFF_ROLES, { canAssignStaff, staffRoleAccess });
+            syncStaff('dispatch', ALL_STAFF_ROLES, { canAssignStaff, staffRoleAccess }, activeBranchId);
             return () => unsyncStaff('dispatch');
         } else {
             console.log("[Dispatch] Staff access denied. Skipping staff listener.");
         }
-    }, [syncStaff, unsyncStaff, canAssignStaff, staffRoleAccess]);
+    }, [syncStaff, unsyncStaff, canAssignStaff, staffRoleAccess, activeBranchId]);
 
     // GLOBAL STORE SYNC
     useEffect(() => {
@@ -65,10 +65,11 @@ export default function Dispatch() {
             role,
             permissions: permissions || [],
             categoryAccess: categoryAccess || [],
-            deliveryMethodAccess: deliveryMethodAccess || []
+            deliveryMethodAccess: deliveryMethodAccess || [],
+            activeBranchId
         });
         return () => unsync('dispatch');
-    }, [user, role, permissions, categoryAccess, deliveryMethodAccess, sync, unsync, pulseHours]);
+    }, [user, role, permissions, categoryAccess, deliveryMethodAccess, sync, unsync, pulseHours, activeBranchId]);
 
 
     // 🔔 Sound Notifications Logic

@@ -1,6 +1,6 @@
 import {
     Search, AlertCircle,
-    Download, Landmark, CheckCircle2
+    Download, Landmark, CheckCircle2, Globe, Store
 } from 'lucide-react';
 import type { FinanceTransaction } from '../../types/finance';
 
@@ -18,6 +18,7 @@ interface LedgerTimelineProps {
     isExporting: boolean;
     exportTarget: FinanceTransaction | null;
     formatValue: (val: number) => string;
+    branches: any[];
 }
 
 export default function LedgerTimeline({
@@ -33,7 +34,8 @@ export default function LedgerTimeline({
     isSaving,
     isExporting,
     exportTarget,
-    formatValue
+    formatValue,
+    branches
 }: LedgerTimelineProps) {
 
     const filteredTransactions = transactions.filter(tx => {
@@ -105,7 +107,25 @@ export default function LedgerTimeline({
                                 <td className="px-6 py-4">
                                     <div className="flex flex-col">
                                         <span className="text-[11px] font-black text-text-main uppercase tracking-tight">{tx.entityName || tx.description || 'General GL'}</span>
-                                        <span className="text-[8px] font-black text-text-muted uppercase tracking-widest opacity-40">{tx.category}</span>
+                                        <div className="flex items-center gap-2">
+                                            <span className="text-[8px] font-black text-text-muted uppercase tracking-widest opacity-40">{tx.category}</span>
+                                            {/* Branch Badge */}
+                                            <div className="flex items-center gap-1 px-1 py-0.5 bg-surface-dark border border-border-subtle rounded-md">
+                                                {tx.branchId === 'all' || tx.branchIds?.includes('all') ? (
+                                                    <>
+                                                        <Globe size={8} className="text-primary" />
+                                                        <span className="text-[7px] font-black text-primary uppercase tracking-tighter">Global</span>
+                                                    </>
+                                                ) : (
+                                                    <>
+                                                        <Store size={8} className="text-text-muted" />
+                                                        <span className="text-[7px] font-black text-text-muted uppercase tracking-tighter truncate max-w-[50px]">
+                                                            {branches.find(b => b.id === tx.branchId || tx.branchIds?.[0])?.name || 'Local'}
+                                                        </span>
+                                                    </>
+                                                )}
+                                            </div>
+                                        </div>
                                     </div>
                                 </td>
                                 <td className="px-6 py-4">

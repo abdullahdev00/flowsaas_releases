@@ -11,6 +11,9 @@ interface AuthContextType {
     categoryAccess: string[];
     deliveryMethodAccess: string[];
     financeAccountAccess: string[];
+    branchAccess: string[];
+    activeBranchId: string | null;
+    setActiveBranchId: (id: string) => void;
     loading: boolean;
     name: string | null;
     walletBalance: number;
@@ -32,6 +35,9 @@ const AuthContext = createContext<AuthContextType>({
     categoryAccess: [],
     deliveryMethodAccess: [],
     financeAccountAccess: [],
+    branchAccess: [],
+    activeBranchId: null,
+    setActiveBranchId: () => { },
     loading: true,
     name: null,
     walletBalance: 0,
@@ -55,6 +61,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const [categoryAccess, setCategoryAccess] = useState<string[]>([]);
     const [deliveryMethodAccess, setDeliveryMethodAccess] = useState<string[]>([]);
     const [financeAccountAccess, setFinanceAccountAccess] = useState<string[]>([]);
+    const [branchAccess, setBranchAccess] = useState<string[]>([]);
+    const [activeBranchId, setActiveBranchIdState] = useState<string | null>(localStorage.getItem('activeBranchId'));
     const [loading, setLoading] = useState(true);
     const [name, setName] = useState<string | null>(null);
     const [walletBalance, setWalletBalance] = useState(0);
@@ -66,6 +74,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const [staffRoleAccess, setStaffRoleAccess] = useState<string[]>([]);
     const [defaultFinanceAccount, setDefaultFinanceAccount] = useState<string | null>(null);
     const [requireOnlineVerification, setRequireOnlineVerification] = useState(true);
+
+    const setActiveBranchId = (id: string) => {
+        localStorage.setItem('activeBranchId', id);
+        setActiveBranchIdState(id);
+    };
 
     useEffect(() => {
         let authUnsubscribe: () => void;
@@ -95,12 +108,26 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
                         const nextDeliveryMethodAccess = data.deliveryMethodAccess || [];
                         const nextStaffRoleAccess = data.staffRoleAccess || [];
                         const nextFinanceAccountAccess = data.financeAccountAccess || [];
+                        const nextBranchAccess = data.branchAccess || [];
 
                         if (!isDeepEqual(permissions, nextPermissions)) setPermissions(nextPermissions);
                         if (!isDeepEqual(categoryAccess, nextCategoryAccess)) setCategoryAccess(nextCategoryAccess);
                         if (!isDeepEqual(deliveryMethodAccess, nextDeliveryMethodAccess)) setDeliveryMethodAccess(nextDeliveryMethodAccess);
                         if (!isDeepEqual(staffRoleAccess, nextStaffRoleAccess)) setStaffRoleAccess(nextStaffRoleAccess);
                         if (!isDeepEqual(financeAccountAccess, nextFinanceAccountAccess)) setFinanceAccountAccess(nextFinanceAccountAccess);
+                        if (!isDeepEqual(branchAccess, nextBranchAccess)) setBranchAccess(nextBranchAccess);
+
+                        // If the currently selected branch is no longer in the user's access list, reset it.
+                        // Superadmins can access 'all' or any specific branch.
+                        if (nextRole === 'superadmin') {
+                            if (!activeBranchId && nextBranchAccess.length > 0) {
+                                setActiveBranchId('all');
+                            }
+                        } else {
+                            if (nextBranchAccess.length > 0 && (!activeBranchId || !nextBranchAccess.includes(activeBranchId) || activeBranchId === 'all')) {
+                                setActiveBranchId(nextBranchAccess[0]);
+                            }
+                        }
 
                         const nextName = data.displayName || data.name || currentUser.displayName || 'Admin';
                         setName(nextName);
@@ -136,6 +163,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
                                 setCategoryAccess([]);
                                 setDeliveryMethodAccess([]);
                                 setFinanceAccountAccess([]);
+                                setBranchAccess([]);
                                 setName(currentUser.displayName || 'Superadmin');
                                 setCanAssignStaff(true);
                                 setCanEditOrder(true);
@@ -151,6 +179,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
                                 setCategoryAccess([]);
                                 setDeliveryMethodAccess([]);
                                 setFinanceAccountAccess([]);
+                                setBranchAccess([]);
                                 setCanEditOrder(false);
                                 setCanAddDiscount(false);
                                 setWalletBalance(0);
@@ -174,6 +203,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
                 setCategoryAccess([]);
                 setDeliveryMethodAccess([]);
                 setFinanceAccountAccess([]);
+                setBranchAccess([]);
                 setName(null);
                 setWalletBalance(0);
                 setShiftStart(null);
@@ -193,9 +223,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
     return (
         <AuthContext.Provider value={{
-            user, isAdmin, role, permissions, categoryAccess, deliveryMethodAccess, financeAccountAccess,
-            loading, name, walletBalance, shiftStart, shiftEnd, canAssignStaff, canEditOrder, canAddDiscount, staffRoleAccess,
-            defaultFinanceAccount, requireOnlineVerification
+            user, isAdmin, role, permissions, categoryAccess, deliveryMethodAccess, financeAccountAccess, branchAccess,
+            activeBranchId, setActiveBranchId, loading, name, walletBalance, shiftStart, shiftEnd, canAssignStaff,
+            canEditOrder, canAddDiscount, staffRoleAccess, defaultFinanceAccount, requireOnlineVerification
         }}>
             {children}
         </AuthContext.Provider>

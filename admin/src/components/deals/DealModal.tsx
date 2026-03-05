@@ -1,8 +1,10 @@
 import { useState, useEffect, useRef, type FormEvent } from 'react';
 import { db } from '../../firebase';
-import { collection, addDoc, updateDoc, doc, serverTimestamp, getDocs } from 'firebase/firestore';
+import { collection, addDoc, updateDoc, doc, serverTimestamp, getDocs, query, where } from 'firebase/firestore';
 import { X, Gift, Minus, Plus, Image, CheckCircle2, DollarSign, Link, Trash2, Search } from 'lucide-react';
 import { uploadToFirebase } from '../../utils/firebaseStorage';
+import { useAuth } from '../../context/AuthContext';
+import { useMenuStore } from '../../store/useMenuStore';
 
 interface DealModalProps {
     onClose: () => void;
@@ -27,6 +29,7 @@ interface Product {
 }
 
 export default function DealModal({ onClose, editingDeal }: DealModalProps) {
+    const { activeBranchId } = useAuth();
     const [loading, setLoading] = useState(false);
     const [products, setProducts] = useState<Product[]>([]);
 
@@ -47,13 +50,18 @@ export default function DealModal({ onClose, editingDeal }: DealModalProps) {
             isFree?: boolean;
             variantLabel?: string;
             variantId?: string;
-        }[]
+        }[],
+        branchIds: editingDeal?.branchIds || (editingDeal?.branchId ? [editingDeal.branchId] : (activeBranchId === 'all' ? [] : [activeBranchId])),
+        showOnAllBranches: editingDeal
+            ? ((editingDeal.branchIds || []).includes('all') || editingDeal.branchId === 'all')
+            : true
     });
 
     const [searchTerm, setSearchTerm] = useState('');
     const [isSelectionCollapsed, setIsSelectionCollapsed] = useState(false);
     const [isIncludedCollapsed, setIsIncludedCollapsed] = useState(false);
     const [productsLoading, setProductsLoading] = useState(true);
+    const { branches } = useMenuStore();
 
     // Simple session-level cache for products
     const PRODUCTS_CACHE_KEY = 'admin_products_cache';
@@ -69,7 +77,13 @@ export default function DealModal({ onClose, editingDeal }: DealModalProps) {
                     setProductsLoading(false);
                 }
 
-                const querySnapshot = await getDocs(collection(db, 'products'));
+                let q = collection(db, 'products');
+                const branchToUse = activeBranchId;
+                if (branchToUse && branchToUse !== 'all') {
+                    q = query(q, where('branchIds', 'array-contains', branchToUse)) as any;
+                }
+
+                const querySnapshot = await getDocs(q);
                 const productsData = querySnapshot.docs.map(doc => ({
                     id: doc.id,
                     title: doc.data().title || '',
@@ -217,9 +231,22 @@ export default function DealModal({ onClose, editingDeal }: DealModalProps) {
         setLoading(true);
 
         try {
+            const dataToSave = { ...formData };
+            delete (dataToSave as any).showOnAllBranches;
+
+            if (formData.showOnAllBranches) {
+                dataToSave.branchIds = ['all'];
+            }
+
+            if (dataToSave.branchIds.length === 0) {
+                alert("Please select at least one branch for this deal.");
+                setLoading(false);
+                return;
+            }
+
             const dealData = {
-                ...formData,
-                updatedAt: serverTimestamp()
+                ...dataToSave,
+                updatedAt: serverTimestamp(),
             };
 
             if (editingDeal) {
@@ -610,6 +637,51 @@ export default function DealModal({ onClose, editingDeal }: DealModalProps) {
                                     <span className="ms-3 text-[10px] font-black text-text-muted uppercase tracking-widest">Active Status</span>
                                 </label>
                             </div>
+
+                            <div className="space-y-4">
+                                <div className="flex items-center justify-between bg-surface-lighter p-3 rounded-xl border border-border-subtle">
+                                    <div className="flex flex-col gap-0.5">
+                                        <label className="text-[10px] font-black text-text-main uppercase tracking-widest leading-none">Show on All Branches</label>
+                                        <p className="text-[9px] text-text-muted font-bold uppercase tracking-tighter">Will be visible at every location</p>
+                                    </div>
+                                    <label className="inline-flex items-center cursor-pointer">
+                                        <input
+                                            type="checkbox"
+                                            className="sr-only peer"
+                                            checked={formData.showOnAllBranches}
+                                            onChange={e => setFormData({ ...formData, showOnAllBranches: e.target.checked })}
+                                        />
+                                        <div className="relative w-9 h-5 bg-border-subtle peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:start-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-primary"></div>
+                                    </label>
+                                </div>
+
+                                {!formData.showOnAllBranches && (
+                                    <div className="space-y-2 animate-in fade-in slide-in-from-top-2 duration-300">
+                                        <label className="text-[10px] font-bold text-text-muted uppercase tracking-widest ml-1 text-primary">Target Branches</label>
+                                        <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 mt-1 max-h-40 overflow-y-auto no-scrollbar p-1">
+                                            {branches.map(b => (
+                                                <label key={b.id} className={`flex items-center gap-2 p-3 bg-surface-lighter border rounded-xl cursor-pointer hover:border-primary/50 transition-all ${formData.branchIds.includes(b.id) ? 'border-primary bg-primary/5' : 'border-border-subtle'} `}>
+                                                    <input
+                                                        type="checkbox"
+                                                        className="sr-only"
+                                                        checked={formData.branchIds.includes(b.id)}
+                                                        onChange={(e) => {
+                                                            const newIds = e.target.checked
+                                                                ? [...formData.branchIds, b.id]
+                                                                : formData.branchIds.filter((id: string) => id !== b.id);
+                                                            setFormData({ ...formData, branchIds: newIds });
+                                                        }}
+                                                    />
+                                                    <div className={`size-3.5 rounded border flex items-center justify-center transition-all ${formData.branchIds.includes(b.id) ? 'bg-primary border-primary' : 'bg-surface border-border-subtle'} `}>
+                                                        {formData.branchIds.includes(b.id) && <X size={10} className="text-black rotate-45" />}
+                                                    </div>
+                                                    <span className="text-[10px] font-bold text-text-main uppercase tracking-tight line-clamp-1">{b.name}</span>
+                                                </label>
+                                            ))}
+                                        </div>
+                                    </div>
+                                )}
+                            </div>
                         </div>
 
                         <div className="flex gap-3 pt-4">
@@ -622,7 +694,7 @@ export default function DealModal({ onClose, editingDeal }: DealModalProps) {
                             </button>
                             <button
                                 type="submit"
-                                disabled={loading}
+                                disabled={loading || (activeBranchId === 'all' && formData.branchIds.length === 0)}
                                 className="flex-[2] py-4 bg-primary text-black font-black rounded-2xl shadow-xl shadow-primary/20 hover:scale-[1.02] active:scale-[0.98] transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
                             >
                                 {loading ? (
@@ -630,7 +702,9 @@ export default function DealModal({ onClose, editingDeal }: DealModalProps) {
                                 ) : (
                                     <CheckCircle2 className="w-5 h-5" />
                                 )}
-                                <span className="uppercase tracking-widest text-sm">{editingDeal ? 'Update Master Deal' : 'Publish Master Deal'}</span>
+                                <span className="uppercase tracking-widest text-sm">
+                                    {(activeBranchId === 'all' && formData.branchIds.length === 0) ? 'Select Branch' : (editingDeal ? 'Update Master Deal' : 'Publish Master Deal')}
+                                </span>
                             </button>
                         </div>
                     </div>

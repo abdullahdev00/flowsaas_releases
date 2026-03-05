@@ -12,8 +12,11 @@ import {
     ChevronDown,
     ExternalLink,
     BookOpen,
-    HandCoins
+    HandCoins,
+    Store,
+    Globe
 } from 'lucide-react';
+import { useMenuStore } from '../../store/useMenuStore';
 
 interface OrderListItemProps {
     order: any;
@@ -77,7 +80,9 @@ const getNextStatus = (currentStatus: string, deliveryMethod: string, paymentMet
 };
 
 const OrderListItem = memo(({ order, onStatusChange, onViewDetails }: OrderListItemProps) => {
-    const { id, items, deliveryMethod, status, total, createdAt, source, processedBy, paymentMethod } = order;
+    const { id, items, deliveryMethod, status, total, createdAt, source, processedBy, paymentMethod, branchId } = order;
+    const branches = useMenuStore(state => state.branches);
+    const branchName = branchId === 'all' ? 'Global' : (branches.find(b => b.id === branchId)?.name || branchId || 'Main');
 
     const styles = getStatusStyles(status);
     const orderDate = createdAt?.seconds ? new Date(createdAt.seconds * 1000) : new Date();
@@ -113,16 +118,22 @@ const OrderListItem = memo(({ order, onStatusChange, onViewDetails }: OrderListI
                 <span className={`font-mono font-black text-[13px] tracking-[0.2em] ${status === 'pending' ? 'text-primary' : 'text-text-muted'}`}>
                     #{order.orderNumber ? order.orderNumber.toString().padStart(3, '0') : id.slice(-4).toUpperCase()}
                 </span>
-                {order.taxSyncStatus && (
-                    <div
-                        title={order.taxSyncStatus === 'failed' ? order.taxSyncError : ''}
-                        className={`px-1.5 py-0.5 rounded-md text-[7px] font-black uppercase tracking-tighter border ${order.taxSyncStatus === 'synced' ? 'bg-green-500/10 text-green-500 border-green-500/20' :
-                            order.taxSyncStatus === 'failed' ? 'bg-red-500/10 text-red-500 border-red-500/20 cursor-help' :
-                                'bg-orange-500/10 text-orange-400 border-orange-500/20 animate-pulse'
-                            }`}>
-                        {order.taxSyncStatus === 'synced' ? 'Tax OK' : order.taxSyncStatus === 'failed' ? 'Tax Fail' : 'Tax Sync'}
+                <div className="flex flex-col gap-1 mt-1">
+                    <div className="flex items-center gap-1 text-[7px] font-black text-primary uppercase tracking-tighter leading-none">
+                        {branchId === 'all' ? <Globe size={8} /> : <Store size={8} />}
+                        {branchName}
                     </div>
-                )}
+                    {order.taxSyncStatus && (
+                        <div
+                            title={order.taxSyncStatus === 'failed' ? order.taxSyncError : ''}
+                            className={`px-1.5 py-0.5 rounded-md text-[7px] font-black uppercase tracking-tighter border ${order.taxSyncStatus === 'synced' ? 'bg-green-500/10 text-green-500 border-green-500/20' :
+                                order.taxSyncStatus === 'failed' ? 'bg-red-500/10 text-red-500 border-red-500/20 cursor-help' :
+                                    'bg-orange-500/10 text-orange-400 border-orange-500/20 animate-pulse'
+                                }`}>
+                            {order.taxSyncStatus === 'synced' ? 'Tax OK' : order.taxSyncStatus === 'failed' ? 'Tax Fail' : 'Tax Sync'}
+                        </div>
+                    )}
+                </div>
             </div>
 
             {/* 2. Client Profile & Financials */}

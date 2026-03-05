@@ -201,7 +201,7 @@ const SETTINGS_LS_KEY = 'restaurant_settings_cache';
 const DAYS_LIST = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'] as const;
 
 export default function Settings() {
-    const { role } = useAuth();
+    const { role, activeBranchId } = useAuth();
     const { branding: globalBranding, features: globalFeatures } = useConfig();
     const [features, setFeatures] = useState<Features>(globalFeatures);
     const [settings, setSettings] = useState<RestaurantSettings>(() => {
@@ -322,7 +322,7 @@ export default function Settings() {
             // 1. Perform Batch Analytics Sync (Shift Closing)
             if (params.generateReport) {
                 const { recalculateAnalyticsForRange } = await import('../utils/analytics_vault');
-                await recalculateAnalyticsForRange(startTime, endTime, dateKey);
+                await recalculateAnalyticsForRange(startTime, endTime, dateKey, true, activeBranchId || 'all');
             }
 
             // 2. Reset Counter if toggled

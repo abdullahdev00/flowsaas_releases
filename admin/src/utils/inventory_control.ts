@@ -3,6 +3,10 @@ import {
     doc,
     increment,
     runTransaction,
+    query,
+    where,
+    getDocs,
+    collection
 } from 'firebase/firestore';
 
 export interface InventoryLog {
@@ -19,92 +23,120 @@ export interface InventoryLog {
  */
 export async function processOrderInventory(order: any) {
     try {
+        if (!order || !order.id || !order.items) return;
+
+        // --- PRE-FETCHING (OUTSIDE TRANSACTION) ---
+
+        // 1. Get all Product Data related to the order
+        const productIds = Array.from(new Set(order.items.map((i: any) => i.id))) as string[];
+        const productSnapshots = await Promise.all(productIds.map(id => getDocs(query(collection(db, 'products'), where('__name__', '==', id)))));
+        const productDataMap: Record<string, any> = {};
+        productSnapshots.forEach(snap => {
+            if (!snap.empty) productDataMap[snap.docs[0].id] = snap.docs[0].data();
+        });
+
+        // 2. Identify all Inventory IDs (Template IDs) needed
+        const templateInventoryIds = new Set<string>();
+        for (const item of order.items) {
+            const pData = productDataMap[item.id];
+            if (!pData) continue;
+
+            let config = pData.inventoryConfig;
+            const variantId = item.variantId || item.selectedVariant?.id;
+            if (variantId && pData.variants) {
+                const v = pData.variants.find((v: any) => v.id === variantId);
+                if (v?.inventoryConfig && v.inventoryConfig.mode !== 'none') config = v.inventoryConfig;
+            }
+
+            if (!config) continue;
+            if (config.mode === 'ready' && config.readyItemId) templateInventoryIds.add(config.readyItemId);
+            if (config.mode === 'recipe' && config.recipe) {
+                config.recipe.forEach((r: any) => templateInventoryIds.add(r.ingredientId));
+            }
+        }
+
+        // 3. Fetch all Template Inventory Items
+        const templateInventoryMap: Record<string, any> = {};
+        if (templateInventoryIds.size > 0) {
+            const ids = Array.from(templateInventoryIds);
+            // Fetch in chunks or individuals
+            await Promise.all(ids.map(async (id) => {
+                const snap = await getDocs(query(collection(db, 'inventory'), where('__name__', '==', id)));
+                if (!snap.empty) templateInventoryMap[id] = snap.docs[0].data();
+            }));
+        }
+
+        // 4. Resolve Local Swaps (Branch-Specific Assets)
+        const orderBranchId = order.branchId || '';
+        const localSwapMap: Record<string, string> = {}; // templateId -> localId
+        const allInventoryRefsMap: Record<string, any> = {}; // finalId -> ref
+
+        if (orderBranchId && orderBranchId !== 'all' && Object.keys(templateInventoryMap).length > 0) {
+            const namesToResolve = Array.from(new Set(Object.values(templateInventoryMap).map(inv => inv.name)));
+            if (namesToResolve.length > 0) {
+                const localQ = query(
+                    collection(db, 'inventory'),
+                    where('name', 'in', namesToResolve)
+                );
+                const localSnap = await getDocs(localQ);
+
+                localSnap.forEach(doc => {
+                    const data = doc.data();
+                    const belongsToOrderBranch = data.branchId === orderBranchId || (data.branchIds && data.branchIds.includes(orderBranchId));
+                    if (belongsToOrderBranch) {
+                        const template = Object.entries(templateInventoryMap).find(([, tData]) => tData.name === data.name);
+                        if (template) {
+                            localSwapMap[template[0]] = doc.id;
+                            allInventoryRefsMap[doc.id] = doc.ref;
+                        }
+                    }
+                });
+            }
+        }
+
+        for (const tid of Array.from(templateInventoryIds)) {
+            const finalId = localSwapMap[tid] || tid;
+            if (!allInventoryRefsMap[finalId]) {
+                allInventoryRefsMap[finalId] = doc(db, 'inventory', finalId);
+            }
+        }
+
+        // --- STEP 4: TRANSACTION ---
         await runTransaction(db, async (transaction) => {
             const orderRef = doc(db, 'orders', order.id);
             const orderDoc = await transaction.get(orderRef);
-
             if (!orderDoc.exists()) return;
 
-            const currentData = orderDoc.data();
-            // Check if there are ANY items where (quantity > deductedQuantity)
-            const hasPendingQuantity = currentData.items?.some((item: any) => {
+            const currentOrderData = orderDoc.data();
+            const items = [...(currentOrderData.items || [])];
+            let hasChanges = false;
+
+            const inventoryUpdates: Record<string, { quantityChange: number, stockOutChange: number }> = {};
+            const productUpdates: Record<string, any> = {};
+
+            const productRefs: Record<string, any> = {};
+            for (const id of productIds) {
+                const ref = doc(db, 'products', id as string);
+                productRefs[id] = ref;
+                const snap = await transaction.get(ref);
+                if (snap.exists()) productDataMap[id] = snap.data();
+            }
+
+            const finalInventoryIds = Array.from(new Set(Object.keys(allInventoryRefsMap))) as string[];
+            for (const id of finalInventoryIds) {
+                const snap = await transaction.get(allInventoryRefsMap[id as string]);
+                if (snap.exists()) templateInventoryMap[id] = snap.data();
+            }
+
+            for (let i = 0; i < items.length; i++) {
+                const item = items[i];
                 const currentQty = item.quantity || 0;
                 const deductedQty = item.deductedQuantity || 0;
-                return currentQty > deductedQty;
-            });
+                const delta = currentQty - deductedQty;
 
-            if (!hasPendingQuantity) {
-                console.log(`[Inventory] Skipping order ${order.id} - all quantities already deducted.`);
-                return;
-            }
-
-            // --- STEP 1: READ ALL NECESSARY DOCUMENTS ---
-
-            // A. Get all Product Data
-            const productDocsMap: Record<string, any> = {};
-            const productRefsMap: Record<string, any> = {};
-            for (const item of order.items) {
-                if (!productDocsMap[item.id]) {
-                    const pRef = doc(db, 'products', item.id);
-                    const pDoc = await transaction.get(pRef);
-                    if (pDoc.exists()) {
-                        productDocsMap[item.id] = pDoc.data();
-                        productRefsMap[item.id] = pRef;
-                    }
-                }
-            }
-
-            // B. Look ahead to find all Inventory IDs we need to read
-            const inventoryIdsToRead = new Set<string>();
-            for (const item of order.items) {
-                const pData = productDocsMap[item.id];
-                if (!pData) continue;
-
-                let config = pData.inventoryConfig;
-                const variantId = item.variantId || item.selectedVariant?.id;
-
-                if (variantId && pData.variants) {
-                    const v = pData.variants.find((v: any) => v.id === variantId);
-                    if (v?.inventoryConfig && v.inventoryConfig.mode !== 'none') config = v.inventoryConfig;
-                }
-
-                if (!config) continue;
-                if (config.mode === 'ready' && config.readyItemId) inventoryIdsToRead.add(config.readyItemId);
-                if (config.mode === 'recipe' && config.recipe) {
-                    config.recipe.forEach((r: any) => inventoryIdsToRead.add(r.ingredientId));
-                }
-            }
-
-            // C. Read all Inventory Assets
-            const inventoryDocsMap: Record<string, any> = {};
-            const inventoryRefsMap: Record<string, any> = {};
-            for (const invId of Array.from(inventoryIdsToRead)) {
-                if (!inventoryDocsMap[invId]) {
-                    const invRef = doc(db, 'inventory', invId);
-                    const invDoc = await transaction.get(invRef);
-                    if (invDoc.exists()) {
-                        inventoryDocsMap[invId] = invDoc.data();
-                        inventoryRefsMap[invId] = invRef;
-                    }
-                }
-            }
-
-            // --- STEP 2: CALCULATE UPDATES IN MEMORY ---
-
-            const productUpdates: Record<string, any> = {};
-            const inventoryUpdates: Record<string, { quantityChange: number, stockOutChange: number }> = {};
-
-            for (let i = 0; i < order.items.length; i++) {
-                const item = order.items[i];
-
-                const currentQty = item.quantity || 1;
-                const alreadyDeducted = item.deductedQuantity || 0;
-                const delta = currentQty - alreadyDeducted;
-
-                // SKIP if no new quantity to deduct
                 if (delta <= 0) continue;
 
-                const pData = productUpdates[item.id] || productDocsMap[item.id];
+                const pData = productUpdates[item.id] || productDataMap[item.id];
                 if (!pData) continue;
 
                 let config = pData.inventoryConfig;
@@ -113,122 +145,85 @@ export async function processOrderInventory(order: any) {
 
                 if (variantId && pData.variants) {
                     activeVariant = pData.variants.find((v: any) => v.id === variantId);
-                    if (activeVariant?.inventoryConfig && activeVariant.inventoryConfig.mode !== 'none') {
-                        config = activeVariant.inventoryConfig;
-                    }
+                    if (activeVariant?.inventoryConfig && activeVariant.inventoryConfig.mode !== 'none') config = activeVariant.inventoryConfig;
                 }
 
                 if (!config || config.mode === 'none') {
-                    // Even if no stock mode, we mark it processed so we don't check again
-                    order.items[i].inventoryDeducted = true;
+                    items[i].deductedQuantity = currentQty;
+                    items[i].inventoryDeducted = true;
+                    hasChanges = true;
                     continue;
                 }
-
-                const itemQty = delta; // We only deduct the new additional amount
 
                 if (config.mode === 'stock' || config.mode === 'ready') {
                     let isNowAvailable = true;
                     let nextStock = config.currentStock || 0;
 
                     if (config.mode === 'ready' && config.readyItemId) {
-                        const invDoc = inventoryDocsMap[config.readyItemId];
+                        const finalInvId = localSwapMap[config.readyItemId] || config.readyItemId;
+                        const invDoc = templateInventoryMap[finalInvId];
                         if (invDoc) {
-                            const currentChanges = inventoryUpdates[config.readyItemId] || { quantityChange: 0, stockOutChange: 0 };
-                            const calculatedQty = (invDoc.quantity || 0) + currentChanges.quantityChange - itemQty;
-
-                            inventoryUpdates[config.readyItemId] = {
-                                quantityChange: currentChanges.quantityChange - itemQty,
-                                stockOutChange: currentChanges.stockOutChange + itemQty
+                            const cur = inventoryUpdates[finalInvId] || { quantityChange: 0, stockOutChange: 0 };
+                            const calculatedQty = (invDoc.quantity || 0) + cur.quantityChange - delta;
+                            inventoryUpdates[finalInvId] = {
+                                quantityChange: cur.quantityChange - delta,
+                                stockOutChange: cur.stockOutChange + delta
                             };
                             isNowAvailable = calculatedQty > 0;
                         }
                     } else {
-                        nextStock = Math.max(0, (config.currentStock || 0) - itemQty);
+                        nextStock = Math.max(0, (config.currentStock || 0) - delta);
                         isNowAvailable = nextStock > 0;
-                        // Update local config ref so subsequent items in same order see updated stock
                         config.currentStock = nextStock;
                     }
 
                     if (activeVariant) {
-                        const newVariants = pData.variants.map((v: any) => {
+                        const newVariants = (productUpdates[item.id]?.variants || pData.variants).map((v: any) => {
                             if (v.id === activeVariant.id) {
-                                return {
-                                    ...v,
-                                    isAvailable: isNowAvailable,
-                                    inventoryConfig: { ...v.inventoryConfig, currentStock: nextStock }
-                                };
+                                return { ...v, isAvailable: isNowAvailable, inventoryConfig: { ...v.inventoryConfig, currentStock: nextStock } };
                             }
                             return v;
                         });
-
-                        const anyVariantAvailable = newVariants.some((v: any) => v.isAvailable);
-
-                        productUpdates[item.id] = {
-                            ...pData,
-                            variants: newVariants,
-                            isAvailable: pData.isAvailable && anyVariantAvailable
-                        };
+                        productUpdates[item.id] = { ...pData, variants: newVariants, isAvailable: pData.isAvailable && newVariants.some((v: any) => v.isAvailable) };
                     } else {
-                        productUpdates[item.id] = {
-                            ...pData,
-                            isAvailable: isNowAvailable,
-                            inventoryConfig: { ...pData.inventoryConfig, currentStock: nextStock }
+                        productUpdates[item.id] = { ...pData, isAvailable: isNowAvailable, inventoryConfig: { ...pData.inventoryConfig, currentStock: nextStock } };
+                    }
+                } else if (config.mode === 'recipe' && config.recipe) {
+                    for (const ing of config.recipe) {
+                        const finalInvId = localSwapMap[ing.ingredientId] || ing.ingredientId;
+                        const cur = inventoryUpdates[finalInvId] || { quantityChange: 0, stockOutChange: 0 };
+                        const deduction = Number(ing.quantity) * delta;
+                        inventoryUpdates[finalInvId] = {
+                            quantityChange: cur.quantityChange - deduction,
+                            stockOutChange: cur.stockOutChange + deduction
                         };
                     }
                 }
-                else if (config.mode === 'recipe' && config.recipe) {
-                    for (const ingredient of config.recipe) {
-                        if (inventoryRefsMap[ingredient.ingredientId]) {
-                            const deduction = ingredient.quantity * itemQty;
-                            const current = inventoryUpdates[ingredient.ingredientId] || { quantityChange: 0, stockOutChange: 0 };
-                            inventoryUpdates[ingredient.ingredientId] = {
-                                quantityChange: current.quantityChange - deduction,
-                                stockOutChange: current.stockOutChange + deduction
-                            };
-                        }
-                    }
-                }
 
-                // UPDATE ITEM TRACKING
-                order.items[i].deductedQuantity = currentQty;
-                order.items[i].inventoryDeducted = true; // Legacy support
-                order.items[i].inventoryDeductedAt = new Date();
+                items[i].deductedQuantity = currentQty;
+                items[i].inventoryDeducted = true;
+                items[i].inventoryDeductedAt = new Date();
+                hasChanges = true;
             }
 
-            // --- STEP 3: PERFORM ALL WRITES ---
+            if (!hasChanges) return;
 
-            // Update Products
-            for (const [id, data] of Object.entries(productUpdates)) {
-                transaction.update(productRefsMap[id], data);
-            }
-
-            // Update Inventory Assets
+            for (const [id, data] of Object.entries(productUpdates)) transaction.update(productRefs[id], data);
             for (const [id, changes] of Object.entries(inventoryUpdates)) {
-                // Ensure we are not writing NaN or invalid values
-                const qtyChange = changes.quantityChange || 0;
-                const stockOutChange = changes.stockOutChange || 0;
-
-                if (qtyChange === 0 && stockOutChange === 0) continue;
-
-                transaction.update(inventoryRefsMap[id], {
-                    quantity: increment(qtyChange),
-                    stockOut: increment(stockOutChange),
+                if (changes.quantityChange === 0 && changes.stockOutChange === 0) continue;
+                transaction.update(allInventoryRefsMap[id], {
+                    quantity: increment(changes.quantityChange),
+                    stockOut: increment(changes.stockOutChange),
                     updatedAt: new Date()
                 });
             }
-
-            // Mark order as processed and update items with their deduction status
-            transaction.update(orderRef, {
-                items: order.items, // Crucial: save the inventoryDeducted flag on items
-                inventoryProcessed: true,
-                inventoryProcessedAt: new Date()
-            });
+            transaction.update(orderRef, { items, inventoryProcessed: true, inventoryProcessedAt: new Date() });
         });
 
-        console.log(`[Inventory] Successfully processed stock for order ${order.id}`);
+        console.log(`[Inventory] Deducted stock for order ${order.id}`);
         return { success: true };
     } catch (error) {
-        console.error(`[Inventory] Error processing order ${order.id}:`, error);
+        console.error(`[Inventory] Deduction failed for order ${order.id}:`, error);
         throw error;
     }
 }

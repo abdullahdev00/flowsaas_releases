@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import { db } from '../firebase';
 import {
     collection,
+    query,
     onSnapshot,
     getDocs,
     type Unsubscribe
@@ -19,8 +20,8 @@ interface InventoryState {
 
     // Actions
     setRealtimeEnabled: (enabled: boolean) => void;
-    fetchInventoryValuation: () => Promise<void>;
-    startSync: () => void;
+    fetchInventoryValuation: (branchId?: string | null) => Promise<void>;
+    startSync: (branchId?: string | null) => void;
     stopSync: () => void;
 }
 
@@ -40,12 +41,19 @@ export const useInventoryStore = create<InventoryState>((set, get) => ({
         startSync();
     },
 
-    fetchInventoryValuation: async () => {
+    fetchInventoryValuation: async (branchId = null) => {
         set({ loading: true });
         try {
-            const snapshot = await getDocs(collection(db, 'inventory'));
+            const q = query(collection(db, 'inventory'));
+            const snapshot = await getDocs(q);
             const total = snapshot.docs.reduce((sum, doc) => {
                 const data = doc.data();
+                if (branchId && branchId !== 'all') {
+                    const itemBranchId = data.branchId || '';
+                    const itemBranchIds = data.branchIds || [];
+                    const belongsToBranch = itemBranchId === branchId || itemBranchIds.includes(branchId);
+                    if (!belongsToBranch) return sum;
+                }
                 return sum + ((data.quantity || 0) * (data.unitCost || 0));
             }, 0);
             set({ inventoryValuation: total, lastInventoryRefresh: new Date(), loading: false });
@@ -54,18 +62,26 @@ export const useInventoryStore = create<InventoryState>((set, get) => ({
         }
     },
 
-    startSync: () => {
+    startSync: (branchId = null) => {
         const { isRealtimeEnabled, stopSync, _unsubscribe } = get();
         if (_unsubscribe) stopSync();
 
         if (!isRealtimeEnabled) {
-            get().fetchInventoryValuation();
+            get().fetchInventoryValuation(branchId);
             return;
         }
 
-        const unsub = onSnapshot(collection(db, 'inventory'), (snap) => {
+        const q = query(collection(db, 'inventory'));
+
+        const unsub = onSnapshot(q, (snap) => {
             const total = snap.docs.reduce((sum, doc) => {
                 const data = doc.data();
+                if (branchId && branchId !== 'all') {
+                    const itemBranchId = data.branchId || '';
+                    const itemBranchIds = data.branchIds || [];
+                    const belongsToBranch = itemBranchId === branchId || itemBranchIds.includes(branchId);
+                    if (!belongsToBranch) return sum;
+                }
                 return sum + ((data.quantity || 0) * (data.unitCost || 0));
             }, 0);
             set({ inventoryValuation: total, lastInventoryRefresh: new Date(), loading: false });

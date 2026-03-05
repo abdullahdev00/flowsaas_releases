@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import {
     X, ChevronDown, ShoppingBag, Truck, Utensils, Smartphone, Tag,
     LayoutDashboard, Receipt, ChefHat, CreditCard, UserPlus, BarChart3, Settings,
-    Eye, EyeOff, Lock, Users, Ticket, Printer, Monitor, Activity, Tv, Boxes, Check, Landmark
+    Eye, EyeOff, Lock, Users, Ticket, Printer, Monitor, Activity, Tv, Boxes, Check, Landmark, Store
 } from 'lucide-react';
 import type { Staff } from './types';
 
@@ -36,12 +36,13 @@ interface StaffModalProps {
     editingStaff: Staff | null;
     categories: any[];
     financeAccounts: any[];
+    branches: any[];
     onSave: (data: any) => Promise<void>;
     isSubmitting: boolean;
     currentUserRole?: string;
 }
 
-export default function StaffModal({ isOpen, onClose, editingStaff, categories, financeAccounts, onSave, isSubmitting, currentUserRole }: StaffModalProps) {
+export default function StaffModal({ isOpen, onClose, editingStaff, categories, financeAccounts, branches, onSave, isSubmitting, currentUserRole }: StaffModalProps) {
     const [formData, setFormData] = useState({
         email: '',
         password: '',
@@ -62,7 +63,8 @@ export default function StaffModal({ isOpen, onClose, editingStaff, categories, 
         staffRoleAccess: [] as string[],
         financeAccountAccess: [] as string[],
         defaultFinanceAccount: '',
-        requireOnlineVerification: editingStaff?.requireOnlineVerification ?? true
+        requireOnlineVerification: editingStaff?.requireOnlineVerification ?? true,
+        branchAccess: [] as string[]
     });
     const [showPassword, setShowPassword] = useState(false);
     const [isCustomRole, setIsCustomRole] = useState(false);
@@ -94,7 +96,8 @@ export default function StaffModal({ isOpen, onClose, editingStaff, categories, 
                 staffRoleAccess: editingStaff.staffRoleAccess || [],
                 financeAccountAccess: editingStaff.financeAccountAccess || [],
                 defaultFinanceAccount: editingStaff.defaultFinanceAccount || '',
-                requireOnlineVerification: editingStaff.requireOnlineVerification ?? true
+                requireOnlineVerification: editingStaff.requireOnlineVerification ?? true,
+                branchAccess: editingStaff.branchAccess || []
             });
 
             if (isCustom) {
@@ -125,7 +128,8 @@ export default function StaffModal({ isOpen, onClose, editingStaff, categories, 
                 staffRoleAccess: [],
                 financeAccountAccess: [],
                 defaultFinanceAccount: '',
-                requireOnlineVerification: true
+                requireOnlineVerification: true,
+                branchAccess: []
             });
             setIsCustomRole(false);
             setCustomRoleValue('');
@@ -149,7 +153,8 @@ export default function StaffModal({ isOpen, onClose, editingStaff, categories, 
                     staffRoleAccess: ['superadmin', 'admin', 'manager', 'general_manager', 'cashier', 'waiter', 'chef', 'rider'],
                     financeAccountAccess: financeAccounts.map(a => a.id),
                     deliveryMethodAccess: ['pickup', 'delivery', 'dine_in', 'kiosk'],
-                    categoryAccess: categories.map(c => c.id)
+                    categoryAccess: categories.map(c => c.id),
+                    branchAccess: branches.map(b => b.id)
                 }));
             }
         } else if (formData.role === 'accountant' && !editingStaff) {
@@ -364,6 +369,59 @@ export default function StaffModal({ isOpen, onClose, editingStaff, categories, 
                                         />
                                     </div>
                                 )}
+
+                                <div className="space-y-4 pt-2">
+                                    <div className="flex items-center justify-between">
+                                        <h3 className="text-[10px] font-black text-primary uppercase tracking-widest">Branch Access</h3>
+                                        <div className="flex gap-2">
+                                            <button
+                                                type="button"
+                                                onClick={() => setFormData({ ...formData, branchAccess: branches.map(b => b.id) })}
+                                                className="text-[8px] font-black text-primary hover:text-primary-dark uppercase tracking-tighter cursor-pointer"
+                                            >
+                                                All
+                                            </button>
+                                            <span className="text-text-muted opacity-20 text-[8px]">/</span>
+                                            <button
+                                                type="button"
+                                                onClick={() => setFormData({ ...formData, branchAccess: [] })}
+                                                className="text-[8px] font-black text-red-500 hover:text-red-600 uppercase tracking-tighter cursor-pointer"
+                                            >
+                                                None
+                                            </button>
+                                        </div>
+                                    </div>
+                                    <div className="grid grid-cols-2 gap-2">
+                                        {branches.map((branch: any) => (
+                                            <button
+                                                key={branch.id}
+                                                type="button"
+                                                onClick={() => {
+                                                    const current = formData.branchAccess || [];
+                                                    const updated = current.includes(branch.id)
+                                                        ? current.filter(id => id !== branch.id)
+                                                        : [...current, branch.id];
+                                                    setFormData({ ...formData, branchAccess: updated });
+                                                }}
+                                                className={`flex items-center gap-2.5 p-3 rounded-xl border text-[10px] font-black uppercase tracking-widest transition-all cursor-pointer ${formData.branchAccess?.includes(branch.id)
+                                                    ? 'bg-primary border-primary text-black shadow-lg shadow-primary/10'
+                                                    : 'bg-surface-light border-border-subtle text-text-muted hover:border-primary/40'
+                                                    }`}
+                                            >
+                                                <Store className="size-3" />
+                                                <span className="truncate">{branch.name}</span>
+                                            </button>
+                                        ))}
+                                    </div>
+                                    {branches.length === 0 && (
+                                        <p className="text-[9px] text-red-500 italic px-1 font-bold">
+                                            No branches created. Create a branch first!
+                                        </p>
+                                    )}
+                                    <p className="text-[9px] text-text-muted italic px-1 opacity-70">
+                                        Staff will only see data (orders, items, etc.) for selected branches.
+                                    </p>
+                                </div>
                             </div>
 
                             {/* Salary Details */}

@@ -21,6 +21,7 @@ export interface Staff {
     financeAccountAccess?: string[];
     defaultFinanceAccount?: string;
     requireOnlineVerification?: boolean;
+    branchAccess?: string[];
     createdAt?: any;
 }
 
@@ -36,4 +37,5 @@ export interface AttendanceRecord {
     isLate?: boolean;
     isPaid?: boolean;
     markedBy: string;
+    branchId?: string;
 }

@@ -15,14 +15,23 @@ export const updateAnalyticsVault = async (_order: any, _oldOrderOrStatus: any |
  * Batch recalculates analytics for a specific time range by scanning all orders.
  * This is the new "Source of Truth" for analytics.
  */
-export const recalculateAnalyticsForRange = async (startTime: Date, endTime: Date, vaultKey: string, saveToVault: boolean = true) => {
+export const recalculateAnalyticsForRange = async (startTime: Date, endTime: Date, vaultKey: string, saveToVault: boolean = true, branchId?: string) => {
     try {
-        console.log(`[Analytics] Syncing range: ${startTime.toLocaleString()} to ${endTime.toLocaleString()} into vault key: ${vaultKey}`);
+        const effectiveVaultKey = branchId && branchId !== 'all' ? `${vaultKey}_${branchId}` : vaultKey;
+        console.log(`[Analytics] Syncing range: ${startTime.toLocaleString()} to ${endTime.toLocaleString()} into vault key: ${effectiveVaultKey} ${branchId ? `for branch: ${branchId}` : ''}`);
+
+        const constraints: any[] = [
+            where('createdAt', '>=', Timestamp.fromDate(startTime)),
+            where('createdAt', '<=', Timestamp.fromDate(endTime))
+        ];
+
+        if (branchId && branchId !== 'all') {
+            constraints.push(where('branchId', '==', branchId));
+        }
 
         const q = query(
             collection(db, 'orders'),
-            where('createdAt', '>=', Timestamp.fromDate(startTime)),
-            where('createdAt', '<=', Timestamp.fromDate(endTime))
+            ...constraints
         );
 
         const snapshot = await getDocs(q);
@@ -30,8 +39,9 @@ export const recalculateAnalyticsForRange = async (startTime: Date, endTime: Dat
 
         // 2. Initialize Aggregate State
         const data: any = {
+            branchId: branchId || 'all',
             metadata: {
-                date: vaultKey,
+                date: vaultKey, // Keep base date for range queries
                 syncRange: {
                     start: Timestamp.fromDate(startTime),
                     end: Timestamp.fromDate(endTime)
@@ -240,9 +250,9 @@ export const recalculateAnalyticsForRange = async (startTime: Date, endTime: Dat
 
         // 4. Save to Vault (Overwrite)
         if (saveToVault) {
-            const vaultRef = doc(db, 'analytics_vault', vaultKey);
+            const vaultRef = doc(db, 'analytics_vault', effectiveVaultKey);
             await setDoc(vaultRef, data);
-            console.log(`[Analytics] Successfully synced ${orders.length} orders for ${vaultKey}`);
+            console.log(`[Analytics] Successfully synced ${orders.length} orders for ${effectiveVaultKey}`);
         }
         return data;
     } catch (err) {

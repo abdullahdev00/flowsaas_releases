@@ -2,6 +2,8 @@ import { useState, type FormEvent } from 'react';
 import { db } from '../../firebase';
 import { collection, addDoc, updateDoc, doc, serverTimestamp } from 'firebase/firestore';
 import { X, ArrowLeftRight } from 'lucide-react';
+import { useAuth } from '../../context/AuthContext';
+import { useMenuStore } from '../../store/useMenuStore';
 
 interface CategoryModalProps {
     onClose: () => void;
@@ -10,6 +12,7 @@ interface CategoryModalProps {
 }
 
 export default function CategoryModal({ onClose, editingCategory, categories }: CategoryModalProps) {
+    const { activeBranchId } = useAuth();
     const [loading, setLoading] = useState(false);
     const [showConflictConfirm, setShowConflictConfirm] = useState(false);
     const [conflictInfo, setConflictInfo] = useState<{ target: any; newOrder: number; currentOrder: number } | null>(null);
@@ -18,19 +21,40 @@ export default function CategoryModal({ onClose, editingCategory, categories }: 
 
     const [formData, setFormData] = useState({
         label: editingCategory?.label || '',
-        order: editingCategory?.order || (categories.length + 1)
+        order: editingCategory?.order || (categories.length > 0 ? Math.max(...categories.map(c => c.order || 0)) + 1 : 1),
+        branchIds: (editingCategory?.branchIds || (editingCategory?.branchId ? [editingCategory.branchId] : [])) as string[],
+        showOnAllBranches: editingCategory
+            ? ((editingCategory.branchIds || []).includes('all') || editingCategory.branchId === 'all')
+            : true
     });
+    const { branches } = useMenuStore();
 
-    const checkConflictAndSubmit = (e: FormEvent) => {
+    const checkConflictAndSubmit = async (e: FormEvent) => {
         e.preventDefault();
+
+        const currentBranchIds = formData.showOnAllBranches ? ['all'] : formData.branchIds;
+
+        if (!formData.showOnAllBranches && currentBranchIds.length === 0) {
+            alert("Please select at least one branch for this category, or choose to show on all branches.");
+            return;
+        }
 
         // 1. Boundary Check: Ensure order isn't higher than possible
         let finalOrder = formData.order;
         if (finalOrder > maxOrder) finalOrder = maxOrder;
         if (finalOrder < 1) finalOrder = 1;
 
-        // 2. Conflict Check
-        const conflictingCategory = categories.find(c => c.order === finalOrder && c.id !== editingCategory?.id);
+        // 2. Conflict Check - Only triggers if they share at least one branch
+        const conflictingCategory = categories.find(c =>
+            c.order === finalOrder &&
+            c.id !== editingCategory?.id &&
+            formData.order > 0 &&
+            (
+                (c.branchIds || []).some((bid: string) => currentBranchIds.includes(bid)) ||
+                currentBranchIds.includes('all') ||
+                (c.branchIds || []).includes('all')
+            )
+        );
 
         if (conflictingCategory) {
             setConflictInfo({
@@ -60,7 +84,8 @@ export default function CategoryModal({ onClose, editingCategory, categories }: 
             const categoryData = {
                 label: formData.label,
                 order: finalOrder,
-                updatedAt: timestamp
+                updatedAt: timestamp,
+                branchIds: formData.showOnAllBranches ? ['all'] : formData.branchIds,
             };
 
             if (editingCategory) {
@@ -128,6 +153,51 @@ export default function CategoryModal({ onClose, editingCategory, categories }: 
                         <p className="text-[9px] text-text-muted/70 ml-1 italic">Controls the position in the menu bar.</p>
                     </div>
 
+                    <div className="space-y-4">
+                        <div className="flex items-center justify-between bg-surface-lighter p-3 rounded-xl border border-border-subtle">
+                            <div className="flex flex-col gap-0.5">
+                                <label className="text-[10px] font-black text-text-main uppercase tracking-widest leading-none">Show on All Branches</label>
+                                <p className="text-[9px] text-text-muted font-bold uppercase tracking-tighter">Will be visible at every location</p>
+                            </div>
+                            <label className="inline-flex items-center cursor-pointer">
+                                <input
+                                    type="checkbox"
+                                    className="sr-only peer"
+                                    checked={formData.showOnAllBranches}
+                                    onChange={e => setFormData({ ...formData, showOnAllBranches: e.target.checked })}
+                                />
+                                <div className="relative w-9 h-5 bg-border-subtle peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:start-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-primary"></div>
+                            </label>
+                        </div>
+
+                        {!formData.showOnAllBranches && (
+                            <div className="space-y-2 animate-in fade-in slide-in-from-top-2 duration-300">
+                                <label className="text-[10px] font-bold text-text-muted uppercase tracking-widest ml-1 text-primary">Target Branches</label>
+                                <div className="grid grid-cols-2 gap-2 mt-1 max-h-40 overflow-y-auto no-scrollbar p-1">
+                                    {branches.map(b => (
+                                        <label key={b.id} className={`flex items-center gap-2 p-3 bg-surface-lighter border rounded-xl cursor-pointer hover:border-primary/50 transition-all ${formData.branchIds.includes(b.id) ? 'border-primary bg-primary/5' : 'border-border-subtle'} `}>
+                                            <input
+                                                type="checkbox"
+                                                className="sr-only"
+                                                checked={formData.branchIds.includes(b.id)}
+                                                onChange={(e) => {
+                                                    const newIds = e.target.checked
+                                                        ? [...formData.branchIds, b.id]
+                                                        : formData.branchIds.filter(id => id !== b.id);
+                                                    setFormData({ ...formData, branchIds: newIds });
+                                                }}
+                                            />
+                                            <div className={`size-3.5 rounded border flex items-center justify-center transition-all ${formData.branchIds.includes(b.id) ? 'bg-primary border-primary' : 'bg-surface border-border-subtle'} `}>
+                                                {formData.branchIds.includes(b.id) && <X size={10} className="text-black rotate-45" />}
+                                            </div>
+                                            <span className="text-[10px] font-bold text-text-main uppercase tracking-tight line-clamp-1">{b.name}</span>
+                                        </label>
+                                    ))}
+                                </div>
+                            </div>
+                        )}
+                    </div>
+
                     {showConflictConfirm && conflictInfo && (
                         <div className="p-4 bg-primary/5 border border-primary/20 rounded-2xl animate-in fade-in zoom-in-95 duration-200">
                             <div className="flex gap-3">
@@ -162,11 +232,11 @@ export default function CategoryModal({ onClose, editingCategory, categories }: 
                                 </button>
                                 <button
                                     type="submit"
-                                    disabled={loading}
+                                    disabled={loading || (activeBranchId === 'all' && formData.branchIds.length === 0)}
                                     className="w-full sm:w-auto px-8 py-3 bg-primary text-black font-black rounded-xl shadow-lg hover:shadow-primary/20 transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 text-xs sm:text-sm"
                                 >
                                     {loading && <div className="size-4 border-2 border-black/30 border-t-black rounded-full animate-spin"></div>}
-                                    {editingCategory ? 'Update' : 'Create'}
+                                    {(activeBranchId === 'all' && formData.branchIds.length === 0) ? 'Select Branch' : (editingCategory ? 'Update' : 'Create')}
                                 </button>
                             </>
                         )}
