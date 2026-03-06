@@ -40,7 +40,7 @@ export const generateTransactionVoucherPDF = (tx: FinanceTransaction, brandName:
     doc.setFontSize(16);
     doc.setTextColor(brandColor[0], brandColor[1], brandColor[2]);
     doc.setFont('helvetica', 'bold');
-    doc.text(brandName.toUpperCase(), 12, 15);
+    doc.text((brandName || "General").toUpperCase(), 12, 15);
 
     doc.setFontSize(6);
     doc.setFont('helvetica', 'bold');
@@ -56,7 +56,7 @@ export const generateTransactionVoucherPDF = (tx: FinanceTransaction, brandName:
     doc.setFontSize(12);
     doc.setTextColor(brandColor[0], brandColor[1], brandColor[2]);
     doc.setFont('helvetica', 'bold');
-    doc.text(tx.voucherNo, 136, 17, { align: 'right' });
+    doc.text(tx.voucherNo || '-', 136, 17, { align: 'right' });
 
     // Divider with subtle color
     doc.setDrawColor(colors.border[0], colors.border[1], colors.border[2]);
@@ -76,7 +76,7 @@ export const generateTransactionVoucherPDF = (tx: FinanceTransaction, brandName:
     doc.setTextColor(255, 255, 255);
     doc.setFontSize(5);
     doc.setFont('helvetica', 'bold');
-    doc.text(tx.type.toUpperCase(), 24.5, metaY + 1, { align: 'center' });
+    doc.text((tx.type || '').toUpperCase(), 24.5, metaY + 1, { align: 'center' });
 
     // Middle: Category
     doc.setFontSize(6);
@@ -84,7 +84,7 @@ export const generateTransactionVoucherPDF = (tx: FinanceTransaction, brandName:
     doc.text("HEAD / CLASSIFICATION", 45, metaY - 4);
     doc.setFontSize(7);
     doc.setTextColor(brandColor[0], brandColor[1], brandColor[2]);
-    doc.text(tx.category.toUpperCase(), 45, metaY + 1);
+    doc.text((tx.category || '').toUpperCase(), 45, metaY + 1);
 
     // Right: Date
     doc.setFontSize(6);
@@ -93,7 +93,7 @@ export const generateTransactionVoucherPDF = (tx: FinanceTransaction, brandName:
     doc.setFontSize(7);
     doc.setTextColor(brandColor[0], brandColor[1], brandColor[2]);
     const dateStr = tx.businessDate || (tx.date?.toDate ? format(tx.date.toDate(), 'dd/MM/yyyy') : format(new Date(), 'dd/MM/yyyy'));
-    doc.text(dateStr, 136, metaY + 1, { align: 'right' });
+    doc.text(dateStr || '', 136, metaY + 1, { align: 'right' });
 
     // --- Content Section (Table Style) ---
     const boxY = 42;
@@ -129,14 +129,14 @@ export const generateTransactionVoucherPDF = (tx: FinanceTransaction, brandName:
     doc.setFontSize(11);
     doc.setTextColor(txColor[0], txColor[1], txColor[2]);
     doc.setFont('helvetica', 'bold');
-    doc.text(tx.amount.toLocaleString(undefined, { minimumFractionDigits: 2 }), 133, boxY + 12, { align: 'right' });
+    doc.text((tx.amount || 0).toLocaleString(undefined, { minimumFractionDigits: 2 }), 133, boxY + 12, { align: 'right' });
 
     // Reference (Subtle)
     if (tx.reference) {
         doc.setFontSize(5);
         doc.setTextColor(colors.gray[0], colors.gray[1], colors.gray[2]);
         doc.setFont('helvetica', 'bold');
-        doc.text(`REFERENCE PROTOCOL: ${tx.reference.toUpperCase()}`, 15, boxY + boxH - 4);
+        doc.text(`REFERENCE PROTOCOL: ${(tx.reference || '').toUpperCase()}`, 15, boxY + boxH - 4);
     }
 
     // --- Footnotes & Signatures ---
@@ -159,7 +159,7 @@ export const generateTransactionVoucherPDF = (tx: FinanceTransaction, brandName:
     // --- Technical Footer ---
     doc.setFontSize(4.5);
     doc.setTextColor(colors.gray[0], colors.gray[1], colors.gray[2]);
-    const footerText = `SYSTEM AUDIT: ${new Date().toISOString()} • CRYPTO-SIGNED PKI • VERIFIED ON CLOUD • TENANT: ${brandName.toUpperCase()}`;
+    const footerText = `SYSTEM AUDIT: ${new Date().toISOString()} • CRYPTO-SIGNED PKI • VERIFIED ON CLOUD • TENANT: ${(brandName || '').toUpperCase()}`;
     doc.text(footerText, 74, 202, { align: 'center' });
 
     doc.setFontSize(5);

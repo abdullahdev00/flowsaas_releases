@@ -31,7 +31,7 @@ export const generateAccountStatementPDF = (config: AccountStatementConfig) => {
     doc.setTextColor(255, 255, 255);
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(16);
-    doc.text(brandName.toUpperCase(), 15, 18);
+    doc.text((brandName || "Restaurant").toUpperCase(), 15, 18);
 
     // Sub-title
     doc.setFontSize(8);
@@ -43,18 +43,18 @@ export const generateAccountStatementPDF = (config: AccountStatementConfig) => {
     doc.setTextColor(255, 255, 255);
     doc.setFontSize(7);
     const dateStr = format(new Date(), 'dd MMM yyyy, hh:mm a');
-    doc.text(`DATE GENERATED: ${dateStr.toUpperCase()}`, 195, 18, { align: 'right' });
+    doc.text(`DATE GENERATED: ${(dateStr || '').toUpperCase()}`, 195, 18, { align: 'right' });
 
     // 2. Account Information Block (Slim)
     doc.setTextColor(colors.primary[0], colors.primary[1], colors.primary[2]);
     doc.setFontSize(12);
     doc.setFont('helvetica', 'bold');
-    doc.text(account.name.toUpperCase(), 15, 45);
+    doc.text((account.name || 'Account').toUpperCase(), 15, 45);
 
     doc.setFontSize(7);
     doc.setFont('helvetica', 'normal');
     doc.setTextColor(colors.secondary[0], colors.secondary[1], colors.secondary[2]);
-    doc.text(`ID: ${account.id.toUpperCase()} | CATEGORY: ${account.category.toUpperCase()} | TYPE: ${account.type.toUpperCase()}`, 15, 50);
+    doc.text(`ID: ${(account.id || '').toUpperCase()} | CATEGORY: ${(account.category || '').toUpperCase()} | TYPE: ${(account.type || '').toUpperCase()}`, 15, 50);
 
     // 3. Compact Numeric Summary (Horizontal Bar)
     const totalIn = transactions.reduce((sum, tx) => {
@@ -98,7 +98,7 @@ export const generateAccountStatementPDF = (config: AccountStatementConfig) => {
     doc.setFontSize(11);
     doc.setFont('helvetica', 'bold');
     doc.setTextColor(colors.primary[0], colors.primary[1], colors.primary[2]);
-    doc.text(account.balance.toLocaleString(), 140, summaryY + 11);
+    doc.text((account.balance || 0).toLocaleString(), 140, summaryY + 11);
 
     // 4. Professional Detailed Table
     let currentY = summaryY + 25;
@@ -107,26 +107,26 @@ export const generateAccountStatementPDF = (config: AccountStatementConfig) => {
         const isTransfer = tx.type === 'transfer';
         const isInflow = tx.toAccountId === account.id;
 
-        const type = isTransfer ? 'TRF' : tx.type.slice(0, 3).toUpperCase();
+        const type = isTransfer ? 'TRF' : (tx.type || '').slice(0, 3).toUpperCase();
         const date = tx.date ? format(tx.date.toDate ? tx.date.toDate() : new Date((tx.date as any).seconds * 1000), 'dd/MM/yy') : '-';
-        const description = (tx.description || tx.category).toUpperCase();
+        const description = (tx.description || tx.category || 'General').toUpperCase();
         const entity = (tx.entityName || (isTransfer ? (isInflow ? 'TRF FROM' : 'TRF TO') : 'GENERAL')).toUpperCase();
 
         let debit = "";
         let credit = "";
 
         if (tx.type === 'income') {
-            credit = tx.amount.toLocaleString();
+            credit = (tx.amount || 0).toLocaleString();
         } else if (tx.type === 'expense') {
-            debit = tx.amount.toLocaleString();
+            debit = (tx.amount || 0).toLocaleString();
         } else if (isTransfer) {
-            if (isInflow) credit = tx.amount.toLocaleString();
-            else debit = tx.amount.toLocaleString();
+            if (isInflow) credit = (tx.amount || 0).toLocaleString();
+            else debit = (tx.amount || 0).toLocaleString();
         }
 
         return [
             date,
-            tx.voucherNo,
+            tx.voucherNo || '-',
             { content: `${type} | ${description.slice(0, 35)}`, styles: { fontSize: 6 } },
             entity.slice(0, 20),
             { content: debit, styles: { textColor: colors.danger, halign: 'right' as const } },
