@@ -1,6 +1,6 @@
 import React from 'react';
 import { useConfig } from '../../context/ConfigContext';
-import { connectSerial, connectUSB } from '../../utils/printer';
+import { connectSerial, connectUSB, isPrinterActive } from '../../utils/printer';
 import { X, Utensils, ShoppingBag, Bike, Smartphone, Usb, RefreshCw } from 'lucide-react';
 
 export interface PrintSettings {
@@ -34,12 +34,12 @@ export const PrintSettingsModal: React.FC<PrintSettingsModalProps> = ({
 }) => {
     const { features } = useConfig();
     const [localSettings, setLocalSettings] = React.useState<PrintSettings>(settings);
-    const [printerConnected, setPrinterConnected] = React.useState(false);
-
+    const [, setRefresh] = React.useState(0); // Used to force re-render on connection
 
     React.useEffect(() => {
         setLocalSettings(settings);
     }, [settings]);
+
 
     if (!isOpen) return null;
 
@@ -131,6 +131,38 @@ export const PrintSettingsModal: React.FC<PrintSettingsModalProps> = ({
                         </div>
                     </div>
 
+                    {/* Cloud Relay Section */}
+                    <div className="space-y-6">
+                        <div>
+                            <div className="flex items-center gap-2 mb-4">
+                                <span className="size-1.5 bg-purple-500 rounded-full animate-pulse"></span>
+                                <p className="text-[11px] text-text-main font-black uppercase tracking-[0.2em]">Cloud Relay Protocol</p>
+                            </div>
+                            <div className="flex items-center justify-between p-4 bg-surface-light border border-border-subtle rounded-2xl">
+                                <div className="flex items-center gap-3">
+                                    <Smartphone className="text-text-muted w-[18px] h-[18px]" />
+                                    <div className="flex flex-col">
+                                        <span className="text-[10px] font-black text-text-muted uppercase tracking-widest">Enable Cloud Relay</span>
+                                        <span className="text-[7px] text-text-muted/60 uppercase font-bold tracking-widest leading-none mt-1">(Requires background script on PC)</span>
+                                    </div>
+                                </div>
+                                <label className="relative inline-flex items-center cursor-pointer">
+                                    <input
+                                        type="checkbox"
+                                        checked={(localSettings as any).useCloudRelay || false}
+                                        onChange={() => {
+                                            const newSettings = { ...localSettings, useCloudRelay: !(localSettings as any).useCloudRelay };
+                                            setLocalSettings(newSettings);
+                                            onSave(newSettings as any);
+                                        }}
+                                        className="sr-only peer"
+                                    />
+                                    <div className="w-9 h-5 bg-surface-lighter rounded-full peer peer-checked:after:translate-x-full after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-purple-500 border border-border-subtle"></div>
+                                </label>
+                            </div>
+                        </div>
+                    </div>
+
                     {/* Update Protocol Section */}
                     <div className="space-y-6">
                         <div>
@@ -160,57 +192,98 @@ export const PrintSettingsModal: React.FC<PrintSettingsModalProps> = ({
                         </div>
                     </div>
 
+
                     {features.directPrinting && (
-                        <div className="pt-4 border-t border-border-subtle">
-                            <div className="flex items-center gap-2 mb-4">
-                                <span className={`size-1.5 ${printerConnected ? 'bg-green-500' : 'bg-red-500'} rounded-full animate-pulse`}></span>
-                                <p className="text-[11px] text-text-main font-black uppercase tracking-[0.2em]">Hardware Connection</p>
+                        <div className="pt-4 border-t border-border-subtle space-y-6">
+                            {/* Counter Printer Row */}
+                            <div>
+                                <div className="flex items-center gap-2 mb-4">
+                                    <span className={`size-1.5 ${isPrinterActive('counter') ? 'bg-green-500' : 'bg-red-500'} rounded-full animate-pulse`}></span>
+                                    <p className="text-[11px] text-text-main font-black uppercase tracking-[0.2em]">Counter Hardware</p>
+                                </div>
+
+                                <div className="grid grid-cols-2 gap-3">
+                                    <button
+                                        onClick={async () => {
+                                            const port = await connectSerial('counter');
+                                            if (port) setRefresh(prev => prev + 1);
+                                        }}
+                                        className={`py-4 border-2 ${isPrinterActive('counter') ? 'border-green-500/50 bg-green-500/10 text-green-500' : 'border-border-subtle bg-surface-light text-text-muted'} rounded-2xl flex flex-col items-center justify-center gap-2 hover:bg-surface-lighter transition-all cursor-pointer`}
+                                    >
+                                        <Smartphone className="w-[18px] h-[18px]" />
+                                        <span className="text-[8px] font-black uppercase tracking-widest text-center">
+                                            Serial / COM Port
+                                        </span>
+                                    </button>
+
+                                    <button
+                                        onClick={async () => {
+                                            const device = await connectUSB('counter');
+                                            if (device) setRefresh(prev => prev + 1);
+                                        }}
+                                        className={`py-4 border-2 ${isPrinterActive('counter') ? 'border-green-500/50 bg-green-500/10 text-green-500' : 'border-border-subtle bg-surface-light text-text-muted'} rounded-2xl flex flex-col items-center justify-center gap-2 hover:bg-surface-lighter transition-all cursor-pointer`}
+                                    >
+                                        <Usb className="w-[18px] h-[18px]" />
+                                        <span className="text-[8px] font-black uppercase tracking-widest text-center">
+                                            Direct USB
+                                        </span>
+                                    </button>
+                                </div>
                             </div>
 
-                            <div className="grid grid-cols-2 gap-3">
-                                <button
-                                    onClick={async () => {
-                                        const port = await connectSerial();
-                                        if (port) setPrinterConnected(true);
-                                    }}
-                                    className={`py-4 border-2 ${printerConnected ? 'border-green-500/50 bg-green-500/10 text-green-500' : 'border-border-subtle bg-surface-light text-text-muted'} rounded-2xl flex flex-col items-center justify-center gap-2 hover:bg-surface-lighter transition-all cursor-pointer`}
-                                >
-                                    <Smartphone className="w-[18px] h-[18px]" />
-                                    <span className="text-[8px] font-black uppercase tracking-widest text-center">
-                                        Serial / COM Port
-                                    </span>
-                                </button>
+                            {/* Kitchen Printer Row */}
+                            <div>
+                                <div className="flex items-center gap-2 mb-4">
+                                    <span className={`size-1.5 ${isPrinterActive('kitchen') ? 'bg-orange-500' : 'bg-red-500'} rounded-full animate-pulse`}></span>
+                                    <p className="text-[11px] text-text-main font-black uppercase tracking-[0.2em]">Kitchen Hardware</p>
+                                </div>
 
-                                <button
-                                    onClick={async () => {
-                                        const device = await connectUSB();
-                                        if (device) setPrinterConnected(true);
-                                    }}
-                                    className={`py-4 border-2 ${printerConnected ? 'border-green-500/50 bg-green-500/10 text-green-500' : 'border-border-subtle bg-surface-light text-text-muted'} rounded-2xl flex flex-col items-center justify-center gap-2 hover:bg-surface-lighter transition-all cursor-pointer`}
-                                >
-                                    <Usb className="w-[18px] h-[18px]" />
-                                    <span className="text-[8px] font-black uppercase tracking-widest text-center">
-                                        Direct USB (Experimental)
-                                    </span>
-                                </button>
+                                <div className="grid grid-cols-2 gap-3">
+                                    <button
+                                        onClick={async () => {
+                                            const port = await connectSerial('kitchen');
+                                            if (port) setRefresh(prev => prev + 1);
+                                        }}
+                                        className={`py-4 border-2 ${isPrinterActive('kitchen') ? 'border-orange-500/50 bg-orange-500/10 text-orange-500' : 'border-border-subtle bg-surface-light text-text-muted'} rounded-2xl flex flex-col items-center justify-center gap-2 hover:bg-surface-lighter transition-all cursor-pointer`}
+                                    >
+                                        <Smartphone className="w-[18px] h-[18px]" />
+                                        <span className="text-[8px] font-black uppercase tracking-widest text-center">
+                                            Serial / COM Port
+                                        </span>
+                                    </button>
+
+                                    <button
+                                        onClick={async () => {
+                                            const device = await connectUSB('kitchen');
+                                            if (device) setRefresh(prev => prev + 1);
+                                        }}
+                                        className={`py-4 border-2 ${isPrinterActive('kitchen') ? 'border-orange-500/50 bg-orange-500/10 text-orange-500' : 'border-border-subtle bg-surface-light text-text-muted'} rounded-2xl flex flex-col items-center justify-center gap-2 hover:bg-surface-lighter transition-all cursor-pointer`}
+                                    >
+                                        <Usb className="w-[18px] h-[18px]" />
+                                        <span className="text-[8px] font-black uppercase tracking-widest text-center">
+                                            Direct USB
+                                        </span>
+                                    </button>
+                                </div>
                             </div>
 
                             <div className="mt-4 p-4 bg-yellow-500/10 border border-yellow-500/20 rounded-2xl">
-                                <p className="text-[9px] text-yellow-500 font-bold uppercase mb-2">Troubleshooting "Access Denied":</p>
+                                <p className="text-[9px] text-yellow-500 font-bold uppercase mb-2">Multi-Printer Setup:</p>
                                 <ul className="text-[8px] text-text-muted space-y-1 list-disc pl-3">
-                                    <li>Windows is blocking the printer driver.</li>
-                                    <li>Use <b>Zadig</b> tool to change driver to <b>WinUSB</b>.</li>
-                                    <li>OR install <b>Virtual COM Driver</b> for Serial connection.</li>
+                                    <li>Connect <b>Counter</b> printer for receipts.</li>
+                                    <li>Connect <b>Kitchen</b> printer for KOT.</li>
+                                    <li>If using USB, use <b>Zadig</b> to replace driver with <b>WinUSB</b> for each.</li>
                                 </ul>
                             </div>
 
                             <p className="text-[8px] text-text-muted mt-3 text-center leading-relaxed">
-                                {printerConnected
-                                    ? 'PRINTER ACTIVE: Direct thermal printing enabled.'
-                                    : 'USB users should try "Direct USB". If error persists, Windows driver is locking the device.'}
+                                {isPrinterActive('counter') || isPrinterActive('kitchen')
+                                    ? 'PRINTERS ACTIVE: Automated routing enabled.'
+                                    : 'Connect hardware to bypass browser print dialog.'}
                             </p>
                         </div>
                     )}
+
                 </div>
 
                 <div className="p-8 pt-2">

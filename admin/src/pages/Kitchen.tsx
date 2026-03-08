@@ -61,6 +61,7 @@ export default function Kitchen() {
     const [selectedSectionId, setSelectedSectionId] = useState<string | null>(() => {
         return localStorage.getItem('kitchen_selected_section_id');
     });
+    const [isOnline, setIsOnline] = useState(navigator.onLine);
     const [loading, setLoading] = useState(true);
     const [isCalibrating, setIsCalibrating] = useState(false);
     const [isPrinterModalOpen, setIsPrinterModalOpen] = useState(false);
@@ -88,6 +89,17 @@ export default function Kitchen() {
     const handleConnectPrinter = async () => {
         setIsPrinterModalOpen(true);
     };
+
+    useEffect(() => {
+        const handleOnline = () => setIsOnline(true);
+        const handleOffline = () => setIsOnline(false);
+        window.addEventListener('online', handleOnline);
+        window.addEventListener('offline', handleOffline);
+        return () => {
+            window.removeEventListener('online', handleOnline);
+            window.removeEventListener('offline', handleOffline);
+        };
+    }, []);
 
     const processedIds = useRef<Set<string>>(new Set());
 
@@ -148,9 +160,14 @@ export default function Kitchen() {
         });
 
         return filtered.sort((a, b) => {
-            const numA = Number(a.orderNumber) || 0;
-            const numB = Number(b.orderNumber) || 0;
-            if (numA !== numB) return sortOrder === 'asc' ? numA - numB : numB - numA;
+            const orderA = String(a.orderNumber || '');
+            const orderB = String(b.orderNumber || '');
+
+            if (orderA && orderB && orderA !== orderB) {
+                return sortOrder === 'asc'
+                    ? orderA.localeCompare(orderB, undefined, { numeric: true, sensitivity: 'base' })
+                    : orderB.localeCompare(orderA, undefined, { numeric: true, sensitivity: 'base' });
+            }
 
             const timeA = a.createdAt?.seconds || 0;
             const timeB = b.createdAt?.seconds || 0;
@@ -315,10 +332,18 @@ export default function Kitchen() {
         const summary: Record<string, { title: string, quantity: number }> = {};
         visibleOrders.forEach(order => order.items.forEach((item: any) => {
             if (item.isReady) return;
-            const key = item.id || item.title;
+            // Create a unique key including variant and flavor
+            const variantId = item.selectedVariant?.id || 'base';
+            const flavorId = item.selectedFlavor?.id || 'none';
+            const key = `${item.id || item.title}_${variantId}_${flavorId}`;
+
             const qty = Math.max(0, (item.quantity || 1) - (item.readyQuantity || 0));
             if (qty <= 0) return;
-            if (!summary[key]) summary[key] = { title: item.title, quantity: 0 };
+
+            if (!summary[key]) {
+                const fullTitle = `${item.title}${item.selectedVariant ? ` (${item.selectedVariant.label})` : ''}${item.selectedFlavor ? ` [${item.selectedFlavor.label}]` : ''}`;
+                summary[key] = { title: fullTitle, quantity: 0 };
+            }
             summary[key].quantity += qty;
         }));
         return Object.values(summary).sort((a, b) => b.quantity - a.quantity);
@@ -347,18 +372,27 @@ export default function Kitchen() {
         <div className="flex flex-col gap-8 pb-20 animate-in fade-in duration-700">
             {showHeader ? (
                 <KitchenHeader
-                    orderCount={orders.length}
-                    pendingCount={orders.filter(o => o.status === 'pending').length}
+                    orderCount={allOrders.length}
+                    pendingCount={allOrders.filter(o => o.status === 'pending').length}
                     onConnectPrinter={handleConnectPrinter}
                     onOpenCalibration={() => setIsCalibrating(true)}
                     isPrinterConnected={isPrinterConnected}
                     showSummary={showSummary}
-                    onToggleSummary={() => { setShowSummary(!showSummary); localStorage.setItem('kitchen_show_summary', String(!showSummary)); }}
-                    onToggleHeader={() => { setShowHeader(!showHeader); localStorage.setItem('kitchen_show_header', String(!showHeader)); }}
+                    onToggleSummary={() => {
+                        const newVal = !showSummary;
+                        setShowSummary(newVal);
+                        localStorage.setItem('kitchen_show_summary', String(newVal));
+                    }}
+                    onToggleHeader={() => {
+                        const newVal = !showHeader;
+                        setShowHeader(newVal);
+                        localStorage.setItem('kitchen_show_header', String(newVal));
+                    }}
                     sortOrder={sortOrder}
                     onSortOrderChange={setSortOrder}
                     selectedOrderType={selectedOrderType}
                     onOrderTypeChange={setSelectedOrderType}
+                    isOnline={isOnline}
                 />
             ) : (
                 <div className="flex items-center justify-between gap-4 -mb-4 bg-surface/50 backdrop-blur-sm p-2 rounded-2xl border border-border-subtle/50">

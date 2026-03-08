@@ -15,6 +15,7 @@ interface DispatchHeaderProps {
     showLedgerTab?: boolean;
     sortOrder: 'asc' | 'desc';
     onSortOrderChange: (order: 'asc' | 'desc') => void;
+    isOnline?: boolean;
 }
 
 const ActionMenu = ({
@@ -140,17 +141,24 @@ export const DispatchHeader: React.FC<DispatchHeaderProps> = ({
     onTabChange,
     showLedgerTab = true,
     sortOrder,
-    onSortOrderChange
+    onSortOrderChange,
+    isOnline
 }) => {
 
     return (
         <div className="flex flex-col gap-6">
             <div className="flex items-center justify-between gap-4">
-                <div className="flex-1">
+                <div className="flex flex-col">
                     <h1 className="text-xl md:text-3xl font-black text-text-main tracking-tighter uppercase leading-none">
                         Dispatch <span className="text-blue-500 italic">Terminal</span>
                     </h1>
-                    <p className="text-text-muted text-[10px] mt-1 font-black uppercase tracking-widest opacity-40 italic">Logistics Fulfillment Protocol</p>
+                    <div className="flex items-center gap-2 mt-1">
+                        <p className="text-text-muted text-[10px] font-black uppercase tracking-widest opacity-40 italic">Logistics Fulfillment Protocol</p>
+                        <div className={`px-1.5 py-0.5 rounded border text-[7px] font-black uppercase tracking-widest flex items-center gap-1 ${isOnline ? 'bg-green-500/10 border-green-500/20 text-green-500' : 'bg-red-500/10 border-red-500/20 text-red-500 animate-pulse'}`}>
+                            <div className={`size-1 rounded-full ${isOnline ? 'bg-green-500 shadow-[0_0_8px_rgba(34,197,94,0.5)]' : 'bg-red-500 shadow-[0_0_8px_rgba(239,68,68,0.5)]'}`}></div>
+                            {isOnline ? 'Online' : 'Offline'}
+                        </div>
+                    </div>
                 </div>
 
                 <div className="flex items-center gap-4">

@@ -24,13 +24,14 @@ interface StationSettingsModalProps {
         showWallet?: boolean;
         showServeQueue?: boolean;
         showOutOfStockItems?: boolean;
+        stationId?: string;
     };
     onSave: (config: any) => void;
     deliveryMethodAccess?: string[];
 }
 
 const StationSettingsModal: FC<StationSettingsModalProps> = ({ isOpen, onClose, config, onSave, deliveryMethodAccess }) => {
-    const { canAssignStaff, role } = useAuth();
+    const { canAssignStaff, role, stationId: profileStationId } = useAuth();
     if (!isOpen) return null;
 
     const isSuperAdmin = role === 'superadmin';
@@ -63,6 +64,30 @@ const StationSettingsModal: FC<StationSettingsModalProps> = ({ isOpen, onClose, 
                 </div>
 
                 <div className="p-6 space-y-6 max-h-[70vh] overflow-y-auto no-scrollbar">
+                    <div className="bg-primary/5 p-4 rounded-3xl border border-primary/10">
+                        <p className="text-[10px] font-black text-primary uppercase tracking-[0.2em] mb-3">Terminal Identification</p>
+                        <div className="flex items-center gap-3">
+                            <div className="flex-1">
+                                <label className="text-[9px] font-bold text-text-muted uppercase tracking-widest block mb-1">Station ID (For Offline Sync)</label>
+                                <input
+                                    type="text"
+                                    maxLength={3}
+                                    disabled={!!profileStationId}
+                                    value={config.stationId || 'S1'}
+                                    onChange={(e) => onSave({ ...config, stationId: e.target.value.toUpperCase() })}
+                                    className={`w-full bg-surface-lighter border border-border-subtle rounded-xl px-4 py-3 text-sm font-black text-text-main focus:border-primary outline-none uppercase ${profileStationId ? 'opacity-50 cursor-not-allowed' : ''}`}
+                                    placeholder="e.g. S1"
+                                />
+                                {profileStationId && (
+                                    <p className="text-[8px] text-primary font-black uppercase mt-1">Managed by Admin Profile</p>
+                                )}
+                            </div>
+                            <div className="size-12 rounded-xl bg-primary/20 flex items-center justify-center text-primary shrink-0">
+                                <Monitor size={24} />
+                            </div>
+                        </div>
+                    </div>
+
                     <div>
                         <p className="text-[10px] font-black text-text-muted uppercase tracking-[0.2em] mb-4">Default Order Type</p>
                         <div className="grid grid-cols-3 gap-2">

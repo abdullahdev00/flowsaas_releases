@@ -262,9 +262,16 @@ export const DispatchOrderCard = memo(({
                             <div className="size-6 min-w-[24px] rounded bg-surface-lighter border border-border-subtle flex items-center justify-center font-black text-[10px] text-primary">
                                 {item.quantity}x
                             </div>
-                            <span className="text-xs font-bold text-text-main uppercase tracking-wide truncate">
-                                {item.title}
-                            </span>
+                            <div className="flex flex-col min-w-0">
+                                <span className="text-xs font-bold text-text-main uppercase tracking-wide truncate">
+                                    {item.title}
+                                </span>
+                                {(item.selectedVariant || item.selectedFlavor) && (
+                                    <span className="text-[8px] font-black text-text-muted uppercase tracking-widest mt-0.5">
+                                        {item.selectedVariant?.label} {item.selectedFlavor ? `[${item.selectedFlavor.label}]` : ''}
+                                    </span>
+                                )}
+                            </div>
                         </div>
                     ))}
                 </div>

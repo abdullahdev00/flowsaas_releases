@@ -39,6 +39,7 @@ import OfflineOverlay from './components/common/OfflineOverlay';
 // import InventoryWatcher from './components/layout/InventoryWatcher';
 import NotificationToasts from './components/layout/NotificationToasts';
 import ReloadPrompt from './components/ui/ReloadPrompt';
+import OrderSyncFinalizer from './components/common/OrderSyncFinalizer';
 
 const ColorInjector = () => {
   const { branding } = useConfig();
@@ -143,6 +144,7 @@ function App() {
                 {/* <InventoryWatcher /> */}
                 <NotificationToasts />
                 <ReloadPrompt />
+                <OrderSyncFinalizer />
                 <Routes>
                   <Route path="/login" element={<Login />} />
                   <Route path="/reset-password" element={<ResetPassword />} />

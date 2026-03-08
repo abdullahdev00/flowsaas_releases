@@ -20,6 +20,12 @@ interface Variant {
     };
 }
 
+interface Flavor {
+    id: string;
+    label: string;
+    isAvailable: boolean;
+}
+
 interface MenuModalProps {
     onClose: () => void;
     editingItem: any;
@@ -42,6 +48,7 @@ export default function MenuModal({ onClose, editingItem, categories, menuItems 
         isAvailable: editingItem ? editingItem.isAvailable : true,
         tags: (editingItem?.tags || []) as string[],
         variants: (editingItem?.variants || []) as Variant[],
+        flavors: (editingItem?.flavors || []) as Flavor[],
         inventoryConfig: editingItem?.inventoryConfig || {
             mode: 'none', // 'none' | 'stock' | 'recipe' | 'ready'
             currentStock: 0,
@@ -115,6 +122,32 @@ export default function MenuModal({ onClose, editingItem, categories, menuItems 
         setFormData(prev => ({
             ...prev,
             variants: prev.variants.map(v => v.id === id ? { ...v, [field]: value } : v)
+        }));
+    };
+
+    const addFlavor = () => {
+        const newFlavor: Flavor = {
+            id: Math.random().toString(36).substr(2, 9),
+            label: '',
+            isAvailable: true,
+        };
+        setFormData(prev => ({
+            ...prev,
+            flavors: [...prev.flavors, newFlavor]
+        }));
+    };
+
+    const removeFlavor = (id: string) => {
+        setFormData(prev => ({
+            ...prev,
+            flavors: prev.flavors.filter(f => f.id !== id)
+        }));
+    };
+
+    const updateFlavor = (id: string, field: keyof Flavor, value: any) => {
+        setFormData(prev => ({
+            ...prev,
+            flavors: prev.flavors.map(f => f.id === id ? { ...f, [field]: value } : f)
         }));
     };
 
@@ -867,6 +900,66 @@ export default function MenuModal({ onClose, editingItem, categories, menuItems 
                         )}
                     </div>
 
+                    <div className="space-y-4 pt-6 border-t border-border-subtle">
+                        <div className="flex justify-between items-center">
+                            <h3 className="text-sm font-black text-text-main uppercase tracking-widest flex items-center gap-2">
+                                <Zap className="w-5 h-5 text-primary" />
+                                Item Flavors
+                            </h3>
+                            <button
+                                type="button"
+                                onClick={addFlavor}
+                                className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-primary/10 border border-primary/20 text-primary text-[10px] font-bold uppercase tracking-wider hover:bg-primary hover:text-black transition-all cursor-pointer"
+                            >
+                                <Plus className="w-4 h-4" />
+                                Add Flavor
+                            </button>
+                        </div>
+
+                        {formData.flavors.length === 0 ? (
+                            <div className="py-8 text-center bg-surface-lighter/50 rounded-2xl border border-dashed border-border-subtle">
+                                <p className="text-[10px] text-text-muted font-bold uppercase tracking-widest">No flavors added.</p>
+                            </div>
+                        ) : (
+                            <div className="space-y-3">
+                                {formData.flavors.map((f) => (
+                                    <div key={f.id} className="bg-surface-lighter rounded-2xl border border-border-subtle overflow-hidden">
+                                        <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 p-3 items-center">
+                                            <div className="sm:col-span-1 flex justify-center">
+                                                <button
+                                                    type="button"
+                                                    onClick={() => updateFlavor(f.id, 'isAvailable', !f.isAvailable)}
+                                                    className={`size-8 rounded-lg border flex items-center justify-center transition-all cursor-pointer ${f.isAvailable ? 'bg-green-500/10 border-green-500/20 text-green-500' : 'bg-red-500/10 border-red-500/20 text-red-500'} `}
+                                                    title={f.isAvailable ? 'Available' : 'Unavailable'}
+                                                >
+                                                    {f.isAvailable ? <CheckCircle2 className="w-4 h-4" /> : <XCircle className="w-4 h-4" />}
+                                                </button>
+                                            </div>
+                                            <div className="sm:col-span-10">
+                                                <input
+                                                    required
+                                                    placeholder="Flavor Name (e.g. Vanilla, Chocolate)"
+                                                    className="w-full bg-surface border border-border-subtle rounded-xl py-2 px-4 text-text-main text-xs focus:ring-1 focus:ring-primary outline-none placeholder:text-text-muted/50"
+                                                    value={f.label}
+                                                    onChange={e => updateFlavor(f.id, 'label', e.target.value)}
+                                                />
+                                            </div>
+                                            <div className="sm:col-span-1 flex justify-center">
+                                                <button
+                                                    type="button"
+                                                    onClick={() => removeFlavor(f.id)}
+                                                    className="size-8 rounded-lg bg-red-500/10 border border-red-500/20 text-red-500 hover:bg-red-500 hover:text-white transition-all flex items-center justify-center cursor-pointer"
+                                                >
+                                                    <Trash2 className="w-4 h-4" />
+                                                </button>
+                                            </div>
+                                        </div>
+                                    </div>
+                                ))}
+                            </div>
+                        )}
+                    </div>
+
                     <div className="flex flex-col sm:flex-row justify-end gap-3 pt-8 border-t border-border-subtle">
                         <button
                             type="button"
@@ -885,7 +978,7 @@ export default function MenuModal({ onClose, editingItem, categories, menuItems 
                         </button>
                     </div>
                 </form>
-            </div>
-        </div>
+            </div >
+        </div >
     );
 }

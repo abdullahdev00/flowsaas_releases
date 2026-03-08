@@ -431,8 +431,13 @@ const ActiveOrdersModal: FC<ActiveOrdersModalProps> = ({ orders, onClose, onEdit
                                         >
                                             <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap mb-1">
                                                 <span className={`text-[10px] sm:text-xs font-black uppercase tracking-tighter ${index === selectedIndex ? 'text-primary' : 'text-text-main'}`}>
-                                                    #{order.orderNumber ? order.orderNumber.toString().padStart(3, '0') : order.id.slice(-6).toUpperCase()}
+                                                    #{order.orderNumber ? order.orderNumber.toString() : order.id.slice(-6).toUpperCase()}
                                                 </span>
+                                                {order.isProvisional && (
+                                                    <span className="text-[7px] sm:text-[8px] px-1.5 sm:px-2 py-0.5 rounded-lg border border-orange-500/20 text-orange-400 uppercase font-black tracking-widest bg-orange-500/5 animate-pulse shrink-0">
+                                                        Syncing...
+                                                    </span>
+                                                )}
                                                 <span className={`text-[7px] sm:text-[8px] px-1.5 sm:px-2 py-0.5 rounded-lg border border-border-subtle text-primary uppercase font-black tracking-widest bg-primary/5 shrink-0`}>
                                                     {order.deliveryMethod}
                                                 </span>

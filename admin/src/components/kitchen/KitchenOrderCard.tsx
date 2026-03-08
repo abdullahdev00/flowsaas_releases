@@ -164,6 +164,11 @@ export const KitchenOrderCard = memo(({
                                             Size: {item.selectedVariant.label}
                                         </span>
                                     )}
+                                    {item.selectedFlavor && (
+                                        <span className="text-[9px] text-indigo-400 font-black uppercase tracking-widest mt-0.5">
+                                            Flavor: {item.selectedFlavor.label}
+                                        </span>
+                                    )}
                                     {item.instructions && (
                                         <span className="text-[10px] text-danger font-black uppercase mt-1 italic tracking-tighter">
                                             Note: {item.instructions}

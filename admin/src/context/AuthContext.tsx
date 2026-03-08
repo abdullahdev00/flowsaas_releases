@@ -25,6 +25,7 @@ interface AuthContextType {
     staffRoleAccess: string[];
     defaultFinanceAccount: string | null;
     requireOnlineVerification: boolean;
+    stationId: string | null;
 }
 
 const AuthContext = createContext<AuthContextType>({
@@ -48,7 +49,8 @@ const AuthContext = createContext<AuthContextType>({
     canAddDiscount: false,
     staffRoleAccess: [],
     defaultFinanceAccount: null,
-    requireOnlineVerification: true
+    requireOnlineVerification: true,
+    stationId: null
 });
 
 export const useAuth = () => useContext(AuthContext);
@@ -74,6 +76,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const [staffRoleAccess, setStaffRoleAccess] = useState<string[]>([]);
     const [defaultFinanceAccount, setDefaultFinanceAccount] = useState<string | null>(null);
     const [requireOnlineVerification, setRequireOnlineVerification] = useState(true);
+    const [stationId, setStationId] = useState<string | null>(null);
 
     const setActiveBranchId = (id: string) => {
         localStorage.setItem('activeBranchId', id);
@@ -153,6 +156,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
                         const nextRequireVerification = data.requireOnlineVerification ?? true;
                         setRequireOnlineVerification(nextRequireVerification);
+
+                        const nextStationId = data.stationId || null;
+                        if (stationId !== nextStationId) setStationId(nextStationId);
                     } else {
                         // Handle case where user is authenticated but no doc exists (fallback to claims)
                         currentUser.getIdTokenResult().then(token => {
@@ -188,6 +194,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
                                 setStaffRoleAccess([]);
                                 setDefaultFinanceAccount(null);
                                 setRequireOnlineVerification(true);
+                                setStationId(null);
                             }
                         });
                     }
@@ -225,7 +232,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         <AuthContext.Provider value={{
             user, isAdmin, role, permissions, categoryAccess, deliveryMethodAccess, financeAccountAccess, branchAccess,
             activeBranchId, setActiveBranchId, loading, name, walletBalance, shiftStart, shiftEnd, canAssignStaff,
-            canEditOrder, canAddDiscount, staffRoleAccess, defaultFinanceAccount, requireOnlineVerification
+            canEditOrder, canAddDiscount, staffRoleAccess, defaultFinanceAccount, requireOnlineVerification, stationId
         }}>
             {children}
         </AuthContext.Provider>

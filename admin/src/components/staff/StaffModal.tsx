@@ -64,7 +64,8 @@ export default function StaffModal({ isOpen, onClose, editingStaff, categories, 
         financeAccountAccess: [] as string[],
         defaultFinanceAccount: '',
         requireOnlineVerification: editingStaff?.requireOnlineVerification ?? true,
-        branchAccess: [] as string[]
+        branchAccess: [] as string[],
+        stationId: ''
     });
     const [showPassword, setShowPassword] = useState(false);
     const [isCustomRole, setIsCustomRole] = useState(false);
@@ -97,7 +98,8 @@ export default function StaffModal({ isOpen, onClose, editingStaff, categories, 
                 financeAccountAccess: editingStaff.financeAccountAccess || [],
                 defaultFinanceAccount: editingStaff.defaultFinanceAccount || '',
                 requireOnlineVerification: editingStaff.requireOnlineVerification ?? true,
-                branchAccess: editingStaff.branchAccess || []
+                branchAccess: editingStaff.branchAccess || [],
+                stationId: editingStaff.stationId || ''
             });
 
             if (isCustom) {
@@ -129,7 +131,8 @@ export default function StaffModal({ isOpen, onClose, editingStaff, categories, 
                 financeAccountAccess: [],
                 defaultFinanceAccount: '',
                 requireOnlineVerification: true,
-                branchAccess: []
+                branchAccess: [],
+                stationId: ''
             });
             setIsCustomRole(false);
             setCustomRoleValue('');
@@ -352,9 +355,28 @@ export default function StaffModal({ isOpen, onClose, editingStaff, categories, 
                                                 <option value="other">Custom Role</option>
                                             </optgroup>
                                         </select>
-                                        <ChevronDown className="absolute right-4 top-1/2 -translate-y-1/2 size-4 text-text-muted pointer-events-none" />
                                     </div>
                                 </div>
+
+                                {(formData.permissions.includes('order-taker') || currentUserRole === 'superadmin') && (
+                                    <div className="space-y-1.5 animate-in slide-in-from-top-2">
+                                        <label className="text-[10px] font-black text-text-muted uppercase tracking-widest ml-1">Terminal / Station ID</label>
+                                        <div className="relative">
+                                            <input
+                                                type="text"
+                                                maxLength={3}
+                                                placeholder="e.g. S1"
+                                                value={formData.stationId}
+                                                onChange={(e) => setFormData({ ...formData, stationId: e.target.value.toUpperCase() })}
+                                                className="w-full bg-surface-light border border-border-subtle rounded-xl p-4 text-text-main focus:border-primary outline-none transition-all font-bold text-sm uppercase"
+                                            />
+                                            <Monitor className="absolute right-4 top-1/2 -translate-y-1/2 size-4 text-text-muted pointer-events-none" />
+                                        </div>
+                                        <p className="text-[9px] text-text-muted italic px-1 opacity-70">
+                                            Used for Offline Order prefixes (e.g. S1-0001)
+                                        </p>
+                                    </div>
+                                )}
 
                                 {isCustomRole && (
                                     <div className="space-y-1.5 animate-in slide-in-from-top-2 duration-300">

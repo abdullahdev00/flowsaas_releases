@@ -22,6 +22,7 @@ export interface Staff {
     defaultFinanceAccount?: string;
     requireOnlineVerification?: boolean;
     branchAccess?: string[];
+    stationId?: string;
     createdAt?: any;
 }
 

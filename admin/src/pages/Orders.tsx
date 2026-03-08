@@ -185,6 +185,7 @@ export default function Orders() {
     };
 
     const [printerStatus, setPrinterStatus] = useState(isPrinterActive());
+    const [isOnline, setIsOnline] = useState(navigator.onLine);
     const { user, name, role, permissions, categoryAccess, deliveryMethodAccess, canAddDiscount, activeBranchId } = useAuth();
     const { settings, receiptSettings, branding } = useConfig();
 
@@ -246,7 +247,18 @@ export default function Orders() {
                 setSelectedTimeRange(expectedRange);
             }
         }
-    }, [pulseHours]);
+    }, [pulseHours, selectedTimeRange]);
+
+    useEffect(() => {
+        const handleOnline = () => setIsOnline(true);
+        const handleOffline = () => setIsOnline(false);
+        window.addEventListener('online', handleOnline);
+        window.addEventListener('offline', handleOffline);
+        return () => {
+            window.removeEventListener('online', handleOnline);
+            window.removeEventListener('offline', handleOffline);
+        };
+    }, []);
 
     // Reset pagination when criteria change
     useEffect(() => {
@@ -417,9 +429,14 @@ export default function Orders() {
         // Optimization: If no search and all filters are 'All', we still need to apply sorting
         if (!searchQuery && selectedMethod === 'All' && selectedStatus === 'All' && selectedPaymentStatus === 'All' && selectedDiscountFilter === 'All') {
             return [...effectiveOrders].sort((a, b) => {
-                const numA = Number(a.orderNumber) || 0;
-                const numB = Number(b.orderNumber) || 0;
-                if (numA !== numB) return sortOrder === 'asc' ? numA - numB : numB - numA;
+                const orderA = String(a.orderNumber || '');
+                const orderB = String(b.orderNumber || '');
+
+                if (orderA && orderB && orderA !== orderB) {
+                    return sortOrder === 'asc'
+                        ? orderA.localeCompare(orderB, undefined, { numeric: true, sensitivity: 'base' })
+                        : orderB.localeCompare(orderA, undefined, { numeric: true, sensitivity: 'base' });
+                }
 
                 const extractTime = (order: any) => {
                     if (order.createdAt?.toMillis) return order.createdAt.toMillis();
@@ -484,11 +501,13 @@ export default function Orders() {
             );
         }).sort((a, b) => {
             // Sort by Order Number (Preferred by user)
-            const numA = Number(a.orderNumber) || 0;
-            const numB = Number(b.orderNumber) || 0;
+            const orderA = String(a.orderNumber || '');
+            const orderB = String(b.orderNumber || '');
 
-            if (numA !== numB) {
-                return sortOrder === 'asc' ? numA - numB : numB - numA;
+            if (orderA && orderB && orderA !== orderB) {
+                return sortOrder === 'asc'
+                    ? orderA.localeCompare(orderB, undefined, { numeric: true, sensitivity: 'base' })
+                    : orderB.localeCompare(orderA, undefined, { numeric: true, sensitivity: 'base' });
             }
 
             // Fallback to Timestamps if orderNumber is equal or missing
@@ -747,9 +766,15 @@ export default function Orders() {
         <div className="flex flex-col gap-4 md:gap-8 pb-10 w-full max-w-full overflow-x-hidden animate-in fade-in slide-in-from-bottom-4 duration-700">
             {/* Page Header - Compact & Responsive */}
             <div className="px-1 flex items-end justify-between gap-4">
-                <div>
-                    <h1 className="text-2xl md:text-3xl font-black text-text-main uppercase tracking-tight">Order Log</h1>
-                    <p className="text-text-muted text-xs md:text-sm">Real-time Transaction Matrix</p>
+                <div className="flex items-center gap-3">
+                    <div>
+                        <h1 className="text-2xl md:text-3xl font-black text-text-main uppercase tracking-tight">Order Log</h1>
+                        <p className="text-text-muted text-xs md:text-sm">Real-time Transaction Matrix</p>
+                    </div>
+                    <div className={`mt-1 px-2 py-0.5 rounded-md border text-[8px] font-black uppercase tracking-widest flex items-center gap-1.5 ${isOnline ? 'bg-green-500/10 border-green-500/20 text-green-500' : 'bg-red-500/10 border-red-500/20 text-red-500 animate-pulse'}`}>
+                        <div className={`size-1.5 rounded-full ${isOnline ? 'bg-green-500 shadow-[0_0_8px_rgba(34,197,94,0.5)]' : 'bg-red-500 shadow-[0_0_8px_rgba(239,68,68,0.5)]'}`}></div>
+                        {isOnline ? 'Online' : 'Offline'}
+                    </div>
                 </div>
 
 

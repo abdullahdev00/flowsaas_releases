@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
+import { useLocation } from 'react-router-dom';
 import { WifiOff, RefreshCw } from 'lucide-react';
 
 export default function OfflineOverlay() {
@@ -6,6 +7,7 @@ export default function OfflineOverlay() {
     const [isChecking, setIsChecking] = useState(false);
     const failureCount = useRef(0);
     const lastCheckTime = useRef(0);
+    const { pathname } = useLocation();
 
     const checkConnection = useCallback(async () => {
         // Prevent overlapping checks - limit to once every 5 seconds for heartbeat
@@ -77,7 +79,8 @@ export default function OfflineOverlay() {
         setIsChecking(false);
     };
 
-    if (!isOffline) return null;
+    const excludedRoutes = ['/order-taker', '/orders', '/kitchen', '/dispatch'];
+    if (!isOffline || excludedRoutes.includes(pathname)) return null;
 
     return (
         <div className="fixed inset-0 z-[99999] flex items-center justify-center p-4 bg-dark/95 backdrop-blur-md animate-in fade-in duration-300">

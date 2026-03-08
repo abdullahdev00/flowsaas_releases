@@ -10,6 +10,12 @@ export interface Variant {
     };
 }
 
+export interface Flavor {
+    id: string;
+    label: string;
+    isAvailable: boolean;
+}
+
 export interface MenuItem {
     id: string;
     title: string;
@@ -21,6 +27,7 @@ export interface MenuItem {
     costPrice?: number;
     items?: any[];
     variants?: Variant[];
+    flavors?: Flavor[];
     inventoryConfig?: {
         mode: 'none' | 'stock' | 'recipe' | 'ready';
         currentStock?: number;
@@ -56,6 +63,7 @@ export interface CartItem extends MenuItem {
     quantity: number;
     notes?: string;
     selectedVariant?: Variant;
+    selectedFlavor?: Flavor;
     isReady?: boolean;
     readyQuantity?: number; // Internal counter for partial readiness
     readyAt?: any;

@@ -267,7 +267,7 @@ export default function StaffCashReconciliation({ staffList, loading }: StaffCas
         try {
             await addDoc(collection(db, 'cash_settlements'), {
                 staffId: staff.id,
-                staffName: staff.displayName,
+                staffName: staff.displayName || staff.email || 'Unnamed Staff',
                 staffEmail: staff.email,
                 amount: amount,
                 settledAt: serverTimestamp(),
@@ -383,10 +383,10 @@ export default function StaffCashReconciliation({ staffList, loading }: StaffCas
                                     <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
                                         <div className="flex items-center gap-4">
                                             <div className="size-10 rounded-xl bg-dark border border-border-subtle flex items-center justify-center text-primary font-black text-base transition-transform group-hover:scale-105">
-                                                {staff.displayName[0].toUpperCase()}
+                                                {(staff.displayName?.[0] || staff.email?.[0] || 'S').toUpperCase()}
                                             </div>
                                             <div className="flex flex-col">
-                                                <h4 className="font-black text-text-main uppercase text-xs truncate group-hover:text-primary transition-colors">{staff.displayName}</h4>
+                                                <h4 className="font-black text-text-main uppercase text-xs truncate group-hover:text-primary transition-colors">{staff.displayName || staff.email || 'Unnamed Staff'}</h4>
                                                 <p className="text-[8px] text-text-muted font-bold uppercase tracking-widest opacity-50">{staff.role}</p>
                                             </div>
                                         </div>

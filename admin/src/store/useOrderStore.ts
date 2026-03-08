@@ -207,7 +207,9 @@ export const useOrderStore = create<OrderState>((set, get) => ({
             createdAtFilter = where('createdAt', '>=', Timestamp.fromDate(timeLimit));
         }
 
-        const combinedFilter = logicPart ? and(createdAtFilter, logicPart) : createdAtFilter;
+        // Include provisional (offline) orders regardless of time filter because they don't have a server timestamp yet
+        const timeOrProvisional = or(createdAtFilter, where('isProvisional', '==', true));
+        const combinedFilter = logicPart ? and(timeOrProvisional, logicPart) : timeOrProvisional;
 
         const constraints: any[] = [combinedFilter];
 

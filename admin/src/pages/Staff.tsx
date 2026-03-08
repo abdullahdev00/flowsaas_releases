@@ -81,12 +81,16 @@ export default function StaffManagement() {
     useEffect(() => {
         syncMenu('staff-page', activeBranchId);
 
-        const q = query(collection(db, 'admins'), orderBy('displayName', 'asc'));
+        const q = query(collection(db, 'admins'));
         const unsubscribeAdmins = onSnapshot(q, (snapshot) => {
             const list = snapshot.docs.map(doc => ({
                 id: doc.id,
                 ...doc.data()
             })) as Staff[];
+
+            // Sort in memory to avoid missing field exclusion in Firestore
+            list.sort((a, b) => (a.displayName || '').localeCompare(b.displayName || ''));
+
             setStaffList(list);
             setLoading(false);
         });
@@ -349,8 +353,8 @@ export default function StaffManagement() {
         const matchesSearch = s.displayName?.toLowerCase().includes(searchQuery.toLowerCase()) ||
             s.email?.toLowerCase().includes(searchQuery.toLowerCase());
 
-        const matchesBranch = activeBranchId === 'all' ||
-            (s.branchAccess && s.branchAccess.includes(activeBranchId!));
+        const matchesBranch = !activeBranchId || activeBranchId === 'all' ||
+            (s.branchAccess && Array.isArray(s.branchAccess) && s.branchAccess.includes(activeBranchId!));
 
         return matchesSearch && matchesBranch;
     });

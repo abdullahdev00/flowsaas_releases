@@ -15,7 +15,7 @@ import {
     Tag,
     Building2
 } from 'lucide-react';
-import type { CartItem, OrderType, Customer } from './types';
+import type { CartItem, OrderType, Customer, Variant, Flavor } from './types';
 import type { FinanceAccount } from '../../types/finance';
 import PartialPaymentModal from './PartialPaymentModal';
 
@@ -23,7 +23,7 @@ interface CartSectionProps {
     cart: CartItem[];
     onClearCart: () => void;
     updateQuantity: (cartItemKey: string, delta: number) => void;
-    addToCart: (item: any, variant?: any) => void;
+    addToCart: (item: any, variant?: Variant, flavor?: Flavor) => void;
     orderType: OrderType;
     tableNumber: string;
     subtotal: number;
@@ -190,7 +190,7 @@ const CartSection: FC<CartSectionProps> = memo(({
                     </div>
                 ) : (
                     cart.map(item => {
-                        const cartItemKey = item.selectedVariant ? `${item.id}-${item.selectedVariant.id}` : item.id;
+                        const cartItemKey = `${item.id}-${item.selectedVariant?.id || 'base'}-${item.selectedFlavor?.id || 'base'}`;
                         return (
                             <div key={cartItemKey} className="group flex gap-1.5 lg:gap-4 items-center animate-in slide-in-from-right-4">
                                 {stationConfig?.showCartImages !== false && (
@@ -200,7 +200,9 @@ const CartSection: FC<CartSectionProps> = memo(({
                                 )}
                                 <div className="flex-1 min-w-0">
                                     <h5 className="text-text-main font-bold text-[12px] lg:text-[15px] truncate uppercase leading-tight mb-1">
-                                        {item.title} {item.selectedVariant && <span className="text-primary/70 text-[9px] lg:text-[11px]">({item.selectedVariant.label})</span>}
+                                        {item.title}
+                                        {item.selectedVariant && <span className="text-primary/70 text-[9px] lg:text-[11px]"> ({item.selectedVariant.label})</span>}
+                                        {item.selectedFlavor && <span className="text-primary/50 text-[9px] lg:text-[10px] ml-1"> [{item.selectedFlavor.label}]</span>}
                                     </h5>
                                     <div className="flex items-center gap-2">
                                         <p className="text-text-muted/60 font-black text-[8px] lg:text-[10px]">{item.price.toFixed(0)}</p>
@@ -231,7 +233,7 @@ const CartSection: FC<CartSectionProps> = memo(({
                                         min="1"
                                     />
                                     <button
-                                        onClick={() => addToCart(item, item.selectedVariant)}
+                                        onClick={() => addToCart(item, item.selectedVariant, item.selectedFlavor)}
                                         className="size-5 lg:size-8 rounded-lg flex items-center justify-center text-text-muted hover:text-text-main hover:bg-surface-light transition-all text-xs lg:text-lg cursor-pointer font-black"
                                     >
                                         +

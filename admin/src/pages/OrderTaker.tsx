@@ -49,12 +49,13 @@ import { useStaffStore, ALL_STAFF_ROLES } from '../store/useStaffStore';
 
 // Types
 import type { FinanceAccount } from '../types/finance';
-import type { MenuItem, Customer, CartItem, OrderType, Variant } from '../components/ordertaker/types';
+import type { MenuItem, Customer, CartItem, OrderType, Variant, Flavor } from '../components/ordertaker/types';
 
 export default function OrderTaker() {
     const { searchQuery } = useSearch();
-    const { user, deliveryMethodAccess, categoryAccess, permissions, role, name, canAssignStaff, canEditOrder, canAddDiscount, staffRoleAccess, financeAccountAccess, defaultFinanceAccount, requireOnlineVerification, activeBranchId } = useAuth();
+    const { user, deliveryMethodAccess, categoryAccess, permissions, role, name, canAssignStaff, canEditOrder, canAddDiscount, staffRoleAccess, financeAccountAccess, defaultFinanceAccount, requireOnlineVerification, activeBranchId, stationId } = useAuth();
     const { settings: globalSettings, receiptSettings } = useConfig();
+    const [isOnline, setIsOnline] = useState(navigator.onLine);
     const {
         products: storeProducts,
         deals: storeDeals,
@@ -138,7 +139,8 @@ export default function OrderTaker() {
         showServeQueue: true,
         showOutOfStockItems: false,
         showActiveOrdersPrint: true,
-        onlinePaymentAllowed: !!(permissions?.includes('online_payment') || permissions?.includes('order-taker') || role === 'superadmin' || role === 'admin' || role === 'manager')
+        onlinePaymentAllowed: !!(permissions?.includes('online_payment') || permissions?.includes('order-taker') || role === 'superadmin' || role === 'admin' || role === 'manager'),
+        stationId: stationId || 'S1'
     });
 
     const [manualAdjustments, setManualAdjustments] = useState<{
@@ -384,6 +386,22 @@ export default function OrderTaker() {
             const matchesStatus = o.status !== 'completed' || o.paymentStatus === 'unpaid';
             const matchesType = allowedTypes.includes(o.deliveryMethod);
             return matchesStatus && matchesType;
+        }).sort((a: any, b: any) => {
+            // Prioritize provisional (offline) orders at the top
+            if (a.isProvisional && !b.isProvisional) return -1;
+            if (!a.isProvisional && b.isProvisional) return 1;
+
+            // Alphanumeric sorting for order numbers (S1-1, 1, 2, etc.)
+            const orderA = String(a.orderNumber || '');
+            const orderB = String(b.orderNumber || '');
+            if (orderA && orderB && orderA !== orderB) {
+                return orderB.localeCompare(orderA, undefined, { numeric: true, sensitivity: 'base' });
+            }
+
+            // Fallback to timestamp (descending)
+            const timeA = a.createdAt?.seconds || 0;
+            const timeB = b.createdAt?.seconds || 0;
+            return timeB - timeA;
         });
     }, [allOrders, stationConfig.fetchActiveOrders, stationConfig.activeOrderTypes, role, deliveryMethodAccess]);
 
@@ -495,6 +513,32 @@ export default function OrderTaker() {
     }, [syncMenu, unsyncMenu, activeBranchId]);
 
     useEffect(() => {
+        const handleOnline = () => {
+            setIsOnline(true);
+            addNotification({
+                title: 'Back Online',
+                message: 'Your connection has been restored. Syncing orders...',
+                type: 'success'
+            });
+        };
+        const handleOffline = () => {
+            setIsOnline(false);
+            addNotification({
+                title: 'Working Offline',
+                message: 'Connection lost. Orders will be saved locally and sync later.',
+                type: 'warning',
+                persistent: true
+            });
+        };
+        window.addEventListener('online', handleOnline);
+        window.addEventListener('offline', handleOffline);
+        return () => {
+            window.removeEventListener('online', handleOnline);
+            window.removeEventListener('offline', handleOffline);
+        };
+    }, [addNotification]);
+
+    useEffect(() => {
         const savedPrintSettings = localStorage.getItem('pos_print_settings');
         if (savedPrintSettings) { try { setPrintSettings(JSON.parse(savedPrintSettings)); } catch (e) { } }
 
@@ -533,6 +577,13 @@ export default function OrderTaker() {
             }
         }
     }, []);
+
+    // Sync stationId from profile if changed
+    useEffect(() => {
+        if (stationId && stationId !== stationConfig.stationId) {
+            setStationConfig(prev => ({ ...prev, stationId }));
+        }
+    }, [stationId]);
 
 
     const handleSaveStationConfig = useCallback((newConfig: any) => {
@@ -851,34 +902,58 @@ export default function OrderTaker() {
         }
     }, [searchCache]);
 
-    const addToCart = useCallback((item: MenuItem, variant?: Variant) => {
+    const addToCart = useCallback((item: MenuItem, variant?: Variant, flavor?: Flavor) => {
         if (!variant && item.variants && item.variants.length > 0) { setVariantSelectionItem(item); return; }
+        if (!flavor && item.flavors && item.flavors.length > 0) { setVariantSelectionItem(item); return; }
         const config = variant?.inventoryConfig || item.inventoryConfig;
         const tracked = config?.mode === 'stock' || config?.mode === 'ready';
         const stock = config?.currentStock ?? 999;
         setCart(prev => {
-            const key = variant ? `${item.id}-${variant.id}` : item.id;
-            const existing = prev.find(i => (i.selectedVariant ? `${i.id}-${i.selectedVariant.id}` : i.id) === key);
-            if (existing) {
-                if (tracked && existing.quantity >= stock) { setAlertModal({ isOpen: true, title: 'Stock Limit', message: `Only ${stock} units available.`, type: 'warning' }); return prev; }
-                return prev.map(i => (i.selectedVariant ? `${i.id}-${i.selectedVariant.id}` : i.id) === key ? { ...i, quantity: i.quantity + 1 } : i);
+            const key = `${item.id}-${variant?.id || 'base'}-${flavor?.id || 'base'}`;
+            const existing = prev.find(i => `${i.id}-${i.selectedVariant?.id || 'base'}-${i.selectedFlavor?.id || 'base'}` === key);
+
+            // Holistic Stock Check (Aggregate all flavors if variant or base item stock is tracked)
+            if (tracked) {
+                const totalInCartForConfig = prev
+                    .filter(i => i.id === item.id && (variant ? i.selectedVariant?.id === variant.id : !i.selectedVariant))
+                    .reduce((acc, i) => acc + i.quantity, 0);
+
+                if (totalInCartForConfig >= stock) {
+                    setAlertModal({
+                        isOpen: true,
+                        title: 'Stock Limit',
+                        message: `Total units available for this ${variant ? 'variant' : 'item'} is ${stock}.`,
+                        type: 'warning'
+                    });
+                    return prev;
+                }
             }
-            if (tracked && stock <= 0) { setAlertModal({ isOpen: true, title: 'Out of Stock', message: `${item.title} is out of stock!`, type: 'error' }); return prev; }
-            return [...prev, { ...item, quantity: 1, price: variant ? variant.price : item.price, selectedVariant: variant, costPrice: variant ? (variant.costPrice || item.costPrice || 0) : (item.costPrice || 0) } as CartItem];
+
+            if (existing) {
+                return prev.map(i => `${i.id}-${i.selectedVariant?.id || 'base'}-${i.selectedFlavor?.id || 'base'}` === key ? { ...i, quantity: i.quantity + 1 } : i);
+            }
+
+            return [...prev, {
+                ...item,
+                quantity: 1,
+                price: variant ? variant.price : item.price,
+                selectedVariant: variant,
+                selectedFlavor: flavor,
+                costPrice: variant ? (variant.costPrice || item.costPrice || 0) : (item.costPrice || 0)
+            } as CartItem];
         });
-        if (!variant) setVariantSelectionItem(null);
-    }, []);
+    }, [role]);
 
 
     const updateQuantity = useCallback((key: string, delta: number) => {
-        const item = cart.find(i => (i.selectedVariant ? `${i.id}-${i.selectedVariant.id}` : i.id) === key);
+        const item = cart.find(i => `${i.id}-${i.selectedVariant?.id || 'base'}-${i.selectedFlavor?.id || 'base'}` === key);
         if (!item) return;
 
         // [EDIT RESTRICTION LOGIC] - Managers/Admins can override restrictions
         const isManagement = role === 'superadmin' || role === 'admin' || role === 'manager';
         if (editingOrderId && originalOrder && !isManagement) {
             const originalItem = originalOrder.items?.find((oi: any) =>
-                (oi.selectedVariant ? `${oi.id}-${oi.selectedVariant.id}` : (oi.id || oi.productId)) === key
+                `${oi.id || oi.productId}-${oi.selectedVariant?.id || 'base'}-${oi.selectedFlavor?.id || 'base'}` === key
             );
 
             if (originalItem) {
@@ -914,12 +989,25 @@ export default function OrderTaker() {
 
         setCart(prev => {
             return prev.map(i => {
-                if ((i.selectedVariant ? `${i.id}-${i.selectedVariant.id}` : i.id) === key) {
+                if (`${i.id}-${i.selectedVariant?.id || 'base'}-${i.selectedFlavor?.id || 'base'}` === key) {
                     const config = i.selectedVariant?.inventoryConfig || i.inventoryConfig;
                     const stock = config?.currentStock ?? 999;
-                    if (delta > 0 && (config?.mode === 'stock' || config?.mode === 'ready') && i.quantity >= stock) {
-                        setAlertModal({ isOpen: true, title: 'Limit Exceeded', message: `Only ${stock} in stock!`, type: 'warning' });
-                        return i;
+                    const isTracked = config?.mode === 'stock' || config?.mode === 'ready';
+
+                    if (delta > 0 && isTracked) {
+                        const totalInCartForConfig = prev
+                            .filter(itemInCart => itemInCart.id === i.id && (i.selectedVariant ? itemInCart.selectedVariant?.id === i.selectedVariant.id : !itemInCart.selectedVariant))
+                            .reduce((acc, itemInCart) => acc + itemInCart.quantity, 0);
+
+                        if (totalInCartForConfig + delta > stock) {
+                            setAlertModal({
+                                isOpen: true,
+                                title: 'Limit Exceeded',
+                                message: `Total available for this ${i.selectedVariant ? 'variant' : 'item'} is ${stock}!`,
+                                type: 'warning'
+                            });
+                            return i;
+                        }
                     }
                     return { ...i, quantity: Math.max(0, i.quantity + delta) };
                 }
@@ -1151,16 +1239,25 @@ export default function OrderTaker() {
 
             // SECURITY: Get REAL number (Block for safety)
             const getFinalNumber = async () => {
-                if (!navigator.onLine) return 'OFF-' + Date.now().toString().slice(-4);
+                const sId = stationConfig.stationId || 'S0';
+                if (!navigator.onLine) {
+                    const localCount = parseInt(localStorage.getItem('pos_local_counter') || '0') + 1;
+                    localStorage.setItem('pos_local_counter', localCount.toString());
+                    return `${sId}-${localCount}`;
+                }
                 try {
                     const counterRef = doc(db, 'settings', 'counters');
                     return await runTransaction(db, async (t) => {
                         const snap = await t.get(counterRef);
                         let n = 1; if (snap.exists()) n = (snap.data().lastOrderNumber || 0) + 1;
                         t.set(counterRef, { lastOrderNumber: n }, { merge: true });
-                        return n.toString().padStart(3, '0');
+                        return n.toString();
                     });
-                } catch (err) { return 'ERR-' + Math.floor(Math.random() * 900); }
+                } catch (err) {
+                    const localCount = parseInt(localStorage.getItem('pos_local_counter') || '0') + 1;
+                    localStorage.setItem('pos_local_counter', localCount.toString());
+                    return `${sId}-${localCount}`;
+                }
             };
 
             const orderRef = editingOrderId ? doc(db, 'orders', editingOrderId) : doc(collection(db, 'orders'));
@@ -1174,7 +1271,9 @@ export default function OrderTaker() {
                 uid: selectedCustomer?.id || originalOrder?.uid || null,
                 items: cart.map(i => {
                     const originalItem = originalOrder?.items?.find((oi: any) =>
-                        oi.id === i.id && (oi.selectedVariant?.id === i.selectedVariant?.id)
+                        oi.id === i.id &&
+                        (oi.selectedVariant?.id === i.selectedVariant?.id) &&
+                        (oi.selectedFlavor?.id === i.selectedFlavor?.id)
                     );
 
                     const newQty = i.quantity;
@@ -1197,6 +1296,7 @@ export default function OrderTaker() {
                         imageUrl: i.imageUrl || "",
                         category: i.category || "",
                         selectedVariant: i.selectedVariant || null,
+                        selectedFlavor: i.selectedFlavor || null,
                         isReady: finalIsReady,
                         readyQuantity: alreadyReady,
                         inventoryDeducted: i.inventoryDeducted || false,
@@ -1226,6 +1326,8 @@ export default function OrderTaker() {
                 tableNumber: orderType === 'dine_in' ? tableNumber : null,
                 updatedAt: serverTimestamp(),
                 orderNumber: confirmedNumber,
+                isProvisional: String(confirmedNumber).includes('-'),
+                offlineRef: String(confirmedNumber).includes('-') ? confirmedNumber : null,
                 branchId: activeBranchId
             };
 
@@ -1272,14 +1374,14 @@ export default function OrderTaker() {
                     const ledgerDiff = Number(newLedgerAmount) - Number(oldLedgerAmount);
 
                     if (ledgerDiff !== 0) {
-                        await updateDoc(doc(db, 'users', newUid), {
+                        updateDoc(doc(db, 'users', newUid), {
                             ledgerBalance: increment(ledgerDiff)
                         }).catch(err => console.error("[Ledger Sync] Error:", err));
                     }
 
                     // If it's a NEW order (not editing), increment totalOrders
                     if (!editingOrderId) {
-                        await updateDoc(doc(db, 'users', newUid), {
+                        updateDoc(doc(db, 'users', newUid), {
                             totalOrders: increment(1)
                         }).catch(err => console.error("[Order Count] Error:", err));
                     }
@@ -1295,7 +1397,7 @@ export default function OrderTaker() {
                     // Since the order is being moved AWAY from this user, decrement their count
                     updatePayload.totalOrders = increment(-1);
 
-                    await updateDoc(doc(db, 'users', oldUid), updatePayload).catch(err => console.error("[User Revert] Error:", err));
+                    updateDoc(doc(db, 'users', oldUid), updatePayload).catch(err => console.error("[User Revert] Error:", err));
                 }
 
                 // 2b. Add to new customer
@@ -1304,7 +1406,7 @@ export default function OrderTaker() {
                     if (isNowLedgerLiability) updatePayload.ledgerBalance = increment(baseOrderData.total || 0);
                     else if (isPartial && partialAmounts.ledger > 0) updatePayload.ledgerBalance = increment(partialAmounts.ledger);
 
-                    await updateDoc(doc(db, 'users', newUid), updatePayload).catch(err => console.error("[User Sync] Error:", err));
+                    updateDoc(doc(db, 'users', newUid), updatePayload).catch(err => console.error("[User Sync] Error:", err));
                 }
             }
 
@@ -1323,7 +1425,7 @@ export default function OrderTaker() {
                 const walletDiff = Number(newWalletAmount) - Number(oldWalletAmount);
 
                 if (walletDiff !== 0) {
-                    await updateDoc(doc(db, 'admins', user.email.toLowerCase()), {
+                    updateDoc(doc(db, 'admins', user.email.toLowerCase()), {
                         walletBalance: increment(walletDiff)
                     }).catch(err => console.error("[Wallet Sync] Failed:", err));
                 }
@@ -1354,7 +1456,7 @@ export default function OrderTaker() {
                     let targetStatus = settings?.orderVerification?.staff ? 'verifying' : 'pending';
 
                     if (editingOrderId && originalOrder) {
-                        const itemsStructure = (list: any[]) => JSON.stringify(list.map(i => ({ id: i.id, q: i.quantity, v: i.selectedVariant?.id })));
+                        const itemsStructure = (list: any[]) => JSON.stringify(list.map(i => ({ id: i.id, q: i.quantity, v: i.selectedVariant?.id, f: i.selectedFlavor?.id })));
                         const itemsChanged = itemsStructure(baseOrderData.items) !== itemsStructure(originalOrder.items || []);
 
                         if (!itemsChanged) {
@@ -1529,6 +1631,7 @@ export default function OrderTaker() {
                             customerActionStatus={customerActionStatus}
                             onShowWallet={() => setShowWalletModal(true)}
                             canAssignStaff={canAssignStaff}
+                            isOnline={isOnline}
                         />
                     ) : (
                         <button onClick={() => setShowStationSettings(true)} className="absolute top-2 right-2 z-50 size-10 bg-primary/20 backdrop-blur-md border border-primary/20 rounded-full flex items-center justify-center text-primary hover:bg-primary/30 transition-all cursor-pointer shadow-xl shadow-primary/10" title="Open Station Settings (Header Hidden)"><SettingsIcon size={20} className="animate-pulse" /></button>
@@ -1634,7 +1737,7 @@ export default function OrderTaker() {
             />
             <StationSettingsModal isOpen={showStationSettings} onClose={() => setShowStationSettings(false)} config={stationConfig} onSave={handleSaveStationConfig} deliveryMethodAccess={deliveryMethodAccess} />
             <ShortcutsHelpModal isOpen={showShortcutsHelp} onClose={() => setShowShortcutsHelp(false)} />
-            {variantSelectionItem && <VariantSelectionModal item={variantSelectionItem} onClose={() => setVariantSelectionItem(null)} onSelect={(v) => variantSelectionItem && addToCart(variantSelectionItem, v)} cart={cart} />}
+            {variantSelectionItem && <VariantSelectionModal item={variantSelectionItem} onClose={() => setVariantSelectionItem(null)} onSelect={(v, f) => variantSelectionItem && addToCart(variantSelectionItem, v, f)} cart={cart} />}
             {alertModal.isOpen && (
                 <div className="fixed inset-0 z-[1000] flex items-center justify-center p-4 bg-dark/95 backdrop-blur-xl animate-in fade-in duration-300">
                     <div className="w-full max-w-sm bg-surface border border-border-subtle rounded-3xl overflow-hidden shadow-2xl animate-in zoom-in-95 duration-300">

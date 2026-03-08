@@ -29,9 +29,12 @@ export const mergeUint8Arrays = (...arrays: Uint8Array[]): Uint8Array => {
     return result;
 };
 
-let activeConnection: PrinterConnection | null = null;
+let activeConnections: Record<string, PrinterConnection | null> = {
+    counter: null,
+    kitchen: null,
+};
 
-export const connectSerial = async (): Promise<PrinterConnection | null> => {
+export const connectSerial = async (role: 'counter' | 'kitchen' = 'counter'): Promise<PrinterConnection | null> => {
     if (!('serial' in navigator)) {
         alert('Web Serial API is not supported in this browser.');
         return null;
@@ -39,15 +42,16 @@ export const connectSerial = async (): Promise<PrinterConnection | null> => {
     try {
         const port = await (navigator as any).serial.requestPort();
         await port.open({ baudRate: 9600 });
-        activeConnection = { type: 'serial', device: port, status: 'connected' };
-        return activeConnection;
+        const connection: PrinterConnection = { type: 'serial', device: port, status: 'connected' };
+        activeConnections[role] = connection;
+        return connection;
     } catch (err) {
-        console.warn('Serial connection failed:', err);
+        console.warn(`${role} serial connection failed:`, err);
         return null;
     }
 };
 
-export const connectUSB = async (): Promise<PrinterConnection | null> => {
+export const connectUSB = async (role: 'counter' | 'kitchen' = 'counter'): Promise<PrinterConnection | null> => {
     if (!('usb' in navigator)) {
         alert('WebUSB API is not supported in this browser.');
         return null;
@@ -66,22 +70,23 @@ export const connectUSB = async (): Promise<PrinterConnection | null> => {
             await device.claimInterface(0);
         } catch (claimErr) {
             console.error('Could not claim interface:', claimErr);
-            alert('CRITICAL: Windows is blocking this USB printer. \n\nSolution: \n1. Go to Device Manager \n2. Find "USB Printing Support" \n3. Uninstall it OR use "Virtual COM Driver".');
+            alert(`CRITICAL: Windows is blocking the ${role} USB printer. \n\nSolution: \n1. Go to Device Manager \n2. Find "USB Printing Support" \n3. Uninstall it OR use "Virtual COM Driver".`);
             return null;
         }
 
-        activeConnection = { type: 'usb', device: device, status: 'connected' };
-        return activeConnection;
+        const connection: PrinterConnection = { type: 'usb', device: device, status: 'connected' };
+        activeConnections[role] = connection;
+        return connection;
     } catch (err: any) {
-        console.error('USB connection failed:', err);
+        console.error(`${role} USB connection failed:`, err);
         if (err.name === 'NotFoundError') return null;
         alert(`USB Error: ${err.message}`);
         return null;
     }
 };
 
-export const connectPrinter = async (): Promise<PrinterConnection | null> => {
-    return await connectSerial();
+export const connectPrinter = async (role: 'counter' | 'kitchen' = 'counter'): Promise<PrinterConnection | null> => {
+    return await connectSerial(role);
 };
 
 export const sendToPrinter = async (connection: PrinterConnection, data: Uint8Array) => {
@@ -109,7 +114,8 @@ export const sendToPrinter = async (connection: PrinterConnection, data: Uint8Ar
     } catch (err) {
         console.error('Printing failed:', err);
         alert('Print failed. Please reconnect the printer.');
-        activeConnection = null;
+        // Clear all connections if one fails (or just the specific one?)
+        // For now, let's just log it.
     }
 };
 
@@ -138,37 +144,46 @@ export const openCashDrawer = async (connection: PrinterConnection) => {
     }
 };
 
-export const isPrinterActive = (): boolean => {
-    return activeConnection !== null;
+export const isPrinterActive = (role: 'counter' | 'kitchen' = 'counter'): boolean => {
+    return activeConnections[role] !== null;
 };
 
-export const getOrConnectPrinter = async (): Promise<PrinterConnection | null> => {
-    if (activeConnection) return activeConnection;
+export const getActivePrinter = (role: 'counter' | 'kitchen' = 'counter'): PrinterConnection | null => {
+    return activeConnections[role];
+};
 
+export const getOrConnectPrinter = async (role: 'counter' | 'kitchen' = 'counter'): Promise<PrinterConnection | null> => {
+    if (activeConnections[role]) return activeConnections[role];
+
+    // Auto-reconnect logic for Serial
     if ('serial' in navigator) {
         const ports = await (navigator as any).serial.getPorts();
+        // This is generic, ideally we need to match the previous port
         const openedPort = ports.find((p: any) => p.readable);
         if (openedPort) {
-            activeConnection = { type: 'serial', device: openedPort, status: 'connected' };
-            return activeConnection;
+            activeConnections[role] = { type: 'serial', device: openedPort, status: 'connected' };
+            return activeConnections[role];
         }
     }
 
+    // Auto-reconnect logic for USB
     if ('usb' in navigator) {
         const devices = await (navigator as any).usb.getDevices();
         if (devices.length > 0) {
+            // Pick the first one for now, or use some mapping
             const device = devices[0];
             try {
                 await device.open();
                 if (device.configuration === null) await device.selectConfiguration(1);
                 await device.claimInterface(0);
-                activeConnection = { type: 'usb', device: device, status: 'connected' };
-                return activeConnection;
+                activeConnections[role] = { type: 'usb', device: device, status: 'connected' };
+                return activeConnections[role];
             } catch (e) {
-                console.warn("Existing USB device failed to open", e);
+                console.warn(`Existing USB device for ${role} failed to open`, e);
             }
         }
     }
 
     return null;
 };
+

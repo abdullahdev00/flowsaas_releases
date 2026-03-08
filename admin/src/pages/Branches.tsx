@@ -24,6 +24,8 @@ import {
     Store
 } from 'lucide-react';
 import ConfirmationModal from '../components/ui/ConfirmationModal';
+import { usePlan } from '../context/PlanContext';
+import { AlertTriangle } from 'lucide-react';
 
 interface Branch {
     id: string;
@@ -38,9 +40,13 @@ interface Branch {
 export default function Branches() {
     const [branches, setBranches] = useState<Branch[]>([]);
     const [loading, setLoading] = useState(true);
+    const { plan } = usePlan();
     const [isModalOpen, setIsModalOpen] = useState(false);
     const [isSubmitting, setIsSubmitting] = useState(false);
     const [editingBranch, setEditingBranch] = useState<Branch | null>(null);
+
+    const maxBranches = plan?.maxBranches || 1;
+    const isLimitReached = branches.length >= maxBranches;
     const [confirmModal, setConfirmModal] = useState({
         isOpen: false,
         branchId: '',
@@ -93,6 +99,12 @@ export default function Branches() {
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
         if (isSubmitting) return;
+
+        // Final check for limit if creating new
+        if (!editingBranch && branches.length >= maxBranches) {
+            alert(`You have reached the maximum limit of ${maxBranches} branches for your plan.`);
+            return;
+        }
 
         setIsSubmitting(true);
         try {
@@ -160,13 +172,26 @@ export default function Branches() {
                     </p>
                 </div>
 
-                <button
-                    onClick={() => handleOpenModal()}
-                    className="bg-primary text-black px-6 py-4 rounded-2xl font-black uppercase tracking-widest text-xs hover:scale-[1.02] active:scale-[0.98] transition-all shadow-xl shadow-primary/20 flex items-center justify-center gap-2 cursor-pointer"
-                >
-                    <Plus size={20} />
-                    <span>Add New Branch</span>
-                </button>
+                <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-4">
+                    {isLimitReached && (
+                        <div className="flex items-center gap-2 px-4 py-3 bg-orange-500/10 border border-orange-500/20 rounded-2xl text-[10px] font-black uppercase text-orange-500 tracking-widest animate-pulse">
+                            <AlertTriangle size={14} />
+                            <span>Limit Reached ({branches.length}/{maxBranches})</span>
+                        </div>
+                    )}
+
+                    <button
+                        onClick={() => handleOpenModal()}
+                        disabled={isLimitReached}
+                        className={`px-6 py-4 rounded-2xl font-black uppercase tracking-widest text-xs transition-all shadow-xl flex items-center justify-center gap-2 cursor-pointer ${isLimitReached
+                                ? 'bg-surface border border-border-subtle text-text-muted cursor-not-allowed opacity-50 shadow-none'
+                                : 'bg-primary text-black hover:scale-[1.02] active:scale-[0.98] shadow-primary/20'
+                            }`}
+                    >
+                        <Plus size={20} />
+                        <span>Add New Branch</span>
+                    </button>
+                </div>
             </div>
 
             {/* Branch Grid */}

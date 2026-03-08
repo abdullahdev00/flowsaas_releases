@@ -165,8 +165,13 @@ export const DispatchOrderDetailsModal: React.FC<DispatchOrderDetailsModalProps>
                                                     {item.title}
                                                 </span>
                                                 {item.selectedVariant && (
-                                                    <span className="text-[8px] font-black text-text-muted uppercase tracking-widest">
+                                                    <span className="text-[8px] font-black text-primary/80 uppercase tracking-widest">
                                                         {item.selectedVariant.label}
+                                                    </span>
+                                                )}
+                                                {item.selectedFlavor && (
+                                                    <span className="text-[8px] font-black text-indigo-400 uppercase tracking-widest">
+                                                        {item.selectedFlavor.label}
                                                     </span>
                                                 )}
                                             </div>

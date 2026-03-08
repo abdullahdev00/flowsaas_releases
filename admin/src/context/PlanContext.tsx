@@ -11,6 +11,7 @@ export interface PlanDetails {
     isLifetime?: boolean;
     price?: number;
     billingCycle?: string;
+    maxBranches?: number;
 }
 
 interface PlanContextType {

@@ -614,6 +614,11 @@ export default function OrderDetailsModal({ order: initialOrder, onClose, canAdd
                                                                 Type: {item.selectedVariant.label}
                                                             </span>
                                                         )}
+                                                        {item.selectedFlavor && (
+                                                            <span className="block text-[8px] font-black text-indigo-400 uppercase tracking-widest mt-0.5 truncate">
+                                                                Flavor: {item.selectedFlavor.label}
+                                                            </span>
+                                                        )}
                                                         {item.category === 'deals' && (
                                                             <span className="block text-[7px] font-black text-primary uppercase tracking-widest mt-0.5 opacity-60">Package Bundle</span>
                                                         )}

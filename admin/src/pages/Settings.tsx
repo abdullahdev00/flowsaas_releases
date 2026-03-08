@@ -618,6 +618,7 @@ export default function Settings() {
                 </div>
             </div>
 
+
             {/* Financials & Delivery */}
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 md:gap-8">
                 <div className="bg-surface border border-border-subtle rounded-[1.5rem] md:rounded-[2.5rem] p-5 md:p-8 shadow-2xl h-full">

@@ -15,6 +15,7 @@ interface KitchenHeaderProps {
     onSortOrderChange: (order: 'asc' | 'desc') => void;
     selectedOrderType: string;
     onOrderTypeChange: (type: string) => void;
+    isOnline?: boolean;
 }
 
 const ActionMenu = ({
@@ -223,17 +224,26 @@ export const KitchenHeader: React.FC<KitchenHeaderProps> = ({
     sortOrder,
     onSortOrderChange,
     selectedOrderType,
-    onOrderTypeChange
+    onOrderTypeChange,
+    isOnline
 }) => {
 
     return (
         <div className="flex flex-col gap-6">
             <div className="flex items-start justify-between gap-4 lg:items-center">
                 <div className="flex-1">
-                    <h1 className="text-xl md:text-3xl font-black text-text-main tracking-tighter uppercase leading-none">
-                        Kitchen <span className="text-primary italic">Display</span>
-                    </h1>
-                    <p className="text-text-muted text-[8px] md:text-[10px] mt-1 font-black uppercase tracking-widest opacity-40 italic">Fulfillment & Queue Management</p>
+                    <div className="flex flex-col">
+                        <h1 className="text-xl md:text-3xl font-black text-text-main tracking-tighter uppercase leading-none">
+                            Kitchen <span className="text-primary italic">Display</span>
+                        </h1>
+                        <div className="flex items-center gap-2 mt-1">
+                            <p className="text-text-muted text-[8px] md:text-[10px] font-black uppercase tracking-widest opacity-40 italic">Fulfillment & Queue Management</p>
+                            <div className={`px-1.5 py-0.5 rounded border text-[7px] font-black uppercase tracking-widest flex items-center gap-1 ${isOnline ? 'bg-green-500/10 border-green-500/20 text-green-500' : 'bg-red-500/10 border-red-500/20 text-red-500 animate-pulse'}`}>
+                                <div className={`size-1 rounded-full ${isOnline ? 'bg-green-500 shadow-[0_0_8px_rgba(34,197,94,0.5)]' : 'bg-red-500 shadow-[0_0_8px_rgba(239,68,68,0.5)]'}`}></div>
+                                {isOnline ? 'Online' : 'Offline'}
+                            </div>
+                        </div>
+                    </div>
                 </div>
 
                 <div className="flex items-center gap-2 md:gap-3">

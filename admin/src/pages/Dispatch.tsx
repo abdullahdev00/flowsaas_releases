@@ -26,6 +26,7 @@ export default function Dispatch() {
 
     const { orders: allOrders, sync, unsync, pulseHours, loading: storeLoading } = useOrderStore();
     const [soundEnabled, setSoundEnabled] = useState(() => localStorage.getItem('dispatch_sound_enabled') !== 'false');
+    const [isOnline, setIsOnline] = useState(navigator.onLine);
     const [dispatchSettings, setDispatchSettings] = useState<any>(null);
     const {
         staffMembers: riders,
@@ -47,6 +48,17 @@ export default function Dispatch() {
             } catch (err) { console.error("Error fetching settings:", err); }
         };
         fetchDispatchSettings();
+    }, []);
+
+    useEffect(() => {
+        const handleOnline = () => setIsOnline(true);
+        const handleOffline = () => setIsOnline(false);
+        window.addEventListener('online', handleOnline);
+        window.addEventListener('offline', handleOffline);
+        return () => {
+            window.removeEventListener('online', handleOnline);
+            window.removeEventListener('offline', handleOffline);
+        };
     }, []);
 
     useEffect(() => {
@@ -125,9 +137,14 @@ export default function Dispatch() {
             results = results.filter(order => order.id.toLowerCase().includes(q) || order.orderNumber?.toString().includes(q) || order.contactInfo?.fullName?.toLowerCase().includes(q) || order.contactInfo?.phoneNumber?.toLowerCase().includes(q) || order.riderName?.toLowerCase().includes(q));
         }
         return results.sort((a, b) => {
-            const numA = Number(a.orderNumber) || 0;
-            const numB = Number(b.orderNumber) || 0;
-            if (numA !== numB) return sortOrder === 'asc' ? numA - numB : numB - numA;
+            const orderA = String(a.orderNumber || '');
+            const orderB = String(b.orderNumber || '');
+
+            if (orderA && orderB && orderA !== orderB) {
+                return sortOrder === 'asc'
+                    ? orderA.localeCompare(orderB, undefined, { numeric: true, sensitivity: 'base' })
+                    : orderB.localeCompare(orderA, undefined, { numeric: true, sensitivity: 'base' });
+            }
 
             const timeA = a.createdAt?.seconds || 0;
             const timeB = b.createdAt?.seconds || 0;
@@ -163,9 +180,14 @@ export default function Dispatch() {
             results = results.filter(order => order.id.toLowerCase().includes(q) || order.orderNumber?.toString().includes(q) || order.contactInfo?.fullName?.toLowerCase().includes(q) || order.contactInfo?.phoneNumber?.toLowerCase().includes(q) || order.riderName?.toLowerCase().includes(q));
         }
         return results.sort((a, b) => {
-            const numA = Number(a.orderNumber) || 0;
-            const numB = Number(b.orderNumber) || 0;
-            if (numA !== numB) return sortOrder === 'asc' ? numA - numB : numB - numA;
+            const orderA = String(a.orderNumber || '');
+            const orderB = String(b.orderNumber || '');
+
+            if (orderA && orderB && orderA !== orderB) {
+                return sortOrder === 'asc'
+                    ? orderA.localeCompare(orderB, undefined, { numeric: true, sensitivity: 'base' })
+                    : orderB.localeCompare(orderA, undefined, { numeric: true, sensitivity: 'base' });
+            }
 
             const timeA = a.createdAt?.seconds || 0;
             const timeB = b.createdAt?.seconds || 0;
@@ -302,7 +324,21 @@ export default function Dispatch() {
     return (
         <div className="flex flex-col gap-8 pb-10 animate-in fade-in duration-700">
             {showHeader ? (
-                <DispatchHeader readyCount={stats.ready} outForDeliveryCount={stats.outForDelivery} soundEnabled={soundEnabled} onToggleSound={() => { setSoundEnabled(!soundEnabled); localStorage.setItem('dispatch_sound_enabled', String(!soundEnabled)); }} soundOnLimit={soundOnLimit} onToggleLimitSound={() => { setSoundOnLimit(!soundOnLimit); localStorage.setItem('dispatch_sound_limit_enabled', String(!soundOnLimit)); }} onToggleHeader={() => { setShowHeader(false); localStorage.setItem('dispatch_header_visible', 'false'); }} activeTab={activeTab} onTabChange={setActiveTab} showLedgerTab={true} sortOrder={sortOrder} onSortOrderChange={setSortOrder} />
+                <DispatchHeader
+                    readyCount={allOrders.filter(o => o.status === 'ready').length}
+                    outForDeliveryCount={allOrders.filter(o => o.status === 'out_for_delivery').length}
+                    soundEnabled={soundEnabled}
+                    onToggleSound={() => { setSoundEnabled(!soundEnabled); localStorage.setItem('dispatch_sound_enabled', String(!soundEnabled)); }}
+                    soundOnLimit={soundOnLimit}
+                    onToggleLimitSound={() => { setSoundOnLimit(!soundOnLimit); localStorage.setItem('dispatch_sound_limit_enabled', String(!soundOnLimit)); }}
+                    onToggleHeader={() => { setShowHeader(!showHeader); localStorage.setItem('dispatch_header_visible', String(!showHeader)); }}
+                    activeTab={activeTab}
+                    onTabChange={setActiveTab}
+                    showLedgerTab={permissions.includes('finance') || role === 'superadmin' || role === 'admin'}
+                    sortOrder={sortOrder}
+                    onSortOrderChange={setSortOrder}
+                    isOnline={isOnline}
+                />
             ) : (
                 <div className="flex items-center justify-between p-3 bg-surface border border-border-subtle rounded-3xl animate-in slide-in-from-top-4 duration-500">
                     <div className="flex items-center gap-8 px-5">

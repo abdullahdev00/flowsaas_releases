@@ -159,6 +159,7 @@ export default function OrderReceipts({ order, settings, receiptSettings, printT
                                                 <div className="text-[14px] font-black text-black">
                                                     {item.quantity}x {item.price.toFixed(0)}
                                                     {item.selectedVariant && <span className="ml-1 italic text-[11px] font-bold text-black">- {item.selectedVariant.label}</span>}
+                                                    {item.selectedFlavor && <span className="ml-1 italic text-[11px] font-bold text-black pl-1"> / {item.selectedFlavor.label}</span>}
                                                 </div>
                                                 <span className="text-[15px] font-black text-black">{(item.price * item.quantity).toFixed(0)}</span>
                                             </div>
@@ -319,6 +320,7 @@ export default function OrderReceipts({ order, settings, receiptSettings, printT
                                                         <td className="py-1.5 pr-2 align-top">
                                                             <span className="font-black uppercase leading-tight block text-[13px] break-words">{item.title}</span>
                                                             {item.selectedVariant && <span className="text-[11px] block font-bold">- SIZE: {item.selectedVariant.label}</span>}
+                                                            {item.selectedFlavor && <span className="text-[11px] block font-bold">- FLAVOR: {item.selectedFlavor.label}</span>}
                                                         </td>
                                                         <td className="py-1.5 text-center align-top font-black text-[14px]">{item.quantity}</td>
                                                         <td className="py-1.5 text-center align-top font-black text-[14px]">{item.price.toFixed(0)}</td>
@@ -443,6 +445,7 @@ export default function OrderReceipts({ order, settings, receiptSettings, printT
                                             <td className="py-3 text-2xl font-black pl-2 leading-snug uppercase break-words">
                                                 {item.title}
                                                 {item.selectedVariant && <span className="block text-[11px] font-black border-2 border-black inline-block px-1 mt-1 lowercase italic">! SIZE: {item.selectedVariant.label}</span>}
+                                                {item.selectedFlavor && <span className="block text-[11px] font-black border-2 border-black inline-block px-1 mt-1 lowercase italic">! FLAVOR: {item.selectedFlavor.label}</span>}
                                                 {item.variation && <span className="block text-[11px] font-bold mt-1">({item.variation})</span>}
                                             </td>
                                         </tr>

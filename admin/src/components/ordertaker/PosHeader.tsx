@@ -72,6 +72,7 @@ interface PosHeaderProps {
     readyOrdersCount?: number;
     onShowWallet?: () => void;
     canAssignStaff?: boolean;
+    isOnline?: boolean;
 }
 
 const PosHeader: FC<PosHeaderProps> = memo(({
@@ -112,7 +113,8 @@ const PosHeader: FC<PosHeaderProps> = memo(({
     onShowServeQueue,
     readyOrdersCount = 0,
     onShowWallet,
-    canAssignStaff = false
+    canAssignStaff = false,
+    isOnline = true
 }) => {
     const [focusedIndex, setFocusedIndex] = useState(-1);
     const [activeSpeechField, setActiveSpeechField] = useState<string | null>(null);
@@ -364,9 +366,10 @@ const PosHeader: FC<PosHeaderProps> = memo(({
                     <button
                         onClick={onOpenSettings}
                         title="Station Settings"
-                        className="flex items-center justify-center p-2.5 lg:p-3.5 transition-all cursor-pointer border-r border-border-subtle text-text-muted hover:text-primary hover:bg-surface-light"
+                        className="flex items-center justify-center p-2.5 lg:p-3.5 transition-all cursor-pointer border-r border-border-subtle text-text-muted hover:text-primary hover:bg-surface-light relative"
                     >
                         <Settings className="w-4 h-4 lg:w-[18px] lg:h-[18px]" />
+                        <div className={`absolute -top-1 -right-1 size-2.5 rounded-full border-2 border-surface ${isOnline ? 'bg-green-500 shadow-lg shadow-green-500/50' : 'bg-red-500 animate-pulse shadow-lg shadow-red-500/50'}`}></div>
                     </button>
 
 
