@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef, type FormEvent } from 'react';
-import { db } from '../../firebase';
+import { db, dynamicEnv } from '../../firebase';
 import { collection, addDoc, updateDoc, doc, serverTimestamp, query, getDocs, orderBy } from 'firebase/firestore';
 import { X, Image, List, Plus, CheckCircle2, XCircle, Trash2, ShieldCheck, Zap, ScrollText, Link } from 'lucide-react';
 import { uploadToFirebase } from '../../utils/firebaseStorage';
@@ -155,7 +155,7 @@ export default function MenuModal({ onClose, editingItem, categories, menuItems 
     const fileInputRef = useRef<HTMLInputElement>(null);
 
     // Auto-detect if storage is available
-    const isStorageAvailable = !!import.meta.env.VITE_FIREBASE_STORAGE_BUCKET && import.meta.env.VITE_FIREBASE_STORAGE_BUCKET.trim() !== '';
+    const isStorageAvailable = !!dynamicEnv.storageBucket && dynamicEnv.storageBucket.trim() !== '';
 
     const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
         if (!isStorageAvailable) return;

@@ -11,7 +11,8 @@ import {
     and,
     or,
     doc,
-    type Unsubscribe
+    type Unsubscribe,
+    type QueryFilterConstraint
 } from 'firebase/firestore';
 
 interface OrderState {
@@ -211,15 +212,15 @@ export const useOrderStore = create<OrderState>((set, get) => ({
         const timeOrProvisional = or(createdAtFilter, where('isProvisional', '==', true));
         const combinedFilter = logicPart ? and(timeOrProvisional, logicPart) : timeOrProvisional;
 
-        const constraints: any[] = [combinedFilter];
+        const allFilters: QueryFilterConstraint[] = [combinedFilter];
 
-        // Add Branch Filter
+        // 6. Add Branch Filter
         if (activeBranchId && activeBranchId !== 'all') {
-            constraints.push(where('branchId', '==', activeBranchId));
+            allFilters.push(where('branchId', '==', activeBranchId));
         }
 
-        constraints.push(orderBy('createdAt', 'desc'));
-        const q = query(collection(db, 'orders'), ...constraints);
+        const finalFilter = and(...allFilters);
+        const q = query(collection(db, 'orders'), finalFilter, orderBy('createdAt', 'desc'));
 
         const unsubscribe = onSnapshot(q, (snapshot) => {
             const ordersData = snapshot.docs.map(doc => ({

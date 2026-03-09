@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef, type FormEvent } from 'react';
-import { db } from '../../firebase';
+import { db, dynamicEnv } from '../../firebase';
 import { collection, addDoc, updateDoc, doc, serverTimestamp, getDocs, query, where } from 'firebase/firestore';
 import { X, Gift, Minus, Plus, Image, CheckCircle2, DollarSign, Link, Trash2, Search } from 'lucide-react';
 import { uploadToFirebase } from '../../utils/firebaseStorage';
@@ -201,7 +201,7 @@ export default function DealModal({ onClose, editingDeal }: DealModalProps) {
     const fileInputRef = useRef<HTMLInputElement>(null);
 
     // Auto-detect if storage is available
-    const isStorageAvailable = !!import.meta.env.VITE_FIREBASE_STORAGE_BUCKET && import.meta.env.VITE_FIREBASE_STORAGE_BUCKET.trim() !== '';
+    const isStorageAvailable = !!dynamicEnv.storageBucket && dynamicEnv.storageBucket.trim() !== '';
 
     const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
         if (!isStorageAvailable) return;

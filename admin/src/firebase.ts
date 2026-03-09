@@ -3,15 +3,65 @@ import { getAuth } from "firebase/auth";
 import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager } from "firebase/firestore";
 import { getStorage } from "firebase/storage";
 
-export const firebaseConfig = {
+let finalConfig = null;
+let dynamicEnv: any = {};
+export let isTechdineApp = false;
+
+const getWebEnv = () => ({
     apiKey: import.meta.env.VITE_FIREBASE_API_KEY,
     authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN,
     projectId: import.meta.env.VITE_FIREBASE_PROJECT_ID,
     storageBucket: import.meta.env.VITE_FIREBASE_STORAGE_BUCKET,
     messagingSenderId: import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID,
     appId: import.meta.env.VITE_FIREBASE_APP_ID,
-    measurementId: import.meta.env.VITE_FIREBASE_MEASUREMENT_ID
-};
+    measurementId: import.meta.env.VITE_FIREBASE_MEASUREMENT_ID,
+    googleClientId: import.meta.env.VITE_GOOGLE_CLIENT_ID,
+    appTitle: import.meta.env.VITE_APP_TITLE,
+    appName: import.meta.env.VITE_APP_NAME,
+    appDescription: import.meta.env.VITE_APP_DESCRIPTION,
+    themeColor: import.meta.env.VITE_APP_THEME_COLOR,
+    adminSiteId: import.meta.env.VITE_FIREBASE_ADMIN_SITE_ID,
+});
+
+if (typeof window !== "undefined" && (window as any).isElectron && (window as any).electronAPI) {
+    const savedConfig = (window as any).electronAPI.getClientConfigSync();
+    if (savedConfig) {
+        // savedConfig is the whole object saved during activation
+        finalConfig = savedConfig.firebaseConfig || savedConfig;
+        dynamicEnv = {
+            ...getWebEnv(), // Defaults
+            ...savedConfig // Overwrite with saved values (which includes title, ids etc)
+        };
+    } else {
+        // Activation Mode: Use Techdine Master Keys
+        finalConfig = {
+            apiKey: import.meta.env.VITE_MASTER_SERVER_API_KEY || import.meta.env.VITE_FIREBASE_API_KEY,
+            authDomain: import.meta.env.VITE_MASTER_SERVER_AUTH_DOMAIN || import.meta.env.VITE_FIREBASE_AUTH_DOMAIN,
+            projectId: import.meta.env.VITE_MASTER_SERVER_PROJECT_ID || import.meta.env.VITE_FIREBASE_PROJECT_ID,
+            storageBucket: import.meta.env.VITE_MASTER_SERVER_STORAGE_BUCKET || import.meta.env.VITE_FIREBASE_STORAGE_BUCKET,
+            messagingSenderId: import.meta.env.VITE_MASTER_SERVER_MESSAGING_SENDER_ID || import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID,
+            appId: import.meta.env.VITE_MASTER_SERVER_APP_ID || import.meta.env.VITE_FIREBASE_APP_ID,
+            measurementId: import.meta.env.VITE_MASTER_SERVER_MEASUREMENT_ID || import.meta.env.VITE_FIREBASE_MEASUREMENT_ID
+        };
+        dynamicEnv = getWebEnv();
+        isTechdineApp = true;
+    }
+} else {
+    // Standard Web Build
+    dynamicEnv = getWebEnv();
+    finalConfig = {
+        apiKey: dynamicEnv.apiKey,
+        authDomain: dynamicEnv.authDomain,
+        projectId: dynamicEnv.projectId,
+        storageBucket: dynamicEnv.storageBucket,
+        messagingSenderId: dynamicEnv.messagingSenderId,
+        appId: dynamicEnv.appId,
+        measurementId: dynamicEnv.measurementId
+    };
+}
+
+export const firebaseConfig = finalConfig;
+export { dynamicEnv };
 
 const app = initializeApp(firebaseConfig);
 export const auth = getAuth(app);

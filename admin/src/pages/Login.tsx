@@ -1,10 +1,10 @@
 import React, { useState, useEffect } from 'react';
 import { signInWithEmailAndPassword, sendPasswordResetEmail } from 'firebase/auth';
-import { auth, db } from '../firebase';
+import { auth, db, dynamicEnv } from '../firebase';
 import { doc, getDoc } from 'firebase/firestore';
 import { useNavigate } from 'react-router-dom';
 import { localVault } from '../utils/encryption';
-import { ShieldCheck, AlertCircle, CheckCircle, Mail, Lock, Eye, EyeOff } from 'lucide-react';
+import { ShieldCheck, AlertCircle, CheckCircle, Mail, Lock, Eye, EyeOff, XCircle } from 'lucide-react';
 
 export default function Login() {
     const [email, setEmail] = useState('');
@@ -16,7 +16,7 @@ export default function Login() {
     const [loading, setLoading] = useState(false);
     const [rememberMe, setRememberMe] = useState(false);
     const [showPassword, setShowPassword] = useState(false);
-    const [restaurantName, setRestaurantName] = useState(import.meta.env.VITE_APP_TITLE || 'Management');
+    const [restaurantName, setRestaurantName] = useState(dynamicEnv.appTitle || 'Management');
     const navigate = useNavigate();
 
     useEffect(() => {
@@ -24,7 +24,7 @@ export default function Login() {
             try {
                 const docSnap = await getDoc(doc(db, 'settings', 'restaurant'));
                 if (docSnap.exists()) {
-                    setRestaurantName(docSnap.data().restaurantName || import.meta.env.VITE_APP_TITLE || 'Management');
+                    setRestaurantName(docSnap.data().restaurantName || dynamicEnv.appTitle || 'Management');
                 }
             } catch (err) {
                 console.error("Failed to fetch settings:", err);
@@ -166,6 +166,17 @@ export default function Login() {
         }
     };
 
+    const handleDeactivate = async () => {
+        if (window.confirm('Are you sure you want to DEACTIVATE this device? This will remove all restaurant settings and require new activation.')) {
+            const success = await (window as any).electronAPI.clearClientConfig();
+            if (success) {
+                window.location.reload();
+            } else {
+                alert('Failed to clear device configuration.');
+            }
+        }
+    };
+
     return (
         <div className="min-h-screen w-full flex items-center justify-center bg-dark relative overflow-hidden">
             <div className="absolute top-[-10%] left-[-10%] size-[500px] bg-primary/10 rounded-full blur-[120px]"></div>
@@ -282,6 +293,17 @@ export default function Login() {
                                 </div>
                             ) : 'Sign In'}
                         </button>
+
+                        {(window as any).isElectron && (
+                            <button
+                                type="button"
+                                onClick={handleDeactivate}
+                                className="w-full mt-2 py-3 text-[9px] font-black text-red-500/50 hover:text-red-500 uppercase tracking-[0.2em] transition-all flex items-center justify-center gap-2 group cursor-pointer border border-transparent hover:border-red-500/10 rounded-xl"
+                            >
+                                <XCircle size={12} className="opacity-50 group-hover:opacity-100" />
+                                Deactivate This Device
+                            </button>
+                        )}
                     </form>
 
                     <div className="mt-8 pt-8 border-t border-border-subtle text-center">

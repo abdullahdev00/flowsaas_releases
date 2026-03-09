@@ -1,7 +1,6 @@
 import React from 'react';
 import { useConfig } from '../../context/ConfigContext';
-import { connectSerial, connectUSB, isPrinterActive } from '../../utils/printer';
-import { X, Utensils, ShoppingBag, Bike, Smartphone, Usb, RefreshCw } from 'lucide-react';
+import { X, Utensils, ShoppingBag, Bike, Smartphone, Usb, RefreshCw, Printer as PrinterIcon, Plus, Trash2, Wifi } from 'lucide-react';
 
 export interface PrintSettings {
     receipt: {
@@ -19,6 +18,16 @@ export interface PrintSettings {
     printOnUpdate: boolean;
 }
 
+export interface TerminalPrinter {
+    id: string;
+    name: string;
+    type: 'usb' | 'network';
+    vid?: string;
+    pid?: string;
+    ip?: string;
+    role: 'customer' | 'kot' | 'all';
+}
+
 interface PrintSettingsModalProps {
     isOpen: boolean;
     onClose: () => void;
@@ -34,11 +43,66 @@ export const PrintSettingsModal: React.FC<PrintSettingsModalProps> = ({
 }) => {
     const { features } = useConfig();
     const [localSettings, setLocalSettings] = React.useState<PrintSettings>(settings);
-    const [, setRefresh] = React.useState(0); // Used to force re-render on connection
+
+    // Multi-Printer State
+    const [terminalPrinters, setTerminalPrinters] = React.useState<TerminalPrinter[]>([]);
+    const [availableUsbPrinters, setAvailableUsbPrinters] = React.useState<any[]>([]);
+    const [isAddingPrinter, setIsAddingPrinter] = React.useState(false);
+    const [newPrinter, setNewPrinter] = React.useState<Partial<TerminalPrinter>>({ type: 'usb', role: 'customer', name: '' });
 
     React.useEffect(() => {
         setLocalSettings(settings);
     }, [settings]);
+
+    React.useEffect(() => {
+        if (isOpen) {
+            // Load local printers
+            try {
+                const stored = localStorage.getItem('pos_terminal_printers');
+                if (stored) {
+                    setTerminalPrinters(JSON.parse(stored));
+                }
+            } catch (e) { }
+
+            // Fetch USB printers from Electron
+            fetch('http://localhost:3001/printers/usb')
+                .then(res => res.json())
+                .then(data => {
+                    if (data.success) setAvailableUsbPrinters(data.printers);
+                })
+                .catch(() => console.warn('Could not fetch USB printers (Ensure Electron is running)'));
+        }
+    }, [isOpen]);
+
+    const savePrinters = (printers: TerminalPrinter[]) => {
+        setTerminalPrinters(printers);
+        localStorage.setItem('pos_terminal_printers', JSON.stringify(printers));
+    };
+
+    const addPrinter = () => {
+        if (!newPrinter.name) return;
+        const printer: TerminalPrinter = {
+            id: Date.now().toString(),
+            name: newPrinter.name,
+            type: newPrinter.type as any,
+            role: newPrinter.role as any,
+        };
+        if (newPrinter.type === 'usb') {
+            const [vid, pid] = newPrinter.vid ? newPrinter.vid.split(':') : ['default', 'default'];
+            printer.vid = vid;
+            printer.pid = pid;
+        } else {
+            printer.ip = newPrinter.ip || '192.168.1.100';
+        }
+
+        savePrinters([...terminalPrinters, printer]);
+        setIsAddingPrinter(false);
+        setNewPrinter({ type: 'usb', role: 'customer', name: '' });
+    };
+
+    const removePrinter = (id: string) => {
+        savePrinters(terminalPrinters.filter(p => p.id !== id));
+    };
 
 
     if (!isOpen) return null;
@@ -195,92 +259,132 @@ export const PrintSettingsModal: React.FC<PrintSettingsModalProps> = ({
 
                     {features.directPrinting && (
                         <div className="pt-4 border-t border-border-subtle space-y-6">
-                            {/* Counter Printer Row */}
-                            <div>
-                                <div className="flex items-center gap-2 mb-4">
-                                    <span className={`size-1.5 ${isPrinterActive('counter') ? 'bg-green-500' : 'bg-red-500'} rounded-full animate-pulse`}></span>
-                                    <p className="text-[11px] text-text-main font-black uppercase tracking-[0.2em]">Counter Hardware</p>
+                            <div className="flex items-center justify-between mb-4">
+                                <div className="flex items-center gap-2">
+                                    <span className="size-1.5 bg-green-500 rounded-full animate-pulse"></span>
+                                    <p className="text-[11px] text-text-main font-black uppercase tracking-[0.2em]">Terminal Printers</p>
                                 </div>
-
-                                <div className="grid grid-cols-2 gap-3">
-                                    <button
-                                        onClick={async () => {
-                                            const port = await connectSerial('counter');
-                                            if (port) setRefresh(prev => prev + 1);
-                                        }}
-                                        className={`py-4 border-2 ${isPrinterActive('counter') ? 'border-green-500/50 bg-green-500/10 text-green-500' : 'border-border-subtle bg-surface-light text-text-muted'} rounded-2xl flex flex-col items-center justify-center gap-2 hover:bg-surface-lighter transition-all cursor-pointer`}
-                                    >
-                                        <Smartphone className="w-[18px] h-[18px]" />
-                                        <span className="text-[8px] font-black uppercase tracking-widest text-center">
-                                            Serial / COM Port
-                                        </span>
-                                    </button>
-
-                                    <button
-                                        onClick={async () => {
-                                            const device = await connectUSB('counter');
-                                            if (device) setRefresh(prev => prev + 1);
-                                        }}
-                                        className={`py-4 border-2 ${isPrinterActive('counter') ? 'border-green-500/50 bg-green-500/10 text-green-500' : 'border-border-subtle bg-surface-light text-text-muted'} rounded-2xl flex flex-col items-center justify-center gap-2 hover:bg-surface-lighter transition-all cursor-pointer`}
-                                    >
-                                        <Usb className="w-[18px] h-[18px]" />
-                                        <span className="text-[8px] font-black uppercase tracking-widest text-center">
-                                            Direct USB
-                                        </span>
-                                    </button>
-                                </div>
+                                <button
+                                    onClick={() => setIsAddingPrinter(!isAddingPrinter)}
+                                    className="flex items-center gap-1 text-[10px] font-black uppercase tracking-widest text-primary hover:text-primary/80 transition-colors"
+                                >
+                                    {isAddingPrinter ? <X size={14} /> : <Plus size={14} />}
+                                    {isAddingPrinter ? 'Cancel' : 'Add Printer'}
+                                </button>
                             </div>
 
-                            {/* Kitchen Printer Row */}
-                            <div>
-                                <div className="flex items-center gap-2 mb-4">
-                                    <span className={`size-1.5 ${isPrinterActive('kitchen') ? 'bg-orange-500' : 'bg-red-500'} rounded-full animate-pulse`}></span>
-                                    <p className="text-[11px] text-text-main font-black uppercase tracking-[0.2em]">Kitchen Hardware</p>
-                                </div>
+                            {/* Add Printer Form */}
+                            {isAddingPrinter && (
+                                <div className="p-4 bg-surface-light border border-primary/20 rounded-2xl mb-4 space-y-4 animate-in slide-in-from-top-2">
+                                    <div className="grid grid-cols-2 gap-3">
+                                        <div className="space-y-1">
+                                            <label className="text-[10px] text-text-muted font-bold uppercase tracking-widest">Printer Name</label>
+                                            <input
+                                                type="text"
+                                                placeholder="e.g. Counter, Kitchen Grill"
+                                                className="w-full bg-surface border border-border-subtle rounded-xl p-2.5 text-xs text-text-main focus:outline-none focus:border-primary transition-colors"
+                                                value={newPrinter.name}
+                                                onChange={e => setNewPrinter({ ...newPrinter, name: e.target.value })}
+                                            />
+                                        </div>
+                                        <div className="space-y-1">
+                                            <label className="text-[10px] text-text-muted font-bold uppercase tracking-widest">Purpose / Role</label>
+                                            <select
+                                                className="w-full bg-surface border border-border-subtle rounded-xl p-2.5 text-xs text-text-main focus:outline-none focus:border-primary transition-colors"
+                                                value={newPrinter.role}
+                                                onChange={e => setNewPrinter({ ...newPrinter, role: e.target.value as any })}
+                                            >
+                                                <option value="customer">Customer Receipt</option>
+                                                <option value="kot">K.O.T (Kitchen)</option>
+                                                <option value="all">Both</option>
+                                            </select>
+                                        </div>
+                                    </div>
 
-                                <div className="grid grid-cols-2 gap-3">
+                                    <div className="grid grid-cols-2 gap-3">
+                                        <div className="space-y-1">
+                                            <label className="text-[10px] text-text-muted font-bold uppercase tracking-widest">Protocol Type</label>
+                                            <select
+                                                className="w-full bg-surface border border-border-subtle rounded-xl p-2.5 text-xs text-text-main focus:outline-none focus:border-primary transition-colors"
+                                                value={newPrinter.type}
+                                                onChange={e => setNewPrinter({ ...newPrinter, type: e.target.value as any })}
+                                            >
+                                                <option value="usb">Direct USB</option>
+                                                <option value="network">Network (IP)</option>
+                                            </select>
+                                        </div>
+                                        <div className="space-y-1">
+                                            {newPrinter.type === 'usb' ? (
+                                                <>
+                                                    <label className="text-[10px] text-text-muted font-bold uppercase tracking-widest">Select Device</label>
+                                                    <select
+                                                        className="w-full bg-surface border border-border-subtle rounded-xl p-2.5 text-xs text-text-main focus:outline-none focus:border-primary transition-colors"
+                                                        value={newPrinter.vid || ''}
+                                                        onChange={e => setNewPrinter({ ...newPrinter, vid: e.target.value })}
+                                                    >
+                                                        <option value="">-- Choose USB Printer --</option>
+                                                        {availableUsbPrinters.map((p, i) => (
+                                                            <option key={i} value={`${p.vid}:${p.pid}`}>{p.name}</option>
+                                                        ))}
+                                                    </select>
+                                                </>
+                                            ) : (
+                                                <>
+                                                    <label className="text-[10px] text-text-muted font-bold uppercase tracking-widest">Printer IP Address</label>
+                                                    <input
+                                                        type="text"
+                                                        placeholder="e.g. 192.168.1.100"
+                                                        className="w-full bg-surface border border-border-subtle rounded-xl p-2.5 text-xs text-text-main focus:outline-none focus:border-primary transition-colors"
+                                                        value={newPrinter.ip || ''}
+                                                        onChange={e => setNewPrinter({ ...newPrinter, ip: e.target.value })}
+                                                    />
+                                                </>
+                                            )}
+                                        </div>
+                                    </div>
+
                                     <button
-                                        onClick={async () => {
-                                            const port = await connectSerial('kitchen');
-                                            if (port) setRefresh(prev => prev + 1);
-                                        }}
-                                        className={`py-4 border-2 ${isPrinterActive('kitchen') ? 'border-orange-500/50 bg-orange-500/10 text-orange-500' : 'border-border-subtle bg-surface-light text-text-muted'} rounded-2xl flex flex-col items-center justify-center gap-2 hover:bg-surface-lighter transition-all cursor-pointer`}
+                                        onClick={addPrinter}
+                                        disabled={!newPrinter.name}
+                                        className="w-full p-2.5 bg-primary text-white rounded-xl text-xs font-black uppercase tracking-widest hover:bg-primary/90 transition-colors disabled:opacity-50"
                                     >
-                                        <Smartphone className="w-[18px] h-[18px]" />
-                                        <span className="text-[8px] font-black uppercase tracking-widest text-center">
-                                            Serial / COM Port
-                                        </span>
-                                    </button>
-
-                                    <button
-                                        onClick={async () => {
-                                            const device = await connectUSB('kitchen');
-                                            if (device) setRefresh(prev => prev + 1);
-                                        }}
-                                        className={`py-4 border-2 ${isPrinterActive('kitchen') ? 'border-orange-500/50 bg-orange-500/10 text-orange-500' : 'border-border-subtle bg-surface-light text-text-muted'} rounded-2xl flex flex-col items-center justify-center gap-2 hover:bg-surface-lighter transition-all cursor-pointer`}
-                                    >
-                                        <Usb className="w-[18px] h-[18px]" />
-                                        <span className="text-[8px] font-black uppercase tracking-widest text-center">
-                                            Direct USB
-                                        </span>
+                                        Save Printer
                                     </button>
                                 </div>
-                            </div>
+                            )}
 
-                            <div className="mt-4 p-4 bg-yellow-500/10 border border-yellow-500/20 rounded-2xl">
-                                <p className="text-[9px] text-yellow-500 font-bold uppercase mb-2">Multi-Printer Setup:</p>
-                                <ul className="text-[8px] text-text-muted space-y-1 list-disc pl-3">
-                                    <li>Connect <b>Counter</b> printer for receipts.</li>
-                                    <li>Connect <b>Kitchen</b> printer for KOT.</li>
-                                    <li>If using USB, use <b>Zadig</b> to replace driver with <b>WinUSB</b> for each.</li>
-                                </ul>
+                            {/* Printer List */}
+                            <div className="space-y-2">
+                                {terminalPrinters.length === 0 ? (
+                                    <div className="p-4 border border-border-subtle border-dashed rounded-2xl text-center">
+                                        <PrinterIcon className="w-6 h-6 text-text-muted mx-auto mb-2 opacity-50" />
+                                        <p className="text-[10px] text-text-muted font-bold uppercase tracking-widest">No printers configured.</p>
+                                        <p className="text-[9px] text-text-muted/70 mt-1">Configure hardware to enable automatic local printing.</p>
+                                    </div>
+                                ) : (
+                                    terminalPrinters.map(printer => (
+                                        <div key={printer.id} className="flex flex-col gap-2 p-3 bg-surface-light border border-border-subtle rounded-2xl group">
+                                            <div className="flex justify-between items-center">
+                                                <div className="flex items-center gap-2">
+                                                    {printer.type === 'usb' ? <Usb size={16} className="text-primary" /> : <Wifi size={16} className="text-orange-500" />}
+                                                    <span className="text-xs font-black text-text-main tracking-tight">{printer.name}</span>
+                                                </div>
+                                                <button onClick={() => removePrinter(printer.id)} className="text-red-500 opacity-0 group-hover:opacity-100 transition-opacity">
+                                                    <Trash2 size={14} />
+                                                </button>
+                                            </div>
+                                            <div className="flex justify-between items-center">
+                                                <span className="inline-block px-2 py-0.5 rounded shadow-sm text-[8px] font-black uppercase tracking-widest bg-surface border border-border-subtle text-text-muted">
+                                                    {printer.role === 'customer' ? 'Customer Bill' : printer.role === 'kot' ? 'K.O.T' : 'All Roles'}
+                                                </span>
+                                                <span className="text-[9px] font-mono text-text-muted">
+                                                    {printer.type === 'usb' ? (printer.vid === 'default' ? 'Auto Select' : `VID:${printer.vid}`) : printer.ip}
+                                                </span>
+                                            </div>
+                                        </div>
+                                    ))
+                                )}
                             </div>
-
-                            <p className="text-[8px] text-text-muted mt-3 text-center leading-relaxed">
-                                {isPrinterActive('counter') || isPrinterActive('kitchen')
-                                    ? 'PRINTERS ACTIVE: Automated routing enabled.'
-                                    : 'Connect hardware to bypass browser print dialog.'}
-                            </p>
                         </div>
                     )}
 

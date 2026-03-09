@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useConfig } from '../context/ConfigContext';
+import { dynamicEnv } from '../firebase';
 import { getOrConnectPrinter, sendToPrinter, PRINTER_COMMANDS, mergeUint8Arrays } from '../utils/printer';
 import { generateThermalReceiptData } from '../components/orders/ThermalReceipt';
 
@@ -40,44 +41,62 @@ export const useThermalPrint = () => {
             type
         });
 
-        // 🚀 Strategy 1: Local Relay API (No Firebase needed)
-        if (features.directPrinting && isRelayEnabled) {
-            const CLIENT_ID = import.meta.env.VITE_FIREBASE_ADMIN_SITE_ID || 'hafizsons';
-
+        // 🚀 Strategy 1: Local Relay API (Dynamic N-Printers)
+        if (features.directPrinting) {
+            let terminalPrinters = [];
             try {
-                const response = await fetch('http://localhost:3001/print', {
-                    method: 'POST',
-                    headers: {
-                        'Content-Type': 'application/json',
-                        'x-client-id': CLIENT_ID
-                    },
-                    body: JSON.stringify({
-                        type,
-                        orderId: order.id || order.orderNumber,
-                        restaurantName: branding.restaurantName,
-                        table: order.tableNumber || '',
-                        itemsSummary: order.items?.map((i: any) => `${i.quantity}x ${i.name}`).join('\n'),
-                        itemsText: order.items?.map((i: any) => `${i.name.padEnd(20)} ${String(i.price).padStart(8)}`).join('\n'),
-                        total: order.total || order.grandTotal,
-                    })
-                });
+                const stored = localStorage.getItem('pos_terminal_printers');
+                if (stored) terminalPrinters = JSON.parse(stored);
+            } catch (e) { }
 
-                if (response.ok) {
-                    console.log("⚡ Local Relay Printed successfully");
-                    setIsPrinting(false);
-                    return;
-                } else {
-                    console.warn("Local Relay returned error, trying fallback...");
+            if (terminalPrinters.length > 0) {
+                // Filter printers based on type (customer vs kot)
+                const targets = terminalPrinters.filter((p: any) =>
+                    p.role === 'all' || p.role === type || type === 'all'
+                );
+
+                if (targets.length > 0) {
+                    const CLIENT_ID = dynamicEnv.adminSiteId || 'hafizsons';
+                    try {
+                        const response = await fetch('http://localhost:3001/print/dynamic', {
+                            method: 'POST',
+                            headers: {
+                                'Content-Type': 'application/json',
+                                'x-client-id': CLIENT_ID
+                            },
+                            body: JSON.stringify({
+                                targets,
+                                job: {
+                                    type,
+                                    orderId: order.id || order.orderNumber,
+                                    restaurantName: branding.restaurantName,
+                                    table: order.tableNumber || '',
+                                    itemsSummary: order.items?.map((i: any) => `${i.quantity}x ${i.name || 'Item'}`).join('\n'),
+                                    itemsText: order.items?.map((i: any) => `${String(i.name || 'Item').padEnd(20)} ${String(i.price || 0).padStart(8)}`).join('\n'),
+                                    total: order.total || order.grandTotal,
+                                }
+                            })
+                        });
+
+                        if (response.ok) {
+                            console.log(`⚡ Dynamic Relay: Sent to ${targets.length} printers.`);
+                            setIsPrinting(false);
+                            return;
+                        } else {
+                            console.warn("Local Relay returned error.");
+                        }
+                    } catch (err) {
+                        console.error("Local Relay not reachable (Make sure Electron is running):", err);
+                    }
                 }
-            } catch (err) {
-                console.error("Local Relay not reachable (Make sure HafizsonsRelay.exe is running):", err);
-                // Fallback to direct local or window.print
             }
         }
 
-        // 🚀 Strategy 2: Direct Local Printing (WebUSB/Serial)
+        // 🚀 Strategy 2: Direct Local Printing (WebUSB/Serial) - Fallback
         if (features.directPrinting) {
             try {
+                let printed = false;
+
                 // 1. Customer Receipt (Counter Printer)
                 if (type === 'customer' || type === 'all') {
                     const counterPort = await getOrConnectPrinter('counter');
@@ -92,6 +111,7 @@ export const useThermalPrint = () => {
                         dataParts.push(PRINTER_COMMANDS.CUT);
 
                         await sendToPrinter(counterPort, mergeUint8Arrays(...dataParts));
+                        printed = true;
                     }
                 }
 
@@ -113,11 +133,14 @@ export const useThermalPrint = () => {
                         dataParts.push(PRINTER_COMMANDS.CUT);
 
                         await sendToPrinter(kitchenPort, mergeUint8Arrays(...dataParts));
+                        printed = true;
                     }
                 }
 
-                setIsPrinting(false);
-                return; // Bypass window.print()
+                if (printed) {
+                    setIsPrinting(false);
+                    return; // Bypass window.print() only if we actually printed something
+                }
             } catch (err) {
                 console.error("Direct multi-printing failed, falling back to browser print:", err);
             }

@@ -189,36 +189,37 @@ export const generateThermalReceiptData = async (
             ) : (
                 // CLASSIC THERMAL DESIGN (ORIGINAL)
                 <>
-                    {/* Header - Controlled by Settings */}
-                    {(showRestaurantInfo || isKOT) && (
+                    {/* Simple Header for KOT */}
+                    {isKOT ? (
                         <>
-                            <Text align="center" size={{ width: 2, height: 2 }} bold>
-                                {isKOT ? '*** K.O.T ***' : restaurantName}
-                            </Text>
-
-                            {!isKOT && settings?.address && (
-                                <Text align="center">
-                                    {settings.address}
-                                </Text>
-                            )}
-
-                            {!isKOT && settings?.phone && (
-                                <Text align="center">
-                                    PH: {settings.phone}
-                                </Text>
-                            )}
+                            <Row
+                                left={<Text bold>{order.deliveryMethod?.toUpperCase()}</Text>}
+                                right={<Text bold>{`#${order.orderNumber ? order.orderNumber.toString().padStart(3, '0') : order.id.slice(-6).toUpperCase()}`}</Text>}
+                            />
                             <Br />
-                            <Line />
                         </>
-                    )}
-
-                    {/* Large Order Number Block - Controlled by Settings */}
-                    {showOrderNumber && (
+                    ) : (
+                        // Standard Receipt Header
                         <>
-                            <Text align="center" size={{ width: 2, height: 2 }} bold>
-                                #{order.orderNumber ? order.orderNumber.toString().padStart(3, '0') : order.id.slice(-6).toUpperCase()}
-                            </Text>
-                            <Br />
+                            {(showRestaurantInfo) && (
+                                <>
+                                    <Text align="center" size={{ width: 2, height: 2 }} bold>
+                                        {restaurantName}
+                                    </Text>
+                                    {settings?.address && <Text align="center">{settings.address}</Text>}
+                                    {settings?.phone && <Text align="center">PH: {settings.phone}</Text>}
+                                    <Br />
+                                    <Line />
+                                </>
+                            )}
+                            {showOrderNumber && (
+                                <>
+                                    <Text align="center" size={{ width: 2, height: 2 }} bold>
+                                        #{order.orderNumber ? order.orderNumber.toString().padStart(3, '0') : order.id.slice(-6).toUpperCase()}
+                                    </Text>
+                                    <Br />
+                                </>
+                            )}
                         </>
                     )}
 
@@ -227,10 +228,16 @@ export const generateThermalReceiptData = async (
                         left={`DATE: ${new Date().toLocaleDateString()}`}
                         right={new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: true })}
                     />
-                    <Row
-                        left={`TYPE: ${order.deliveryMethod?.toUpperCase()}`}
-                        right={order.tableNumber ? `TABLE: ${order.tableNumber}` : ''}
-                    />
+                    {!isKOT && (
+                        <Row
+                            left={`TYPE: ${order.deliveryMethod?.toUpperCase()}`}
+                            right={order.tableNumber ? `TABLE: ${order.tableNumber}` : ''}
+                        />
+                    )}
+                    {isKOT && order.tableNumber && (
+                        <Text bold>TABLE: {order.tableNumber}</Text>
+                    )}
+
                     {!isKOT && (
                         <>
                             <Row
@@ -253,16 +260,11 @@ export const generateThermalReceiptData = async (
                             {order.contactInfo?.fullName && (
                                 <Text bold={isKOT}>NAME: {order.contactInfo.fullName.toUpperCase()}</Text>
                             )}
-
                             {!isKOT && order.contactInfo?.phoneNumber && (
                                 <Text>PHONE: {order.contactInfo.phoneNumber}</Text>
                             )}
-
                             {!isKOT && order.deliveryMethod === 'delivery' && order.shippingAddress && (
                                 <Text>ADDRESS: {order.shippingAddress}</Text>
-                            )}
-                            {!isKOT && order.deliveryMethod === 'delivery' && order.deliveryInstructions && (
-                                <Text>INSTR: {order.deliveryInstructions}</Text>
                             )}
                         </>
                     )}
@@ -270,65 +272,59 @@ export const generateThermalReceiptData = async (
                     <Line />
 
                     {/* Items */}
-                    <Text bold size={isKOT ? { width: 1, height: 2 } : undefined}>
-                        ITEMS & QTY
-                    </Text>
+                    {isKOT ? (
+                        <Row left={<Text bold>QTY ITEM DESCRIPTION</Text>} right="" />
+                    ) : (
+                        <Text bold>ITEMS & QTY</Text>
+                    )}
                     <Line />
 
                     {order.items.map((item: any, idx: number) => (
                         <div key={idx}>
-                            <Row
-                                left={`${item.quantity} x ${item.title.toUpperCase()}`}
-                                right={isKOT ? '' : (item.price * item.quantity).toFixed(0)}
-                            />
+                            {isKOT ? (
+                                <Row
+                                    left={<Text bold>{`${item.quantity}  ${item.title.toUpperCase()}`}</Text>}
+                                    right=""
+                                />
+                            ) : (
+                                <Row
+                                    left={`${item.quantity} x ${item.title.toUpperCase()}`}
+                                    right={(item.price * item.quantity).toFixed(0)}
+                                />
+                            )}
 
                             {/* Variant Details */}
                             {item.selectedVariant && (
-                                <Text>  {'>'} {item.selectedVariant.label || item.selectedVariant.name}</Text>
+                                <Text>  - {item.selectedVariant.label || item.selectedVariant.name}</Text>
+                            )}
+                            {item.selectedFlavor && (
+                                <Text>  - {item.selectedFlavor.label || item.selectedFlavor.name}</Text>
                             )}
 
-                            {/* Deal Contents Breakdown - CRITICAL for Kitchen */}
+                            {/* Deal Contents Breakdown */}
                             {item.category === 'deals' && item.items && (
                                 <div className="pl-4">
                                     {item.items.map((sub: any, sIdx: number) => (
-                                        <Text key={sIdx}>  - {sub.quantity}x {sub.productTitle} {sub.variantLabel ? `(${sub.variantLabel})` : ''}</Text>
+                                        <Text key={sIdx}>  + {sub.quantity}x {sub.productTitle}</Text>
                                     ))}
                                 </div>
                             )}
 
                             {/* Cooking/Special Notes */}
                             {item.notes && (
-                                <Text bold>  NOTE: {item.notes}</Text>
+                                <Text bold> NOTE: {item.notes.toUpperCase()} </Text>
                             )}
 
-                            <Br />
+                            {!isKOT && <Br />}
                         </div>
                     ))}
 
                     <Line />
 
-                    {/* Kitchen Instructions for the whole order */}
+                    {/* Kitchen Instructions */}
                     {(order.kitchenInstructions || order.instructions) && (
                         <>
-                            <Text bold>KITCHEN MSG:</Text>
-                            <Text>{order.kitchenInstructions || order.instructions}</Text>
-                            <Line />
-                        </>
-                    )}
-
-                    {/* Tax Compliance (FBR/PRA) */}
-                    {!isKOT && order.taxRegistration && (
-                        <>
-                            <Text align="center" bold>{order.taxRegistration.authority} COMPLIANT</Text>
-                            <Text align="center">POS ID: {order.taxRegistration.posId}</Text>
-                            <Text align="center">IRN: {order.taxRegistration.irn}</Text>
-                            {order.taxRegistration.qrData && (
-                                <>
-                                    <Br />
-                                    <QRCode content={order.taxRegistration.qrData} align="center" />
-                                    <Br />
-                                </>
-                            )}
+                            <Text bold> MSG: {String(order.kitchenInstructions || order.instructions).toUpperCase()} </Text>
                             <Line />
                         </>
                     )}
@@ -340,34 +336,20 @@ export const generateThermalReceiptData = async (
                             {order.discount > 0 && <Row left="DISCOUNT" right={`-${order.discount?.toFixed(0)}`} />}
                             {order.tax > 0 && <Row left={`TAX (${settings?.taxPercentage}%)`} right={`${order.tax?.toFixed(0)}`} />}
                             {order.deliveryFee > 0 && <Row left="DELIVERY" right={`${order.deliveryFee?.toFixed(0)}`} />}
-                            {order.packagingCharges > 0 && <Row left="PACKAGING" right={`${order.packagingCharges?.toFixed(0)}`} />}
                             <Line />
                             <Row
                                 left={<Text bold>TOTAL</Text>}
                                 right={<Text bold>{`${order.total?.toFixed(0)}`}</Text>}
                             />
                             <Line />
-
-                            {showQRCode && (
-                                <>
-                                    <Br />
-                                    <QRCode content={order.id} align="center" />
-                                    <Br />
-                                </>
-                            )}
-
-                            {showFooter ? (
-                                <Text align="center">{footerMessage}</Text>
-                            ) : null}
+                            {showFooter ? <Text align="center">{footerMessage}</Text> : null}
                             <Br />
                         </>
                     )}
 
                     {/* Footer for KOT */}
                     {isKOT && (
-                        <>
-                            <Text align="center" bold size={{ width: 1, height: 2 }}>* END OF KOT *</Text>
-                        </>
+                        <Text align="center">--- KOT END ---</Text>
                     )}
                 </>
             )}
