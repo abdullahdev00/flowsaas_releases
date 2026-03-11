@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useMemo, useEffect, useCallback } from 'react';
 import { QRCodeSVG } from 'qrcode.react';
 import { db } from '../firebase';
 import {
@@ -28,6 +28,7 @@ export default function Tables() {
     const { activeBranchId } = useAuth();
     const {
         tables,
+        branches,
         loading: storeLoading,
         sync: syncMenu,
         unsync: unsyncMenu
@@ -108,22 +109,32 @@ export default function Tables() {
         );
     }, [tables, searchQuery]);
 
-    const getEncryptedUrl = (number: string, branchIds?: string[]) => {
+    const getEncryptedUrl = useCallback((number: string, branchId?: string | null, branchName?: string | null) => {
         let branchStr = '';
-        if (branchIds && branchIds.length > 0 && branchIds[0] !== 'all') {
-            branchStr = `-branch-${branchIds[0]}`;
+        if (branchId && branchId !== 'all') {
+            branchStr = `-branch-${branchId}`;
         }
         const token = btoa(`hs-table-${number}${branchStr}`);
         const cleanDomain = baseDomain.endsWith('/') ? baseDomain.slice(0, -1) : baseDomain;
-        return `${cleanDomain}/menu?t=${token}`;
-    };
+
+        let url = `${cleanDomain}/menu?t=${token}`;
+        if (branchId && branchId !== 'all') {
+            url += `&bid=${branchId}`;
+        }
+        if (branchName) {
+            url += `&branch=${encodeURIComponent(branchName)}`;
+        }
+        return url;
+    }, [baseDomain]);
 
     const handleFormSubmit = async (data: { number: string; capacity: number; branchId: string; branchIds: string[]; showOnAllBranches: boolean }) => {
-        const qrUrl = getEncryptedUrl(data.number, data.showOnAllBranches ? [] : data.branchIds);
+        const targetBranchId = data.showOnAllBranches ? null : (data.branchIds[0] || activeBranchId);
+        const targetBranchName = targetBranchId ? branches.find(b => b.id === targetBranchId)?.name : null;
+        const qrUrl = getEncryptedUrl(data.number, targetBranchId, targetBranchName);
         if (editingTable) {
             await updateDoc(doc(db, 'tables', editingTable.id), {
                 number: data.number,
-                capacity: data.capacity,
+                capacity: Number(data.capacity),
                 qrUrl,
                 branchId: data.branchId,
                 branchIds: data.branchIds
@@ -555,33 +566,49 @@ export default function Tables() {
                 </div>
             ) : (
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
-                    {filteredTables.map((table: Table) => (
-                        <TableCard
-                            key={table.id}
-                            table={table}
-                            isDownloading={isDownloading}
-                            onEdit={(t) => { setEditingTable(t); setIsModalOpen(true); }}
-                            onToggleActive={(t) => setConfirmModal({
-                                isOpen: true,
-                                tableId: t.id,
-                                title: t.isActive ? "Deactivate?" : "Activate?",
-                                message: t.isActive ? "Disable scanning?" : "Enable scanning?"
-                            })}
-                            onDelete={(t) => setConfirmModal({
-                                isOpen: true,
-                                tableId: t.id,
-                                title: "Delete Table",
-                                message: `Delete Table ${t.number} and all its data?`
-                            })}
-                            onEditUrl={(t) => setUrlEditModal({
-                                isOpen: true,
-                                tableId: t.id,
-                                url: t.qrUrl
-                            })}
-                            onDownloadRaw={handleDownloadRawQR}
-                            onDownloadBranded={handleDownloadBrandedCard}
-                        />
-                    ))}
+                    {filteredTables.map((table: Table) => {
+                        // Dynamically compute the QR URL based on the current branch context
+                        // This ensures that even global tables generate branch-specific QR codes when viewed in a branch context
+                        const contextualBranchId = (activeBranchId && activeBranchId !== 'all')
+                            ? activeBranchId
+                            : (table.branchIds?.[0] || (table.branchId !== 'all' ? table.branchId : null));
+
+                        const branch = branches.find(b => b.id === contextualBranchId);
+                        const contextualBranchName = branch?.name || null;
+
+                        const displayTable = {
+                            ...table,
+                            qrUrl: getEncryptedUrl(table.number, contextualBranchId, contextualBranchName)
+                        };
+
+                        return (
+                            <TableCard
+                                key={table.id}
+                                table={displayTable}
+                                isDownloading={isDownloading}
+                                onEdit={(t) => { setEditingTable(t); setIsModalOpen(true); }}
+                                onToggleActive={(t) => setConfirmModal({
+                                    isOpen: true,
+                                    tableId: t.id,
+                                    title: t.isActive ? "Deactivate?" : "Activate?",
+                                    message: t.isActive ? "Disable scanning?" : "Enable scanning?"
+                                })}
+                                onDelete={(t) => setConfirmModal({
+                                    isOpen: true,
+                                    tableId: t.id,
+                                    title: "Delete Table",
+                                    message: `Delete Table ${t.number} and all its data?`
+                                })}
+                                onEditUrl={(t) => setUrlEditModal({
+                                    isOpen: true,
+                                    tableId: t.id,
+                                    url: t.qrUrl
+                                })}
+                                onDownloadRaw={handleDownloadRawQR}
+                                onDownloadBranded={handleDownloadBrandedCard}
+                            />
+                        );
+                    })}
                 </div>
             )}
 

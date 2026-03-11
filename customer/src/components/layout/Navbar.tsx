@@ -116,50 +116,52 @@ export default function Navbar() {
                             />
                         </Link>
 
-                        {/* Branch Selector */}
-                        {!tableNumber && (
+                        {/* Branch & Table Indicators */}
+                        <div className="flex flex-col sm:flex-row items-center gap-2">
+                            {/* Branch Indicator */}
                             <button
-                                onClick={() => setIsBranchModalOpen(true)}
-                                className={`flex items-center gap-1.5 px-2 md:px-3 py-1.5 rounded-full border transition-all cursor-pointer group/branch max-w-[120px] md:max-w-[200px] ${showSolidNav ? 'bg-dark/5 border-dark/5 hover:border-primary/30' : 'bg-white/10 border-white/5 hover:border-white/20'
-                                    }`}
+                                onClick={() => !tableNumber && setIsBranchModalOpen(true)}
+                                className={`flex items-center gap-1.5 px-2 md:px-3 py-1.5 rounded-full border transition-all group/branch max-w-[120px] md:max-w-[200px] ${showSolidNav ? 'bg-dark/5 border-dark/5 hover:border-primary/30' : 'bg-white/10 border-white/5 hover:border-white/20'
+                                    } ${!tableNumber ? 'cursor-pointer hover:border-primary/50' : 'cursor-default opacity-90'}`}
+                                title={tableNumber ? "Branch locked for this table" : "Switch Branch"}
                             >
                                 <MapPin size={12} className="text-primary shrink-0" />
                                 <span className={`text-[10px] font-bold uppercase tracking-tighter truncate ${showSolidNav ? 'text-muted' : 'text-white/80'}`}>
-                                    {selectedBranch?.name || 'Select Branch'}
+                                    {selectedBranch?.name || new URLSearchParams(location.search).get('branch')?.replace('%20', ' ') || 'Select Branch'}
                                 </span>
-                                <ChevronDown size={10} className="text-muted group-hover/branch:text-primary transition-colors shrink-0" />
+                                {!tableNumber && <ChevronDown size={10} className="text-muted group-hover/branch:text-primary transition-colors shrink-0" />}
                             </button>
-                        )}
 
-                        {tableNumber && (
-                            <div
-                                onClick={handleClearTable}
-                                className={`flex items-center gap-1 border px-2 py-1 rounded-full group/table transition-all cursor-pointer shrink-0 ${isTableInvalid ? 'bg-danger/10 border-danger/20 text-danger' : isCounterOrder ? 'bg-indigo-500/10 border-indigo-500/20 text-indigo-400' : 'bg-primary/10 border-primary/20 text-primary hover:border-primary/40'}`}
-                            >
-                                <div className={`text-[10px] font-bold ${isTableInvalid ? 'text-danger' : isCounterOrder ? 'text-indigo-400' : 'text-primary'}`}>
-                                    {isTableInvalid ? <Ban size={14} /> : isCounterOrder ? <CreditCard size={14} /> : <Armchair size={14} />}
-                                </div>
-                                <span className={`text-[10px] font-black uppercase tracking-tighter leading-none ${isTableInvalid ? 'text-danger' : isCounterOrder ? 'text-indigo-400' : 'text-primary'}`}>
-                                    {isCounterOrder ? (
-                                        <>
-                                            <span className="hidden sm:inline">Counter </span>
-                                            Kiosk
-                                        </>
-                                    ) : (
-                                        <>
-                                            <span className="hidden sm:inline">Table </span>
-                                            {tableNumber}
-                                        </>
-                                    )}
-                                    {isTableInvalid && (isCounterOff || isDineInOff ? ' (OFF)' : ' (INACTIVE)')}
-                                </span>
+                            {tableNumber && (
                                 <div
-                                    className={`hidden group-hover/table:flex items-center justify-center size-3.5 ml-0.5 rounded-full transition-all ${isTableInvalid ? 'bg-danger text-white' : isCounterOrder ? 'bg-indigo-500 text-white' : 'bg-primary text-white'}`}
+                                    onClick={handleClearTable}
+                                    className={`flex items-center gap-1 border px-2 py-1.5 rounded-full group/table transition-all cursor-pointer shrink-0 ${isTableInvalid ? 'bg-danger/10 border-danger/20 text-danger' : isCounterOrder ? 'bg-indigo-500/10 border-indigo-500/20 text-indigo-400' : 'bg-primary/10 border-primary/20 text-primary hover:border-primary/40'}`}
                                 >
-                                    <X size={10} />
+                                    <div className={`text-[10px] font-bold ${isTableInvalid ? 'text-danger' : isCounterOrder ? 'text-indigo-400' : 'text-primary'}`}>
+                                        {isTableInvalid ? <Ban size={14} /> : isCounterOrder ? <CreditCard size={14} /> : <Armchair size={14} />}
+                                    </div>
+                                    <span className={`text-[10px] font-black uppercase tracking-tighter leading-none ${isTableInvalid ? 'text-danger' : isCounterOrder ? 'text-indigo-400' : 'text-primary'}`}>
+                                        {isCounterOrder ? (
+                                            <>
+                                                <span className="hidden sm:inline">Counter </span>
+                                                Kiosk
+                                            </>
+                                        ) : (
+                                            <>
+                                                <span className="hidden sm:inline">Table </span>
+                                                {tableNumber}
+                                            </>
+                                        )}
+                                        {isTableInvalid && (isCounterOff || isDineInOff ? ' (OFF)' : ' (INACTIVE)')}
+                                    </span>
+                                    <div
+                                        className={`hidden group-hover/table:flex items-center justify-center size-3.5 ml-0.5 rounded-full transition-all ${isTableInvalid ? 'bg-danger text-white' : isCounterOrder ? 'bg-indigo-500 text-white' : 'bg-primary text-white'}`}
+                                    >
+                                        <X size={10} />
+                                    </div>
                                 </div>
-                            </div>
-                        )}
+                            )}
+                        </div>
                     </div>
 
                     {/* Middle: Navigation Links */}

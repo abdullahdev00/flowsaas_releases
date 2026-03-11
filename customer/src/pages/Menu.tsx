@@ -30,7 +30,8 @@ export default function Menu() {
     const location = useLocation();
     const [searchTerm, setSearchTerm] = useState("");
     const [activeCategory, setActiveCategory] = useState("all");
-    const { branches, setSelectedBranch } = useBranchStore();
+    const { branches, setSelectedBranch, selectedBranch } = useBranchStore();
+
 
     // Read search param from URL (from bottom nav search)
     useEffect(() => {
@@ -46,6 +47,8 @@ export default function Menu() {
         const params = new URLSearchParams(location.search);
         const tableToken = params.get('t');
         const kioskToken = params.get('kiosk');
+        const urlBranchId = params.get('bid'); // Direct branch ID from URL
+        const urlBranchName = params.get('branch'); // Direct branch name from URL
 
         if (tableToken) {
             try {
@@ -53,12 +56,13 @@ export default function Menu() {
                 if (decoded.startsWith('hs-table-')) {
                     const withoutPrefix = decoded.replace('hs-table-', '');
                     let tableNum = withoutPrefix;
-                    let tokenBranchId: string | null = null;
+                    let tokenBranchId: string | null = urlBranchId;
 
                     const branchIndex = withoutPrefix.indexOf('-branch-');
                     if (branchIndex !== -1) {
                         tableNum = withoutPrefix.substring(0, branchIndex);
-                        tokenBranchId = withoutPrefix.substring(branchIndex + '-branch-'.length);
+                        const extractedId = withoutPrefix.substring(branchIndex + '-branch-'.length);
+                        if (!tokenBranchId) tokenBranchId = extractedId;
                     }
 
                     useCartStore.getState().setTableNumber(tableNum);
@@ -68,22 +72,20 @@ export default function Menu() {
                     // Branch Detection from URL
                     const detectBranch = async () => {
                         try {
-                            if (tokenBranchId) {
-                                const branch = branches.find(b => b.id === tokenBranchId);
-                                if (branch) {
-                                    setSelectedBranch(branch);
-                                    return; // we have it directly from URL
-                                }
+                            const targetId = tokenBranchId || urlBranchId;
+                            if (targetId) {
+                                const success = await useBranchStore.getState().detectAndSetBranchFromId(targetId, urlBranchName);
+                                if (success) return;
                             }
 
+                            // Fallback to table data query
                             const q = query(collection(db, 'tables'), where('number', '==', tableNum), limit(1));
                             const snapshot = await getDocs(q);
                             if (!snapshot.empty) {
                                 const tableData = snapshot.docs[0].data();
                                 const tableBranchId = tableData.branchId;
                                 if (tableBranchId) {
-                                    const branch = branches.find(b => b.id === tableBranchId);
-                                    if (branch) setSelectedBranch(branch);
+                                    await useBranchStore.getState().detectAndSetBranchFromId(tableBranchId);
                                 }
                             }
                         } catch (err) {
@@ -111,28 +113,62 @@ export default function Menu() {
     const { data: products = [], isLoading: productsLoading, error: productsError } = useMenu();
     const { data: deals = [], isLoading: dealsLoading } = useDeals();
     const { data: categories = [], isLoading: categoriesLoading, error: categoriesError } = useCategories();
+    const { pendingBranchId } = useBranchStore();
     const addItem = useCartStore(state => state.addItem);
     const { settings } = useSettingsStore();
 
-    // High Performance Search Logic (Locally)
+    // Context-aware Branch Filtering
+    const branchSpecificProducts = useMemo(() => {
+        const bid = selectedBranch?.id || pendingBranchId;
+        if (!bid) return products;
+        
+        return products.filter(p => 
+            p.branchId === 'all' || 
+            p.branchId === bid || 
+            p.branchIds?.includes('all') || 
+            p.branchIds?.includes(bid)
+        );
+    }, [products, selectedBranch, pendingBranchId]);
+
+    const branchSpecificDeals = useMemo(() => {
+        const bid = selectedBranch?.id || pendingBranchId;
+        if (!bid) return deals;
+        
+        return deals.filter(d => 
+            d.branchId === 'all' || 
+            d.branchId === bid || 
+            d.branchIds?.includes('all') || 
+            d.branchIds?.includes(bid)
+        );
+    }, [deals, selectedBranch, pendingBranchId]);
+
+    // Search Logic (Applied to Branch-Filtered items)
     const filteredProducts = useMemo(() => {
-        if (!searchTerm.trim()) return products;
+        if (!searchTerm.trim()) return branchSpecificProducts;
         const term = searchTerm.toLowerCase();
-        return products.filter(p =>
+        return branchSpecificProducts.filter(p =>
             p.title.toLowerCase().includes(term) ||
             p.description?.toLowerCase().includes(term) ||
             categories.find(c => c.id === p.category)?.label.toLowerCase().includes(term)
         );
-    }, [searchTerm, products, categories]);
+    }, [searchTerm, branchSpecificProducts, categories]);
 
     const filteredDeals = useMemo(() => {
-        if (!searchTerm.trim()) return deals;
+        if (!searchTerm.trim()) return branchSpecificDeals;
         const term = searchTerm.toLowerCase();
-        return deals.filter(d =>
+        return branchSpecificDeals.filter(d =>
             d.title.toLowerCase().includes(term) ||
             d.description?.toLowerCase().includes(term)
         );
-    }, [searchTerm, deals]);
+    }, [searchTerm, branchSpecificDeals]);
+
+    // Dynamic Category Filtering (Hide empty categories for this branch)
+    const availableCategories = useMemo(() => {
+        if (!selectedBranch && !pendingBranchId) return categories;
+        return categories.filter(cat => 
+            branchSpecificProducts.some(p => p.category === cat.id)
+        );
+    }, [categories, branchSpecificProducts, selectedBranch, pendingBranchId]);
 
     const isLoading = productsLoading || categoriesLoading || dealsLoading;
     const error = productsError || categoriesError;
@@ -167,11 +203,11 @@ export default function Menu() {
     // Empty State Calculation
     const hasProductsInActive = searchTerm
         ? filteredProducts.length > 0
-        : (activeCategory === 'all' ? products.length > 0 : products.some(p => p.category === activeCategory));
+        : (activeCategory === 'all' ? branchSpecificProducts.length > 0 : branchSpecificProducts.some(p => p.category === activeCategory));
 
     const hasDealsInActive = searchTerm
         ? filteredDeals.length > 0
-        : ((activeCategory === 'all' || activeCategory === 'deals') && deals.length > 0);
+        : ((activeCategory === 'all' || activeCategory === 'deals') && branchSpecificDeals.length > 0);
 
     const showEmptyState = !isLoading && !hasProductsInActive && !hasDealsInActive;
     const isGrid = layout === 'grid';
@@ -182,10 +218,10 @@ export default function Menu() {
 
             <div className="w-full max-w-[1400px] mx-auto px-4 md:px-10 lg:px-40 py-12 md:py-20 relative z-20 -mt-10">
                 <MenuFilters
-                    categories={categories}
+                    categories={availableCategories}
                     activeCategory={activeCategory}
                     onCategoryChange={setActiveCategory}
-                    hasDeals={deals.length > 0}
+                    hasDeals={branchSpecificDeals.length > 0}
                     searchTerm={searchTerm}
                     onSearchChange={setSearchTerm}
                     layout={layout}
@@ -208,7 +244,7 @@ export default function Menu() {
                 {/* Empty State */}
                 {showEmptyState && (
                     <MenuEmptyState
-                        categoryLabel={searchTerm ? `results for "${searchTerm}"` : (activeCategory !== 'all' ? (categories.find(c => c.id === activeCategory)?.label || 'Deals') : undefined)}
+                        categoryLabel={searchTerm ? `results for "${searchTerm}"` : (activeCategory !== 'all' ? (availableCategories.find(c => c.id === activeCategory)?.label || 'Deals') : undefined)}
                         onReset={() => {
                             setSearchTerm("");
                             setActiveCategory("all");
@@ -217,10 +253,10 @@ export default function Menu() {
                 )}
 
                 {/* Dynamic Category Sections */}
-                {categories.map((category) => {
+                {availableCategories.map((category) => {
                     if (!showSection(category.id)) return null;
 
-                    const categoryProducts = (searchTerm ? filteredProducts : products).filter(p => p.category === category.id);
+                    const categoryProducts = (searchTerm ? filteredProducts : branchSpecificProducts).filter(p => p.category === category.id);
                     if (categoryProducts.length === 0) return null;
 
 

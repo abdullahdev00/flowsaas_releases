@@ -44,6 +44,20 @@
           "ip-italian-pizza-admin"
         ]
       }
+    },
+    "pizza-point-64811": {
+      "hosting": {
+        "admin-app": [
+          "pizzapointadmin"
+        ]
+      }
+    },
+    "chill-point-df17b ": {
+      "hosting": {
+        "admin-app": [
+          "chillpointadmin"
+        ]
+      }
     }
   },
   "etags": {}

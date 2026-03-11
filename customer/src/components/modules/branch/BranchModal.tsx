@@ -7,7 +7,7 @@ interface BranchModalProps {
 }
 
 export default function BranchModal({ isOpen, onClose }: BranchModalProps) {
-    const { branches, selectedBranch, setSelectedBranch } = useBranchStore();
+    const { branches, selectedBranch, setSelectedBranch, loading } = useBranchStore();
 
     if (!isOpen) return null;
 
@@ -42,9 +42,13 @@ export default function BranchModal({ isOpen, onClose }: BranchModalProps) {
                     </button>
                 </div>
 
-                {/* Branch List */}
                 <div className="p-4 max-h-[60vh] overflow-y-auto no-scrollbar space-y-3">
-                    {branches.length > 0 ? (
+                    {loading ? (
+                        <div className="py-20 flex flex-col items-center justify-center gap-4">
+                            <div className="size-12 border-4 border-primary/20 border-t-primary rounded-full animate-spin" />
+                            <p className="text-[10px] font-black uppercase text-muted tracking-widest animate-pulse">Synchronizing Locations...</p>
+                        </div>
+                    ) : branches.length > 0 ? (
                         branches.map((branch) => {
                             const isSelected = selectedBranch?.id === branch.id;
                             return (

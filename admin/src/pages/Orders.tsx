@@ -37,7 +37,6 @@ import { useKeyboardShortcuts } from '../hooks/useKeyboardShortcuts';
 import { useThermalPrint } from '../hooks/useThermalPrint';
 import { arrayUnion, serverTimestamp } from 'firebase/firestore';
 import { useOrderStore } from '../store/useOrderStore';
-import { syncOrderWithTaxAuthority } from '../services/taxSync';
 
 // --- LAZY COMPONENTS ---
 const OrderAnalytics = lazy(() => import('../components/orders/OrderAnalytics'));
@@ -187,7 +186,7 @@ export default function Orders() {
     const [printerStatus, setPrinterStatus] = useState(isPrinterActive());
     const [isOnline, setIsOnline] = useState(navigator.onLine);
     const { user, name, role, permissions, categoryAccess, deliveryMethodAccess, canAddDiscount, activeBranchId } = useAuth();
-    const { settings, receiptSettings, branding, features } = useConfig();
+    const { settings, receiptSettings, branding } = useConfig();
 
     const handleViewDetails = useCallback((order: any) => setSelectedOrder(order), []);
 

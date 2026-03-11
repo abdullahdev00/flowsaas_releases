@@ -25,6 +25,8 @@ export interface MenuItem {
     category: string; // Foreign key to Category.id
     tags?: string[];
     isAvailable: boolean;
+    branchId?: string;
+    branchIds?: string[];
     costPrice?: number;
     variants?: Variant[];
     createdAt?: any;

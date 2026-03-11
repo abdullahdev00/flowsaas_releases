@@ -47,10 +47,13 @@ function AppContent() {
 
   // Set default branch if none selected once branches load
   useEffect(() => {
+    const params = new URLSearchParams(location.search);
+    if (params.get('bid') || params.get('t')) return;
+
     if (!selectedBranch && branches.length > 0) {
       setSelectedBranch(branches[0]);
     }
-  }, [branches, selectedBranch, setSelectedBranch]);
+  }, [branches, selectedBranch, setSelectedBranch, location.search]);
 
   // Check for updates on every page navigation (utilizes the 10s cache)
   useEffect(() => {

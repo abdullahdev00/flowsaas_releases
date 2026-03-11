@@ -20,7 +20,7 @@ export default function Checkout() {
     const { items, clearCart, getTotalPrice, getDiscountAmount, appliedCoupon, tableNumber, isCounterOrder } = useCartStore();
     const addOrder = useOrderStore(state => state.addOrder);
     const { settings } = useSettingsStore();
-    const { selectedBranch } = useBranchStore();
+    const { selectedBranch, pendingBranchId, pendingBranchName } = useBranchStore();
 
     const [deliveryMethod, setDeliveryMethod] = useState<DeliveryMethod>(
         isCounterOrder ? 'pickup' : (tableNumber ? 'dine_in' : 'delivery')
@@ -385,8 +385,8 @@ export default function Checkout() {
                 sessionStartDate: sessionStartDate,
                 createdAt: serverTimestamp(),
                 businessDate: settings?.businessDate || new Date().toISOString().split('T')[0],
-                branchId: selectedBranch?.id || 'all',
-                branchName: selectedBranch?.name || 'Main Branch'
+                branchId: selectedBranch?.id || pendingBranchId || 'all',
+                branchName: selectedBranch?.name || pendingBranchName || 'Main Branch'
             };
 
             // 4. TRIGGER SUCCESS UI IMMEDIATELY 

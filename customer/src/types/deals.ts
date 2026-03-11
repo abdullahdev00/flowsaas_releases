@@ -7,6 +7,8 @@ export interface DealItem {
     originalPrice: number;
     imageUrl: string;
     isActive: boolean;
+    branchId?: string;
+    branchIds?: string[];
     items: {
         productId: string;
         productTitle: string;
