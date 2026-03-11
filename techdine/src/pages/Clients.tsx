@@ -143,10 +143,75 @@ const Clients: React.FC = () => {
         }
     };
 
+    const [configInput, setConfigInput] = useState('');
+
+    const parseSmartConfig = (text: string) => {
+        setConfigInput(text);
+
+        // Basic cleanup for pasted text with literal \n characters (common in some copy-paste scenarios)
+        const cleanText = text.replace(/\\n/g, '\n');
+
+        // 1. Try JSON Parsing
+        try {
+            const parsed = JSON.parse(cleanText);
+            if (parsed && typeof parsed === 'object') {
+                // If it looks like a Firebase Config
+                if (parsed.apiKey || parsed.projectId) {
+                    setFormData(prev => ({
+                        ...prev,
+                        firebaseConfig: { ...prev.firebaseConfig, ...parsed }
+                    }));
+                    return;
+                }
+            }
+        } catch (e) { /* Not valid JSON, continue to .env parsing */ }
+
+        // 2. Try .env Parsing
+        const lines = cleanText.split('\n');
+        const newFirebaseConfig = { ...(formData.firebaseConfig || {}) } as any;
+        const newAppConfig = { ...(formData.appConfig || {}) } as any;
+        let hasChanges = false;
+
+        lines.forEach(line => {
+            const [rawKey, ...rawValParts] = line.split('=');
+            if (!rawKey || rawValParts.length === 0) return;
+
+            const key = rawKey.trim();
+            // Join back in case value itself contained =
+            let value = rawValParts.join('=').trim();
+            // Strip quotes if any
+            value = value.replace(/^["']|["']$/g, '');
+
+            switch (key) {
+                case 'VITE_FIREBASE_API_KEY': newFirebaseConfig.apiKey = value; hasChanges = true; break;
+                case 'VITE_FIREBASE_AUTH_DOMAIN': newFirebaseConfig.authDomain = value; hasChanges = true; break;
+                case 'VITE_FIREBASE_PROJECT_ID': newFirebaseConfig.projectId = value; hasChanges = true; break;
+                case 'VITE_FIREBASE_STORAGE_BUCKET': newFirebaseConfig.storageBucket = value; hasChanges = true; break;
+                case 'VITE_FIREBASE_MESSAGING_SENDER_ID': newFirebaseConfig.messagingSenderId = value; hasChanges = true; break;
+                case 'VITE_FIREBASE_APP_ID': newFirebaseConfig.appId = value; hasChanges = true; break;
+                case 'VITE_FIREBASE_MEASUREMENT_ID': newFirebaseConfig.measurementId = value; hasChanges = true; break;
+                case 'VITE_GOOGLE_CLIENT_ID': newAppConfig.googleClientId = value; hasChanges = true; break;
+                case 'VITE_APP_TITLE': newAppConfig.appTitle = value; hasChanges = true; break;
+                case 'VITE_APP_NAME': newAppConfig.appName = value; hasChanges = true; break;
+                case 'VITE_APP_DESCRIPTION': newAppConfig.appDescription = value; hasChanges = true; break;
+                case 'VITE_APP_THEME_COLOR': newAppConfig.themeColor = value; hasChanges = true; break;
+                case 'VITE_FIREBASE_ADMIN_SITE_ID': newAppConfig.adminSiteId = value; hasChanges = true; break;
+            }
+        });
+
+        if (hasChanges) {
+            setFormData(prev => ({
+                ...prev,
+                firebaseConfig: { ...prev.firebaseConfig, ...newFirebaseConfig },
+                appConfig: { ...prev.appConfig, ...newAppConfig }
+            }));
+        }
+    };
+
     const handleAction = async () => {
         setSubmitting(true);
         try {
-            let targetUserId = isNewUser ? '' : selectedUserId;
+            let targetUserId = isNewUser ? '' : (selectedUserId || formData.userId);
             let finalBilling = { ...formData.billing };
 
             // 1. Handle New User Creation if required
@@ -262,6 +327,7 @@ const Clients: React.FC = () => {
                         setSelectedUserId('');
                         setSelectedPlanId('');
                         setUserPassword('');
+                        setConfigInput('');
                         setFormData({
                             id: '',
                             name: '',
@@ -316,6 +382,7 @@ const Clients: React.FC = () => {
                                         key={client.id}
                                         onClick={() => {
                                             setFormData(client);
+                                            setSelectedUserId(client.userId || '');
                                             setIsEditing(true);
                                             setIsDetailOpen(true);
                                         }}
@@ -389,9 +456,16 @@ const Clients: React.FC = () => {
                                                     className="h-8 w-8 p-0 border-white/5 bg-white/5 flex items-center justify-center group/btn hover:bg-primary hover:border-transparent transition-all"
                                                     onClick={(e) => {
                                                         e.stopPropagation();
-                                                        setFormData(client);
+                                                        const clientWithConfigs = {
+                                                            ...client,
+                                                            firebaseConfig: client.firebaseConfig || { apiKey: '', authDomain: '', projectId: '', storageBucket: '', messagingSenderId: '', appId: '', measurementId: '' },
+                                                            appConfig: client.appConfig || { appTitle: '', appName: '', appDescription: '', themeColor: '#B8860B', adminSiteId: '', googleClientId: '' }
+                                                        };
+                                                        setFormData(clientWithConfigs);
+                                                        setSelectedUserId(client.userId || '');
                                                         setIsEditing(true);
                                                         setIsModalOpen(true);
+                                                        setConfigInput('');
                                                     }}
                                                 >
                                                     <Edit3 size={14} className="text-gray-400 group-hover/btn:text-black" />
@@ -497,6 +571,44 @@ const Clients: React.FC = () => {
                                     onChange={(e) => setFormData({ ...formData, config: { ...(formData.config || { envRaw: '', indexCssRaw: '', restaurantTsRaw: '' }), restaurantTsRaw: e.target.value } })}
                                     placeholder="export const restaurant = { ... }"
                                 />
+                            </div>
+                            <div className="space-y-4 pt-4 border-t border-white/5">
+                                <div className="flex items-center justify-between">
+                                    <div className="flex items-center gap-2 text-primary font-bold uppercase tracking-[0.2em] text-[10px]">
+                                        <Globe size={12} /> Ecosystem Smart Configurator
+                                    </div>
+                                    <Badge variant="primary" className="text-[7px]">v2.0 Parser</Badge>
+                                </div>
+                                <div className="space-y-2">
+                                    <label className="text-[9px] font-bold text-gray-400 uppercase tracking-widest pl-1">
+                                        Paste .env Keys or JSON Object
+                                    </label>
+                                    <textarea
+                                        className="w-full h-48 bg-black/60 border border-primary/20 rounded-2xl p-4 text-[11px] font-mono outline-none focus:border-primary/50 transition-all resize-none text-white shadow-inner"
+                                        value={configInput || (formData.firebaseConfig ? JSON.stringify({
+                                            ...formData.firebaseConfig,
+                                            ...(formData.appConfig || {})
+                                        }, null, 2) : '')}
+                                        onChange={(e) => parseSmartConfig(e.target.value)}
+                                        placeholder="VITE_FIREBASE_API_KEY=...&#10;VITE_APP_TITLE=...&#10;OR paste Firebase JSON object"
+                                    />
+                                    <div className="grid grid-cols-2 gap-3 mt-2">
+                                        <div className="p-3 bg-white/5 rounded-xl border border-white/5">
+                                            <p className="text-[8px] text-gray-500 uppercase font-black mb-1">Active Identity</p>
+                                            <p className="text-[10px] text-white font-bold truncate">{formData.appConfig?.appTitle || 'Default Title'}</p>
+                                        </div>
+                                        <div className="p-3 bg-white/5 rounded-xl border border-white/5">
+                                            <p className="text-[8px] text-gray-500 uppercase font-black mb-1">Theme / Brand</p>
+                                            <div className="flex items-center gap-2">
+                                                <div className="size-3 rounded-full" style={{ backgroundColor: formData.appConfig?.themeColor || '#B8860B' }}></div>
+                                                <p className="text-[10px] text-white font-mono">{formData.appConfig?.themeColor || '#B8860B'}</p>
+                                            </div>
+                                        </div>
+                                    </div>
+                                    <p className="text-[8px] text-gray-500 px-1 mt-1 leading-relaxed">
+                                        Smart Parser automatically detects .env variable blocks and structured JSON. Newlines are handled automatically (Alhumdullilah).
+                                    </p>
+                                </div>
                             </div>
                             <div className="grid grid-cols-1 gap-2 pt-2">
                                 {formData.services && formData.services.length > 0 ? formData.services.map((service) => (
@@ -806,6 +918,42 @@ const Clients: React.FC = () => {
                                         placeholder="v1.0.0"
                                         className="h-9 text-xs"
                                     />
+                                </div>
+                            </div>
+
+                            <div className="md:col-span-2 space-y-4 pt-4 border-t border-white/5">
+                                <div className="flex items-center justify-between">
+                                    <div className="flex items-center gap-2 text-primary font-bold uppercase tracking-[0.2em] text-[10px]">
+                                        <Globe size={12} /> Ecosystem Smart Configurator
+                                    </div>
+                                    <Badge variant="primary" className="text-[7px]">v2.0 Parser</Badge>
+                                </div>
+                                <div className="space-y-2">
+                                    <label className="text-[9px] font-bold text-gray-500 uppercase tracking-widest pl-1">
+                                        Paste .env Keys or JSON Object
+                                    </label>
+                                    <textarea
+                                        className="w-full h-40 bg-white/[0.02] border border-white/10 rounded-2xl p-4 text-[11px] font-mono outline-none focus:border-primary/50 transition-all resize-none text-white"
+                                        value={configInput || (formData.firebaseConfig ? JSON.stringify({
+                                            ...formData.firebaseConfig,
+                                            ...(formData.appConfig || {})
+                                        }, null, 2) : '')}
+                                        onChange={(e) => parseSmartConfig(e.target.value)}
+                                        placeholder="VITE_FIREBASE_API_KEY=...&#10;VITE_APP_TITLE=...&#10;OR paste Firebase JSON object"
+                                    />
+                                    <div className="grid grid-cols-2 gap-3 mt-2">
+                                        <div className="p-3 bg-white/[0.03] rounded-xl border border-white/5">
+                                            <p className="text-[8px] text-gray-500 uppercase font-black mb-1">Detected Title</p>
+                                            <p className="text-[10px] text-white font-bold truncate">{formData.appConfig?.appTitle || '---'}</p>
+                                        </div>
+                                        <div className="p-3 bg-white/[0.03] rounded-xl border border-white/5">
+                                            <p className="text-[8px] text-gray-500 uppercase font-black mb-1">Detected Brand</p>
+                                            <div className="flex items-center gap-2">
+                                                <div className="size-3 rounded-full" style={{ backgroundColor: formData.appConfig?.themeColor || '#B8860B' }}></div>
+                                                <p className="text-[10px] text-white font-mono">{formData.appConfig?.themeColor || '#B8860B'}</p>
+                                            </div>
+                                        </div>
+                                    </div>
                                 </div>
                             </div>
                         </div>

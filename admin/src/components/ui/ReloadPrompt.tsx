@@ -1,10 +1,9 @@
 import { useEffect } from 'react';
 import { useRegisterSW } from 'virtual:pwa-register/react';
-import { RefreshCw, X, Wifi } from 'lucide-react';
+import { RefreshCw, X } from 'lucide-react';
 
 export default function ReloadPrompt() {
     const {
-        offlineReady: [offlineReady, setOfflineReady],
         needRefresh: [needRefresh, setNeedRefresh],
         updateServiceWorker,
     } = useRegisterSW({
@@ -28,55 +27,48 @@ export default function ReloadPrompt() {
     }, []);
 
     const close = () => {
-        setOfflineReady(false);
         setNeedRefresh(false);
     };
 
-    if (!offlineReady && !needRefresh) return null;
+    // Only show the prompt if a REFRESH (update) is needed. 
+    // Ignore offlineReady as per user request to remove "app is cached" message.
+    if (!needRefresh) return null;
 
     return (
-        <div className="fixed bottom-6 right-6 z-[9999] animate-in fade-in slide-in-from-bottom-5 duration-500">
-            <div className="bg-surface-light border border-border-subtle shadow-2xl rounded-[2rem] p-6 pr-12 relative max-w-sm flex items-center gap-5 overflow-hidden">
+        <div className="fixed top-24 right-6 z-[99999] animate-in fade-in slide-in-from-top-5 duration-500">
+            <div className="bg-surface/90 backdrop-blur-2xl border border-border-subtle shadow-2xl rounded-3xl p-6 pr-12 relative max-w-sm flex items-center gap-5 overflow-hidden">
                 {/* Glow Effect */}
                 <div
-                    className="absolute top-0 right-0 p-12 rounded-full blur-3xl -z-10 opacity-30"
+                    className="absolute top-0 right-0 p-12 rounded-full blur-3xl -z-10 opacity-20"
                     style={{ backgroundColor: 'var(--primary)' }}
                 />
 
-                <div className="size-14 rounded-2xl bg-primary/10 flex items-center justify-center shrink-0">
-                    {needRefresh ? (
-                        <RefreshCw className="size-7 text-primary animate-spin" style={{ animationDuration: '3s' }} />
-                    ) : (
-                        <Wifi className="size-7 text-primary" />
-                    )}
+                <div className="size-14 rounded-2xl bg-primary/10 flex items-center justify-center shrink-0 border border-primary/20">
+                    <RefreshCw className="size-7 text-primary animate-spin" style={{ animationDuration: '3s' }} />
                 </div>
 
                 <div className="space-y-1">
                     <h4 className="text-sm font-black text-text-main uppercase tracking-tight">
-                        {needRefresh ? 'New App Version!' : 'Ready Offline'}
+                        New App Version!
                     </h4>
                     <p className="text-[10px] text-text-muted font-medium leading-relaxed">
-                        {needRefresh
-                            ? 'A fresh version is available. Update now to get the latest features.'
-                            : 'The app is now cached and ready to work without internet.'}
+                        A fresh version is available. Update now to get the latest features.
                     </p>
 
-                    {needRefresh && (
-                        <div className="pt-3 flex gap-2">
-                            <button
-                                onClick={() => updateServiceWorker(true)}
-                                className="px-5 py-2.5 bg-primary text-black text-[10px] font-black uppercase tracking-widest rounded-xl hover:scale-105 active:scale-95 transition-all shadow-lg shadow-primary/20 cursor-pointer"
-                            >
-                                Refresh Now
-                            </button>
-                            <button
-                                onClick={() => close()}
-                                className="px-4 py-2 text-text-muted text-[9px] font-black uppercase tracking-widest hover:text-text-main transition-all cursor-pointer"
-                            >
-                                Later
-                            </button>
-                        </div>
-                    )}
+                    <div className="pt-3 flex gap-2">
+                        <button
+                            onClick={() => updateServiceWorker(true)}
+                            className="px-5 py-2.5 bg-primary text-black text-[10px] font-black uppercase tracking-widest rounded-xl hover:scale-105 active:scale-95 transition-all shadow-lg shadow-primary/20 cursor-pointer"
+                        >
+                            Refresh Now
+                        </button>
+                        <button
+                            onClick={() => close()}
+                            className="px-4 py-2 text-text-muted text-[9px] font-black uppercase tracking-widest hover:text-text-main transition-all cursor-pointer"
+                        >
+                            Later
+                        </button>
+                    </div>
                 </div>
 
                 <button

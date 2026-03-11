@@ -147,21 +147,26 @@ export default function StaffAttendance({
                                         </div>
 
                                         {/* Times - Visible if checked in */}
-                                        {record?.checkInTime && (
-                                            <div className="mt-2 flex items-center gap-3">
+                                        <div className="mt-2 flex items-center flex-wrap gap-3">
+                                            {record?.checkInTime && (
                                                 <span className="flex items-center gap-1.5 text-[10px] text-text-muted font-bold bg-surface-light px-2 py-1 rounded-lg border border-border-subtle">
                                                     <Clock className="size-3 text-primary" />
                                                     {record.checkInTime.toDate ? format(record.checkInTime.toDate(), 'hh:mm a') : 'Now'}
                                                     {record.isLate && <span className="ml-1 text-red-500">• LATE</span>}
                                                 </span>
-                                                {record.checkOutTime && (
-                                                    <span className="flex items-center gap-1.5 text-[10px] text-text-muted font-bold bg-surface-light px-2 py-1 rounded-lg border border-border-subtle">
-                                                        <Clock className="size-3 text-orange-500" />
-                                                        {record.checkOutTime.toDate ? format(record.checkOutTime.toDate(), 'hh:mm a') : 'Now'}
-                                                    </span>
-                                                )}
-                                            </div>
-                                        )}
+                                            )}
+                                            {record?.checkOutTime && (
+                                                <span className="flex items-center gap-1.5 text-[10px] text-text-muted font-bold bg-surface-light px-2 py-1 rounded-lg border border-border-subtle">
+                                                    <Clock className="size-3 text-orange-500" />
+                                                    {record.checkOutTime.toDate ? format(record.checkOutTime.toDate(), 'hh:mm a') : 'Now'}
+                                                </span>
+                                            )}
+                                            {record?.shiftName && (
+                                                <span className="flex items-center gap-1.5 text-[10px] text-primary font-black bg-primary/10 px-2 py-1 rounded-lg border border-primary/20 uppercase tracking-widest">
+                                                    {record.shiftName}
+                                                </span>
+                                            )}
+                                        </div>
                                     </div>
                                 </div>
 

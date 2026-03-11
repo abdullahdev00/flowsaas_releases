@@ -5,6 +5,9 @@ import { useCartStore } from '../../../store/useCartStore';
 import { useNavigate } from 'react-router-dom';
 import { X, Loader2, CameraOff, Lightbulb, Scan } from 'lucide-react';
 import { playBeep } from '../../../utils/audio_utils';
+import { collection, query, where, getDocs, limit } from 'firebase/firestore';
+import { db } from '../../../lib/firebase';
+import { useBranchStore } from '../../../store/useBranchStore';
 
 interface QRScannerModalProps {
     isOpen: boolean;
@@ -18,6 +21,8 @@ export default function QRScannerModal({ isOpen, onClose }: QRScannerModalProps)
     const navigate = useNavigate();
     const setTableNumber = useCartStore(state => state.setTableNumber);
     const setIsCounterOrder = useCartStore(state => state.setIsCounterOrder);
+    const { branches, setSelectedBranch } = useBranchStore();
+    const [isProcessing, setIsProcessing] = useState(false);
 
     useEffect(() => {
         if (isOpen) {
@@ -65,8 +70,10 @@ export default function QRScannerModal({ isOpen, onClose }: QRScannerModalProps)
         }
     };
 
-    const onScanSuccess = (decodedText: string) => {
+    const onScanSuccess = async (decodedText: string) => {
+        if (isProcessing) return;
         playBeep();
+        setIsProcessing(true);
         try {
             // Check if it's a URL
             let url: URL;
@@ -74,7 +81,8 @@ export default function QRScannerModal({ isOpen, onClose }: QRScannerModalProps)
                 url = new URL(decodedText);
             } catch {
                 // Not a direct URL? might be just the token string
-                handleToken(decodedText);
+                await handleToken(decodedText);
+                setIsProcessing(false);
                 return;
             }
 
@@ -85,7 +93,38 @@ export default function QRScannerModal({ isOpen, onClose }: QRScannerModalProps)
             if (tableToken) {
                 const decoded = atob(tableToken);
                 if (decoded.startsWith('hs-table-')) {
-                    const tableNum = decoded.replace('hs-table-', '');
+                    const withoutPrefix = decoded.replace('hs-table-', '');
+                    let tableNum = withoutPrefix;
+                    let tokenBranchId: string | null = null;
+                    const branchIndex = withoutPrefix.indexOf('-branch-');
+                    if (branchIndex !== -1) {
+                        tableNum = withoutPrefix.substring(0, branchIndex);
+                        tokenBranchId = withoutPrefix.substring(branchIndex + '-branch-'.length);
+                    }
+
+                    useBranchStore.getState().setIsBranchLocked(true);
+
+                    // Branch Detection Logic
+                    try {
+                        if (tokenBranchId) {
+                            const branch = branches.find(b => b.id === tokenBranchId);
+                            if (branch) setSelectedBranch(branch);
+                        } else {
+                            const q = query(collection(db, 'tables'), where('number', '==', tableNum), limit(1));
+                            const snapshot = await getDocs(q);
+                            if (!snapshot.empty) {
+                                const tableData = snapshot.docs[0].data();
+                                const tableBranchId = tableData.branchId;
+                                if (tableBranchId) {
+                                    const branch = branches.find(b => b.id === tableBranchId);
+                                    if (branch) setSelectedBranch(branch);
+                                }
+                            }
+                        }
+                    } catch (err) {
+                        console.error("Branch detection failed:", err);
+                    }
+
                     setTableNumber(tableNum);
                     setIsCounterOrder(false);
                     onClose();
@@ -105,15 +144,48 @@ export default function QRScannerModal({ isOpen, onClose }: QRScannerModalProps)
         } catch (err) {
             console.error("Parse Error:", err);
             setError("Invalid QR format.");
+        } finally {
+            setIsProcessing(false);
         }
     };
 
-    const handleToken = (token: string) => {
+    const handleToken = async (token: string) => {
         // Fallback for direct tokens if they don't contain a URL
         try {
             const decoded = atob(token);
             if (decoded.startsWith('hs-table-')) {
-                const tableNum = decoded.replace('hs-table-', '');
+                const withoutPrefix = decoded.replace('hs-table-', '');
+                let tableNum = withoutPrefix;
+                let tokenBranchId: string | null = null;
+                const branchIndex = withoutPrefix.indexOf('-branch-');
+                if (branchIndex !== -1) {
+                    tableNum = withoutPrefix.substring(0, branchIndex);
+                    tokenBranchId = withoutPrefix.substring(branchIndex + '-branch-'.length);
+                }
+
+                useBranchStore.getState().setIsBranchLocked(true);
+
+                // Branch Detection Logic
+                try {
+                    if (tokenBranchId) {
+                        const branch = branches.find(b => b.id === tokenBranchId);
+                        if (branch) setSelectedBranch(branch);
+                    } else {
+                        const q = query(collection(db, 'tables'), where('number', '==', tableNum), limit(1));
+                        const snapshot = await getDocs(q);
+                        if (!snapshot.empty) {
+                            const tableData = snapshot.docs[0].data();
+                            const tableBranchId = tableData.branchId;
+                            if (tableBranchId) {
+                                const branch = branches.find(b => b.id === tableBranchId);
+                                if (branch) setSelectedBranch(branch);
+                            }
+                        }
+                    }
+                } catch (err) {
+                    console.error("Branch detection failed:", err);
+                }
+
                 setTableNumber(tableNum);
                 setIsCounterOrder(false);
                 onClose();

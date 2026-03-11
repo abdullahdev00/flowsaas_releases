@@ -30,7 +30,6 @@ import {
 import KitchenSections from '../components/settings/KitchenSections';
 import ResetCounterModal from '../components/settings/ResetCounterModal';
 import BrandingSettings from '../components/settings/BrandingSettings';
-import TaxComplianceSettings from '../components/settings/TaxComplianceSettings';
 import type { BrandingConfig } from '../components/settings/BrandingSettings';
 import { FeatureToggle, useConfig, type Features } from '../context/ConfigContext';
 
@@ -106,6 +105,7 @@ interface RestaurantSettings {
         maxActiveOrders: number;
     };
 
+    businessDate: string;
     maintenancePin?: string;
     updatedAt?: any;
 
@@ -181,6 +181,7 @@ const INITIAL_SETTINGS: RestaurantSettings = {
         assignmentMode: 'rider',
         maxActiveOrders: 3
     },
+    businessDate: new Date().toISOString().split('T')[0],
     maintenancePin: '1234',
     taxConfig: {
         authority: 'NONE',
@@ -310,7 +311,7 @@ export default function Settings() {
             }
 
             const endTime = new Date();
-            let dateKey = `${startTime.getFullYear()}-${String(startTime.getMonth() + 1).padStart(2, '0')}-${String(startTime.getDate()).padStart(2, '0')}`;
+            let dateKey = settings.businessDate || `${startTime.getFullYear()}-${String(startTime.getMonth() + 1).padStart(2, '0')}-${String(startTime.getDate()).padStart(2, '0')}`;
 
             // If new session, add timestamp to prevent overwrite
             if (params.sessionMode === 'new') {
@@ -550,15 +551,6 @@ export default function Settings() {
                 />
             </div>
 
-            {/* Tax Compliance (FBR/PRA) */}
-            {features.taxIntegration && (
-                <div className="bg-surface border border-border-subtle rounded-[1.5rem] md:rounded-[2.5rem] p-5 md:p-8 shadow-2xl">
-                    <TaxComplianceSettings
-                        config={settings.taxConfig || INITIAL_SETTINGS.taxConfig!}
-                        onChange={(taxConfig) => setSettings({ ...settings, taxConfig })}
-                    />
-                </div>
-            )}
 
             {/* Feature Management */}
             <div className="bg-surface border border-border-subtle rounded-[1.5rem] md:rounded-[2.5rem] p-5 md:p-8 shadow-2xl">
@@ -592,29 +584,6 @@ export default function Settings() {
                         </div>
                     </div>
 
-                    {/* Tax Integration Toggle */}
-                    <div className="p-6 bg-surface-light rounded-2xl border border-border-subtle group hover:border-primary/30 transition-all flex flex-col justify-between">
-                        <div className="space-y-4">
-                            <div className="flex items-center justify-between">
-                                <div className="space-y-1">
-                                    <span className="text-[10px] font-black text-text-main uppercase tracking-widest block">Authority Tax Integration</span>
-                                    <p className="text-[9px] text-text-muted font-medium">Link sales with FBR (Federal) or PRA (Punjab) for real-time compliance reporting.</p>
-                                </div>
-                                <label className="relative inline-flex items-center cursor-pointer">
-                                    <input
-                                        type="checkbox"
-                                        checked={features.taxIntegration}
-                                        onChange={(e) => setFeatures({ ...features, taxIntegration: e.target.checked })}
-                                        className="sr-only peer"
-                                    />
-                                    <div className="w-11 h-6 bg-gray-400 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-primary"></div>
-                                </label>
-                            </div>
-                        </div>
-                        <div className="mt-4 p-3 bg-green-500/5 rounded-xl border border-green-500/10 border-dashed">
-                            <p className="text-[8px] text-green-500/60 font-black uppercase tracking-widest text-center">Mandatory for Tier-1 Retailers</p>
-                        </div>
-                    </div>
                 </div>
             </div>
 
@@ -977,7 +946,7 @@ export default function Settings() {
                             let startTime = lastResetAt || new Date();
                             if (!lastResetAt) startTime.setHours(0, 0, 0, 0);
 
-                            const dateKey = `${startTime.getFullYear()}-${String(startTime.getMonth() + 1).padStart(2, '0')}-${String(startTime.getDate()).padStart(2, '0')}`;
+                            const dateKey = settings.businessDate || `${startTime.getFullYear()}-${String(startTime.getMonth() + 1).padStart(2, '0')}-${String(startTime.getDate()).padStart(2, '0')}`;
                             const vaultSnap = await getDoc(doc(db, 'analytics_vault', dateKey));
                             setVaultEntryExists(vaultSnap.exists());
                             setShowCounterResetConfirm(true);
@@ -987,6 +956,26 @@ export default function Settings() {
                         <RefreshCw className="size-4 group-hover:rotate-180 transition-transform duration-500" />
                         Reset Counter to 001
                     </button>
+                </div>
+
+                <div className="mt-6 p-6 bg-primary/5 rounded-2xl border border-primary/20 flex flex-col md:flex-row items-center justify-between gap-6">
+                    <div className="flex-1 space-y-2">
+                        <h3 className="text-primary font-black uppercase text-xs tracking-widest flex items-center gap-2">
+                            <Calendar className="size-4" />
+                            Official Business Date
+                        </h3>
+                        <p className="text-[10px] text-text-muted font-medium uppercase tracking-wide leading-relaxed">
+                            All orders placed will be tagged with this date for accounting. <span className="text-primary font-black">Change this daily</span> before starting operations.
+                        </p>
+                    </div>
+                    <div className="w-full md:w-auto">
+                        <input
+                            type="date"
+                            value={settings.businessDate}
+                            onChange={(e) => setSettings({ ...settings, businessDate: e.target.value })}
+                            className="bg-surface-lighter border border-border-subtle rounded-xl p-4 text-text-main font-black text-sm focus:border-primary outline-none transition-all w-full md:w-56"
+                        />
+                    </div>
                 </div>
             </div>
 

@@ -434,7 +434,7 @@ export default function Header({ onMenuClick, onOpenShortcuts }: HeaderProps) {
             <div className="flex items-center gap-2 md:gap-4 relative">
 
                 {/* Branch Switcher */}
-                {accessibleBranches.length > 0 && (
+                {accessibleBranches.length >= 1 && (
                     <div className="relative">
                         <button
                             onClick={() => setIsBranchSwitcherOpen(!isBranchSwitcherOpen)}

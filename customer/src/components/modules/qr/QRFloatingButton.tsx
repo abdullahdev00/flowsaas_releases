@@ -9,7 +9,7 @@ export default function QRFloatingButton() {
         <>
             <button
                 onClick={() => setIsScannerOpen(true)}
-                className="fixed bottom-24 right-4 md:bottom-10 md:right-10 z-[60] flex items-center justify-center size-14 md:size-16 rounded-full bg-primary text-black shadow-2xl shadow-primary/40 hover:scale-110 active:scale-95 transition-all cursor-pointer border-4 border-surface group"
+                className="hidden md:flex fixed bottom-10 right-10 z-[60] items-center justify-center size-16 rounded-full bg-primary text-black shadow-2xl shadow-primary/40 hover:scale-110 active:scale-95 transition-all cursor-pointer border-4 border-surface group"
                 title="Scan Table QR"
             >
                 <QrCode className="text-2xl md:text-3xl font-bold" />

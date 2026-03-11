@@ -49,6 +49,7 @@ export default function Sidebar({ isCollapsed, setIsCollapsed, isMobileOpen, set
         { id: 'analytics', label: 'Analytics', path: '/analytics', icon: <LineChart size={24} /> },
         { id: 'finance', label: 'Finance Center', path: '/finance', icon: <Landmark size={24} /> },
         { id: 'display-settings', label: 'TV Display', path: '/display-settings', icon: <Tv size={24} /> },
+        { id: 'tax-management', label: 'Tax Compliance', path: '/tax-management', icon: <ShieldCheck size={24} /> },
         { id: 'settings', label: 'Settings', path: '/settings', icon: <Settings size={24} /> },
         { id: 'settings', label: 'Receipt Settings', path: '/receipt-settings', icon: <Receipt size={24} /> },
         { id: 'settings', label: 'Branches', path: '/branches', icon: <Building2 size={24} /> },

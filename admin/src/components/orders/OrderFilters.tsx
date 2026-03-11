@@ -62,7 +62,7 @@ const OrderFilters = memo(({
         return deliveryMethodAccess.includes(methodMap[method]);
     });
     const statuses = ['All', 'waiting_payment', 'pending', 'cooking', 'ready', 'out_for_delivery', 'completed', 'returned', 'cancelled'];
-    const timeRanges = ['Current', 'Last 12 Hours', 'Last 16 Hours', 'Last 24 Hours', 'Yesterday', 'Last 7 Days', 'Last 30 Days', 'All Time'];
+    const timeRanges = ['Business Day', 'Current', 'Last 12 Hours', 'Last 16 Hours', 'Last 24 Hours', 'Yesterday', 'Last 7 Days', 'Last 30 Days', 'All Time'];
     const paymentStatuses = ['All', 'Paid', 'Unpaid', 'Ledger'];
     const discountFilters = ['All', 'Applied', 'No Discount'];
     // ... rest of the component remains the same ...

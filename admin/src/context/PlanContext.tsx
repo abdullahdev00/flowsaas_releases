@@ -12,6 +12,7 @@ export interface PlanDetails {
     price?: number;
     billingCycle?: string;
     maxBranches?: number;
+    allowedPermissions?: string[];
 }
 
 interface PlanContextType {

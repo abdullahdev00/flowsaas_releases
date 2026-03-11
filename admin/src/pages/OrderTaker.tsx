@@ -14,7 +14,8 @@ import {
     runTransaction,
     limit,
     getDocs,
-    arrayUnion
+    arrayUnion,
+    addDoc
 } from 'firebase/firestore';
 import { useSearch } from '../context/SearchContext';
 import { useAuth } from '../context/AuthContext';
@@ -688,10 +689,11 @@ export default function OrderTaker() {
             permissions: permissions || [],
             categoryAccess: categoryAccess || [],
             deliveryMethodAccess: deliveryMethodAccess || [],
-            activeBranchId
+            activeBranchId,
+            businessDate: globalSettings?.businessDate
         });
         return () => unsync('order-taker');
-    }, [user, role, permissions, categoryAccess, deliveryMethodAccess, sync, unsync, pulseHours, activeBranchId]);
+    }, [user, role, permissions, categoryAccess, deliveryMethodAccess, sync, unsync, pulseHours, activeBranchId, globalSettings?.businessDate]);
 
     // 🌐 Staff Sync Logic
     useEffect(() => {
@@ -1328,7 +1330,8 @@ export default function OrderTaker() {
                 orderNumber: confirmedNumber,
                 isProvisional: String(confirmedNumber).includes('-'),
                 offlineRef: String(confirmedNumber).includes('-') ? confirmedNumber : null,
-                branchId: activeBranchId
+                branchId: activeBranchId,
+                businessDate: globalSettings?.businessDate || new Date().toISOString().split('T')[0]
             };
 
             // Staff Assignment (Automatic or Manual)
@@ -1425,9 +1428,22 @@ export default function OrderTaker() {
                 const walletDiff = Number(newWalletAmount) - Number(oldWalletAmount);
 
                 if (walletDiff !== 0) {
-                    updateDoc(doc(db, 'admins', user.email.toLowerCase()), {
+                    const targetEmail = user.email.toLowerCase();
+                    updateDoc(doc(db, 'admins', targetEmail), {
                         walletBalance: increment(walletDiff)
                     }).catch(err => console.error("[Wallet Sync] Failed:", err));
+
+                    // LOG WALLET UPDATE
+                    addDoc(collection(db, 'wallet_logs'), {
+                        staffId: targetEmail,
+                        type: walletDiff > 0 ? 'order_collection' : 'reversal',
+                        amount: walletDiff,
+                        orderId: finalId,
+                        orderNumber: confirmedNumber,
+                        timestamp: serverTimestamp(),
+                        note: walletDiff > 0 ? `Payment received for order #${confirmedNumber}` : `Reversal of order #${confirmedNumber}`,
+                        performedBy: { uid: staff.uid, name: staff.name }
+                    }).catch(err => console.error("[Wallet Log] Error:", err));
                 }
             }
 

@@ -206,12 +206,13 @@ function createWindow() {
 
     // In development, load from Vite
     // In production, load from build folder
-    const startUrl = isDev
-        ? 'http://localhost:5173'
-        : `file://${path.join(__dirname, 'dist/index.html')}`;
+    if (isDev) {
+        win.loadURL('http://localhost:5173');
+    } else {
+        win.loadFile(path.join(__dirname, 'dist/index.html'));
+    }
 
-    console.log(`🌐 Loading URL: ${startUrl}`);
-    win.loadURL(startUrl);
+    console.log(`🌐 Loading App (isDev: ${isDev})`);
 
     // Open DevTools to see errors
     win.webContents.openDevTools();

@@ -158,7 +158,7 @@ export default function Orders() {
     const storeLoading = useOrderStore(state => state.loading);
     const [selectedTimeRange, setSelectedTimeRange] = useState(() => {
         const stored = localStorage.getItem('global_pulse_hours') || '0';
-        if (stored === '0') return 'Current';
+        if (stored === '0') return 'Business Day';
         if (stored === '24') return 'Last 24 Hours';
         if (stored === '16') return 'Last 16 Hours';
         return 'Last 12 Hours';
@@ -187,7 +187,7 @@ export default function Orders() {
     const [printerStatus, setPrinterStatus] = useState(isPrinterActive());
     const [isOnline, setIsOnline] = useState(navigator.onLine);
     const { user, name, role, permissions, categoryAccess, deliveryMethodAccess, canAddDiscount, activeBranchId } = useAuth();
-    const { settings, receiptSettings, branding } = useConfig();
+    const { settings, receiptSettings, branding, features } = useConfig();
 
     const handleViewDetails = useCallback((order: any) => setSelectedOrder(order), []);
 
@@ -231,7 +231,7 @@ export default function Orders() {
     useEffect(() => {
         const h = parseInt(String(pulseHours));
         // Local -> Store
-        if (selectedTimeRange === 'Current' && h !== 0) setPulseHours(0);
+        if ((selectedTimeRange === 'Current' || selectedTimeRange === 'Business Day') && h !== 0) setPulseHours(0);
         else if (selectedTimeRange === 'Last 12 Hours' && h !== 12) setPulseHours(12);
         else if (selectedTimeRange === 'Last 16 Hours' && h !== 16) setPulseHours(16);
         else if (selectedTimeRange === 'Last 24 Hours' && h !== 24) setPulseHours(24);
@@ -270,6 +270,7 @@ export default function Orders() {
     // 🌐 GLOBAL STORE CONNECTION (For Current / 12H / 16H / 24H)
     const isWithinPulseRange = useMemo(() => {
         return selectedTimeRange === 'Current' ||
+            selectedTimeRange === 'Business Day' ||
             selectedTimeRange === 'Last 12 Hours' ||
             selectedTimeRange === 'Last 16 Hours' ||
             selectedTimeRange === 'Last 24 Hours';
@@ -282,8 +283,9 @@ export default function Orders() {
         permissions: permissions || [],
         categoryAccess: categoryAccess || [],
         deliveryMethodAccess: deliveryMethodAccess || [],
-        activeBranchId
-    }), [user?.uid, role, permissions, categoryAccess, deliveryMethodAccess, activeBranchId]);
+        activeBranchId,
+        businessDate: settings?.businessDate
+    }), [user?.uid, role, permissions, categoryAccess, deliveryMethodAccess, activeBranchId, settings?.businessDate]);
 
     useEffect(() => {
         if (isWithinPulseRange && user && role && isPageMounted) {
@@ -293,11 +295,12 @@ export default function Orders() {
                 permissions: syncConfig.permissions,
                 categoryAccess: syncConfig.categoryAccess,
                 deliveryMethodAccess: syncConfig.deliveryMethodAccess,
-                activeBranchId
+                activeBranchId,
+                businessDate: syncConfig.businessDate
             });
             return () => unsync('orders-page');
         }
-    }, [isWithinPulseRange, syncConfig, sync, unsync, pulseHours, isPageMounted]);
+    }, [isWithinPulseRange, syncConfig, sync, unsync, pulseHours, isPageMounted, activeBranchId, syncConfig.businessDate]);
 
     const effectiveOrders = isWithinPulseRange ? storeOrders : orders;
     const effectiveLoading = isWithinPulseRange ? storeLoading : loading;
@@ -328,6 +331,13 @@ export default function Orders() {
                 collection(db, 'orders'),
                 where('__name__', '==', searchQuery.trim())
             );
+        } else if (selectedTimeRange === 'Business Day') {
+            const bizDate = settings?.businessDate || new Date().toISOString().split('T')[0];
+            q = applyRestrictions(query(
+                collection(db, 'orders'),
+                where('businessDate', '==', bizDate),
+                limit(limitCount)
+            ));
         } else if (selectedTimeRange === 'Yesterday') {
             startDate.setHours(0, 0, 0, 0);
             startDate.setDate(startDate.getDate() - 1); // Start of yesterday
@@ -716,13 +726,21 @@ export default function Orders() {
                 });
             }
 
-            // --- TAX COMPLIANCE SYNC ---
-            // Trigger on 'completed' if feature is enabled and order is not already synced
-            if (newStatus === 'completed' && settings?.taxConfig?.authority && settings.taxConfig.authority !== 'NONE' && !currentOrder.taxRegistration) {
+            /* 
+            // --- TAX COMPLIANCE SYNC (Temporarily Disabled) ---
+            const canSyncTax = newStatus === 'completed' &&
+                features?.taxIntegration &&
+                settings?.taxConfig?.authority &&
+                settings.taxConfig.authority !== 'NONE' &&
+                settings.taxConfig.autoSync &&
+                !currentOrder.taxRegistration;
+
+            if (canSyncTax) {
                 syncOrderWithTaxAuthority(currentOrder, settings.taxConfig).catch(taxErr => {
                     console.error("[TaxSync] Background trigger failed:", taxErr);
                 });
             }
+            */
 
             // TABLE STATUS LOGIC removed based on request
         } catch (err: any) {

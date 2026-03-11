@@ -18,7 +18,7 @@ export default function Dashboard() {
 
     // 📊 Local Stats
     const [yesterdayStats, setYesterdayStats] = useState<any>(null);
-    const { branding } = useConfig();
+    const { branding, settings } = useConfig();
 
     useEffect(() => {
         // 1. Sync Orders (shared listener)
@@ -28,7 +28,8 @@ export default function Dashboard() {
             permissions,
             categoryAccess,
             deliveryMethodAccess,
-            activeBranchId
+            activeBranchId,
+            businessDate: settings?.businessDate
         });
 
         // 2. Sync Menu Metadata (shared listener)
@@ -53,7 +54,7 @@ export default function Dashboard() {
             syncUnsyncMenu('dashboard');
             unsubscribeVault();
         };
-    }, [user, role, permissions, categoryAccess, deliveryMethodAccess, pulseHours, activeBranchId]);
+    }, [user, role, permissions, categoryAccess, deliveryMethodAccess, pulseHours, activeBranchId, settings?.businessDate]);
 
     // Computed: Recent Orders (No extra query)
     const recentOrders = useMemo(() => storeOrders.slice(0, 5), [storeOrders]);

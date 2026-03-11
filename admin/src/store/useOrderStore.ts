@@ -38,11 +38,12 @@ interface OrderState {
         categoryAccess: string[];
         deliveryMethodAccess: string[];
         activeBranchId?: string | null;
+        businessDate?: string | null;
     }) => void;
     unsync: (pageId: string) => void;
     updateLocalOrder: (orderId: string, data: any) => void;
     pulseHours: number;
-    setPulseHours: (hours: number) => void;
+    setPulseHours: (hours: number | string) => void;
 }
 
 export const useOrderStore = create<OrderState>((set, get) => ({
@@ -60,13 +61,14 @@ export const useOrderStore = create<OrderState>((set, get) => ({
     pulseHours: parseInt(localStorage.getItem('global_pulse_hours') || '0'),
 
     setPulseHours: (hours) => {
-        localStorage.setItem('global_pulse_hours', String(hours));
-        set({ pulseHours: hours });
+        const val = typeof hours === 'string' ? parseInt(hours) : hours;
+        localStorage.setItem('global_pulse_hours', String(val || 0));
+        set({ pulseHours: val || 0 });
     },
 
     sync: (pageId, params) => {
         const state = get();
-        const { user, role, permissions, categoryAccess, deliveryMethodAccess, activeBranchId } = params;
+        const { user, role, permissions, categoryAccess, deliveryMethodAccess, activeBranchId, businessDate } = params;
 
         // 0. If there's a pending kill, cancel it
         if (state._killTimeout) {
@@ -82,7 +84,9 @@ export const useOrderStore = create<OrderState>((set, get) => ({
         const safePermsKey = [...safePerms].sort().join(',');
 
         const currentTsMillis = (state.pulseHours === 0) ? (state.currentResetTimestamp?.toMillis() || 0) : 0;
-        const pulseKey = `${role}-${user?.uid}-${safeCats}-${safeMethods}-${safePermsKey}-${state.pulseHours}-${currentTsMillis}-${activeBranchId}`;
+        const businessDateHeader = businessDate || 'none';
+
+        const pulseKey = `${role}-${user?.uid}-${safeCats}-${safeMethods}-${safePermsKey}-${state.pulseHours}-${currentTsMillis}-${activeBranchId}-${businessDateHeader}`;
 
         // Save for potential automated re-sync (on counter reset)
         set({ _lastSyncParams: params });
@@ -196,20 +200,23 @@ export const useOrderStore = create<OrderState>((set, get) => ({
             logicPart = applicableFilters.length > 1 ? or(...applicableFilters) : applicableFilters[0];
         }
 
-        // 5. Assemble Query with proper Time Limit
-        let createdAtFilter;
+        let timeFilter;
         if (state.pulseHours === 0) {
-            // "Current" range (since last reset)
-            const ts = state.currentResetTimestamp || Timestamp.fromDate(new Date(Date.now() - 12 * 60 * 60 * 1000));
-            createdAtFilter = where('createdAt', '>=', ts);
+            // Priority: businessDate -> last reset timestamp -> default fallback
+            if (businessDate) {
+                timeFilter = where('businessDate', '==', businessDate);
+            } else {
+                const ts = state.currentResetTimestamp || Timestamp.fromDate(new Date(Date.now() - 12 * 60 * 60 * 1000));
+                timeFilter = where('createdAt', '>=', ts);
+            }
         } else {
             const timeLimit = new Date();
             timeLimit.setHours(timeLimit.getHours() - state.pulseHours);
-            createdAtFilter = where('createdAt', '>=', Timestamp.fromDate(timeLimit));
+            timeFilter = where('createdAt', '>=', Timestamp.fromDate(timeLimit));
         }
 
-        // Include provisional (offline) orders regardless of time filter because they don't have a server timestamp yet
-        const timeOrProvisional = or(createdAtFilter, where('isProvisional', '==', true));
+        // Include provisional (offline) orders regardless of time filter
+        const timeOrProvisional = or(timeFilter, where('isProvisional', '==', true));
         const combinedFilter = logicPart ? and(timeOrProvisional, logicPart) : timeOrProvisional;
 
         const allFilters: QueryFilterConstraint[] = [combinedFilter];

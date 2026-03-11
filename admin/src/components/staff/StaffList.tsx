@@ -8,9 +8,10 @@ interface StaffListProps {
     onEdit: (staff: Staff) => void;
     onDelete: (staff: Staff) => void;
     onViewAnalytics: (staff: Staff) => void;
+    shifts?: any[];
 }
 
-export default function StaffList({ staffList, loading, onEdit, onDelete, onViewAnalytics }: StaffListProps) {
+export default function StaffList({ staffList, loading, onEdit, onDelete, onViewAnalytics, shifts = [] }: StaffListProps) {
     const { role } = useAuth();
     const isPrivileged = role === 'superadmin' || role === 'admin' || role === 'accountant';
     const canManageStaff = role === 'superadmin' || role === 'admin';
@@ -89,10 +90,12 @@ export default function StaffList({ staffList, loading, onEdit, onDelete, onView
                                 {isPrivileged && (
                                     <>
                                         <td className="p-6">
-                                            <div className="flex flex-col">
-                                                <span className={`text-sm font-black tracking-tighter ${member.walletBalance && member.walletBalance > 0 ? 'text-green-500' : 'text-text-muted'}`}>
-                                                    {(member.walletBalance || 0).toLocaleString()}
-                                                </span>
+                                            <div className="flex items-center gap-3">
+                                                <div className="flex flex-col">
+                                                    <span className={`text-sm font-black tracking-tighter ${member.walletBalance && member.walletBalance > 0 ? 'text-green-500' : 'text-text-muted'}`}>
+                                                        {(member.walletBalance || 0).toLocaleString()}
+                                                    </span>
+                                                </div>
                                             </div>
                                         </td>
                                         <td className="p-6">
@@ -105,14 +108,18 @@ export default function StaffList({ staffList, loading, onEdit, onDelete, onView
                                     </>
                                 )}
                                 <td className="p-6">
-                                    {member.salary?.amount ? (
-                                        <div className="flex flex-col">
-                                            <span className="font-black text-text-main text-xs">{Number(member.salary.amount).toLocaleString()}</span>
-                                            <span className="text-[10px] text-text-muted font-bold uppercase tracking-wider">{member.salary.frequency}</span>
+                                    <div className="flex flex-col">
+                                        <div className="flex items-center gap-1.5 text-text-main font-black text-[10px] uppercase tracking-widest">
+                                            {member.shiftId ? (
+                                                <span className="text-primary">{shifts.find(s => s.id === member.shiftId)?.name || 'Shift Assigned'}</span>
+                                            ) : (
+                                                <span className="opacity-40 italic">Custom Timing</span>
+                                            )}
                                         </div>
-                                    ) : (
-                                        <span className="text-[10px] text-text-muted italic">Not set</span>
-                                    )}
+                                        <div className="text-[10px] text-text-muted font-bold opacity-60">
+                                            {member.shiftStart} - {member.shiftEnd}
+                                        </div>
+                                    </div>
                                 </td>
                                 <td className="p-6">
                                     <div className="flex flex-wrap gap-1.5 max-w-sm">
@@ -183,7 +190,7 @@ export default function StaffList({ staffList, loading, onEdit, onDelete, onView
 
                         {isPrivileged && (
                             <div className="grid grid-cols-2 gap-2 mt-2">
-                                <div className="bg-dark/30 p-2.5 rounded-xl border border-border-subtle flex flex-col items-center">
+                                <div className="bg-dark/30 p-2.5 rounded-xl border border-border-subtle flex flex-col items-center relative group">
                                     <span className="text-[8px] font-black text-text-muted uppercase tracking-widest mb-1">Cash in Hand</span>
                                     <span className={`text-sm font-black tracking-tighter ${member.walletBalance && member.walletBalance > 0 ? 'text-green-500' : 'text-text-muted'}`}>
                                         {(member.walletBalance || 0).toLocaleString()}

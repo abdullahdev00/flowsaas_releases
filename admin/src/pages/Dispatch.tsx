@@ -14,6 +14,7 @@ import { useAuth } from '../context/AuthContext';
 import { DispatchHeader } from '../components/dispatch/DispatchHeader';
 import { DispatchGrid } from '../components/dispatch/DispatchGrid';
 import { RiderLedger } from '../components/dispatch/RiderLedger';
+import { useConfig } from '../context/ConfigContext';
 
 import { useKeyboardShortcuts } from '../hooks/useKeyboardShortcuts';
 import { useSearch } from '../context/SearchContext';
@@ -23,6 +24,7 @@ import { useStaffStore, ALL_STAFF_ROLES } from '../store/useStaffStore';
 export default function Dispatch() {
     const { searchQuery } = useSearch();
     const { user, role, permissions, categoryAccess, deliveryMethodAccess, name, canAssignStaff, staffRoleAccess, activeBranchId } = useAuth();
+    const { settings } = useConfig();
 
     const { orders: allOrders, sync, unsync, pulseHours, loading: storeLoading } = useOrderStore();
     const [soundEnabled, setSoundEnabled] = useState(() => localStorage.getItem('dispatch_sound_enabled') !== 'false');
@@ -78,10 +80,11 @@ export default function Dispatch() {
             permissions: permissions || [],
             categoryAccess: categoryAccess || [],
             deliveryMethodAccess: deliveryMethodAccess || [],
-            activeBranchId
+            activeBranchId,
+            businessDate: settings?.businessDate
         });
         return () => unsync('dispatch');
-    }, [user, role, permissions, categoryAccess, deliveryMethodAccess, sync, unsync, pulseHours, activeBranchId]);
+    }, [user, role, permissions, categoryAccess, deliveryMethodAccess, sync, unsync, pulseHours, activeBranchId, settings?.businessDate]);
 
 
     // 🔔 Sound Notifications Logic

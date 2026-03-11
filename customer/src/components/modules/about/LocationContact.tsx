@@ -3,10 +3,12 @@ import { RESTAURANT_CONFIG } from '../../../config/restaurant';
 import { useCachedImage } from '../../../hooks/useCachedImage';
 import { MapPin, Map, ArrowRight, Clock, Phone } from 'lucide-react';
 import { useConfig } from '../../../context/ConfigContext';
+import { useBranchStore } from '../../../store/useBranchStore';
 
 export default function LocationContact() {
     const { settings } = useSettingsStore();
     const { branding } = useConfig();
+    const { selectedBranch } = useBranchStore();
     const { cachedUrl: mapImage } = useCachedImage(RESTAURANT_CONFIG.about.locationMapImage);
 
     const formatTime = (time: string) => {
@@ -81,15 +83,15 @@ export default function LocationContact() {
                         <div className="p-8 flex flex-col gap-6 flex-1">
                             <div className="flex items-center gap-3">
                                 <Map className="text-primary" />
-                                <h3 className="text-xl font-bold text-main">Our Location</h3>
+                                <h3 className="text-xl font-bold text-main">{selectedBranch ? selectedBranch.name : 'Our Location'}</h3>
                             </div>
                             <address className="not-italic text-muted leading-relaxed text-base border-l-2 border-primary/20 pl-4 font-medium whitespace-pre-line">
-                                {settings?.address || '123 Culinary Avenue,\nFlavor District, New York'}
+                                {selectedBranch?.address || settings?.address || '123 Culinary Avenue,\nFlavor District, New York'}
                             </address>
                             <div className="mt-auto pt-4">
                                 <a
                                     className="text-sm font-bold text-primary hover:text-primary-light transition-colors flex items-center gap-2 group/link cursor-pointer"
-                                    href={branding.googleMapUrl || '#'}
+                                    href={selectedBranch?.googleMapUrl || branding.googleMapUrl || '#'}
                                     target="_blank"
                                     rel="noopener noreferrer"
                                 >
@@ -133,8 +135,8 @@ export default function LocationContact() {
                         <div className="flex flex-col gap-8 relative z-10">
                             <div className="flex flex-col gap-2">
                                 <span className="text-xs uppercase tracking-wider text-muted font-bold">Phone</span>
-                                <a className="text-2xl font-serif text-main font-bold hover:text-primary transition-colors cursor-pointer" href={`tel:${settings?.phone}`}>
-                                    {settings?.phone || '(555) 123-4567'}
+                                <a className="text-2xl font-serif text-main font-bold hover:text-primary transition-colors cursor-pointer" href={`tel:${selectedBranch?.phone || settings?.phone}`}>
+                                    {selectedBranch?.phone || settings?.phone || '(555) 123-4567'}
                                 </a>
                             </div>
                             <div className="flex flex-col gap-2">

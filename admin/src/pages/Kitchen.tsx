@@ -111,10 +111,11 @@ export default function Kitchen() {
             permissions: permissions || [],
             categoryAccess: categoryAccess || [],
             deliveryMethodAccess: deliveryMethodAccess || [],
-            activeBranchId
+            activeBranchId,
+            businessDate: settings?.businessDate
         });
         return () => unsync('kitchen');
-    }, [user, role, permissions, categoryAccess, deliveryMethodAccess, sync, unsync, pulseHours, activeBranchId]);
+    }, [user, role, permissions, categoryAccess, deliveryMethodAccess, sync, unsync, pulseHours, activeBranchId, settings?.businessDate]);
 
     // Derived Categories based on Section
     const activeCategories = useMemo(() => {

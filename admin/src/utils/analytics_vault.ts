@@ -18,24 +18,49 @@ export const updateAnalyticsVault = async (_order: any, _oldOrderOrStatus: any |
 export const recalculateAnalyticsForRange = async (startTime: Date, endTime: Date, vaultKey: string, saveToVault: boolean = true, branchId?: string) => {
     try {
         const effectiveVaultKey = branchId && branchId !== 'all' ? `${vaultKey}_${branchId}` : vaultKey;
-        console.log(`[Analytics] Syncing range: ${startTime.toLocaleString()} to ${endTime.toLocaleString()} into vault key: ${effectiveVaultKey} ${branchId ? `for branch: ${branchId}` : ''}`);
+        // The business date is usually the first part of the vault key (before _Session_ if present)
+        const businessDate = vaultKey.split('_')[0];
 
-        const constraints: any[] = [
-            where('createdAt', '>=', Timestamp.fromDate(startTime)),
-            where('createdAt', '<=', Timestamp.fromDate(endTime))
+        console.log(`[Analytics] Syncing range: ${startTime.toLocaleString()} to ${endTime.toLocaleString()} (Business Date: ${businessDate}) into vault key: ${effectiveVaultKey} ${branchId ? `for branch: ${branchId}` : ''}`);
+
+        // Try to fetch by businessDate first
+        let constraints: any[] = [
+            where('businessDate', '==', businessDate)
         ];
 
         if (branchId && branchId !== 'all') {
             constraints.push(where('branchId', '==', branchId));
         }
 
-        const q = query(
-            collection(db, 'orders'),
-            ...constraints
-        );
+        let q = query(collection(db, 'orders'), ...constraints);
+        let snapshot = await getDocs(q);
 
-        const snapshot = await getDocs(q);
-        const orders = snapshot.docs.map(d => ({ id: d.id, ...d.data() } as any));
+        // Optional Fallback: ONLY collect legacy orders (without a businessDate) that fall in the timestamp range.
+        // This ensures retro-compatibility without mixing dates.
+        if (snapshot.empty) {
+            console.log(`[Analytics] No orders found for businessDate ${businessDate}. Attempting legacy fallback.`);
+            const fallbackConstraints = [
+                where('createdAt', '>=', Timestamp.fromDate(startTime)),
+                where('createdAt', '<=', Timestamp.fromDate(endTime))
+            ];
+            if (branchId && branchId !== 'all') {
+                fallbackConstraints.push(where('branchId', '==', branchId));
+            }
+            const fallbackQ = query(collection(db, 'orders'), ...fallbackConstraints);
+            const fallbackSnap = await getDocs(fallbackQ);
+
+            // ONLY include orders that DO NOT have a businessDate set to avoid double counting or mixing
+            const legacyOrders = fallbackSnap.docs.filter(d => {
+                const data = d.data();
+                return !(data as any).businessDate;
+            });
+
+            if (legacyOrders.length > 0) {
+                console.log(`[Analytics] Found ${legacyOrders.length} legacy orders within range.`);
+                snapshot = { docs: legacyOrders } as any;
+            }
+        }
+        const orders = snapshot.docs.map(d => ({ id: d.id, ...(d.data() as any) } as any));
 
         // 2. Initialize Aggregate State
         const data: any = {

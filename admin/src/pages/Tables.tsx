@@ -108,14 +108,18 @@ export default function Tables() {
         );
     }, [tables, searchQuery]);
 
-    const getEncryptedUrl = (number: string) => {
-        const token = btoa(`hs-table-${number}`);
+    const getEncryptedUrl = (number: string, branchIds?: string[]) => {
+        let branchStr = '';
+        if (branchIds && branchIds.length > 0 && branchIds[0] !== 'all') {
+            branchStr = `-branch-${branchIds[0]}`;
+        }
+        const token = btoa(`hs-table-${number}${branchStr}`);
         const cleanDomain = baseDomain.endsWith('/') ? baseDomain.slice(0, -1) : baseDomain;
         return `${cleanDomain}/menu?t=${token}`;
     };
 
     const handleFormSubmit = async (data: { number: string; capacity: number; branchId: string; branchIds: string[]; showOnAllBranches: boolean }) => {
-        const qrUrl = getEncryptedUrl(data.number);
+        const qrUrl = getEncryptedUrl(data.number, data.showOnAllBranches ? [] : data.branchIds);
         if (editingTable) {
             await updateDoc(doc(db, 'tables', editingTable.id), {
                 number: data.number,
@@ -396,7 +400,7 @@ export default function Tables() {
     };
 
     return (
-        <div className="p-6 space-y-8 max-w-[1400px] mx-auto min-h-screen pb-20">
+        <div className="flex flex-col gap-6 md:gap-8 animate-in fade-in slide-in-from-bottom-4 duration-700 w-full pb-20 md:pb-0">
             <div className="hidden">
                 <QRCodeSVG
                     id="general-menu-qr-hidden"
@@ -412,18 +416,18 @@ export default function Tables() {
                 />
             </div>
 
-            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
-                <div className="flex items-center gap-3">
-                    <div className="size-12 rounded-2xl bg-primary flex items-center justify-center shadow-lg shadow-primary/20">
+            <div className="flex flex-col md:flex-row md:items-center justify-between gap-6">
+                <div className="flex items-center gap-4">
+                    <div className="size-10 md:size-12 rounded-2xl bg-primary flex items-center justify-center shadow-lg shadow-primary/20">
                         <LayoutGrid className="text-black" size={24} />
                     </div>
                     <div>
-                        <h1 className="text-xl font-black text-text-main tracking-tight uppercase leading-none">Table Management</h1>
-                        <p className="text-text-muted text-[10px] font-bold uppercase tracking-widest mt-1">Manage restaurant layout & QR orders</p>
+                        <h1 className="text-2xl md:text-3xl font-black text-text-main tracking-tight uppercase">Table Management</h1>
+                        <p className="text-text-muted text-[10px] md:text-sm font-bold uppercase tracking-widest opacity-60">Manage restaurant layout & QR orders</p>
                     </div>
                 </div>
 
-                <div className="flex flex-wrap items-center gap-3">
+                <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 w-full md:w-auto">
                     <DomainConfig
                         baseDomain={baseDomain}
                         setBaseDomain={setBaseDomain}
@@ -491,7 +495,7 @@ export default function Tables() {
                             setEditingTable(null);
                             setIsModalOpen(true);
                         }}
-                        className="flex items-center gap-2 bg-primary h-10 px-6 rounded-xl hover:scale-105 transition-all text-black cursor-pointer shadow-lg shadow-primary/10"
+                        className="flex items-center justify-center gap-2 bg-primary h-10 px-6 rounded-xl hover:scale-105 transition-all text-black cursor-pointer shadow-lg shadow-primary/10"
                     >
                         <Plus className="text-black" size={18} strokeWidth={3} />
                         <span className="text-[10px] font-black uppercase tracking-widest">

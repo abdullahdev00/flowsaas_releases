@@ -7,13 +7,14 @@ import type { GoogleOneTapRef } from '../auth/GoogleOneTap';
 import { useSettingsStore } from '../../store/useSettingsStore';
 import { usePWAStore } from '../../store/usePWAStore';
 import ConfirmationModal from '../ui/ConfirmationModal';
-import { Download, ShoppingCart, User, LogIn, Menu, X, Armchair, CreditCard, Ban } from 'lucide-react';
+import { Download, ShoppingCart, User, LogIn, X, Armchair, CreditCard, Ban, MapPin, ChevronDown } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
+import { useBranchStore } from '../../store/useBranchStore';
+import BranchModal from '../modules/branch/BranchModal';
 
 export default function Navbar() {
     const [isScrolled, setIsScrolled] = useState(false);
     const [isVisible, setIsVisible] = useState(true);
-    const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
     const lastScrollY = useRef(0);
     const location = useLocation();
     const { user, loading } = useAuthStore();
@@ -22,6 +23,8 @@ export default function Navbar() {
     const isCounterOrder = useCartStore(state => state.isCounterOrder);
     const setTableNumber = useCartStore(state => state.setTableNumber);
     const { settings, isTableActive } = useSettingsStore();
+    const { selectedBranch } = useBranchStore();
+    const [isBranchModalOpen, setIsBranchModalOpen] = useState(false);
     const oneTapRef = useRef<GoogleOneTapRef>(null);
     const [isClearTableModalOpen, setIsClearTableModalOpen] = useState(false);
     const navigate = useNavigate();
@@ -52,6 +55,7 @@ export default function Navbar() {
 
     const confirmClearTable = () => {
         setTableNumber(null);
+        useBranchStore.getState().setIsBranchLocked(false);
         setIsClearTableModalOpen(false);
     };
 
@@ -96,7 +100,7 @@ export default function Navbar() {
             <header className={`fixed top-0 z-50 w-full transition-all duration-500 ease-in-out ${showSolidNav
                 ? 'bg-surface/95 backdrop-blur-md border-b border-dark/10 shadow-sm'
                 : 'bg-transparent'
-                } ${(!isVisible && !isMobileMenuOpen) ? '-translate-y-full' : 'translate-y-0'}`}>
+                } ${!isVisible ? '-translate-y-full' : 'translate-y-0'}`}>
                 <GoogleOneTap ref={oneTapRef} />
                 <div className={`px-4 md:px-10 lg:px-40 flex items-center justify-between transition-all duration-500 ${isScrolled ? 'py-3 md:py-4' : 'py-5 md:py-6'
                     }`}>
@@ -111,6 +115,21 @@ export default function Navbar() {
                                 onError={(e) => (e.currentTarget.src = "/pwa-192x192.webp")}
                             />
                         </Link>
+
+                        {/* Branch Selector */}
+                        {!tableNumber && (
+                            <button
+                                onClick={() => setIsBranchModalOpen(true)}
+                                className={`flex items-center gap-1.5 px-2 md:px-3 py-1.5 rounded-full border transition-all cursor-pointer group/branch max-w-[120px] md:max-w-[200px] ${showSolidNav ? 'bg-dark/5 border-dark/5 hover:border-primary/30' : 'bg-white/10 border-white/5 hover:border-white/20'
+                                    }`}
+                            >
+                                <MapPin size={12} className="text-primary shrink-0" />
+                                <span className={`text-[10px] font-bold uppercase tracking-tighter truncate ${showSolidNav ? 'text-muted' : 'text-white/80'}`}>
+                                    {selectedBranch?.name || 'Select Branch'}
+                                </span>
+                                <ChevronDown size={10} className="text-muted group-hover/branch:text-primary transition-colors shrink-0" />
+                            </button>
+                        )}
 
                         {tableNumber && (
                             <div
@@ -173,7 +192,7 @@ export default function Navbar() {
                             icon={Armchair}
                         />
 
-                        <Link to="/cart" className="group flex cursor-pointer items-center justify-center overflow-hidden rounded-full h-10 px-3 md:px-6 bg-primary text-white text-sm font-black shadow-primary/20 hover:scale-105 transition-all">
+                        <Link to="/cart" className="hidden md:flex group cursor-pointer items-center justify-center overflow-hidden rounded-full h-10 px-3 md:px-6 bg-primary text-white text-sm font-black shadow-primary/20 hover:scale-105 transition-all">
                             <span className="flex items-center gap-2">
                                 <ShoppingCart className="size-5 md:size-[18px]" />
                                 {totalItems > 0 ? (
@@ -188,11 +207,11 @@ export default function Navbar() {
                         </Link>
 
                         {loading ? (
-                            <div className={`size-10 rounded-full flex items-center justify-center border transition-all ${isScrolled ? 'bg-dark/5 border-dark/10' : 'bg-white/5 border-white/10'}`}>
+                            <div className={`flex size-10 rounded-full items-center justify-center border transition-all ${isScrolled ? 'bg-dark/5 border-dark/10' : 'bg-white/5 border-white/10'}`}>
                                 <div className={`size-5 border-2 border-current/30 border-t-current rounded-full animate-spin ${isScrolled ? 'text-primary' : 'text-white'}`} />
                             </div>
                         ) : user ? (
-                            <Link to="/profile" className={`flex items-center justify-center size-10 rounded-full border transition-all shadow-sm overflow-hidden ${isScrolled ? 'bg-dark/5 border-dark/10 text-main hover:bg-primary hover:text-white' : 'bg-white/5 border-white/10 text-white hover:bg-white hover:text-black'}`}>
+                            <Link to="/profile" className={`flex items-center justify-center size-10 rounded-full border transition-all shadow-sm overflow-hidden cursor-pointer ${isScrolled ? 'bg-dark/5 border-dark/10 text-main hover:bg-primary hover:text-white' : 'bg-white/5 border-white/10 text-white hover:bg-white hover:text-black'}`}>
                                 {user.photoURL ? (
                                     <img src={user.photoURL} alt={user.displayName || "User"} className="w-full h-full object-cover" />
                                 ) : (
@@ -207,26 +226,10 @@ export default function Navbar() {
                                 <LogIn className="size-5" />
                             </button>
                         )}
-
-                        <button
-                            className={`lg:hidden p-2 transition-colors z-50 relative ${isScrolled ? 'text-main hover:text-primary' : 'text-white hover:text-primary'}`}
-                            onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
-                        >
-                            {isMobileMenuOpen ? <X className="size-6" /> : <Menu className="size-6" />}
-                        </button>
                     </div>
                 </div>
-
-                {/* Mobile Menu */}
-                <div className={`md:hidden absolute top-full left-0 w-full backdrop-blur-xl border-b transition-all duration-300 origin-top shadow-xl ${showSolidNav ? 'bg-surface/98 border-dark/10' : 'bg-black/95 border-white/10'} ${isMobileMenuOpen ? 'opacity-100 scale-y-100 py-6' : 'opacity-0 scale-y-0 h-0 overflow-hidden'}`}>
-                    <Link to="/" className={`text-lg font-bold transition-colors tracking-wide text-center py-3 block ${showSolidNav ? 'text-main hover:text-primary' : 'text-white/90 hover:text-primary'}`} onClick={() => setIsMobileMenuOpen(false)}>Home</Link>
-                    <Link to="/menu" className={`text-lg font-bold transition-colors tracking-wide text-center py-3 block ${showSolidNav ? 'text-main hover:text-primary' : 'text-white/90 hover:text-primary'}`} onClick={() => setIsMobileMenuOpen(false)}>Menu</Link>
-                    <Link to="/about" className={`text-lg font-bold transition-colors tracking-wide text-center py-3 block ${showSolidNav ? 'text-main hover:text-primary' : 'text-white/90 hover:text-primary'}`} onClick={() => setIsMobileMenuOpen(false)}>About Us</Link>
-                    {!user && (
-                        <Link to="/signin" className={`text-lg font-bold transition-colors tracking-wide text-center py-3 block ${showSolidNav ? 'text-main hover:text-primary' : 'text-white/90 hover:text-primary'}`} onClick={() => setIsMobileMenuOpen(false)}>Sign In</Link>
-                    )}
-                </div>
             </header >
+            <BranchModal isOpen={isBranchModalOpen} onClose={() => setIsBranchModalOpen(false)} />
         </>
     );
 }

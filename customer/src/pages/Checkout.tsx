@@ -9,6 +9,7 @@ import { useUserProfileStore } from '../store/useUserProfileStore';
 import { useCartStore } from '../store/useCartStore';
 import { useOrderStore } from '../store/useOrderStore';
 import { useSettingsStore } from '../store/useSettingsStore';
+import { useBranchStore } from '../store/useBranchStore';
 
 import ConfirmationModal from '../components/ui/ConfirmationModal';
 
@@ -19,6 +20,7 @@ export default function Checkout() {
     const { items, clearCart, getTotalPrice, getDiscountAmount, appliedCoupon, tableNumber, isCounterOrder } = useCartStore();
     const addOrder = useOrderStore(state => state.addOrder);
     const { settings } = useSettingsStore();
+    const { selectedBranch } = useBranchStore();
 
     const [deliveryMethod, setDeliveryMethod] = useState<DeliveryMethod>(
         isCounterOrder ? 'pickup' : (tableNumber ? 'dine_in' : 'delivery')
@@ -381,7 +383,10 @@ export default function Checkout() {
                 paymentStatus: paymentMethod === 'ledger' ? 'ledger' : 'unpaid',
                 paymentTiming: timing || 'after',
                 sessionStartDate: sessionStartDate,
-                createdAt: serverTimestamp()
+                createdAt: serverTimestamp(),
+                businessDate: settings?.businessDate || new Date().toISOString().split('T')[0],
+                branchId: selectedBranch?.id || 'all',
+                branchName: selectedBranch?.name || 'Main Branch'
             };
 
             // 4. TRIGGER SUCCESS UI IMMEDIATELY 

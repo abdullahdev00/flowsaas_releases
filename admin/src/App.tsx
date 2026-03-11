@@ -1,5 +1,8 @@
 import { useEffect } from 'react';
-import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
+import { BrowserRouter, HashRouter, Routes, Route, Navigate } from 'react-router-dom';
+
+const isElectron = typeof window !== 'undefined' && (window as any).isElectron;
+const Router = isElectron ? HashRouter : BrowserRouter;
 import AdminLayout from './components/layout/AdminLayout';
 import Dashboard from './pages/Dashboard';
 import Orders from './pages/Orders';
@@ -28,12 +31,14 @@ import Suppliers from './pages/Suppliers';
 import DatabaseHealth from './pages/DatabaseHealth';
 import ResetPassword from './pages/ResetPassword';
 import FinanceHub from './pages/FinanceHub';
+import TaxManagement from './pages/TaxManagement';
 import NotFound from './pages/NotFound';
 import { useAuth } from './context/AuthContext';
 import { ConfigProvider, useConfig } from './context/ConfigContext';
 import { usePWAStore } from './store/usePWAStore';
 import { ThemeProvider } from './context/ThemeContext';
-import { PlanProvider } from './context/PlanContext';
+import { PlanProvider, usePlan } from './context/PlanContext';
+import { Lock } from 'lucide-react';
 import PlanGuard from './components/auth/PlanGuard';
 import OfflineOverlay from './components/common/OfflineOverlay';
 // import InventoryWatcher from './components/layout/InventoryWatcher';
@@ -81,6 +86,7 @@ const HomeRedirect = () => {
     'staff': '/staff',
     'analytics': '/analytics',
     'finance': '/finance',
+    'tax-management': '/tax-management',
     'settings': '/settings',
     'display-settings': '/display-settings'
   };
@@ -96,28 +102,55 @@ const HomeRedirect = () => {
 const RouteGuard = ({ children, permission, feature }: { children: React.ReactNode, permission: string, feature?: any }) => {
   const { role, permissions } = useAuth();
   const { features } = useConfig();
+  const { plan } = usePlan();
 
-  if (role === 'superadmin') return <>{children}</>;
-
-  // Check if the overall feature is enabled for the client
-  if (feature && !features[feature as keyof typeof features]) {
-    return <div className="p-10 text-center text-gray-500 font-bold uppercase tracking-widest bg-yellow-500/5 rounded-3xl border border-yellow-500/10">Feature Locked for Current Plan</div>;
+  // 1. Check Subscription Plan Permissions (HARD LOCK - Even for SuperAdmin)
+  if (plan?.allowedPermissions && !plan.allowedPermissions.includes(permission)) {
+    return (
+      <div className="min-h-[60vh] flex flex-col items-center justify-center p-10 text-center">
+        <div className="w-20 h-20 bg-primary/10 text-primary rounded-full flex items-center justify-center mb-6">
+          <Lock size={40} />
+        </div>
+        <h2 className="text-2xl font-bold text-white mb-2">Feature Locked</h2>
+        <p className="text-gray-400 max-w-sm">
+          This feature is not available in the <strong>{plan.name}</strong> plan.
+          Please contact support to upgrade your subscription.
+        </p>
+      </div>
+    );
   }
 
+  // 2. SuperAdmin has bypass for Role-based permissions, but NOT for the Plan
+  if (role === 'superadmin') return <>{children}</>;
+
+  // 3. Check Global Feature Toggles (Client Config)
+  if (feature && !features[feature as keyof typeof features]) {
+    return (
+      <div className="min-h-[60vh] flex flex-col items-center justify-center p-10 text-center text-gray-500">
+        <div className="font-bold uppercase tracking-widest bg-yellow-500/5 px-6 py-4 rounded-3xl border border-yellow-500/10">
+          Feature Disabled for Client
+        </div>
+      </div>
+    );
+  }
+
+  // 3. Check User Role Permissions
   if (permissions.includes(permission)) {
     return <>{children}</>;
   }
 
-  return <div className="p-10 text-center text-gray-500 font-bold uppercase tracking-widest bg-red-500/5 rounded-3xl border border-red-500/10">Access Restricted</div>;
+  return (
+    <div className="min-h-[60vh] flex flex-col items-center justify-center p-10 text-center text-gray-500">
+      <div className="font-bold uppercase tracking-widest bg-red-500/5 px-6 py-4 rounded-3xl border border-red-500/10">
+        Access Restricted
+      </div>
+    </div>
+  );
 };
 
 function App() {
   const setDeferredPrompt = usePWAStore((state) => state.setDeferredPrompt);
   const clearPrompt = usePWAStore((state) => state.clearPrompt);
-
-  if (isTechdineApp) {
-    return <ActivationLogin />;
-  }
 
   useEffect(() => {
     const handler = (e: any) => {
@@ -151,45 +184,50 @@ function App() {
                 <NotificationToasts />
                 <ReloadPrompt />
                 <OrderSyncFinalizer />
-                <Routes>
-                  <Route path="/login" element={<Login />} />
-                  <Route path="/reset-password" element={<ResetPassword />} />
-                  <Route path="/*" element={
-                    <ProtectedRoute>
-                      <PlanGuard>
-                        <AdminLayout>
-                          <Routes>
-                            <Route path="/" element={<HomeRedirect />} />
-                            <Route path="/orders" element={<RouteGuard permission="orders"><Orders /></RouteGuard>} />
-                            <Route path="/kitchen" element={<RouteGuard permission="kitchen"><Kitchen /></RouteGuard>} />
-                            <Route path="/dispatch" element={<RouteGuard permission="dispatch"><Dispatch /></RouteGuard>} />
-                            <Route path="/menu-managment" element={<RouteGuard permission="menu-managment"><Menu /></RouteGuard>} />
-                            <Route path="/customers" element={<RouteGuard permission="customers"><Customers /></RouteGuard>} />
-                            <Route path="/analytics" element={<RouteGuard permission="analytics"><Analytics /></RouteGuard>} />
-                            <Route path="/deals" element={<RouteGuard permission="deals"><Deals /></RouteGuard>} />
-                            <Route path="/coupons" element={<RouteGuard permission="coupons"><Coupons /></RouteGuard>} />
-                            <Route path="/order-taker" element={<RouteGuard permission="order-taker"><OrderTaker /></RouteGuard>} />
-                            <Route path="/tables" element={<RouteGuard permission="tables"><Tables /></RouteGuard>} />
-                            <Route path="/inventory" element={<RouteGuard permission="inventory" feature="inventoryManagement"><Inventory /></RouteGuard>} />
-                            <Route path="/expenses" element={<RouteGuard permission="expenses" feature="expenseTracking"><Expenses /></RouteGuard>} />
-                            <Route path="/suppliers" element={<RouteGuard permission="expenses" feature="expenseTracking"><Suppliers /></RouteGuard>} />
-                            <Route path="/finance" element={<RouteGuard permission="finance" feature="advancedAccounting"><FinanceHub /></RouteGuard>} />
-                            <Route path="/staff" element={<RouteGuard permission="staff"><Staff /></RouteGuard>} />
-                            <Route path="/settings" element={<RouteGuard permission="settings"><Settings /></RouteGuard>} />
-                            <Route path="/branches" element={<RouteGuard permission="settings"><Branches /></RouteGuard>} />
-                            <Route path="/receipt-settings" element={<RouteGuard permission="settings"><ReceiptSettings /></RouteGuard>} />
-                            <Route path="/display-settings" element={<RouteGuard permission="display-settings"><DisplaySettings /></RouteGuard>} />
-                            <Route path="/health" element={<RouteGuard permission="settings"><DatabaseHealth /></RouteGuard>} />
-                            <Route path="*" element={<NotFound />} />
-                          </Routes>
-                        </AdminLayout>
-                      </PlanGuard>
-                    </ProtectedRoute>
-                  } />
-                  <Route path="/pickup-status" element={<ProtectedRoute><PickupDisplay /></ProtectedRoute>} />
-                  <Route path="/pickup-status/:configId" element={<ProtectedRoute><PickupDisplay /></ProtectedRoute>} />
-                  <Route path="*" element={<NotFound />} />
-                </Routes>
+                {isTechdineApp ? (
+                  <ActivationLogin />
+                ) : (
+                  <Routes>
+                    <Route path="/login" element={<Login />} />
+                    <Route path="/reset-password" element={<ResetPassword />} />
+                    <Route path="/*" element={
+                      <ProtectedRoute>
+                        <PlanGuard>
+                          <AdminLayout>
+                            <Routes>
+                              <Route path="/" element={<HomeRedirect />} />
+                              <Route path="/orders" element={<RouteGuard permission="orders"><Orders /></RouteGuard>} />
+                              <Route path="/kitchen" element={<RouteGuard permission="kitchen"><Kitchen /></RouteGuard>} />
+                              <Route path="/dispatch" element={<RouteGuard permission="dispatch"><Dispatch /></RouteGuard>} />
+                              <Route path="/menu-managment" element={<RouteGuard permission="menu-managment"><Menu /></RouteGuard>} />
+                              <Route path="/customers" element={<RouteGuard permission="customers"><Customers /></RouteGuard>} />
+                              <Route path="/analytics" element={<RouteGuard permission="analytics"><Analytics /></RouteGuard>} />
+                              <Route path="/deals" element={<RouteGuard permission="deals"><Deals /></RouteGuard>} />
+                              <Route path="/coupons" element={<RouteGuard permission="coupons"><Coupons /></RouteGuard>} />
+                              <Route path="/order-taker" element={<RouteGuard permission="order-taker"><OrderTaker /></RouteGuard>} />
+                              <Route path="/tables" element={<RouteGuard permission="tables"><Tables /></RouteGuard>} />
+                              <Route path="/inventory" element={<RouteGuard permission="inventory" feature="inventoryManagement"><Inventory /></RouteGuard>} />
+                              <Route path="/expenses" element={<RouteGuard permission="expenses" feature="expenseTracking"><Expenses /></RouteGuard>} />
+                              <Route path="/suppliers" element={<RouteGuard permission="expenses" feature="expenseTracking"><Suppliers /></RouteGuard>} />
+                              <Route path="/finance" element={<RouteGuard permission="finance" feature="advancedAccounting"><FinanceHub /></RouteGuard>} />
+                              <Route path="/staff" element={<RouteGuard permission="staff"><Staff /></RouteGuard>} />
+                              <Route path="/settings" element={<RouteGuard permission="settings"><Settings /></RouteGuard>} />
+                              <Route path="/tax-management" element={<RouteGuard permission="tax-management"><TaxManagement /></RouteGuard>} />
+                              <Route path="/branches" element={<RouteGuard permission="settings"><Branches /></RouteGuard>} />
+                              <Route path="/receipt-settings" element={<RouteGuard permission="settings"><ReceiptSettings /></RouteGuard>} />
+                              <Route path="/display-settings" element={<RouteGuard permission="display-settings"><DisplaySettings /></RouteGuard>} />
+                              <Route path="/health" element={<RouteGuard permission="settings"><DatabaseHealth /></RouteGuard>} />
+                              <Route path="*" element={<NotFound />} />
+                            </Routes>
+                          </AdminLayout>
+                        </PlanGuard>
+                      </ProtectedRoute>
+                    } />
+                    <Route path="/pickup-status" element={<ProtectedRoute><PickupDisplay /></ProtectedRoute>} />
+                    <Route path="/pickup-status/:configId" element={<ProtectedRoute><PickupDisplay /></ProtectedRoute>} />
+                    <Route path="*" element={<NotFound />} />
+                  </Routes>
+                )}
               </SearchProvider>
             </ThemeProvider>
           </ConfigProvider>

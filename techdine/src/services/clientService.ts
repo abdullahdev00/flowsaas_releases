@@ -102,6 +102,16 @@ export interface Client {
         measurementId?: string;
     };
 
+    // Universal App Configuration
+    appConfig?: {
+        googleClientId?: string;
+        appTitle?: string;
+        appName?: string;
+        appDescription?: string;
+        themeColor?: string;
+        adminSiteId?: string;
+    };
+
     // Automation & History
     requests: ClientRequest[];
     paymentHistory: PaymentRecord[];

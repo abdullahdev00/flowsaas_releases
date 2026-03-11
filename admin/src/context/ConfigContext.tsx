@@ -43,6 +43,7 @@ interface ConfigContextType {
         deliveryCharges?: number;
         freeDeliveryMinOrder?: number;
         minimumOrderAmount?: number;
+        businessDate?: string;
         maintenancePin?: string;
         isOpen?: boolean;
         taxConfig?: {
@@ -54,6 +55,7 @@ interface ConfigContextType {
             environment: 'sandbox' | 'production';
             ntn: string;
             strn: string;
+            autoSync?: boolean;
         };
     } | null;
     receiptSettings: any;

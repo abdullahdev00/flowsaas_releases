@@ -34,7 +34,9 @@ import StaffAttendance from '../components/staff/StaffAttendance';
 import StaffModal from '../components/staff/StaffModal';
 import StaffAnalytics from '../components/staff/StaffAnalytics';
 import StaffCashReconciliation from '../components/staff/StaffCashReconciliation';
-import type { Staff, AttendanceRecord } from '../components/staff/types';
+import ShiftManagement from '../components/staff/ShiftManagement';
+import type { Staff, AttendanceRecord, Shift } from '../components/staff/types';
+import { Clock } from 'lucide-react';
 
 // IDs for superadmin permission assignment
 const ALL_PAGE_IDS = [
@@ -55,8 +57,9 @@ export default function StaffManagement() {
     const { branches } = useMenuStore();
     const [loading, setLoading] = useState(true);
 
-    // View Toggle: 'directory' | 'attendance' | 'cash'
-    const [currentView, setCurrentView] = useState<'directory' | 'attendance' | 'cash'>('directory');
+    // View Toggle: 'directory' | 'attendance' | 'cash' | 'shifts'
+    const [currentView, setCurrentView] = useState<'directory' | 'attendance' | 'cash' | 'shifts'>('directory');
+    const [shifts, setShifts] = useState<Shift[]>([]);
 
     // Attendance State
     const [selectedDate, setSelectedDate] = useState(new Date());
@@ -113,11 +116,21 @@ export default function StaffManagement() {
             setFinanceAccounts(list);
         });
 
+        const qShifts = query(collection(db, 'shifts'), orderBy('startTime', 'asc'));
+        const unsubscribeShifts = onSnapshot(qShifts, (snapshot) => {
+            const list = snapshot.docs.map(doc => ({
+                id: doc.id,
+                ...doc.data()
+            })) as Shift[];
+            setShifts(list);
+        });
+
 
         return () => {
             unsubscribeAdmins();
             unsubscribeCats();
             unsubscribeAccounts();
+            unsubscribeShifts();
             unsyncMenu('staff-page');
         };
     }, [activeBranchId, syncMenu, unsyncMenu]);
@@ -181,12 +194,20 @@ export default function StaffManagement() {
             if (status === 'present' || status === 'half-day') {
                 record.checkInTime = serverTimestamp();
 
-                // Calculate isLate based on Staff Opening Time
+                // Get assigned shift or use defaults
+                const assignedShift = shifts.find(s => s.id === staff.shiftId);
+                const shiftStartTime = assignedShift?.startTime || staff.shiftStart || '10:00';
+
+                if (assignedShift) {
+                    record.shiftId = assignedShift.id;
+                    record.shiftName = assignedShift.name;
+                }
+
+                // Calculate isLate based on Shift Start Time
                 const now = new Date();
                 const limit = new Date(now);
 
-                // Get staff shift start or default to 10:00
-                const [startHour, startMinute] = (staff.shiftStart || '10:00').split(':').map(Number);
+                const [startHour, startMinute] = shiftStartTime.split(':').map(Number);
                 limit.setHours(startHour, startMinute, 0, 0);
 
                 if (now > limit) {
@@ -250,6 +271,7 @@ export default function StaffManagement() {
                     amount: Number(formData.salaryAmount) || 0,
                     frequency: formData.salaryFrequency
                 },
+                shiftId: formData.shiftId || null,
                 shiftStart: formData.shiftStart || '10:00',
                 shiftEnd: formData.shiftEnd || '22:00',
                 walletBalance: Number(formData.walletBalance) || 0,
@@ -416,6 +438,18 @@ export default function StaffManagement() {
                                     <span>Cash Trace</span>
                                 </button>
                             )}
+                            {(role === 'superadmin' || role === 'admin') && (
+                                <button
+                                    onClick={() => setCurrentView('shifts')}
+                                    className={`flex-none flex items-center justify-center gap-2 px-5 sm:px-6 py-2.5 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all z-10 cursor-pointer whitespace-nowrap ${currentView === 'shifts'
+                                        ? 'bg-primary text-black shadow-lg shadow-primary/20'
+                                        : 'text-text-muted hover:text-text-main hover:bg-surface-light'
+                                        }`}
+                                >
+                                    <Clock className="size-4" />
+                                    <span>Shifts</span>
+                                </button>
+                            )}
                         </div>
                     </div>
 
@@ -452,12 +486,15 @@ export default function StaffManagement() {
                     staffList={filteredStaff}
                     loading={loading}
                 />
+            ) : currentView === 'shifts' ? (
+                <ShiftManagement />
             ) : (
                 <StaffList
                     staffList={filteredStaff}
                     loading={loading}
                     onViewAnalytics={(staff) => setAnalyticsStaff(staff)}
                     onEdit={handleEdit}
+                    shifts={shifts}
                     onDelete={(staff) => setConfirmModal({
                         isOpen: true,
                         staffId: staff.id,
@@ -482,6 +519,7 @@ export default function StaffManagement() {
                 categories={categories}
                 financeAccounts={financeAccounts}
                 branches={branches}
+                shifts={shifts}
                 onSave={handleSaveStaff}
                 isSubmitting={isSubmitting}
                 currentUserRole={role || undefined}

@@ -33,6 +33,8 @@ interface Branch {
     address: string;
     phone: string;
     isActive: boolean;
+    isOpen?: boolean;
+    googleMapUrl?: string;
     createdAt?: any;
     updatedAt?: any;
 }
@@ -54,11 +56,27 @@ export default function Branches() {
         message: ''
     });
 
+    const [openConfirmModal, setOpenConfirmModal] = useState({
+        isOpen: false,
+        branchId: '',
+        newState: false,
+        branchName: ''
+    });
+
+    const [activeConfirmModal, setActiveConfirmModal] = useState({
+        isOpen: false,
+        branchId: '',
+        newState: false,
+        branchName: ''
+    });
+
     const [formData, setFormData] = useState({
         name: '',
         address: '',
         phone: '',
-        isActive: true
+        googleMapUrl: '',
+        isActive: true,
+        isOpen: true
     });
 
     useEffect(() => {
@@ -82,7 +100,9 @@ export default function Branches() {
                 name: branch.name,
                 address: branch.address,
                 phone: branch.phone,
-                isActive: branch.isActive
+                googleMapUrl: branch.googleMapUrl || '',
+                isActive: branch.isActive,
+                isOpen: branch.isOpen ?? true
             });
         } else {
             setEditingBranch(null);
@@ -90,7 +110,9 @@ export default function Branches() {
                 name: '',
                 address: '',
                 phone: '',
-                isActive: true
+                googleMapUrl: '',
+                isActive: true,
+                isOpen: true
             });
         }
         setIsModalOpen(true);
@@ -140,14 +162,37 @@ export default function Branches() {
         }
     };
 
-    const toggleStatus = async (branch: Branch) => {
+    const confirmToggleStatus = async () => {
+        if (isSubmitting) return;
+        setIsSubmitting(true);
         try {
-            await updateDoc(doc(db, 'branches', branch.id), {
-                isActive: !branch.isActive,
+            await updateDoc(doc(db, 'branches', activeConfirmModal.branchId), {
+                isActive: activeConfirmModal.newState,
                 updatedAt: serverTimestamp()
             });
+            setActiveConfirmModal({ ...activeConfirmModal, isOpen: false });
         } catch (error) {
             console.error("Error toggling status:", error);
+            alert("Failed to toggle active status");
+        } finally {
+            setIsSubmitting(false);
+        }
+    };
+
+    const confirmToggleOpenStatus = async () => {
+        if (isSubmitting) return;
+        setIsSubmitting(true);
+        try {
+            await updateDoc(doc(db, 'branches', openConfirmModal.branchId), {
+                isOpen: openConfirmModal.newState,
+                updatedAt: serverTimestamp()
+            });
+            setOpenConfirmModal({ ...openConfirmModal, isOpen: false });
+        } catch (error) {
+            console.error("Error toggling open status:", error);
+            alert("Failed to toggle status");
+        } finally {
+            setIsSubmitting(false);
         }
     };
 
@@ -184,8 +229,8 @@ export default function Branches() {
                         onClick={() => handleOpenModal()}
                         disabled={isLimitReached}
                         className={`px-6 py-4 rounded-2xl font-black uppercase tracking-widest text-xs transition-all shadow-xl flex items-center justify-center gap-2 cursor-pointer ${isLimitReached
-                                ? 'bg-surface border border-border-subtle text-text-muted cursor-not-allowed opacity-50 shadow-none'
-                                : 'bg-primary text-black hover:scale-[1.02] active:scale-[0.98] shadow-primary/20'
+                            ? 'bg-surface border border-border-subtle text-text-muted cursor-not-allowed opacity-50 shadow-none'
+                            : 'bg-primary text-black hover:scale-[1.02] active:scale-[0.98] shadow-primary/20'
                             }`}
                     >
                         <Plus size={20} />
@@ -207,15 +252,36 @@ export default function Branches() {
                                     <div className="size-14 rounded-2xl bg-primary/10 border border-primary/20 flex items-center justify-center text-primary">
                                         <Store size={28} />
                                     </div>
-                                    <button
-                                        onClick={() => toggleStatus(branch)}
-                                        className={`px-3 py-1 rounded-full text-[10px] font-black uppercase border transition-all cursor-pointer ${branch.isActive
-                                            ? 'bg-green-500/10 text-green-500 border-green-500/20'
-                                            : 'bg-red-500/10 text-red-500 border-red-500/20'
-                                            }`}
-                                    >
-                                        {branch.isActive ? 'Active' : 'Deactive'}
-                                    </button>
+                                    <div className="flex items-center gap-2">
+                                        <button
+                                            onClick={() => setOpenConfirmModal({
+                                                isOpen: true,
+                                                branchId: branch.id,
+                                                newState: branch.isOpen === undefined ? false : !branch.isOpen,
+                                                branchName: branch.name
+                                            })}
+                                            className={`px-3 py-1 rounded-full text-[10px] font-black uppercase border transition-all cursor-pointer ${(branch.isOpen ?? true)
+                                                ? 'bg-blue-500/10 text-blue-500 border-blue-500/20 hover:bg-blue-500/20'
+                                                : 'bg-dark/50 text-text-muted border-border-subtle hover:bg-surface-lighter'
+                                                }`}
+                                        >
+                                            {(branch.isOpen ?? true) ? 'Open' : 'Closed'}
+                                        </button>
+                                        <button
+                                            onClick={() => setActiveConfirmModal({
+                                                isOpen: true,
+                                                branchId: branch.id,
+                                                newState: !branch.isActive,
+                                                branchName: branch.name
+                                            })}
+                                            className={`px-3 py-1 rounded-full text-[10px] font-black uppercase border transition-all cursor-pointer ${branch.isActive
+                                                ? 'bg-green-500/10 text-green-500 border-green-500/20 hover:bg-green-500/20'
+                                                : 'bg-red-500/10 text-red-500 border-red-500/20 hover:bg-red-500/20'
+                                                }`}
+                                        >
+                                            {branch.isActive ? 'Active' : 'Deactive'}
+                                        </button>
+                                    </div>
                                 </div>
 
                                 <div className="space-y-2">
@@ -327,11 +393,33 @@ export default function Branches() {
                                     />
                                 </div>
 
+                                <div className="space-y-2">
+                                    <label className="text-[10px] font-black uppercase tracking-[0.2em] text-text-muted ml-1">Google Maps URL (Optional)</label>
+                                    <input
+                                        type="url"
+                                        placeholder="e.g. https://maps.app.goo.gl/..."
+                                        value={formData.googleMapUrl}
+                                        onChange={(e) => setFormData({ ...formData, googleMapUrl: e.target.value })}
+                                        className="w-full bg-dark/40 border border-border-subtle rounded-2xl px-5 py-4 text-sm text-text-main focus:border-primary outline-none transition-all"
+                                    />
+                                </div>
+
                                 <div className="flex items-center gap-4 pt-2">
                                     <button
                                         type="button"
+                                        onClick={() => setFormData({ ...formData, isOpen: !formData.isOpen })}
+                                        className={`flex-1 flex items-center justify-center gap-2 py-4 rounded-2xl border transition-all cursor-pointer font-black uppercase tracking-widest text-xs ${(formData.isOpen ?? true)
+                                            ? 'bg-blue-500/10 text-blue-500 border-blue-500/20 hover:bg-blue-500/20'
+                                            : 'bg-dark/50 text-text-muted border-border-subtle hover:bg-surface-lighter'
+                                            }`}
+                                    >
+                                        {(formData.isOpen ?? true) ? <CheckCircle2 size={18} /> : <XCircle size={18} />}
+                                        {(formData.isOpen ?? true) ? 'Shop Open' : 'Shop Closed'}
+                                    </button>
+                                    <button
+                                        type="button"
                                         onClick={() => setFormData({ ...formData, isActive: !formData.isActive })}
-                                        className={`flex-1 flex items-center justify-center gap-3 py-4 rounded-2xl border transition-all cursor-pointer font-black uppercase tracking-widest text-xs ${formData.isActive
+                                        className={`flex-1 flex items-center justify-center gap-2 py-4 rounded-2xl border transition-all cursor-pointer font-black uppercase tracking-widest text-xs ${formData.isActive
                                             ? 'bg-green-500/10 text-green-500 border-green-500/20 hover:bg-green-500/20'
                                             : 'bg-red-500/10 text-red-500 border-red-500/20 hover:bg-red-500/20'
                                             }`}
@@ -356,6 +444,28 @@ export default function Branches() {
                     </div>
                 </div>
             )}
+
+            <ConfirmationModal
+                isOpen={activeConfirmModal.isOpen}
+                onClose={() => setActiveConfirmModal({ ...activeConfirmModal, isOpen: false })}
+                onConfirm={confirmToggleStatus}
+                title={activeConfirmModal.newState ? "Activate Branch" : "Deactivate Branch"}
+                message={`Are you sure you want to ${activeConfirmModal.newState ? "activate" : "deactivate"} ${activeConfirmModal.branchName}?`}
+                confirmText={activeConfirmModal.newState ? "Yes, Activate" : "Yes, Deactivate"}
+                variant={activeConfirmModal.newState ? "primary" : "warning"}
+                isLoading={isSubmitting}
+            />
+
+            <ConfirmationModal
+                isOpen={openConfirmModal.isOpen}
+                onClose={() => setOpenConfirmModal({ ...openConfirmModal, isOpen: false })}
+                onConfirm={confirmToggleOpenStatus}
+                title={openConfirmModal.newState ? "Open Branch" : "Close Branch"}
+                message={`Are you sure you want to ${openConfirmModal.newState ? "open" : "close"} ${openConfirmModal.branchName}?`}
+                confirmText={openConfirmModal.newState ? "Yes, Open" : "Yes, Close"}
+                variant={openConfirmModal.newState ? "primary" : "warning"}
+                isLoading={isSubmitting}
+            />
 
             <ConfirmationModal
                 isOpen={confirmModal.isOpen}

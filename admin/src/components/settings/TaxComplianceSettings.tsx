@@ -9,6 +9,7 @@ interface TaxConfig {
     environment: 'sandbox' | 'production';
     ntn: string;
     strn: string;
+    autoSync: boolean;
 }
 
 interface Props {

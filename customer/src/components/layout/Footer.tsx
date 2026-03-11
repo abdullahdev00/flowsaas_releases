@@ -3,10 +3,12 @@ import { useSettingsStore } from '../../store/useSettingsStore';
 import { RESTAURANT_CONFIG } from '../../config/restaurant';
 import { Phone, MapPin, ArrowRight } from 'lucide-react';
 import { useConfig } from '../../context/ConfigContext';
+import { useBranchStore } from '../../store/useBranchStore';
 
 export default function Footer() {
     const { settings } = useSettingsStore();
     const { branding } = useConfig();
+    const { selectedBranch } = useBranchStore();
 
     const formatTime = (time: string) => {
         if (!time) return '';
@@ -101,8 +103,8 @@ export default function Footer() {
                                     </svg>
                                 </a>
                             )}
-                            {settings?.phone && (
-                                <a href={`tel:${settings.phone}`} className="size-10 rounded-xl bg-dark/5 flex items-center justify-center text-main hover:bg-primary hover:text-white transition-all shadow-sm cursor-pointer" title="Call Us">
+                            {(selectedBranch?.phone || settings?.phone) && (
+                                <a href={`tel:${selectedBranch?.phone || settings?.phone}`} className="size-10 rounded-xl bg-dark/5 flex items-center justify-center text-main hover:bg-primary hover:text-white transition-all shadow-sm cursor-pointer" title="Call Us">
                                     <Phone size={18} />
                                 </a>
                             )}
@@ -116,14 +118,17 @@ export default function Footer() {
                             {RESTAURANT_CONFIG.navigation.map((item) => {
                                 const isExternal = item.href.startsWith('http') || item.href.startsWith('tel:');
 
-                                // Ensure Contact Us always uses the latest phone from settings
-                                let href = (item.label === 'Contact Us' && settings?.phone)
-                                    ? `tel:${settings.phone}`
-                                    : item.href;
+                                // Ensure Contact Us always uses the latest phone from settings or branch
+                                let href = item.href;
+                                if (item.label === 'Contact Us') {
+                                    const phoneCall = selectedBranch?.phone || settings?.phone;
+                                    if (phoneCall) href = `tel:${phoneCall}`;
+                                }
 
-                                // Update directions link if available in branding
-                                if (item.label === 'Visit Us' && branding.googleMapUrl) {
-                                    href = branding.googleMapUrl;
+                                // Update directions link if available in branding/branch
+                                if (item.label === 'Visit Us') {
+                                    const mapUrl = selectedBranch?.googleMapUrl || branding.googleMapUrl;
+                                    if (mapUrl) href = mapUrl;
                                 }
 
                                 return (
@@ -157,9 +162,9 @@ export default function Footer() {
                         <div className="flex flex-col gap-4 text-sm text-muted font-medium">
                             <div className="flex gap-3">
                                 <MapPin className="text-primary" size={20} />
-                                <p className="leading-relaxed">{settings?.address || '123 Culinary Avenue\nMetro City, ST 90210'}</p>
+                                <p className="leading-relaxed">{selectedBranch?.address || settings?.address || '123 Culinary Avenue\nMetro City, ST 90210'}</p>
                             </div>
-                            <p className="mt-2"><a href={branding.googleMapUrl || '#'} target="_blank" rel="noopener noreferrer" className="text-primary hover:text-primary-light font-bold flex items-center gap-2 underline underline-offset-4 cursor-pointer">
+                            <p className="mt-2"><a href={selectedBranch?.googleMapUrl || branding.googleMapUrl || '#'} target="_blank" rel="noopener noreferrer" className="text-primary hover:text-primary-light font-bold flex items-center gap-2 underline underline-offset-4 cursor-pointer">
                                 Get Directions <ArrowRight size={14} />
                             </a></p>
                         </div>

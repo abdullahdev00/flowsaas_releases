@@ -29,7 +29,8 @@ import {
     Calendar,
     BadgeCheck,
     XCircle,
-    FileDown
+    FileDown,
+    Printer
 } from 'lucide-react';
 import { format, startOfDay, endOfDay, subDays } from 'date-fns';
 import type { Staff } from './types';
@@ -265,7 +266,7 @@ export default function StaffCashReconciliation({ staffList, loading }: StaffCas
         setConfirmModal(prev => ({ ...prev, isOpen: false }));
 
         try {
-            await addDoc(collection(db, 'cash_settlements'), {
+            const settlementRef = await addDoc(collection(db, 'cash_settlements'), {
                 staffId: staff.id,
                 staffName: staff.displayName || staff.email || 'Unnamed Staff',
                 staffEmail: staff.email,
@@ -287,12 +288,35 @@ export default function StaffCashReconciliation({ staffList, loading }: StaffCas
                 lastSettledAt: serverTimestamp()
             });
 
+            // LOG STAFF WALLET UPDATE (DECREASE)
+            await addDoc(collection(db, 'wallet_logs'), {
+                staffId: staff.id,
+                type: 'settlement',
+                amount: -finalDecrement,
+                settlementId: settlementRef.id,
+                timestamp: serverTimestamp(),
+                note: `Handed over cash to ${currentName || 'Admin'}`,
+                performedBy: { uid: currentUser?.uid, name: currentName || 'Admin' }
+            });
+
             // ALSO: Increment Current Admin's wallet since they are receiving the cash
             // EXCEPTION: Super Admin is the final destination, so their wallet doesn't increase when collecting from staff
             if (currentUser?.email && currentRole !== 'superadmin') {
-                const adminRef = doc(db, 'admins', currentUser.email.toLowerCase());
+                const adminEmail = currentUser.email.toLowerCase();
+                const adminRef = doc(db, 'admins', adminEmail);
                 await updateDoc(adminRef, {
                     walletBalance: increment(finalDecrement)
+                });
+
+                // LOG ADMIN WALLET UPDATE (INCREASE)
+                await addDoc(collection(db, 'wallet_logs'), {
+                    staffId: adminEmail,
+                    type: 'collection',
+                    amount: finalDecrement,
+                    settlementId: settlementRef.id,
+                    timestamp: serverTimestamp(),
+                    note: `Collected cash from ${staff.displayName || staff.email}`,
+                    performedBy: { uid: currentUser?.uid, name: currentName || 'Admin' }
                 });
             }
 
@@ -489,12 +513,22 @@ export default function StaffCashReconciliation({ staffList, loading }: StaffCas
                         <div className="divide-y border-border-subtle">
                             {settlements.map((s) => (
                                 <div key={s.id} className="group p-4 hover:bg-dark/40 transition-all duration-300 relative">
-                                    <button
-                                        onClick={() => handleDeleteSingle(s.id)}
-                                        className="absolute top-4 right-4 text-text-muted/40 hover:text-red-500 transition-all cursor-pointer"
-                                    >
-                                        <XCircle size={14} />
-                                    </button>
+                                    <div className="absolute top-4 right-4 flex items-center gap-2">
+                                        <button
+                                            onClick={() => alert('Settlement voucher printing coming soon!')}
+                                            className="text-text-muted/40 hover:text-primary transition-all cursor-pointer"
+                                            title="Print Voucher"
+                                        >
+                                            <Printer size={14} />
+                                        </button>
+                                        <button
+                                            onClick={() => handleDeleteSingle(s.id)}
+                                            className="text-text-muted/40 hover:text-red-500 transition-all cursor-pointer"
+                                            title="Delete Record"
+                                        >
+                                            <XCircle size={14} />
+                                        </button>
+                                    </div>
 
                                     <div className="flex items-center justify-between mb-2 pr-6">
                                         <span className="text-[10px] font-black text-text-main uppercase">{s.staffName}</span>

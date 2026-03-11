@@ -10,7 +10,7 @@
     "build": "tsc -b && vite build",
     "lint": "eslint .",
     "preview": "vite preview",
-    "package:win": "npm run build && electron-builder --win"
+    "package:win": "pnpm build && electron-builder --win"
   },
   "dependencies": {
     "@types/crypto-js": "^4.2.2",
@@ -80,6 +80,9 @@
     "files": [
       "dist/**/*",
       "electron-main.cjs",
+      "preload.cjs",
+      ".env",
+      ".env2",
       "package.json",
       "node_modules/**/*"
     ],

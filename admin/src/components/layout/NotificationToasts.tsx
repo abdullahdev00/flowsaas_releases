@@ -8,58 +8,58 @@ export default function NotificationToasts() {
     if (activeToasts.length === 0) return null;
 
     return (
-        <div className="fixed bottom-6 right-6 z-[100000] flex flex-col gap-4 w-full max-w-[400px] pointer-events-none">
+        <div className="fixed top-24 right-6 z-[100000] flex flex-col gap-2 w-full max-w-[260px] pointer-events-none">
             {activeToasts.map((toast) => (
                 <div
                     key={toast.id}
-                    className="pointer-events-auto animate-in slide-in-from-right-full fade-in duration-500"
+                    className="pointer-events-auto animate-in slide-in-from-top-4 fade-in duration-500"
                 >
-                    <div className="bg-surface/90 backdrop-blur-2xl border border-border-subtle rounded-3xl shadow-2xl overflow-hidden group">
-                        <div className="p-4 flex gap-4">
-                            {/* Icon Section */}
-                            <div className={`size-12 rounded-2xl shrink-0 flex items-center justify-center border shadow-inner ${toast.type === 'error' ? 'bg-red-500/10 text-red-500 border-red-500/20' :
+                    <div className="bg-surface/90 backdrop-blur-2xl border border-border-subtle rounded-xl shadow-xl overflow-hidden group">
+                        <div className="p-2 flex gap-2">
+                            {/* Icon Section - Tiny */}
+                            <div className={`size-8 rounded-lg shrink-0 flex items-center justify-center border shadow-inner ${toast.type === 'error' ? 'bg-red-500/10 text-red-500 border-red-500/20' :
                                 toast.type === 'warning' ? 'bg-yellow-500/10 text-yellow-500 border-yellow-500/20' :
                                     toast.type === 'success' ? 'bg-green-500/10 text-green-500 border-green-500/20' :
                                         'bg-primary/10 text-primary border-primary/20'
                                 }`}>
-                                {toast.type === 'error' ? <AlertTriangle size={24} /> :
-                                    toast.type === 'warning' ? <AlertTriangle size={24} /> :
-                                        toast.type === 'success' ? <CheckCircle2 size={24} /> :
-                                            <Info size={24} />}
+                                {toast.type === 'error' ? <AlertTriangle size={14} /> :
+                                    toast.type === 'warning' ? <AlertTriangle size={14} /> :
+                                        toast.type === 'success' ? <CheckCircle2 size={14} /> :
+                                            <Info size={14} />}
                             </div>
 
-                            {/* Content Section */}
-                            <div className="flex-1 min-w-0 py-1">
-                                <div className="flex items-center justify-between gap-2 mb-1">
-                                    <h4 className="text-[11px] font-black uppercase tracking-widest text-text-main">
+                            {/* Content Section - Extremely compact */}
+                            <div className="flex-1 min-w-0 py-0">
+                                <div className="flex items-center justify-between gap-1 mb-0.5">
+                                    <h4 className="text-[9px] font-black uppercase tracking-tight text-text-main truncate">
                                         {toast.title}
                                     </h4>
-                                    <span className="text-[9px] font-bold text-text-muted/60 uppercase">
+                                    <span className="text-[7px] font-bold text-text-muted/50 uppercase shrink-0">
                                         {format(toast.timestamp, 'HH:mm')}
                                     </span>
                                 </div>
-                                <p className="text-[10px] text-text-muted font-bold leading-relaxed line-clamp-2 italic">
+                                <p className="text-[8px] text-text-muted font-bold leading-tight line-clamp-2 opacity-80">
                                     {toast.message}
                                 </p>
                             </div>
 
-                            {/* Dismiss Button */}
-                            <div className="flex flex-col gap-2">
+                            {/* Dismiss Buttons - Slimmer */}
+                            <div className="flex flex-col gap-1.5 border-l border-white/5 pl-2">
                                 <button
                                     onClick={() => dismissToast(toast.id)}
-                                    className="p-1.5 rounded-xl text-text-muted hover:text-red-500 hover:bg-red-500/10 transition-all cursor-pointer"
+                                    className="p-1 rounded-lg text-text-muted hover:text-red-500 hover:bg-red-500/10 transition-all cursor-pointer"
                                 >
-                                    <X size={16} />
+                                    <X size={14} />
                                 </button>
                                 <button
                                     onClick={() => {
                                         markAsRead(toast.id);
                                         dismissToast(toast.id);
                                     }}
-                                    className="p-1.5 rounded-xl text-text-muted hover:text-primary hover:bg-primary/10 transition-all cursor-pointer"
+                                    className="p-1 rounded-lg text-text-muted hover:text-primary hover:bg-primary/10 transition-all cursor-pointer"
                                     title="Mark as Read"
                                 >
-                                    <Bell size={16} />
+                                    <Bell size={14} />
                                 </button>
                             </div>
                         </div>

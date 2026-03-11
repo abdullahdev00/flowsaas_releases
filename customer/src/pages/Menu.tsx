@@ -12,7 +12,10 @@ import DealCard from '../components/modules/menu/DealCard';
 import MenuSkeleton from '../components/modules/menu/MenuSkeleton';
 import MenuEmptyState from '../components/modules/menu/MenuEmptyState';
 import { useSettingsStore } from '../store/useSettingsStore';
+import { useBranchStore } from '../store/useBranchStore';
 import { useConfig } from '../context/ConfigContext';
+import { collection, query, where, getDocs, limit } from 'firebase/firestore';
+import { db } from '../lib/firebase';
 
 export default function Menu() {
     const { features } = useConfig();
@@ -27,6 +30,17 @@ export default function Menu() {
     const location = useLocation();
     const [searchTerm, setSearchTerm] = useState("");
     const [activeCategory, setActiveCategory] = useState("all");
+    const { branches, setSelectedBranch } = useBranchStore();
+
+    // Read search param from URL (from bottom nav search)
+    useEffect(() => {
+        const params = new URLSearchParams(location.search);
+        const searchQuery = params.get('search');
+        if (searchQuery) {
+            setSearchTerm(searchQuery);
+            setActiveCategory('all');
+        }
+    }, [location.search]);
 
     useEffect(() => {
         const params = new URLSearchParams(location.search);
@@ -37,9 +51,46 @@ export default function Menu() {
             try {
                 const decoded = atob(tableToken);
                 if (decoded.startsWith('hs-table-')) {
-                    const tableNum = decoded.replace('hs-table-', '');
+                    const withoutPrefix = decoded.replace('hs-table-', '');
+                    let tableNum = withoutPrefix;
+                    let tokenBranchId: string | null = null;
+
+                    const branchIndex = withoutPrefix.indexOf('-branch-');
+                    if (branchIndex !== -1) {
+                        tableNum = withoutPrefix.substring(0, branchIndex);
+                        tokenBranchId = withoutPrefix.substring(branchIndex + '-branch-'.length);
+                    }
+
                     useCartStore.getState().setTableNumber(tableNum);
                     useCartStore.getState().setIsCounterOrder(false);
+                    useBranchStore.getState().setIsBranchLocked(true);
+
+                    // Branch Detection from URL
+                    const detectBranch = async () => {
+                        try {
+                            if (tokenBranchId) {
+                                const branch = branches.find(b => b.id === tokenBranchId);
+                                if (branch) {
+                                    setSelectedBranch(branch);
+                                    return; // we have it directly from URL
+                                }
+                            }
+
+                            const q = query(collection(db, 'tables'), where('number', '==', tableNum), limit(1));
+                            const snapshot = await getDocs(q);
+                            if (!snapshot.empty) {
+                                const tableData = snapshot.docs[0].data();
+                                const tableBranchId = tableData.branchId;
+                                if (tableBranchId) {
+                                    const branch = branches.find(b => b.id === tableBranchId);
+                                    if (branch) setSelectedBranch(branch);
+                                }
+                            }
+                        } catch (err) {
+                            console.error("Branch detection from URL failed:", err);
+                        }
+                    };
+                    detectBranch();
                 }
             } catch (err) {
                 console.error("Invalid Table QR Token", err);
@@ -55,7 +106,7 @@ export default function Menu() {
                 console.error("Invalid Kiosk QR Token", err);
             }
         }
-    }, [location.search]);
+    }, [location.search, branches, setSelectedBranch]);
 
     const { data: products = [], isLoading: productsLoading, error: productsError } = useMenu();
     const { data: deals = [], isLoading: dealsLoading } = useDeals();

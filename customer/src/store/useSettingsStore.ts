@@ -48,6 +48,7 @@ export interface Settings {
         staff: boolean;
     };
     promoAttemptsLimit?: number;
+    businessDate: string;
 }
 
 interface SettingsStore {

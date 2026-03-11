@@ -8,6 +8,7 @@ import QRFloatingButton from '../modules/qr/QRFloatingButton';
 import { useCartStore } from '../../store/useCartStore';
 import { useEffect } from 'react';
 import OfflineOverlay from '../ui/OfflineOverlay';
+import BottomNav from './BottomNav';
 
 export default function Layout({ children }: { children: React.ReactNode }) {
     const isBlocked = useAuthStore(state => state.isBlocked);
@@ -41,10 +42,11 @@ export default function Layout({ children }: { children: React.ReactNode }) {
     return (
         <div className="relative flex min-h-screen w-full flex-col overflow-x-hidden bg-dark font-display text-body antialiased selection:bg-primary selection:text-white">
             <Navbar />
-            <main className="flex-1 flex flex-col items-center w-full pt-20 md:pt-28">
+            <main className="flex-1 flex flex-col items-center w-full pt-20 md:pt-28 pb-24 md:pb-0">
                 {children}
             </main>
             <Footer />
+            <BottomNav />
             <QRFloatingButton />
             <OfflineOverlay />
 

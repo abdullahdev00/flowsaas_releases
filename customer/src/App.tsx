@@ -17,6 +17,7 @@ const SignIn = lazy(() => import('./pages/SignIn'));
 import { useSettingsStore } from './store/useSettingsStore';
 import { usePWAStore } from './store/usePWAStore';
 import { useCartStore } from './store/useCartStore';
+import { useBranchStore } from './store/useBranchStore';
 import { ConfigProvider } from './context/ConfigContext';
 
 function ScrollToTop() {
@@ -35,11 +36,21 @@ function AppContent() {
   const setDeferredPrompt = usePWAStore(state => state.setDeferredPrompt);
   const clearPrompt = usePWAStore(state => state.clearPrompt);
   const tableNumber = useCartStore(state => state.tableNumber);
+  const { syncBranches, selectedBranch, setSelectedBranch, branches } = useBranchStore();
   const location = useLocation();
 
   useEffect(() => {
     fetchSettings(true); // Force fetch on initial mount
-  }, [fetchSettings]);
+    const unsubBranches = syncBranches();
+    return () => unsubBranches();
+  }, [fetchSettings, syncBranches]);
+
+  // Set default branch if none selected once branches load
+  useEffect(() => {
+    if (!selectedBranch && branches.length > 0) {
+      setSelectedBranch(branches[0]);
+    }
+  }, [branches, selectedBranch, setSelectedBranch]);
 
   // Check for updates on every page navigation (utilizes the 10s cache)
   useEffect(() => {

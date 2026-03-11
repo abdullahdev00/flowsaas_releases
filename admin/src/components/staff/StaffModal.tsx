@@ -4,7 +4,7 @@ import {
     LayoutDashboard, Receipt, ChefHat, CreditCard, UserPlus, BarChart3, Settings,
     Eye, EyeOff, Lock, Users, Ticket, Printer, Monitor, Activity, Tv, Boxes, Check, Landmark, Store
 } from 'lucide-react';
-import type { Staff } from './types';
+import type { Staff, Shift } from './types';
 
 const ALL_PAGES = [
     { id: 'dashboard', label: 'Dashboard', icon: <LayoutDashboard className="size-4" />, path: '/' },
@@ -37,12 +37,13 @@ interface StaffModalProps {
     categories: any[];
     financeAccounts: any[];
     branches: any[];
+    shifts: Shift[];
     onSave: (data: any) => Promise<void>;
     isSubmitting: boolean;
     currentUserRole?: string;
 }
 
-export default function StaffModal({ isOpen, onClose, editingStaff, categories, financeAccounts, branches, onSave, isSubmitting, currentUserRole }: StaffModalProps) {
+export default function StaffModal({ isOpen, onClose, editingStaff, categories, financeAccounts, branches, shifts, onSave, isSubmitting, currentUserRole }: StaffModalProps) {
     const [formData, setFormData] = useState({
         email: '',
         password: '',
@@ -53,6 +54,7 @@ export default function StaffModal({ isOpen, onClose, editingStaff, categories, 
         deliveryMethodAccess: [] as string[],
         salaryAmount: '' as string | number,
         salaryFrequency: 'monthly' as 'daily' | 'monthly',
+        shiftId: '' as string,
         shiftStart: '10:00',
         shiftEnd: '22:00',
         walletBalance: 0 as number,
@@ -87,6 +89,7 @@ export default function StaffModal({ isOpen, onClose, editingStaff, categories, 
                 deliveryMethodAccess: editingStaff.deliveryMethodAccess || [],
                 salaryAmount: editingStaff.salary?.amount || '',
                 salaryFrequency: editingStaff.salary?.frequency || 'monthly',
+                shiftId: editingStaff.shiftId || '',
                 shiftStart: editingStaff.shiftStart || '10:00',
                 shiftEnd: editingStaff.shiftEnd || '22:00',
                 walletBalance: editingStaff.walletBalance || 0,
@@ -120,6 +123,7 @@ export default function StaffModal({ isOpen, onClose, editingStaff, categories, 
                 deliveryMethodAccess: [],
                 salaryAmount: '',
                 salaryFrequency: 'monthly',
+                shiftId: '',
                 shiftStart: '10:00',
                 shiftEnd: '22:00',
                 walletBalance: 0,
@@ -478,26 +482,59 @@ export default function StaffModal({ isOpen, onClose, editingStaff, categories, 
                                 </div>
                             </div>
                             <div className="space-y-4">
-                                <h3 className="text-[10px] font-black text-primary uppercase tracking-widest">Shift Timing</h3>
-                                <div className="grid grid-cols-2 gap-4">
+                                <h3 className="text-[10px] font-black text-primary uppercase tracking-widest">Shift Management</h3>
+                                <div className="space-y-4">
                                     <div className="space-y-1.5">
-                                        <label className="text-[10px] font-black text-text-muted uppercase tracking-widest ml-1">Opening (In)</label>
-                                        <input
-                                            type="time"
-                                            value={formData.shiftStart}
-                                            onChange={(e) => setFormData({ ...formData, shiftStart: e.target.value })}
-                                            className="w-full bg-surface-light border border-border-subtle rounded-xl p-4 text-text-main focus:border-primary outline-none transition-all font-bold text-sm [color-scheme:dark]"
-                                        />
+                                        <label className="text-[10px] font-black text-text-muted uppercase tracking-widest ml-1">Assigned Shift</label>
+                                        <div className="relative">
+                                            <select
+                                                value={formData.shiftId}
+                                                onChange={(e) => {
+                                                    const sId = e.target.value;
+                                                    const selected = shifts.find(s => s.id === sId);
+                                                    setFormData({
+                                                        ...formData,
+                                                        shiftId: sId,
+                                                        shiftStart: selected?.startTime || formData.shiftStart,
+                                                        shiftEnd: selected?.endTime || formData.shiftEnd
+                                                    });
+                                                }}
+                                                className="w-full bg-surface-light border border-border-subtle rounded-xl p-4 text-text-main focus:border-primary outline-none transition-all font-bold text-sm appearance-none cursor-pointer [&>option]:bg-surface [&>option]:text-text-main"
+                                            >
+                                                <option value="">Manual Override / No Shift</option>
+                                                {shifts.map(shift => (
+                                                    <option key={shift.id} value={shift.id}>
+                                                        {shift.name} ({shift.startTime} - {shift.endTime})
+                                                    </option>
+                                                ))}
+                                            </select>
+                                            <ChevronDown className="absolute right-4 top-1/2 -translate-y-1/2 size-4 text-text-muted pointer-events-none" />
+                                        </div>
                                     </div>
-                                    <div className="space-y-1.5">
-                                        <label className="text-[10px] font-black text-text-muted uppercase tracking-widest ml-1">Closing (Out)</label>
-                                        <input
-                                            type="time"
-                                            value={formData.shiftEnd}
-                                            onChange={(e) => setFormData({ ...formData, shiftEnd: e.target.value })}
-                                            className="w-full bg-surface-light border border-border-subtle rounded-xl p-4 text-text-main focus:border-primary outline-none transition-all font-bold text-sm [color-scheme:dark]"
-                                        />
+
+                                    <div className="grid grid-cols-2 gap-4">
+                                        <div className="space-y-1.5">
+                                            <label className="text-[10px] font-black text-text-muted uppercase tracking-widest ml-1">Opening (In)</label>
+                                            <input
+                                                type="time"
+                                                value={formData.shiftStart}
+                                                onChange={(e) => setFormData({ ...formData, shiftStart: e.target.value })}
+                                                className="w-full bg-surface-light border border-border-subtle rounded-xl p-4 text-text-main focus:border-primary outline-none transition-all font-bold text-sm [color-scheme:dark]"
+                                            />
+                                        </div>
+                                        <div className="space-y-1.5">
+                                            <label className="text-[10px] font-black text-text-muted uppercase tracking-widest ml-1">Closing (Out)</label>
+                                            <input
+                                                type="time"
+                                                value={formData.shiftEnd}
+                                                onChange={(e) => setFormData({ ...formData, shiftEnd: e.target.value })}
+                                                className="w-full bg-surface-light border border-border-subtle rounded-xl p-4 text-text-main focus:border-primary outline-none transition-all font-bold text-sm [color-scheme:dark]"
+                                            />
+                                        </div>
                                     </div>
+                                    <p className="text-[9px] text-text-muted italic px-1 opacity-60">
+                                        Shift times are used to calculate if staff arrived late.
+                                    </p>
                                 </div>
                             </div>
                             {/* Wallet & Loan Balances */}

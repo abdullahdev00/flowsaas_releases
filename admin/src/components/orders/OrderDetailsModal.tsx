@@ -24,7 +24,7 @@ import {
     DollarSign,
     ShieldCheck
 } from 'lucide-react';
-import { doc, updateDoc, arrayUnion, serverTimestamp, increment } from 'firebase/firestore';
+import { doc, updateDoc, arrayUnion, serverTimestamp, increment, addDoc, collection } from 'firebase/firestore';
 import { useAuth } from '../../context/AuthContext';
 import OrderReceipts from './OrderReceipts';
 import { useThermalPrint } from '../../hooks/useThermalPrint';
@@ -201,7 +201,31 @@ export default function OrderDetailsModal({ order: initialOrder, onClose, canAdd
                     await updateDoc(riderRef, {
                         walletBalance: increment(isPaid ? -amount : amount)
                     }).catch(() => { }); // Silence errors for guest riders/deleted accounts
+
+                    // LOG RIDER DEBT CLEARANCE
+                    await addDoc(collection(db, 'wallet_logs'), {
+                        staffId: order.riderId.toLowerCase(),
+                        type: isPaid ? 'order_collection' : 'reversal',
+                        amount: isPaid ? -amount : amount,
+                        orderId: id,
+                        orderNumber: order.orderNumber,
+                        timestamp: serverTimestamp(),
+                        note: isPaid ? `Handover from order #${order.orderNumber}` : `Reversal of order #${order.orderNumber}`,
+                        performedBy: { uid: staffInfo.uid, name: staffInfo.name }
+                    }).catch(err => console.error("[Wallet Log] Rider Error:", err));
                 }
+
+                // LOG ADMIN WALLET UPDATE
+                await addDoc(collection(db, 'wallet_logs'), {
+                    staffId: targetAdminEmail,
+                    type: isPaid ? 'order_collection' : 'reversal',
+                    amount: isPaid ? amount : -amount,
+                    orderId: id,
+                    orderNumber: order.orderNumber,
+                    timestamp: serverTimestamp(),
+                    note: isPaid ? `Payment received for order #${order.orderNumber}` : `Reversal of order #${order.orderNumber}`,
+                    performedBy: { uid: staffInfo.uid, name: staffInfo.name }
+                }).catch(err => console.error("[Wallet Log] Admin Error:", err));
             }
 
             // 4. Update Analytics Vault
