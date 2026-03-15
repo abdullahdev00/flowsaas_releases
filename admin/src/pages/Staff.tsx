@@ -278,6 +278,9 @@ export default function StaffManagement() {
                 loanBalance: Number(formData.loanBalance) || 0,
                 canAssignStaff: formData.canAssignStaff || false,
                 canEditOrder: formData.canEditOrder || false,
+                canUpdateOrderStatus: formData.canUpdateOrderStatus || false,
+                allowedStatusUpdates: formData.allowedStatusUpdates || [],
+                allowedQuantityReductionStatuses: formData.allowedQuantityReductionStatuses || [],
                 canAddDiscount: formData.canAddDiscount || false,
                 staffRoleAccess: formData.staffRoleAccess || [],
                 financeAccountAccess: formData.financeAccountAccess || [],
@@ -292,6 +295,9 @@ export default function StaffManagement() {
                 staffData.permissions = ALL_PAGE_IDS;
                 staffData.canAssignStaff = true;
                 staffData.canEditOrder = true;
+                staffData.canUpdateOrderStatus = true;
+                staffData.allowedStatusUpdates = ['pending', 'cooking', 'ready', 'out_for_delivery', 'completed', 'cancelled'];
+                staffData.allowedQuantityReductionStatuses = ['pending', 'cooking', 'ready', 'out_for_delivery', 'completed', 'cancelled'];
                 staffData.canAddDiscount = true;
                 staffData.staffRoleAccess = ['superadmin', 'admin', 'manager', 'general_manager', 'cashier', 'waiter', 'chef', 'rider'];
                 staffData.financeAccountAccess = financeAccounts.map(a => a.id);

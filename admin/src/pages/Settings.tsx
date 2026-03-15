@@ -29,6 +29,7 @@ import {
 } from 'lucide-react';
 import KitchenSections from '../components/settings/KitchenSections';
 import ResetCounterModal from '../components/settings/ResetCounterModal';
+import BusinessDateModal from '../components/settings/BusinessDateModal';
 import BrandingSettings from '../components/settings/BrandingSettings';
 import type { BrandingConfig } from '../components/settings/BrandingSettings';
 import { FeatureToggle, useConfig, type Features } from '../context/ConfigContext';
@@ -44,6 +45,7 @@ interface RestaurantSettings {
     restaurantName: string;
     address: string;
     phone: string;
+    phone2?: string;
     email: string;
 
     // Tax & Charges
@@ -135,6 +137,7 @@ const INITIAL_SETTINGS: RestaurantSettings = {
     restaurantName: 'Restaurant Name',
     address: 'City, Country',
     phone: '+92 000 0000000',
+    phone2: '',
     email: 'contact@restaurant.com',
     taxEnabled: true,
     taxPercentage: 5,
@@ -224,10 +227,9 @@ export default function Settings() {
     const [showSaveConfirm, setShowSaveConfirm] = useState(false);
     const [showStatusConfirm, setShowStatusConfirm] = useState(false);
     const [showCounterResetConfirm, setShowCounterResetConfirm] = useState(false);
+    const [showBusinessDateModal, setShowBusinessDateModal] = useState(false);
     const [tempStatusToggle, setTempStatusToggle] = useState(false);
     const [currentCounter, setCurrentCounter] = useState<number>(0);
-    const [lastResetAt, setLastResetAt] = useState<Date | null>(null);
-    const [vaultEntryExists, setVaultEntryExists] = useState(false);
     const [isResetting, setIsResetting] = useState(false);
     const [maintenancePin, setMaintenancePin] = useState('00-00');
 
@@ -258,7 +260,7 @@ export default function Settings() {
                     const data = counterSnap.data();
                     setCurrentCounter(data.lastOrderNumber || 0);
                     if (data.lastResetAt) {
-                        setLastResetAt(data.lastResetAt.toDate());
+                        // lastResetAt was used for vault checks, now unnecessary but keep for metadata if needed
                     }
                 }
             } catch (err) {
@@ -296,60 +298,28 @@ export default function Settings() {
     }, []);
 
 
-    const resetCounter = async (params: { generateReport: boolean; resetCounter: boolean; sessionMode: 'update' | 'new' }) => {
+    const handleResetCounter = async (params: { resetCounter: boolean }) => {
         setIsResetting(true);
         try {
-            const counterRef = doc(db, 'settings', 'counters');
-            const counterSnap = await getDoc(counterRef);
-            const counterData = counterSnap.data();
-
-            let startTime = new Date();
-            startTime.setHours(0, 0, 0, 0);
-
-            if (counterData?.lastResetAt) {
-                startTime = counterData.lastResetAt.toDate();
-            }
-
-            const endTime = new Date();
-            let dateKey = settings.businessDate || `${startTime.getFullYear()}-${String(startTime.getMonth() + 1).padStart(2, '0')}-${String(startTime.getDate()).padStart(2, '0')}`;
-
-            // If new session, add timestamp to prevent overwrite
-            if (params.sessionMode === 'new') {
-                const now = new Date();
-                const timeSuffix = `${String(now.getHours()).padStart(2, '0')}${String(now.getMinutes()).padStart(2, '0')}`;
-                dateKey = `${dateKey}_Session_${timeSuffix}`;
-            }
-
-            // 1. Perform Batch Analytics Sync (Shift Closing)
-            if (params.generateReport) {
-                const { recalculateAnalyticsForRange } = await import('../utils/analytics_vault');
-                await recalculateAnalyticsForRange(startTime, endTime, dateKey, true, activeBranchId || 'all');
-            }
-
-            // 2. Reset Counter if toggled
             if (params.resetCounter) {
-                await setDoc(counterRef, {
-                    lastOrderNumber: 0,
+                // Wipe Counter - Atomic Transaction
+                const counterRef = doc(db, 'settings', 'counters');
+                await setDoc(counterRef, { 
+                    lastOrderNumber: 0, 
                     lastResetAt: serverTimestamp(),
                     updatedAt: serverTimestamp()
                 }, { merge: true });
                 setCurrentCounter(0);
             }
 
-            const activeMsg = params.resetCounter && params.generateReport
-                ? `Shift Closed & Counter Reset! Report synced to ${dateKey}.`
-                : params.resetCounter
-                    ? 'Order sequence reset to #001.'
-                    : `Report generated successfully for ${dateKey}.`;
-
-            setMessage(activeMsg);
+            setMessage('Order sequence has been reset successfully!');
             setTimeout(() => setMessage(''), 3000);
+            setShowCounterResetConfirm(false);
         } catch (err) {
-            console.error("Error in counter reset/sync:", err);
-            setMessage('Operation failed. Please try again.');
+            console.error("Error resetting counter:", err);
+            setMessage('Counter reset failed. Please try again.');
         } finally {
             setIsResetting(false);
-            setShowCounterResetConfirm(false);
         }
     };
 
@@ -438,6 +408,76 @@ export default function Settings() {
         setTimeout(() => setMessage(''), 3000);
     };
 
+    const updateBusinessDateAndReport = async (targetNextDate: string) => {
+        if (!targetNextDate) return;
+
+        setIsResetting(true);
+        const activeDate = settings.businessDate; // The current session date we are reporting on
+        setMessage(`Generating report for ${activeDate} and switching session to ${targetNextDate}...`);
+
+        try {
+            // 1. Generate Report for the ACTIVE date first (Closing the day)
+            const { recalculateAnalyticsForRange } = await import('../utils/analytics_vault');
+
+            const start = new Date(activeDate);
+            start.setHours(0, 0, 0, 0);
+            const end = new Date(activeDate);
+            end.setHours(23, 59, 59, 999);
+
+            await recalculateAnalyticsForRange(start, end, activeDate, true, activeBranchId || 'all');
+
+            // 2. Now Update system to the Target (Next) date
+            const updatedSettings = {
+                ...settings,
+                businessDate: targetNextDate,
+                updatedAt: serverTimestamp()
+            };
+            setSettings(updatedSettings);
+
+            // 3. Save to Firestore
+            await setDoc(doc(db, 'settings', 'restaurant'), updatedSettings, { merge: true });
+
+            // 4. Sync local storage
+            localStorage.setItem(SETTINGS_LS_KEY, JSON.stringify(updatedSettings));
+
+            setMessage(`✅ Day ${activeDate} Closed. Next Session: ${targetNextDate}.`);
+            setTimeout(() => setMessage(''), 5000);
+            setShowBusinessDateModal(false);
+        } catch (err: any) {
+            console.error("Error updating business date:", err);
+            setMessage(`❌ Error: ${err.message || 'Operation failed'}`);
+        } finally {
+            setIsResetting(false);
+        }
+    };
+
+    const handleGenerateReportOnly = async () => {
+        const activeDate = settings.businessDate;
+
+        setIsResetting(true);
+        setMessage(`Updating shift report for ${activeDate}...`);
+
+        try {
+            const { recalculateAnalyticsForRange } = await import('../utils/analytics_vault');
+
+            const start = new Date(activeDate);
+            start.setHours(0, 0, 0, 0);
+            const end = new Date(activeDate);
+            end.setHours(23, 59, 59, 999);
+
+            await recalculateAnalyticsForRange(start, end, activeDate, true, activeBranchId || 'all');
+
+            setMessage(`✅ Success: Report for ${activeDate} has been updated.`);
+            setTimeout(() => setMessage(''), 5000);
+            setShowBusinessDateModal(false);
+        } catch (err: any) {
+            console.error("Error generating report:", err);
+            setMessage(`❌ Error: ${err.message || 'Operation failed'}`);
+        } finally {
+            setIsResetting(false);
+        }
+    };
+
     const updateDaySchedule = (day: keyof RestaurantSettings['operatingDays'], field: keyof DaySchedule, value: any) => {
         setSettings(prev => ({
             ...prev,
@@ -514,11 +554,20 @@ export default function Settings() {
                         />
                     </div>
                     <div className="space-y-2">
-                        <label className="text-[10px] font-black text-text-muted uppercase tracking-widest pl-1">Phone</label>
+                        <label className="text-[10px] font-black text-text-muted uppercase tracking-widest pl-1">Phone 1</label>
                         <input
                             type="text"
                             value={settings.phone}
                             onChange={(e) => setSettings({ ...settings, phone: e.target.value })}
+                            className="w-full bg-surface-light border border-border-subtle rounded-2xl p-4 text-text-main focus:border-primary outline-none transition-all font-bold text-sm"
+                        />
+                    </div>
+                    <div className="space-y-2">
+                        <label className="text-[10px] font-black text-text-muted uppercase tracking-widest pl-1">Phone 2 <span className="lowercase text-[8px] opacity-70 italic">(optional)</span></label>
+                        <input
+                            type="text"
+                            value={settings.phone2}
+                            onChange={(e) => setSettings({ ...settings, phone2: e.target.value })}
                             className="w-full bg-surface-light border border-border-subtle rounded-2xl p-4 text-text-main focus:border-primary outline-none transition-all font-bold text-sm"
                         />
                     </div>
@@ -941,16 +990,7 @@ export default function Settings() {
                     </div>
 
                     <button
-                        onClick={async () => {
-                            // Check if vault entry already exists for today/session date
-                            let startTime = lastResetAt || new Date();
-                            if (!lastResetAt) startTime.setHours(0, 0, 0, 0);
-
-                            const dateKey = settings.businessDate || `${startTime.getFullYear()}-${String(startTime.getMonth() + 1).padStart(2, '0')}-${String(startTime.getDate()).padStart(2, '0')}`;
-                            const vaultSnap = await getDoc(doc(db, 'analytics_vault', dateKey));
-                            setVaultEntryExists(vaultSnap.exists());
-                            setShowCounterResetConfirm(true);
-                        }}
+                        onClick={() => setShowCounterResetConfirm(true)}
                         className="px-6 py-3 bg-red-500/10 hover:bg-red-500 text-red-500 hover:text-white border border-red-500/20 rounded-xl transition-all cursor-pointer text-[10px] font-black uppercase tracking-widest flex items-center gap-2 group"
                     >
                         <RefreshCw className="size-4 group-hover:rotate-180 transition-transform duration-500" />
@@ -968,15 +1008,38 @@ export default function Settings() {
                             All orders placed will be tagged with this date for accounting. <span className="text-primary font-black">Change this daily</span> before starting operations.
                         </p>
                     </div>
-                    <div className="w-full md:w-auto">
-                        <input
-                            type="date"
-                            value={settings.businessDate}
-                            onChange={(e) => setSettings({ ...settings, businessDate: e.target.value })}
-                            className="bg-surface-lighter border border-border-subtle rounded-xl p-4 text-text-main font-black text-sm focus:border-primary outline-none transition-all w-full md:w-56"
-                        />
+                    <div className="w-full md:w-auto flex flex-col md:flex-row items-center gap-4">
+                        <div className="px-6 py-4 bg-surface-lighter border-2 border-border-subtle rounded-2xl flex items-center gap-3 shadow-inner">
+                            <Calendar className="size-5 text-primary" />
+                            <div className="flex flex-col">
+                                <span className="text-[8px] font-black text-text-muted uppercase">ACTIVE BUSINESS DATE</span>
+                                <span className="text-sm font-black text-text-main">{settings.businessDate}</span>
+                            </div>
+                        </div>
+
+                        <button
+                            onClick={() => setShowBusinessDateModal(true)}
+                            className="w-full md:w-auto px-8 py-4 bg-primary text-black font-black uppercase tracking-widest rounded-2xl hover:scale-[1.02] active:scale-95 transition-all shadow-xl shadow-primary/30 cursor-pointer flex items-center justify-center gap-3 group relative overflow-hidden"
+                        >
+                            <Calendar className="size-5 group-hover:rotate-12 transition-transform" />
+                            <div className="flex flex-col items-start leading-none text-left">
+                                <span className="text-[11px] font-black uppercase tracking-tighter">
+                                    Update Date & Sync
+                                </span>
+                                <span className="text-[8px] opacity-70 font-bold uppercase">Generate Shift Report</span>
+                            </div>
+                        </button>
                     </div>
                 </div>
+
+                <BusinessDateModal
+                    isOpen={showBusinessDateModal}
+                    onClose={() => setShowBusinessDateModal(false)}
+                    onConfirm={updateBusinessDateAndReport}
+                    onGenerateOnly={handleGenerateReportOnly}
+                    isLoading={isResetting}
+                    currentDate={settings.businessDate}
+                />
             </div>
 
 
@@ -1342,11 +1405,9 @@ export default function Settings() {
             <ResetCounterModal
                 isOpen={showCounterResetConfirm}
                 onClose={() => setShowCounterResetConfirm(false)}
-                onConfirm={resetCounter}
+                onConfirm={handleResetCounter}
                 isLoading={isResetting}
                 currentCount={currentCounter}
-                sessionStart={lastResetAt}
-                entryExists={vaultEntryExists}
             />
         </div>
     );

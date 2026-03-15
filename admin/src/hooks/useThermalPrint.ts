@@ -3,6 +3,7 @@ import { useConfig } from '../context/ConfigContext';
 import { dynamicEnv } from '../firebase';
 import { getOrConnectPrinter, sendToPrinter, PRINTER_COMMANDS, mergeUint8Arrays } from '../utils/printer';
 import { generateThermalReceiptData } from '../components/orders/ThermalReceipt';
+import { useMenuStore } from '../store/useMenuStore';
 
 /**
  * Reusable hook for thermal printing.
@@ -10,6 +11,7 @@ import { generateThermalReceiptData } from '../components/orders/ThermalReceipt'
  */
 export const useThermalPrint = () => {
     const { features, settings, receiptSettings, branding } = useConfig();
+    const branches = useMenuStore(state => state.branches);
     const [lastOrder, setLastOrder] = useState<any>(null);
     const [isPrinting, setIsPrinting] = useState(false);
     const [activePrintType, setActivePrintType] = useState<'customer' | 'kot' | 'all'>('all');
@@ -69,7 +71,9 @@ export const useThermalPrint = () => {
                                 job: {
                                     type,
                                     orderId: order.id || order.orderNumber,
-                                    restaurantName: branding.restaurantName,
+                                    restaurantName: (order.branchId && order.branchId !== 'all') 
+                                        ? (branches.find((b: any) => b.id === order.branchId)?.name || branding.restaurantName) 
+                                        : branding.restaurantName,
                                     table: order.tableNumber || '',
                                     itemsSummary: order.items?.map((i: any) => `${i.quantity}x ${i.name || 'Item'}`).join('\n'),
                                     itemsText: order.items?.map((i: any) => `${String(i.name || 'Item').padEnd(20)} ${String(i.price || 0).padStart(8)}`).join('\n'),
@@ -105,7 +109,7 @@ export const useThermalPrint = () => {
                             PRINTER_COMMANDS.INIT,
                             PRINTER_COMMANDS.CASH_DRAWER
                         ];
-                        const customerData = await generateThermalReceiptData(order, settings, receiptSettings, 'customer');
+                        const customerData = await generateThermalReceiptData(order, settings, receiptSettings, 'customer', branches);
                         dataParts.push(customerData);
                         dataParts.push(PRINTER_COMMANDS.FEED_3);
                         dataParts.push(PRINTER_COMMANDS.CUT);
@@ -127,7 +131,7 @@ export const useThermalPrint = () => {
 
                     if (kitchenPort) {
                         const dataParts: Uint8Array[] = [PRINTER_COMMANDS.INIT];
-                        const kotData = await generateThermalReceiptData(order, settings, receiptSettings, 'kot');
+                        const kotData = await generateThermalReceiptData(order, settings, receiptSettings, 'kot', branches);
                         dataParts.push(kotData);
                         dataParts.push(PRINTER_COMMANDS.FEED_3);
                         dataParts.push(PRINTER_COMMANDS.CUT);

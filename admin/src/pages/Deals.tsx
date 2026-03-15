@@ -142,15 +142,14 @@ export default function Deals() {
                     <p className="text-text-muted">Create bundle offers and discounted deals for your customers.</p>
                 </div>
                 <button
-                    disabled={activeBranchId === 'all'}
                     onClick={() => {
                         setEditingDeal(null);
                         setIsModalOpen(true);
                     }}
-                    className="flex items-center gap-2 bg-primary text-black px-6 py-3 rounded-xl font-black text-sm uppercase tracking-widest shadow-lg shadow-primary/20 hover:scale-105 transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                    className="flex items-center gap-2 bg-primary text-black px-6 py-3 rounded-xl font-black text-sm uppercase tracking-widest shadow-lg shadow-primary/20 hover:scale-105 transition-all cursor-pointer"
                 >
                     <Plus className="mr-2" size={18} strokeWidth={3} />
-                    {activeBranchId === 'all' ? 'Select Branch to Add' : 'Create New Deal'}
+                    Create New Deal
                 </button>
             </div>
 

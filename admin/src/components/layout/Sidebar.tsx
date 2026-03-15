@@ -51,9 +51,9 @@ export default function Sidebar({ isCollapsed, setIsCollapsed, isMobileOpen, set
         { id: 'display-settings', label: 'TV Display', path: '/display-settings', icon: <Tv size={24} /> },
         { id: 'tax-management', label: 'Tax Compliance', path: '/tax-management', icon: <ShieldCheck size={24} /> },
         { id: 'settings', label: 'Settings', path: '/settings', icon: <Settings size={24} /> },
-        { id: 'settings', label: 'Receipt Settings', path: '/receipt-settings', icon: <Receipt size={24} /> },
-        { id: 'settings', label: 'Branches', path: '/branches', icon: <Building2 size={24} /> },
-        { id: 'analytics', label: 'DB Health', path: '/health', icon: <Database size={24} /> },
+        { id: 'receipt-settings', label: 'Receipt Settings', path: '/receipt-settings', icon: <Receipt size={24} /> },
+        { id: 'branches', label: 'Branches', path: '/branches', icon: <Building2 size={24} /> },
+        { id: 'health', label: 'DB Health', path: '/health', icon: <Database size={24} /> },
     ];
 
 
@@ -62,10 +62,11 @@ export default function Sidebar({ isCollapsed, setIsCollapsed, isMobileOpen, set
         return permissions.includes(item.id);
     });
 
+    const isExpanded = !isCollapsed || isMobileOpen;
+
     return (
         <aside
-            className={`fixed left-0 top-0 h-full z-[60] bg-surface border-r border-border-subtle transition-all duration-300 ease-in-out flex flex-col ${isCollapsed ? 'w-20' : 'w-64'
-                } ${isMobileOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'}`}
+            className={`fixed left-0 top-0 h-full z-[60] bg-surface border-r border-border-subtle transition-all duration-300 ease-in-out flex flex-col ${isExpanded ? 'w-64' : 'w-20'} ${isMobileOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'}`}
         >
             {/* Logo Section */}
             <div className="h-20 flex items-center px-5 border-b border-border-subtle overflow-hidden justify-between shrink-0">
@@ -73,7 +74,7 @@ export default function Sidebar({ isCollapsed, setIsCollapsed, isMobileOpen, set
                     <div className="min-w-[40px] size-10 flex items-center justify-center text-primary bg-surface-light rounded-xl border border-border-subtle shadow-[0_0_15px_rgba(var(--primary),0.1)]">
                         <ShieldCheck className="text-2xl font-bold" size={24} />
                     </div>
-                    {!isCollapsed && (
+                    {isExpanded && (
                         <div className="ml-3 transition-opacity duration-300 whitespace-nowrap">
                             <h2 className="text-sm font-bold leading-none tracking-widest uppercase text-text-main">Techdine</h2>
                             <span className="text-[10px] text-primary font-bold uppercase tracking-widest">Management</span>
@@ -103,18 +104,18 @@ export default function Sidebar({ isCollapsed, setIsCollapsed, isMobileOpen, set
                                 ? 'bg-primary text-white shadow-lg shadow-primary/20'
                                 : 'text-text-muted hover:text-text-main hover:bg-surface-light'
                                 }`}
-                            title={isCollapsed ? item.label : ''}
+                            title={!isExpanded ? item.label : ''}
                         >
                             <span className={`text-2xl transition-colors ${isActive ? 'font-bold' : 'group-hover:text-primary'
                                 }`}>
                                 {item.icon}
                             </span>
-                            {!isCollapsed && (
+                            {isExpanded && (
                                 <span className="font-bold text-sm tracking-wide whitespace-nowrap transition-opacity duration-300">
                                     {item.label}
                                 </span>
                             )}
-                            {isActive && isCollapsed && (
+                            {isActive && !isExpanded && (
                                 <div className="absolute left-0 top-1/2 -translate-y-1/2 w-1 h-6 bg-white rounded-r-full"></div>
                             )}
                         </Link>
@@ -128,10 +129,10 @@ export default function Sidebar({ isCollapsed, setIsCollapsed, isMobileOpen, set
                     <button
                         onClick={handleInstallClick}
                         className={`w-full flex items-center gap-4 p-3 rounded-xl transition-all group overflow-hidden bg-primary/10 text-primary border border-border-subtle hover:bg-primary hover:text-black cursor-pointer shadow-lg shadow-primary/5`}
-                        title={isCollapsed ? "Install App" : ''}
+                        title={!isExpanded ? "Install App" : ''}
                     >
                         <Download className="text-2xl font-bold" size={24} />
-                        {!isCollapsed && (
+                        {isExpanded && (
                             <span className="font-bold text-sm tracking-widest uppercase transition-opacity duration-300">
                                 Download App
                             </span>

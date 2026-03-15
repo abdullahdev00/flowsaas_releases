@@ -21,11 +21,14 @@ interface AuthContextType {
     shiftEnd: string | null;
     canAssignStaff: boolean;
     canEditOrder: boolean;
+    canUpdateOrderStatus: boolean;
     canAddDiscount: boolean;
     staffRoleAccess: string[];
     defaultFinanceAccount: string | null;
     requireOnlineVerification: boolean;
     stationId: string | null;
+    allowedStatusUpdates: string[];
+    allowedQuantityReductionStatuses: string[];
 }
 
 const AuthContext = createContext<AuthContextType>({
@@ -46,11 +49,14 @@ const AuthContext = createContext<AuthContextType>({
     shiftEnd: null,
     canAssignStaff: false,
     canEditOrder: false,
+    canUpdateOrderStatus: false,
     canAddDiscount: false,
     staffRoleAccess: [],
     defaultFinanceAccount: null,
     requireOnlineVerification: true,
-    stationId: null
+    stationId: null,
+    allowedStatusUpdates: [],
+    allowedQuantityReductionStatuses: []
 });
 
 export const useAuth = () => useContext(AuthContext);
@@ -72,11 +78,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const [shiftEnd, setShiftEnd] = useState<string | null>(null);
     const [canAssignStaff, setCanAssignStaff] = useState(false);
     const [canEditOrder, setCanEditOrder] = useState(false);
+    const [canUpdateOrderStatus, setCanUpdateOrderStatus] = useState(false);
     const [canAddDiscount, setCanAddDiscount] = useState(false);
     const [staffRoleAccess, setStaffRoleAccess] = useState<string[]>([]);
     const [defaultFinanceAccount, setDefaultFinanceAccount] = useState<string | null>(null);
     const [requireOnlineVerification, setRequireOnlineVerification] = useState(true);
     const [stationId, setStationId] = useState<string | null>(null);
+    const [allowedStatusUpdates, setAllowedStatusUpdates] = useState<string[]>([]);
+    const [allowedQuantityReductionStatuses, setAllowedQuantityReductionStatuses] = useState<string[]>([]);
 
     const setActiveBranchId = (id: string) => {
         localStorage.setItem('activeBranchId', id);
@@ -148,6 +157,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
                         const nextCanEditOrder = data.canEditOrder || data.role === 'superadmin' || false;
                         setCanEditOrder(nextCanEditOrder);
 
+                        const nextCanUpdateOrderStatus = data.canUpdateOrderStatus || data.role === 'superadmin' || false;
+                        setCanUpdateOrderStatus(nextCanUpdateOrderStatus);
+
                         const nextCanAddDiscount = data.canAddDiscount || data.role === 'superadmin' || false;
                         setCanAddDiscount(nextCanAddDiscount);
 
@@ -159,6 +171,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
                         const nextStationId = data.stationId || null;
                         if (stationId !== nextStationId) setStationId(nextStationId);
+
+                        const nextAllowedStatusUpdates = data.allowedStatusUpdates || [];
+                        if (!isDeepEqual(allowedStatusUpdates, nextAllowedStatusUpdates)) setAllowedStatusUpdates(nextAllowedStatusUpdates);
+
+                        const nextAllowedReduction = data.allowedQuantityReductionStatuses || [];
+                        if (!isDeepEqual(allowedQuantityReductionStatuses, nextAllowedReduction)) setAllowedQuantityReductionStatuses(nextAllowedReduction);
                     } else {
                         // Handle case where user is authenticated but no doc exists (fallback to claims)
                         currentUser.getIdTokenResult().then(token => {
@@ -173,11 +191,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
                                 setName(currentUser.displayName || 'Superadmin');
                                 setCanAssignStaff(true);
                                 setCanEditOrder(true);
+                                setCanUpdateOrderStatus(true);
                                 setCanAddDiscount(true);
                                 setWalletBalance(0);
                                 setShiftStart(null);
                                 setShiftEnd(null);
                                 setStaffRoleAccess([]);
+                                setAllowedStatusUpdates(['pending', 'cooking', 'ready', 'out_for_delivery', 'completed', 'cancelled']);
+                                setAllowedQuantityReductionStatuses(['pending', 'cooking', 'ready', 'out_for_delivery', 'completed', 'cancelled']);
                             } else {
                                 setIsAdmin(false);
                                 setRole(null);
@@ -187,6 +208,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
                                 setFinanceAccountAccess([]);
                                 setBranchAccess([]);
                                 setCanEditOrder(false);
+                                setCanUpdateOrderStatus(false);
                                 setCanAddDiscount(false);
                                 setWalletBalance(0);
                                 setShiftStart(null);
@@ -195,6 +217,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
                                 setDefaultFinanceAccount(null);
                                 setRequireOnlineVerification(true);
                                 setStationId(null);
+                                setAllowedStatusUpdates([]);
+                                setAllowedQuantityReductionStatuses([]);
                             }
                         });
                     }
@@ -217,7 +241,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
                 setShiftEnd(null);
                 setCanAssignStaff(false);
                 setCanEditOrder(false);
+                setCanUpdateOrderStatus(false);
                 setCanAddDiscount(false);
+                setAllowedStatusUpdates([]);
+                setAllowedQuantityReductionStatuses([]);
                 setLoading(false);
             }
         });
@@ -232,7 +259,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         <AuthContext.Provider value={{
             user, isAdmin, role, permissions, categoryAccess, deliveryMethodAccess, financeAccountAccess, branchAccess,
             activeBranchId, setActiveBranchId, loading, name, walletBalance, shiftStart, shiftEnd, canAssignStaff,
-            canEditOrder, canAddDiscount, staffRoleAccess, defaultFinanceAccount, requireOnlineVerification, stationId
+            canEditOrder, canUpdateOrderStatus, canAddDiscount, staffRoleAccess, defaultFinanceAccount, requireOnlineVerification, stationId, allowedStatusUpdates,
+            allowedQuantityReductionStatuses
         }}>
             {children}
         </AuthContext.Provider>

@@ -17,6 +17,9 @@ export interface Staff {
     loanBalance?: number;   // Personal dues, food, loans, advances
     canAssignStaff?: boolean;
     canEditOrder?: boolean;
+    allowedQuantityReductionStatuses?: string[];
+    canUpdateOrderStatus?: boolean;
+    allowedStatusUpdates?: string[];
     canAddDiscount?: boolean;
     staffRoleAccess?: string[];
     financeAccountAccess?: string[];

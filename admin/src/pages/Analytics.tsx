@@ -11,6 +11,7 @@ import {
     BookOpen, CreditCard, DollarSign, Tag, Ticket, HelpCircle
 } from 'lucide-react';
 import RevenueLineChart from '../components/analytics/RevenueLineChart';
+import { useConfig } from '../context/ConfigContext';
 
 
 export default function Analytics() {
@@ -19,7 +20,8 @@ export default function Analytics() {
     const [loading, setLoading] = useState(true);
     const [selectedTimeRange, setSelectedTimeRange] = useState(() => {
         const h = localStorage.getItem('global_pulse_hours') || '0';
-        if (h === '0') return 'Current';
+        if (h === '-1') return 'Business Date';
+        if (h === '0') return 'Current Session';
         return `Last ${h} Hours`;
     });
     const [showFullPortfolio, setShowFullPortfolio] = useState(false);
@@ -36,6 +38,7 @@ export default function Analytics() {
 
     // --- STORE INTEGRATION ---
     const { user, role, permissions, categoryAccess, deliveryMethodAccess, activeBranchId } = useAuth();
+    const { settings } = useConfig();
     const { orders: storeOrders, sync: syncOrders, unsync: unsyncOrders, pulseHours, setPulseHours, currentResetTimestamp } = useOrderStore();
     const { products, deals, categories, sync: syncMenu, unsync: unsyncMenu } = useMenuStore();
 
@@ -46,7 +49,7 @@ export default function Analytics() {
     }, [syncMenu, unsyncMenu, activeBranchId]);
 
     const isWithinPulseRange = useMemo(() => {
-        return ['Current', 'Last 12 Hours', 'Last 16 Hours', 'Last 24 Hours'].includes(selectedTimeRange);
+        return ['Business Date', 'Current Session', 'Last 24 Hours'].includes(selectedTimeRange);
     }, [selectedTimeRange]);
 
     const effectiveOrders = isWithinPulseRange ? storeOrders : orders;
@@ -54,7 +57,11 @@ export default function Analytics() {
     // 🚀 Bidirectional Sync: Keep UI in sync with Global Pulse
     useEffect(() => {
         if (isWithinPulseRange) {
-            const h = selectedTimeRange === 'Current' ? 0 : parseInt(selectedTimeRange.replace('Last ', '').replace(' Hours', ''));
+            let h = 0;
+            if (selectedTimeRange === 'Business Date') h = -1;
+            else if (selectedTimeRange === 'Current Session') h = 0;
+            else h = parseInt(selectedTimeRange.replace('Last ', '').replace(' Hours', ''));
+
             if (pulseHours !== h) {
                 setPulseHours(h);
             }
@@ -63,7 +70,11 @@ export default function Analytics() {
 
     useEffect(() => {
         const h = parseInt(String(pulseHours));
-        const expectedRange = h === 0 ? 'Current' : `Last ${h} Hours`;
+        let expectedRange = '';
+        if (h === -1) expectedRange = 'Business Date';
+        else if (h === 0) expectedRange = 'Current Session';
+        else expectedRange = `Last ${h} Hours`;
+
         if (isWithinPulseRange && selectedTimeRange !== expectedRange) {
             setSelectedTimeRange(expectedRange);
         }
@@ -80,10 +91,13 @@ export default function Analytics() {
 
     useEffect(() => {
         if (isWithinPulseRange && user && role) {
-            syncOrders('analytics-page', syncConfig);
+            syncOrders('analytics-page', {
+                ...syncConfig,
+                businessDate: settings?.businessDate
+            });
             return () => unsyncOrders('analytics-page');
         }
-    }, [isWithinPulseRange, syncConfig, syncOrders, unsyncOrders, pulseHours]);
+    }, [isWithinPulseRange, syncConfig, syncOrders, unsyncOrders, pulseHours, settings?.businessDate]);
 
     useEffect(() => {
         setLoading(true);
@@ -489,7 +503,10 @@ export default function Analytics() {
             } else if (selectedTimeRange === 'Today') {
                 targetDate = now;
                 hoursCount = 24;
-            } else if (selectedTimeRange === 'Current') {
+            } else if (selectedTimeRange === 'Business Date') {
+                targetDate = new Date(settings?.businessDate || now);
+                hoursCount = 24;
+            } else if (selectedTimeRange === 'Current Session') {
                 const resetTime = currentResetTimestamp?.toMillis() || (now.getTime() - 12 * 60 * 60 * 1000);
                 const diffHours = Math.ceil((now.getTime() - resetTime) / (1000 * 60 * 60));
                 hoursCount = Math.min(48, Math.max(12, diffHours + 1));
@@ -1019,7 +1036,7 @@ export default function Analytics() {
                             onChange={(e) => setSelectedTimeRange(e.target.value)}
                             className="appearance-none w-full bg-dark/40 border border-border-subtle text-text-main text-[10px] md:text-xs font-black uppercase tracking-[0.2em] rounded-2xl pl-12 pr-10 py-3 focus:ring-1 focus:ring-primary/50 outline-none cursor-pointer transition-all shadow-xl"
                         >
-                            {['Current', 'Last 12 Hours', 'Last 16 Hours', 'Last 24 Hours', 'Yesterday', 'Today', 'Last 7 Days', 'Last 30 Days', 'This Year', 'All Time', 'Single Date', 'Custom Range'].map(range => (
+                            {['Business Date', 'Current Session', 'Last 24 Hours', 'Yesterday', 'Today', 'Last 7 Days', 'Last 30 Days', 'This Year', 'All Time', 'Single Date', 'Custom Range'].map(range => (
                                 <option key={range} value={range} className="bg-surface">{range}</option>
                             ))}
                         </select>

@@ -201,17 +201,16 @@ export const useOrderStore = create<OrderState>((set, get) => ({
         }
 
         let timeFilter;
-        if (state.pulseHours === 0) {
-            // Priority: businessDate -> last reset timestamp -> default fallback
-            if (businessDate) {
-                timeFilter = where('businessDate', '==', businessDate);
-            } else {
-                const ts = state.currentResetTimestamp || Timestamp.fromDate(new Date(Date.now() - 12 * 60 * 60 * 1000));
-                timeFilter = where('createdAt', '>=', ts);
-            }
+        if (state.pulseHours === -1) {
+            // Strict Business Date Mode
+            timeFilter = where('businessDate', '==', businessDate || 'NONE');
+        } else if (state.pulseHours === 0) {
+            // Strict Current Session (Rolling since last reset)
+            const ts = state.currentResetTimestamp || Timestamp.fromDate(new Date(Date.now() - 12 * 60 * 60 * 1000));
+            timeFilter = where('createdAt', '>=', ts);
         } else {
             const timeLimit = new Date();
-            timeLimit.setHours(timeLimit.getHours() - state.pulseHours);
+            timeLimit.setHours(timeLimit.getHours() - (state.pulseHours as number));
             timeFilter = where('createdAt', '>=', Timestamp.fromDate(timeLimit));
         }
 

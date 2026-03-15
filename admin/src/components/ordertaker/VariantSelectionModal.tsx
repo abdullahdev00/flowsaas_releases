@@ -5,7 +5,7 @@ import type { MenuItem, Variant, Flavor } from './types';
 interface VariantSelectionModalProps {
     item: MenuItem;
     onClose: () => void;
-    onSelect: (variant?: Variant, flavor?: Flavor) => void;
+    onSelect: (variant?: Variant, flavor?: Flavor, quantity?: number) => void;
     cart: any[];
 }
 
@@ -30,29 +30,37 @@ const VariantSelectionModal: FC<VariantSelectionModalProps> = ({ item, onClose, 
     };
 
     const handleVariantClick = (v: Variant) => {
-        setSelectedVariant(v);
-        // If flavors exist but none selected, we can't add yet? 
-        // Or if flavors exist, we use the selected one.
-        if (item.flavors && item.flavors.length > 0) {
-            if (selectedFlavor) {
-                onSelect(v, selectedFlavor);
-            }
-            // If no flavor selected yet, just select the variant and wait for flavor click
+        if (!v.isAvailable) return;
+        
+        // If it's already selected, clicking it again adds to cart
+        if (selectedVariant?.id === v.id) {
+            handleConfirm();
         } else {
-            onSelect(v, undefined);
+            // First time click selects it
+            setSelectedVariant(v);
         }
     };
 
     const handleFlavorClick = (f: Flavor) => {
+        if (!f.isAvailable) return;
+
+        // Selecting or changing a flavor adds the currently selected variant+flavor combination to cart
+        // This makes it extremely fast to add multiple flavors
         setSelectedFlavor(f);
-        if (item.variants && item.variants.length > 0) {
-            if (selectedVariant) {
-                onSelect(selectedVariant, f);
-            }
-            // If no variant selected yet, just select the flavor and wait for variant click
-        } else {
-            onSelect(undefined, f);
-        }
+        
+        // Validation: ensures required variant is selected before adding flavor
+        if (item.variants && item.variants.length > 0 && !selectedVariant) return;
+        
+        // Add to cart with the new flavor
+        onSelect(selectedVariant, f, 1);
+    };
+
+    const handleConfirm = () => {
+        // Validation: ensures required selections are made if available
+        if (item.variants && item.variants.length > 0 && !selectedVariant) return;
+        if (item.flavors && item.flavors.length > 0 && !selectedFlavor) return;
+
+        onSelect(selectedVariant, selectedFlavor, 1);
     };
 
     return (
@@ -66,7 +74,7 @@ const VariantSelectionModal: FC<VariantSelectionModalProps> = ({ item, onClose, 
             >
                 <div className="p-6 border-b border-border-subtle flex justify-between items-center bg-surface">
                     <div>
-                        <h2 className="text-xl font-black text-text-main uppercase tracking-tighter">Customize Item</h2>
+                        <h2 className="text-xl font-black text-text-main uppercase tracking-tighter">Fast Add</h2>
                         <p className="text-[10px] text-primary font-black uppercase tracking-widest">{item.title}</p>
                     </div>
                     <button onClick={onClose} className="size-10 rounded-full hover:bg-surface-light flex items-center justify-center text-text-muted transition-colors cursor-pointer">
@@ -78,7 +86,7 @@ const VariantSelectionModal: FC<VariantSelectionModalProps> = ({ item, onClose, 
                     {/* Variants Section */}
                     {item.variants && item.variants.length > 0 && (
                         <div className="space-y-3">
-                            <h3 className="text-[10px] font-black text-text-muted uppercase tracking-widest ml-1">Select Variant</h3>
+                            <h3 className="text-[10px] font-black text-text-muted uppercase tracking-widest ml-1 text-center">Click selected item to Add to Cart</h3>
                             <div className="grid grid-cols-1 gap-2">
                                 {item.variants.map((v) => {
                                     const vCount = getVariantCount(v.id);
@@ -90,16 +98,16 @@ const VariantSelectionModal: FC<VariantSelectionModalProps> = ({ item, onClose, 
                                             className={`w-full flex items-center justify-between p-3 rounded-2xl transition-all border relative overflow-hidden group ${!v.isAvailable
                                                 ? 'bg-surface-lighter border-border-subtle opacity-50 cursor-not-allowed'
                                                 : selectedVariant?.id === v.id
-                                                    ? 'bg-primary/10 border-primary text-primary'
+                                                    ? 'bg-primary/10 border-primary text-primary shadow-lg shadow-primary/5 scale-[1.02]'
                                                     : 'bg-surface-light border-border-subtle hover:border-text-muted/30 cursor-pointer active:scale-95'
                                                 }`}
                                         >
                                             {vCount > 0 && (
-                                                <div className="absolute top-0 right-0 bg-primary text-black text-[8px] font-black px-2 py-0.5 rounded-bl-lg shadow-lg animate-in zoom-in duration-300">
+                                                <div key={vCount} className="absolute top-0 right-0 bg-primary text-black text-[8px] font-black px-2 py-0.5 rounded-bl-lg shadow-lg animate-in zoom-in duration-300">
                                                     {vCount} IN CART
                                                 </div>
                                             )}
-                                            <div className="flex flex-col items-start">
+                                            <div className="flex flex-col items-start transition-transform group-active:scale-95">
                                                 <span className="font-black uppercase tracking-widest text-[11px] group-hover:text-primary transition-colors">{v.label}</span>
                                                 <span className="font-mono font-bold text-[10px] mt-0.5">Rs. {v.price}</span>
                                             </div>
@@ -118,7 +126,7 @@ const VariantSelectionModal: FC<VariantSelectionModalProps> = ({ item, onClose, 
                     {/* Flavors Section */}
                     {item.flavors && item.flavors.length > 0 && (
                         <div className="space-y-3">
-                            <h3 className="text-[10px] font-black text-text-muted uppercase tracking-widest ml-1">Select Flavor</h3>
+                            <h3 className="text-[10px] font-black text-text-muted uppercase tracking-widest ml-1 text-center">Selecting a flavor adds to cart</h3>
                             <div className="grid grid-cols-2 gap-2">
                                 {item.flavors.map((f) => {
                                     const fCount = getFlavorCount(f.id);
@@ -130,16 +138,16 @@ const VariantSelectionModal: FC<VariantSelectionModalProps> = ({ item, onClose, 
                                             className={`flex items-center justify-between p-3 rounded-2xl transition-all border relative overflow-hidden group ${!f.isAvailable
                                                 ? 'bg-surface-lighter border-border-subtle opacity-50 cursor-not-allowed'
                                                 : selectedFlavor?.id === f.id
-                                                    ? 'bg-primary/10 border-primary text-primary'
+                                                    ? 'bg-primary/10 border-primary text-primary shadow-lg shadow-primary/5 scale-[1.02]'
                                                     : 'bg-surface-light border-border-subtle hover:border-text-muted/30 cursor-pointer active:scale-95'
                                                 }`}
                                         >
                                             {fCount > 0 && (
-                                                <div className="absolute top-0 right-0 bg-primary text-black text-[8px] font-black px-2 py-0.5 rounded-bl-lg shadow-lg animate-in zoom-in duration-300">
+                                                <div key={fCount} className="absolute top-0 right-0 bg-primary text-black text-[8px] font-black px-2 py-0.5 rounded-bl-lg shadow-lg animate-in zoom-in duration-300">
                                                     {fCount} IN CART
                                                 </div>
                                             )}
-                                            <span className="font-black uppercase tracking-widest text-[10px] line-clamp-1 text-left group-hover:text-primary transition-colors">{f.label}</span>
+                                            <span className="font-black uppercase tracking-widest text-[10px] line-clamp-1 text-left group-hover:text-primary transition-colors group-active:scale-95">{f.label}</span>
                                             {selectedFlavor?.id === f.id && (
                                                 <div className="size-5 rounded-full bg-primary flex items-center justify-center text-black flex-shrink-0 shadow-lg shadow-primary/20">
                                                     <Check className="w-3 h-3" />
@@ -153,12 +161,12 @@ const VariantSelectionModal: FC<VariantSelectionModalProps> = ({ item, onClose, 
                     )}
                 </div>
 
-                <div className="p-4 bg-dark/40 border-t border-border-subtle flex flex-col gap-3">
+                <div className="p-4 bg-surface border-t border-border-subtle">
                     <button
                         onClick={onClose}
-                        className="w-full py-4 rounded-2xl bg-primary text-black font-black uppercase tracking-[0.2em] text-xs hover:scale-[1.02] active:scale-95 transition-all shadow-lg shadow-primary/10"
+                        className="w-full py-4 rounded-2xl bg-text-main text-surface font-black uppercase tracking-[0.2em] text-[11px] hover:bg-text-muted transition-all cursor-pointer"
                     >
-                        DONE / CLOSE
+                        Close Modal
                     </button>
                 </div>
             </div>

@@ -50,6 +50,12 @@ const getStatusStyles = (status: string) => {
             return { border: 'border-border-subtle', text: 'text-text-muted', bg: 'bg-surface-light', dot: 'bg-text-muted/50' };
         case 'returned':
             return { border: 'border-purple-500/20', text: 'text-purple-400', bg: 'bg-purple-500/5', dot: 'bg-purple-500' };
+        case 'on_hold':
+            return { border: 'border-slate-500/20', text: 'text-slate-400', bg: 'bg-slate-500/5', dot: 'bg-slate-500' };
+        case 'void':
+            return { border: 'border-red-900/40', text: 'text-red-900', bg: 'bg-red-950/20', dot: 'bg-red-950' };
+        case 'refunded':
+            return { border: 'border-pink-500/20', text: 'text-pink-400', bg: 'bg-pink-500/5', dot: 'bg-pink-500' };
         default:
             return { border: 'border-border-subtle', text: 'text-text-muted', bg: 'bg-surface-light', dot: 'bg-text-muted/50' };
     }
@@ -204,6 +210,7 @@ const OrderCardMobile = memo(({ order, onStatusChange, onViewDetails }: OrderCar
                             className={`w-full bg-surface-light border ${styles.border} ${styles.text} text-[10px] font-black uppercase tracking-wider rounded-xl px-3 md:px-4 py-3 outline-none focus:ring-1 focus:ring-primary/50 cursor-pointer appearance-none transition-all`}
                         >
                             <option value="waiting_payment" className="bg-surface">Waiting Payment</option>
+                            <option value="on_hold" className="bg-surface">On Hold</option>
                             <option value="verifying" className="bg-surface">Verifying</option>
                             <option value="pending" className="bg-surface">Pending</option>
                             <option value="cooking" className="bg-surface">Cooking</option>
@@ -212,6 +219,8 @@ const OrderCardMobile = memo(({ order, onStatusChange, onViewDetails }: OrderCar
                             <option value="completed" className="bg-surface">Complete</option>
                             <option value="returned" className="bg-surface">Return</option>
                             <option value="cancelled" className="bg-surface">Cancel</option>
+                            <option value="void" className="bg-surface">Void</option>
+                            <option value="refunded" className="bg-surface">Refunded</option>
                         </select>
                         <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 text-sm opacity-30 pointer-events-none w-4 h-4" />
                     </div>

@@ -61,8 +61,8 @@ const OrderFilters = memo(({
         };
         return deliveryMethodAccess.includes(methodMap[method]);
     });
-    const statuses = ['All', 'waiting_payment', 'pending', 'cooking', 'ready', 'out_for_delivery', 'completed', 'returned', 'cancelled'];
-    const timeRanges = ['Business Day', 'Current', 'Last 12 Hours', 'Last 16 Hours', 'Last 24 Hours', 'Yesterday', 'Last 7 Days', 'Last 30 Days', 'All Time'];
+    const statuses = ['All', 'waiting_payment', 'on_hold', 'verifying', 'pending', 'cooking', 'ready', 'out_for_delivery', 'completed', 'returned', 'cancelled', 'void', 'refunded'];
+    const timeRanges = ['Business Date', 'Current Session', 'Last 24 Hours', 'Yesterday', 'Last 7 Days', 'Last 30 Days', 'All Time'];
     const paymentStatuses = ['All', 'Paid', 'Unpaid', 'Ledger'];
     const discountFilters = ['All', 'Applied', 'No Discount'];
     // ... rest of the component remains the same ...
@@ -144,7 +144,7 @@ const OrderFilters = memo(({
                                 className="appearance-none w-full bg-surface-light border border-border-subtle text-text-main text-[9px] md:text-[10px] font-black uppercase tracking-widest rounded-lg pl-9 pr-8 py-2.5 md:py-3 focus:border-primary/50 outline-none cursor-pointer transition-all shadow-sm"
                             >
                                 {timeRanges.map(range => {
-                                    const isDisabled = range === 'Current' && !currentResetTimestamp;
+                                    const isDisabled = range === 'Current Session' && !currentResetTimestamp;
                                     return (
                                         <option
                                             key={range}

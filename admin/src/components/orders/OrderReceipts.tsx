@@ -1,5 +1,6 @@
 import React from 'react';
 import { QRCodeSVG } from 'qrcode.react';
+import { useMenuStore } from '../../store/useMenuStore';
 
 interface OrderReceiptsProps {
     order: any;
@@ -12,6 +13,7 @@ interface OrderReceiptsProps {
 
 
 export default function OrderReceipts({ order, settings, receiptSettings, printType, preview }: OrderReceiptsProps) {
+    const branches = useMenuStore(state => state.branches);
 
     if (!order) return null;
 
@@ -43,11 +45,21 @@ export default function OrderReceipts({ order, settings, receiptSettings, printT
         hour12: true
     }).format(orderDate);
 
-    const restaurantInfo = settings || {
-        restaurantName: 'Restaurant',
-        address: '',
-        phone: '',
+    const branch = (order.branchId && order.branchId !== 'all') 
+        ? branches.find(b => b.id === order.branchId)
+        : null;
+
+    const restaurantInfo = {
+        restaurantName: settings?.restaurantName || 'Restaurant', // GLOBAL RESTAURANT NAME ALWAYS TARGETED
+        branchName: branch?.name || '', // ONLY USED IF ITS A BRANCH
+        address: branch?.address || settings?.address || '',
+        phone: branch?.phone || settings?.phone || '',
+        phone2: branch?.phone2 || settings?.phone2 || ''
     };
+
+    const displayPhone = restaurantInfo.phone2 
+        ? `${restaurantInfo.phone} / ${restaurantInfo.phone2}` 
+        : restaurantInfo.phone;
 
     const showCustomer = printType === 'customer' || printType === 'all';
     const showKot = printType === 'kot' || printType === 'all';
@@ -85,8 +97,12 @@ export default function OrderReceipts({ order, settings, receiptSettings, printT
                             {s.showRestaurantInfo && (
                                 <div className="text-center mb-2 pb-2 border-b border-black">
                                     <h1 className="text-[18px] font-bold uppercase tracking-tight leading-tight m-0">{restaurantInfo.restaurantName}</h1>
-                                    <p className="text-[11px] font-semibold m-0 mt-0.5">{restaurantInfo.address}</p>
-                                    <p className="text-[11px] font-semibold m-0">{restaurantInfo.phone}</p>
+                                    {(restaurantInfo.branchName || restaurantInfo.address) && (
+                                        <p className="text-[11px] font-semibold m-0 mt-0.5">
+                                            {restaurantInfo.branchName ? `${restaurantInfo.branchName.toUpperCase()} : ` : ''}{restaurantInfo.address}
+                                        </p>
+                                    )}
+                                    {displayPhone && <p className="text-[11px] font-semibold m-0">{displayPhone}</p>}
                                 </div>
                             )}
 
@@ -246,8 +262,12 @@ export default function OrderReceipts({ order, settings, receiptSettings, printT
                             {s.showRestaurantInfo && (
                                 <div className="text-center mb-4">
                                     <h1 className="text-xl font-black uppercase m-0 leading-tight">{restaurantInfo.restaurantName}</h1>
-                                    <p className="text-[12px] m-0 font-bold">{restaurantInfo.address}</p>
-                                    <p className="text-[12px] m-0 font-bold">Tel: {restaurantInfo.phone}</p>
+                                    {(restaurantInfo.branchName || restaurantInfo.address) && (
+                                        <p className="text-[12px] m-0 font-bold mt-1">
+                                            {restaurantInfo.branchName ? `${restaurantInfo.branchName.toUpperCase()} : ` : ''}{restaurantInfo.address}
+                                        </p>
+                                    )}
+                                    {displayPhone && <p className="text-[12px] m-0 font-bold">Tel: {displayPhone}</p>}
                                 </div>
                             )}
 

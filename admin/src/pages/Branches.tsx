@@ -32,6 +32,7 @@ interface Branch {
     name: string;
     address: string;
     phone: string;
+    phone2?: string;
     isActive: boolean;
     isOpen?: boolean;
     googleMapUrl?: string;
@@ -74,6 +75,7 @@ export default function Branches() {
         name: '',
         address: '',
         phone: '',
+        phone2: '',
         googleMapUrl: '',
         isActive: true,
         isOpen: true
@@ -100,6 +102,7 @@ export default function Branches() {
                 name: branch.name,
                 address: branch.address,
                 phone: branch.phone,
+                phone2: branch.phone2 || '',
                 googleMapUrl: branch.googleMapUrl || '',
                 isActive: branch.isActive,
                 isOpen: branch.isOpen ?? true
@@ -110,6 +113,7 @@ export default function Branches() {
                 name: '',
                 address: '',
                 phone: '',
+                phone2: '',
                 googleMapUrl: '',
                 isActive: true,
                 isOpen: true
@@ -295,7 +299,7 @@ export default function Branches() {
                                         </div>
                                         <div className="flex items-center gap-2 text-text-muted text-xs font-bold">
                                             <Phone size={14} className="shrink-0 text-primary" />
-                                            <span>{branch.phone}</span>
+                                            <span>{branch.phone}{branch.phone2 ? ` / ${branch.phone2}` : ''}</span>
                                         </div>
                                     </div>
                                 </div>
@@ -340,8 +344,8 @@ export default function Branches() {
             {isModalOpen && (
                 <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 sm:p-6">
                     <div className="absolute inset-0 bg-black/80 backdrop-blur-md" onClick={() => setIsModalOpen(false)} />
-                    <div className="relative bg-surface border border-border-subtle w-full max-w-lg rounded-[2.5rem] overflow-hidden shadow-2xl animate-in zoom-in-95 duration-300">
-                        <div className="p-8 border-b border-border-subtle flex items-center justify-between bg-surface-lighter">
+                    <div className="relative bg-surface border border-border-subtle w-full max-w-lg rounded-[2.5rem] overflow-hidden shadow-2xl animate-in zoom-in-95 duration-300 max-h-[95vh] flex flex-col">
+                        <div className="p-8 border-b border-border-subtle flex items-center justify-between bg-surface-lighter shrink-0">
                             <div className="flex items-center gap-4">
                                 <div className="size-12 rounded-2xl bg-primary/20 flex items-center justify-center text-primary">
                                     <Building2 size={24} />
@@ -355,7 +359,7 @@ export default function Branches() {
                             </button>
                         </div>
 
-                        <form onSubmit={handleSubmit} className="p-8 space-y-6">
+                        <form onSubmit={handleSubmit} className="p-8 space-y-6 overflow-y-auto no-scrollbar">
                             <div className="space-y-5">
                                 <div className="space-y-2">
                                     <label className="text-[10px] font-black uppercase tracking-[0.2em] text-text-muted ml-1">Branch Name</label>
@@ -382,13 +386,24 @@ export default function Branches() {
                                 </div>
 
                                 <div className="space-y-2">
-                                    <label className="text-[10px] font-black uppercase tracking-[0.2em] text-text-muted ml-1">Phone Number</label>
+                                    <label className="text-[10px] font-black uppercase tracking-[0.2em] text-text-muted ml-1">Phone Number 1</label>
                                     <input
                                         required
                                         type="tel"
                                         placeholder="e.g. 051-1234567"
                                         value={formData.phone}
                                         onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
+                                        className="w-full bg-dark/40 border border-border-subtle rounded-2xl px-5 py-4 text-sm text-text-main focus:border-primary outline-none transition-all"
+                                    />
+                                </div>
+
+                                <div className="space-y-2">
+                                    <label className="text-[10px] font-black uppercase tracking-[0.2em] text-text-muted ml-1">Phone Number 2 <span className="lowercase text-[8px] opacity-70 italic">(optional)</span></label>
+                                    <input
+                                        type="tel"
+                                        placeholder="e.g. 0300-1234567"
+                                        value={formData.phone2}
+                                        onChange={(e) => setFormData({ ...formData, phone2: e.target.value })}
                                         className="w-full bg-dark/40 border border-border-subtle rounded-2xl px-5 py-4 text-sm text-text-main focus:border-primary outline-none transition-all"
                                     />
                                 </div>

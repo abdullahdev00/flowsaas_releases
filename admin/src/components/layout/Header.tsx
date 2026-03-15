@@ -239,6 +239,11 @@ export default function Header({ onMenuClick, onOpenShortcuts }: HeaderProps) {
         // We don't unsync header to keep branches/settings alive
     }, [activeBranchId, syncMenu]);
 
+    // Clear search query on page change
+    useEffect(() => {
+        setSearchQuery('');
+    }, [location.pathname, setSearchQuery]);
+
     useEffect(() => {
         if (isNotificationOpen) {
             wasNotifOpen.current = true;

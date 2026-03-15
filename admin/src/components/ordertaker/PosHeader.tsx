@@ -49,8 +49,6 @@ interface PosHeaderProps {
     searchRef: RefObject<HTMLDivElement>;
     onShowActiveOrders: () => void;
     activeOrdersCount: number;
-    isEditing: boolean;
-    onCancelEdit: () => void;
     isFullScreen: boolean;
     setIsFullScreen: (val: boolean) => void;
     isDetailsHidden: boolean;
@@ -72,7 +70,6 @@ interface PosHeaderProps {
     readyOrdersCount?: number;
     onShowWallet?: () => void;
     canAssignStaff?: boolean;
-    isOnline?: boolean;
 }
 
 const PosHeader: FC<PosHeaderProps> = memo(({
@@ -95,8 +92,6 @@ const PosHeader: FC<PosHeaderProps> = memo(({
     searchRef,
     onShowActiveOrders,
     activeOrdersCount,
-    isEditing,
-    onCancelEdit,
     isFullScreen,
     setIsFullScreen,
     isDetailsHidden,
@@ -114,10 +109,10 @@ const PosHeader: FC<PosHeaderProps> = memo(({
     readyOrdersCount = 0,
     onShowWallet,
     canAssignStaff = false,
-    isOnline = true
 }) => {
     const [focusedIndex, setFocusedIndex] = useState(-1);
     const [activeSpeechField, setActiveSpeechField] = useState<string | null>(null);
+    const [isTypeDropdownOpen, setIsTypeDropdownOpen] = useState(false);
 
     // Debounced search logic: Trigger search if user stops typing for 1 second
     useEffect(() => {
@@ -239,54 +234,121 @@ const PosHeader: FC<PosHeaderProps> = memo(({
 
     return (
         <div className="flex flex-col gap-2.5 lg:gap-5 bg-surface p-3 lg:p-7 rounded-2xl lg:rounded-3xl border border-border-subtle shadow-2xl">
-            <div className="flex flex-col sm:flex-row sm:items-center gap-2 lg:gap-8">
-                <div className="flex bg-dark/40 p-1 rounded-xl border border-border-subtle overflow-x-auto no-scrollbar min-w-0 flex-shrink">
-                    {[
-                        { id: 'dine_in', label: 'Dine-In', icon: Utensils, key: 'dineIn' },
-                        { id: 'pickup', label: 'Pickup', icon: ShoppingBag, key: 'pickup' },
-                        { id: 'delivery', label: 'Delivery', icon: Bike, key: 'delivery' }
-                    ].filter(type => {
-                        // 1. Check Global Restaurant Settings
-                        const isMethodEnabled = !restaurantSettings?.orderMethods ||
-                            restaurantSettings.orderMethods[type.key as keyof typeof restaurantSettings.orderMethods];
+            <div className="flex flex-col sm:flex-row sm:items-center gap-3 lg:gap-8">
+                {/* Row 1: Type Dropdown + Utility Buttons (Mobile) */}
+                <div className="flex items-center justify-between w-full sm:w-auto sm:contents">
+                <div className="relative">
+                    <button
+                        onClick={() => setIsTypeDropdownOpen(!isTypeDropdownOpen)}
+                        className="group flex items-center gap-3 px-4 lg:px-6 py-2.5 lg:py-3.5 bg-dark/40 border border-border-subtle rounded-xl lg:rounded-2xl text-[10px] lg:text-sm font-black transition-all uppercase tracking-[0.2em] shadow-lg cursor-pointer min-w-[140px] lg:min-w-[180px] justify-between hover:border-primary/50"
+                    >
+                        <div className="flex items-center gap-2.5">
+                            {(() => {
+                                const active = [
+                                    { id: 'dine_in', label: 'Dine-In', icon: Utensils },
+                                    { id: 'pickup', label: 'Pickup', icon: ShoppingBag },
+                                    { id: 'delivery', label: 'Delivery', icon: Bike }
+                                ].find(t => t.id === orderType);
+                                if (!active) return null;
+                                return (
+                                    <>
+                                        <active.icon className="w-4 h-4 text-primary" />
+                                        <span className="text-text-main">{active.label}</span>
+                                    </>
+                                );
+                            })()}
+                        </div>
+                        <ChevronDown className={`w-4 h-4 text-text-muted transition-transform duration-300 ${isTypeDropdownOpen ? 'rotate-180' : ''}`} />
+                    </button>
 
-                        if (!isMethodEnabled) return false;
-
-                        // 2. Check Staff Permissions (if restricted)
-                        if (deliveryMethodAccess && deliveryMethodAccess.length > 0) {
-                            return deliveryMethodAccess.includes(type.id);
-                        }
-
-                        return true;
-                    }).map(type => (
-                        <button
-                            key={type.id}
-                            disabled={isEditing}
-                            onClick={() => setOrderType(type.id as OrderType)}
-                            className={`flex items-center gap-1.5 px-3 lg:px-6 py-2.5 lg:py-3.5 rounded-lg text-[9px] lg:text-sm font-bold transition-all uppercase tracking-widest whitespace-nowrap cursor-pointer ${orderType === type.id
-                                ? 'bg-primary text-black'
-                                : 'text-text-muted hover:text-text-main'
-                                } ${isEditing ? 'opacity-50 cursor-not-allowed' : ''}`}
-                        >
-                            <type.icon className="w-3.5 h-3.5 lg:w-[18px] lg:h-[18px]" />
-                            {type.label}
-                        </button>
-                    ))}
+                    {isTypeDropdownOpen && (
+                        <>
+                            <div
+                                className="fixed inset-0 z-[90]"
+                                onClick={() => setIsTypeDropdownOpen(false)}
+                            />
+                            <div className="absolute top-full left-0 mt-2 w-full min-w-[200px] bg-white dark:bg-black border border-border-subtle rounded-2xl shadow-2xl p-1.5 z-[100] animate-in fade-in slide-in-from-top-2 duration-200">
+                                {[
+                                    { id: 'dine_in', label: 'Dine-In', icon: Utensils, key: 'dineIn', color: 'text-amber-500' },
+                                    { id: 'pickup', label: 'Pickup', icon: ShoppingBag, key: 'pickup', color: 'text-blue-500' },
+                                    { id: 'delivery', label: 'Delivery', icon: Bike, key: 'delivery', color: 'text-green-500' }
+                                ].filter(type => {
+                                    const isMethodEnabled = !restaurantSettings?.orderMethods ||
+                                        restaurantSettings.orderMethods[type.key as keyof typeof restaurantSettings.orderMethods];
+                                    if (!isMethodEnabled) return false;
+                                    if (deliveryMethodAccess && deliveryMethodAccess.length > 0) {
+                                        return deliveryMethodAccess.includes(type.id);
+                                    }
+                                    return true;
+                                }).map(type => (
+                                    <button
+                                        key={type.id}
+                                        onClick={() => {
+                                            setOrderType(type.id as OrderType);
+                                            setIsTypeDropdownOpen(false);
+                                        }}
+                                        className={`w-full flex items-center gap-3 px-4 py-3.5 rounded-xl transition-all cursor-pointer group/item ${orderType === type.id
+                                            ? 'bg-primary/10 border border-primary/20 text-primary'
+                                            : 'hover:bg-gray-100 dark:hover:bg-white/5 border border-transparent text-gray-700 dark:text-gray-300'
+                                            }`}
+                                    >
+                                        <div className={`p-2 rounded-lg ${orderType === type.id ? 'bg-primary text-black' : 'bg-surface-lighter text-text-muted group-hover/item:text-text-main group-hover/item:bg-surface-dark'}`}>
+                                            <type.icon className="w-4 h-4" />
+                                        </div>
+                                        <div className="flex flex-col items-start translate-y-[-1px]">
+                                            <span className={`text-[10px] font-black uppercase tracking-widest ${orderType === type.id ? 'text-primary' : 'text-text-main'}`}>
+                                                {type.label}
+                                            </span>
+                                            <span className="text-[8px] font-bold text-text-muted uppercase tracking-tight">Select for {type.label.toLowerCase()}</span>
+                                        </div>
+                                        {orderType === type.id && (
+                                            <div className="ml-auto">
+                                                <Check className="w-3.5 h-3.5 text-primary" strokeWidth={3} />
+                                            </div>
+                                        )}
+                                    </button>
+                                ))}
+                            </div>
+                        </>
+                    )}
                 </div>
 
-                {isEditing ? (
-                    <div className="flex items-center gap-3 bg-primary/10 border border-primary/20 px-5 py-3 rounded-xl">
-                        <Edit className="w-4 h-4 text-primary animate-pulse" />
-                        <span className="text-xs font-black text-primary uppercase tracking-widest">Editing Mode Active</span>
-                        <button
-                            onClick={onCancelEdit}
-                            className="bg-red-500/10 hover:bg-red-500/20 text-red-500 p-1.5 rounded-lg transition-all cursor-pointer"
-                        >
-                            <X className="w-4 h-4" />
-                        </button>
-                    </div>
-                ) : (
-                    <div className="flex items-center gap-2 lg:gap-4">
+                {/* Utility Buttons (Mobile Only) */}
+                <div className="flex sm:hidden bg-surface-lighter/50 rounded-xl border border-border-subtle overflow-hidden shrink-0 shadow-sm">
+                    <button
+                        onClick={onOpenSettings}
+                        title="Station Settings"
+                        className="flex items-center justify-center p-2.5 transition-all cursor-pointer border-r border-border-subtle text-text-muted hover:text-primary hover:bg-surface-light"
+                    >
+                        <Settings className="w-4 h-4" />
+                    </button>
+
+                    <button
+                        onClick={() => setIsDetailsHidden(!isDetailsHidden)}
+                        title={isDetailsHidden ? "Show Details" : "Hide Details"}
+                        className={`flex items-center justify-center p-2.5 transition-all cursor-pointer border-r border-border-subtle ${isDetailsHidden
+                            ? 'bg-red-500/20 text-red-500'
+                            : 'text-text-muted hover:text-text-main hover:bg-surface-light'
+                            }`}
+                    >
+                        {isDetailsHidden ? <PlusCircle size={16} className="w-4 h-4" /> : <X size={16} className="w-4 h-4" />}
+                    </button>
+
+                    <button
+                        onClick={() => setIsFullScreen(!isFullScreen)}
+                        title={isFullScreen ? "Exit Fullscreen" : "Enter Fullscreen"}
+                        className={`flex items-center justify-center p-2.5 transition-all cursor-pointer ${isFullScreen
+                            ? 'bg-amber-500/20 text-amber-500'
+                            : 'text-text-muted hover:text-text-main hover:bg-surface-light'
+                            }`}
+                    >
+                        {isFullScreen ? <Minimize className="w-4 h-4" /> : <Maximize className="w-4 h-4" />}
+                    </button>
+                </div>
+            </div>
+
+            {/* Row 2: Actions + Table Selection */}
+            <div className="flex items-center justify-between sm:justify-start gap-2 lg:gap-4 w-full sm:w-auto">
                         <div className="flex bg-surface-lighter/50 p-1 rounded-2xl border border-border-subtle shadow-inner gap-1">
                             <button
                                 onClick={onShowActiveOrders}
@@ -336,9 +398,8 @@ const PosHeader: FC<PosHeaderProps> = memo(({
                                         name="tableNumber"
                                         aria-label="Select Table Number"
                                         value={tableNumber}
-                                        disabled={isEditing}
                                         onChange={(e) => setTableNumber(e.target.value)}
-                                        className={`w-full sm:w-32 lg:w-40 bg-surface border border-border-subtle rounded-xl py-2.5 lg:py-3.5 pl-4 pr-10 text-text-main font-black focus:border-primary focus:ring-1 focus:ring-primary/20 outline-none text-[12px] lg:text-sm cursor-pointer appearance-none transition-all shadow-xl ${isEditing ? 'opacity-50 cursor-not-allowed' : ''}`}
+                                        className="w-full sm:w-32 lg:w-40 bg-surface border border-border-subtle rounded-xl py-2.5 lg:py-3.5 pl-4 pr-10 text-text-main font-black focus:border-primary focus:ring-1 focus:ring-primary/20 outline-none text-[12px] lg:text-sm cursor-pointer appearance-none transition-all shadow-xl"
                                     >
                                         <option value="" className="bg-surface">TABLE</option>
                                         {tables.filter(t => t.isActive).map(t => (
@@ -356,20 +417,16 @@ const PosHeader: FC<PosHeaderProps> = memo(({
                             </div>
                         )}
                     </div>
-                )}
 
-                <div className="flex-1"></div>
+                    <div className="hidden sm:block flex-1"></div>
 
-                <div className="flex-1"></div>
-
-                <div className="flex bg-surface-light rounded-xl border border-border-subtle overflow-hidden shrink-0">
+                <div className="hidden sm:flex bg-surface-light rounded-xl border border-border-subtle overflow-hidden shrink-0">
                     <button
                         onClick={onOpenSettings}
                         title="Station Settings"
                         className="flex items-center justify-center p-2.5 lg:p-3.5 transition-all cursor-pointer border-r border-border-subtle text-text-muted hover:text-primary hover:bg-surface-light relative"
                     >
                         <Settings className="w-4 h-4 lg:w-[18px] lg:h-[18px]" />
-                        <div className={`absolute -top-1 -right-1 size-2.5 rounded-full border-2 border-surface ${isOnline ? 'bg-green-500 shadow-lg shadow-green-500/50' : 'bg-red-500 animate-pulse shadow-lg shadow-red-500/50'}`}></div>
                     </button>
 
 
@@ -395,7 +452,7 @@ const PosHeader: FC<PosHeaderProps> = memo(({
                         {isFullScreen ? <Minimize className="w-4 h-4 lg:w-[18px] lg:h-[18px]" /> : <Maximize className="w-4 h-4 lg:w-[18px] lg:h-[18px]" />}
                     </button>
                 </div>
-            </div >
+            </div>
 
             {
                 !isDetailsHidden && (
@@ -461,11 +518,11 @@ const PosHeader: FC<PosHeaderProps> = memo(({
                                             ? 'bg-green-500 text-white shadow-green-500/20 px-3.5 lg:px-6'
                                             : customerActionStatus === 'error'
                                                 ? 'bg-red-500 text-white shadow-red-500/20 px-3.5 lg:px-6'
-                                                : selectedCustomer.isBlocked
+                                                : selectedCustomer?.isBlocked
                                                     ? 'bg-red-500/20 text-red-500 hover:bg-red-500/30 shadow-red-500/10 px-3.5 lg:px-6'
                                                     : 'bg-blue-500/20 text-blue-500 hover:bg-blue-500/30 shadow-blue-500/20 px-3.5 lg:px-6'
                                             }`}
-                                        title={selectedCustomer.isBlocked ? 'Blocked User' : 'Update Profile'}
+                                        title={selectedCustomer?.isBlocked ? 'Blocked User' : 'Update Profile'}
                                     >
                                         {customerActionStatus === 'loading' ? <Loader2 className="animate-spin" size={16} /> :
                                             customerActionStatus === 'success' ? <Check size={16} /> :
@@ -475,7 +532,7 @@ const PosHeader: FC<PosHeaderProps> = memo(({
                                         <span className="hidden lg:inline">
                                             {customerActionStatus === 'success' ? 'Saved!' :
                                                 customerActionStatus === 'error' ? 'Failed' :
-                                                    selectedCustomer.isBlocked ? 'Blocked User' : 'Update Profile'}
+                                                    selectedCustomer?.isBlocked ? 'Blocked User' : 'Update Profile'}
                                         </span>
                                     </button>
                                 ) : (
@@ -618,7 +675,7 @@ const PosHeader: FC<PosHeaderProps> = memo(({
                     </div>
                 )
             }
-        </div >
+        </div>
     );
 });
 

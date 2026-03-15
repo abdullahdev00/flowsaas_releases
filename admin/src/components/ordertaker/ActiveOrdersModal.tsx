@@ -295,10 +295,10 @@ const ActiveOrdersModal: FC<ActiveOrdersModalProps> = ({ orders, onClose, onEdit
 
                             {/* Time Window (Pulse) */}
                             <div className="flex bg-surface-light p-1 rounded-2xl border border-border-subtle w-full mb-8">
-                                {[0, 12, 16, 24].map(h => {
+                                {[-1, 0, 24].map(h => {
                                     const isDisabled = h === 0 && !currentResetTimestamp;
                                     if (isDisabled && pulseHours === 0) {
-                                        setTimeout(() => setPulseHours(12), 0);
+                                        setTimeout(() => setPulseHours(24), 0);
                                     }
                                     return (
                                         <button
@@ -308,7 +308,7 @@ const ActiveOrdersModal: FC<ActiveOrdersModalProps> = ({ orders, onClose, onEdit
                                             className={`flex-1 py-3.5 rounded-xl text-[10px] font-black uppercase tracking-[0.2em] transition-all ${pulseHours === h ? 'bg-primary text-black shadow-lg shadow-primary/20 scale-[1.02]' : 'text-text-muted hover:text-text-main hover:bg-surface-lighter'} ${isDisabled ? 'opacity-20 cursor-not-allowed' : 'cursor-pointer'}`}
                                             title={isDisabled ? "Counter never reset" : ""}
                                         >
-                                            {h === 0 ? 'Current' : `Last ${h}H`}
+                                            {h === -1 ? 'BUS' : (h === 0 ? 'CUR' : `${h}H`)}
                                         </button>
                                     );
                                 })}

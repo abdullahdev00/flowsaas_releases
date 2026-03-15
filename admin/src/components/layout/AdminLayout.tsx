@@ -34,7 +34,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
             {/* Backdrop for Mobile */}
             {isMobileOpen && (
                 <div
-                    className="fixed inset-0 bg-black/60 backdrop-blur-sm z-40 lg:hidden"
+                    className="fixed inset-0 bg-black/60 backdrop-blur-sm z-[55] lg:hidden"
                     onClick={() => setIsMobileOpen(false)}
                 />
             )}
@@ -42,7 +42,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
             {/* Main Content Area */}
             <div className={`flex-1 flex flex-col min-h-screen transition-all duration-300 print-reset ${isCollapsed ? 'lg:pl-20' : 'lg:pl-64'}`}>
                 {/* Header Component */}
-                <div className="no-print sticky top-0 z-30">
+                <div className="no-print sticky top-0 z-50">
                     <Header
                         onMenuClick={() => setIsMobileOpen(true)}
                         onOpenShortcuts={() => setIsShortcutsOpen(true)}

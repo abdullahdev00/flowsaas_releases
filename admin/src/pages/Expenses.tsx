@@ -14,7 +14,8 @@ import {
 import { useSearch } from '../context/SearchContext';
 import { useAuth } from '../context/AuthContext';
 import ConfirmationModal from '../components/ui/ConfirmationModal';
-import { Clock, Filter, PlusCircle, Wallet, Package, TrendingDown, Edit2, Trash2, X, Users } from 'lucide-react';
+import { Clock, Filter, PlusCircle, Wallet, Package, TrendingDown, Edit2, Trash2, X, Users, Building2 } from 'lucide-react';
+import { useMenuStore } from '../store/useMenuStore';
 
 interface Expense {
     id: string;
@@ -38,11 +39,14 @@ interface InventoryItem {
     quantity: number;
     unit: string;
     unitCost?: number;
+    branchId?: string;
+    branchIds?: string[];
 }
 
 interface Supplier {
     id: string;
     name: string;
+    branchId?: string;
 }
 
 interface Staff {
@@ -53,10 +57,12 @@ interface Staff {
         frequency: string;
     };
     role?: string;
+    branchAccess?: string[];
 }
 
 export default function Expenses() {
-    const { activeBranchId } = useAuth();
+    const { activeBranchId: currentActiveBranchId } = useAuth();
+    const { branches } = useMenuStore();
     const [expenses, setExpenses] = useState<Expense[]>(() => {
         const cached = localStorage.getItem('expenses_cache');
         return cached ? JSON.parse(cached) : [];
@@ -108,7 +114,8 @@ export default function Expenses() {
         linkedSupplierId: '',
         supplierTransactionType: 'BILL' as 'BILL' | 'PAYMENT' | 'PAID' | 'PARTIAL',
         paidAmount: 0,
-        linkedStaffId: ''
+        linkedStaffId: '',
+        branchId: (currentActiveBranchId === 'all' || !currentActiveBranchId) ? '' : currentActiveBranchId
     });
 
     useEffect(() => {
@@ -117,11 +124,11 @@ export default function Expenses() {
         let supQ = query(collection(db, 'suppliers'));
         let staffQ = query(collection(db, 'admins'));
 
-        if (activeBranchId && activeBranchId !== 'all') {
-            q = query(q, where('branchId', '==', activeBranchId));
-            invQ = query(invQ, where('branchId', '==', activeBranchId));
-            supQ = query(supQ, where('branchId', '==', activeBranchId));
-            staffQ = query(staffQ, where('branchAccess', 'array-contains', activeBranchId));
+        if (currentActiveBranchId && currentActiveBranchId !== 'all') {
+            q = query(q, where('branchId', '==', currentActiveBranchId));
+            invQ = query(invQ, where('branchId', '==', currentActiveBranchId));
+            supQ = query(supQ, where('branchId', '==', currentActiveBranchId));
+            staffQ = query(staffQ, where('branchAccess', 'array-contains', currentActiveBranchId));
         }
 
         const unsubscribe = onSnapshot(q, (snapshot) => {
@@ -140,17 +147,19 @@ export default function Expenses() {
                 ...doc.data()
             }));
 
-            const filteredAndMapped = (activeBranchId && activeBranchId !== 'all'
+            const filteredAndMapped = (currentActiveBranchId && currentActiveBranchId !== 'all'
                 ? allData.filter((item: any) =>
-                    item.branchId === activeBranchId ||
-                    (item.branchIds && Array.isArray(item.branchIds) && (item.branchIds.includes(activeBranchId) || item.branchIds.includes('all')))
+                    item.branchId === currentActiveBranchId ||
+                    (item.branchIds && Array.isArray(item.branchIds) && (item.branchIds.includes(currentActiveBranchId) || item.branchIds.includes('all')))
                 )
                 : allData).map((item: any) => ({
                     id: item.id,
                     name: item.name,
                     quantity: item.quantity,
                     unit: item.unit,
-                    unitCost: item.unitCost
+                    unitCost: item.unitCost,
+                    branchId: item.branchId,
+                    branchIds: item.branchIds
                 })) as InventoryItem[];
 
             setInventoryItems(filteredAndMapped);
@@ -159,7 +168,8 @@ export default function Expenses() {
         const supUnsubscribe = onSnapshot(supQ, (snapshot) => {
             const data = snapshot.docs.map(doc => ({
                 id: doc.id,
-                name: doc.data().name
+                name: doc.data().name,
+                branchId: doc.data().branchId
             })) as Supplier[];
             setSuppliers(data);
         });
@@ -170,7 +180,8 @@ export default function Expenses() {
                     id: doc.id,
                     displayName: doc.data().displayName,
                     salary: doc.data().salary,
-                    role: doc.data().role
+                    role: doc.data().role,
+                    branchAccess: doc.data().branchAccess
                 }))
                 .filter(doc => doc.displayName) as Staff[];
             setStaffList(data);
@@ -227,7 +238,7 @@ export default function Expenses() {
             description: formData.description,
             paymentMethod: formData.paymentMethod,
             reference: formData.reference,
-            branchId: editingExpense?.branchId || activeBranchId,
+            branchId: formData.branchId || '',
             updatedAt: Timestamp.now()
         };
 
@@ -364,9 +375,22 @@ export default function Expenses() {
             linkedSupplierId: '',
             supplierTransactionType: 'BILL',
             paidAmount: 0,
-            linkedStaffId: ''
+            linkedStaffId: '',
+            branchId: (currentActiveBranchId === 'all' || !currentActiveBranchId) ? '' : currentActiveBranchId
         });
         setEditingExpense(null);
+    };
+
+    const handleBranchChange = (branchId: string) => {
+        setFormData(prev => ({
+            ...prev,
+            branchId,
+            linkedInventoryId: '',
+            linkedStaffId: '',
+            linkedSupplierId: '',
+            title: prev.branchId !== branchId && (prev.linkedInventoryId || prev.linkedStaffId) ? '' : prev.title,
+            amount: prev.branchId !== branchId && (prev.linkedInventoryId || prev.linkedStaffId) ? 0 : prev.amount,
+        }));
     };
 
     const handleInventorySelect = (id: string) => {
@@ -443,12 +467,11 @@ export default function Expenses() {
                         <Filter className="absolute right-4 top-1/2 -translate-y-1/2 text-text-muted pointer-events-none size-5 opacity-50" />
                     </div>
                     <button
-                        disabled={activeBranchId === 'all'}
                         onClick={() => { resetForm(); setIsModalOpen(true); }}
-                        className="px-6 py-4 bg-primary text-black rounded-full text-xs font-black uppercase tracking-widest hover:scale-[1.02] active:scale-[0.98] transition-all shadow-xl shadow-primary/10 cursor-pointer flex items-center gap-2 flex-1 sm:flex-none justify-center disabled:opacity-50 disabled:cursor-not-allowed"
+                        className="px-6 py-4 bg-primary text-black rounded-full text-xs font-black uppercase tracking-widest hover:scale-[1.02] active:scale-[0.98] transition-all shadow-xl shadow-primary/10 cursor-pointer flex items-center gap-2 flex-1 sm:flex-none justify-center"
                     >
                         <PlusCircle className="size-5" />
-                        {activeBranchId === 'all' ? 'Select Branch' : 'Log Expense'}
+                        Add Expense
                     </button>
                 </div>
             </div>
@@ -555,7 +578,8 @@ export default function Expenses() {
                                                                 linkedSupplierId: '', // Default for edit
                                                                 supplierTransactionType: 'BILL',
                                                                 paidAmount: 0,
-                                                                linkedStaffId: exp.linkedStaffId || ''
+                                                                linkedStaffId: exp.linkedStaffId || '',
+                                                                branchId: exp.branchId || ''
                                                             });
                                                             setIsModalOpen(true);
                                                         }}
@@ -622,7 +646,8 @@ export default function Expenses() {
                                                         linkedSupplierId: '', // Default for edit
                                                         supplierTransactionType: 'BILL',
                                                         paidAmount: 0,
-                                                        linkedStaffId: exp.linkedStaffId || ''
+                                                        linkedStaffId: exp.linkedStaffId || '',
+                                                        branchId: exp.branchId || ''
                                                     });
                                                     setIsModalOpen(true);
                                                 }}
@@ -693,9 +718,17 @@ export default function Expenses() {
                                             onChange={e => handleInventorySelect(e.target.value)}
                                         >
                                             <option value="">No Active Link</option>
-                                            {inventoryItems.map(item => (
-                                                <option key={item.id} value={item.id} className="bg-surface">{item.name} (Current: {item.quantity} {item.unit})</option>
-                                            ))}
+                                            {inventoryItems
+                                                .filter(item => 
+                                                    !formData.branchId || 
+                                                    item.branchId === formData.branchId || 
+                                                    item.branchId === 'all' || 
+                                                    item.branchIds?.includes(formData.branchId) ||
+                                                    item.branchIds?.includes('all')
+                                                )
+                                                .map(item => (
+                                                    <option key={item.id} value={item.id} className="bg-surface">{item.name} (Current: {item.quantity} {item.unit})</option>
+                                                ))}
                                         </select>
 
                                         {formData.linkedInventoryId && (
@@ -738,11 +771,17 @@ export default function Expenses() {
                                             onChange={e => handleStaffSelect(e.target.value)}
                                         >
                                             <option value="">Select Staff Member</option>
-                                            {staffList.map(s => (
-                                                <option key={s.id} value={s.id} className="bg-surface">
-                                                    {s.displayName} {s.salary?.amount ? `(${s.salary.amount.toLocaleString()})` : ''}
-                                                </option>
-                                            ))}
+                                            {staffList
+                                                .filter(s => 
+                                                    !formData.branchId || 
+                                                    s.branchAccess?.includes(formData.branchId) ||
+                                                    s.branchAccess?.includes('all')
+                                                )
+                                                .map(s => (
+                                                    <option key={s.id} value={s.id} className="bg-surface">
+                                                        {s.displayName} {s.salary?.amount ? `(${s.salary.amount.toLocaleString()})` : ''}
+                                                    </option>
+                                                ))}
                                         </select>
                                         <p className="text-[8px] text-blue-500/60 font-black uppercase italic">* Selecting staff auto-fills amount & description based on their profile settings.</p>
                                     </div>
@@ -763,9 +802,11 @@ export default function Expenses() {
                                             onChange={e => setFormData({ ...formData, linkedSupplierId: e.target.value })}
                                         >
                                             <option value="">Select Supplier (Optional)</option>
-                                            {suppliers.map(s => (
-                                                <option key={s.id} value={s.id} className="bg-surface">{s.name}</option>
-                                            ))}
+                                            {suppliers
+                                                .filter(s => !formData.branchId || s.branchId === formData.branchId || s.branchId === 'all')
+                                                .map(s => (
+                                                    <option key={s.id} value={s.id} className="bg-surface">{s.name}</option>
+                                                ))}
                                         </select>
 
                                         {formData.linkedSupplierId && (
@@ -835,6 +876,27 @@ export default function Expenses() {
                                         )}
                                     </div>
                                 )}
+
+                                {/* Branch Selection (Control Context) */}
+                                <div className="md:col-span-2 p-4 sm:p-6 bg-surface-light border border-dashed border-border-subtle rounded-3xl space-y-3">
+                                    <div className="flex items-center justify-between">
+                                        <label className="text-[10px] font-black text-text-muted uppercase tracking-[0.2em]">Applicable Branch</label>
+                                        <Building2 className="text-text-muted size-4 opacity-50" />
+                                    </div>
+                                    <select
+                                        className="w-full bg-dark/20 border border-border-subtle rounded-2xl px-4 py-3 text-text-main focus:outline-none focus:border-primary transition-all appearance-none cursor-pointer text-xs"
+                                        value={formData.branchId || ''}
+                                        onChange={e => handleBranchChange(e.target.value)}
+                                    >
+                                        <option value="">Global / Master Expense</option>
+                                        {branches.map(b => (
+                                            <option key={b.id} value={b.id} className="bg-surface">{b.name}</option>
+                                        ))}
+                                    </select>
+                                    <p className="text-[8px] text-text-muted/60 font-black uppercase italic tracking-widest leading-relaxed">
+                                        * Select a branch to link this expense, or leave as Global for general business costs.
+                                    </p>
+                                </div>
 
                                 <div className="md:col-span-2 space-y-2">
                                     <label className="text-[10px] font-black text-text-muted uppercase tracking-widest ml-1">Expense Title</label>

@@ -85,7 +85,7 @@ export default function Dashboard() {
         const activeCount = storeOrders.filter((o: any) => activeStatuses.includes(o.status)).length;
 
         // Dynamic Velocity Chart
-        const pulseVal = pulseHours === 0 ? 12 : pulseHours;
+        const pulseVal = pulseHours === -1 ? 24 : (pulseHours === 0 ? 12 : pulseHours);
         const segmentHours = pulseVal / 6;
         const segments = [5 * segmentHours, 4 * segmentHours, 3 * segmentHours, 2 * segmentHours, 1 * segmentHours, 0].map(hAgo => {
             const end = new Date(now.getTime() - (hAgo * 60 * 60 * 1000));
@@ -181,14 +181,14 @@ export default function Dashboard() {
                             <Clock size={12} className="text-primary" />
                             Pulse
                         </div>
-                        {[0, 12, 16, 24].map((h) => {
+                        {[-1, 0, 24].map((h) => {
                             return (
                                 <button
                                     key={h}
                                     onClick={() => setPulseHours(h)}
                                     className={`px-4 py-2 rounded-xl text-[10px] font-black transition-all ${pulseHours === h ? 'bg-primary text-surface shadow-md' : 'text-text-muted hover:text-text-main'} cursor-pointer`}
                                 >
-                                    {h === 0 ? 'CUR' : `${h}H`}
+                                    {h === -1 ? 'BUS' : (h === 0 ? 'CUR' : `${h}H`)}
                                 </button>
                             );
                         })}
@@ -206,7 +206,7 @@ export default function Dashboard() {
                 <StatCard
                     icon={<Wallet size={48} />}
                     iconLabel={<DollarSign size={16} />}
-                    label={pulseHours === 0 ? 'Current Revenue' : `${pulseHours}h Revenue`}
+                    label={pulseHours === -1 ? 'Day Revenue' : (pulseHours === 0 ? 'Current Revenue' : `${pulseHours}h Revenue`)}
                     value={`${stats.revenue}`}
                     trend={stats.trend}
                     color="primary"
@@ -216,15 +216,15 @@ export default function Dashboard() {
                     iconLabel={<Receipt size={16} />}
                     label="Unprocessed"
                     value={stats.unprocessed.toString()}
-                    trend={pulseHours === 0 ? 'Since Last Reset' : `Last ${pulseHours} Hours Only`}
+                    trend={pulseHours === -1 ? 'Total for Day' : (pulseHours === 0 ? 'Since Last Reset' : `Last ${pulseHours} Hours Only`)}
                     color="blue-500"
                 />
                 <StatCard
                     icon={<ClipboardList size={48} />}
                     iconLabel={<Zap size={16} />}
-                    label={pulseHours === 0 ? 'Current Volume' : `${pulseHours}h Volume`}
+                    label={pulseHours === -1 ? 'Day Volume' : (pulseHours === 0 ? 'Current Volume' : `${pulseHours}h Volume`)}
                     value={stats.volume.toString()}
-                    trend={pulseHours === 0 ? 'Since Last Reset' : `Orders in Last ${pulseHours}h`}
+                    trend={pulseHours === -1 ? 'Full Business Day' : (pulseHours === 0 ? 'Since Last Reset' : `Orders in Last ${pulseHours}h`)}
                     color="orange-500"
                 />
                 <StatCard

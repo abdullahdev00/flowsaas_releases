@@ -1,6 +1,6 @@
-import { useState, memo } from 'react';
+import { useState, memo, useRef, useCallback, useEffect } from 'react';
 import type { FC } from 'react';
-import { LayoutGrid, List } from 'lucide-react';
+import { LayoutGrid, List, ChevronLeft, ChevronRight } from 'lucide-react';
 import type { Category, MenuItem } from './types';
 import PosItemCard from '../ui/ordertaker/PosItemCard';
 
@@ -24,14 +24,64 @@ const ProductMenu: FC<ProductMenuProps> = memo(({
     itemCardDesign = 'classic'
 }) => {
     const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
+    const scrollRef = useRef<HTMLDivElement>(null);
+    const [showLeftArrow, setShowLeftArrow] = useState(false);
+    const [showRightArrow, setShowRightArrow] = useState(false);
+
+    const checkScroll = useCallback(() => {
+        if (scrollRef.current) {
+            const { scrollLeft, scrollWidth, clientWidth } = scrollRef.current;
+            setShowLeftArrow(scrollLeft > 10);
+            setShowRightArrow(scrollLeft < scrollWidth - clientWidth - 10);
+        }
+    }, []);
+
+    useEffect(() => {
+        const scrollEl = scrollRef.current;
+        if (scrollEl) {
+            checkScroll();
+            scrollEl.addEventListener('scroll', checkScroll);
+            window.addEventListener('resize', checkScroll);
+            return () => {
+                scrollEl.removeEventListener('scroll', checkScroll);
+                window.removeEventListener('resize', checkScroll);
+            };
+        }
+    }, [checkScroll, categories]);
+
+    const scroll = (direction: 'left' | 'right') => {
+        if (scrollRef.current) {
+            const scrollAmount = 300;
+            scrollRef.current.scrollBy({
+                left: direction === 'left' ? -scrollAmount : scrollAmount,
+                behavior: 'smooth'
+            });
+        }
+    };
 
     return (
         <div className="flex-1 flex flex-col gap-2 lg:gap-4 overflow-hidden max-w-full">
             {!hideCategories && (
                 <div className="flex items-center gap-2 w-full overflow-hidden">
                     {/* Categories Scroll Wrapper */}
-                    <div className="grid grid-cols-[minmax(0,1fr)] flex-1 overflow-hidden">
-                        <div className="flex flex-nowrap gap-1 lg:gap-3 overflow-x-auto pb-2 no-scrollbar scroll-smooth">
+                    <div className="grid grid-cols-[minmax(0,1fr)] flex-1 overflow-hidden relative group">
+                        {/* Left Arrow Button */}
+                        {showLeftArrow && (
+                            <div className="absolute left-0 inset-y-0 z-10 hidden lg:flex items-center">
+                                <div className="absolute inset-y-0 left-0 w-12 bg-gradient-to-r from-surface to-transparent pointer-events-none" />
+                                <button
+                                    onClick={() => scroll('left')}
+                                    className="relative size-10 bg-surface border border-border-subtle rounded-full flex items-center justify-center text-text-muted hover:text-primary hover:border-primary shadow-xl transition-all cursor-pointer ml-1"
+                                >
+                                    <ChevronLeft className="w-5 h-5" />
+                                </button>
+                            </div>
+                        )}
+
+                        <div 
+                            ref={scrollRef}
+                            className="flex flex-nowrap gap-1 lg:gap-3 overflow-x-auto pb-2 no-scrollbar scroll-smooth"
+                        >
                             <button
                                 onClick={() => setSelectedCategory('all')}
                                 className={`shrink-0 px-4 lg:px-8 py-2.5 lg:py-3.5 rounded-xl font-black text-[9px] lg:text-sm uppercase tracking-widest transition-all whitespace-nowrap border cursor-pointer ${selectedCategory === 'all'
@@ -65,6 +115,19 @@ const ProductMenu: FC<ProductMenuProps> = memo(({
                                 </button>
                             ))}
                         </div>
+
+                        {/* Right Arrow Button */}
+                        {showRightArrow && (
+                            <div className="absolute right-0 inset-y-0 z-10 hidden lg:flex items-center">
+                                <div className="absolute inset-y-0 right-0 w-12 bg-gradient-to-l from-surface to-transparent pointer-events-none" />
+                                <button
+                                    onClick={() => scroll('right')}
+                                    className="relative size-10 bg-surface border border-border-subtle rounded-full flex items-center justify-center text-text-muted hover:text-primary hover:border-primary shadow-xl transition-all cursor-pointer mr-1"
+                                >
+                                    <ChevronRight className="w-5 h-5" />
+                                </button>
+                            </div>
+                        )}
                     </div>
 
                     {/* View Toggle */}

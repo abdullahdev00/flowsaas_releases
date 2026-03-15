@@ -1,23 +1,18 @@
 import { type FC, useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
-import { RefreshCw, FileText, LayoutGrid, Clock, AlertTriangle, Hash } from 'lucide-react';
+import { RefreshCw, AlertTriangle, Hash } from 'lucide-react';
 
 interface ResetCounterModalProps {
     isOpen: boolean;
     onClose: () => void;
-    onConfirm: (params: { generateReport: boolean; resetCounter: boolean; sessionMode: 'update' | 'new' }) => void;
+    onConfirm: (params: { resetCounter: boolean }) => void;
     isLoading: boolean;
     currentCount: number;
-    sessionStart: Date | null;
-    entryExists: boolean;
 }
 
 const ResetCounterModal: FC<ResetCounterModalProps> = ({
-    isOpen, onClose, onConfirm, isLoading, currentCount, sessionStart, entryExists
+    isOpen, onClose, onConfirm, isLoading, currentCount
 }) => {
-    const [generateReport, setGenerateReport] = useState(true);
-    const [resetCounter, setResetCounter] = useState(true);
-    const [sessionMode, setSessionMode] = useState<'update' | 'new'>('update');
     const [mounted, setMounted] = useState(false);
 
     useEffect(() => {
@@ -43,11 +38,6 @@ const ResetCounterModal: FC<ResetCounterModalProps> = ({
                         </div>
                         <div>
                             <h2 className="text-2xl font-black text-text-main uppercase tracking-tighter leading-none">Reset Order Sequence</h2>
-                            {sessionStart && (
-                                <p className="text-[9px] text-primary font-black uppercase tracking-[0.2em] mt-2">
-                                    Session Syncing to: {sessionStart.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })}
-                                </p>
-                            )}
                             <p className="text-[10px] text-text-muted font-bold uppercase tracking-widest mt-2">
                                 Current Active Count: <span className="text-red-500">{currentCount}</span>
                             </p>
@@ -56,85 +46,21 @@ const ResetCounterModal: FC<ResetCounterModalProps> = ({
                 </div>
 
                 {/* Body - Scrollable */}
-                <div className="overflow-y-auto p-8 space-y-6 flex-1">
-                    {/* Reset Counter Toggle */}
-                    <div
-                        onClick={() => setResetCounter(!resetCounter)}
-                        className={`p-5 rounded-3xl border transition-all cursor-pointer select-none group ${resetCounter ? 'bg-red-500/5 border-red-500/30' : 'bg-surface-light border-border-subtle opacity-60'}`}
-                    >
-                        <div className="flex items-center gap-4">
-                            <div className={`size-12 rounded-2xl flex items-center justify-center transition-all ${resetCounter ? 'bg-red-500 text-white scale-110' : 'bg-surface-lighter text-text-muted'}`}>
-                                <Hash size={20} />
-                            </div>
-                            <div className="flex-1">
-                                <h3 className="text-xs font-black uppercase tracking-widest text-text-main">Reset Sequence</h3>
-                                <p className="text-[9px] text-text-muted font-bold uppercase mt-1">
-                                    Restarts order numbers from #001
-                                </p>
-                            </div>
-                            <div className={`w-12 h-6 rounded-full relative transition-all ${resetCounter ? 'bg-red-500' : 'bg-surface-lighter'}`}>
-                                <div className={`absolute top-1 size-4 rounded-full bg-white transition-all ${resetCounter ? 'right-1' : 'left-1'}`} />
-                            </div>
-                        </div>
+                <div className="overflow-y-auto p-8 space-y-6 flex-1 text-center">
+                    <div className="p-6 bg-red-500/5 rounded-3xl border border-red-500/20">
+                        <Hash className="size-12 text-red-500 mx-auto mb-4" />
+                        <h3 className="text-sm font-black uppercase tracking-widest text-text-main mb-2">Confirm Sequence Reset</h3>
+                        <p className="text-[10px] text-text-muted font-bold uppercase tracking-wider leading-relaxed">
+                            This will restart your order numbers from <span className="text-red-500">#001</span> across all sales terminals.
+                        </p>
                     </div>
 
-                    {/* Report Toggle */}
-                    <div
-                        onClick={() => setGenerateReport(!generateReport)}
-                        className={`p-5 rounded-3xl border transition-all cursor-pointer select-none group ${generateReport ? 'bg-primary/5 border-primary/30' : 'bg-surface-light border-border-subtle opacity-60'}`}
-                    >
-                        <div className="flex items-center gap-4">
-                            <div className={`size-12 rounded-2xl flex items-center justify-center transition-all ${generateReport ? 'bg-primary text-black scale-110' : 'bg-surface-lighter text-text-muted'}`}>
-                                <FileText size={20} />
-                            </div>
-                            <div className="flex-1">
-                                <h3 className="text-xs font-black uppercase tracking-widest text-text-main">Generate Shift Report</h3>
-                                <p className="text-[9px] text-text-muted font-bold uppercase mt-1">
-                                    {entryExists ? 'Existing report found for this date' : 'Creating initial report for this session'}
-                                </p>
-                            </div>
-                            <div className={`w-12 h-6 rounded-full relative transition-all ${generateReport ? 'bg-primary' : 'bg-surface-lighter'}`}>
-                                <div className={`absolute top-1 size-4 rounded-full bg-white transition-all ${generateReport ? 'right-1' : 'left-1'}`} />
-                            </div>
-                        </div>
+                    <div className="p-4 bg-orange-500/5 rounded-2xl border border-orange-500/20 border-dashed flex items-start gap-3 animate-in zoom-in-95 duration-300">
+                        <AlertTriangle className="size-4 text-orange-400 shrink-0 mt-0.5" />
+                        <p className="text-[9px] text-orange-400/80 font-black uppercase tracking-widest leading-relaxed text-left">
+                            Warning: This action only resets the counter. For daily reports, please use the "Business Date" update tool below.
+                        </p>
                     </div>
-
-                    {/* Session Mode Selector (Only if report enabled AND entry exists) */}
-                    {generateReport && entryExists && (
-                        <div className="space-y-3 animate-in fade-in slide-in-from-top-2 duration-300">
-                            <span className="text-[10px] font-black uppercase tracking-[0.2em] text-text-muted ml-1">Archive Strategy</span>
-                            <div className="grid grid-cols-2 gap-3">
-                                <button
-                                    onClick={() => setSessionMode('update')}
-                                    className={`p-4 rounded-2xl border flex flex-col items-center gap-2 transition-all cursor-pointer ${sessionMode === 'update' ? 'bg-primary/10 border-primary text-primary' : 'bg-surface-light border-border-subtle text-text-muted'}`}
-                                >
-                                    <LayoutGrid size={18} />
-                                    <span className="text-[9px] font-black uppercase tracking-widest">Update Today</span>
-                                </button>
-                                <button
-                                    onClick={() => setSessionMode('new')}
-                                    className={`p-4 rounded-2xl border flex flex-col items-center gap-2 transition-all cursor-pointer ${sessionMode === 'new' ? 'bg-primary/10 border-primary text-primary' : 'bg-surface-light border-border-subtle text-text-muted'}`}
-                                >
-                                    <Clock size={18} />
-                                    <span className="text-[9px] font-black uppercase tracking-widest">New Session</span>
-                                </button>
-                            </div>
-                            <p className="text-[8px] text-text-muted font-medium italic text-center px-2">
-                                {sessionMode === 'update'
-                                    ? "Merges this shift's data into the existing report for today."
-                                    : "Creates a separate dated entry for this specific shift session."}
-                            </p>
-                        </div>
-                    )}
-
-                    {resetCounter && (
-                        <div className="p-4 bg-orange-500/5 rounded-2xl border border-orange-500/20 border-dashed flex items-start gap-3 animate-in zoom-in-95 duration-300">
-                            <AlertTriangle className="size-4 text-orange-400 shrink-0 mt-0.5" />
-                            <p className="text-[9px] text-orange-400/80 font-black uppercase tracking-widest leading-relaxed">
-                                Warning: Order numbers will restart from #001 across all terminals.
-                            </p>
-                        </div>
-                    )}
                 </div>
 
                 {/* Footer */}
@@ -147,17 +73,16 @@ const ResetCounterModal: FC<ResetCounterModalProps> = ({
                         Cancel
                     </button>
                     <button
-                        onClick={() => onConfirm({ generateReport, resetCounter, sessionMode })}
-                        disabled={isLoading || (!generateReport && !resetCounter)}
-                        className={`flex-[2] px-4 py-4 rounded-2xl font-black uppercase text-[10px] tracking-widest hover:scale-[1.02] active:scale-[0.98] transition-all shadow-xl flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 ${resetCounter ? 'bg-red-500 text-white shadow-red-500/20' : 'bg-primary text-black shadow-primary/20'
-                            }`}
+                        onClick={() => onConfirm({ resetCounter: true })}
+                        disabled={isLoading}
+                        className="flex-[2] px-4 py-4 rounded-2xl font-black uppercase text-[10px] tracking-widest hover:scale-[1.02] active:scale-[0.98] transition-all shadow-xl flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 bg-red-500 text-white shadow-red-500/20"
                     >
                         {isLoading ? (
                             <div className="size-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
                         ) : (
-                            resetCounter ? <RefreshCw size={14} /> : <FileText size={14} />
+                            <RefreshCw size={14} />
                         )}
-                        {isLoading ? 'Processing...' : (resetCounter ? 'Reset & Sync' : 'Sync Report Only')}
+                        {isLoading ? 'Processing...' : 'Reset Sequence Now'}
                     </button>
                 </div>
             </div>

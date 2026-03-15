@@ -106,13 +106,19 @@ const PartialPaymentModal: FC<PartialPaymentModalProps> = ({
                                         <select
                                             value={onlineAccountId}
                                             onChange={(e) => setOnlineAccountId(e.target.value)}
-                                            className="w-full bg-surface-dark border border-border-subtle rounded-xl px-3 py-2 text-[11px] font-bold text-text-main outline-none focus:border-orange-500/50 transition-all uppercase"
+                                            className="w-full bg-white dark:bg-black border border-border-subtle rounded-xl px-3 py-2 text-[11px] font-bold text-text-main dark:text-white outline-none focus:border-orange-500/50 transition-all uppercase appearance-none"
+                                            style={{
+                                                backgroundImage: `url("data:image/svg+xml;charset=UTF-8,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='${encodeURIComponent('rgb(107, 114, 128)')}' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3e%3cpolyline points='6 9 12 15 18 9'%3e%3c/polyline%3e%3c/svg%3e")`,
+                                                backgroundRepeat: 'no-repeat',
+                                                backgroundPosition: 'right 0.8rem center',
+                                                backgroundSize: '1em'
+                                              }}
                                         >
-                                            <option value="">Choose Account...</option>
+                                            <option value="" className="bg-white text-black dark:bg-black dark:text-white">Choose Account...</option>
                                             {financeAccounts
                                                 .filter(acc => acc.type === 'bank' || acc.type === 'cash')
                                                 .map(acc => (
-                                                    <option key={acc.id} value={acc.id}>{acc.name} ({acc.type})</option>
+                                                    <option key={acc.id} value={acc.id} className="bg-white text-black dark:bg-black dark:text-white">{acc.name} ({acc.type})</option>
                                                 ))}
                                         </select>
                                     </div>

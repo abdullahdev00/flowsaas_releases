@@ -157,10 +157,9 @@ export default function Orders() {
     const storeLoading = useOrderStore(state => state.loading);
     const [selectedTimeRange, setSelectedTimeRange] = useState(() => {
         const stored = localStorage.getItem('global_pulse_hours') || '0';
-        if (stored === '0') return 'Business Day';
-        if (stored === '24') return 'Last 24 Hours';
-        if (stored === '16') return 'Last 16 Hours';
-        return 'Last 12 Hours';
+        if (stored === '-1') return 'Business Date';
+        if (stored === '0') return 'Current Session';
+        return 'Last 24 Hours';
     });
     const [selectedPaymentStatus, setSelectedPaymentStatus] = useState('All');
     const [selectedDiscountFilter, setSelectedDiscountFilter] = useState('All');
@@ -230,18 +229,17 @@ export default function Orders() {
     useEffect(() => {
         const h = parseInt(String(pulseHours));
         // Local -> Store
-        if ((selectedTimeRange === 'Current' || selectedTimeRange === 'Business Day') && h !== 0) setPulseHours(0);
-        else if (selectedTimeRange === 'Last 12 Hours' && h !== 12) setPulseHours(12);
-        else if (selectedTimeRange === 'Last 16 Hours' && h !== 16) setPulseHours(16);
+        if (selectedTimeRange === 'Business Date' && h !== -1) setPulseHours(-1);
+        else if (selectedTimeRange === 'Current Session' && h !== 0) setPulseHours(0);
         else if (selectedTimeRange === 'Last 24 Hours' && h !== 24) setPulseHours(24);
     }, [selectedTimeRange, pulseHours, setPulseHours]);
 
     useEffect(() => {
         // Store -> Local (Reverse Sync)
         const h = parseInt(String(pulseHours));
-        const isPulse = selectedTimeRange === 'Current' || selectedTimeRange === 'Last 12 Hours' || selectedTimeRange === 'Last 16 Hours' || selectedTimeRange === 'Last 24 Hours';
+        const isPulse = selectedTimeRange === 'Business Date' || selectedTimeRange === 'Current Session' || selectedTimeRange === 'Last 24 Hours';
         if (isPulse) {
-            const expectedRange = h === 0 ? 'Current' : h === 12 ? 'Last 12 Hours' : (h === 16 ? 'Last 16 Hours' : 'Last 24 Hours');
+            const expectedRange = h === -1 ? 'Business Date' : (h === 0 ? 'Current Session' : 'Last 24 Hours');
             if (selectedTimeRange !== expectedRange) {
                 setSelectedTimeRange(expectedRange);
             }
@@ -268,10 +266,8 @@ export default function Orders() {
 
     // 🌐 GLOBAL STORE CONNECTION (For Current / 12H / 16H / 24H)
     const isWithinPulseRange = useMemo(() => {
-        return selectedTimeRange === 'Current' ||
-            selectedTimeRange === 'Business Day' ||
-            selectedTimeRange === 'Last 12 Hours' ||
-            selectedTimeRange === 'Last 16 Hours' ||
+        return selectedTimeRange === 'Business Date' ||
+            selectedTimeRange === 'Current Session' ||
             selectedTimeRange === 'Last 24 Hours';
     }, [selectedTimeRange]);
 
@@ -330,7 +326,7 @@ export default function Orders() {
                 collection(db, 'orders'),
                 where('__name__', '==', searchQuery.trim())
             );
-        } else if (selectedTimeRange === 'Business Day') {
+        } else if (selectedTimeRange === 'Business Date') {
             const bizDate = settings?.businessDate || new Date().toISOString().split('T')[0];
             q = applyRestrictions(query(
                 collection(db, 'orders'),

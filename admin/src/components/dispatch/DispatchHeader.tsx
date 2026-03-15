@@ -99,11 +99,10 @@ const ActionMenu = ({
                                 onChange={(e) => setPulseHours(parseInt(e.target.value))}
                                 className="w-full bg-surface-light border border-border-subtle rounded-lg px-3 py-1.5 text-[10px] font-black uppercase appearance-none text-text-main focus:ring-1 focus:ring-primary focus:border-primary outline-none cursor-pointer"
                             >
+                                <option value={-1}>Business Date</option>
                                 <option value={0} disabled={!currentResetTimestamp}>
-                                    Current {!currentResetTimestamp ? '(Never Reset)' : ''}
+                                    Current Session {!currentResetTimestamp ? '(Never Reset)' : ''}
                                 </option>
-                                <option value={12}>12 Hours</option>
-                                <option value={16}>16 Hours</option>
                                 <option value={24}>24 Hours</option>
                             </select>
                             <div className="absolute right-2 top-1/2 -translate-y-1/2 pointer-events-none text-text-muted">

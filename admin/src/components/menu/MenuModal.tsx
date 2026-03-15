@@ -374,7 +374,6 @@ export default function MenuModal({ onClose, editingItem, categories, menuItems 
                                 <div className="space-y-2">
                                     <label className="text-[10px] font-bold text-text-muted uppercase tracking-widest ml-1">Cost Price</label>
                                     <input
-                                        required
                                         type="number"
                                         step="0.01"
                                         className="w-full bg-surface-lighter border border-border-subtle rounded-xl py-2.5 sm:py-3 px-4 text-text-main text-sm focus:ring-1 focus:ring-primary outline-none placeholder:text-text-muted/50 font-mono"
@@ -451,7 +450,6 @@ export default function MenuModal({ onClose, editingItem, categories, menuItems 
                             <div className="space-y-2">
                                 <label className="text-[10px] font-bold text-text-muted uppercase tracking-widest ml-1">Description</label>
                                 <textarea
-                                    required
                                     rows={3}
                                     className="w-full bg-surface-lighter border border-border-subtle rounded-xl py-2.5 sm:py-3 px-4 text-text-main text-sm focus:ring-1 focus:ring-primary outline-none resize-none placeholder:text-text-muted/50"
                                     value={formData.description}
@@ -730,11 +728,10 @@ export default function MenuModal({ onClose, editingItem, categories, menuItems 
                                                     />
                                                 </div>
                                             </div>
-                                            <div className="sm:col-span-2">
+                                             <div className="sm:col-span-2">
                                                 <div className="relative">
                                                     <span className="absolute left-2 top-1/2 -translate-y-1/2 text-[8px] font-bold text-text-muted">Cost</span>
                                                     <input
-                                                        required
                                                         type="number"
                                                         placeholder="Cost"
                                                         className="w-full bg-surface border border-border-subtle rounded-xl py-2 pl-8 pr-3 text-text-main text-[10px] focus:ring-1 focus:ring-primary outline-none font-mono"
@@ -970,11 +967,11 @@ export default function MenuModal({ onClose, editingItem, categories, menuItems 
                         </button>
                         <button
                             type="submit"
-                            disabled={loading || (activeBranchId === 'all' && formData.branchIds.length === 0)}
+                            disabled={loading || (activeBranchId === 'all' && !formData.showOnAllBranches && formData.branchIds.length === 0)}
                             className="flex-1 py-3 bg-primary text-black rounded-xl font-black uppercase tracking-widest text-[10px] hover:scale-[1.02] transition-all cursor-pointer disabled:opacity-50 flex items-center justify-center gap-2"
                         >
                             {loading && <div className="size-4 border-2 border-black/30 border-t-black rounded-full animate-spin"></div>}
-                            {(activeBranchId === 'all' && formData.branchIds.length === 0) ? 'Select Branch to Save' : (editingItem ? 'Update Item' : 'Create Item')}
+                            {(activeBranchId === 'all' && !formData.showOnAllBranches && formData.branchIds.length === 0) ? 'Select Branch to Save' : (editingItem ? 'Update Item' : 'Create Item')}
                         </button>
                     </div>
                 </form>

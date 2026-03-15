@@ -15,10 +15,22 @@ export const generateThermalReceiptData = async (
     order: any,
     settings: any,
     receiptSettings: any,
-    type: 'customer' | 'kot' = 'customer'
+    type: 'customer' | 'kot' = 'customer',
+    branches: any[] = []
 ): Promise<Uint8Array> => {
     const isKOT = type === 'kot';
+
+    const branch = (order.branchId && order.branchId !== 'all') 
+        ? branches.find((b: any) => b.id === order.branchId)
+        : null;
+
     const restaurantName = settings?.restaurantName || 'RESTAURANT';
+    const branchName = branch?.name || '';
+    const address = branch?.address || settings?.address || '';
+    const phone = branch?.phone || settings?.phone || '';
+    const phone2 = branch?.phone2 || settings?.phone2 || '';
+    const displayPhone = phone2 ? `${phone} / ${phone2}` : phone;
+    const addressLine = branchName ? `${branchName.toUpperCase()} : ${address}` : address;
 
     // Resolve Settings based on Order Type
     const orderType = order.deliveryMethod === 'kiosk' ? 'kiosk' : (order.deliveryMethod || 'default');
@@ -48,8 +60,8 @@ export const generateThermalReceiptData = async (
                     {showRestaurantInfo && (
                         <>
                             <Text align="center" size={{ width: 1, height: 1 }} bold>{restaurantName}</Text>
-                            {settings?.address && <Text align="center" size={{ width: 1, height: 1 }}>{settings.address}</Text>}
-                            {settings?.phone && <Text align="center" size={{ width: 1, height: 1 }}>{settings.phone}</Text>}
+                            {addressLine && <Text align="center" size={{ width: 1, height: 1 }}>{addressLine}</Text>}
+                            {displayPhone && <Text align="center" size={{ width: 1, height: 1 }}>{displayPhone}</Text>}
                             <Br />
                         </>
                     )}
@@ -206,8 +218,8 @@ export const generateThermalReceiptData = async (
                                     <Text align="center" size={{ width: 2, height: 2 }} bold>
                                         {restaurantName}
                                     </Text>
-                                    {settings?.address && <Text align="center">{settings.address}</Text>}
-                                    {settings?.phone && <Text align="center">PH: {settings.phone}</Text>}
+                                    {addressLine && <Text align="center">{addressLine}</Text>}
+                                    {displayPhone && <Text align="center">PH: {displayPhone}</Text>}
                                     <Br />
                                     <Line />
                                 </>

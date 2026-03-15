@@ -232,11 +232,11 @@ export default function CategoryModal({ onClose, editingCategory, categories }: 
                                 </button>
                                 <button
                                     type="submit"
-                                    disabled={loading || (activeBranchId === 'all' && formData.branchIds.length === 0)}
+                                    disabled={loading || (activeBranchId === 'all' && !formData.showOnAllBranches && formData.branchIds.length === 0)}
                                     className="w-full sm:w-auto px-8 py-3 bg-primary text-black font-black rounded-xl shadow-lg hover:shadow-primary/20 transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 text-xs sm:text-sm"
                                 >
                                     {loading && <div className="size-4 border-2 border-black/30 border-t-black rounded-full animate-spin"></div>}
-                                    {(activeBranchId === 'all' && formData.branchIds.length === 0) ? 'Select Branch' : (editingCategory ? 'Update' : 'Create')}
+                                    {(activeBranchId === 'all' && !formData.showOnAllBranches && formData.branchIds.length === 0) ? 'Select Branch' : (editingCategory ? 'Update' : 'Create')}
                                 </button>
                             </>
                         )}

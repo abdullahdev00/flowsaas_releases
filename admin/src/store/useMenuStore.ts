@@ -67,7 +67,8 @@ export const useMenuStore = create<MenuState>((set, get) => ({
                 tables: [],
                 inventory: [],
                 inventoryMap: {},
-                activeBranchId: branchId
+                activeBranchId: branchId,
+                loading: true // Show skeleton when switching branch
             });
         }
 
@@ -207,7 +208,18 @@ export const useMenuStore = create<MenuState>((set, get) => ({
                 if (innerState._activePages.size === 0 && innerState._unsubs.length > 0) {
                     console.log("[MenuStore] Grace period expired. Killing menu listeners.");
                     innerState._unsubs.forEach(unsub => unsub());
-                    set({ _unsubs: [], isSynced: false, products: [], deals: [], categories: [], tables: [], inventory: [], inventoryMap: {}, activeBranchId: null });
+                    set({ 
+                        _unsubs: [], 
+                        isSynced: false, 
+                        products: [], 
+                        deals: [], 
+                        categories: [], 
+                        tables: [], 
+                        inventory: [], 
+                        inventoryMap: {}, 
+                        activeBranchId: null,
+                        loading: true // Reset to true for next cold start
+                    });
                 }
                 set({ _killTimeout: null });
             }, 3600000); // 60 Minutes (1 Hour)

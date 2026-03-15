@@ -170,11 +170,11 @@ export default function Coupons() {
     };
 
     return (
-        <div className="space-y-6 md:space-y-8 animate-in fade-in slide-in-from-bottom-4 duration-700">
+        <div className="space-y-4 md:space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-700">
             {/* Header */}
             <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-2">
                 <div className="space-y-0.5">
-                    <h1 className="text-xl md:text-2xl font-black text-text-main uppercase tracking-tight">Promo & Coupons</h1>
+                    <h1 className="text-lg md:text-xl font-black text-text-main uppercase tracking-tight">Promo & Coupons</h1>
                     <p className="text-text-muted text-[10px] md:text-xs font-bold uppercase tracking-widest opacity-60">Manage offers and promo codes</p>
                 </div>
                 <button
@@ -182,33 +182,33 @@ export default function Coupons() {
                         setEditingCoupon(null);
                         setIsModalOpen(true);
                     }}
-                    className="flex items-center justify-center gap-2 bg-primary text-black px-6 py-3 rounded-full font-black text-xs uppercase tracking-widest shadow-xl shadow-primary/10 hover:shadow-primary/20 hover:scale-[1.02] active:scale-[0.98] transition-all cursor-pointer w-full md:w-auto"
+                    className="flex items-center justify-center gap-2 bg-primary text-black px-5 py-2.5 rounded-full font-black text-[10px] uppercase tracking-widest shadow-xl shadow-primary/10 hover:shadow-primary/20 hover:scale-[1.02] active:scale-[0.98] transition-all cursor-pointer w-full md:w-auto"
                 >
-                    <Plus size={16} strokeWidth={3} />
+                    <Plus size={14} strokeWidth={3} />
                     Create Campaign
                 </button>
             </div>
 
             {/* Coupons Grid */}
             {loading ? (
-                <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6">
+                <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
                     {[...Array(3)].map((_, i) => (
-                        <div key={i} className="bg-surface h-56 rounded-[2rem] border border-white/5 animate-pulse"></div>
+                        <div key={i} className="bg-surface h-56 rounded-2xl border border-white/5 animate-pulse"></div>
                     ))}
                 </div>
             ) : filteredCoupons.length === 0 ? (
-                <div className="flex flex-col items-center justify-center py-20 bg-surface rounded-[2.5rem] border border-border-subtle space-y-4 shadow-2xl relative overflow-hidden">
+                <div className="flex flex-col items-center justify-center py-12 bg-surface rounded-2xl border border-border-subtle space-y-3 shadow-2xl relative overflow-hidden">
                     <div className="absolute top-0 left-0 w-1 h-full bg-primary opacity-20"></div>
-                    <div className="size-20 rounded-full bg-surface-light flex items-center justify-center text-text-muted">
-                        <Ticket size={40} strokeWidth={1.5} />
+                    <div className="size-16 rounded-full bg-surface-light flex items-center justify-center text-text-muted">
+                        <Ticket size={32} strokeWidth={1.5} />
                     </div>
                     <div className="text-center">
-                        <h3 className="text-xl font-black text-text-main uppercase tracking-tight">No Active Campaigns</h3>
-                        <p className="text-text-muted text-sm max-w-xs mx-auto italic">Start a new discount offer to boost your sales velocity.</p>
+                        <h3 className="text-lg font-black text-text-main uppercase tracking-tight">No Active Campaigns</h3>
+                        <p className="text-text-muted text-xs max-w-xs mx-auto italic">Start a new discount offer to boost your sales velocity.</p>
                     </div>
                 </div>
             ) : (
-                <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6 pb-10">
+                <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4 pb-10">
                     {filteredCoupons.map((coupon) => (
                         <CouponCard
                             key={coupon.id}
@@ -249,17 +249,17 @@ function CouponCard({ coupon, onDelete, onEdit, onToggle, onRestart }: { coupon:
     const isFreeItem = coupon.type === 'free_item';
 
     return (
-        <div className={`group relative bg-surface border rounded-[2rem] p-6 transition-all duration-300 hover:border-primary/40 flex flex-col gap-5 overflow-hidden shadow-2xl ${!coupon.isActive ? 'border-border-subtle opacity-70 grayscale' : 'border-border-subtle'}`}>
+        <div className={`group relative bg-surface border rounded-2xl p-4 transition-all duration-300 hover:border-primary/40 flex flex-col gap-3.5 overflow-hidden shadow-2xl ${!coupon.isActive ? 'border-border-subtle opacity-70 grayscale' : 'border-border-subtle'}`}>
             {/* Design accents */}
             <div className={`absolute -top-10 -right-10 size-40 blur-[100px] opacity-10 pointer-events-none ${isFreeItem ? 'bg-orange-500' : 'bg-primary'}`}></div>
 
             <div className="flex justify-between items-start z-10">
-                <div className="space-y-1.5">
-                    <div className="flex items-center gap-3">
-                        <h3 className="text-2xl font-black text-text-main tracking-[0.2em] uppercase font-mono">{coupon.code}</h3>
-                        {!coupon.isActive && <span className="text-[8px] bg-red-500/10 text-red-500 px-2 py-0.5 rounded-lg border border-red-500/20 font-black uppercase">PAUSED</span>}
+                <div className="space-y-1">
+                    <div className="flex items-center gap-2">
+                        <h3 className="text-xl font-black text-text-main tracking-[0.2em] uppercase font-mono">{coupon.code}</h3>
+                        {!coupon.isActive && <span className="text-[7px] bg-red-500/10 text-red-500 px-1.5 py-0.5 rounded-lg border border-red-500/20 font-black uppercase">PAUSED</span>}
                     </div>
-                    <div className={`text-[10px] font-black uppercase tracking-widest px-3 py-1 rounded-full border border-border-subtle inline-block ${isFreeItem ? 'text-orange-500 bg-orange-500/5' : 'text-primary bg-primary/5'}`}>
+                    <div className={`text-[8px] font-black uppercase tracking-widest px-2.5 py-0.5 rounded-full border border-border-subtle inline-block ${isFreeItem ? 'text-orange-500 bg-orange-500/5' : 'text-primary bg-primary/5'}`}>
                         {isFreeItem ? 'BOGO / GIFT Reward' : `${coupon.type === 'percentage' ? coupon.value + '%' : coupon.value} Discount`}
                     </div>
                     {/* Branch Label */}
@@ -279,21 +279,21 @@ function CouponCard({ coupon, onDelete, onEdit, onToggle, onRestart }: { coupon:
                         )}
                     </div>
                 </div>
-                <div className="flex items-center gap-2">
-                    <button onClick={() => onRestart(coupon.id)} title="Restart Campaign" className="size-8 rounded-xl bg-orange-500/5 border border-orange-500/10 hover:bg-orange-500/20 text-orange-500 transition-all cursor-pointer flex items-center justify-center">
-                        <RotateCcw size={14} />
+                <div className="flex items-center gap-1.5">
+                    <button onClick={() => onRestart(coupon.id)} title="Restart Campaign" className="size-7 rounded-lg bg-orange-500/5 border border-orange-500/10 hover:bg-orange-500/20 text-orange-500 transition-all cursor-pointer flex items-center justify-center">
+                        <RotateCcw size={12} />
                     </button>
-                    <button onClick={() => onEdit(coupon)} className="size-8 rounded-xl bg-surface-lighter border border-border-subtle hover:bg-surface-light hover:text-primary transition-all cursor-pointer flex items-center justify-center">
-                        <Edit2 size={14} />
+                    <button onClick={() => onEdit(coupon)} className="size-7 rounded-lg bg-surface-lighter border border-border-subtle hover:bg-surface-light hover:text-primary transition-all cursor-pointer flex items-center justify-center">
+                        <Edit2 size={12} />
                     </button>
-                    <button onClick={() => onDelete(coupon.id)} className="size-8 rounded-xl bg-surface-lighter border border-border-subtle hover:bg-red-500/10 hover:text-red-500 transition-all cursor-pointer flex items-center justify-center">
-                        <Trash2 size={14} />
+                    <button onClick={() => onDelete(coupon.id)} className="size-7 rounded-lg bg-surface-lighter border border-border-subtle hover:bg-red-500/10 hover:text-red-500 transition-all cursor-pointer flex items-center justify-center">
+                        <Trash2 size={12} />
                     </button>
                 </div>
             </div>
 
-            <div className="space-y-4 flex-1 z-10">
-                <div className="p-4 bg-surface-lighter rounded-2xl border border-border-subtle relative overflow-hidden group/info shadow-sm">
+            <div className="space-y-3 flex-1 z-10">
+                <div className="p-3 bg-surface-lighter rounded-xl border border-border-subtle relative overflow-hidden group/info shadow-sm">
                     <div className="absolute top-0 left-0 w-1 h-full bg-text-main opacity-5 group-hover/info:opacity-20 transition-opacity"></div>
                     <p className="text-xs text-text-muted leading-relaxed font-medium italic">
                         {isFreeItem
@@ -304,37 +304,37 @@ function CouponCard({ coupon, onDelete, onEdit, onToggle, onRestart }: { coupon:
                 </div>
 
                 {isFreeItem && coupon.freeItems && (
-                    <div className="flex flex-wrap gap-2.5 pt-1">
+                    <div className="flex flex-wrap gap-2 pt-1">
                         {coupon.freeItems.map((item, idx) => (
-                            <div key={idx} title={item.title} className="size-10 rounded-xl border border-white/10 overflow-hidden bg-dark shadow-lg ring-2 ring-transparent hover:ring-primary/40 transition-all">
+                            <div key={idx} title={item.title} className="size-8 rounded-lg border border-white/10 overflow-hidden bg-dark shadow-lg ring-2 ring-transparent hover:ring-primary/40 transition-all">
                                 <img src={item.imageUrl} alt={item.title} className="w-full h-full object-cover" />
                             </div>
                         ))}
                     </div>
                 )}
 
-                <div className="grid grid-cols-2 gap-4 mt-2">
-                    <div className="bg-surface-lighter p-3 rounded-2xl border border-border-subtle shadow-sm">
-                        <span className="text-[8px] text-text-muted font-black uppercase tracking-widest block mb-1">Total Redeemed</span>
-                        <div className="flex items-end gap-1.5">
-                            <span className="text-lg font-black text-text-main leading-none">{coupon.usedCount}</span>
-                            <span className="text-[10px] text-text-muted/60 font-black leading-none mb-0.5">/ {coupon.usageLimit}</span>
+                <div className="grid grid-cols-2 gap-3 mt-1">
+                    <div className="bg-surface-lighter p-2.5 rounded-xl border border-border-subtle shadow-sm">
+                        <span className="text-[7px] text-text-muted font-black uppercase tracking-widest block mb-0.5">Total Redeemed</span>
+                        <div className="flex items-end gap-1">
+                            <span className="text-base font-black text-text-main leading-none">{coupon.usedCount}</span>
+                            <span className="text-[9px] text-text-muted/60 font-black leading-none mb-0.5">/ {coupon.usageLimit}</span>
                         </div>
                     </div>
-                    <div className="bg-surface-lighter p-3 rounded-2xl border border-border-subtle shadow-sm">
-                        <span className="text-[8px] text-text-muted font-black uppercase tracking-widest block mb-1">Status</span>
-                        <div className="flex items-center gap-1.5">
-                            <span className={`text-sm ${coupon.isActive ? 'text-green-500' : 'text-red-500'}`}>
-                                {coupon.isActive ? <CheckCircle2 size={16} /> : <PauseCircle size={16} />}
+                    <div className="bg-surface-lighter p-2.5 rounded-xl border border-border-subtle shadow-sm">
+                        <span className="text-[7px] text-text-muted font-black uppercase tracking-widest block mb-0.5">Status</span>
+                        <div className="flex items-center gap-1">
+                            <span className={`text-xs ${coupon.isActive ? 'text-green-500' : 'text-red-500'}`}>
+                                {coupon.isActive ? <CheckCircle2 size={13} /> : <PauseCircle size={13} />}
                             </span>
-                            <span className="text-[10px] font-black text-text-main uppercase tracking-widest">{coupon.isActive ? 'Active' : 'Offline'}</span>
+                            <span className="text-[9px] font-black text-text-main uppercase tracking-widest">{coupon.isActive ? 'Active' : 'Offline'}</span>
                         </div>
                     </div>
                 </div>
             </div>
 
-            <div className="pt-5 border-t border-border-subtle flex items-center justify-between z-10">
-                <div className="flex items-center gap-3 group/toggle">
+            <div className="pt-3 border-t border-border-subtle flex items-center justify-between z-10">
+                <div className="flex items-center gap-2 group/toggle">
                     <label className="relative inline-flex items-center cursor-pointer">
                         <input
                             type="checkbox"
@@ -342,15 +342,15 @@ function CouponCard({ coupon, onDelete, onEdit, onToggle, onRestart }: { coupon:
                             checked={coupon.isActive}
                             onChange={() => onToggle(coupon.id, coupon.isActive)}
                         />
-                        <div className="w-9 h-5 bg-surface-lighter rounded-full peer peer-checked:bg-primary/20 transition-all border border-border-subtle peer-checked:border-primary/30 after:content-[''] after:absolute after:top-[4px] after:left-[4px] after:size-3 after:bg-gray-400 dark:after:bg-gray-600 after:rounded-full after:transition-all peer-checked:after:translate-x-4 peer-checked:after:bg-primary"></div>
+                        <div className="w-8 h-4.5 bg-surface-lighter rounded-full peer peer-checked:bg-primary/20 transition-all border border-border-subtle peer-checked:border-primary/30 after:content-[''] after:absolute after:top-[3px] after:left-[3px] after:size-2.5 after:bg-gray-400 dark:after:bg-gray-600 after:rounded-full after:transition-all peer-checked:after:translate-x-3.5 peer-checked:after:bg-primary"></div>
                     </label>
-                    <span className={`text-[9px] font-black uppercase tracking-widest ${coupon.isActive ? 'text-primary' : 'text-text-muted italic'}`}>
-                        {coupon.isActive ? 'Live Mode' : 'Campaign Paused'}
+                    <span className={`text-[8px] font-black uppercase tracking-widest ${coupon.isActive ? 'text-primary' : 'text-text-muted italic'}`}>
+                        {coupon.isActive ? 'Live' : 'Paused'}
                     </span>
                 </div>
-                <div className="flex items-center gap-2 px-3 py-1.5 bg-primary/5 rounded-full border border-primary/20 shadow-sm">
-                    <CheckCircle2 size={12} className="text-primary" />
-                    <span className="text-[9px] font-black text-primary uppercase tracking-widest">Verified Offer</span>
+                <div className="flex items-center gap-1.5 px-2.5 py-1 bg-primary/5 rounded-full border border-primary/20 shadow-sm">
+                    <CheckCircle2 size={10} className="text-primary" />
+                    <span className="text-[8px] font-black text-primary uppercase tracking-widest">Verified</span>
                 </div>
             </div>
         </div>
@@ -437,30 +437,30 @@ function CouponModal({ editingCoupon, onClose }: { editingCoupon: any, onClose: 
     return (
         <div className="fixed inset-0 z-[150] flex items-center justify-center p-4">
             <div className="absolute inset-0 bg-black/60 backdrop-blur-xl" onClick={onClose}></div>
-            <div className="relative bg-surface border border-border-subtle w-full max-w-xl rounded-[2.5rem] p-6 md:p-10 shadow-2xl overflow-hidden animate-in zoom-in-95 duration-300">
+            <div className="relative bg-surface border border-border-subtle w-full max-w-xl rounded-2xl p-5 md:p-8 shadow-2xl overflow-hidden animate-in zoom-in-95 duration-300">
                 {/* Modal Glow */}
                 <div className="absolute top-0 left-1/2 -translate-x-1/2 w-40 h-1 bg-primary blur-xl opacity-30"></div>
 
-                <h2 className="text-xl md:text-2xl font-black text-text-main uppercase tracking-tighter mb-8 bg-gradient-to-r from-primary to-text-main bg-clip-text text-transparent">
+                <h2 className="text-lg md:text-xl font-black text-text-main uppercase tracking-tighter mb-6 bg-gradient-to-r from-primary to-text-main bg-clip-text text-transparent">
                     {editingCoupon ? 'Edit Campaign' : 'New Campaign'}
                 </h2>
 
-                <form onSubmit={handleSubmit} className="space-y-6">
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-                        <div className="space-y-2.5">
+                <form onSubmit={handleSubmit} className="space-y-4">
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        <div className="space-y-1.5">
                             <label className="text-[10px] font-black text-text-muted uppercase tracking-widest ml-1">Promo Code</label>
                             <input
                                 required
-                                className="w-full bg-surface-lighter border border-border-subtle rounded-2xl py-4 px-5 text-text-main font-mono font-black text-lg focus:ring-2 focus:ring-primary/50 focus:border-primary/50 outline-none transition-all placeholder:text-text-muted/30"
+                                className="w-full bg-surface-lighter border border-border-subtle rounded-xl py-2.5 px-4 text-text-main font-mono font-black text-base focus:ring-2 focus:ring-primary/50 focus:border-primary/50 outline-none transition-all placeholder:text-text-muted/30"
                                 value={formData.code}
                                 onChange={e => setFormData({ ...formData, code: e.target.value })}
                                 placeholder="SUPERSAVE"
                             />
                         </div>
-                        <div className="space-y-2.5">
+                        <div className="space-y-1.5">
                             <label className="text-[10px] font-black text-text-muted uppercase tracking-widest ml-1">Offer Type</label>
                             <select
-                                className="w-full bg-surface-lighter border border-border-subtle rounded-2xl py-4 px-5 text-text-main font-black text-xs uppercase tracking-widest focus:ring-2 focus:ring-primary/50 focus:border-primary/50 outline-none transition-all appearance-none cursor-pointer"
+                                className="w-full bg-surface-lighter border border-border-subtle rounded-xl py-2.5 px-4 text-text-main font-black text-[10px] uppercase tracking-widest focus:ring-2 focus:ring-primary/50 focus:border-primary/50 outline-none transition-all appearance-none cursor-pointer"
                                 value={formData.type}
                                 onChange={e => setFormData({ ...formData, type: e.target.value as any })}
                             >
@@ -472,7 +472,7 @@ function CouponModal({ editingCoupon, onClose }: { editingCoupon: any, onClose: 
                     </div>
 
                     {/* Branch Selection - Moved Up */}
-                    <div className="space-y-4 p-5 bg-surface-lighter rounded-3xl border border-border-subtle">
+                    <div className="space-y-3 p-4 bg-surface-lighter rounded-2xl border border-border-subtle">
                         {isSuperAdmin && (
                             <div className="flex items-center justify-between">
                                 <div className="flex flex-col gap-0.5">
@@ -496,7 +496,7 @@ function CouponModal({ editingCoupon, onClose }: { editingCoupon: any, onClose: 
                                 <label className="text-[10px] font-black text-text-muted uppercase tracking-widest ml-1">Target Branches</label>
                                 <div className="grid grid-cols-2 gap-2 mt-1 max-h-40 overflow-y-auto no-scrollbar p-1">
                                     {branches.map(b => (
-                                        <label key={b.id} className={`flex items-center gap-2 p-3 bg-surface border rounded-2xl cursor-pointer hover:border-primary/50 transition-all ${formData.branchIds.includes(b.id) ? 'border-primary bg-primary/5' : 'border-border-subtle'} `}>
+                                        <label key={b.id} className={`flex items-center gap-2 p-2 bg-surface border rounded-xl cursor-pointer hover:border-primary/50 transition-all ${formData.branchIds.includes(b.id) ? 'border-primary bg-primary/5' : 'border-border-subtle'} `}>
                                             <input
                                                 type="checkbox"
                                                 className="sr-only"
@@ -520,11 +520,11 @@ function CouponModal({ editingCoupon, onClose }: { editingCoupon: any, onClose: 
                     </div>
 
                     {formData.type === 'free_item' ? (
-                        <div className="space-y-5 bg-surface-light p-5 md:p-6 rounded-[2rem] border border-border-subtle shadow-inner">
-                            <div className="space-y-3">
+                        <div className="space-y-4 bg-surface-light p-4 md:p-5 rounded-2xl border border-border-subtle shadow-inner">
+                            <div className="space-y-2">
                                 <label className="text-[10px] font-black text-text-muted uppercase tracking-widest ml-1">Add Free Items</label>
                                 <select
-                                    className="w-full bg-surface border border-border-subtle rounded-2xl py-4 px-5 text-text-main text-xs font-black uppercase tracking-widest focus:ring-2 focus:ring-primary/50 outline-none transition-all appearance-none cursor-pointer"
+                                    className="w-full bg-surface border border-border-subtle rounded-xl py-3 px-4 text-text-main text-[10px] font-black uppercase tracking-widest focus:ring-2 focus:ring-primary/50 outline-none transition-all appearance-none cursor-pointer"
                                     onChange={e => {
                                         const p = products.find(prod => prod.id === e.target.value);
                                         if (p) {
@@ -553,15 +553,15 @@ function CouponModal({ editingCoupon, onClose }: { editingCoupon: any, onClose: 
                             </div>
 
                             {selectedProductForVariant && (
-                                <div className="space-y-3 p-4 bg-primary/5 rounded-2xl border border-primary/20 animate-in slide-in-from-top-2">
-                                    <div className="flex justify-between items-center mb-1">
+                                <div className="space-y-2 p-3 bg-primary/5 rounded-xl border border-primary/20 animate-in slide-in-from-top-2">
+                                    <div className="flex justify-between items-center mb-0.5">
                                         <label className="text-[10px] font-black text-primary uppercase tracking-widest ml-1">Select Variant</label>
                                         <button onClick={() => setSelectedProductForVariant(null)} className="text-text-muted hover:text-text-main transition-colors">
-                                            <X size={14} />
+                                            <X size={12} />
                                         </button>
                                     </div>
                                     <select
-                                        className="w-full bg-surface border border-primary/30 rounded-2xl py-4 px-5 text-text-main text-xs font-black uppercase tracking-widest focus:ring-2 focus:ring-primary/50 outline-none transition-all appearance-none cursor-pointer"
+                                        className="w-full bg-surface border border-primary/30 rounded-xl py-3 px-4 text-text-main text-[10px] font-black uppercase tracking-widest focus:ring-2 focus:ring-primary/50 outline-none transition-all appearance-none cursor-pointer"
                                         onChange={e => {
                                             const v = selectedProductForVariant.variants.find((varnt: any) => varnt.id === e.target.value);
                                             if (v) {
@@ -590,11 +590,11 @@ function CouponModal({ editingCoupon, onClose }: { editingCoupon: any, onClose: 
                                 </div>
                             )}
 
-                            <div className="space-y-2 max-h-40 overflow-y-auto no-scrollbar pr-1">
+                            <div className="space-y-1.5 max-h-40 overflow-y-auto no-scrollbar pr-1">
                                 {formData.freeItems.map((item: any, idx: number) => (
-                                    <div key={item.id} className="flex items-center justify-between bg-surface p-3 rounded-2xl border border-border-subtle group hover:border-primary/20 transition-all shadow-sm">
-                                        <div className="flex items-center gap-3">
-                                            <div className="size-10 rounded-xl border border-border-subtle overflow-hidden bg-black shadow-lg">
+                                    <div key={item.id} className="flex items-center justify-between bg-surface p-2 rounded-xl border border-border-subtle group hover:border-primary/20 transition-all shadow-sm">
+                                        <div className="flex items-center gap-2">
+                                            <div className="size-8 rounded-lg border border-border-subtle overflow-hidden bg-black shadow-lg">
                                                 <img src={item.imageUrl} alt={item.title} className="w-full h-full object-cover" />
                                             </div>
                                             <div className="flex flex-col">
@@ -605,9 +605,9 @@ function CouponModal({ editingCoupon, onClose }: { editingCoupon: any, onClose: 
                                         <button
                                             type="button"
                                             onClick={() => setFormData({ ...formData, freeItems: formData.freeItems.filter((_: any, i: number) => i !== idx) })}
-                                            className="size-8 rounded-xl bg-surface-lighter text-text-muted hover:text-red-500 transition-all cursor-pointer flex items-center justify-center border border-border-subtle hover:border-red-500/30"
+                                            className="size-7 rounded-lg bg-surface-lighter text-text-muted hover:text-red-500 transition-all cursor-pointer flex items-center justify-center border border-border-subtle hover:border-red-500/30"
                                         >
-                                            <X size={14} />
+                                            <X size={12} />
                                         </button>
                                     </div>
                                 ))}
@@ -619,16 +619,16 @@ function CouponModal({ editingCoupon, onClose }: { editingCoupon: any, onClose: 
                             </div>
                         </div>
                     ) : (
-                        <div className="space-y-2.5">
+                        <div className="space-y-1.5">
                             <label className="text-[10px] font-black text-text-muted uppercase tracking-widest ml-1">Discount Amount</label>
                             <div className="relative">
-                                <span className="absolute left-5 top-1/2 -translate-y-1/2 text-primary font-black text-lg">
+                                <span className="absolute left-4 top-1/2 -translate-y-1/2 text-primary font-black text-base">
                                     {formData.type === 'percentage' ? '%' : ''}
                                 </span>
                                 <input
                                     required
                                     type="number"
-                                    className="w-full bg-surface-lighter border border-border-subtle rounded-2xl py-4 pl-12 pr-5 text-text-main font-black text-lg focus:ring-2 focus:ring-primary/50 outline-none transition-all placeholder:text-text-muted/30"
+                                    className="w-full bg-surface-lighter border border-border-subtle rounded-xl py-3 pl-10 pr-4 text-text-main font-black text-base focus:ring-2 focus:ring-primary/50 outline-none transition-all placeholder:text-text-muted/30"
                                     value={formData.value}
                                     onChange={e => setFormData({ ...formData, value: parseFloat(e.target.value) })}
                                 />
@@ -636,33 +636,33 @@ function CouponModal({ editingCoupon, onClose }: { editingCoupon: any, onClose: 
                         </div>
                     )}
 
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-                        <div className="space-y-2.5">
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        <div className="space-y-1.5">
                             <label className="text-[10px] font-black text-text-muted uppercase tracking-widest ml-1">Min Order Amount</label>
                             <input
                                 required
                                 type="number"
-                                className="w-full bg-surface-lighter border border-border-subtle rounded-2xl py-4 px-5 text-text-main font-black text-lg focus:ring-2 focus:ring-primary/50 outline-none transition-all"
+                                className="w-full bg-surface-lighter border border-border-subtle rounded-xl py-3 px-4 text-text-main font-black text-base focus:ring-2 focus:ring-primary/50 outline-none transition-all"
                                 value={formData.minOrderAmount}
                                 onChange={e => setFormData({ ...formData, minOrderAmount: parseFloat(e.target.value) })}
                             />
                         </div>
-                        <div className="space-y-2.5">
+                        <div className="space-y-1.5">
                             <label className="text-[10px] font-black text-text-muted uppercase tracking-widest ml-1">Usage Limit</label>
                             <input
                                 required
                                 type="number"
-                                className="w-full bg-surface-lighter border border-border-subtle rounded-2xl py-4 px-5 text-text-main font-black text-lg focus:ring-2 focus:ring-primary/50 outline-none transition-all"
+                                className="w-full bg-surface-lighter border border-border-subtle rounded-xl py-3 px-4 text-text-main font-black text-base focus:ring-2 focus:ring-primary/50 outline-none transition-all"
                                 value={formData.usageLimit}
                                 onChange={e => setFormData({ ...formData, usageLimit: parseInt(e.target.value) })}
                             />
                         </div>
                     </div>
 
-                    <div className="flex flex-col md:flex-row gap-4 pt-6">
-                        <button type="button" onClick={onClose} className="flex-1 py-4.5 rounded-full border border-border-subtle text-text-muted font-black hover:bg-surface-lighter transition-all uppercase tracking-[0.2em] text-[10px] order-2 md:order-1 outline-none cursor-pointer">Cancel</button>
-                        <button type="submit" disabled={loading} className="flex-[1.5] py-4.5 bg-primary text-black font-black rounded-full shadow-[0_0_30px_rgba(var(--primary-rgb),0.2)] hover:shadow-primary/20 hover:scale-[1.02] active:scale-[0.98] transition-all uppercase tracking-[0.2em] text-[10px] flex items-center justify-center gap-3 order-1 md:order-2 outline-none cursor-pointer">
-                            {loading ? <div className="size-4 border-2 border-black/30 border-t-black rounded-full animate-spin"></div> : <Zap size={16} strokeWidth={3} />}
+                    <div className="flex flex-col md:flex-row gap-3 pt-4">
+                        <button type="button" onClick={onClose} className="flex-1 py-3 rounded-full border border-border-subtle text-text-muted font-black hover:bg-surface-lighter transition-all uppercase tracking-[0.2em] text-[9px] order-2 md:order-1 outline-none cursor-pointer">Cancel</button>
+                        <button type="submit" disabled={loading} className="flex-[1.5] py-3 bg-primary text-black font-black rounded-full shadow-[0_0_30px_rgba(var(--primary-rgb),0.2)] hover:shadow-primary/20 hover:scale-[1.02] active:scale-[0.98] transition-all uppercase tracking-[0.2em] text-[9px] flex items-center justify-center gap-2.5 order-1 md:order-2 outline-none cursor-pointer">
+                            {loading ? <div className="size-3.5 border-2 border-black/30 border-t-black rounded-full animate-spin"></div> : <Zap size={14} strokeWidth={3} />}
                             {editingCoupon ? 'Update Campaign' : 'Create Campaign'}
                         </button>
                     </div>
