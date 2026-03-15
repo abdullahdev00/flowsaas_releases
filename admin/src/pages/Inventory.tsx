@@ -14,8 +14,12 @@ import {
 import { useSearch } from '../context/SearchContext';
 import { useAuth } from '../context/AuthContext';
 import ConfirmationModal from '../components/ui/ConfirmationModal';
-import { ChevronDown, PlusSquare, Edit2, Trash2, X, Package, Globe, Store, CheckCircle2 } from 'lucide-react';
+import { ChevronDown, PlusSquare, Edit2, Trash2, X, Package, Globe, Store, CheckCircle2, History } from 'lucide-react';
 import { useMenuStore } from '../store/useMenuStore';
+import { logInventoryTransaction, type InventoryLog } from '../utils/inventory_control';
+import InventoryHistoryModal from '../components/inventory/InventoryHistoryModal';
+import StockAdjustModal from '../components/inventory/StockAdjustModal';
+import { useConfig } from '../context/ConfigContext';
 
 interface InventoryItem {
     id: string;
@@ -48,6 +52,11 @@ export default function Inventory() {
     const [isModalOpen, setIsModalOpen] = useState(false);
     const [editingItem, setEditingItem] = useState<InventoryItem | null>(null);
     const [statusFilter, setStatusFilter] = useState('All');
+    const [isHistoryOpen, setIsHistoryOpen] = useState(false);
+    const [historySearchTerm, setHistorySearchTerm] = useState('');
+    const [stockAdjustItem, setStockAdjustItem] = useState<InventoryItem | null>(null);
+    const { user, name: userName } = useAuth();
+    const { settings } = useConfig();
 
     // Helper to safely convert Firebase Timestamp to Date (handles serialized objects from cache)
     const safeToDate = (timestamp: any): Date | null => {
@@ -164,7 +173,6 @@ export default function Inventory() {
                 // 1. Prepare Primary Update
                 const primaryData: any = {
                     ...baseData,
-                    quantity: Number(formData.quantity),
                     minStock: Number(formData.minStock),
                     alertDays: Number(formData.alertDays),
                     unitCost: Number(formData.unitCost),
@@ -174,8 +182,7 @@ export default function Inventory() {
                     branchId: formData.showOnAllBranches ? 'all' : (formData.branchIds[0] || editingItem.branchId)
                 };
 
-                primaryData.stockIn = editingItem.stockIn || Number(formData.quantity);
-                primaryData.stockOut = editingItem.stockOut || 0;
+                const historyRef = collection(db, 'inventory_history');
 
                 batch.update(doc(db, 'inventory', editingItem.id), primaryData);
 
@@ -191,8 +198,8 @@ export default function Inventory() {
 
                         const bData: any = {
                             ...formData,
-                            // Use overrides or fallback to current form values
-                            quantity: override.quantity !== undefined ? Number(override.quantity) : (sibling ? sibling.quantity : Number(formData.quantity)),
+                            // Quantity is maintained from sibling instead of override since quantity edits are disabled during edit mode
+                            quantity: sibling ? sibling.quantity : 0,
                             minStock: override.minStock !== undefined ? Number(override.minStock) : Number(formData.minStock),
                             unitCost: override.unitCost !== undefined ? Number(override.unitCost) : Number(formData.unitCost),
                             alertDays: override.alertDays !== undefined ? Number(override.alertDays) : Number(formData.alertDays),
@@ -210,9 +217,26 @@ export default function Inventory() {
                             // Create new sibling if it doesn't exist but branch is selected
                             const newRef = doc(collection(db, 'inventory'));
                             bData.createdAt = Timestamp.now();
-                            bData.stockIn = bData.quantity;
+                            bData.stockIn = 0;
                             bData.stockOut = 0;
                             batch.set(newRef, bData);
+
+                            // Log new sibling creation
+                            const newSiblingLog: InventoryLog = {
+                                itemId: newRef.id,
+                                itemName: bData.name,
+                                type: 'add',
+                                quantity: 0,
+                                previousQuantity: 0,
+                                newQuantity: 0,
+                                timestamp: new Date(),
+                                branchId: bId,
+                                userId: user?.uid,
+                                userName: userName || user?.displayName || user?.email?.split('@')[0],
+                                notes: 'New asset established via bulk propagation',
+                                businessDate: settings?.businessDate || new Date().toISOString().split('T')[0]
+                            };
+                            batch.set(doc(historyRef), newSiblingLog);
                         }
                     });
                 }
@@ -255,6 +279,24 @@ export default function Inventory() {
                             stockIn: Number(bQty),
                             stockOut: 0
                         });
+
+                        // Log history for each branch item
+                        const historyRef = collection(db, 'inventory_history');
+                        const siblingLog: InventoryLog = {
+                            itemId: newRef.id,
+                            itemName: baseData.name,
+                            type: 'add',
+                            quantity: Number(bQty),
+                            previousQuantity: 0,
+                            newQuantity: Number(bQty),
+                            timestamp: new Date(),
+                            branchId: bId,
+                            userId: user?.uid,
+                            userName: userName || user?.displayName || user?.email?.split('@')[0],
+                            notes: 'Initial stock registration (Bulk)',
+                            businessDate: settings?.businessDate || new Date().toISOString().split('T')[0]
+                        };
+                        batch.set(doc(historyRef), siblingLog);
                     });
                     await batch.commit();
                 } else {
@@ -276,7 +318,22 @@ export default function Inventory() {
                         stockIn: Number(formData.quantity),
                         stockOut: 0
                     };
-                    await addDoc(collection(db, 'inventory'), data);
+                    const newDoc = await addDoc(collection(db, 'inventory'), data);
+
+                    // Log history
+                    await logInventoryTransaction({
+                        itemId: newDoc.id,
+                        itemName: formData.name,
+                        type: 'add',
+                        quantity: Number(formData.quantity),
+                        previousQuantity: 0,
+                        newQuantity: Number(formData.quantity),
+                        branchId: data.branchId,
+                        userId: user?.uid,
+                        userName: userName || user?.displayName || user?.email?.split('@')[0],
+                        notes: 'Initial stock registration',
+                        businessDate: settings?.businessDate || new Date().toISOString().split('T')[0]
+                    });
                 }
             }
             setIsModalOpen(false);
@@ -341,6 +398,18 @@ export default function Inventory() {
                         </select>
                         <ChevronDown className="absolute right-4 top-1/2 -translate-y-1/2 text-text-muted pointer-events-none w-5 h-5 opacity-50" />
                     </div>
+                    
+                    <button
+                        onClick={() => {
+                            setHistorySearchTerm('');
+                            setIsHistoryOpen(true);
+                        }}
+                        className="px-6 py-4 bg-surface-light border border-border-subtle text-text-main rounded-full text-xs font-black uppercase tracking-widest hover:border-primary/50 transition-all shadow-xl cursor-pointer flex items-center gap-2 w-full sm:w-auto justify-center"
+                    >
+                        <History className="w-5 h-5" />
+                        Inventory History
+                    </button>
+
                     <button
                         onClick={() => { resetForm(); setIsModalOpen(true); }}
                         className="px-6 py-4 bg-primary text-black rounded-full text-xs font-black uppercase tracking-widest hover:scale-[1.02] active:scale-[0.98] transition-all shadow-xl shadow-primary/10 cursor-pointer flex items-center gap-2 w-full sm:w-auto justify-center"
@@ -477,6 +546,23 @@ export default function Inventory() {
                                                         <Edit2 className="w-5 h-5" />
                                                     </button>
                                                     <button
+                                                        onClick={() => setStockAdjustItem(item)}
+                                                        className="size-9 rounded-full border border-border-subtle hover:border-green-500/30 hover:bg-green-500/10 text-text-muted hover:text-green-500 transition-all flex items-center justify-center cursor-pointer"
+                                                        title="Adjust Stock (+/-)"
+                                                    >
+                                                        <PlusSquare className="w-5 h-5" />
+                                                    </button>
+                                                    <button
+                                                        onClick={() => {
+                                                            setHistorySearchTerm(item.name);
+                                                            setIsHistoryOpen(true);
+                                                        }}
+                                                        className="size-9 rounded-full border border-border-subtle hover:border-blue-500/30 hover:bg-blue-500/10 text-text-muted hover:text-blue-500 transition-all flex items-center justify-center cursor-pointer"
+                                                        title="View History"
+                                                    >
+                                                        <History className="w-5 h-5" />
+                                                    </button>
+                                                    <button
                                                         onClick={() => setConfirmAction({ isOpen: true, itemId: item.id })}
                                                         className="size-9 rounded-full border border-border-subtle hover:border-red-500/30 hover:bg-red-500/10 text-text-muted hover:text-red-500 transition-all flex items-center justify-center cursor-pointer"
                                                     >
@@ -560,8 +646,25 @@ export default function Inventory() {
                                                 <Edit2 className="w-4 h-4" />
                                             </button>
                                             <button
+                                                onClick={() => setStockAdjustItem(item)}
+                                                className="size-8 rounded-full border border-border-subtle bg-surface-light text-text-muted flex items-center justify-center hover:text-green-500 hover:border-green-500/30 transition-all cursor-pointer"
+                                                title="Adjust Stock (+/-)"
+                                            >
+                                                <PlusSquare className="w-4 h-4" />
+                                            </button>
+                                            <button
+                                                onClick={() => {
+                                                    setHistorySearchTerm(item.name);
+                                                    setIsHistoryOpen(true);
+                                                }}
+                                                className="size-8 rounded-full border border-border-subtle bg-surface-light text-text-muted flex items-center justify-center hover:text-blue-500 hover:border-blue-500/30 transition-all"
+                                                title="View History"
+                                            >
+                                                <History className="w-4 h-4" />
+                                            </button>
+                                            <button
                                                 onClick={() => setConfirmAction({ isOpen: true, itemId: item.id })}
-                                                className="size-8 rounded-full border border-border-subtle bg-surface-light text-text-muted flex items-center justify-center"
+                                                className="size-8 rounded-full border border-border-subtle bg-surface-light text-text-muted flex items-center justify-center hover:text-red-500 hover:border-red-500/30 transition-all"
                                             >
                                                 <Trash2 className="w-4 h-4 text-red-500/70" />
                                             </button>
@@ -659,9 +762,11 @@ export default function Inventory() {
                                             <input
                                                 required
                                                 type="number"
-                                                className="w-full bg-surface-light border border-border-subtle rounded-2xl px-4 sm:px-6 py-3 sm:py-4 text-xs sm:text-sm text-text-main focus:outline-none focus:border-primary transition-all"
+                                                disabled={!!editingItem}
+                                                className={`w-full bg-surface-light border border-border-subtle rounded-2xl px-4 sm:px-6 py-3 sm:py-4 text-xs sm:text-sm text-text-main focus:outline-none focus:border-primary transition-all ${editingItem ? 'opacity-50 cursor-not-allowed' : ''}`}
                                                 value={formData.quantity}
                                                 onChange={e => setFormData({ ...formData, quantity: Number(e.target.value) })}
+                                                title={editingItem ? 'Use the ± Button on the item card to Adjust Stock' : ''}
                                             />
                                         </div>
                                         <div className="space-y-2">
@@ -809,8 +914,9 @@ export default function Inventory() {
                                                                     <div className="space-y-1.5">
                                                                         <label className="text-[8px] font-black text-text-muted uppercase tracking-widest">Quantity</label>
                                                                         <input
-                                                                            required
                                                                             type="number"
+                                                                            disabled={!!editingItem}
+                                                                            title={editingItem ? "Use Adjust Stock (+/-) for Quantity updates" : ''}
                                                                             placeholder="Enter Quantity"
                                                                             value={override.quantity !== undefined ? override.quantity : ''}
                                                                             onChange={(e) => setFormData({
@@ -820,7 +926,7 @@ export default function Inventory() {
                                                                                     [bId]: { ...override, quantity: e.target.value === '' ? undefined : Number(e.target.value) }
                                                                                 }
                                                                             })}
-                                                                            className="w-full bg-dark/40 border border-border-subtle rounded-xl py-2 px-3 text-xs outline-none focus:ring-1 focus:ring-primary/50"
+                                                                            className={`w-full bg-dark/40 border border-border-subtle rounded-xl py-2 px-3 text-xs outline-none focus:ring-1 focus:ring-primary/50 ${editingItem ? 'opacity-50 cursor-not-allowed' : ''}`}
                                                                         />
                                                                     </div>
                                                                     <div className="space-y-1.5">
@@ -915,6 +1021,21 @@ export default function Inventory() {
                 isLoading={isDeleting}
             />
 
+            {isHistoryOpen && (
+                <InventoryHistoryModal 
+                    isOpen={isHistoryOpen}
+                    onClose={() => setIsHistoryOpen(false)}
+                    activeBranchId={activeBranchId || 'all'}
+                    initialSearch={historySearchTerm}
+                />
+            )}
+            
+            <StockAdjustModal 
+                isOpen={!!stockAdjustItem}
+                onClose={() => setStockAdjustItem(null)}
+                item={stockAdjustItem}
+                activeBranchId={activeBranchId || 'all'}
+            />
         </div>
     );
 }

@@ -1,0 +1,218 @@
+import { useState, useEffect } from 'react';
+import { db } from '../../firebase';
+import { doc, increment, writeBatch } from 'firebase/firestore';
+import { X, ArrowUpRight, ArrowDownLeft } from 'lucide-react';
+import { logInventoryTransaction } from '../../utils/inventory_control';
+import { useAuth } from '../../context/AuthContext';
+import { useConfig } from '../../context/ConfigContext';
+
+interface StockAdjustModalProps {
+    isOpen: boolean;
+    onClose: () => void;
+    item: any | null;
+    activeBranchId: string;
+}
+
+export default function StockAdjustModal({ isOpen, onClose, item, activeBranchId }: StockAdjustModalProps) {
+    const { name: userName } = useAuth();
+    const { settings } = useConfig();
+    const [type, setType] = useState<'add' | 'deduct'>('add');
+    const [quantity, setQuantity] = useState<number | ''>('');
+    const [notes, setNotes] = useState('');
+    const [tag, setTag] = useState<'standard' | 'expiry_cleanup' | 'correction'>('standard');
+    const [isSaving, setIsSaving] = useState(false);
+
+    useEffect(() => {
+        if (!isOpen) {
+            setType('add');
+            setQuantity('');
+            setNotes('');
+            setTag('standard');
+            setIsSaving(false);
+        }
+    }, [isOpen]);
+
+    if (!isOpen || !item) return null;
+
+    const handleSubmit = async (e: React.FormEvent) => {
+        e.preventDefault();
+        const adjustedQuantity = Number(quantity);
+        if (!adjustedQuantity || adjustedQuantity <= 0) return;
+
+        setIsSaving(true);
+        try {
+            const delta = type === 'add' ? adjustedQuantity : -adjustedQuantity;
+            const newQuantity = (item.quantity || 0) + delta;
+            
+            const batch = writeBatch(db);
+            const itemRef = doc(db, 'inventory', item.id);
+            
+            const updateData: any = { quantity: increment(delta) };
+            if (type === 'add') {
+                updateData.stockIn = increment(adjustedQuantity);
+            } else {
+                updateData.stockOut = increment(adjustedQuantity);
+            }
+            batch.update(itemRef, updateData);
+
+            await batch.commit();
+
+            // Prepare Log Type
+            let transactionType = type as any;
+            if (tag !== 'standard') {
+                transactionType = tag;
+            }
+
+            // Log Transaction
+            await logInventoryTransaction({
+                itemId: item.id,
+                itemName: item.name,
+                type: transactionType,
+                quantity: delta,
+                previousQuantity: item.quantity || 0,
+                newQuantity: newQuantity,
+                branchId: activeBranchId || 'all',
+                userId: userName || 'Admin',
+                userName: userName || 'Admin',
+                notes: notes || (tag === 'expiry_cleanup' ? 'Expiry Cleanup' : tag === 'correction' ? 'Stock Correction' : 'Manual Stock Adjustment'),
+                businessDate: settings?.businessDate || new Date().toISOString().split('T')[0]
+            });
+
+            onClose();
+        } catch (error) {
+            console.error('Error adjusting stock:', error);
+            alert('Failed to update stock. Please try again.');
+        } finally {
+            setIsSaving(false);
+        }
+    };
+
+    return (
+        <div className="fixed inset-0 z-[100] flex items-center justify-center p-4">
+            <div className="absolute inset-0 bg-dark/90 backdrop-blur-md" onClick={() => !isSaving && onClose()}></div>
+            <div className="relative w-full max-w-md bg-surface border border-border-subtle rounded-[2.5rem] shadow-2xl overflow-hidden animate-in zoom-in duration-300">
+                <div className="px-5 py-4 sm:p-6 border-b border-border-subtle bg-surface-light flex justify-between items-center">
+                    <div>
+                        <h2 className="text-xl font-black text-text-main uppercase tracking-tight leading-none mb-1">Adjust Stock</h2>
+                        <h3 className="text-[10px] text-text-muted font-bold uppercase tracking-widest">{item.name}</h3>
+                    </div>
+                    <button 
+                        onClick={() => !isSaving && onClose()}
+                        className="p-2.5 bg-surface-lighter border border-border-subtle hover:border-red-500/50 text-text-muted hover:text-red-500 rounded-xl transition-all cursor-pointer group"
+                    >
+                        <X className="w-5 h-5 group-active:scale-90" />
+                    </button>
+                </div>
+
+                <form onSubmit={handleSubmit} className="p-5 sm:p-6 space-y-6">
+                    <div className="bg-dark/40 border border-border-subtle rounded-2xl p-4 flex justify-between items-center">
+                        <span className="text-[10px] font-black text-text-muted uppercase tracking-widest">Current Active Stock</span>
+                        <div className="flex items-baseline gap-1">
+                            <span className="text-xl font-black text-text-main leading-none">{item.quantity}</span>
+                            <span className="text-[10px] font-bold text-text-muted uppercase">{item.unit}</span>
+                        </div>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-3">
+                        <button
+                            type="button"
+                            onClick={() => setType('add')}
+                            className={`p-4 rounded-2xl border transition-all flex flex-col items-center justify-center gap-2 cursor-pointer ${
+                                type === 'add' 
+                                ? 'bg-green-500/10 border-green-500 text-green-500 shadow-[0_0_15px_rgba(34,197,94,0.15)]' 
+                                : 'bg-surface-light border-border-subtle text-text-muted hover:border-green-500/50'
+                            }`}
+                        >
+                            <ArrowUpRight className="w-6 h-6" />
+                            <span className="text-[10px] font-black uppercase tracking-widest">Stock In</span>
+                        </button>
+                        <button
+                            type="button"
+                            onClick={() => setType('deduct')}
+                            className={`p-4 rounded-2xl border transition-all flex flex-col items-center justify-center gap-2 cursor-pointer ${
+                                type === 'deduct' 
+                                ? 'bg-red-500/10 border-red-500 text-red-500 shadow-[0_0_15px_rgba(239,68,68,0.15)]' 
+                                : 'bg-surface-light border-border-subtle text-text-muted hover:border-red-500/50'
+                            }`}
+                        >
+                            <ArrowDownLeft className="w-6 h-6" />
+                            <span className="text-[10px] font-black uppercase tracking-widest">Stock Out</span>
+                        </button>
+                    </div>
+
+                    <div className="space-y-4">
+                        <div className="space-y-2">
+                            <label className="text-[10px] font-black text-text-muted uppercase tracking-widest ml-1">
+                                Quantity to {type === 'add' ? 'Add' : 'Deduct'}
+                            </label>
+                            <input
+                                required
+                                type="number"
+                                min="0.01"
+                                step="any"
+                                value={quantity}
+                                onChange={(e) => setQuantity(Number(e.target.value))}
+                                className={`w-full bg-dark/40 border border-border-subtle rounded-2xl px-5 py-4 text-sm font-black text-text-main focus:outline-none focus:ring-1 focus:border-transparent transition-all ${
+                                    type === 'add' ? 'focus:ring-green-500/50' : 'focus:ring-red-500/50'
+                                }`}
+                                placeholder="0.00"
+                            />
+                        </div>
+
+                        <div className="space-y-2">
+                            <label className="text-[10px] font-black text-text-muted uppercase tracking-widest ml-1">
+                                Adjustment Reason
+                            </label>
+                            <select
+                                value={tag}
+                                onChange={(e) => setTag(e.target.value as any)}
+                                className={`w-full bg-dark/40 border border-border-subtle rounded-2xl px-5 py-4 text-xs font-black uppercase tracking-widest focus:outline-none focus:ring-1 focus:border-transparent transition-all cursor-pointer ${
+                                    tag === 'expiry_cleanup' ? 'text-orange-500 focus:ring-orange-500/50' :
+                                    tag === 'correction' ? 'text-blue-500 focus:ring-blue-500/50' :
+                                    'text-text-main focus:ring-primary/50'
+                                }`}
+                                style={{ colorScheme: 'dark' }}
+                            >
+                                <option className="bg-dark text-text-main py-2" value="standard">Standard {type === 'add' ? 'Stock In' : 'Stock Out'}</option>
+                                {type === 'deduct' && <option className="bg-dark text-orange-500 py-2" value="expiry_cleanup">Expiry Cleanup (Spoilage)</option>}
+                                <option className="bg-dark text-blue-500 py-2" value="correction">Audit / Inventory Correction</option>
+                            </select>
+                        </div>
+
+                        <div className="space-y-2">
+                            <label className="text-[10px] font-black text-text-muted uppercase tracking-widest ml-1">
+                                Operations Notes (Optional)
+                            </label>
+                            <input
+                                type="text"
+                                value={notes}
+                                onChange={(e) => setNotes(e.target.value)}
+                                className="w-full bg-dark/40 border border-border-subtle rounded-2xl px-5 py-3 text-xs text-text-main focus:outline-none focus:ring-1 focus:ring-primary/50 transition-all placeholder:text-text-muted/30"
+                                placeholder={`e.g. ${type === 'add' ? 'Received new shipment' : 'Damaged items from storage'}`}
+                            />
+                        </div>
+                    </div>
+
+                    <button
+                        disabled={isSaving || !quantity || quantity <= 0}
+                        type="submit"
+                        className={`w-full py-4 rounded-full font-black text-[12px] uppercase tracking-widest text-dark transition-all cursor-pointer flex items-center justify-center gap-3 ${
+                            type === 'add' 
+                            ? 'bg-green-500 hover:bg-green-400 shadow-lg shadow-green-500/20' 
+                            : 'bg-red-500 hover:bg-red-400 shadow-lg shadow-red-500/20'
+                        } disabled:opacity-50 disabled:cursor-not-allowed`}
+                    >
+                        {isSaving ? (
+                            <>
+                                <div className="size-4 border-2 border-dark/20 border-t-dark rounded-full animate-spin"></div>
+                                Updating Database...
+                            </>
+                        ) : (
+                            `Confirm ${type === 'add' ? 'Stock In' : 'Stock Out'} (+/-)`
+                        )}
+                    </button>
+                </form>
+            </div>
+        </div>
+    );
+}

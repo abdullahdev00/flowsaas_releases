@@ -6,15 +6,47 @@ import {
     query,
     where,
     getDocs,
-    collection
+    collection,
+    addDoc
 } from 'firebase/firestore';
 
-export interface InventoryLog {
+export interface InventoryLogItem {
     itemId: string;
-    change: number;
-    reason: string;
+    itemName: string;
+    quantityChange: number;
+    previousQuantity: number;
+    newQuantity: number;
+}
+
+export interface InventoryLog {
+    id?: string;
+    itemId?: string;
+    itemName?: string;
+    type: 'add' | 'deduct' | 'correction' | 'order_deduct' | 'expiry_cleanup' | 'manual_update';
+    quantity?: number;
+    previousQuantity?: number;
+    newQuantity?: number;
+    items?: InventoryLogItem[];
+    timestamp: any;
+    branchId: string;
+    userId?: string;
+    userName?: string;
     orderId?: string;
-    timestamp: Date;
+    orderNumber?: string;
+    notes?: string;
+    businessDate?: string;
+}
+
+export async function logInventoryTransaction(transaction: Omit<InventoryLog, 'id' | 'timestamp'>) {
+    try {
+        const historyRef = collection(db, 'inventory_history');
+        await addDoc(historyRef, {
+            ...transaction,
+            timestamp: new Date()
+        });
+    } catch (err) {
+        console.error("[InventoryLog] Failed to log transaction:", err);
+    }
 }
 
 /**
@@ -209,13 +241,45 @@ export async function processOrderInventory(order: any) {
             if (!hasChanges) return;
 
             for (const [id, data] of Object.entries(productUpdates)) transaction.update(productRefs[id], data);
+            
+            const historyRef = collection(db, 'inventory_history');
+            const logItems: InventoryLogItem[] = [];
+            
             for (const [id, changes] of Object.entries(inventoryUpdates)) {
                 if (changes.quantityChange === 0 && changes.stockOutChange === 0) continue;
+                
+                const invDoc = templateInventoryMap[id];
+                const prevQty = invDoc?.quantity || 0;
+                const newQty = prevQty + changes.quantityChange;
+
                 transaction.update(allInventoryRefsMap[id], {
                     quantity: increment(changes.quantityChange),
                     stockOut: increment(changes.stockOutChange),
                     updatedAt: new Date()
                 });
+
+                logItems.push({
+                    itemId: id,
+                    itemName: invDoc?.name || 'Unknown Item',
+                    quantityChange: changes.quantityChange,
+                    previousQuantity: prevQty,
+                    newQuantity: newQty
+                });
+            }
+
+            if (logItems.length > 0) {
+                const logData: Omit<InventoryLog, 'id'> = {
+                    type: 'order_deduct',
+                    items: logItems,
+                    timestamp: new Date(),
+                    branchId: order.branchId || 'global',
+                    orderId: order.id,
+                    orderNumber: order.orderNumber,
+                    notes: `Order #${order.orderNumber} deduction`,
+                    businessDate: order.businessDate || new Date().toISOString().split('T')[0]
+                };
+                
+                transaction.set(doc(historyRef), logData);
             }
             transaction.update(orderRef, { items, inventoryProcessed: true, inventoryProcessedAt: new Date() });
         });
