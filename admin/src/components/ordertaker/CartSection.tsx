@@ -33,7 +33,7 @@ interface CartSectionProps {
     deliveryFee: number;
     packagingCharges: number;
     total: number;
-    handlePlaceOrder: () => void;
+    handlePlaceOrder: (confirmedStaff?: any, skipShopCheck?: boolean) => Promise<void>;
     isPlacing: boolean;
     orderSuccess: boolean;
     isPaid: boolean;

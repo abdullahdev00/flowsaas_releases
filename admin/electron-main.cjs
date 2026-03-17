@@ -8,16 +8,41 @@ const USB = require('escpos-usb');
 const Network = require('escpos-network');
 const dotenv = require('dotenv');
 const fs = require('fs');
+const os = require('os');
 
 // Load environment variables if .env exists
 dotenv.config();
 
-// 💼 Setup Dynamic AppData File
-const configPath = path.join(app.getPath('userData'), 'client-config.json');
+const API_PORT = process.env.PORT || 3001;
+const CLIENT_ID = process.env.CLIENT_ID || 'hafizsons';
+
+if (ipcMain) {
+    ipcMain.on('is-main-host', (event) => {
+        // If running in local server mode, this is a host
+        event.returnValue = !!API_PORT;
+    });
+
+    ipcMain.handle('get-local-ip', async () => {
+        const interfaces = os.networkInterfaces();
+        for (const name of Object.keys(interfaces)) {
+            for (const iface of interfaces[name]) {
+                // Check for IPv4 and skip internal (localhost)
+                if (iface.family === 'IPv4' && !iface.internal) {
+                    return iface.address;
+                }
+            }
+        }
+        return '127.0.0.1';
+    });
+}
+
+// 💼 Helper to get dynamic AppData path
+const getConfigPath = () => path.join(app.getPath('userData'), 'client-config.json');
 
 // --- IPC HANDLERS FOR DYNAMIC CLIENT CREDENTIALS --- //
 ipcMain.on('get-client-config', (event) => {
     try {
+        const configPath = getConfigPath();
         if (fs.existsSync(configPath)) {
             const data = fs.readFileSync(configPath, 'utf8');
             event.returnValue = JSON.parse(data);
@@ -32,6 +57,7 @@ ipcMain.on('get-client-config', (event) => {
 
 ipcMain.handle('set-client-config', async (event, config) => {
     try {
+        const configPath = getConfigPath();
         fs.writeFileSync(configPath, JSON.stringify(config, null, 2), 'utf8');
         return true;
     } catch (e) {
@@ -42,6 +68,7 @@ ipcMain.handle('set-client-config', async (event, config) => {
 
 ipcMain.handle('clear-client-config', async (event) => {
     try {
+        const configPath = getConfigPath();
         if (fs.existsSync(configPath)) fs.unlinkSync(configPath);
         return true;
     } catch (e) {
@@ -52,8 +79,6 @@ ipcMain.handle('clear-client-config', async (event) => {
 // --------------------------------------------------- //
 
 const expressApp = express();
-const API_PORT = process.env.PORT || 3001;
-const CLIENT_ID = process.env.CLIENT_ID || 'hafizsons';
 let KITCHEN_PRINTER_IP = process.env.KITCHEN_IP || '192.168.1.100';
 
 /**
@@ -62,6 +87,10 @@ let KITCHEN_PRINTER_IP = process.env.KITCHEN_IP || '192.168.1.100';
  */
 expressApp.use(cors());
 expressApp.use(bodyParser.json());
+
+// Mount the Offline NoSQL Datastore REST API Interface
+const localApi = require('./local-server/api.cjs');
+expressApp.use('/api', localApi);
 
 expressApp.get('/status', (req, res) => {
     res.json({
@@ -180,9 +209,9 @@ async function printToTarget(config, job) {
     });
 }
 
-// Start Internal API
-expressApp.listen(API_PORT, () => {
-    console.log(`✅ Integrated Printing Server running at http://localhost:${API_PORT}`);
+// Start Internal API (Bound to 0.0.0.0 to allow waiter connections)
+expressApp.listen(API_PORT, '0.0.0.0', () => {
+    console.log(`✅ Local Server + Printing API running at http://0.0.0.0:${API_PORT}`);
 });
 
 /**

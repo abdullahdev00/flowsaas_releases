@@ -47,6 +47,8 @@ import WalletModal from '../components/ordertaker/WalletModal';
 import { useOrderStore } from '../store/useOrderStore';
 import { useMenuStore } from '../store/useMenuStore';
 import { useStaffStore, ALL_STAFF_ROLES } from '../store/useStaffStore';
+import { BrowserDataService } from '../services/browserDb';
+import { useLocalServerStore } from '../store/useLocalServerStore';
 
 // Types
 import type { FinanceAccount } from '../types/finance';
@@ -65,6 +67,8 @@ export default function OrderTaker() {
         sync: syncMenu,
         unsync: unsyncMenu
     } = useMenuStore();
+
+    const { isLocalFirst, localServerIp, isServerOnline } = useLocalServerStore();
 
 
     const [allCustomers, setAllCustomers] = useState<Customer[]>([]);
@@ -1248,9 +1252,21 @@ export default function OrderTaker() {
             const finalPhone = selectedCustomer ? selectedCustomer.phoneNumber : (formData.phoneNumber || '0000000000');
             const finalWhatsapp = selectedCustomer ? selectedCustomer.whatsappNumber : (formData.whatsappNumber || '0000000000');
 
-            // SECURITY: Get REAL number (Block for safety)
+            // SECURITY: Get REAL number (Local or Cloud)
             const getFinalNumber = async () => {
                 const sId = stationConfig.stationId || 'S0';
+
+                // If Local First Mode is active, fetch from Local Server Counter
+                if (isLocalFirst && isServerOnline) {
+                    try {
+                        const res = await fetch(`http://${localServerIp}:3001/api/orders/next-number`);
+                        const data = await res.json();
+                        if (data.success) return data.orderNumber;
+                    } catch (err) {
+                        console.error("Local Counter Fetch Failed:", err);
+                    }
+                }
+
                 if (!navigator.onLine) {
                     const localCount = parseInt(localStorage.getItem('pos_local_counter') || '0') + 1;
                     localStorage.setItem('pos_local_counter', localCount.toString());
@@ -1340,7 +1356,9 @@ export default function OrderTaker() {
                 isProvisional: String(confirmedNumber).includes('-'),
                 offlineRef: String(confirmedNumber).includes('-') ? confirmedNumber : null,
                 branchId: activeBranchId,
-                businessDate: globalSettings?.businessDate || new Date().toISOString().split('T')[0]
+                businessDate: globalSettings?.businessDate || new Date().toISOString().split('T')[0],
+                isPrinted: !!printSettings.receipt[orderType as keyof typeof printSettings.receipt],
+                isKotPrinted: !!printSettings.kot[orderType as keyof typeof printSettings.kot]
             };
 
             // Staff Assignment (Automatic or Manual)
@@ -1369,6 +1387,104 @@ export default function OrderTaker() {
             if (shouldPrint && (sR || sK)) {
                 handlePrint(printObj, sR && sK ? 'all' : sR ? 'customer' : 'kot');
             }
+
+            // --- LOCAL FIRST LOGIC INTERCEPTION ---
+            if (isLocalFirst) {
+                // Prepare common local data structure used by both server and browser fallback
+                const localOrderData = {
+                    ...baseOrderData,
+                    orderNumber: confirmedNumber,
+                    status: editingOrderId && originalOrder ? (tempStatus || originalOrder.status) : (settings?.orderVerification?.staff ? 'verifying' : 'pending'),
+                    source: 'local_pos',
+                    processedBy: staff,
+                    isProvisional: true, // Mark as local/offline
+                    createdAt: new Date().toISOString(),
+                    updatedAt: new Date().toISOString(),
+                    timeline: [{
+                        action: 'order_placed',
+                        value: 'pending',
+                        at: new Date().toISOString(),
+                        user: { uid: staff.uid, name: staff.name, email: user?.email || '', role: role || 'staff' }
+                    }]
+                };
+
+                const tryBrowserFallback = async () => {
+                    try {
+                        const browserOrderData = {
+                            ...localOrderData,
+                            isFallback: true,
+                            storedAt: new Date().toISOString()
+                        };
+                        await BrowserDataService.saveOrder(browserOrderData);
+                        addNotification({
+                            title: "Saved in Browser",
+                            message: `Server unreachable. Order #${confirmedNumber} saved in browser storage.`,
+                            type: 'warning',
+                            persistent: true
+                        });
+                        return true;
+                    } catch (fallbackErr) {
+                        console.error("❌ Browser Storage fallback failed:", fallbackErr);
+                        return false;
+                    }
+                };
+
+                let savedLocally = false;
+
+                if (isServerOnline && localServerIp) {
+                    try {
+                        console.log("%c📡 [Local First] Sending Order to PouchDB...", "color: #10b981; font-weight: bold;");
+                        const response = await fetch(`http://${localServerIp}:3001/api/orders`, {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify(localOrderData)
+                        });
+
+                        if (response.ok) {
+                            addNotification({
+                                title: "Order Placed (Local)",
+                                message: `Order #${confirmedNumber} saved on server.`,
+                                type: 'success'
+                            });
+                            savedLocally = true;
+                        } else {
+                            throw new Error("Server response not OK");
+                        }
+                    } catch (err) {
+                        console.error("❌ Local Server unreachable, trying browser storage:", err);
+                        savedLocally = await tryBrowserFallback();
+                    }
+                } else {
+                    // IP not provided or explicitly offline
+                    console.warn("⚠️ Local Server IP not set or offline, trying browser storage...");
+                    savedLocally = await tryBrowserFallback();
+                }
+
+                if (savedLocally) {
+                    // UI Reset & Clean-up
+                    setCart([]); setOrderSuccess(true); setTimeout(() => setOrderSuccess(false), 2000);
+                    setEditingOrderId(null); setOriginalOrder(null); setTableNumber('');
+                    setTempStatus(null);
+                    setSelectedCustomer(null); setFormData({ fullName: '', phoneNumber: '', whatsappNumber: '', address: '' });
+                    setIsPlacing(false); setActiveTab('menu');
+                    setPendingStaffAssignment(null);
+                    setIsPaid(stationConfig.defaultPaymentPaid);
+                    setPaymentMethod(stationConfig.defaultPaymentMethod);
+                    setIsPartial(false);
+                    setPartialAmounts({ cash: 0, card: 0, ledger: 0 });
+                    setOrderType(stationConfig.defaultOrderType);
+                    clearManualAdjustments();
+                    return; 
+                }
+                
+                // If we reach here, local saving failed completely, fall through to Cloud
+                addNotification({
+                    title: "Local Sync Unavailable",
+                    message: "Could not save locally. Attempting cloud backup...",
+                    type: 'error'
+                });
+            }
+            // --- END LOCAL FIRST LOGIC ---
 
             // 🏁 6. FINALIZE BALANCES (Atomic/Sync before Reset)
             const oldUid = originalOrder?.uid;

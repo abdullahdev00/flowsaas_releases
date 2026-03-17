@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import { db } from '../firebase';
+import { useLocalServerStore } from './useLocalServerStore';
 import { monitor } from '../utils/firestore_monitor';
 import {
     collection,
@@ -29,6 +30,7 @@ interface OrderState {
     _killTimeout: any | null;
     currentResetTimestamp: Timestamp | null;
     _lastSyncParams: any | null;
+    _pollingInterval: any | null;
 
     // Actions
     sync: (pageId: string, constraints: {
@@ -58,6 +60,7 @@ export const useOrderStore = create<OrderState>((set, get) => ({
     _killTimeout: null,
     currentResetTimestamp: null,
     _lastSyncParams: null,
+    _pollingInterval: null,
     pulseHours: parseInt(localStorage.getItem('global_pulse_hours') || '0'),
 
     setPulseHours: (hours) => {
@@ -91,7 +94,43 @@ export const useOrderStore = create<OrderState>((set, get) => ({
         // Save for potential automated re-sync (on counter reset)
         set({ _lastSyncParams: params });
 
-        // 1. Ensure Counter Listener is active (for Current pulse)
+        const { isLocalFirst, localServerIp, isServerOnline } = useLocalServerStore.getState();
+
+        // --- LOCAL FIRST SYNC logic ---
+        if (isLocalFirst && isServerOnline) {
+             console.log("[OrderStore] Local First Mode Active. Switching to Local API Polling.");
+             
+             // 1. Clean up Firestore listeners
+             if (state._unsubscribe) state._unsubscribe();
+             if (state._counterUnsubscribe) state._counterUnsubscribe();
+             if (state._pollingInterval) clearInterval(state._pollingInterval);
+
+             set({ loading: true, orders: [], _currentPulseKey: 'local' });
+
+             const fetchLocalOrders = async () => {
+                 try {
+                     const response = await fetch(`http://${localServerIp}:3001/api/orders`);
+                     if (!response.ok) throw new Error("Local API error");
+                     const result = await response.json();
+                     set({ orders: result.data || [], loading: false, isSynced: true, error: null });
+                 } catch (err: any) {
+                     console.error("[OrderStore] Local Poll Failed:", err);
+                     set({ error: err.message, loading: false });
+                 }
+             };
+
+             fetchLocalOrders();
+             const interval = setInterval(fetchLocalOrders, 5000); // Poll every 5 seconds
+             set({ _pollingInterval: interval, _unsubscribe: null, _counterUnsubscribe: null });
+             return;
+        }
+
+        // --- Standard Cloud Logic (Old code follows) ---
+        if (state._pollingInterval) {
+            clearInterval(state._pollingInterval);
+            set({ _pollingInterval: null });
+        }
+
         if (!state._counterUnsubscribe) {
             const unsubCounter = onSnapshot(doc(db, 'settings', 'counters'), (snap) => {
                 if (snap.exists()) {
@@ -264,10 +303,16 @@ export const useOrderStore = create<OrderState>((set, get) => ({
             // Wait 5minutes before killing (Grace period for navigation)
             const timeout = setTimeout(() => {
                 const innerState = get();
-                if (innerState._activePages.size === 0 && innerState._unsubscribe) {
-                    console.log("[OrderStore] Grace period expired. Killing listener.");
-                    innerState._unsubscribe();
-                    set({ _unsubscribe: null, isSynced: false, _currentPulseKey: null, orders: [] });
+                if (innerState._activePages.size === 0) {
+                    if (innerState._unsubscribe) {
+                        console.log("[OrderStore] Grace period expired. Killing Firestore listener.");
+                        innerState._unsubscribe();
+                    }
+                    if (innerState._pollingInterval) {
+                        console.log("[OrderStore] Grace period expired. Killing Polling interval.");
+                        clearInterval(innerState._pollingInterval);
+                    }
+                    set({ _unsubscribe: null, _pollingInterval: null, isSynced: false, _currentPulseKey: null, orders: [] });
                 }
                 set({ _killTimeout: null });
             }, 300000); // 5 Minutes
@@ -282,3 +327,19 @@ export const useOrderStore = create<OrderState>((set, get) => ({
         }));
     }
 }));
+
+// Subscribe to Local Server Store changes to trigger reactive re-sync across components
+useLocalServerStore.subscribe(
+    (state) => {
+        const orderStore = useOrderStore.getState();
+        const lastParams = orderStore._lastSyncParams;
+        const activePages = orderStore._activePages;
+        
+        if (activePages.size > 0 && lastParams) {
+            // Pick a random active page key to trigger sync
+            const pageId = Array.from(activePages)[0];
+            console.log(`[OrderStore] Local Mode Changed (${state.isLocalFirst}). Triggering re-sync for: ${pageId}`);
+            orderStore.sync(pageId, lastParams);
+        }
+    }
+);

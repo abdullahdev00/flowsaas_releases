@@ -1,0 +1,53 @@
+const PouchDB = require('pouchdb');
+const PouchFind = require('pouchdb-find');
+const path = require('path');
+const { app } = require('electron');
+
+// Add the find plugin for MongoDB-style queries
+PouchDB.plugin(PouchFind);
+
+// Create the DB directory inside Electron's AppData directory
+const dbBaseDir = path.join(app.getPath('userData'), 'local_storage');
+const fs = require('fs');
+if (!fs.existsSync(dbBaseDir)) {
+    fs.mkdirSync(dbBaseDir, { recursive: true });
+}
+
+/**
+ * Helper to create a database instance with the correct storage path
+ */
+const createDB = (name) => {
+    return new PouchDB(path.join(dbBaseDir, name));
+};
+
+// Professional PouchDB Instances
+const db = {
+    orders: createDB('orders'),
+    inventory: createDB('inventory'),
+    staff: createDB('staff'),
+    sync_queue: createDB('sync_queue'),
+    settings: createDB('settings')
+};
+
+/**
+ * Initialize Indexes
+ * This makes searching (e.g., by orderNumber or category) much faster.
+ */
+async function initIndexes() {
+    try {
+        await db.orders.createIndex({ index: { fields: ['orderNumber'] } });
+        await db.orders.createIndex({ index: { fields: ['createdAt'] } });
+        await db.inventory.createIndex({ index: { fields: ['category'] } });
+        await db.sync_queue.createIndex({ index: { fields: ['synced'] } });
+        
+        console.log('✅ PouchDB Indexes Initialized');
+    } catch (err) {
+        console.error('❌ Error initializing PouchDB indexes:', err);
+    }
+}
+
+initIndexes();
+
+console.log('💎 Local Professional NoSQL (PouchDB) Initialized at:', dbBaseDir);
+
+module.exports = db;

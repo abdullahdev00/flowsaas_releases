@@ -42,6 +42,13 @@
           "ip-italian-pizza"
         ]
       }
+    },
+    "wow-ice-cream-parlour": {
+      "hosting": {
+        "customer-app": [
+          "wow-ice-cream-parlour"
+        ]
+      }
     }
   },
   "etags": {}

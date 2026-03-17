@@ -1,7 +1,10 @@
 import { initializeApp } from "firebase/app";
 import { getAuth } from "firebase/auth";
-import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager } from "firebase/firestore";
+import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager, setLogLevel, disableNetwork, enableNetwork } from "firebase/firestore";
 import { getStorage } from "firebase/storage";
+
+// 🤫 Silence Firestore console noise (prevents red errors when offline)
+setLogLevel('silent');
 
 let finalConfig = null;
 let dynamicEnv: any = {};
@@ -69,4 +72,16 @@ export const db = initializeFirestore(app, {
     localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() })
 });
 export const storage = getStorage(app);
+
+// 🌐 Network Awareness toggle for Firestore
+if (typeof window !== 'undefined') {
+    window.addEventListener('online', () => enableNetwork(db));
+    window.addEventListener('offline', () => disableNetwork(db));
+    
+    // Initial check
+    if (!navigator.onLine) {
+        disableNetwork(db).catch(() => {});
+    }
+}
+
 export default app;

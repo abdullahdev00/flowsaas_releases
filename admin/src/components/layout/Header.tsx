@@ -46,10 +46,16 @@ import {
     Zap,
     Building2,
     Store,
-    Globe
+    Globe,
+    Loader2,
 } from 'lucide-react';
 import { useNotificationStore } from '../../store/useNotificationStore';
 import { useMenuStore } from '../../store/useMenuStore';
+import { useLocalServerStore } from '../../store/useLocalServerStore';
+import { Database, Cloud } from 'lucide-react';
+import { encryptString } from '../../utils/encryption';
+
+const isElectron = !!(window as any).isElectron;
 
 interface HeaderProps {
     onMenuClick: () => void;
@@ -60,6 +66,16 @@ export default function Header({ onMenuClick, onOpenShortcuts }: HeaderProps) {
     const { searchQuery, setSearchQuery } = useSearch();
     const { name, role, user, permissions, walletBalance, shiftStart, shiftEnd, activeBranchId, setActiveBranchId, branchAccess } = useAuth();
     const { branches, sync: syncMenu } = useMenuStore();
+    const { isLocalFirst, setLocalFirst, isServerOnline: isLocalServerOnline, localServerIp, setLocalServerIp, autoSync, setAutoSync } = useLocalServerStore();
+    const [isIpConfigOpen, setIsIpConfigOpen] = useState(false);
+    const [tempIp, setTempIp] = useState(localServerIp);
+    const [isSyncingIp, setIsSyncingIp] = useState(false);
+
+    // Update tempIp when localServerIp changes (auto-discovery)
+    useEffect(() => {
+        setTempIp(localServerIp);
+    }, [localServerIp]);
+
     const [isBranchSwitcherOpen, setIsBranchSwitcherOpen] = useState(false);
     const { theme, toggleTheme } = useTheme();
     const [isCheckingOut, setIsCheckingOut] = useState(false);
@@ -85,7 +101,8 @@ export default function Header({ onMenuClick, onOpenShortcuts }: HeaderProps) {
         isMuted,
         toggleMute,
         settings: notificationSettings,
-        updateSettings
+        updateSettings,
+        addNotification
     } = useNotificationStore();
     const count = unreadCount();
 
@@ -539,6 +556,29 @@ export default function Header({ onMenuClick, onOpenShortcuts }: HeaderProps) {
                     >
                         {theme === 'light' ? <Moon size={20} /> : <Sun size={20} />}
                     </button>
+                    <div className="flex items-center gap-1">
+                        <button
+                            onClick={() => setLocalFirst(!isLocalFirst)}
+                            className={`p-1.5 md:p-2.5 rounded-xl border transition-all cursor-pointer shadow-sm flex items-center gap-2 group ${isLocalFirst ? 'bg-primary/20 border-primary text-primary' : 'bg-surface-light border-border-subtle text-text-muted hover:text-primary hover:bg-surface-lighter'}`}
+                            title={isLocalFirst ? "Local First Mode Enabled" : "Cloud Only Mode Active"}
+                        >
+                            {isLocalFirst ? <Database size={20} className="animate-pulse" /> : <Cloud size={20} />}
+                            <div className="hidden lg:flex flex-col items-start leading-none text-left">
+                                <span className="text-[8px] font-black uppercase tracking-tight">Data Mode</span>
+                                <span className="text-[10px] font-bold uppercase">{isLocalFirst ? 'Local' : 'Cloud'}</span>
+                            </div>
+                        </button>
+                        
+                        {isLocalFirst && (
+                            <button
+                                onClick={() => setIsIpConfigOpen(true)}
+                                className={`p-2.5 rounded-xl border transition-all cursor-pointer shadow-sm flex items-center justify-center ${isLocalServerOnline ? 'bg-green-500/10 border-green-500/30 text-green-500' : 'bg-red-500/10 border-red-500/30 text-red-500'}`}
+                                title={`Local Server: ${localServerIp || 'Not Set'} (${isLocalServerOnline ? 'Online' : 'Offline'})`}
+                            >
+                                <Settings2 size={16} />
+                            </button>
+                        )}
+                    </div>
 
                     {/* Notifications Bell (Desktop) */}
                     <button
@@ -589,6 +629,14 @@ export default function Header({ onMenuClick, onOpenShortcuts }: HeaderProps) {
                                     >
                                         {theme === 'light' ? <Moon size={18} /> : <Sun size={18} />}
                                         <span>{theme === 'light' ? 'Dark Mode' : 'Light Mode'}</span>
+                                    </button>
+
+                                    <button
+                                        onClick={() => { setLocalFirst(!isLocalFirst); setIsMoreMenuOpen(false); }}
+                                        className={`w-full flex items-center gap-3 p-3 rounded-2xl transition-all text-xs font-black uppercase tracking-widest ${isLocalFirst ? 'bg-primary/10 text-primary' : 'text-text-muted hover:bg-primary/10 hover:text-primary'}`}
+                                    >
+                                        {isLocalFirst ? <Database size={18} /> : <Cloud size={18} />}
+                                        <span>{isLocalFirst ? 'Local Mode' : 'Cloud Mode'}</span>
                                     </button>
 
                                     <button
@@ -991,6 +1039,151 @@ export default function Header({ onMenuClick, onOpenShortcuts }: HeaderProps) {
             {
                 typeof document !== 'undefined' && createPortal(
                     <>
+                        {/* Local Server IP Modal */}
+                        {isIpConfigOpen && (
+                            <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-in fade-in duration-300">
+                                <div className="w-full max-w-md bg-surface rounded-[2rem] border border-border-subtle shadow-2xl overflow-hidden animate-in zoom-in-95 duration-300">
+                                    <div className="p-8 space-y-6">
+                                        <div className="flex items-center gap-4">
+                                            <div className="size-14 rounded-2xl bg-primary/10 flex items-center justify-center text-primary">
+                                                <Database size={28} />
+                                            </div>
+                                            <div>
+                                                <h3 className="text-lg font-black uppercase tracking-tight">Local Server Configuration</h3>
+                                                <p className="text-[10px] text-text-muted font-bold uppercase tracking-widest">Connect to main POS machine</p>
+                                            </div>
+                                        </div>
+
+                                        <div className="space-y-2">
+                                             <div className="flex items-center justify-between ml-1">
+                                                 <label className="text-[10px] font-black uppercase tracking-widest text-text-muted">Server IP Address</label>
+                                                 {localServerIp && localServerIp !== 'localhost' && !isElectron && (
+                                                     <span className="text-[9px] font-bold text-green-500 uppercase tracking-tighter bg-green-500/10 px-1.5 py-0.5 rounded-md">
+                                                         Auto-Discovered
+                                                     </span>
+                                                 )}
+                                             </div>
+                                             <div className="relative">
+                                                 <input
+                                                     type="text"
+                                                     value={tempIp}
+                                                     onChange={(e) => setTempIp(e.target.value)}
+                                                     placeholder="e.g. 192.168.1.10"
+                                                     className="w-full px-6 py-4 bg-surface-light border border-border-subtle rounded-2xl text-sm font-bold focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all outline-none"
+                                                 />
+                                                 {isElectron && (
+                                                      <button 
+                                                         onClick={async () => {
+                                                             const myIp = await window.electronAPI?.getLocalIP();
+                                                             if (myIp) setTempIp(myIp);
+                                                         }}
+                                                         className="absolute right-4 top-1/2 -translate-y-1/2 p-2 text-primary hover:bg-primary/10 rounded-lg transition-all"
+                                                         title="Detect Local IP"
+                                                      >
+                                                          <Zap size={14} />
+                                                      </button>
+                                                 )}
+                                             </div>
+                                             <p className="text-[9px] text-text-muted italic px-1 pt-1">
+                                                 * This allows this device to send orders to the main local database. Use 'localhost' if this is the main machine.
+                                             </p>
+                                         </div>
+
+                                        {/* 🔄 Auto-Sync Toggle */}
+                                        <div 
+                                            onClick={() => setAutoSync(!autoSync)}
+                                            className="p-4 bg-surface-light border border-border-subtle rounded-2xl flex items-center justify-between cursor-pointer hover:bg-surface-lighter transition-all"
+                                        >
+                                            <div className="flex items-center gap-3">
+                                                <div className={`p-2 rounded-lg ${autoSync ? 'bg-primary/20 text-primary' : 'bg-text-muted/10 text-text-muted'}`}>
+                                                    <Loader2 size={16} className={autoSync ? 'animate-spin' : ''} />
+                                                </div>
+                                                <div>
+                                                    <p className="text-[10px] font-black uppercase tracking-tight">Auto-Sync Data</p>
+                                                    <p className="text-[8px] text-text-muted font-bold uppercase">Background menu updates</p>
+                                                </div>
+                                            </div>
+                                            <div className={`w-10 h-6 rounded-full p-1 transition-all duration-300 ${autoSync ? 'bg-primary' : 'bg-surface-dark'}`}>
+                                                <div className={`size-4 bg-white rounded-full transition-all duration-300 transform ${autoSync ? 'translate-x-4' : 'translate-x-0'}`} />
+                                            </div>
+                                        </div>
+
+                                        <div className="flex flex-col gap-2 pt-2">
+                                             <div className="flex gap-3">
+                                                <button
+                                                    onClick={() => {
+                                                        setLocalServerIp(tempIp);
+                                                        setIsIpConfigOpen(false);
+                                                        addNotification({
+                                                            title: "IP Updated",
+                                                            message: `Local server set to ${tempIp}`,
+                                                            type: 'info'
+                                                        });
+                                                    }}
+                                                    className="flex-1 py-4 px-6 rounded-2xl bg-primary text-white text-[11px] font-black uppercase tracking-widest hover:shadow-lg hover:shadow-primary/20 transition-all cursor-pointer"
+                                                >
+                                                    Save Config
+                                                </button>
+                                                <button
+                                                    onClick={() => setIsIpConfigOpen(false)}
+                                                    className="flex-1 py-4 px-6 rounded-2xl bg-surface-light border border-border-subtle text-[11px] font-black uppercase tracking-widest hover:bg-surface-lighter transition-all cursor-pointer"
+                                                >
+                                                    Cancel
+                                                </button>
+                                             </div>
+                                             
+                                             {isElectron && (
+                                                 <button
+                                                     disabled={isSyncingIp}
+                                                     onClick={async () => {
+                                                         try {
+                                                            setIsSyncingIp(true);
+                                                            const myIp = tempIp || await window.electronAPI?.getLocalIP();
+                                                            if (myIp) {
+                                                                const encryptedIp = encryptString(myIp);
+                                                                await setDoc(doc(db, 'settings', 'ip'), {
+                                                                    mainIp: encryptedIp,
+                                                                    updatedAt: serverTimestamp(),
+                                                                    hostName: 'main-pos',
+                                                                    status: 'online'
+                                                                }, { merge: true });
+                                                                
+                                                                addNotification({
+                                                                    title: "Cloud Sync Success",
+                                                                    message: "This IP has been locked to Cloud for auto-discovery.",
+                                                                    type: 'success'
+                                                                });
+                                                            }
+                                                         } catch (err) {
+                                                             console.error(err);
+                                                             addNotification({
+                                                                 title: "Sync Failed",
+                                                                 message: "Could not push IP to cloud database.",
+                                                                 type: 'error'
+                                                             });
+                                                         } finally {
+                                                             setIsSyncingIp(false);
+                                                         }
+                                                     }}
+                                                     className={`w-full py-3 rounded-2xl bg-surface-dark border border-primary/20 text-primary text-[10px] font-black uppercase tracking-widest transition-all flex items-center justify-center gap-2 ${isSyncingIp ? 'opacity-50 cursor-not-allowed' : 'hover:bg-primary/10 cursor-pointer'}`}
+                                                 >
+                                                     {isSyncingIp ? (
+                                                         <>
+                                                             <Loader2 size={14} className="animate-spin" /> Syncing to Cloud...
+                                                         </>
+                                                     ) : (
+                                                         <>
+                                                             <Globe size={14} /> Send IP to Cloud
+                                                         </>
+                                                     )}
+                                                 </button>
+                                             )}
+                                         </div>
+                                    </div>
+                                </div>
+                            </div>
+                        )}
+
                         {/* QR Scanner Global Modal */}
                         <QRScannerModal
                             isOpen={isScannerOpen}
@@ -1028,6 +1221,6 @@ export default function Header({ onMenuClick, onOpenShortcuts }: HeaderProps) {
                     document.body
                 )
             }
-        </header >
+        </header>
     );
 }

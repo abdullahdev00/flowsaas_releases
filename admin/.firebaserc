@@ -51,6 +51,13 @@
           "chillpointadmin"
         ]
       }
+    },
+    "wow-ice-cream-parlour": {
+      "hosting": {
+        "admin-app": [
+          "wow-icecream-parlour-admin"
+        ]
+      }
     }
   },
   "etags": {}
