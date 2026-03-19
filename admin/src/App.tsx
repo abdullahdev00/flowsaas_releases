@@ -82,13 +82,17 @@ const HomeRedirect = () => {
     'expenses': '/expenses',
     'deals': '/deals',
     'coupons': '/coupons',
+    'suppliers': '/suppliers',
     'customers': '/customers',
     'staff': '/staff',
     'analytics': '/analytics',
     'finance': '/finance',
     'tax-management': '/tax-management',
     'settings': '/settings',
-    'display-settings': '/display-settings'
+    'display-settings': '/display-settings',
+    'branches': '/branches',
+    'receipt-settings': '/receipt-settings',
+    'health': '/health'
   };
 
   const firstRoute = permissions.find(p => pageMap[p]);
@@ -208,15 +212,15 @@ function App() {
                               <Route path="/tables" element={<RouteGuard permission="tables"><Tables /></RouteGuard>} />
                               <Route path="/inventory" element={<RouteGuard permission="inventory" feature="inventoryManagement"><Inventory /></RouteGuard>} />
                               <Route path="/expenses" element={<RouteGuard permission="expenses" feature="expenseTracking"><Expenses /></RouteGuard>} />
-                              <Route path="/suppliers" element={<RouteGuard permission="expenses" feature="expenseTracking"><Suppliers /></RouteGuard>} />
+                               <Route path="/suppliers" element={<RouteGuard permission="suppliers" feature="expenseTracking"><Suppliers /></RouteGuard>} />
                               <Route path="/finance" element={<RouteGuard permission="finance" feature="advancedAccounting"><FinanceHub /></RouteGuard>} />
                               <Route path="/staff" element={<RouteGuard permission="staff"><Staff /></RouteGuard>} />
                               <Route path="/settings" element={<RouteGuard permission="settings"><Settings /></RouteGuard>} />
                               <Route path="/tax-management" element={<RouteGuard permission="tax-management"><TaxManagement /></RouteGuard>} />
-                              <Route path="/branches" element={<RouteGuard permission="settings"><Branches /></RouteGuard>} />
-                              <Route path="/receipt-settings" element={<RouteGuard permission="settings"><ReceiptSettings /></RouteGuard>} />
+                               <Route path="/branches" element={<RouteGuard permission="branches"><Branches /></RouteGuard>} />
+                               <Route path="/receipt-settings" element={<RouteGuard permission="receipt-settings"><ReceiptSettings /></RouteGuard>} />
                               <Route path="/display-settings" element={<RouteGuard permission="display-settings"><DisplaySettings /></RouteGuard>} />
-                              <Route path="/health" element={<RouteGuard permission="settings"><DatabaseHealth /></RouteGuard>} />
+                               <Route path="/health" element={<RouteGuard permission="health"><DatabaseHealth /></RouteGuard>} />
                               <Route path="*" element={<NotFound />} />
                             </Routes>
                           </AdminLayout>

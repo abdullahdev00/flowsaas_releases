@@ -15,11 +15,12 @@ import {
     limit,
     getDocs,
     arrayUnion,
-    addDoc
+    addDoc,
+    writeBatch
 } from 'firebase/firestore';
 import { useSearch } from '../context/SearchContext';
 import { useAuth } from '../context/AuthContext';
-import { AlertTriangle, Info, CheckCircle2, Settings as SettingsIcon } from 'lucide-react';
+import { AlertTriangle, Info, CheckCircle2, Settings as SettingsIcon, HandCoins, Check, X, Globe } from 'lucide-react';
 import ConfirmationModal from '../components/ui/ConfirmationModal';
 
 // Components
@@ -40,6 +41,7 @@ import { useConfig } from '../context/ConfigContext';
 
 import { useNotificationStore } from '../store/useNotificationStore';
 import { generateSearchKeywords } from '../utils/search_utils';
+import { processOrderInventory, revertOrderInventory } from '../utils/inventory_control';
 
 import { useKeyboardShortcuts } from '../hooks/useKeyboardShortcuts';
 import { ShortcutsHelpModal } from '../components/ordertaker/ShortcutsHelpModal';
@@ -53,6 +55,7 @@ import { useLocalServerStore } from '../store/useLocalServerStore';
 // Types
 import type { FinanceAccount } from '../types/finance';
 import type { MenuItem, Customer, CartItem, OrderType, Variant, Flavor } from '../components/ordertaker/types';
+import DealConfigurationModal from '../components/ordertaker/DealConfigurationModal';
 
 export default function OrderTaker() {
     const { searchQuery } = useSearch();
@@ -128,6 +131,25 @@ export default function OrderTaker() {
     const [showServeQueue, setShowServeQueue] = useState(false);
     const [showWalletModal, setShowWalletModal] = useState(false);
     const [tempStatus, setTempStatus] = useState<string | null>(null);
+    const [confirmAction, setConfirmAction] = useState<{
+        isOpen: boolean;
+        orderId: string;
+        newStatus: string;
+        isLoading: boolean;
+        originalPayer?: { name: string; email: string };
+        deductFromWallet: boolean;
+        orderTotal?: number;
+        onlineAmount?: number;
+        isRestore?: boolean;
+    }>({
+        isOpen: false,
+        orderId: '',
+        newStatus: '',
+        isLoading: false,
+        deductFromWallet: true
+    });
+
+    const [deductInfo, setDeductInfo] = useState<{ email: string, amount: number, shouldDeduct: boolean, isRestore?: boolean } | null>(null);
 
     const staffMembers = useStaffStore(state => state.staffMembers);
     const syncStaff = useStaffStore(state => state.sync);
@@ -137,6 +159,16 @@ export default function OrderTaker() {
         isOpen: false, title: '', message: '', type: 'warning'
     });
     const [showClosedShopConfirm, setShowClosedShopConfirm] = useState(false);
+    const [customizingItem, setCustomizingItem] = useState<CartItem | null>(null);
+    const [configuringDeal, setConfiguringDeal] = useState<{
+        deal: MenuItem,
+        currentStep: number,
+        selections: any[]
+    } | null>(null);
+
+    const isDynamicDeal = (item: MenuItem) => {
+        return item.items?.some(i => i.selectionType === 'category' || i.isFlavorDynamic);
+    };
 
     const [stationConfig, setStationConfig] = useState({
         requireTableForDineIn: true,
@@ -159,7 +191,8 @@ export default function OrderTaker() {
         assignStaffPickup: false,
         assignStaffDelivery: false,
         visibleStaffRoles: ['waiter', 'rider', 'cashier', 'admin', 'superadmin'],
-        itemCardDesign: 'modern' as 'classic' | 'modern',
+        itemCardDesign: 'modern' as 'classic' | 'modern' | 'compact',
+        gridColumns: 4 as number,
         showCartImages: true,
         showWallet: !!canAssignStaff,
         showServeQueue: true,
@@ -168,6 +201,20 @@ export default function OrderTaker() {
         onlinePaymentAllowed: !!(permissions?.includes('online_payment') || permissions?.includes('order-taker') || role === 'superadmin' || role === 'admin' || role === 'manager'),
         stationId: stationId || 'S1'
     });
+
+    // Auto-sync active order types with staff permissions by default
+    useEffect(() => {
+        if (deliveryMethodAccess && deliveryMethodAccess.length > 0) {
+            // Only auto-initialize if it's currently at the hardcoded default ['dine_in']
+            // and the staff has more or different permissions
+            setStationConfig(prev => {
+                if (prev.activeOrderTypes.length === 1 && prev.activeOrderTypes[0] === 'dine_in') {
+                    return { ...prev, activeOrderTypes: deliveryMethodAccess };
+                }
+                return prev;
+            });
+        }
+    }, [deliveryMethodAccess]);
 
     const [manualAdjustments, setManualAdjustments] = useState<{
         tax: number | null,
@@ -371,6 +418,10 @@ export default function OrderTaker() {
         const deals = storeDeals.filter(i => i.isActive);
         return [...products, ...deals];
     }, [storeProducts, storeDeals, stationConfig.showOutOfStockItems]);
+    
+    const hasCustomizableItems = useMemo(() => {
+        return menuItems.some(item => item.isCustomizable);
+    }, [menuItems]);
 
     const categories = storeCategories;
     const tables = storeTables;
@@ -853,7 +904,9 @@ export default function OrderTaker() {
                 }
 
                 // 2. Category Filter
-                if (selectedCategory !== 'all') {
+                if (selectedCategory === 'customizable') {
+                    if (!item.isCustomizable) return false;
+                } else if (selectedCategory !== 'all') {
                     const selectedCatObj = categories.find(c => c.id === selectedCategory);
                     const matchesId = item.category === selectedCategory;
                     const matchesLabel = selectedCatObj && item.category === selectedCatObj.label;
@@ -925,15 +978,127 @@ export default function OrderTaker() {
         }
     }, [searchCache]);
 
+    const getCartItemKey = useCallback((i: any) => {
+        const base = `${i.id}-${i.selectedVariant?.id || 'base'}-${i.selectedFlavor?.id || 'base'}`;
+        if (i.subItems && i.subItems.length > 0) {
+            // Create a stable key based on sub-items (sorted by id)
+            const subKey = i.subItems.map((si: any) => si.id).sort().join(',');
+            return `${base}-bundle-[${subKey}]`;
+        }
+        if (i.selectedSelections && i.selectedSelections.length > 0) {
+            // Create a stable key based on selections
+            const selKey = i.selectedSelections.map((s: any) => `${s.itemIndex}-${s.productId}-${s.variantId || ''}-${s.flavorId || ''}`).sort().join(',');
+            return `${base}-selections-[${selKey}]`;
+        }
+        return base;
+    }, []);
+
+    const handleDealConfigComplete = useCallback((selections: any[]) => {
+        if (!configuringDeal) return;
+        
+        const dealItem = configuringDeal.deal;
+        const cartItem = {
+            ...dealItem,
+            quantity: 1,
+            selectedSelections: selections,
+            costPrice: dealItem.costPrice || 0
+        } as CartItem;
+
+        setCart(prev => {
+            const key = getCartItemKey(cartItem);
+            const existing = prev.find(i => getCartItemKey(i) === key);
+
+            if (existing) {
+                return prev.map(i => getCartItemKey(i) === key ? { ...i, quantity: i.quantity + 1 } : i);
+            }
+            return [...prev, cartItem];
+        });
+
+        setConfiguringDeal(null);
+    }, [configuringDeal, getCartItemKey, addNotification]);
+
     const addToCart = useCallback((item: MenuItem, variant?: Variant, flavor?: Flavor, quantity: number = 1) => {
-        if (!variant && item.variants && item.variants.length > 0) { setVariantSelectionItem(item); return; }
-        if (!flavor && item.flavors && item.flavors.length > 0) { setVariantSelectionItem(item); return; }
+        // 1. Initial Customizable Click (If not already in customization mode)
+        if (item.isCustomizable && !customizingItem) {
+            setCustomizingItem({
+                ...item,
+                quantity: 1,
+                subItems: [],
+                price: 0 // Base price for customizable parent is 0 as requested
+            } as CartItem);
+            return;
+        }
+        
+        // 1b. Dynamic Deal Configuration
+        if (isDynamicDeal(item) && !configuringDeal) {
+            // Find the first dynamic step
+            const dynamicItemIndex = item.items?.findIndex(i => i.selectionType === 'category' || i.isFlavorDynamic);
+            
+            if (dynamicItemIndex !== undefined && dynamicItemIndex !== -1) {
+                setConfiguringDeal({
+                    deal: item,
+                    currentStep: dynamicItemIndex,
+                    selections: []
+                });
+                return;
+            }
+        }
+
+        // 2. Selection Requirements (Check variants/flavors before adding)
+        if (!variant && item.variants && item.variants.length > 0) { 
+            setVariantSelectionItem(item); 
+            return; 
+        }
+        if (!flavor && item.flavors && item.flavors.length > 0) { 
+            setVariantSelectionItem(item); 
+            return; 
+        }
+
+        // 3. Sub-item Logic (Add to existing bundle)
+        if (customizingItem) {
+            // Check limit before state update to prevent double notification in StrictMode
+            if (customizingItem.maxItems && (customizingItem.subItems?.length || 0) >= customizingItem.maxItems) {
+                addNotification({
+                    title: 'Limit Reached',
+                    message: `Maximum ${customizingItem.maxItems} items allowed in this bundle.`,
+                    type: 'warning'
+                });
+                return;
+            }
+
+            setCustomizingItem(prev => {
+                if (!prev) return null;
+                const newSubItem = {
+                    id: item.id,
+                    title: item.title + (variant ? ` (${variant.label})` : '') + (flavor ? ` (${flavor.label})` : ''),
+                    price: variant ? variant.price : item.price,
+                    costPrice: variant ? (variant.costPrice || 0) : (item.costPrice || 0),
+                    category: item.category
+                };
+
+                return {
+                    ...prev,
+                    subItems: [...(prev.subItems || []), newSubItem]
+                };
+            });
+            return;
+        }
         const config = variant?.inventoryConfig || item.inventoryConfig;
         const tracked = config?.mode === 'stock' || config?.mode === 'ready';
         const stock = config?.currentStock ?? 999;
+
         setCart(prev => {
-            const key = `${item.id}-${variant?.id || 'base'}-${flavor?.id || 'base'}`;
-            const existing = prev.find(i => `${i.id}-${i.selectedVariant?.id || 'base'}-${i.selectedFlavor?.id || 'base'}` === key);
+            const newItem = {
+                ...item,
+                price: variant ? variant.price : item.price,
+                selectedVariant: variant,
+                selectedFlavor: flavor,
+                quantity: quantity,
+                costPrice: variant ? (variant.costPrice || item.costPrice || 0) : (item.costPrice || 0)
+            } as CartItem;
+            
+            const key = getCartItemKey(newItem);
+            const existing = prev.find(i => getCartItemKey(i) === key);
 
             // Holistic Stock Check (Aggregate all flavors if variant or base item stock is tracked)
             if (tracked) {
@@ -965,18 +1130,19 @@ export default function OrderTaker() {
                 costPrice: variant ? (variant.costPrice || item.costPrice || 0) : (item.costPrice || 0)
         } as CartItem];
         });
-    }, [role, variantSelectionItem]);
+    }, [role, variantSelectionItem, customizingItem, configuringDeal, isDynamicDeal, getCartItemKey, addNotification]);
 
 
     const updateQuantity = useCallback((key: string, delta: number) => {
-        const item = cart.find(i => `${i.id}-${i.selectedVariant?.id || 'base'}-${i.selectedFlavor?.id || 'base'}` === key);
+
+        const item = cart.find(i => getCartItemKey(i) === key);
         if (!item) return;
 
         // [EDIT RESTRICTION LOGIC] - Management can override, others cannot decrease quantity of saved items unless order status is allowed
         const isManagement = role === 'superadmin' || role === 'admin' || role === 'manager';
         if (editingOrderId && originalOrder && !isManagement) {
             const originalItem = originalOrder.items?.find((oi: any) =>
-                `${oi.id || oi.productId}-${oi.selectedVariant?.id || 'base'}-${oi.selectedFlavor?.id || 'base'}` === key
+                getCartItemKey(oi) === key
             );
 
             if (originalItem && delta < 0) {
@@ -1004,7 +1170,7 @@ export default function OrderTaker() {
 
         setCart(prev => {
             return prev.map(i => {
-                if (`${i.id}-${i.selectedVariant?.id || 'base'}-${i.selectedFlavor?.id || 'base'}` === key) {
+                if (getCartItemKey(i) === key) {
                     const config = i.selectedVariant?.inventoryConfig || i.inventoryConfig;
                     const stock = config?.currentStock ?? 999;
                     const isTracked = config?.mode === 'stock' || config?.mode === 'ready';
@@ -1029,10 +1195,17 @@ export default function OrderTaker() {
                 return i;
             }).filter(i => i.quantity > 0);
         });
-    }, [cart, editingOrderId, originalOrder, addNotification]);
+    }, [cart, editingOrderId, originalOrder, role, allowedQuantityReductionStatuses, getCartItemKey, addNotification]);
 
 
-    const subtotal = useMemo(() => cart.reduce((acc, i) => acc + (i.price * i.quantity), 0), [cart]);
+    const subtotal = useMemo(() => {
+        const cartTotal = cart.reduce((acc, i) => {
+            const itemBasePrice = i.price * i.quantity;
+            const subItemsPrice = (i.subItems?.reduce((sAcc, s) => sAcc + s.price, 0) || 0) * i.quantity;
+            return acc + itemBasePrice + subItemsPrice;
+        }, 0);
+        return cartTotal;
+    }, [cart]);
 
     const calculatedTax = (settings?.taxEnabled ?? false) ? subtotal * ((settings?.taxPercentage ?? 0) / 100) : 0;
     const calculatedDeliveryFee = (orderType === 'delivery' && subtotal < (settings?.freeDeliveryMinOrder ?? 0)) ? (settings?.deliveryCharges ?? 0) : 0;
@@ -1210,6 +1383,9 @@ export default function OrderTaker() {
         if (orderType === 'delivery' && !formData.address) { setAlertModal({ isOpen: true, title: 'Address Required', message: "Enter Address" }); return; }
         if (subtotal < (settings?.minimumOrderAmount ?? 0)) { setAlertModal({ isOpen: true, title: 'Minimum Order', message: `Min ${settings?.minimumOrderAmount} required.` }); return; }
 
+        const cardAmountToCheck = isPartial ? Number(partialAmounts.card) : (paymentMethod === 'card' ? total : 0);
+        if (cardAmountToCheck > 0 && !onlineAccountId) { setAlertModal({ isOpen: true, title: 'Receiving Account Required', message: "For online payments, please select the receiving bank account." }); return; }
+
         // Manual Staff Assignment Check
         const requiresAssignment = (
             (orderType === 'dine_in' && stationConfig.assignStaffDineIn) ||
@@ -1319,7 +1495,7 @@ export default function OrderTaker() {
                         title: i.title,
                         price: i.price,
                         quantity: newQty,
-                        costPrice: i.costPrice || 0,
+                        costPrice: (i.costPrice || 0) + (i.subItems?.reduce((sum, si) => sum + (si.costPrice || 0), 0) || 0),
                         imageUrl: i.imageUrl || "",
                         category: i.category || "",
                         selectedVariant: i.selectedVariant || null,
@@ -1329,7 +1505,8 @@ export default function OrderTaker() {
                         inventoryDeducted: i.inventoryDeducted || false,
                         deductedQuantity: i.deductedQuantity || oldQty,
                         isServed: finalIsServed,
-                        servedQuantity: alreadyServed
+                        servedQuantity: alreadyServed,
+                        subItems: i.subItems || null
                     };
                 }),
                 categories: Array.from(new Set(cart.map(i => i.category).filter(Boolean))),
@@ -1539,9 +1716,8 @@ export default function OrderTaker() {
             }
 
             // Wallet Balance (Cash drawer)
+            // Wallet Balance (Cash drawer)
             if (user?.email) {
-                // Determine if the order counts as 'Cash in Hand'
-                // We exclude 'card' payments as they don't hit the physical cash wallet
                 const wasCashPaid = originalOrder?.paymentStatus === 'paid' && originalOrder?.paymentMethod === 'cash';
                 const wasCashSplits = originalOrder?.paymentMethod === 'split' && (originalOrder?.paymentSplits?.cash || 0);
 
@@ -1572,6 +1748,48 @@ export default function OrderTaker() {
                 }
             }
 
+            // --- WALLET DEDUCTION/RESTORE LOGIC ---
+            let walletTimelineEntry: any = null;
+            if (deductInfo?.shouldDeduct && deductInfo.email) {
+                const targetEmail = deductInfo.email.toLowerCase();
+                const amount = deductInfo.amount;
+                const isRestore = deductInfo.isRestore;
+
+                try {
+                    // Update original payer's wallet balance
+                    const staffRef = doc(db, 'admins', targetEmail);
+                    updateDoc(staffRef, {
+                        walletBalance: increment(isRestore ? amount : -amount)
+                    }).catch(err => console.error("[Wallet] Transaction failed:", err));
+
+                    // Log the transaction
+                    addDoc(collection(db, 'wallet_logs'), {
+                        staffId: targetEmail,
+                        type: isRestore ? 'order_collection' : 'reversal',
+                        amount: isRestore ? amount : -amount,
+                        orderId: finalId,
+                        orderNumber: confirmedNumber,
+                        timestamp: serverTimestamp(),
+                        note: isRestore ? `Refund added back for restored order #${confirmedNumber}` : `Deduction for ${tempStatus || 'updated'} order #${confirmedNumber}`,
+                        performedBy: { uid: staff.uid || 'unknown', name: staff.name || 'Admin' }
+                    }).catch(err => console.error("[Wallet Log] Error:", err));
+
+                    walletTimelineEntry = {
+                        action: 'wallet_action',
+                        value: isRestore ? 'payment_restored' : 'payment_deducted',
+                        at: new Date().toISOString(),
+                        user: {
+                            name: staff.name || 'Admin',
+                            email: user?.email || '',
+                            role: role || 'staff'
+                        },
+                        note: isRestore ? `Amount Rs. ${amount} added back to ${targetEmail}` : `Amount Rs. ${amount} deducted from ${targetEmail}`
+                    };
+                } catch (deductErr) {
+                    console.error("[Wallet] Operation failed:", deductErr);
+                }
+            }
+
             // UI Reset & Clean-up
             setCart([]); setOrderSuccess(true); setTimeout(() => setOrderSuccess(false), 2000);
             setEditingOrderId(null); setOriginalOrder(null); setTableNumber('');
@@ -1585,6 +1803,7 @@ export default function OrderTaker() {
             setPartialAmounts({ cash: 0, card: 0, ledger: 0 });
             setOrderType(stationConfig.defaultOrderType);
             clearManualAdjustments();
+            setDeductInfo(null);
 
             console.log(`%c🏁 Order Safe-Processed in ${((performance.now() - startTime) / 1000).toFixed(2)}s`, "color: #10b981; font-weight: bold;");
 
@@ -1636,29 +1855,225 @@ export default function OrderTaker() {
                         user: timelineUser
                     }];
 
+                    const currentPaymentStatus = isPaid ? 'paid' : (paymentMethod === 'ledger' ? 'ledger' : (isPartial && partialAmounts.ledger > 0 ? 'partial_ledger' : 'unpaid'));
+                    const currentPaymentMethod = isPartial ? 'split' : paymentMethod;
+                    
+                    const paymentChanged = editingOrderId ? (
+                        currentPaymentStatus !== originalOrder?.paymentStatus ||
+                        currentPaymentMethod !== originalOrder?.paymentMethod ||
+                        (currentPaymentMethod === 'split' && (
+                            Number(partialAmounts.cash || 0) !== Number(originalOrder?.paymentSplits?.cash || 0) ||
+                            Number(partialAmounts.card || 0) !== Number(originalOrder?.paymentSplits?.card || 0) ||
+                            Number(partialAmounts.ledger || 0) !== Number(originalOrder?.paymentSplits?.ledger || 0)
+                        )) ||
+                        (currentPaymentMethod === 'card' && isPaid && Number(finalOrderData.total || 0) !== Number(originalOrder?.total || 0))
+                    ) : false;
+
                     if (editingOrderId) {
-                        const currentPaymentStatus = isPaid ? 'paid' : 'unpaid';
-                        const paymentChanged = currentPaymentStatus !== originalOrder?.paymentStatus;
                         const targetActionNote = [];
-                        if (paymentChanged) targetActionNote.push(isPaid ? 'Paid at Counter' : 'Reversed to Unpaid');
+                        if (paymentChanged) targetActionNote.push(currentPaymentMethod === 'split' ? `Split Paid (Cash: ${partialAmounts.cash}, Card: ${partialAmounts.card})` : (isPaid ? `Paid via ${currentPaymentMethod}` : 'Reversed to Unpaid'));
                         if (tempStatus && tempStatus !== originalOrder?.status) targetActionNote.push(`Status changed to ${tempStatus}`);
 
                         const timelineEntries: any[] = [{
                             action: 'order_updated',
-                            value: paymentChanged ? `Modified & Marked ${isPaid ? 'Paid' : 'Unpaid'}` : 'Order Modified',
+                            value: paymentChanged ? `Payment Updated` : 'Order Modified',
                             at: new Date().toISOString(),
                             user: timelineUser,
                             note: targetActionNote.join(' | ')
                         }];
+                        if (walletTimelineEntry) timelineEntries.push(walletTimelineEntry);
+
+                        // Inventory Logic: Revert or Deduct based on status transition
+                        const terminalStatuses = ['cancelled', 'refunded', 'void'];
+                        const nonTerminalStatuses = ['pending', 'cooking', 'ready', 'out_for_delivery', 'completed'];
+                        const nextStatus = tempStatus || originalOrder?.status;
+
+                        if (terminalStatuses.includes(nextStatus) && !terminalStatuses.includes(originalOrder?.status)) {
+                            // Moving to Terminal: REVERT Inventory & Reverse Finance
+                            try {
+                                await revertOrderInventory(originalOrder);
+                                timelineEntries.push({
+                                    action: 'inventory_action',
+                                    value: 'reverted',
+                                    at: new Date().toISOString(),
+                                    user: timelineUser,
+                                    note: `Inventory reverted due to status change to ${nextStatus}`
+                                });
+                            } catch (invErr) {
+                                console.error("[OrderTaker] Inventory reversal failed:", invErr);
+                            }
+
+                            // Auto-reverse online payments if payment method was card
+                            const wasCard = originalOrder?.paymentMethod === 'card';
+                            const wasPartial = originalOrder?.isPartial === true;
+                            const isFinanceTerminal = nextStatus === 'cancelled' || nextStatus === 'void' || nextStatus === 'refunded';
+
+                            if ((wasCard || wasPartial) && isFinanceTerminal) {
+                                try {
+                                    const batch = writeBatch(db);
+                                    let hasReversals = false;
+                                    const financeQ = query(
+                                        collection(db, 'finance_transactions'),
+                                        where('relatedOrderId', '==', originalOrder?.id)
+                                    );
+                                    const financeSnap = await getDocs(financeQ);
+
+                                    financeSnap.forEach(docSnap => {
+                                        const tData = docSnap.data();
+                                        if (tData.type === 'income') {
+                                            if (tData.status === 'pending_verification') {
+                                                batch.update(docSnap.ref, { 
+                                                    status: 'cancelled',
+                                                    description: `[WASTED] ${tData.description} (Order #${originalOrder?.orderNumber} ${nextStatus.toUpperCase()})`
+                                                });
+                                                hasReversals = true;
+                                            } else if (tData.status === 'posted') {
+                                                // Mark original as wasted
+                                                batch.update(docSnap.ref, {
+                                                    description: `${tData.description} [REVERSED/WASTED ORDER INCOMPLETE]`
+                                                });
+                                                const newVoucherRef = doc(collection(db, 'finance_transactions'));
+                                                batch.set(newVoucherRef, {
+                                                    id: newVoucherRef.id,
+                                                    type: 'expense',
+                                                    voucherNo: `AUTO-REV-${Math.floor(Date.now() / 1000)}`,
+                                                    category: 'Order Cancellation Reversal',
+                                                    amount: tData.amount,
+                                                    fromAccountId: tData.toAccountId,
+                                                    accountName: tData.accountName,
+                                                    date: serverTimestamp(),
+                                                    businessDate: new Date().toISOString().split('T')[0],
+                                                    description: `[Order Incomplete - Voucher Wasted] Auto-reversal for Order #${originalOrder?.orderNumber} (${nextStatus.toUpperCase()})`,
+                                                    reference: `REV-ORDER-${originalOrder?.orderNumber}`,
+                                                    relatedOrderId: originalOrder?.id,
+                                                    status: 'posted',
+                                                    createdBy: 'System (Auto)',
+                                                    source: 'pos',
+                                                    branchId: tData.branchId || 'all',
+                                                    branchIds: tData.branchIds || ['all']
+                                                });
+                                                
+                                                if (tData.toAccountId) {
+                                                    const accountRef = doc(db, 'finance_accounts', tData.toAccountId);
+                                                    batch.update(accountRef, {
+                                                        balance: increment(-tData.amount)
+                                                    });
+                                                }
+                                                hasReversals = true;
+                                            }
+                                        }
+                                    });
+
+                                    if (hasReversals) {
+                                        await batch.commit();
+                                        timelineEntries.push({
+                                            action: 'finance_action',
+                                            value: 'reversed',
+                                            at: new Date().toISOString(),
+                                            user: timelineUser,
+                                            note: `Online payment reversed due to order ${nextStatus}`
+                                        });
+                                    }
+                                } catch (fErr) {
+                                    console.error("[OrderTaker] Finance auto-reversal failed:", fErr);
+                                }
+                            }
+                        } else if (nonTerminalStatuses.includes(nextStatus) && terminalStatuses.includes(originalOrder?.status)) {
+                            // Moving from Terminal back to Active: RE-DEDUCT Inventory
+                            try {
+                                await processOrderInventory(originalOrder);
+                                timelineEntries.push({
+                                    action: 'inventory_action',
+                                    value: 'deducted',
+                                    at: new Date().toISOString(),
+                                    user: timelineUser,
+                                    note: `Inventory re-deducted due to status restoration to ${nextStatus}`
+                                });
+                            } catch (invErr) {
+                                console.error("[OrderTaker] Inventory re-deduction failed:", invErr);
+                            }
+                        }
+
                         await updateDoc(orderSnapshot, { ...finalOrderData, timeline: arrayUnion(...timelineEntries) });
 
                     } else {
                         await setDoc(orderSnapshot, { ...finalOrderData, createdAt: serverTimestamp(), timeline: initialTimeline });
                     }
 
-                    // FINANCE INTEGRATION: Create Pending Voucher for Online Payments
-                    const cardAmount = isPartial ? partialAmounts.card : (paymentMethod === 'card' && isPaid ? total : 0);
-                    if (cardAmount > 0 && onlineAccountId) {
+                    // FINANCE INTEGRATION: Re-evaluate and Create Pending Voucher for Online Payments
+                    const cardAmount = isPartial ? partialAmounts.card : (paymentMethod === 'card' && isPaid ? finalOrderData.total : 0);
+                    const isTerminalNow = ['cancelled', 'refunded', 'void'].includes(tempStatus || (editingOrderId ? originalOrder?.status : null) || finalOrderData.status);
+
+                    if (editingOrderId && paymentChanged && !isTerminalNow) {
+                        try {
+                            const wasCard = originalOrder?.paymentMethod === 'card';
+                            const wasPartial = originalOrder?.isPartial === true;
+                            
+                            if (wasCard || wasPartial) {
+                                const revBatch = writeBatch(db);
+                                let hasReversals = false;
+                                const financeQ = query(
+                                    collection(db, 'finance_transactions'),
+                                    where('relatedOrderId', '==', originalOrder?.id)
+                                );
+                                const financeSnap = await getDocs(financeQ);
+
+                                financeSnap.forEach(docSnap => {
+                                    const tData = docSnap.data();
+                                    if (tData.type === 'income') {
+                                        if (tData.status === 'pending_verification') {
+                                            revBatch.update(docSnap.ref, { 
+                                                status: 'cancelled',
+                                                description: `[WASTED] ${tData.description} (Original Order #${originalOrder?.orderNumber} Modified)`
+                                            });
+                                            hasReversals = true;
+                                        } else if (tData.status === 'posted') {
+                                            // Mark original as wasted/reversed
+                                            revBatch.update(docSnap.ref, {
+                                                description: `${tData.description} [REVERSED/WASTED - ORDER MODIFIED]`
+                                            });
+                                            const newVoucherRef = doc(collection(db, 'finance_transactions'));
+                                            revBatch.set(newVoucherRef, {
+                                                id: newVoucherRef.id,
+                                                type: 'expense',
+                                                voucherNo: `REV-EDIT-${Math.floor(Date.now() / 1000)}`,
+                                                category: 'Order Edit Reversal',
+                                                amount: tData.amount,
+                                                fromAccountId: tData.toAccountId,
+                                                accountName: tData.accountName,
+                                                date: serverTimestamp(),
+                                                businessDate: new Date().toISOString().split('T')[0],
+                                                description: `[Order Incomplete - Voucher Wasted] Auto-reversal for Order #${originalOrder?.orderNumber} (Modified)`,
+                                                reference: `REV-ORDER-${originalOrder?.orderNumber}`,
+                                                relatedOrderId: originalOrder?.id,
+                                                status: 'posted',
+                                                createdBy: 'System (Auto)',
+                                                source: 'pos',
+                                                branchId: tData.branchId || 'all',
+                                                branchIds: tData.branchIds || ['all']
+                                            });
+                                            
+                                            if (tData.toAccountId) {
+                                                const accountRef = doc(db, 'finance_accounts', tData.toAccountId);
+                                                revBatch.update(accountRef, {
+                                                    balance: increment(-tData.amount)
+                                                });
+                                            }
+                                            hasReversals = true;
+                                        }
+                                    }
+                                });
+
+                                if (hasReversals) {
+                                    await revBatch.commit();
+                                }
+                            }
+                        } catch (fErr) {
+                            console.error("[OrderTaker] Finance reversal during edit failed:", fErr);
+                        }
+                    }
+
+                    if ((!editingOrderId || paymentChanged) && cardAmount > 0 && onlineAccountId && !isTerminalNow) {
                         const voucherRef = doc(collection(db, 'finance_transactions'));
                         const selectedAcc = financeAccounts.find(a => a.id === onlineAccountId);
 
@@ -1727,9 +2142,171 @@ export default function OrderTaker() {
             alert("Order placement failed. Check connection.");
         }
     }, [cart, settings, role, orderType, stationConfig, tables, tableNumber, formData, subtotal, canAssignStaff, pendingStaffAssignment, assignToMe, deliveryMethodAccess, user, name, selectedCustomer, editingOrderId, originalOrder, db, tax, deliveryFee, packagingCharges, total, isPaid, paymentMethod, printSettings, handlePrint, addNotification, clearManualAdjustments, defaultFinanceAccount, requireOnlineVerification]);
-
     const handleUpdateOrderStatus = useCallback((newStatus: string) => {
-        setTempStatus(newStatus);
+        const statusesToConfirm = ['cancelled', 'refunded', 'void'];
+        if (statusesToConfirm.includes(newStatus) && editingOrderId && originalOrder) {
+            // SCENARIO 1: Moving TO terminal status
+            let originalPayer = undefined;
+            if (originalOrder?.paymentStatus === 'paid') {
+                const lastPaidEntry = [...(originalOrder.timeline || [])]
+                    .reverse()
+                    .find((t: any) => (t.action === 'payment_status_change' && t.value === 'paid') || (t.action === 'order_placed' && originalOrder.paymentStatus === 'paid'));
+
+                if (lastPaidEntry?.user?.email) {
+                    originalPayer = {
+                        name: lastPaidEntry.user.name,
+                        email: lastPaidEntry.user.email
+                    };
+                }
+            }
+
+            const isCard = originalOrder.paymentMethod === 'card';
+            const isPartial = originalOrder.paymentMethod === 'split';
+            let onlineAmount = 0;
+            let cashAmount = originalOrder.total || 0;
+
+            if (isPartial && originalOrder.paymentSplits) {
+                onlineAmount = originalOrder.paymentSplits.card || 0;
+                cashAmount = originalOrder.paymentSplits.cash || 0;
+            } else if (isCard) {
+                onlineAmount = originalOrder.total || 0;
+                cashAmount = 0;
+            }
+
+            setConfirmAction({
+                isOpen: true,
+                orderId: editingOrderId,
+                newStatus,
+                isLoading: false,
+                originalPayer,
+                deductFromWallet: cashAmount > 0, // Only pre-check if there's cash
+                orderTotal: cashAmount,
+                onlineAmount: onlineAmount,
+                isRestore: false
+            });
+        } else if (editingOrderId && originalOrder && statusesToConfirm.includes(originalOrder.status) && !statusesToConfirm.includes(newStatus)) {
+            // SCENARIO 2: Moving FROM terminal status BACK to active (Restore)
+            const lastDeduction = [...(originalOrder.timeline || [])]
+                .reverse()
+                .find((t: any) => t.action === 'wallet_action' && t.value === 'payment_deducted');
+
+            if (lastDeduction) {
+                const isCard = originalOrder.paymentMethod === 'card';
+                const isPartial = originalOrder.paymentMethod === 'split';
+                let cashAmount = originalOrder.total || 0;
+
+                if (isPartial && originalOrder.paymentSplits) {
+                    cashAmount = originalOrder.paymentSplits.cash || 0;
+                } else if (isCard) {
+                    cashAmount = 0;
+                }
+
+                setConfirmAction({
+                    isOpen: true,
+                    orderId: editingOrderId,
+                    newStatus,
+                    isLoading: false,
+                    originalPayer: {
+                        name: lastDeduction.user.name,
+                        email: lastDeduction.user.email
+                    },
+                    deductFromWallet: cashAmount > 0,
+                    orderTotal: cashAmount,
+                    isRestore: true
+                });
+            } else {
+                setTempStatus(newStatus);
+                setDeductInfo(null);
+            }
+        } else {
+            setTempStatus(newStatus);
+            setDeductInfo(null);
+        }
+    }, [editingOrderId, originalOrder]);
+
+    const finishCustomization = useCallback(() => {
+        if (!customizingItem) return;
+        
+        const getCartItemKey = (i: any) => {
+            const base = `${i.id}-${i.selectedVariant?.id || 'base'}-${i.selectedFlavor?.id || 'base'}`;
+            if (i.subItems && i.subItems.length > 0) {
+                const subKey = i.subItems.map((si: any) => si.id).sort().join(',');
+                return `${base}-bundle-[${subKey}]`;
+            }
+            return base;
+        };
+
+        const bundleKey = getCartItemKey(customizingItem);
+
+        setCart(prev => {
+            const existing = prev.find(i => getCartItemKey(i) === bundleKey);
+            if (existing) {
+                return prev.map(i => getCartItemKey(i) === bundleKey ? { ...i, quantity: i.quantity + 1 } : i);
+            }
+            return [...prev, customizingItem];
+        });
+        
+        setCustomizingItem(null);
+    }, [customizingItem, addNotification]);
+
+    const cancelCustomization = useCallback(() => {
+        setCustomizingItem(null);
+    }, []);
+
+    const removeSubItemFromBuilding = useCallback((index: number) => {
+        setCustomizingItem(prev => {
+            if (!prev) return null;
+            const newSubItems = [...(prev.subItems || [])];
+            newSubItems.splice(index, 1);
+            return { ...prev, subItems: newSubItems };
+        });
+    }, []);
+
+    const editCartBundle = useCallback((cartItemKey: string) => {
+        setCart(prev => {
+            const itemToEdit = prev.find(i => getCartItemKey(i) === cartItemKey);
+            if (itemToEdit) {
+                // When editing, we bring it back to the customizer with quantity 1
+                setCustomizingItem({ ...itemToEdit, quantity: 1 });
+                return prev.filter(i => getCartItemKey(i) !== cartItemKey);
+            }
+            return prev;
+        });
+    }, [getCartItemKey]);
+
+    const editCartDeal = useCallback((cartItemKey: string) => {
+        setCart(prev => {
+            const itemToEdit = prev.find(i => getCartItemKey(i) === cartItemKey);
+            if (itemToEdit && itemToEdit.selectedSelections) {
+                setConfiguringDeal({
+                    deal: itemToEdit,
+                    currentStep: 0,
+                    selections: itemToEdit.selectedSelections
+                });
+                return prev.filter(i => getCartItemKey(i) !== cartItemKey);
+            }
+            return prev;
+        });
+    }, [getCartItemKey]);
+
+    const removeSubItemFromCart = useCallback((cartItemKey: string, subItemIndex: number) => {
+        const getCartItemKey = (i: any) => {
+            const base = `${i.id}-${i.selectedVariant?.id || 'base'}-${i.selectedFlavor?.id || 'base'}`;
+            if (i.subItems && i.subItems.length > 0) {
+                const subKey = i.subItems.map((si: any) => si.id).sort().join(',');
+                return `${base}-bundle-[${subKey}]`;
+            }
+            return base;
+        };
+
+        setCart(prev => prev.map(item => {
+            if (getCartItemKey(item) === cartItemKey) {
+                const newSubItems = [...(item.subItems || [])];
+                newSubItems.splice(subItemIndex, 1);
+                return { ...item, subItems: newSubItems };
+            }
+            return item;
+        }));
     }, []);
 
     return (
@@ -1746,6 +2323,7 @@ export default function OrderTaker() {
 
                 {/* Products Side */}
                 <div className={`flex-1 lg:flex-none flex flex-col gap-2 lg:gap-6 overflow-hidden px-2 lg:px-0 min-w-0 ${activeTab === 'cart' ? 'hidden lg:flex' : 'flex'} relative`}>
+                    
                     {!stationConfig.hideHeader ? (
                         <PosHeader
                             orderType={orderType}
@@ -1788,14 +2366,23 @@ export default function OrderTaker() {
                     ) : (
                         <button onClick={() => setShowStationSettings(true)} className="absolute top-2 right-2 z-50 size-10 bg-primary/20 backdrop-blur-md border border-primary/20 rounded-full flex items-center justify-center text-primary hover:bg-primary/30 transition-all cursor-pointer shadow-xl shadow-primary/10" title="Open Station Settings (Header Hidden)"><SettingsIcon size={20} className="animate-pulse" /></button>
                     )}
-                    <ProductMenu categories={filteredCategories} selectedCategory={selectedCategory} setSelectedCategory={setSelectedCategory} filteredItems={filteredItems} addToCart={addToCart} hideCategories={stationConfig.hideCategories} itemCardDesign={stationConfig.itemCardDesign || 'classic'} />
+                    <ProductMenu
+                        categories={filteredCategories}
+                        selectedCategory={selectedCategory}
+                        setSelectedCategory={setSelectedCategory}
+                        filteredItems={filteredItems}
+                        addToCart={addToCart}
+                        hideCategories={stationConfig.hideCategories}
+                        gridColumns={stationConfig.gridColumns}
+                        itemCardDesign={stationConfig.itemCardDesign || 'classic'}
+                        hasCustomizableItems={hasCustomizableItems}
+                    />
                 </div>
                 <div className={`flex-1 lg:flex-none w-full lg:w-auto bg-surface rounded-2xl lg:rounded-[2.5rem] border border-border-subtle flex flex-col overflow-hidden shadow-2xl relative ${activeTab === 'menu' ? 'hidden lg:flex' : 'flex'}`}>
                     <CartSection
                         cart={cart}
                         onClearCart={handleClearCart}
                         updateQuantity={updateQuantity}
-                        addToCart={addToCart}
                         orderType={orderType}
                         tableNumber={tableNumber}
                         subtotal={subtotal}
@@ -1841,6 +2428,13 @@ export default function OrderTaker() {
                         allowedStatusUpdates={allowedStatusUpdates}
                         allowedQuantityReductionStatuses={allowedQuantityReductionStatuses}
                         originalOrderItems={originalOrder?.items}
+                        customizingItem={customizingItem}
+                        onFinishCustomization={finishCustomization}
+                        onCancelCustomization={cancelCustomization}
+                        onRemoveBuildingSubItem={removeSubItemFromBuilding}
+                        onEditBundle={editCartBundle}
+                        onRemoveSubItem={removeSubItemFromCart}
+                        onEditDeal={editCartDeal}
                     />
                 </div>
             </div>
@@ -1881,6 +2475,147 @@ export default function OrderTaker() {
                 staff={staffMembers}
                 onSettle={handleSettleCash}
             />
+
+            {/* Wallet Deduction Confirmation Modal */}
+            <ConfirmationModal
+                isOpen={confirmAction.isOpen}
+                onClose={() => setConfirmAction(prev => ({ ...prev, isOpen: false }))}
+                onConfirm={() => {
+                    setTempStatus(confirmAction.newStatus || null);
+                    if (confirmAction.originalPayer && confirmAction.orderTotal !== undefined) {
+                                setDeductInfo({
+                                    email: confirmAction.originalPayer!.email,
+                                    amount: confirmAction.orderTotal!,
+                                    shouldDeduct: confirmAction.deductFromWallet,
+                                    isRestore: confirmAction.isRestore
+                                });
+                    } else {
+                        setDeductInfo(null);
+                    }
+                    setConfirmAction(prev => ({ ...prev, isOpen: false }));
+                }}
+                title={`Mark as ${confirmAction.newStatus?.toUpperCase()}`}
+                message={`Are you sure you want to change the status of this order to ${confirmAction.newStatus}?`}
+                variant="warning"
+                confirmText="Update"
+                cancelText="Cancel"
+            >
+                {confirmAction.originalPayer && (
+                    <div className={`mt-6 rounded-2xl overflow-hidden border ${confirmAction.isRestore ? 'bg-green-500/5 border-green-500/20' : 'bg-orange-500/5 border-orange-500/20'}`}>
+                        {/* Header Section */}
+                        {/* Transaction Breakdown Header */}
+                        <div className="px-5 py-4 flex items-center justify-between border-b border-white/5 bg-white/5 backdrop-blur-md">
+                            <div className="flex items-center gap-4">
+                                <div className={`size-12 rounded-2xl flex items-center justify-center shadow-lg transition-transform hover:scale-105 ${
+                                    confirmAction.isRestore 
+                                        ? 'bg-gradient-to-br from-green-400 to-green-600 text-white shadow-green-500/20' 
+                                        : 'bg-gradient-to-br from-orange-400 to-orange-600 text-white shadow-orange-500/20'
+                                }`}>
+                                    <HandCoins size={24} className="animate-pulse" />
+                                </div>
+                                <div>
+                                    <p className={`text-[11px] font-black uppercase tracking-[0.15em] mb-1 ${
+                                        confirmAction.isRestore ? 'text-green-500' : 'text-orange-500'
+                                    }`}>
+                                        {confirmAction.isRestore ? 'Payment Restoration' : 'Payment Reversal'}
+                                    </p>
+                                    <p className="text-base font-bold text-text-main leading-none">
+                                        {confirmAction.originalPayer?.name}
+                                    </p>
+                                </div>
+                            </div>
+                            <div className="text-right">
+                                <p className="text-[10px] font-bold text-text-muted uppercase tracking-widest mb-1.5 opacity-60">Total Amount</p>
+                                <p className={`text-lg font-black tracking-tight leading-none ${
+                                    confirmAction.isRestore ? 'text-green-500' : 'text-orange-500'
+                                }`}>
+                                    {confirmAction.isRestore ? '+' : '-'}Rs. {confirmAction.orderTotal?.toFixed(2)}
+                                </p>
+                            </div>
+                        </div>
+
+                        {/* Interactive Wallet Section */}
+                        {confirmAction.orderTotal !== undefined && confirmAction.orderTotal > 0 && (
+                            <div className="p-3">
+                                <label className={`
+                                    relative flex flex-col gap-2 p-4 rounded-[1.25rem] border-2 cursor-pointer transition-all group overflow-hidden
+                                    ${confirmAction.deductFromWallet 
+                                        ? (confirmAction.isRestore ? 'bg-green-500/10 border-green-500/30' : 'bg-orange-500/10 border-orange-500/30') 
+                                        : 'bg-surface border-border-strong hover:bg-surface-alt hover:border-text-muted/30'}
+                                `}>
+                                    <div className="flex items-center gap-4 z-10">
+                                        <div className="relative">
+                                            <input
+                                                type="checkbox"
+                                                checked={confirmAction.deductFromWallet}
+                                                onChange={(e) => setConfirmAction(prev => ({ ...prev, deductFromWallet: e.target.checked }))}
+                                                className="peer sr-only"
+                                            />
+                                            <div className={`size-7 rounded-xl border-2 flex items-center justify-center transition-all duration-300 shadow-inner ${
+                                                confirmAction.deductFromWallet 
+                                                    ? (confirmAction.isRestore ? 'bg-green-600 border-green-400 rotate-0' : 'bg-orange-600 border-orange-400 rotate-0') 
+                                                    : 'bg-dark border-border-strong group-hover:border-text-muted rotate-45'
+                                            }`}>
+                                                {confirmAction.deductFromWallet ? (
+                                                    <Check size={16} className="text-white drop-shadow-md" strokeWidth={4} />
+                                                ) : (
+                                                    <X size={14} className="text-text-muted/50 -rotate-45" />
+                                                )}
+                                            </div>
+                                        </div>
+                                        <div className="flex-1">
+                                            <div className="flex items-center gap-2 mb-1">
+                                                <p className={`text-sm font-black uppercase tracking-tight transition-colors ${
+                                                    confirmAction.deductFromWallet ? 'text-text-main' : 'text-text-muted'
+                                                }`}>
+                                                    {confirmAction.isRestore ? 'Restore to Staff Wallet' : 'Deduct from Staff Wallet'}
+                                                </p>
+                                                {confirmAction.deductFromWallet && (
+                                                    <span className={`px-2 py-0.5 rounded-full text-[9px] font-black uppercase tracking-widest ${
+                                                        confirmAction.isRestore ? 'bg-green-500/20 text-green-500' : 'bg-orange-500/20 text-orange-500'
+                                                    }`}>
+                                                        Authorized
+                                                    </span>
+                                                )}
+                                            </div>
+                                            <p className="text-[11px] text-text-muted/80 font-medium leading-tight">
+                                                {confirmAction.isRestore 
+                                                    ? `Rs. ${confirmAction.orderTotal?.toFixed(2)} will be credited back to ${confirmAction.originalPayer?.name}'s balance.` 
+                                                    : `Rs. ${confirmAction.orderTotal?.toFixed(2)} will be deducted from ${confirmAction.originalPayer?.name}'s cash-in-hand.`}
+                                            </p>
+                                        </div>
+                                    </div>
+                                    
+                                    {/* Subtle animated background effect when active */}
+                                    {confirmAction.deductFromWallet && (
+                                        <div className={`absolute inset-0 opacity-20 pointer-events-none ${
+                                            confirmAction.isRestore ? 'bg-gradient-to-r from-green-500/0 via-green-500/20 to-green-500/0' : 'bg-gradient-to-r from-orange-500/0 via-orange-500/20 to-orange-500/0'
+                                        } animate-pulse`} />
+                                    )}
+                                </label>
+                            </div>
+                        )}
+
+                        {/* Online Reversal Info - Improved UI */}
+                        {!confirmAction.isRestore && confirmAction.onlineAmount !== undefined && confirmAction.onlineAmount > 0 && (
+                            <div className="px-4 py-4 bg-primary/5 border-t border-white/5 flex items-start gap-4">
+                                <div className="size-10 rounded-xl bg-primary/10 text-primary flex items-center justify-center shrink-0 shadow-inner">
+                                    <Globe size={20} className="animate-spin-slow" />
+                                </div>
+                                <div className="pt-0.5">
+                                    <div className="flex items-center gap-2 mb-1.5">
+                                        <p className="text-xs font-black text-primary uppercase tracking-widest">Online Payment Disposal</p>
+                                        <span className="px-1.5 py-0.5 bg-primary/10 rounded text-[10px] font-bold text-primary border border-primary/10">Incomplete Order</span>
+                                    </div>
+                                    <p className="text-[11px] text-text-muted/90 leading-relaxed font-medium">
+                                        <strong className="text-text-main">Rs. {confirmAction.onlineAmount.toFixed(2)}</strong> online amount will be marked as <span className="text-primary italic">"Voucher Wasted"</span> in the finance ledger system.
+                                    </p>
+                                </div>
+                            </div>
+                        )}
+                    </div>
+                )}
+            </ConfirmationModal>
             <ConfirmationModal
                 isOpen={showClosedShopConfirm}
                 onClose={() => setShowClosedShopConfirm(false)}
@@ -1896,7 +2631,7 @@ export default function OrderTaker() {
             />
             <StationSettingsModal isOpen={showStationSettings} onClose={() => setShowStationSettings(false)} config={stationConfig} onSave={handleSaveStationConfig} deliveryMethodAccess={deliveryMethodAccess} />
             <ShortcutsHelpModal isOpen={showShortcutsHelp} onClose={() => setShowShortcutsHelp(false)} />
-            {variantSelectionItem && <VariantSelectionModal item={variantSelectionItem} onClose={() => setVariantSelectionItem(null)} onSelect={(v, f, q) => variantSelectionItem && addToCart(variantSelectionItem, v, f, q)} cart={cart} />}
+            {variantSelectionItem && <VariantSelectionModal item={variantSelectionItem} onClose={() => setVariantSelectionItem(null)} onSelect={(v, f, q) => variantSelectionItem && addToCart(variantSelectionItem, v, f, q)} cart={cart} customizingItem={customizingItem} />}
             {alertModal.isOpen && (
                 <div className="fixed inset-0 z-[1000] flex items-center justify-center p-4 bg-dark/95 backdrop-blur-xl animate-in fade-in duration-300">
                     <div className="w-full max-w-sm bg-surface border border-border-subtle rounded-3xl overflow-hidden shadow-2xl animate-in zoom-in-95 duration-300">
@@ -1945,6 +2680,17 @@ export default function OrderTaker() {
                 orderType={orderType}
                 canAddDiscount={canAddDiscount}
             />
+            {configuringDeal && (
+                <DealConfigurationModal
+                    isOpen={!!configuringDeal}
+                    onClose={() => setConfiguringDeal(null)}
+                    onComplete={handleDealConfigComplete}
+                    deal={configuringDeal.deal}
+                    products={storeProducts}
+                    cart={cart}
+                    initialSelections={configuringDeal.selections}
+                />
+            )}
         </>
     );
 }

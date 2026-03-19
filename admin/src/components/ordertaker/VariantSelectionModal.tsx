@@ -7,9 +7,10 @@ interface VariantSelectionModalProps {
     onClose: () => void;
     onSelect: (variant?: Variant, flavor?: Flavor, quantity?: number) => void;
     cart: any[];
+    customizingItem?: any | null;
 }
 
-const VariantSelectionModal: FC<VariantSelectionModalProps> = ({ item, onClose, onSelect, cart }) => {
+const VariantSelectionModal: FC<VariantSelectionModalProps> = ({ item, onClose, onSelect, cart, customizingItem }) => {
     const [selectedVariant, setSelectedVariant] = useState<Variant | undefined>(
         item.variants && item.variants.length > 0 ? item.variants.find(v => v.isAvailable) : undefined
     );
@@ -18,15 +19,27 @@ const VariantSelectionModal: FC<VariantSelectionModalProps> = ({ item, onClose, 
     );
 
     const getVariantCount = (vId: string) => {
-        return cart
+        const inCart = cart
             .filter(i => i.id === item.id && i.selectedVariant?.id === vId)
             .reduce((acc, i) => acc + i.quantity, 0);
+        
+        const inBundle = customizingItem?.subItems
+            ?.filter((si: any) => si.id === item.id && si.title.includes(item.variants?.find(v => v.id === vId)?.label || ''))
+            .length || 0;
+
+        return { total: inCart + inBundle, inBundle };
     };
 
     const getFlavorCount = (fId: string) => {
-        return cart
+        const inCart = cart
             .filter(i => i.id === item.id && i.selectedFlavor?.id === fId)
             .reduce((acc, i) => acc + i.quantity, 0);
+
+        const inBundle = customizingItem?.subItems
+            ?.filter((si: any) => si.id === item.id && si.title.includes(item.flavors?.find(f => f.id === fId)?.label || ''))
+            .length || 0;
+
+        return { total: inCart + inBundle, inBundle };
     };
 
     const handleVariantClick = (v: Variant) => {
@@ -65,7 +78,7 @@ const VariantSelectionModal: FC<VariantSelectionModalProps> = ({ item, onClose, 
 
     return (
         <div
-            className="fixed inset-0 z-[200] flex items-center justify-center p-4 bg-dark/80 backdrop-blur-sm cursor-default"
+            className="fixed inset-0 z-[1100] flex items-center justify-center p-4 bg-dark/80 backdrop-blur-sm cursor-default"
             onClick={onClose}
         >
             <div
@@ -75,7 +88,7 @@ const VariantSelectionModal: FC<VariantSelectionModalProps> = ({ item, onClose, 
                 <div className="p-6 border-b border-border-subtle flex justify-between items-center bg-surface">
                     <div>
                         <h2 className="text-xl font-black text-text-main uppercase tracking-tighter">Fast Add</h2>
-                        <p className="text-[10px] text-primary font-black uppercase tracking-widest">{item.title}</p>
+                        <p className="text-[10px] text-text-main font-black uppercase tracking-widest">{item.title}</p>
                     </div>
                     <button onClick={onClose} className="size-10 rounded-full hover:bg-surface-light flex items-center justify-center text-text-muted transition-colors cursor-pointer">
                         <X className="w-5 h-5" />
@@ -89,7 +102,7 @@ const VariantSelectionModal: FC<VariantSelectionModalProps> = ({ item, onClose, 
                             <h3 className="text-[10px] font-black text-text-muted uppercase tracking-widest ml-1 text-center">Click selected item to Add to Cart</h3>
                             <div className="grid grid-cols-1 gap-2">
                                 {item.variants.map((v) => {
-                                    const vCount = getVariantCount(v.id);
+                                    const variantData = getVariantCount(v.id);
                                     return (
                                         <button
                                             key={v.id}
@@ -102,13 +115,13 @@ const VariantSelectionModal: FC<VariantSelectionModalProps> = ({ item, onClose, 
                                                     : 'bg-surface-light border-border-subtle hover:border-text-muted/30 cursor-pointer active:scale-95'
                                                 }`}
                                         >
-                                            {vCount > 0 && (
-                                                <div key={vCount} className="absolute top-0 right-0 bg-primary text-black text-[8px] font-black px-2 py-0.5 rounded-bl-lg shadow-lg animate-in zoom-in duration-300">
-                                                    {vCount} IN CART
+                                            {variantData.total > 0 && (
+                                                <div key={variantData.total} className="absolute top-0 right-0 bg-primary text-black text-[8px] font-black px-2 py-0.5 rounded-bl-lg shadow-lg animate-in zoom-in duration-300 uppercase">
+                                                    {variantData.total} {variantData.inBundle > 0 ? 'In Bundle' : 'In Cart'}
                                                 </div>
                                             )}
                                             <div className="flex flex-col items-start transition-transform group-active:scale-95">
-                                                <span className="font-black uppercase tracking-widest text-[11px] group-hover:text-primary transition-colors">{v.label}</span>
+                                                <span className="font-black uppercase tracking-widest text-[11px] group-hover:text-text-main transition-colors">{v.label}</span>
                                                 <span className="font-mono font-bold text-[10px] mt-0.5">Rs. {v.price}</span>
                                             </div>
                                             {selectedVariant?.id === v.id && (
@@ -129,7 +142,7 @@ const VariantSelectionModal: FC<VariantSelectionModalProps> = ({ item, onClose, 
                             <h3 className="text-[10px] font-black text-text-muted uppercase tracking-widest ml-1 text-center">Selecting a flavor adds to cart</h3>
                             <div className="grid grid-cols-2 gap-2">
                                 {item.flavors.map((f) => {
-                                    const fCount = getFlavorCount(f.id);
+                                    const flavorData = getFlavorCount(f.id);
                                     return (
                                         <button
                                             key={f.id}
@@ -142,12 +155,12 @@ const VariantSelectionModal: FC<VariantSelectionModalProps> = ({ item, onClose, 
                                                     : 'bg-surface-light border-border-subtle hover:border-text-muted/30 cursor-pointer active:scale-95'
                                                 }`}
                                         >
-                                            {fCount > 0 && (
-                                                <div key={fCount} className="absolute top-0 right-0 bg-primary text-black text-[8px] font-black px-2 py-0.5 rounded-bl-lg shadow-lg animate-in zoom-in duration-300">
-                                                    {fCount} IN CART
+                                            {flavorData.total > 0 && (
+                                                <div key={flavorData.total} className="absolute top-0 right-0 bg-primary text-black text-[8px] font-black px-2 py-0.5 rounded-bl-lg shadow-lg animate-in zoom-in duration-300 uppercase">
+                                                    {flavorData.total} {flavorData.inBundle > 0 ? 'In Bundle' : 'In Cart'}
                                                 </div>
                                             )}
-                                            <span className="font-black uppercase tracking-widest text-[10px] line-clamp-1 text-left group-hover:text-primary transition-colors group-active:scale-95">{f.label}</span>
+                                            <span className="font-black uppercase tracking-widest text-[10px] line-clamp-1 text-left group-hover:text-text-main transition-colors group-active:scale-95">{f.label}</span>
                                             {selectedFlavor?.id === f.id && (
                                                 <div className="size-5 rounded-full bg-primary flex items-center justify-center text-black flex-shrink-0 shadow-lg shadow-primary/20">
                                                     <Check className="w-3 h-3" />
@@ -164,7 +177,7 @@ const VariantSelectionModal: FC<VariantSelectionModalProps> = ({ item, onClose, 
                 <div className="p-4 bg-surface border-t border-border-subtle">
                     <button
                         onClick={onClose}
-                        className="w-full py-4 rounded-2xl bg-text-main text-surface font-black uppercase tracking-[0.2em] text-[11px] hover:bg-text-muted transition-all cursor-pointer"
+                        className="w-full py-4 rounded-2xl bg-surface-lighter border border-border-subtle text-text-main font-black uppercase tracking-[0.2em] text-[11px] hover:bg-surface-dark transition-all cursor-pointer"
                     >
                         Close Modal
                     </button>

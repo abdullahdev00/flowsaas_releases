@@ -15,9 +15,13 @@ import {
     type QuerySnapshot,
     type DocumentData,
     type FirestoreError,
-    type QueryDocumentSnapshot
+    type QueryDocumentSnapshot,
+    addDoc,
+    getDocs,
+    writeBatch,
+    serverTimestamp
 } from 'firebase/firestore';
-import { ClipboardList, Printer, ChartPie, List, FileDown, Eye, EyeOff, SearchCode, SearchX, MoreVertical, ChevronUp } from 'lucide-react';
+import { ClipboardList, Printer, ChartPie, List, FileDown, Eye, EyeOff, SearchCode, SearchX, MoreVertical, ChevronUp, HandCoins, Check } from 'lucide-react';
 import { useSearch } from '../context/SearchContext';
 import { useAuth } from '../context/AuthContext';
 import { isPrinterActive } from '../utils/printer';
@@ -32,10 +36,10 @@ import ConfirmationModal from '../components/ui/ConfirmationModal';
 import OrderReceipts from '../components/orders/OrderReceipts';
 import { useConfig } from '../context/ConfigContext';
 
-import { processOrderInventory } from '../utils/inventory_control';
+import { processOrderInventory, revertOrderInventory } from '../utils/inventory_control';
 import { useKeyboardShortcuts } from '../hooks/useKeyboardShortcuts';
 import { useThermalPrint } from '../hooks/useThermalPrint';
-import { arrayUnion, serverTimestamp } from 'firebase/firestore';
+import { arrayUnion } from 'firebase/firestore';
 import { useOrderStore } from '../store/useOrderStore';
 
 // --- LAZY COMPONENTS ---
@@ -151,12 +155,15 @@ export default function Orders() {
     const [loading, setLoading] = useState(true);
     const [selectedMethod, setSelectedMethod] = useState('All');
     const [selectedStatus, setSelectedStatus] = useState('All');
-    const { sync, unsync, pulseHours, setPulseHours } = useOrderStore();
+    const sync = useOrderStore(state => state.sync);
+    const unsync = useOrderStore(state => state.unsync);
+    const pulseHours = useOrderStore(state => state.pulseHours);
+    const setPulseHours = useOrderStore(state => state.setPulseHours);
     // Optimization: Selective store picking
     const storeOrders = useOrderStore(state => state.orders);
     const storeLoading = useOrderStore(state => state.loading);
     const [selectedTimeRange, setSelectedTimeRange] = useState(() => {
-        const stored = localStorage.getItem('global_pulse_hours') || '0';
+        const stored = localStorage.getItem('global_pulse_hours') || '-1';
         if (stored === '-1') return 'Business Date';
         if (stored === '0') return 'Current Session';
         return 'Last 24 Hours';
@@ -169,6 +176,18 @@ export default function Orders() {
     const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('desc');
     const [batchSize, setBatchSize] = useState<'30' | '50' | '100' | 'All'>(() => {
         return (localStorage.getItem('orders_batch_size') as '30' | '50' | '100' | 'All') || '50';
+    });
+    const [feedbackModal, setFeedbackModal] = useState<{
+        isOpen: boolean;
+        title: string;
+        message: string;
+        variant: 'primary' | 'danger' | 'warning';
+        onConfirm?: () => void;
+    }>({
+        isOpen: false,
+        title: '',
+        message: '',
+        variant: 'primary'
     });
 
     const scrollBottomRef = useRef<HTMLDivElement>(null);
@@ -185,7 +204,7 @@ export default function Orders() {
     const [printerStatus, setPrinterStatus] = useState(isPrinterActive());
     const [isOnline, setIsOnline] = useState(navigator.onLine);
     const { user, name, role, permissions, categoryAccess, deliveryMethodAccess, canAddDiscount, activeBranchId } = useAuth();
-    const { settings, receiptSettings, branding } = useConfig();
+    const { settings, features, receiptSettings, branding } = useConfig();
 
     const handleViewDetails = useCallback((order: any) => setSelectedOrder(order), []);
 
@@ -195,11 +214,17 @@ export default function Orders() {
         orderId: string;
         newStatus: string;
         isLoading: boolean;
+        originalPayer?: { name: string; email: string };
+        deductFromWallet: boolean;
+        orderTotal?: number;
+        onlineAmount?: number;
+        isRestore?: boolean;
     }>({
         isOpen: false,
         orderId: '',
         newStatus: '',
-        isLoading: false
+        isLoading: false,
+        deductFromWallet: true // Default to true for safety
     });
 
     const [soundEnabled, setSoundEnabled] = useState(() => {
@@ -225,14 +250,7 @@ export default function Orders() {
 
 
     // Reset pagination when time range changes
-    // 🚀 Sync Pulse Hours with Global Store (Bidirectional Window)
-    useEffect(() => {
-        const h = parseInt(String(pulseHours));
-        // Local -> Store
-        if (selectedTimeRange === 'Business Date' && h !== -1) setPulseHours(-1);
-        else if (selectedTimeRange === 'Current Session' && h !== 0) setPulseHours(0);
-        else if (selectedTimeRange === 'Last 24 Hours' && h !== 24) setPulseHours(24);
-    }, [selectedTimeRange, pulseHours, setPulseHours]);
+    // 🚀 We handle Local -> Store sync directly in onTimeRangeChange now to avoid competing useEffects.
 
     useEffect(() => {
         // Store -> Local (Reverse Sync)
@@ -271,31 +289,42 @@ export default function Orders() {
             selectedTimeRange === 'Last 24 Hours';
     }, [selectedTimeRange]);
 
-    // Stable configuration to prevent re-sync loops
-    const syncConfig = useMemo(() => ({
-        userUid: user?.uid, // Use UID instead of object to stabilize
-        role,
-        permissions: permissions || [],
-        categoryAccess: categoryAccess || [],
-        deliveryMethodAccess: deliveryMethodAccess || [],
-        activeBranchId,
-        businessDate: settings?.businessDate
-    }), [user?.uid, role, permissions, categoryAccess, deliveryMethodAccess, activeBranchId, settings?.businessDate]);
+    // Stable individual values for effect dependencies
+    const userUid = user?.uid;
+    const permissionsStr = JSON.stringify(permissions || []);
+    const categoriesStr = JSON.stringify(categoryAccess || []);
+    const deliveryMethodsStr = JSON.stringify(deliveryMethodAccess || []);
+    const businessDate = settings?.businessDate;
 
     useEffect(() => {
         if (isWithinPulseRange && user && role && isPageMounted) {
             sync('orders-page', {
                 user,
                 role,
-                permissions: syncConfig.permissions,
-                categoryAccess: syncConfig.categoryAccess,
-                deliveryMethodAccess: syncConfig.deliveryMethodAccess,
+                permissions: permissions || [],
+                categoryAccess: categoryAccess || [],
+                deliveryMethodAccess: deliveryMethodAccess || [],
                 activeBranchId,
-                businessDate: syncConfig.businessDate
+                businessDate
             });
-            return () => unsync('orders-page');
+            return () => {
+                unsync('orders-page');
+            };
         }
-    }, [isWithinPulseRange, syncConfig, sync, unsync, pulseHours, isPageMounted, activeBranchId, syncConfig.businessDate]);
+    }, [
+        isWithinPulseRange, 
+        userUid, 
+        role, 
+        permissionsStr, 
+        categoriesStr, 
+        deliveryMethodsStr, 
+        activeBranchId, 
+        businessDate,
+        pulseHours,
+        isPageMounted,
+        sync,
+        unsync
+    ]);
 
     const effectiveOrders = isWithinPulseRange ? storeOrders : orders;
     const effectiveLoading = isWithinPulseRange ? storeLoading : loading;
@@ -609,7 +638,7 @@ export default function Orders() {
         }, { waitingPayment: 0, newOrders: 0, inKitchen: 0, ready: 0, returned: 0 });
     }, [effectiveOrders, showStats, isPageMounted]);
 
-    const updateOrderStatus = useCallback(async (orderId: string, newStatus: string) => {
+    const updateOrderStatus = useCallback(async (orderId: string, newStatus: string, deductInfo?: { email: string; amount: number; shouldDeduct: boolean; isRestore?: boolean }) => {
         const previousOrders = [...effectiveOrders]; // Create backup for rollback
 
         try {
@@ -619,10 +648,13 @@ export default function Orders() {
 
             const updateData: any = {
                 status: newStatus,
-                updatedAt: serverTimestamp()
+                updatedAt: serverTimestamp(),
+                timeline: [] // We'll build the timeline array
             };
 
-            const timelineEntry = {
+            const timelineEntries: any[] = [];
+
+            const statusTimelineEntry = {
                 action: 'status_change',
                 value: newStatus,
                 at: new Date().toISOString(),
@@ -632,6 +664,7 @@ export default function Orders() {
                     role: role || 'admin'
                 }
             };
+            timelineEntries.push(statusTimelineEntry);
 
             // 1. OPTIMISTIC UPDATE: Update UI immediately
             const activeStatuses = ['pending', 'cooking', 'ready', 'out_for_delivery', 'completed'];
@@ -649,19 +682,16 @@ export default function Orders() {
             // 2. Perform Firebase Operations
             if (currentOrder.status === 'waiting_payment' && activeStatuses.includes(newStatus) && currentOrder.paymentMethod !== 'ledger') {
                 updateData.paymentStatus = 'paid';
-                updateData.timeline = arrayUnion(
-                    { ...timelineEntry, at: new Date().toISOString() },
-                    {
-                        action: 'payment_status_change',
-                        value: 'paid',
-                        at: new Date().toISOString(),
-                        user: {
-                            name: name || user?.displayName || user?.email || 'Admin',
-                            email: user?.email || '',
-                            role: role || 'admin'
-                        }
+                timelineEntries.push({
+                    action: 'payment_status_change',
+                    value: 'paid',
+                    at: new Date().toISOString(),
+                    user: {
+                        name: name || user?.displayName || user?.email || 'Admin',
+                        email: user?.email || '',
+                        role: role || 'admin'
                     }
-                );
+                });
 
                 // Track cash handover to current staff
                 if (user?.email) {
@@ -674,9 +704,141 @@ export default function Orders() {
                         console.error("[Wallet] Quick pay balance update failed:", wErr);
                     }
                 }
-            } else {
-                updateData.timeline = arrayUnion({ ...timelineEntry, at: new Date().toISOString() });
             }
+
+            // Wallet Deduction/Addition Logic (for Reversals or Restores)
+            if (deductInfo?.shouldDeduct && deductInfo.email) {
+                const targetEmail = deductInfo.email.toLowerCase();
+                const amount = deductInfo.amount;
+                const isRestore = deductInfo.isRestore;
+
+                try {
+                    // Update original payer's wallet balance
+                    const staffRef = doc(db, 'admins', targetEmail);
+                    await updateDoc(staffRef, {
+                        walletBalance: increment(isRestore ? amount : -amount)
+                    });
+
+                    // Log the transaction
+                    await addDoc(collection(db, 'wallet_logs'), {
+                        staffId: targetEmail,
+                        type: isRestore ? 'order_collection' : 'reversal',
+                        amount: isRestore ? amount : -amount,
+                        orderId: orderId,
+                        orderNumber: currentOrder.orderNumber,
+                        timestamp: serverTimestamp(),
+                        note: isRestore ? `Refund added back for restored order #${currentOrder.orderNumber}` : `Deduction for ${newStatus} order #${currentOrder.orderNumber}`,
+                        performedBy: {
+                            uid: user?.uid || 'unknown',
+                            name: name || user?.displayName || user?.email || 'Admin'
+                        }
+                    });
+
+                    // Add wallet action to timeline
+                    timelineEntries.push({
+                        action: 'wallet_action',
+                        value: isRestore ? 'payment_restored' : 'payment_deducted',
+                        at: new Date().toISOString(),
+                        user: {
+                            name: name || 'Admin',
+                            email: user?.email || '',
+                            role: role || 'admin'
+                        },
+                        note: isRestore ? `Amount Rs. ${amount} added back to ${targetEmail}` : `Amount Rs. ${amount} deducted from ${targetEmail}`
+                    });
+                } catch (deductErr) {
+                    console.error("[Wallet] Transaction failed:", deductErr);
+                }
+            }
+
+            // Inventory Logic: Revert or Deduct based on status transition
+            const terminalStatuses = ['cancelled', 'refunded', 'void'];
+            const nonTerminalStatuses = ['pending', 'cooking', 'ready', 'out_for_delivery', 'completed'];
+            
+            if (terminalStatuses.includes(newStatus) && !terminalStatuses.includes(currentOrder.status)) {
+                // Moving from Active to Terminal: REVERT Inventory & Reverse Finance Transactions
+                try {
+                    await revertOrderInventory(currentOrder);
+                    timelineEntries.push({
+                        action: 'inventory_action',
+                        value: 'inventory_reverted',
+                        at: new Date().toISOString(),
+                        user: { name: name || 'Admin', email: user?.email || '', role: role || 'admin' },
+                        note: `Inventory deductions reverted due to ${newStatus} status.`
+                    });
+                } catch (invErr) {
+                    console.error("[Inventory] Reversion failed:", invErr);
+                }
+
+                try {
+                    // Reverse online payments
+                    const ftQuery = query(collection(db, 'finance_transactions'), where('relatedOrderId', '==', orderId));
+                    const ftSnapshot = await getDocs(ftQuery);
+                    
+                    if (!ftSnapshot.empty) {
+                        const batch = writeBatch(db);
+                        ftSnapshot.forEach(docSnap => {
+                            const data = docSnap.data();
+                            if (data.status === 'pending_verification') {
+                                batch.update(docSnap.ref, {
+                                    status: 'cancelled',
+                                    note: (data.note || '') + `\nCancelled due to Order Status change: ${newStatus}`
+                                });
+                            } else if (data.status === 'posted' && data.type === 'income') {
+                                const newDocRef = doc(collection(db, 'finance_transactions'));
+                                batch.set(newDocRef, {
+                                    date: serverTimestamp(),
+                                    description: `Reversal for Order #${currentOrder.orderNumber} (${newStatus})`,
+                                    amount: data.amount,
+                                    type: 'expense',
+                                    category: 'Refunds/Reversals',
+                                    accountId: data.accountId,
+                                    status: 'posted',
+                                    recordedBy: {
+                                        uid: user?.uid || 'system',
+                                        name: name || user?.displayName || 'System',
+                                        email: user?.email || 'system'
+                                    },
+                                    relatedOrderId: orderId,
+                                    note: `Auto-generated reversal for voucher ${docSnap.id}`
+                                });
+                                // Update account balance
+                                if (data.accountId) {
+                                    batch.update(doc(db, 'finance_accounts', data.accountId), {
+                                        balance: increment(-data.amount)
+                                    });
+                                }
+                            }
+                        });
+                        await batch.commit();
+                    }
+                } catch (ftErr) {
+                    console.error("Failed to auto-reverse finance transactions:", ftErr);
+                }
+            } else if (nonTerminalStatuses.includes(newStatus) && terminalStatuses.includes(currentOrder.status)) {
+                // Moving from Terminal back to Active: RE-DEDUCT Inventory
+                try {
+                    // We call processOrderInventory which will see deductedQuantity is 0 (reset by revert earlier)
+                    // and rededuct the items.
+                    await processOrderInventory(currentOrder);
+                    timelineEntries.push({
+                        action: 'inventory_action',
+                        value: 'deducted',
+                        at: new Date().toISOString(),
+                        user: {
+                            name: name || user?.displayName || user?.email || 'Admin',
+                            email: user?.email || '',
+                            role: role || 'admin'
+                        },
+                        note: `Inventory items re-deducted due to status restoration to ${newStatus}`
+                    });
+                } catch (invErr) {
+                    console.error("[Inventory] Re-deduction failed during status restoration:", invErr);
+                }
+            }
+
+            // Sync timeline entries
+            updateData.timeline = arrayUnion(...timelineEntries);
 
             // Stat tracking: If moved to completed, increment user's total spent
             if (newStatus === 'completed' && currentOrder.status !== 'completed' && currentOrder.uid) {
@@ -728,7 +890,8 @@ export default function Orders() {
                 settings?.taxConfig?.authority &&
                 settings.taxConfig.authority !== 'NONE' &&
                 settings.taxConfig.autoSync &&
-                !currentOrder.taxRegistration;
+                !currentOrder.taxRegistration &&
+                permissions?.includes('tax-management');
 
             if (canSyncTax) {
                 syncOrderWithTaxAuthority(currentOrder, settings.taxConfig).catch(taxErr => {
@@ -742,22 +905,99 @@ export default function Orders() {
             console.error("Failed to update status:", err);
             // ROLLBACK: Revert to previous state on failure
             setOrders(previousOrders);
-            alert("Action Failed: " + err.message + ". Reverting changes...");
+            setFeedbackModal({
+                isOpen: true,
+                title: 'Action Failed',
+                message: `Failed to update order status. Error: ${err.message}. Changes have been reverted.`,
+                variant: 'danger',
+                onConfirm: () => setFeedbackModal(prev => ({ ...prev, isOpen: false }))
+            });
         }
-    }, [effectiveOrders, name, user, role]);
+    }, [effectiveOrders, name, user, role, permissions, settings, features]);
 
     const handleStatusChangeClick = useCallback((orderId: string, newStatus: string) => {
-        if (newStatus === 'cancelled') {
+        const statusesToConfirm = ['cancelled', 'refunded', 'void'];
+        const orderIndex = effectiveOrders.findIndex(o => o.id === orderId);
+        const currentOrder = effectiveOrders[orderIndex];
+
+        if (statusesToConfirm.includes(newStatus)) {
+            // SCENARIO 1: Moving TO terminal status (already implemented)
+            let originalPayer = undefined;
+            let cashAmount = 0;
+            let onlineAmount = 0;
+
+            if (currentOrder?.paymentStatus === 'paid') {
+                const total = currentOrder.total || 0;
+                if (currentOrder.paymentMethod === 'cash') cashAmount = total;
+                else if (currentOrder.paymentMethod === 'card') onlineAmount = total;
+                else if (currentOrder.paymentMethod === 'split') {
+                    cashAmount = currentOrder.paymentSplits?.cash || 0;
+                    onlineAmount = currentOrder.paymentSplits?.card || 0;
+                }
+
+                const lastPaidEntry = [...(currentOrder.timeline || [])]
+                    .reverse()
+                    .find((t: any) => (t.action === 'payment_status_change' && t.value === 'paid') || (t.action === 'order_placed' && currentOrder.paymentStatus === 'paid'));
+
+                if (lastPaidEntry?.user?.email) {
+                    originalPayer = {
+                        name: lastPaidEntry.user.name,
+                        email: lastPaidEntry.user.email
+                    };
+                }
+
+                // Check if already deducted
+                const lastWalletAction = [...(currentOrder.timeline || [])]
+                    .reverse()
+                    .find((t: any) => t.action === 'wallet_action' && (t.value === 'payment_deducted' || t.value === 'payment_restored'));
+
+                if (lastWalletAction?.value === 'payment_deducted') {
+                    cashAmount = 0; // Already deducted, don't prompt again
+                }
+            }
+
             setConfirmAction({
                 isOpen: true,
                 orderId,
                 newStatus,
-                isLoading: false
+                isLoading: false,
+                originalPayer,
+                deductFromWallet: cashAmount > 0,
+                orderTotal: cashAmount,
+                onlineAmount: onlineAmount,
+                isRestore: false
             });
+        } else if (currentOrder && statusesToConfirm.includes(currentOrder.status) && !statusesToConfirm.includes(newStatus)) {
+            // SCENARIO 2: Moving FROM terminal status BACK to active (Restore)
+            const lastDeduction = [...(currentOrder.timeline || [])]
+                .reverse()
+                .find((t: any) => t.action === 'wallet_action' && t.value === 'payment_deducted');
+
+            if (lastDeduction) {
+                let cashAmount = currentOrder.total || 0;
+                if (currentOrder.paymentMethod === 'card') cashAmount = 0;
+                else if (currentOrder.paymentMethod === 'split') cashAmount = currentOrder.paymentSplits?.cash || 0;
+
+                setConfirmAction({
+                    isOpen: true,
+                    orderId,
+                    newStatus,
+                    isLoading: false,
+                    originalPayer: {
+                        name: lastDeduction.user.name,
+                        email: lastDeduction.user.email
+                    },
+                    deductFromWallet: cashAmount > 0,
+                    orderTotal: cashAmount,
+                    isRestore: true
+                });
+            } else {
+                updateOrderStatus(orderId, newStatus);
+            }
         } else {
             updateOrderStatus(orderId, newStatus);
         }
-    }, [updateOrderStatus]);
+    }, [updateOrderStatus, effectiveOrders]);
 
     const handleExportPDF = async () => {
         if (filteredOrders.length === 0) return;
@@ -846,7 +1086,12 @@ export default function Orders() {
                     selectedStatus={selectedStatus}
                     onStatusChange={setSelectedStatus}
                     selectedTimeRange={selectedTimeRange}
-                    onTimeRangeChange={setSelectedTimeRange}
+                    onTimeRangeChange={(val) => {
+                        setSelectedTimeRange(val);
+                        if (val === 'Business Date') setPulseHours(-1);
+                        else if (val === 'Current Session') setPulseHours(0);
+                        else if (val === 'Last 24 Hours') setPulseHours(24);
+                    }}
                     selectedPaymentStatus={selectedPaymentStatus}
                     onPaymentStatusChange={setSelectedPaymentStatus}
                     selectedDiscountFilter={selectedDiscountFilter}
@@ -993,14 +1238,90 @@ export default function Orders() {
                 isLoading={confirmAction.isLoading}
                 onConfirm={async () => {
                     setConfirmAction(prev => ({ ...prev, isLoading: true }));
-                    await updateOrderStatus(confirmAction.orderId, confirmAction.newStatus);
+                    await updateOrderStatus(
+                        confirmAction.orderId,
+                        confirmAction.newStatus,
+                        confirmAction.originalPayer ? {
+                            email: confirmAction.originalPayer.email,
+                            amount: confirmAction.orderTotal || 0,
+                            shouldDeduct: confirmAction.deductFromWallet,
+                            isRestore: confirmAction.isRestore
+                        } : undefined
+                    );
                     setConfirmAction(prev => ({ ...prev, isOpen: false, isLoading: false }));
                 }}
-                title="Cancel Order"
-                message="Are you sure you want to cancel this order? This action will notify the customer."
-                confirmText="Confirm Cancellation"
+                title={`${confirmAction.newStatus.charAt(0).toUpperCase() + confirmAction.newStatus.slice(1)} Order`}
+                message={`Are you sure you want to change this order status to ${confirmAction.newStatus}?`}
+                confirmText={`Confirm ${confirmAction.newStatus.charAt(0).toUpperCase() + confirmAction.newStatus.slice(1)}`}
                 variant="danger"
-            />
+            >
+                {confirmAction.originalPayer && (
+                    <div className={`mt-6 rounded-2xl overflow-hidden border ${confirmAction.isRestore ? 'bg-green-500/5 border-green-500/20' : 'bg-orange-500/5 border-orange-500/20'}`}>
+                        {/* Header Section */}
+                        <div className={`px-4 py-3 flex items-center justify-between border-b ${confirmAction.isRestore ? 'border-green-500/10' : 'border-orange-500/10'}`}>
+                            <div className="flex items-center gap-3">
+                                <div className={`size-10 rounded-xl flex items-center justify-center ${confirmAction.isRestore ? 'bg-green-500/20 text-green-600' : 'bg-orange-500/20 text-orange-500'}`}>
+                                    <HandCoins size={20} className={confirmAction.isRestore ? "opacity-90" : "opacity-90"} />
+                                </div>
+                                <div className="text-left">
+                                    <p className={`text-[10px] font-black uppercase tracking-widest leading-none mb-1.5 ${confirmAction.isRestore ? 'text-green-600' : 'text-orange-500'}`}>
+                                        Payer Found
+                                    </p>
+                                    <p className="text-sm font-bold text-text-main leading-none">
+                                        {confirmAction.originalPayer.name}
+                                    </p>
+                                </div>
+                            </div>
+                            <div className={`text-right ${confirmAction.isRestore ? 'text-green-600' : 'text-orange-500'}`}>
+                                <p className="text-[10px] font-black uppercase tracking-widest mb-1.5 leading-none">Amount</p>
+                                <p className="text-sm font-black leading-none">{confirmAction.isRestore ? '+' : '-'}Rs. {confirmAction.orderTotal?.toFixed(0)}</p>
+                            </div>
+                        </div>
+
+                        {/* Action Section */}
+                        {confirmAction.orderTotal !== undefined && confirmAction.orderTotal > 0 && (
+                            <label className={`flex items-start gap-3 px-4 py-4 cursor-pointer group transition-colors ${confirmAction.isRestore ? 'hover:bg-green-500/10' : 'hover:bg-orange-500/5'}`}>
+                                <div className="relative flex items-center justify-center mt-0.5">
+                                    <input
+                                        type="checkbox"
+                                        checked={confirmAction.deductFromWallet}
+                                        onChange={(e) => setConfirmAction(prev => ({ ...prev, deductFromWallet: e.target.checked }))}
+                                        className="peer sr-only"
+                                    />
+                                    <div className={`size-6 rounded-xl border-2 flex items-center justify-center transition-all ${
+                                        confirmAction.deductFromWallet 
+                                            ? (confirmAction.isRestore ? 'bg-green-600 border-green-600 shadow-[0_0_15px_rgba(22,163,74,0.4)]' : 'bg-orange-600 border-orange-600 shadow-[0_0_15px_rgba(234,88,12,0.4)]') 
+                                            : 'bg-surface border-border-strong group-hover:border-text-muted'
+                                    }`}>
+                                        {confirmAction.deductFromWallet && <Check size={14} className="text-white" strokeWidth={3} />}
+                                    </div>
+                                </div>
+                                <div className="flex-1">
+                                    <p className={`text-sm font-black uppercase tracking-tight transition-colors leading-none mb-1.5 ${
+                                        confirmAction.deductFromWallet ? 'text-text-main' : 'text-text-muted'
+                                    }`}>
+                                        {confirmAction.isRestore ? 'Refund Staff Wallet' : 'Deduct Staff Wallet'}
+                                    </p>
+                                    <p className="text-xs text-text-muted font-medium italic">
+                                        {confirmAction.isRestore ? 'Return ' : 'Subtract '} Rs. {confirmAction.orderTotal?.toFixed(0)} {confirmAction.isRestore ? 'to' : 'from'} balance
+                                    </p>
+                                </div>
+                            </label>
+                        )}
+                        {!confirmAction.isRestore && confirmAction.onlineAmount !== undefined && confirmAction.onlineAmount > 0 && (
+                            <div className="px-4 py-3 bg-blue-500/5 border-t border-blue-500/10 flex items-center gap-3">
+                                <div className="size-8 rounded-lg bg-blue-500/20 text-blue-500 flex items-center justify-center shrink-0">
+                                    <HandCoins size={16} />
+                                </div>
+                                <div>
+                                    <p className="text-xs font-bold text-text-main mb-0.5">Online Payment Reversal</p>
+                                    <p className="text-[11px] text-text-muted">Rs. {confirmAction.onlineAmount.toFixed(0)} online payment will be auto-reversed in Finance.</p>
+                                </div>
+                            </div>
+                        )}
+                    </div>
+                )}
+            </ConfirmationModal>
 
             <PrinterConnectionModal
                 isOpen={isPrinterModalOpen}
@@ -1019,6 +1340,16 @@ export default function Orders() {
                     }
                 }}
                 title="Orders Matrix"
+            />
+            <ConfirmationModal
+                isOpen={feedbackModal.isOpen}
+                onClose={() => setFeedbackModal(prev => ({ ...prev, isOpen: false }))}
+                onConfirm={feedbackModal.onConfirm || (() => setFeedbackModal(prev => ({ ...prev, isOpen: false })))}
+                title={feedbackModal.title}
+                message={feedbackModal.message}
+                variant={feedbackModal.variant}
+                confirmText="Okay"
+                cancelText="Close"
             />
         </div>
     );

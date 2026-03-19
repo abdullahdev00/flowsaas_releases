@@ -23,11 +23,20 @@ interface DealItem {
     imageUrl: string;
     isActive: boolean;
     items: {
-        productId: string;
-        productTitle: string;
+        productId?: string;
+        productTitle?: string;
         quantity: number;
         price: number;
+        costPrice?: number;
         isFree?: boolean;
+        selectionType?: 'fixed' | 'category';
+        categoryId?: string;
+        categoryName?: string;
+        isFlavorDynamic?: boolean;
+        variantLabel?: string;
+        variantId?: string;
+        flavorLabel?: string;
+        flavorId?: string;
     }[];
     createdAt?: any;
     updatedAt?: any;

@@ -26,7 +26,11 @@ export default function Dispatch() {
     const { user, role, permissions, categoryAccess, deliveryMethodAccess, name, canAssignStaff, staffRoleAccess, activeBranchId } = useAuth();
     const { settings } = useConfig();
 
-    const { orders: allOrders, sync, unsync, pulseHours, loading: storeLoading } = useOrderStore();
+    const allOrders = useOrderStore(state => state.orders);
+    const sync = useOrderStore(state => state.sync);
+    const unsync = useOrderStore(state => state.unsync);
+    const pulseHours = useOrderStore(state => state.pulseHours);
+    const storeLoading = useOrderStore(state => state.loading);
     const [soundEnabled, setSoundEnabled] = useState(() => localStorage.getItem('dispatch_sound_enabled') !== 'false');
     const [isOnline, setIsOnline] = useState(navigator.onLine);
     const [dispatchSettings, setDispatchSettings] = useState<any>(null);
@@ -84,7 +88,18 @@ export default function Dispatch() {
             businessDate: settings?.businessDate
         });
         return () => unsync('dispatch');
-    }, [user, role, permissions, categoryAccess, deliveryMethodAccess, sync, unsync, pulseHours, activeBranchId, settings?.businessDate]);
+    }, [
+        user?.uid, 
+        role, 
+        JSON.stringify(permissions || []), 
+        JSON.stringify(categoryAccess || []), 
+        JSON.stringify(deliveryMethodAccess || []), 
+        sync, 
+        unsync, 
+        pulseHours, 
+        activeBranchId, 
+        settings?.businessDate
+    ]);
 
 
     // 🔔 Sound Notifications Logic

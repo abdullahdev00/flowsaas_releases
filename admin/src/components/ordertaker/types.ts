@@ -24,8 +24,26 @@ export interface MenuItem {
     imageUrl: string;
     category: string;
     isAvailable: boolean;
+    isCustomizable?: boolean;
+    maxItems?: number;
     costPrice?: number;
-    items?: any[];
+    items?: {
+        productId?: string;
+        productTitle?: string;
+        quantity: number;
+        price: number;
+        costPrice: number;
+        isFree?: boolean;
+        variantLabel?: string;
+        variantId?: string;
+        flavorLabel?: string;
+        flavorId?: string;
+        // Dynamic Fields
+        selectionType?: 'fixed' | 'category';
+        categoryId?: string;
+        categoryName?: string;
+        isFlavorDynamic?: boolean;
+    }[];
     variants?: Variant[];
     flavors?: Flavor[];
     inventoryConfig?: {
@@ -59,6 +77,14 @@ export interface Table {
     isActive: boolean;
 }
 
+export interface SubItem {
+    id: string;
+    title: string;
+    price: number;
+    costPrice: number;
+    category?: string;
+}
+
 export interface CartItem extends MenuItem {
     quantity: number;
     notes?: string;
@@ -75,6 +101,19 @@ export interface CartItem extends MenuItem {
     servedQuantity?: number; // Internal counter for partial serving
     servedAt?: any;
     servedBy?: any;
+    subItems?: SubItem[];
+    // Dynamic Deal Selections
+    selectedSelections?: {
+        itemIndex: number;
+        productId: string;
+        productTitle: string;
+        price: number;
+        costPrice: number;
+        variantLabel?: string;
+        variantId?: string;
+        flavorLabel?: string;
+        flavorId?: string;
+    }[];
 }
 
 export type OrderType = 'dine_in' | 'pickup' | 'delivery' | 'kiosk';

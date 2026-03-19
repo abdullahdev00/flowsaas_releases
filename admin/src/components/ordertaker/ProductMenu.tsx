@@ -11,7 +11,9 @@ interface ProductMenuProps {
     filteredItems: MenuItem[];
     addToCart: (item: MenuItem) => void;
     hideCategories?: boolean;
-    itemCardDesign?: 'classic' | 'modern';
+    itemCardDesign?: 'classic' | 'modern' | 'compact';
+    gridColumns?: number;
+    hasCustomizableItems?: boolean;
 }
 
 const ProductMenu: FC<ProductMenuProps> = memo(({
@@ -21,7 +23,9 @@ const ProductMenu: FC<ProductMenuProps> = memo(({
     filteredItems,
     addToCart,
     hideCategories,
-    itemCardDesign = 'classic'
+    itemCardDesign = 'modern',
+    gridColumns = 4,
+    hasCustomizableItems = false
 }) => {
     const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
     const scrollRef = useRef<HTMLDivElement>(null);
@@ -102,6 +106,18 @@ const ProductMenu: FC<ProductMenuProps> = memo(({
                                 🔥 Deals
                             </button>
 
+                            {hasCustomizableItems && (
+                                <button
+                                    onClick={() => setSelectedCategory('customizable')}
+                                    className={`shrink-0 px-4 lg:px-8 py-2.5 lg:py-3.5 rounded-xl font-black text-[9px] lg:text-sm uppercase tracking-widest transition-all whitespace-nowrap border cursor-pointer ${selectedCategory === 'customizable'
+                                        ? 'bg-purple-500 border-purple-500 text-black shadow-lg shadow-purple-500/20'
+                                        : 'bg-surface border-border-subtle text-text-muted hover:text-text-main hover:border-primary/20'
+                                        }`}
+                                >
+                                    ✨ Customizable
+                                </button>
+                            )}
+
                             {categories.map(cat => (
                                 <button
                                     key={cat.id}
@@ -152,7 +168,14 @@ const ProductMenu: FC<ProductMenuProps> = memo(({
             <div className="flex-1 overflow-y-auto pr-0.5 custom-scrollbar min-w-0">
                 <div className={`
                     ${viewMode === 'grid'
-                        ? 'grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 xxl:grid-cols-5 gap-1.5 lg:gap-4'
+                        ? `grid ${
+                            gridColumns === 1 ? 'grid-cols-1 sm:grid-cols-1 md:grid-cols-1 lg:grid-cols-1 xl:grid-cols-1' :
+                            gridColumns === 2 ? 'grid-cols-2 sm:grid-cols-2 md:grid-cols-2 lg:grid-cols-2 xl:grid-cols-2' :
+                            gridColumns === 3 ? 'grid-cols-2 sm:grid-cols-3 md:grid-cols-3 lg:grid-cols-3 xl:grid-cols-3' :
+                            gridColumns === 4 ? 'grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-4 xl:grid-cols-4' :
+                            gridColumns === 5 ? 'grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-5' :
+                            'grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6'
+                            } ${itemCardDesign === 'compact' ? 'gap-1 lg:gap-2' : 'gap-1.5 lg:gap-4'}`
                         : 'flex flex-col gap-2'
                     }
                 `}>

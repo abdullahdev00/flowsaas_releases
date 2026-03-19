@@ -59,59 +59,80 @@ export async function processOrderInventory(order: any) {
 
         // --- PRE-FETCHING (OUTSIDE TRANSACTION) ---
 
-        // 1. Get all Product Data related to the order
-        const productIds = Array.from(new Set(order.items.map((i: any) => i.id))) as string[];
+        // Helper to flatten items and subItems to get all unique product IDs
+        const collectProductIds = (items: any[]): string[] => {
+            const ids = new Set<string>();
+            items.forEach(item => {
+                if (item.id) ids.add(item.id);
+                if (item.subItems && Array.isArray(item.subItems)) {
+                    item.subItems.forEach((si: any) => {
+                        if (si.id) ids.add(si.id);
+                    });
+                }
+            });
+            return Array.from(ids);
+        };
+
+        const productIds = collectProductIds(order.items);
+        if (productIds.length === 0) return;
+
         const productSnapshots = await Promise.all(productIds.map(id => getDocs(query(collection(db, 'products'), where('__name__', '==', id)))));
         const productDataMap: Record<string, any> = {};
         productSnapshots.forEach(snap => {
             if (!snap.empty) productDataMap[snap.docs[0].id] = snap.docs[0].data();
         });
 
-        // 2. Identify all Inventory IDs (Template IDs) needed
+        // Identify all Inventory IDs needed (including those from subItems)
         const templateInventoryIds = new Set<string>();
-        for (const item of order.items) {
-            const pData = productDataMap[item.id];
-            if (!pData) continue;
+        
+        const identifyInventoryIds = (items: any[]) => {
+            for (const item of items) {
+                const pData = productDataMap[item.id];
+                if (!pData) continue;
 
-            let config = pData.inventoryConfig;
-            const variantId = item.variantId || item.selectedVariant?.id;
-            if (variantId && pData.variants) {
-                const v = pData.variants.find((v: any) => v.id === variantId);
-                if (v?.inventoryConfig && v.inventoryConfig.mode !== 'none') config = v.inventoryConfig;
-            }
+                let config = pData.inventoryConfig;
+                const variantId = item.variantId || item.selectedVariant?.id;
+                if (variantId && pData.variants) {
+                    const v = pData.variants.find((v: any) => v.id === variantId);
+                    if (v?.inventoryConfig && v.inventoryConfig.mode !== 'none') config = v.inventoryConfig;
+                }
 
-            if (!config) continue;
-            if (config.mode === 'ready' && config.readyItemId) templateInventoryIds.add(config.readyItemId);
-            if (config.mode === 'recipe' && config.recipe) {
-                config.recipe.forEach((r: any) => templateInventoryIds.add(r.ingredientId));
+                if (config) {
+                    if (config.mode === 'ready' && config.readyItemId) templateInventoryIds.add(config.readyItemId);
+                    if (config.mode === 'recipe' && config.recipe) {
+                        config.recipe.forEach((r: any) => templateInventoryIds.add(r.ingredientId));
+                    }
+                }
+
+                // Recurse for subItems
+                if (item.subItems && Array.isArray(item.subItems)) {
+                    identifyInventoryIds(item.subItems);
+                }
             }
-        }
+        };
+
+        identifyInventoryIds(order.items);
 
         // 3. Fetch all Template Inventory Items
         const templateInventoryMap: Record<string, any> = {};
         if (templateInventoryIds.size > 0) {
             const ids = Array.from(templateInventoryIds);
-            // Fetch in chunks or individuals
             await Promise.all(ids.map(async (id) => {
                 const snap = await getDocs(query(collection(db, 'inventory'), where('__name__', '==', id)));
                 if (!snap.empty) templateInventoryMap[id] = snap.docs[0].data();
             }));
         }
 
-        // 4. Resolve Local Swaps (Branch-Specific Assets)
+        // 4. Resolve Local Swaps
         const orderBranchId = order.branchId || '';
-        const localSwapMap: Record<string, string> = {}; // templateId -> localId
-        const allInventoryRefsMap: Record<string, any> = {}; // finalId -> ref
+        const localSwapMap: Record<string, string> = {}; 
+        const allInventoryRefsMap: Record<string, any> = {}; 
 
         if (orderBranchId && orderBranchId !== 'all' && Object.keys(templateInventoryMap).length > 0) {
             const namesToResolve = Array.from(new Set(Object.values(templateInventoryMap).map(inv => inv.name)));
             if (namesToResolve.length > 0) {
-                const localQ = query(
-                    collection(db, 'inventory'),
-                    where('name', 'in', namesToResolve)
-                );
-                const localSnap = await getDocs(localQ);
-
+                // Fetch local inventory items for current branch that match template names
+                const localSnap = await getDocs(query(collection(db, 'inventory'), where('name', 'in', namesToResolve)));
                 localSnap.forEach(doc => {
                     const data = doc.data();
                     const belongsToOrderBranch = data.branchId === orderBranchId || (data.branchIds && data.branchIds.includes(orderBranchId));
@@ -145,47 +166,37 @@ export async function processOrderInventory(order: any) {
 
             const inventoryUpdates: Record<string, { quantityChange: number, stockOutChange: number }> = {};
             const productUpdates: Record<string, any> = {};
-
             const productRefs: Record<string, any> = {};
+
+            // Initialize references and data for all involved products
             for (const id of productIds) {
-                const ref = doc(db, 'products', id as string);
+                const ref = doc(db, 'products', id);
                 productRefs[id] = ref;
                 const snap = await transaction.get(ref);
                 if (snap.exists()) productDataMap[id] = snap.data();
             }
 
-            const finalInventoryIds = Array.from(new Set(Object.keys(allInventoryRefsMap))) as string[];
+            // Initialize data for all involved inventory items
+            const finalInventoryIds = Array.from(new Set(Object.keys(allInventoryRefsMap)));
             for (const id of finalInventoryIds) {
-                const snap = await transaction.get(allInventoryRefsMap[id as string]);
+                const snap = await transaction.get(allInventoryRefsMap[id]);
                 if (snap.exists()) templateInventoryMap[id] = snap.data();
             }
 
-            for (let i = 0; i < items.length; i++) {
-                const item = items[i];
-                const currentQty = item.quantity || 0;
-                const deductedQty = item.deductedQuantity || 0;
-                const delta = currentQty - deductedQty;
-
-                if (delta <= 0) continue;
-
-                const pData = productUpdates[item.id] || productDataMap[item.id];
-                if (!pData) continue;
+            // Helper to deduct a single product unit
+            const deductProduct = (productId: string, variantId: string | null, delta: number) => {
+                const pData = productUpdates[productId] || productDataMap[productId];
+                if (!pData) return;
 
                 let config = pData.inventoryConfig;
                 let activeVariant: any = null;
-                const variantId = item.variantId || item.selectedVariant?.id;
 
                 if (variantId && pData.variants) {
                     activeVariant = pData.variants.find((v: any) => v.id === variantId);
                     if (activeVariant?.inventoryConfig && activeVariant.inventoryConfig.mode !== 'none') config = activeVariant.inventoryConfig;
                 }
 
-                if (!config || config.mode === 'none') {
-                    items[i].deductedQuantity = currentQty;
-                    items[i].inventoryDeducted = true;
-                    hasChanges = true;
-                    continue;
-                }
+                if (!config || config.mode === 'none') return;
 
                 if (config.mode === 'stock' || config.mode === 'ready') {
                     let isNowAvailable = true;
@@ -210,15 +221,16 @@ export async function processOrderInventory(order: any) {
                     }
 
                     if (activeVariant) {
-                        const newVariants = (productUpdates[item.id]?.variants || pData.variants).map((v: any) => {
+                        const currentVariants = productUpdates[productId]?.variants || pData.variants;
+                        const newVariants = currentVariants.map((v: any) => {
                             if (v.id === activeVariant.id) {
                                 return { ...v, isAvailable: isNowAvailable, inventoryConfig: { ...v.inventoryConfig, currentStock: nextStock } };
                             }
                             return v;
                         });
-                        productUpdates[item.id] = { ...pData, variants: newVariants, isAvailable: pData.isAvailable && newVariants.some((v: any) => v.isAvailable) };
+                        productUpdates[productId] = { ...pData, variants: newVariants, isAvailable: pData.isAvailable && newVariants.some((v: any) => v.isAvailable) };
                     } else {
-                        productUpdates[item.id] = { ...pData, isAvailable: isNowAvailable, inventoryConfig: { ...pData.inventoryConfig, currentStock: nextStock } };
+                        productUpdates[productId] = { ...pData, isAvailable: isNowAvailable, inventoryConfig: { ...pData.inventoryConfig, currentStock: nextStock } };
                     }
                 } else if (config.mode === 'recipe' && config.recipe) {
                     for (const ing of config.recipe) {
@@ -231,6 +243,28 @@ export async function processOrderInventory(order: any) {
                         };
                     }
                 }
+            };
+
+            // Main loop through order items
+            for (let i = 0; i < items.length; i++) {
+                const item = items[i];
+                const currentQty = item.quantity || 0;
+                const deductedQty = item.deductedQuantity || 0;
+                const delta = currentQty - deductedQty;
+
+                if (delta <= 0) continue;
+
+                // 1. Deduct main item
+                deductProduct(item.id, item.variantId || item.selectedVariant?.id, delta);
+
+                // 2. Deduct sub-items (Bundles)
+                if (item.subItems && Array.isArray(item.subItems)) {
+                    for (const si of item.subItems) {
+                        // Sub-item quantity is usually per-unit of parent. So we multiply by delta.
+                        const siQty = si.quantity || 1;
+                        deductProduct(si.id, si.variantId || si.selectedVariant?.id, siQty * delta);
+                    }
+                }
 
                 items[i].deductedQuantity = currentQty;
                 items[i].inventoryDeducted = true;
@@ -240,11 +274,11 @@ export async function processOrderInventory(order: any) {
 
             if (!hasChanges) return;
 
+            // Commit Product Updates
             for (const [id, data] of Object.entries(productUpdates)) transaction.update(productRefs[id], data);
             
-            const historyRef = collection(db, 'inventory_history');
+            // Commit Inventory Updates & Prepare Logs
             const logItems: InventoryLogItem[] = [];
-            
             for (const [id, changes] of Object.entries(inventoryUpdates)) {
                 if (changes.quantityChange === 0 && changes.stockOutChange === 0) continue;
                 
@@ -267,6 +301,7 @@ export async function processOrderInventory(order: any) {
                 });
             }
 
+            // Write Logs
             if (logItems.length > 0) {
                 const logData: Omit<InventoryLog, 'id'> = {
                     type: 'order_deduct',
@@ -275,19 +310,231 @@ export async function processOrderInventory(order: any) {
                     branchId: order.branchId || 'global',
                     orderId: order.id,
                     orderNumber: order.orderNumber,
-                    notes: `Order #${order.orderNumber} deduction`,
+                    notes: `Order #${order.orderNumber} deduction (with bundles)`,
                     businessDate: order.businessDate || new Date().toISOString().split('T')[0]
                 };
-                
-                transaction.set(doc(historyRef), logData);
+                transaction.set(doc(collection(db, 'inventory_history')), logData);
             }
+
+            // Finalize Order state
             transaction.update(orderRef, { items, inventoryProcessed: true, inventoryProcessedAt: new Date() });
         });
 
-        console.log(`[Inventory] Deducted stock for order ${order.id}`);
+        console.log(`[Inventory] Deducted stock for order ${order.id} (processed bundled items)`);
         return { success: true };
     } catch (error) {
         console.error(`[Inventory] Deduction failed for order ${order.id}:`, error);
+        throw error;
+    }
+}
+/**
+ * Reverts inventory deductions for an order (e.g., on cancellation).
+ */
+export async function revertOrderInventory(order: any) {
+    try {
+        if (!order || !order.id || !order.items) return;
+
+        const productIds = Array.from(new Set<string>(order.items.map((i: any) => i.id)));
+        if (productIds.length === 0) return;
+
+        const productSnapshots = await Promise.all(productIds.map(id => getDocs(query(collection(db, 'products'), where('__name__', '==', id)))));
+        const productDataMap: Record<string, any> = {};
+        productSnapshots.forEach(snap => {
+            if (!snap.empty) productDataMap[snap.docs[0].id] = snap.docs[0].data();
+        });
+
+        const templateInventoryIds = new Set<string>();
+        const identifyInventoryIds = (items: any[]) => {
+            for (const item of items) {
+                const pData = productDataMap[item.id];
+                if (!pData) continue;
+                let config = pData.inventoryConfig;
+                const variantId = item.variantId || item.selectedVariant?.id;
+                if (variantId && pData.variants) {
+                    const v = pData.variants.find((v: any) => v.id === variantId);
+                    if (v?.inventoryConfig && v.inventoryConfig.mode !== 'none') config = v.inventoryConfig;
+                }
+                if (config) {
+                    if (config.mode === 'ready' && config.readyItemId) templateInventoryIds.add(config.readyItemId);
+                    if (config.mode === 'recipe' && config.recipe) {
+                        config.recipe.forEach((r: any) => templateInventoryIds.add(r.ingredientId));
+                    }
+                }
+                if (item.subItems) identifyInventoryIds(item.subItems);
+            }
+        };
+        identifyInventoryIds(order.items);
+
+        const templateInventoryMap: Record<string, any> = {};
+        if (templateInventoryIds.size > 0) {
+            const ids = Array.from(templateInventoryIds);
+            await Promise.all(ids.map(async (id) => {
+                const snap = await getDocs(query(collection(db, 'inventory'), where('__name__', '==', id)));
+                if (!snap.empty) templateInventoryMap[id] = snap.docs[0].data();
+            }));
+        }
+
+        const orderBranchId = order.branchId || '';
+        const localSwapMap: Record<string, string> = {}; 
+        const allInventoryRefsMap: Record<string, any> = {}; 
+
+        if (orderBranchId && orderBranchId !== 'all' && Object.keys(templateInventoryMap).length > 0) {
+            const namesToResolve = Array.from(new Set(Object.values(templateInventoryMap).map(inv => inv.name)));
+            const localSnap = await getDocs(query(collection(db, 'inventory'), where('name', 'in', namesToResolve)));
+            localSnap.forEach(doc => {
+                const data = doc.data();
+                if (data.branchId === orderBranchId || (data.branchIds && data.branchIds.includes(orderBranchId))) {
+                    const template = Object.entries(templateInventoryMap).find(([, tData]) => tData.name === data.name);
+                    if (template) {
+                        localSwapMap[template[0]] = doc.id;
+                        allInventoryRefsMap[doc.id] = doc.ref;
+                    }
+                }
+            });
+        }
+
+        for (const tid of Array.from(templateInventoryIds)) {
+            const finalId = localSwapMap[tid] || tid;
+            if (!allInventoryRefsMap[finalId]) allInventoryRefsMap[finalId] = doc(db, 'inventory', finalId);
+        }
+
+        await runTransaction(db, async (transaction) => {
+            const orderRef = doc(db, 'orders', order.id);
+            const orderDoc = await transaction.get(orderRef);
+            if (!orderDoc.exists()) return;
+
+            const currentOrderData = orderDoc.data();
+            const items = [...(currentOrderData.items || [])];
+            let hasChanges = false;
+
+            const inventoryUpdates: Record<string, { quantityChange: number, stockOutChange: number }> = {};
+            const productUpdates: Record<string, any> = {};
+            const productRefs: Record<string, any> = {};
+
+            for (const id of productIds) {
+                const ref = doc(db, 'products', id);
+                productRefs[id] = ref;
+                const snap = await transaction.get(ref);
+                if (snap.exists()) productDataMap[id] = snap.data();
+            }
+
+            const finalInventoryIds = Array.from(new Set(Object.keys(allInventoryRefsMap)));
+            for (const id of finalInventoryIds) {
+                const snap = await transaction.get(allInventoryRefsMap[id]);
+                if (snap.exists()) templateInventoryMap[id] = snap.data();
+            }
+
+            const revertProduct = (productId: string, variantId: string | null, delta: number) => {
+                const pData = productUpdates[productId] || productDataMap[productId];
+                if (!pData) return;
+                let config = pData.inventoryConfig;
+                let activeVariant: any = null;
+                if (variantId && pData.variants) {
+                    activeVariant = pData.variants.find((v: any) => v.id === variantId);
+                    if (activeVariant?.inventoryConfig && activeVariant.inventoryConfig.mode !== 'none') config = activeVariant.inventoryConfig;
+                }
+                if (!config || config.mode === 'none') return;
+
+                if (config.mode === 'stock' || config.mode === 'ready') {
+                    let nextStock = config.currentStock || 0;
+                    if (config.mode === 'ready' && config.readyItemId) {
+                        const finalInvId = localSwapMap[config.readyItemId] || config.readyItemId;
+                        const invDoc = templateInventoryMap[finalInvId];
+                        if (invDoc) {
+                            const cur = inventoryUpdates[finalInvId] || { quantityChange: 0, stockOutChange: 0 };
+                            inventoryUpdates[finalInvId] = {
+                                quantityChange: cur.quantityChange + delta,
+                                stockOutChange: cur.stockOutChange - delta
+                            };
+                        }
+                    } else {
+                        nextStock = (config.currentStock || 0) + delta;
+                        config.currentStock = nextStock;
+                    }
+
+                    if (activeVariant) {
+                        const currentVariants = productUpdates[productId]?.variants || pData.variants;
+                        const newVariants = currentVariants.map((v: any) => {
+                            if (v.id === activeVariant.id) {
+                                return { ...v, isAvailable: true, inventoryConfig: { ...v.inventoryConfig, currentStock: nextStock } };
+                            }
+                            return v;
+                        });
+                        productUpdates[productId] = { ...pData, isAvailable: true, variants: newVariants };
+                    } else {
+                        productUpdates[productId] = { ...pData, isAvailable: true, inventoryConfig: { ...pData.inventoryConfig, currentStock: nextStock } };
+                    }
+                } else if (config.mode === 'recipe' && config.recipe) {
+                    for (const ing of config.recipe) {
+                        const finalInvId = localSwapMap[ing.ingredientId] || ing.ingredientId;
+                        const cur = inventoryUpdates[finalInvId] || { quantityChange: 0, stockOutChange: 0 };
+                        const addition = Number(ing.quantity) * delta;
+                        inventoryUpdates[finalInvId] = {
+                            quantityChange: cur.quantityChange + addition,
+                            stockOutChange: cur.stockOutChange - addition
+                        };
+                    }
+                }
+            };
+
+            for (let i = 0; i < items.length; i++) {
+                const item = items[i];
+                const deductedQty = item.deductedQuantity || 0;
+                if (deductedQty <= 0) continue;
+
+                revertProduct(item.id, item.variantId || item.selectedVariant?.id, deductedQty);
+                if (item.subItems) {
+                    for (const si of item.subItems) {
+                        revertProduct(si.id, si.variantId || si.selectedVariant?.id, (si.quantity || 1) * deductedQty);
+                    }
+                }
+
+                items[i].deductedQuantity = 0;
+                items[i].inventoryDeducted = false;
+                hasChanges = true;
+            }
+
+            if (!hasChanges) return;
+
+            for (const [id, data] of Object.entries(productUpdates)) transaction.update(productRefs[id], data);
+            
+            const logItems: InventoryLogItem[] = [];
+            for (const [id, changes] of Object.entries(inventoryUpdates)) {
+                if (changes.quantityChange === 0 && changes.stockOutChange === 0) continue;
+                const invDoc = templateInventoryMap[id];
+                transaction.update(allInventoryRefsMap[id], {
+                    quantity: increment(changes.quantityChange),
+                    stockOut: increment(changes.stockOutChange),
+                    updatedAt: new Date()
+                });
+                logItems.push({
+                    itemId: id,
+                    itemName: invDoc?.name || 'Unknown Item',
+                    quantityChange: changes.quantityChange,
+                    previousQuantity: invDoc?.quantity || 0,
+                    newQuantity: (invDoc?.quantity || 0) + changes.quantityChange
+                });
+            }
+
+            if (logItems.length > 0) {
+                const logData: Omit<InventoryLog, 'id'> = {
+                    type: 'correction',
+                    items: logItems,
+                    timestamp: new Date(),
+                    branchId: order.branchId || 'global',
+                    orderId: order.id,
+                    orderNumber: order.orderNumber,
+                    notes: `Order #${order.orderNumber} REVERTED (Reason: Status Change)`,
+                };
+                transaction.set(doc(collection(db, 'inventory_history')), logData);
+            }
+
+            transaction.update(orderRef, { items, inventoryProcessed: false, inventoryProcessedAt: null });
+        });
+
+        return { success: true };
+    } catch (error) {
+        console.error(`[Inventory] Reversion failed for order ${order.id}:`, error);
         throw error;
     }
 }

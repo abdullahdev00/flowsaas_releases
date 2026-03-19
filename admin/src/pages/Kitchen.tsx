@@ -53,7 +53,9 @@ export default function Kitchen() {
     const { user, role, categoryAccess, permissions, deliveryMethodAccess, name, activeBranchId } = useAuth();
     const { settings, features, receiptSettings } = useConfig();
     const { searchQuery } = useSearch();
-    const { sync, unsync, pulseHours } = useOrderStore();
+    const sync = useOrderStore(state => state.sync);
+    const unsync = useOrderStore(state => state.unsync);
+    const pulseHours = useOrderStore(state => state.pulseHours);
     const allOrders = useOrderStore(state => state.orders);
     const storeLoading = useOrderStore(state => state.loading);
 
@@ -115,7 +117,18 @@ export default function Kitchen() {
             businessDate: settings?.businessDate
         });
         return () => unsync('kitchen');
-    }, [user, role, permissions, categoryAccess, deliveryMethodAccess, sync, unsync, pulseHours, activeBranchId, settings?.businessDate]);
+    }, [
+        user?.uid, 
+        role, 
+        JSON.stringify(permissions || []), 
+        JSON.stringify(categoryAccess || []), 
+        JSON.stringify(deliveryMethodAccess || []), 
+        sync, 
+        unsync, 
+        pulseHours, 
+        activeBranchId, 
+        settings?.businessDate
+    ]);
 
     // Derived Categories based on Section
     const activeCategories = useMemo(() => {
@@ -254,7 +267,26 @@ export default function Kitchen() {
         try {
             const staffInfo = { uid: user?.uid || 'unknown', name: name || user?.displayName || user?.email?.split('@')[0] || 'Kitchen Staff', at: new Date() };
             const isReadyNow = newStatus === 'ready' || newStatus === 'completed';
-            const projectedItems = currentOrder.items.map((item: any) => isReadyNow ? { ...item, isReady: true, readyAt: new Date(), readyBy: staffInfo } : item);
+            const projectedItems = currentOrder.items.map((item: any) => {
+                if (!isReadyNow) return item;
+                const baseItem = { 
+                    ...item, 
+                    isReady: true, 
+                    readyAt: new Date(), 
+                    readyBy: staffInfo, 
+                    readyQuantity: item.quantity 
+                };
+                if (baseItem.subItems && Array.isArray(baseItem.subItems)) {
+                    baseItem.subItems = baseItem.subItems.map((si: any) => ({
+                        ...si,
+                        isReady: true,
+                        readyAt: new Date(),
+                        readyBy: staffInfo,
+                        readyQuantity: si.quantity || 1
+                    }));
+                }
+                return baseItem;
+            });
             if (isReadyNow) setGhostOrders(prev => [...prev, { ...currentOrder, status: 'ready', items: projectedItems } as KitchenOrder]);
             const updateData: any = { items: projectedItems, status: newStatus, updatedAt: serverTimestamp(), timeline: arrayUnion({ action: 'status_change', value: newStatus, at: new Date().toISOString(), user: { uid: staffInfo.uid, name: staffInfo.name, email: user?.email || '', role: 'chef' } }) };
             if (isReadyNow) updateData.readyBy = staffInfo;
@@ -278,7 +310,25 @@ export default function Kitchen() {
         try {
             const staffInfo = { uid: user?.uid || 'unknown', name: name || user?.displayName || user?.email?.split('@')[0] || 'Kitchen Staff', at: new Date() };
             const newItems = [...order.items];
-            newItems[itemIdx] = { ...newItems[itemIdx], isReady: !newItems[itemIdx].isReady, readyQuantity: !newItems[itemIdx].isReady ? newItems[itemIdx].quantity : 0, readyAt: !newItems[itemIdx].isReady ? new Date() : null, readyBy: !newItems[itemIdx].isReady ? { uid: staffInfo.uid, name: staffInfo.name } : null };
+            const targetItem = { ...newItems[itemIdx] };
+            const newState = !targetItem.isReady;
+            
+            targetItem.isReady = newState;
+            targetItem.readyQuantity = newState ? targetItem.quantity : 0;
+            targetItem.readyAt = newState ? new Date() : null;
+            targetItem.readyBy = newState ? { uid: staffInfo.uid, name: staffInfo.name } : null;
+
+            if (targetItem.subItems && Array.isArray(targetItem.subItems)) {
+                targetItem.subItems = targetItem.subItems.map((si: any) => ({
+                    ...si,
+                    isReady: newState,
+                    readyQuantity: newState ? (si.quantity || 1) : 0,
+                    readyAt: newState ? new Date() : null,
+                    readyBy: newState ? { uid: staffInfo.uid, name: staffInfo.name } : null
+                }));
+            }
+            
+            newItems[itemIdx] = targetItem;
             const allReady = newItems.every((item: any) => item.isReady);
             const finalStatus = (allReady && order.riderId) ? 'out_for_delivery' : (allReady ? 'ready' : (order.status === 'pending' ? 'cooking' : order.status));
             if (allReady) setGhostOrders(prev => [...prev, { ...order, status: finalStatus, items: newItems } as KitchenOrder]);
@@ -299,7 +349,26 @@ export default function Kitchen() {
         if (!orderData) return;
         try {
             const staffInfo = { uid: user?.uid || 'unknown', name: name || user?.displayName || user?.email?.split('@')[0] || 'Kitchen Staff', at: new Date() };
-            const newItems = orderData.items.map((item: any) => (activeCategories.length === 0 || activeCategories.includes(item.category)) ? { ...item, isReady: true, readyAt: item.readyAt || new Date(), readyBy: item.readyBy || staffInfo, readyQuantity: item.quantity } : item);
+            const newItems = orderData.items.map((item: any) => {
+                if (!(activeCategories.length === 0 || activeCategories.includes(item.category))) return item;
+                const baseItem = { 
+                    ...item, 
+                    isReady: true, 
+                    readyAt: item.readyAt || new Date(), 
+                    readyBy: item.readyBy || staffInfo, 
+                    readyQuantity: item.quantity 
+                };
+                if (baseItem.subItems && Array.isArray(baseItem.subItems)) {
+                    baseItem.subItems = baseItem.subItems.map((si: any) => ({
+                        ...si,
+                        isReady: true,
+                        readyAt: si.readyAt || new Date(),
+                        readyBy: si.readyBy || staffInfo,
+                        readyQuantity: si.quantity || 1
+                    }));
+                }
+                return baseItem;
+            });
             const allReady = newItems.every((item: any) => item.isReady);
             const finalStatus = (allReady && orderData.riderId) ? 'out_for_delivery' : (allReady ? 'ready' : 'cooking');
             if (allReady) setGhostOrders(prev => [...prev, { ...orderData, status: finalStatus, items: newItems } as KitchenOrder]);

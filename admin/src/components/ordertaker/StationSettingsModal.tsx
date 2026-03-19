@@ -1,4 +1,4 @@
-import { X, LayoutGrid, Monitor, CheckCircle2, Circle, Wallet, Utensils, ShoppingBag, Bike, Eye, EyeOff, DollarSign, CreditCard, BookOpen, Users } from 'lucide-react';
+import { X, LayoutGrid, Monitor, CheckCircle2, Circle, Wallet, Utensils, ShoppingBag, Bike, Eye, EyeOff, DollarSign, CreditCard, BookOpen, Users, List } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import type { FC } from 'react';
 
@@ -19,7 +19,8 @@ interface StationSettingsModalProps {
         assignStaffPickup: boolean;
         assignStaffDelivery: boolean;
         visibleStaffRoles: string[];
-        itemCardDesign?: 'classic' | 'modern';
+        itemCardDesign?: 'classic' | 'modern' | 'compact';
+        gridColumns?: number;
         showCartImages?: boolean;
         showWallet?: boolean;
         showServeQueue?: boolean;
@@ -143,6 +144,28 @@ const StationSettingsModal: FC<StationSettingsModalProps> = ({ isOpen, onClose, 
                                 <LayoutGrid size={20} />
                                 <span className="text-[9px] font-black uppercase tracking-wider text-center">Image + Text<br />(Modern)</span>
                             </button>
+                            <button
+                                onClick={() => onSave({ ...config, itemCardDesign: 'compact' })}
+                                className={`flex flex-col items-center gap-2 p-3 rounded-2xl border transition-all cursor-pointer ${config.itemCardDesign === 'compact' ? 'bg-primary/20 border-primary text-primary' : 'bg-surface-light border-border-subtle text-text-muted hover:border-primary/30'}`}
+                            >
+                                <List size={20} />
+                                <span className="text-[9px] font-black uppercase tracking-wider text-center">Compact Grid<br />(List Mode)</span>
+                            </button>
+                        </div>
+
+                        <div className="bg-surface-light p-4 rounded-2xl border border-border-subtle mt-3">
+                            <p className="text-[10px] font-black text-text-muted uppercase tracking-[0.2em] mb-4">Grid Density ({config.gridColumns || 4} Columns)</p>
+                            <div className="flex gap-1.5 overflow-x-auto no-scrollbar pb-1">
+                                {[1, 2, 3, 4, 5, 6].map((num) => (
+                                    <button
+                                        key={num}
+                                        onClick={() => onSave({ ...config, gridColumns: num })}
+                                        className={`size-10 shrink-0 rounded-xl border flex items-center justify-center font-black transition-all cursor-pointer ${ (config.gridColumns || 4) === num ? 'bg-primary border-primary text-black' : 'bg-surface border-border-subtle text-text-muted hover:border-primary/20' }`}
+                                    >
+                                        {num}
+                                    </button>
+                                ))}
+                            </div>
                         </div>
                     </div>
 

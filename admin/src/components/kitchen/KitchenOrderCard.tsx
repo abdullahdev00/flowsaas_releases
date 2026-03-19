@@ -63,7 +63,7 @@ export const KitchenOrderCard = memo(({
                 } ${isDelayed ? 'ring-1 ring-danger/30' : ''} ${isFocused ? 'ring-4 ring-primary shadow-2xl scale-[1.02] z-10' : ''}`}
         >
             {/* Order Header */}
-            <div className={`p-5 flex justify-between items-center ${order.status === 'cooking' ? 'bg-primary/5' : 'bg-surface-light/30'
+            <div className={`p-4 flex justify-between items-center ${order.status === 'cooking' ? 'bg-primary/5' : 'bg-surface-light/30'
                 }`}>
                 <div className="flex flex-col">
                     <div className="flex items-center gap-2">
@@ -103,14 +103,14 @@ export const KitchenOrderCard = memo(({
             )}
 
             {/* Items List */}
-            <div className="p-6 flex-1 space-y-4 max-h-[300px] overflow-y-auto no-scrollbar">
+            <div className="p-4 flex-1 space-y-1 max-h-[300px] overflow-y-auto no-scrollbar">
                 {order.items.map((item: any, idx: number) => {
                     const originalIdx = item._originalIndex ?? idx;
                     const isLoading = loadingItems[originalIdx];
                     return (
                         <div
                             key={idx}
-                            className={`flex items-center gap-4 group/item transition-all ${item.isReady ? 'opacity-40 grayscale' : 'opacity-100'}`}
+                            className={`flex items-start gap-4 group/item transition-all py-1 border-b border-border-subtle last:border-0 ${item.isReady ? 'opacity-40 grayscale' : 'opacity-100'}`}
                         >
                             <button
                                 disabled={isLoading || item.isServed}
@@ -122,12 +122,12 @@ export const KitchenOrderCard = memo(({
                                         setLoadingItems(prev => ({ ...prev, [originalIdx]: false }));
                                     }
                                 }}
-                                className={`size-10 rounded-xl flex items-center justify-center transition-all cursor-pointer ${item.isServed
+                                className={`size-10 shrink-0 rounded-xl flex items-center justify-center transition-all cursor-pointer ${item.isServed
                                     ? 'bg-green-500/10 text-green-500 border border-green-500/20 cursor-default shadow-none'
                                     : item.isReady
                                         ? 'bg-danger/10 text-danger border border-danger/20 hover:bg-danger hover:text-white'
                                         : 'bg-primary/10 text-primary border border-primary/20 hover:bg-primary hover:text-black'
-                                    } ${isLoading ? 'animate-pulse' : ''}`}
+                                    } ${isLoading ? 'animate-pulse' : ''} mt-0.5`}
                                 title={item.isServed ? "Item Already Served" : item.isReady ? "Recall Item" : "Mark as Ready"}
                             >
                                 {isLoading ? (
@@ -141,16 +141,17 @@ export const KitchenOrderCard = memo(({
                                 )}
                             </button>
 
-                            <div className="flex items-start gap-4 flex-1">
-                                <div className={`px-2 min-w-[32px] h-8 rounded-lg border flex items-center justify-center font-black text-xs italic transition-all ${item.isReady ? 'bg-primary border-primary text-black' : 'bg-surface-light border-border-subtle text-primary'}`}>
-                                    {(!item.isReady && item.readyQuantity && item.readyQuantity < item.quantity)
-                                        ? `${item.readyQuantity} / ${item.quantity}`
-                                        : `${item.quantity}x`
-                                    }
-                                </div>
-                                <div className="flex flex-col">
-                                    <div className="flex items-center gap-2">
-                                        <span className={`text-sm font-black text-text-main uppercase leading-tight tracking-wide ${item.isReady ? 'line-through decoration-primary/50' : ''}`}>
+                            <div className="flex flex-col flex-1 min-w-0">
+                                {/* Top Row: Quantity & Title */}
+                                <div className="flex items-center gap-3 min-h-[32px]">
+                                    <div className={`px-2 min-w-[32px] h-8 rounded-lg border flex items-center justify-center font-black text-xs italic transition-all shrink-0 ${item.isReady ? 'bg-primary border-primary text-black' : 'bg-surface-light border-border-subtle text-primary'}`}>
+                                        {(!item.isReady && item.readyQuantity && item.readyQuantity < item.quantity)
+                                            ? `${item.readyQuantity} / ${item.quantity}`
+                                            : `${item.quantity}x`
+                                        }
+                                    </div>
+                                    <div className="flex items-center gap-2 flex-wrap flex-1">
+                                        <span className={`text-base font-black text-text-main uppercase leading-tight tracking-tight ${item.isReady ? 'line-through decoration-primary/50 opacity-60' : ''}`}>
                                             {item.title}
                                         </span>
                                         {item.isServed && (
@@ -159,20 +160,69 @@ export const KitchenOrderCard = memo(({
                                             </span>
                                         )}
                                     </div>
-                                    {item.selectedVariant && (
-                                        <span className="text-[9px] text-primary/70 font-black uppercase tracking-widest mt-0.5">
-                                            Size: {item.selectedVariant.label}
-                                        </span>
+                                </div>
+
+                                {/* Customizations Area (Aligned below title) */}
+                                <div className="pl-0 mt-1">
+                                    {/* Component Attributes Group */}
+                                    {(item.selectedVariant || item.selectedFlavor) && (
+                                        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mb-1">
+                                            {item.selectedVariant && (
+                                                <div className="flex items-center gap-1">
+                                                    <span className="text-[8px] text-text-muted font-black uppercase tracking-widest">Size:</span>
+                                                    <span className="text-[10px] text-primary font-black uppercase">{item.selectedVariant.label}</span>
+                                                </div>
+                                            )}
+                                            {item.selectedFlavor && (
+                                                <div className="flex items-center gap-1 border-l border-border-subtle pl-3">
+                                                    <span className="text-[8px] text-text-muted font-black uppercase tracking-widest">Flavor:</span>
+                                                    <span className="text-[10px] text-indigo-400 font-black uppercase">{item.selectedFlavor.label}</span>
+                                                </div>
+                                            )}
+                                        </div>
                                     )}
-                                    {item.selectedFlavor && (
-                                        <span className="text-[9px] text-indigo-400 font-black uppercase tracking-widest mt-0.5">
-                                            Flavor: {item.selectedFlavor.label}
-                                        </span>
+
+                                    {/* [Premium Bundled Sub-items] */}
+                                    {item.subItems && item.subItems.length > 0 && (
+                                        <div className="space-y-0.5 pl-3 border-l-2 border-primary/30 py-0.5 mb-1 bg-primary/[0.02] rounded-r-lg">
+                                            {item.subItems.map((si: any, sIdx: number) => (
+                                                <div key={sIdx} className="flex flex-col gap-0.5 group/sub">
+                                                    <div className="flex items-center gap-2">
+                                                        <div className="size-1 rounded-full bg-primary/40 shrink-0 group-hover/sub:bg-primary transition-colors" />
+                                                        <span className={`text-[11px] font-black text-text-main/90 uppercase tracking-tight leading-none ${item.isReady ? 'line-through decoration-primary/30 opacity-50' : ''}`}>
+                                                            {si.title}
+                                                        </span>
+                                                    </div>
+                                                    
+                                                    {/* Sub-item Attributes (Mirroring Main Item Style) */}
+                                                    {(si.selectedVariant || si.selectedFlavor) && (
+                                                        <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 pl-3 mt-0.5">
+                                                            {si.selectedVariant && (
+                                                                <div className="flex items-center gap-1">
+                                                                    <span className="text-[7px] text-text-muted font-black uppercase tracking-tight">Size:</span>
+                                                                    <span className="text-[8px] text-primary/80 font-black uppercase">{si.selectedVariant.label}</span>
+                                                                </div>
+                                                            )}
+                                                            {si.selectedFlavor && (
+                                                                <div className={`flex items-center gap-1 ${si.selectedVariant ? 'border-l border-border-subtle pl-2' : ''}`}>
+                                                                    <span className="text-[7px] text-text-muted font-black uppercase tracking-tight">Flavor:</span>
+                                                                    <span className="text-[8px] text-indigo-400/80 font-black uppercase">{si.selectedFlavor.label}</span>
+                                                                </div>
+                                                            )}
+                                                        </div>
+                                                    )}
+                                                </div>
+                                            ))}
+                                        </div>
                                     )}
+
                                     {item.instructions && (
-                                        <span className="text-[10px] text-danger font-black uppercase mt-1 italic tracking-tighter">
-                                            Note: {item.instructions}
-                                        </span>
+                                        <div className="mt-1 p-2 bg-danger/5 border border-danger/20 rounded-lg max-w-fit">
+                                            <span className="text-[10px] text-danger font-black uppercase italic tracking-tight flex items-center gap-1.5 font-mono">
+                                                <div className="size-1 bg-danger rounded-full animate-pulse" />
+                                                Chef: {item.instructions}
+                                            </span>
+                                        </div>
                                     )}
                                 </div>
                             </div>
@@ -182,7 +232,7 @@ export const KitchenOrderCard = memo(({
             </div>
 
             {/* Footer Actions */}
-            <div className="p-5 bg-surface-light/30 border-t border-border-subtle grid grid-cols-2 gap-3">
+            <div className="p-4 bg-surface-light/30 border-t border-border-subtle grid grid-cols-2 gap-3">
                 {order.status === 'pending' ? (
                     <button
                         disabled={isStatusLoading}

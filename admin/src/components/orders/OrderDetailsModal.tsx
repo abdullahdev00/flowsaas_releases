@@ -33,6 +33,7 @@ import { useKeyboardShortcuts } from '../../hooks/useKeyboardShortcuts';
 import { syncOrderWithTaxAuthority } from '../../services/taxSync';
 import { useMenuStore } from '../../store/useMenuStore';
 import { Store, Globe } from 'lucide-react';
+import ConfirmationModal from '../ui/ConfirmationModal';
 
 interface OrderDetailsModalProps {
     order: any;
@@ -41,7 +42,7 @@ interface OrderDetailsModalProps {
 }
 
 export default function OrderDetailsModal({ order: initialOrder, onClose, canAddDiscount: propCanAddDiscount }: OrderDetailsModalProps) {
-    const { user, role, name, canAddDiscount: authCanAddDiscount } = useAuth();
+    const { user, role, name, canAddDiscount: authCanAddDiscount, permissions } = useAuth();
     const canAddDiscount = propCanAddDiscount ?? authCanAddDiscount;
     const { settings, receiptSettings } = useConfig();
     const [order, setOrder] = useState(initialOrder);
@@ -49,6 +50,18 @@ export default function OrderDetailsModal({ order: initialOrder, onClose, canAdd
     const { printOrder, activePrintType, isPrinting } = useThermalPrint();
     const [isUpdatingPayment, setIsUpdatingPayment] = useState(false);
     const [isSyncingTax, setIsSyncingTax] = useState(false);
+    const [feedbackModal, setFeedbackModal] = useState<{
+        isOpen: boolean;
+        title: string;
+        message: string;
+        variant: 'primary' | 'danger' | 'warning';
+        onConfirm?: () => void;
+    }>({
+        isOpen: false,
+        title: '',
+        message: '',
+        variant: 'primary'
+    });
     const branches = useMenuStore(state => state.branches);
 
     const branchName = order.branchId === 'all'
@@ -57,6 +70,19 @@ export default function OrderDetailsModal({ order: initialOrder, onClose, canAdd
 
     const handleSyncTax = async () => {
         if (!settings?.taxConfig || settings.taxConfig.authority === 'NONE' || isSyncingTax) return;
+
+        // Permission Check
+        const hasPermission = permissions?.includes('tax-management');
+        if (!hasPermission) {
+            setFeedbackModal({
+                isOpen: true,
+                title: 'Permission Denied',
+                message: 'You do not have the required permissions for Tax Management to sync this order with authorities.',
+                variant: 'danger',
+                onConfirm: () => setFeedbackModal(prev => ({ ...prev, isOpen: false }))
+            });
+            return;
+        }
 
         setIsSyncingTax(true);
         try {
@@ -74,12 +100,31 @@ export default function OrderDetailsModal({ order: initialOrder, onClose, canAdd
                         syncedAt: new Date().toISOString()
                     }
                 }));
-                alert('Successfully synced with Tax Authority!');
+
+                setFeedbackModal({
+                    isOpen: true,
+                    title: 'Sync Successful',
+                    message: `Order #${order.orderNumber} has been successfully synced with ${settings.taxConfig.authority}. IRN: ${result.irn}`,
+                    variant: 'primary',
+                    onConfirm: () => setFeedbackModal(prev => ({ ...prev, isOpen: false }))
+                });
             } else {
-                alert(`Sync Failed: ${result.error}`);
+                setFeedbackModal({
+                    isOpen: true,
+                    title: 'Sync Failed',
+                    message: `The tax authority rejected the sync request. Error: ${result.error}`,
+                    variant: 'danger',
+                    onConfirm: () => setFeedbackModal(prev => ({ ...prev, isOpen: false }))
+                });
             }
         } catch (err: any) {
-            alert(`Error: ${err.message}`);
+            setFeedbackModal({
+                isOpen: true,
+                title: 'System Error',
+                message: `An unexpected error occurred while syncing: ${err.message}`,
+                variant: 'danger',
+                onConfirm: () => setFeedbackModal(prev => ({ ...prev, isOpen: false }))
+            });
         } finally {
             setIsSyncingTax(false);
         }
@@ -240,7 +285,13 @@ export default function OrderDetailsModal({ order: initialOrder, onClose, canAdd
             // 6. Revert on failure
             setOrder((prev: any) => ({ ...prev, paymentStatus: prevStatus }));
             console.error("Error updating payment status:", error);
-            alert("Failed to sync payment. Check your connection.");
+            setFeedbackModal({
+                isOpen: true,
+                title: 'Sync Failed',
+                message: `Failed to update payment status locally and across the network. Details: ${error instanceof Error ? error.message : 'Unknown'}. Please check your connection.`,
+                variant: 'danger',
+                onConfirm: () => setFeedbackModal(prev => ({ ...prev, isOpen: false }))
+            });
         } finally {
             setIsUpdatingPayment(false);
         }
@@ -646,10 +697,23 @@ export default function OrderDetailsModal({ order: initialOrder, onClose, canAdd
                                                         {item.category === 'deals' && (
                                                             <span className="block text-[7px] font-black text-primary uppercase tracking-widest mt-0.5 opacity-60">Package Bundle</span>
                                                         )}
+                                                        {/* [Bundled Sub-items] */}
+                                                        {item.subItems && item.subItems.length > 0 && (
+                                                            <div className="mt-2 space-y-1 pl-2 border-l border-primary/20">
+                                                                {item.subItems.map((si: any, sIdx: number) => (
+                                                                    <div key={sIdx} className="flex items-center gap-1.5">
+                                                                        <div className="size-1 rounded-full bg-primary/40" />
+                                                                        <span className="text-[9px] font-bold text-text-muted uppercase tracking-tight">
+                                                                            {si.title}
+                                                                        </span>
+                                                                    </div>
+                                                                ))}
+                                                            </div>
+                                                        )}
                                                     </div>
                                                 </div>
                                                 <span className={`text-xs font-black tracking-widest shrink-0 ${item.isGift ? 'text-green-500' : 'text-text-muted'}`}>
-                                                    {item.isGift ? '0' : (item.price * item.quantity).toFixed(0)}
+                                                    {item.isGift ? '0' : ((item.price + (item.subItems?.reduce((acc: number, si: any) => acc + si.price, 0) || 0)) * item.quantity).toFixed(0)}
                                                 </span>
                                             </div>
 
@@ -792,6 +856,18 @@ export default function OrderDetailsModal({ order: initialOrder, onClose, canAdd
                     </div>
                 </div>
             </div>
+
+            {/* Tax Sync Confirmation/Feedback Modal */}
+            <ConfirmationModal
+                isOpen={feedbackModal.isOpen}
+                onClose={() => setFeedbackModal(prev => ({ ...prev, isOpen: false }))}
+                onConfirm={feedbackModal.onConfirm || (() => setFeedbackModal(prev => ({ ...prev, isOpen: false })))}
+                title={feedbackModal.title}
+                message={feedbackModal.message}
+                variant={feedbackModal.variant}
+                confirmText="Okay"
+                cancelText="Close"
+            />
         </div >
     );
 }

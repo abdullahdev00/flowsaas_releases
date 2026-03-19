@@ -61,7 +61,7 @@ export const useOrderStore = create<OrderState>((set, get) => ({
     currentResetTimestamp: null,
     _lastSyncParams: null,
     _pollingInterval: null,
-    pulseHours: parseInt(localStorage.getItem('global_pulse_hours') || '0'),
+    pulseHours: parseInt(localStorage.getItem('global_pulse_hours') || '-1'),
 
     setPulseHours: (hours) => {
         const val = typeof hours === 'string' ? parseInt(hours) : hours;
@@ -161,37 +161,45 @@ export const useOrderStore = create<OrderState>((set, get) => ({
 
         // 2. Check if ANY page is already synced with THIS EXACT criteria
         if (state._unsubscribe && state._currentPulseKey === pulseKey) {
-            // ... (rest of the logic)
+            // Optimization: Only update activePages if this page wasn't already registered
             if (!state._activePages.has(pageId)) {
-                set(v => ({ _activePages: new Set(v._activePages).add(pageId) }));
+                set(v => {
+                    const next = new Set(v._activePages);
+                    next.add(pageId);
+                    return { _activePages: next };
+                });
             }
-            // Ensure UI is ready
+            // Ensure UI is ready WITHOUT redundant state updates
             if (state.loading || !state.isSynced) {
                 set({ loading: false, isSynced: true });
             }
             return; // 🚀 STOP HERE! Zero new reads.
         }
 
-        // 3. Manage active pages set for a fresh listener
-        if (!state._activePages.has(pageId)) {
-            set(v => ({ _activePages: new Set(v._activePages).add(pageId) }));
-        }
+        // 3. fresh listener required (or security/pulse changed)
+        set(v => {
+            const next = new Set(v._activePages);
+            next.add(pageId);
+            return { 
+                _activePages: next,
+                loading: true, 
+                _currentPulseKey: pulseKey, 
+                orders: [] 
+            };
+        });
 
-        // 4. New connection required (or security/pulse changed)
+        // 4. Kill old listener if exists
         if (state._unsubscribe) {
             console.log(`[OrderStore] Pulse Scope Shift (${state._currentPulseKey} -> ${pulseKey}). New Listener Required.`);
             state._unsubscribe();
         }
 
         if (!user || role === null) {
-            if (state.loading) set({ loading: false });
+            set({ loading: false });
             return;
         }
 
-        set({ loading: true, _currentPulseKey: pulseKey, orders: [] });
-
-        // Build Logic Part...
-        // ... (skipping some lines for brevity)
+        // Logic Part construction...
         const isManagement = role === 'superadmin' ||
             role === 'admin' ||
             role === 'manager' ||
@@ -249,7 +257,7 @@ export const useOrderStore = create<OrderState>((set, get) => ({
             timeFilter = where('createdAt', '>=', ts);
         } else {
             const timeLimit = new Date();
-            timeLimit.setHours(timeLimit.getHours() - (state.pulseHours as number));
+            timeLimit.setHours(timeLimit.getHours() - (get().pulseHours as number));
             timeFilter = where('createdAt', '>=', Timestamp.fromDate(timeLimit));
         }
 
@@ -273,7 +281,6 @@ export const useOrderStore = create<OrderState>((set, get) => ({
                 ...doc.data()
             }));
 
-            // Track Reads accurately (Only count server updates as billable reads)
             const isFromCache = snapshot.metadata.fromCache;
             const count = snapshot.docChanges().length || snapshot.docs.length;
             monitor.log(pageId, isFromCache ? 'cache_hit' : 'read', count, 'orders');
@@ -294,13 +301,14 @@ export const useOrderStore = create<OrderState>((set, get) => ({
 
     unsync: (pageId) => {
         const state = get();
+        if (!state._activePages.has(pageId)) return;
+
         const newPages = new Set(state._activePages);
         newPages.delete(pageId);
         set({ _activePages: newPages });
 
         // Kill listener only if NO pages are watching
         if (newPages.size === 0 && state._unsubscribe) {
-            // Wait 5minutes before killing (Grace period for navigation)
             const timeout = setTimeout(() => {
                 const innerState = get();
                 if (innerState._activePages.size === 0) {
@@ -317,7 +325,7 @@ export const useOrderStore = create<OrderState>((set, get) => ({
                 set({ _killTimeout: null });
             }, 300000); // 5 Minutes
 
-            set({ _killTimeout: timeout, loading: true });
+            set({ _killTimeout: timeout });
         }
     },
 
@@ -329,17 +337,26 @@ export const useOrderStore = create<OrderState>((set, get) => ({
 }));
 
 // Subscribe to Local Server Store changes to trigger reactive re-sync across components
+let lastLocalState = { ...useLocalServerStore.getState() };
 useLocalServerStore.subscribe(
     (state) => {
-        const orderStore = useOrderStore.getState();
-        const lastParams = orderStore._lastSyncParams;
-        const activePages = orderStore._activePages;
+        // Only trigger if critical connection states actually changed
+        const changed = state.isLocalFirst !== lastLocalState.isLocalFirst || 
+                        state.localServerIp !== lastLocalState.localServerIp ||
+                        state.isServerOnline !== lastLocalState.isServerOnline;
         
-        if (activePages.size > 0 && lastParams) {
-            // Pick a random active page key to trigger sync
-            const pageId = Array.from(activePages)[0];
-            console.log(`[OrderStore] Local Mode Changed (${state.isLocalFirst}). Triggering re-sync for: ${pageId}`);
-            orderStore.sync(pageId, lastParams);
+        if (changed) {
+            lastLocalState = { ...state };
+            const orderStore = useOrderStore.getState();
+            const lastParams = orderStore._lastSyncParams;
+            const activePages = orderStore._activePages;
+            
+            if (activePages.size > 0 && lastParams) {
+                // Pick a random active page key to trigger sync
+                const pageId = Array.from(activePages)[0];
+                console.log(`[OrderStore] Local Mode/Connection Changed. Triggering re-sync for: ${pageId}`);
+                orderStore.sync(pageId, lastParams);
+            }
         }
     }
 );

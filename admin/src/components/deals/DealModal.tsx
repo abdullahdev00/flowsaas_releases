@@ -81,7 +81,8 @@ export default function DealModal({ onClose, editingDeal }: DealModalProps) {
 
     const [searchTerm, setSearchTerm] = useState('');
     const [selectedProductForOptions, setSelectedProductForOptions] = useState<Product | null>(null);
-    const { branches } = useMenuStore();
+    const [catalogTab, setCatalogTab] = useState<'products' | 'categories'>('products');
+    const { branches, categories } = useMenuStore();
 
     const filteredProducts = products.filter(p =>
         p.title.toLowerCase().includes(searchTerm.toLowerCase())
@@ -97,7 +98,7 @@ export default function DealModal({ onClose, editingDeal }: DealModalProps) {
         const existingItem = formData.items.find((i: any) => {
             const variantMatch = variant ? (i.variantId === variant.id) : !i.variantId;
             const flavorMatch = flavor ? (i.flavorId === flavor.id) : !i.flavorId;
-            return i.productId === product.id && variantMatch && flavorMatch;
+            return i.productId === product.id && variantMatch && flavorMatch && i.selectionType !== 'category';
         });
 
         let newItems;
@@ -105,7 +106,7 @@ export default function DealModal({ onClose, editingDeal }: DealModalProps) {
             newItems = formData.items.map((i: any) => {
                 const variantMatch = variant ? (i.variantId === variant.id) : !i.variantId;
                 const flavorMatch = flavor ? (i.flavorId === flavor.id) : !i.flavorId;
-                const isMatch = i.productId === product.id && variantMatch && flavorMatch;
+                const isMatch = i.productId === product.id && variantMatch && flavorMatch && i.selectionType !== 'category';
                 return isMatch ? { ...i, quantity: i.quantity + 1 } : i;
             });
         } else {
@@ -119,7 +120,8 @@ export default function DealModal({ onClose, editingDeal }: DealModalProps) {
                 variantLabel: variant?.label || null,
                 variantId: variant?.id || null,
                 flavorLabel: flavor?.label || null,
-                flavorId: flavor?.id || null
+                flavorId: flavor?.id || null,
+                selectionType: 'fixed'
             }];
         }
 
@@ -133,13 +135,34 @@ export default function DealModal({ onClose, editingDeal }: DealModalProps) {
         });
     };
 
-    const handleRemoveItem = (productId: string, variantId?: string, flavorId?: string) => {
-        const newItems = formData.items.filter((i: any) => {
-            const variantMatch = variantId ? (i.variantId === variantId) : !i.variantId;
-            const flavorMatch = flavorId ? (i.flavorId === flavorId) : !i.flavorId;
-            const isMatch = i.productId === productId && variantMatch && flavorMatch;
-            return !isMatch;
+    const handleAddCategoryChoice = (category: any) => {
+        const newItems = [...formData.items, {
+            selectionType: 'category',
+            categoryId: category.id,
+            categoryName: category.label,
+            quantity: 1,
+            price: 0,
+            costPrice: 0,
+            isFree: false
+        }];
+        
+        setFormData({
+            ...formData,
+            items: newItems
         });
+    };
+
+    const handleToggleDynamicFlavor = (index: number) => {
+        const newItems = [...formData.items];
+        newItems[index] = { 
+            ...newItems[index], 
+            isFlavorDynamic: !newItems[index].isFlavorDynamic 
+        };
+        setFormData({ ...formData, items: newItems });
+    };
+
+    const handleRemoveItemByIndex = (index: number) => {
+        const newItems = formData.items.filter((_: any, i: number) => i !== index);
         const totals = calculateTotals(newItems);
         setFormData({
             ...formData,
@@ -149,17 +172,14 @@ export default function DealModal({ onClose, editingDeal }: DealModalProps) {
         });
     };
 
-    const handleQuantityChange = (productId: string, quantity: number, variantId?: string, flavorId?: string) => {
+    const handleQuantityChangeByIndex = (index: number, quantity: number) => {
         if (quantity < 1) {
-            handleRemoveItem(productId, variantId, flavorId);
+            handleRemoveItemByIndex(index);
             return;
         }
-        const newItems = formData.items.map((i: any) => {
-            const variantMatch = variantId ? (i.variantId === variantId) : !i.variantId;
-            const flavorMatch = flavorId ? (i.flavorId === flavorId) : !i.flavorId;
-            const isMatch = i.productId === productId && variantMatch && flavorMatch;
-            return isMatch ? { ...i, quantity } : i;
-        });
+        const newItems = formData.items.map((item: any, i: number) => 
+            i === index ? { ...item, quantity } : item
+        );
         const totals = calculateTotals(newItems);
         setFormData({
             ...formData,
@@ -169,13 +189,10 @@ export default function DealModal({ onClose, editingDeal }: DealModalProps) {
         });
     };
 
-    const handleToggleFree = (productId: string, variantId?: string, flavorId?: string) => {
-        const newItems = formData.items.map((i: any) => {
-            const variantMatch = variantId ? (i.variantId === variantId) : !i.variantId;
-            const flavorMatch = flavorId ? (i.flavorId === flavorId) : !i.flavorId;
-            const isMatch = i.productId === productId && variantMatch && flavorMatch;
-            return isMatch ? { ...i, isFree: !i.isFree } : i;
-        });
+    const handleToggleFreeByIndex = (index: number) => {
+        const newItems = formData.items.map((item: any, i: number) => 
+            i === index ? { ...item, isFree: !item.isFree } : item
+        );
         const totals = calculateTotals(newItems);
         setFormData({
             ...formData,
@@ -183,6 +200,7 @@ export default function DealModal({ onClose, editingDeal }: DealModalProps) {
             originalPrice: totals.originalPrice,
         });
     };
+
 
     const [isUploading, setIsUploading] = useState(false);
     const fileInputRef = useRef<HTMLInputElement>(null);
@@ -266,7 +284,7 @@ export default function DealModal({ onClose, editingDeal }: DealModalProps) {
                         </h2>
                         <p className="text-[8px] font-bold text-text-muted uppercase tracking-widest mt-1">Premium Engine • v2.0</p>
                     </div>
-                    <button onClick={onClose} className="size-8 sm:size-10 rounded-full hover:bg-surface-lighter text-text-muted hover:text-red-500 transition-all cursor-pointer flex items-center justify-center border border-border-subtle">
+                    <button onClick={onClose} className="size-8 sm:size-10 rounded-full hover:bg-surface-lighter text-text-muted hover:text-danger transition-all cursor-pointer flex items-center justify-center border border-border-subtle">
                         <X className="w-4 h-4 sm:w-5 sm:h-5" />
                     </button>
                 </div>
@@ -289,18 +307,36 @@ export default function DealModal({ onClose, editingDeal }: DealModalProps) {
                                 />
                             </div>
 
-                            {/* Catalog Grid */}
+                            {/* Catalog Tabs & Grid */}
                             <div className="space-y-4">
                                 <div className="flex items-center justify-between px-1">
-                                    <h3 className="text-[10px] font-black text-primary uppercase tracking-[0.2em]">Product Catalog</h3>
-                                    <span className="text-[8px] font-bold text-text-muted bg-surface-lighter py-0.5 px-2 rounded-full border border-border-subtle">{filteredProducts.length} Items</span>
+                                    <div className="flex items-center gap-4">
+                                        <button 
+                                            type="button"
+                                            onClick={() => setCatalogTab('products')}
+                                            className={`text-[10px] font-black uppercase tracking-[0.2em] transition-all ${catalogTab === 'products' ? 'text-primary' : 'text-text-muted hover:text-text-main'}`}
+                                        >
+                                            Products
+                                        </button>
+                                        <button 
+                                            type="button"
+                                            onClick={() => setCatalogTab('categories')}
+                                            className={`text-[10px] font-black uppercase tracking-[0.2em] transition-all ${catalogTab === 'categories' ? 'text-primary' : 'text-text-muted hover:text-text-main'}`}
+                                        >
+                                            Categories
+                                        </button>
+                                    </div>
+                                    <span className="text-[8px] font-bold text-text-muted bg-surface-lighter py-0.5 px-2 rounded-full border border-border-subtle">
+                                        {catalogTab === 'products' ? filteredProducts.length : categories.length} Items
+                                    </span>
                                 </div>
                                     <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 xl:grid-cols-6 gap-2">
                                         {productsLoading ? (
                                             [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(i => (
                                                 <div key={i} className="aspect-square bg-surface-light border border-border-subtle rounded-2xl animate-pulse"></div>
                                             ))
-                                        ) : filteredProducts.map(product => {
+                                        ) : catalogTab === 'products' ? (
+                                            filteredProducts.map(product => {
                                             const itemsInCategory = formData.items.filter((i: any) => i.productId === product.id);
                                             const itemCount = itemsInCategory.reduce((sum: number, i: any) => sum + i.quantity, 0);
                                             const hasOptions = (product.variants && product.variants.length > 0) || (product.flavors && product.flavors.length > 0);
@@ -334,7 +370,26 @@ export default function DealModal({ onClose, editingDeal }: DealModalProps) {
                                                     )}
                                                 </div>
                                             );
-                                        })}
+                                        })
+                                    ) : (
+                                        categories.filter(c => c.label.toLowerCase().includes(searchTerm.toLowerCase())).map(category => (
+                                            <div key={category.id} className="relative group/card">
+                                                <button
+                                                    type="button"
+                                                    onClick={() => handleAddCategoryChoice(category)}
+                                                    className="w-full aspect-square bg-surface border border-border-subtle rounded-xl transition-all flex flex-col items-center justify-center p-1.5 gap-1 hover:border-primary hover:shadow-lg hover:shadow-primary/10 cursor-pointer"
+                                                >
+                                                    <div className="size-8 sm:size-10 rounded-lg overflow-hidden border border-border-subtle shadow-sm bg-primary/5 flex items-center justify-center shrink-0">
+                                                        <Gift className="w-5 h-5 text-primary opacity-50" />
+                                                    </div>
+                                                    <div className="text-center min-w-0 w-full px-1">
+                                                        <p className="text-[7.5px] sm:text-[8.5px] font-bold text-text-main truncate uppercase tracking-tighter leading-tight">{category.label}</p>
+                                                        <p className="text-[6px] font-black text-primary/60 uppercase tracking-[0.1em] italic">Pick Choice</p>
+                                                    </div>
+                                                </button>
+                                            </div>
+                                        ))
+                                    )}
                                     </div>
                             </div>
 
@@ -351,15 +406,24 @@ export default function DealModal({ onClose, editingDeal }: DealModalProps) {
                                             <p className="text-[10px] font-bold uppercase tracking-widest">No products in your deal</p>
                                         </div>
                                     ) : (
-                                        formData.items.map((item: any) => (
-                                            <div key={item.variantId || item.flavorId ? `${item.productId}-${item.variantId || ''}-${item.flavorId || ''}` : item.productId} className="flex flex-col sm:flex-row sm:items-center gap-4 bg-surface-light p-4 rounded-[1.5rem] border border-border-subtle hover:border-primary/20 transition-all shadow-sm">
+                                        formData.items.map((item: any, index: number) => (
+                                            <div key={index} className="flex flex-col sm:flex-row sm:items-center gap-4 bg-surface-light p-4 rounded-[1.5rem] border border-border-subtle hover:border-primary/20 transition-all shadow-sm">
                                                 <div className="flex items-center gap-4 flex-1">
-                                                    <div className="size-10 rounded-xl overflow-hidden border border-border-subtle bg-black/5 shrink-0 shadow-sm">
-                                                        <img src={products.find(p => p.id === item.productId)?.imageUrl} alt={item.productTitle} className="w-full h-full object-cover" />
+                                                    <div className="size-10 rounded-xl overflow-hidden border border-border-subtle bg-black/5 shrink-0 shadow-sm flex items-center justify-center">
+                                                        {item.selectionType === 'category' ? (
+                                                            <Gift className="w-5 h-5 text-primary opacity-40" />
+                                                        ) : (
+                                                            <img src={products.find(p => p.id === item.productId)?.imageUrl} alt={item.productTitle} className="w-full h-full object-cover" />
+                                                        )}
                                                     </div>
                                                     <div className="flex-1 min-w-0">
                                                         <div className="flex items-center gap-2 flex-wrap">
-                                                            <p className="text-xs font-black text-text-main uppercase tracking-tighter truncate">{item.productTitle}</p>
+                                                            <p className="text-xs font-black text-text-main uppercase tracking-tighter truncate">
+                                                                {item.selectionType === 'category' ? `Choice from ${item.categoryName}` : item.productTitle}
+                                                            </p>
+                                                            {item.selectionType === 'category' && (
+                                                                <span className="text-[7px] px-1.5 py-0.5 rounded-full bg-primary/10 border border-primary/20 text-primary font-black uppercase italic">Dynamic Choice</span>
+                                                            )}
                                                             {(item.variantLabel || item.flavorLabel) && (
                                                                 <div className="flex gap-1">
                                                                     {item.variantLabel && <span className="text-[7px] px-1.5 py-0.5 rounded-full bg-primary/10 border border-primary/20 text-primary font-black uppercase">{item.variantLabel}</span>}
@@ -368,19 +432,32 @@ export default function DealModal({ onClose, editingDeal }: DealModalProps) {
                                                             )}
                                                         </div>
                                                         <div className="flex items-center gap-2 mt-0.5">
-                                                            {item.isFree ? <span className="text-primary font-black uppercase text-[7px] bg-primary/20 border border-primary/30 px-1.5 py-0.5 rounded-full">FREE GIFT</span> : <p className="text-[9px] font-mono font-bold text-text-muted">{item.price.toFixed(0)} × {item.quantity}</p>}
+                                                            {item.isFree ? (
+                                                                <span className="text-primary font-black uppercase text-[7px] bg-primary/20 border border-primary/30 px-1.5 py-0.5 rounded-full">FREE GIFT</span>
+                                                            ) : (
+                                                                <p className="text-[9px] font-mono font-bold text-text-muted">{item.price.toFixed(0)} × {item.quantity}</p>
+                                                            )}
+                                                            {item.selectionType !== 'category' && products.find(p => p.id === item.productId)?.flavors?.length ? (
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() => handleToggleDynamicFlavor(index)}
+                                                                    className={`text-[7px] px-1.5 py-0.5 rounded-full border font-black uppercase transition-all ${item.isFlavorDynamic ? 'bg-orange-500/20 border-orange-500/30 text-orange-500' : 'bg-surface-lighter border-border-subtle text-text-muted'}`}
+                                                                >
+                                                                    {item.isFlavorDynamic ? 'Dynamic Flavor: ON' : 'Dynamic Flavor: OFF'}
+                                                                </button>
+                                                            ) : null}
                                                         </div>
                                                     </div>
                                                 </div>
                                                 <div className="flex items-center justify-between sm:justify-end gap-3 shrink-0">
                                                     <div className="flex items-center gap-1.5 bg-surface-lighter p-1 rounded-xl border border-border-subtle">
-                                                        <button type="button" onClick={() => handleToggleFree(item.productId, item.variantId, item.flavorId)} className={`size-7 flex items-center justify-center rounded-lg transition-all ${item.isFree ? 'bg-primary text-black' : 'text-text-muted hover:text-text-main hover:bg-surface-light'}`}>{item.isFree ? <Gift size={12} /> : <DollarSign size={12} />}</button>
+                                                        <button type="button" onClick={() => handleToggleFreeByIndex(index)} className={`size-7 flex items-center justify-center rounded-lg transition-all ${item.isFree ? 'bg-primary text-black' : 'text-text-muted hover:text-text-main hover:bg-surface-light'}`}>{item.isFree ? <Gift size={12} /> : <DollarSign size={12} />}</button>
                                                         <div className="w-px h-4 bg-border-subtle mx-0.5"></div>
-                                                        <button type="button" onClick={() => handleQuantityChange(item.productId, item.quantity - 1, item.variantId, item.flavorId)} className="size-7 flex items-center justify-center text-text-muted hover:text-red-500 rounded-lg"><Minus size={12} /></button>
+                                                        <button type="button" onClick={() => handleQuantityChangeByIndex(index, item.quantity - 1)} className="size-7 flex items-center justify-center text-text-muted hover:text-danger rounded-lg"><Minus size={12} /></button>
                                                         <span className="text-[10px] font-black text-text-main w-6 text-center font-mono">{item.quantity}</span>
-                                                        <button type="button" onClick={() => handleQuantityChange(item.productId, item.quantity + 1, item.variantId, item.flavorId)} className="size-7 flex items-center justify-center text-text-muted hover:text-primary rounded-lg"><Plus size={12} /></button>
+                                                        <button type="button" onClick={() => handleQuantityChangeByIndex(index, item.quantity + 1)} className="size-7 flex items-center justify-center text-text-muted hover:text-primary rounded-lg"><Plus size={12} /></button>
                                                     </div>
-                                                    <button type="button" onClick={() => handleRemoveItem(item.productId, item.variantId, item.flavorId)} className="size-8 flex items-center justify-center text-red-500/30 hover:text-red-500 hover:bg-red-500/10 rounded-lg transition-all"><Trash2 size={16} /></button>
+                                                    <button type="button" onClick={() => handleRemoveItemByIndex(index)} className="size-8 flex items-center justify-center text-danger/30 hover:text-danger hover:bg-danger/10 rounded-lg transition-all"><Trash2 size={16} /></button>
                                                 </div>
                                             </div>
                                         ))
@@ -396,7 +473,7 @@ export default function DealModal({ onClose, editingDeal }: DealModalProps) {
                                 <div className="flex items-center justify-between px-1">
                                     <label className="text-[10px] font-bold text-text-muted uppercase tracking-widest">Media Assets</label>
                                     {!isStorageAvailable && (
-                                        <span className="text-[8px] font-black bg-red-500/10 text-red-500 px-2 py-0.5 rounded-full uppercase tracking-tighter">Link Only Mode</span>
+                                        <span className="text-[8px] font-black bg-danger/10 text-danger px-2 py-0.5 rounded-full uppercase tracking-tighter">Link Only Mode</span>
                                     )}
                                 </div>
 
@@ -486,7 +563,7 @@ export default function DealModal({ onClose, editingDeal }: DealModalProps) {
                                     <div className="flex items-center justify-between mb-1">
                                         <label className="text-[8px] font-black text-primary uppercase tracking-tighter">Deal Price</label>
                                         {formData.price > 0 && formData.costPrice > 0 && (
-                                            <span className={`text-[8px] font-black uppercase ${(formData.price - formData.costPrice) >= 0 ? 'text-green-500' : 'text-red-500'} `}>
+                                            <span className={`text-[8px] font-black uppercase ${(formData.price - formData.costPrice) >= 0 ? 'text-green-500' : 'text-danger'} `}>
                                                 Profit: {(formData.price - formData.costPrice).toFixed(0)}
                                             </span>
                                         )}

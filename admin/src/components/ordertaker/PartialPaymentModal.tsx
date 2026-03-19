@@ -158,17 +158,23 @@ const PartialPaymentModal: FC<PartialPaymentModalProps> = ({
                     </div>
 
                     {/* Status Bar */}
-                    <div className={`p-4 rounded-3xl border-2 border-dashed flex justify-between items-center transition-all ${isBalanced ? 'border-green-500/30 bg-green-500/5' : 'border-red-500/20 bg-red-500/5'}`}>
+                    <div className={`p-4 rounded-3xl border-2 border-dashed flex justify-between items-center transition-all ${isBalanced && !(partialAmounts.card > 0 && !onlineAccountId) ? 'border-green-500/30 bg-green-500/5' : 'border-red-500/20 bg-red-500/5'}`}>
                         <div className="flex flex-col">
                             <span className="text-[10px] font-black text-text-muted uppercase tracking-widest">Settlement Progress</span>
-                            <span className={`text-sm font-black font-mono ${isBalanced ? 'text-green-500' : 'text-red-500'}`}>
+                            <span className={`text-sm font-black font-mono ${isBalanced && !(partialAmounts.card > 0 && !onlineAccountId) ? 'text-green-500' : 'text-red-500'}`}>
                                 {totalPaid.toLocaleString()} / {total.toLocaleString()}
                             </span>
                         </div>
                         {isBalanced ? (
-                            <div className="size-8 rounded-full bg-green-500 flex items-center justify-center text-black">
-                                <Check size={18} />
-                            </div>
+                            (partialAmounts.card > 0 && !onlineAccountId) ? (
+                                <div className="text-[9px] font-black text-orange-500 uppercase tracking-tighter text-right animate-pulse">
+                                    Account Missing
+                                </div>
+                            ) : (
+                                <div className="size-8 rounded-full bg-green-500 flex items-center justify-center text-black">
+                                    <Check size={18} />
+                                </div>
+                            )
                         ) : (
                             <div className="text-[9px] font-black text-red-500 uppercase tracking-tighter animate-pulse text-right">
                                 {totalPaid > total ? 'Overpaid' : `${(total - totalPaid).toLocaleString()} Remaining`}

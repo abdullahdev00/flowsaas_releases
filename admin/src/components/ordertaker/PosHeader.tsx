@@ -240,7 +240,7 @@ const PosHeader: FC<PosHeaderProps> = memo(({
                 <div className="relative">
                     <button
                         onClick={() => setIsTypeDropdownOpen(!isTypeDropdownOpen)}
-                        className="group flex items-center gap-3 px-4 lg:px-6 py-2.5 lg:py-3.5 bg-dark/40 border border-border-subtle rounded-xl lg:rounded-2xl text-[10px] lg:text-sm font-black transition-all uppercase tracking-[0.2em] shadow-lg cursor-pointer min-w-[140px] lg:min-w-[180px] justify-between hover:border-primary/50"
+                        className="group flex items-center gap-3 px-4 lg:px-6 py-2.5 lg:py-3.5 bg-surface-light border border-border-subtle rounded-xl lg:rounded-2xl text-[10px] lg:text-sm font-black transition-all uppercase tracking-[0.2em] shadow-lg cursor-pointer min-w-[140px] lg:min-w-[180px] justify-between hover:border-primary/50"
                     >
                         <div className="flex items-center gap-2.5">
                             {(() => {
@@ -267,7 +267,7 @@ const PosHeader: FC<PosHeaderProps> = memo(({
                                 className="fixed inset-0 z-[90]"
                                 onClick={() => setIsTypeDropdownOpen(false)}
                             />
-                            <div className="absolute top-full left-0 mt-2 w-full min-w-[200px] bg-white dark:bg-black border border-border-subtle rounded-2xl shadow-2xl p-1.5 z-[100] animate-in fade-in slide-in-from-top-2 duration-200">
+                            <div className="absolute top-full left-0 mt-2 w-full min-w-[200px] bg-surface border border-border-subtle rounded-2xl shadow-2xl p-1.5 z-[100] animate-in fade-in slide-in-from-top-2 duration-200">
                                 {[
                                     { id: 'dine_in', label: 'Dine-In', icon: Utensils, key: 'dineIn', color: 'text-amber-500' },
                                     { id: 'pickup', label: 'Pickup', icon: ShoppingBag, key: 'pickup', color: 'text-blue-500' },
@@ -289,7 +289,7 @@ const PosHeader: FC<PosHeaderProps> = memo(({
                                         }}
                                         className={`w-full flex items-center gap-3 px-4 py-3.5 rounded-xl transition-all cursor-pointer group/item ${orderType === type.id
                                             ? 'bg-primary/10 border border-primary/20 text-primary'
-                                            : 'hover:bg-gray-100 dark:hover:bg-white/5 border border-transparent text-gray-700 dark:text-gray-300'
+                                            : 'hover:bg-surface-lighter border border-transparent text-text-main'
                                             }`}
                                     >
                                         <div className={`p-2 rounded-lg ${orderType === type.id ? 'bg-primary text-black' : 'bg-surface-lighter text-text-muted group-hover/item:text-text-main group-hover/item:bg-surface-dark'}`}>
@@ -475,7 +475,7 @@ const PosHeader: FC<PosHeaderProps> = memo(({
                                         onKeyDown={handleKeyDown}
                                         onFocus={() => customerSearchQuery && setShowCustomerSearch(true)}
                                         placeholder="Name or Phone Number..."
-                                        className="w-full bg-dark/40 border border-border-subtle rounded-2xl py-3.5 lg:py-4.5 pl-10 pr-22 text-[10px] lg:text-sm text-text-main placeholder-text-muted focus:border-primary outline-none transition-all"
+                                        className="w-full bg-surface-light border border-border-subtle rounded-2xl py-3.5 lg:py-4.5 pl-10 pr-22 text-[10px] lg:text-sm text-text-main placeholder-text-muted focus:border-primary outline-none transition-all"
                                     />
                                     <div className="absolute right-2 top-1/2 -translate-y-1/2 flex items-center gap-1 z-10">
                                         {isSupported && (
@@ -570,7 +570,7 @@ const PosHeader: FC<PosHeaderProps> = memo(({
                                                 key={c.id}
                                                 onMouseEnter={() => setFocusedIndex(index)}
                                                 onClick={() => handleSelectCustomer(c)}
-                                                className={`w-full flex items-center justify-between p-3.5 rounded-xl transition-colors text-left cursor-pointer ${focusedIndex === index ? 'bg-primary/20 border border-primary/20' : 'hover:bg-surface-light border border-transparent'}`}
+                                                className={`w-full flex items-center justify-between p-3.5 rounded-xl transition-colors text-left cursor-pointer ${focusedIndex === index ? 'bg-primary/20 border border-primary/20' : 'hover:bg-surface-lighter border border-transparent'}`}
                                             >
                                                 <div>
                                                     <p className="text-text-main font-bold text-[10px] lg:text-xs uppercase tracking-tight">{c.displayName || 'Anonymous'}</p>
@@ -610,7 +610,7 @@ const PosHeader: FC<PosHeaderProps> = memo(({
                                         value={formData.fullName}
                                         onChange={(e) => setFormData({ ...formData, fullName: e.target.value })}
                                         onKeyDown={(e) => handleFieldNavigation(e, 'customer-search-input', 'customer-phone')}
-                                        className="w-full bg-dark/40 border border-border-subtle rounded-2xl px-4 py-3.5 lg:py-4.5 text-[10px] lg:text-sm text-text-main focus:border-primary outline-none transition-all pr-12"
+                                        className="w-full bg-surface-light border border-border-subtle rounded-2xl px-4 py-3.5 lg:py-4.5 text-[10px] lg:text-sm text-text-main focus:border-primary outline-none transition-all pr-12"
                                     />
                                     {isSupported && (
                                         <button
@@ -632,7 +632,7 @@ const PosHeader: FC<PosHeaderProps> = memo(({
                                         value={formData.phoneNumber}
                                         onChange={(e) => setFormData({ ...formData, phoneNumber: e.target.value })}
                                         onKeyDown={(e) => handleFieldNavigation(e, 'customer-fullname', orderType === 'delivery' ? 'delivery-address' : undefined)}
-                                        className="w-full bg-dark/40 border border-border-subtle rounded-2xl px-4 py-3.5 lg:py-4.5 text-[10px] lg:text-sm text-text-main focus:border-primary outline-none transition-all pr-12"
+                                        className="w-full bg-surface-light border border-border-subtle rounded-2xl px-4 py-3.5 lg:py-4.5 text-[10px] lg:text-sm text-text-main focus:border-primary outline-none transition-all pr-12"
                                     />
                                     {isSupported && (
                                         <button
@@ -658,7 +658,7 @@ const PosHeader: FC<PosHeaderProps> = memo(({
                                         value={formData.address}
                                         onChange={(e) => setFormData({ ...formData, address: e.target.value })}
                                         onKeyDown={(e) => handleFieldNavigation(e, 'customer-phone', undefined)}
-                                        className="w-full bg-dark/40 border border-border-subtle rounded-2xl py-3.5 lg:py-4.5 pl-10 pr-12 text-[10px] lg:text-sm text-text-main focus:border-primary outline-none transition-all"
+                                        className="w-full bg-surface-light border border-border-subtle rounded-2xl py-3.5 lg:py-4.5 pl-10 pr-12 text-[10px] lg:text-sm text-text-main focus:border-primary outline-none transition-all"
                                     />
                                     {isSupported && (
                                         <button

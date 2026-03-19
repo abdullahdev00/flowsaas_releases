@@ -59,7 +59,9 @@ export default function MenuModal({ onClose, editingItem, categories, menuItems 
         branchIds: (editingItem?.branchIds || (editingItem?.branchId ? [editingItem.branchId] : [])) as string[],
         showOnAllBranches: editingItem
             ? ((editingItem.branchIds || []).includes('all') || editingItem.branchId === 'all')
-            : true
+            : true,
+        isCustomizable: editingItem?.isCustomizable || false,
+        maxItems: editingItem?.maxItems || 0
     });
     const { branches: allBranches } = useMenuStore();
     const branches = isSuperAdmin ? allBranches : allBranches.filter(b => branchAccess.includes(b.id));
@@ -350,40 +352,44 @@ export default function MenuModal({ onClose, editingItem, categories, menuItems 
                             </div>
 
                             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
-                                <div className="space-y-2">
-                                    <div className="flex justify-between items-center">
-                                        <label className="text-[10px] font-bold text-text-muted uppercase tracking-widest ml-1">Base Price</label>
-                                        {formData.price > 0 && formData.costPrice > 0 && (
-                                            <span className={`text-[8px] font-black uppercase ${(formData.price - formData.costPrice) >= 0 ? 'text-green-500' : 'text-red-500'} `}>
-                                                Profit: {(formData.price - formData.costPrice).toFixed(0)}
-                                            </span>
-                                        )}
+                            {!formData.isCustomizable && (
+                                <>
+                                    <div className="space-y-2">
+                                        <div className="flex justify-between items-center">
+                                            <label className="text-[10px] font-bold text-text-muted uppercase tracking-widest ml-1">Base Price</label>
+                                            {formData.price > 0 && formData.costPrice > 0 && (
+                                                <span className={`text-[8px] font-black uppercase ${(formData.price - formData.costPrice) >= 0 ? 'text-green-500' : 'text-red-500'} `}>
+                                                    Profit: {(formData.price - formData.costPrice).toFixed(0)}
+                                                </span>
+                                            )}
+                                        </div>
+                                        <input
+                                            required
+                                            type="number"
+                                            step="0.01"
+                                            className="w-full bg-surface-lighter border border-border-subtle rounded-xl py-2.5 sm:py-3 px-4 text-text-main text-sm focus:ring-1 focus:ring-primary outline-none placeholder:text-text-muted/50 font-mono"
+                                            value={formData.price || ''}
+                                            onChange={e => {
+                                                const val = e.target.value;
+                                                setFormData({ ...formData, price: val === '' ? 0 : parseFloat(val) });
+                                            }}
+                                        />
                                     </div>
-                                    <input
-                                        required
-                                        type="number"
-                                        step="0.01"
-                                        className="w-full bg-surface-lighter border border-border-subtle rounded-xl py-2.5 sm:py-3 px-4 text-text-main text-sm focus:ring-1 focus:ring-primary outline-none placeholder:text-text-muted/50 font-mono"
-                                        value={formData.price || ''}
-                                        onChange={e => {
-                                            const val = e.target.value;
-                                            setFormData({ ...formData, price: val === '' ? 0 : parseFloat(val) });
-                                        }}
-                                    />
-                                </div>
-                                <div className="space-y-2">
-                                    <label className="text-[10px] font-bold text-text-muted uppercase tracking-widest ml-1">Cost Price</label>
-                                    <input
-                                        type="number"
-                                        step="0.01"
-                                        className="w-full bg-surface-lighter border border-border-subtle rounded-xl py-2.5 sm:py-3 px-4 text-text-main text-sm focus:ring-1 focus:ring-primary outline-none placeholder:text-text-muted/50 font-mono"
-                                        value={formData.costPrice || ''}
-                                        onChange={e => {
-                                            const val = e.target.value;
-                                            setFormData({ ...formData, costPrice: val === '' ? 0 : parseFloat(val) });
-                                        }}
-                                    />
-                                </div>
+                                    <div className="space-y-2">
+                                        <label className="text-[10px] font-bold text-text-muted uppercase tracking-widest ml-1">Cost Price</label>
+                                        <input
+                                            type="number"
+                                            step="0.01"
+                                            className="w-full bg-surface-lighter border border-border-subtle rounded-xl py-2.5 sm:py-3 px-4 text-text-main text-sm focus:ring-1 focus:ring-primary outline-none placeholder:text-text-muted/50 font-mono"
+                                            value={formData.costPrice || ''}
+                                            onChange={e => {
+                                                const val = e.target.value;
+                                                setFormData({ ...formData, costPrice: val === '' ? 0 : parseFloat(val) });
+                                            }}
+                                        />
+                                    </div>
+                                </>
+                            )}
                                 <div className="space-y-2">
                                     <label className="text-[10px] font-bold text-text-muted uppercase tracking-widest ml-1">Category</label>
                                     <select
@@ -669,7 +675,55 @@ export default function MenuModal({ onClose, editingItem, categories, menuItems 
                     )}
 
 
+                    {/* Universal Customizer Section */}
+                    <div className="space-y-4 pt-6 border-t border-border-subtle animate-in fade-in slide-in-from-top-4 duration-700">
+                        <div className="flex flex-col gap-1">
+                            <h3 className="text-sm font-black text-text-main uppercase tracking-widest flex items-center gap-2">
+                                <Zap className="w-5 h-5 text-primary" />
+                                Universal Customizer (Bundling)
+                            </h3>
+                            <p className="text-[10px] text-text-muted font-bold uppercase tracking-widest italic ml-7">Enable this to allow multi-item bundles / Ice Cream Cups / Platters</p>
+                        </div>
 
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                            <div className="flex items-center justify-between bg-surface-lighter p-3 rounded-xl border border-border-subtle">
+                                <div className="flex flex-col gap-0.5">
+                                    <label className="text-[10px] font-black text-text-main uppercase tracking-widest leading-none">Is Customizable</label>
+                                    <p className="text-[9px] text-text-muted font-bold uppercase tracking-tighter">Enter customization mode on click</p>
+                                </div>
+                                <label className="inline-flex items-center cursor-pointer">
+                                    <input
+                                        type="checkbox"
+                                        className="sr-only peer"
+                                        checked={formData.isCustomizable}
+                                        onChange={e => {
+                                            const isChecked = e.target.checked;
+                                            setFormData({ 
+                                                ...formData, 
+                                                isCustomizable: isChecked,
+                                                price: isChecked ? 0 : formData.price 
+                                            });
+                                        }}
+                                    />
+                                    <div className="relative w-9 h-5 bg-border-subtle peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:start-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-primary"></div>
+                                </label>
+                            </div>
+
+                            {formData.isCustomizable && (
+                                <div className="space-y-1.5 animate-in fade-in slide-in-from-top-2 duration-300">
+                                    <label className="text-[10px] font-bold text-text-muted uppercase tracking-widest ml-1 text-primary">Max Sub-Items (Optional)</label>
+                                    <input
+                                        type="number"
+                                        min="0"
+                                        placeholder="e.g. 3 (0 for no limit)"
+                                        className="w-full bg-surface-lighter border border-border-subtle rounded-xl py-2.5 px-4 text-text-main text-xs focus:ring-1 focus:ring-primary outline-none font-mono"
+                                        value={formData.maxItems || ''}
+                                        onChange={e => setFormData({ ...formData, maxItems: parseInt(e.target.value) || 0 })}
+                                    />
+                                </div>
+                            )}
+                        </div>
+                    </div>
 
                     <div className="space-y-4 pt-6 border-t border-border-subtle">
                         <div className="flex justify-between items-center">

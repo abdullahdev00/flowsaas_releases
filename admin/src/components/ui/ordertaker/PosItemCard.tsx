@@ -7,7 +7,7 @@ interface PosItemCardProps {
     item: MenuItem;
     addToCart: (item: MenuItem) => void;
     viewMode: 'grid' | 'list';
-    cardDesign?: 'classic' | 'modern';
+    cardDesign?: 'classic' | 'modern' | 'compact';
 }
 
 const isUrdu = (text: string) => {
@@ -34,12 +34,16 @@ const PosItemCard: FC<PosItemCardProps> = memo(({ item, addToCart, viewMode, car
                 disabled={item.isAvailable === false}
                 className={`group w-full bg-surface-light rounded-xl border border-border-subtle p-2 flex items-center gap-3 transition-all cursor-pointer ${item.isAvailable === false ? 'opacity-40 grayscale pointer-events-none' : 'hover:border-primary/50 hover:bg-surface-lighter'}`}
             >
-                <div className="size-12 rounded-lg overflow-hidden border border-border-subtle shrink-0 relative">
-                    <img
-                        src={item.imageUrl}
-                        alt={item.title}
-                        className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-110"
-                    />
+                <div className="size-12 rounded-lg overflow-hidden border border-border-subtle shrink-0 relative flex items-center justify-center bg-surface-lighter">
+                    {item.imageUrl ? (
+                        <img
+                            src={item.imageUrl}
+                            alt={item.title}
+                            className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-110"
+                        />
+                    ) : (
+                        <span className="text-[10px] text-text-muted font-black uppercase">No Img</span>
+                    )}
                     {item.isAvailable === false && (
                         <div className="absolute inset-0 bg-black/60 flex items-center justify-center">
                             <span className="text-[6px] font-black text-white uppercase rotate-12">Sold Out</span>
@@ -76,22 +80,52 @@ const PosItemCard: FC<PosItemCardProps> = memo(({ item, addToCart, viewMode, car
         <button
             onClick={handleClick}
             disabled={item.isAvailable === false}
-            className={`group relative bg-surface-light rounded-lg lg:rounded-2xl border border-border-subtle overflow-hidden transition-all text-left w-full cursor-pointer flex flex-col aspect-[4/3.8] ${item.isAvailable === false ? 'opacity-40 grayscale pointer-events-none' : 'hover:border-primary/50 hover:shadow-xl hover:shadow-primary/5'}`}
+            className={`group relative bg-surface-light rounded-lg lg:rounded-2xl border border-border-subtle overflow-hidden transition-all text-left w-full cursor-pointer flex flex-col ${cardDesign === 'compact' ? 'h-auto min-h-[50px] lg:min-h-[64px]' : 'aspect-[4/3.3]'} ${item.isAvailable === false ? 'opacity-40 grayscale pointer-events-none' : 'hover:border-primary/50 hover:shadow-xl hover:shadow-primary/5'}`}
         >
-            {cardDesign === 'classic' ? (
+            {cardDesign === 'compact' ? (
+                <div className="flex items-center gap-2 p-1.5 h-full w-full">
+                    <div className="size-10 lg:size-12 rounded-lg overflow-hidden border border-border-subtle shrink-0 relative flex items-center justify-center bg-surface-lighter">
+                        {item.imageUrl ? (
+                            <img
+                                src={item.imageUrl}
+                                alt={item.title}
+                                className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-110"
+                            />
+                        ) : (
+                            <span className="text-[8px] text-text-muted font-black uppercase">No Img</span>
+                        )}
+                    </div>
+                    <div className={`flex-1 min-w-0 ${isUrduTitle ? 'text-right' : 'text-left'} pr-7`} dir={isUrduTitle ? 'rtl' : 'ltr'}>
+                        <h4 className={`text-text-main font-black line-clamp-1 uppercase tracking-tight ${isUrduTitle ? 'text-xs lg:text-sm' : 'text-[9px] lg:text-[11px] leading-tight'}`}>
+                            {item.title}
+                        </h4>
+                        <p className="text-text-main/80 font-black text-[8px] lg:text-[10px]">
+                            {item.variants && item.variants.length > 0 ? (
+                                <span className="text-[7px] lg:text-[8px] text-text-muted uppercase tracking-widest italic">Options</span>
+                            ) : (
+                                `${item.price.toFixed(0)}`
+                            )}
+                        </p>
+                    </div>
+                </div>
+            ) : cardDesign === 'classic' ? (
                 <>
-                    <div className="relative flex-1 h-full overflow-hidden">
-                        <img
-                            src={item.imageUrl}
-                            alt={item.title}
-                            className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-110"
-                        />
-                        <div className={`absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/80 via-black/40 to-transparent p-1.5 lg:p-4 pt-8 lg:pt-16 ${isUrduTitle ? 'text-right' : 'text-left'}`} dir={isUrduTitle ? 'rtl' : 'ltr'}>
+                    <div className="relative flex-1 h-full overflow-hidden flex items-center justify-center bg-surface-lighter">
+                        {item.imageUrl ? (
+                            <img
+                                src={item.imageUrl}
+                                alt={item.title}
+                                className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-110"
+                            />
+                        ) : (
+                            <span className="text-[10px] lg:text-xs text-text-muted font-black uppercase">No Image</span>
+                        )}
+                        <div className={`absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/90 via-black/40 to-transparent p-1.5 lg:p-2.5 pt-6 lg:pt-10 ${isUrduTitle ? 'text-right' : 'text-left'}`} dir={isUrduTitle ? 'rtl' : 'ltr'}>
                             <div className="min-w-0 flex-1">
-                                <p className={`text-white font-black line-clamp-2 uppercase tracking-normal mb-0.5 ${isUrduTitle ? 'text-xs lg:text-lg leading-relaxed font-urdu' : 'text-[9px] lg:text-[12px] leading-tight'}`}>
+                                <p className={`text-white font-black line-clamp-2 uppercase tracking-tight mb-0.5 ${isUrduTitle ? 'text-xs lg:text-lg leading-relaxed font-urdu' : 'text-[9px] lg:text-[11px] leading-tight'}`}>
                                     {item.title}
                                 </p>
-                                <p className="text-white/80 font-black text-[8px] lg:text-[10px]">
+                                <p className="text-white/80 font-black text-[8px] lg:text-[10px] leading-none">
                                     {item.variants && item.variants.length > 0 ? (
                                         <span className="opacity-80 italic lowercase">options</span>
                                     ) : (
@@ -104,21 +138,25 @@ const PosItemCard: FC<PosItemCardProps> = memo(({ item, addToCart, viewMode, car
                 </>
             ) : (
                 <>
-                    <div className="h-[60%] overflow-hidden relative shrink-0">
-                        <img
-                            src={item.imageUrl}
-                            alt={item.title}
-                            className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-110"
-                        />
+                    <div className="h-[52%] overflow-hidden relative shrink-0 flex items-center justify-center bg-surface-lighter">
+                        {item.imageUrl ? (
+                            <img
+                                src={item.imageUrl}
+                                alt={item.title}
+                                className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-110"
+                            />
+                        ) : (
+                            <span className="text-xs lg:text-sm text-text-muted font-black uppercase">No Image</span>
+                        )}
                     </div>
-                    <div className={`h-[40%] p-2 lg:p-3 bg-surface-lighter flex flex-col justify-start gap-0.5 lg:gap-1 min-w-0 border-t border-border-subtle/30 ${isUrduTitle ? 'text-right' : 'text-left'}`} dir={isUrduTitle ? 'rtl' : 'ltr'}>
-                        <h4 className={`text-text-main font-black uppercase tracking-normal line-clamp-2 ${isUrduTitle ? 'text-xs sm:text-sm lg:text-[17px] leading-relaxed' : 'text-[9px] sm:text-[10px] lg:text-[13px] leading-[1.2]'}`}>
+                    <div className={`h-[48%] px-2 lg:px-3 py-1.5 lg:py-2 bg-surface-lighter flex flex-col justify-start gap-0 lg:gap-0.5 min-w-0 border-t border-border-subtle/30 ${isUrduTitle ? 'text-right' : 'text-left'}`} dir={isUrduTitle ? 'rtl' : 'ltr'}>
+                        <h4 className={`text-text-main font-black uppercase tracking-tight line-clamp-2 ${isUrduTitle ? 'text-xs sm:text-sm lg:text-[17px] leading-relaxed' : 'text-[9px] sm:text-[10px] lg:text-[12px] leading-tight'}`}>
                             {item.title}
                         </h4>
-                        <div>
-                            <p className="text-text-main font-black text-[10px] sm:text-xs lg:text-base">
+                        <div className="mt-auto">
+                            <p className="text-text-main font-black text-[9px] sm:text-[11px] lg:text-base leading-none">
                                 {item.isAvailable === false ? (
-                                    <span className="text-red-500 text-[10px] lg:text-xs">OUT OF STOCK</span>
+                                    <span className="text-red-500 text-[8px] lg:text-xs">OUT OF STOCK</span>
                                 ) : (item.variants && item.variants.length > 0 ? (
                                     <span className="text-[7.5px] sm:text-[9px] lg:text-[10px] text-text-muted uppercase tracking-widest font-black italic">Options</span>
                                 ) : (
@@ -139,16 +177,16 @@ const PosItemCard: FC<PosItemCardProps> = memo(({ item, addToCart, viewMode, car
             )}
 
             {/* Action Icon Overlay */}
-            <div className={`absolute top-1 right-1 lg:top-2 lg:right-2 size-5 lg:size-9 rounded-md lg:rounded-xl backdrop-blur-md border flex items-center justify-center transition-all z-10 ${isAdded
+            <div className={`absolute top-1 right-1 ${cardDesign === 'compact' ? 'size-5' : 'lg:top-2 lg:right-2 size-5 lg:size-9'} rounded-md lg:rounded-xl backdrop-blur-md border flex items-center justify-center transition-all z-10 ${isAdded
                 ? 'bg-green-500 border-green-400 text-white shadow-lg shadow-green-500/20'
                 : 'bg-black/40 border-white/10 text-primary lg:opacity-0 group-hover:opacity-100 shadow-xl'
                 }`}>
                 {isAdded ? (
-                    <Check className="w-3 h-3 lg:w-5 lg:h-5 stroke-[3]" />
+                    <Check className={`${cardDesign === 'compact' ? 'w-3 h-3' : 'w-3 h-3 lg:w-5 lg:h-5'} stroke-[3]`} />
                 ) : (item.variants && item.variants.length > 0 ? (
-                    <PenLine className="w-3 h-3 lg:w-5 lg:h-5 stroke-[3]" />
+                    <PenLine className={`${cardDesign === 'compact' ? 'w-3 h-3' : 'w-3 h-3 lg:w-5 lg:h-5'} stroke-[3]`} />
                 ) : (
-                    <Plus className="w-3 h-3 lg:w-5 lg:h-5 stroke-[3]" />
+                    <Plus className={`${cardDesign === 'compact' ? 'w-3 h-3' : 'w-3 h-3 lg:w-5 lg:h-5'} stroke-[3]`} />
                 ))}
             </div>
         </button>

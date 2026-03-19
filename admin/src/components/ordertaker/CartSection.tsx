@@ -16,7 +16,7 @@ import {
     Building2,
     X
 } from 'lucide-react';
-import type { CartItem, OrderType, Customer, Variant, Flavor } from './types';
+import type { CartItem, OrderType, Customer } from './types';
 import type { FinanceAccount } from '../../types/finance';
 import PartialPaymentModal from './PartialPaymentModal';
 
@@ -24,7 +24,6 @@ interface CartSectionProps {
     cart: CartItem[];
     onClearCart: () => void;
     updateQuantity: (cartItemKey: string, delta: number) => void;
-    addToCart: (item: any, variant?: Variant, flavor?: Flavor) => void;
     orderType: OrderType;
     tableNumber: string;
     subtotal: number;
@@ -70,13 +69,19 @@ interface CartSectionProps {
     allowedStatusUpdates?: string[];
     allowedQuantityReductionStatuses?: string[];
     originalOrderItems?: any[];
+    customizingItem?: CartItem | null;
+    onFinishCustomization?: () => void;
+    onCancelCustomization?: () => void;
+    onRemoveBuildingSubItem?: (index: number) => void;
+    onEditBundle?: (cartItemKey: string) => void;
+    onRemoveSubItem?: (cartItemKey: string, subItemIndex: number) => void;
+    onEditDeal?: (cartItemKey: string) => void;
 }
 
 const CartSection: FC<CartSectionProps> = memo(({
     cart,
     onClearCart,
     updateQuantity,
-    addToCart,
     orderType,
     tableNumber,
     subtotal,
@@ -121,8 +126,44 @@ const CartSection: FC<CartSectionProps> = memo(({
     onCancelEdit,
     allowedStatusUpdates = [],
     allowedQuantityReductionStatuses = [],
-    originalOrderItems = []
+    originalOrderItems = [],
+    customizingItem = null,
+    onFinishCustomization,
+    onCancelCustomization,
+    onRemoveBuildingSubItem,
+    onEditBundle,
+    onRemoveSubItem,
+    onEditDeal
 }) => {
+    const [expandedBundles, setExpandedBundles] = useState<Record<string, boolean>>({});
+    const [expandedBuildingSubs, setExpandedBuildingSubs] = useState<Record<string, boolean>>({});
+    const [expandedCompletedSubs, setExpandedCompletedSubs] = useState<Record<string, boolean>>({});
+
+    // Helper to group identical sub-items or selections for display
+    const groupSubItems = (items: any[]) => {
+        const groups: { item: any; quantity: number; lastIndex: number; key: string }[] = [];
+        items.forEach((item, idx) => {
+            const id = item.id || item.productId;
+            const title = item.title || item.productTitle;
+            const variant = item.variantId || item.variantLabel || '';
+            const flavor = item.flavorId || item.flavorLabel || '';
+            const price = item.price;
+            
+            const groupKey = `${id}-${title}-${price}-${variant}-${flavor}`;
+            const existing = groups.find(g => g.key === groupKey);
+            if (existing) {
+                existing.quantity += 1;
+                existing.lastIndex = idx;
+            } else {
+                groups.push({ item, quantity: 1, lastIndex: idx, key: groupKey });
+            }
+        });
+        return groups;
+    };
+
+    const toggleBundle = (key: string) => {
+        setExpandedBundles(prev => ({ ...prev, [key]: !prev[key] }));
+    };
     const [isPaymentMenuOpen, setIsPaymentMenuOpen] = useState(false);
     const [isPartialModalOpen, setIsPartialModalOpen] = useState(false);
     const [isStatusDropdownOpen, setIsStatusDropdownOpen] = useState(false);
@@ -220,7 +261,7 @@ const CartSection: FC<CartSectionProps> = memo(({
             </div>
 
             <div className="flex-1 overflow-y-auto p-2 lg:p-4 space-y-2 lg:space-y-3 custom-scrollbar text-text-main">
-                {cart.length === 0 ? (
+                {cart.length === 0 && !customizingItem ? (
                     <div className="h-full min-h-[150px] lg:min-h-[250px] flex flex-col items-center justify-center text-text-muted space-y-2 opacity-50">
                         <ScrollText className="w-8 h-8 lg:w-12 lg:h-12 text-text-muted" />
                         <div className="text-center px-4">
@@ -228,84 +269,263 @@ const CartSection: FC<CartSectionProps> = memo(({
                         </div>
                     </div>
                 ) : (
-                    cart.map(item => {
-                        const cartItemKey = `${item.id}-${item.selectedVariant?.id || 'base'}-${item.selectedFlavor?.id || 'base'}`;
-                        const originalItem = originalOrderItems?.find((oi: any) =>
-                            `${oi.id || oi.productId}-${oi.selectedVariant?.id || 'base'}-${oi.selectedFlavor?.id || 'base'}` === cartItemKey
-                        );
-                        const originalQty = originalItem?.quantity || 0;
-                        const isStatusAllowed = !isEditing || !originalOrderStatus || allowedQuantityReductionStatuses.includes(originalOrderStatus);
-                        const canDecrease = isStatusAllowed || item.quantity > originalQty;
-
-                        return (
-                            <div key={cartItemKey} className="group flex gap-1.5 lg:gap-4 items-center animate-in slide-in-from-right-4">
-                                {stationConfig?.showCartImages !== false && (
-                                    <div className="size-7 lg:size-12 rounded overflow-hidden border border-border-subtle shrink-0">
-                                        <img src={item.imageUrl} alt={item.title} className="w-full h-full object-cover" />
-                                    </div>
-                                )}
-                                <div className="flex-1 min-w-0">
-                                    <h5 className="text-text-main font-bold text-[12px] lg:text-[15px] truncate uppercase leading-tight mb-1">
-                                        {item.title}
-                                        {item.selectedVariant && <span className="text-primary/70 text-[9px] lg:text-[11px]"> ({item.selectedVariant.label})</span>}
-                                        {item.selectedFlavor && <span className="text-primary/50 text-[9px] lg:text-[10px] ml-1"> [{item.selectedFlavor.label}]</span>}
-                                    </h5>
-                                    <div className="flex items-center gap-2">
-                                        <p className="text-text-muted/60 font-black text-[8px] lg:text-[10px]">{item.price.toFixed(0)}</p>
-                                        {item.quantity > 1 && (
-                                            <p className="text-primary font-black text-[9px] lg:text-[11px] border-l border-border-subtle pl-2">
-                                                {(item.price * item.quantity).toFixed(0)}
-                                            </p>
+                    <div className="space-y-3">
+                        {/* [Customizing Item - LIVE PREVIEW IN CART] */}
+                        {customizingItem && (
+                            <div className="relative p-[1px] rounded-2xl">
+                                {/* Only the border pulses */}
+                                <div className="absolute inset-0 border-2 border-dashed border-primary/30 rounded-2xl animate-pulse" />
+                                
+                                <div className="relative bg-primary/5 p-3 lg:p-4 space-y-3 rounded-2xl border border-primary/10">
+                                <div className="flex gap-3 items-center">
+                                    <div className="size-10 lg:size-14 rounded-xl overflow-hidden border border-primary/20 shrink-0 bg-primary/10 flex items-center justify-center">
+                                        {customizingItem.imageUrl ? (
+                                            <img src={customizingItem.imageUrl} alt="" className="w-full h-full object-cover" />
+                                        ) : (
+                                            <Building2 className="w-6 h-6 text-primary/40" />
                                         )}
                                     </div>
+                                    <div className="flex-1 min-w-0">
+                                        <div className="flex items-center gap-2">
+                                            <div className="size-2 rounded-full bg-primary" />
+                                            <h5 className="text-[11px] lg:text-sm font-black text-text-main uppercase tracking-tight truncate">Building {customizingItem.title}</h5>
+                                        </div>
+                                        <p className="text-[8px] lg:text-[10px] font-bold text-text-main/80 uppercase tracking-widest mt-1">
+                                            {customizingItem.subItems?.length || 0} {customizingItem.maxItems ? `of ${customizingItem.maxItems}` : ''} items inside
+                                        </p>
+                                    </div>
+                                    <div className="text-right">
+                                        <p className="text-xs lg:text-lg font-black text-text-main font-mono">
+                                            {(customizingItem.price + (customizingItem.subItems?.reduce((acc, s) => acc + s.price, 0) || 0)).toLocaleString()}
+                                        </p>
+                                    </div>
                                 </div>
-                                <div className="flex items-center bg-surface-lighter p-1 lg:p-1.5 rounded-lg border border-border-subtle gap-1 lg:gap-2">
-                                    <button
-                                        onClick={() => {
-                                            if (canDecrease) {
-                                                updateQuantity(cartItemKey, -1);
-                                            }
-                                        }}
-                                        disabled={Boolean(isPlacing || !canDecrease)}
-                                        className={`size-6 rounded-lg flex items-center justify-center transition-all cursor-pointer ${!canDecrease ? 'opacity-30 cursor-not-allowed text-text-muted' : 'border border-border-subtle bg-surface hover:border-primary text-text-muted hover:text-primary'}`}
-                                    >
-                                        <span className="text-sm font-black">-</span>
-                                    </button>
-                                    <input
-                                        type="number"
-                                        value={item.quantity}
-                                        onChange={(e) => {
-                                            const val = parseInt(e.target.value);
-                                            if (!isNaN(val)) {
-                                                // If status restricted, don't allow setting value below original
-                                                const finalVal = (!isStatusAllowed && val < originalQty) ? originalQty : val;
-                                                updateQuantity(cartItemKey, finalVal - item.quantity);
-                                            }
-                                        }}
-                                        className="text-[10px] lg:text-sm font-black text-text-main w-6 lg:w-12 text-center bg-transparent border-none outline-none focus:ring-1 focus:ring-primary/20 rounded font-mono [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
-                                        min={isStatusAllowed ? "1" : originalQty || "1"}
-                                    />
-                                    <button
-                                        onClick={() => addToCart(item, item.selectedVariant, item.selectedFlavor)}
-                                        className="size-5 lg:size-8 rounded-lg flex items-center justify-center text-text-muted hover:text-text-main hover:bg-surface-light transition-all text-xs lg:text-lg cursor-pointer font-black"
-                                    >
-                                        +
-                                    </button>
+
+                                    {/* Live Sub-items with Delete button */}
+                                    {customizingItem.subItems && customizingItem.subItems.length > 0 && (
+                                        <div className="space-y-1">
+                                            {groupSubItems(customizingItem.subItems).map((group, groupIdx) => (
+                                                <div key={groupIdx} className="flex justify-between items-center bg-surface-lighter p-2 rounded-lg border border-border-subtle/30 gap-2 group/sub">
+                                                    <div 
+                                                        className="flex-1 min-w-0 cursor-pointer"
+                                                        onClick={() => setExpandedBuildingSubs(prev => ({ ...prev, [groupIdx]: !prev[groupIdx] }))}
+                                                    >
+                                                        <div className="flex items-center gap-2">
+                                                            <div className="flex items-center gap-1.5 min-w-0">
+                                                                {group.quantity > 1 && (
+                                                                    <span className="text-[10px] font-black bg-primary text-white size-5 flex items-center justify-center rounded-md shrink-0">
+                                                                        {group.quantity}x
+                                                                    </span>
+                                                                )}
+                                                                <span className={`text-[8px] lg:text-[10px] text-text-main uppercase font-black tracking-tight ${expandedBuildingSubs[groupIdx] ? '' : 'truncate'}`}>
+                                                                    {group.item.title}
+                                                                </span>
+                                                            </div>
+                                                            <span className="text-[8px] font-mono text-text-muted shrink-0">+{group.item.price.toFixed(0)}</span>
+                                                        </div>
+                                                    </div>
+                                                    <button 
+                                                        onClick={() => onRemoveBuildingSubItem?.(group.lastIndex)}
+                                                        className="size-5 rounded-md bg-red-500/10 text-red-500 flex items-center justify-center hover:bg-red-500 hover:text-white transition-all cursor-pointer shadow-sm shrink-0"
+                                                    >
+                                                        <X size={10} />
+                                                    </button>
+                                                </div>
+                                            ))}
+                                        </div>
+                                    )}
+
+                                    <div className="flex gap-2">
+                                        <button 
+                                            onClick={onCancelCustomization}
+                                            className="flex-1 py-2 lg:py-3 bg-red-500/10 hover:bg-red-500/20 text-red-500 text-[9px] lg:text-[11px] font-black uppercase tracking-widest rounded-xl transition-all border border-red-500/20 cursor-pointer"
+                                        >
+                                            Cancel
+                                        </button>
+                                        <button 
+                                            onClick={onFinishCustomization}
+                                            className="flex-[2] py-2 lg:py-3 bg-primary hover:bg-primary-dark text-black text-[9px] lg:text-[11px] font-black uppercase tracking-widest rounded-xl transition-all shadow-xl hover:shadow-primary/20 active:scale-95 cursor-pointer flex items-center justify-center gap-2"
+                                        >
+                                            <Check size={14} /> Finish
+                                        </button>
+                                    </div>
                                 </div>
                             </div>
-                        );
-                    })
+                        )}
+
+                        {/* Existing Cart Items */}
+                        {cart.map(item => {
+                            const getCartItemKey = (i: any) => {
+                                const baseId = i.id || i.productId;
+                                const base = `${baseId}-${i.selectedVariant?.id || 'base'}-${i.selectedFlavor?.id || 'base'}`;
+                                if (i.subItems && i.subItems.length > 0) {
+                                    const subKey = i.subItems.map((si: any) => si.id).sort().join(',');
+                                    return `${base}-bundle-[${subKey}]`;
+                                }
+                                if (i.selectedSelections && i.selectedSelections.length > 0) {
+                                    const selKey = i.selectedSelections.map((s: any) => `${s.itemIndex}-${s.productId}-${s.variantId || ''}-${s.flavorId || ''}`).sort().join(',');
+                                    return `${base}-selections-[${selKey}]`;
+                                }
+                                return base;
+                            };
+
+                            const cartItemKey = getCartItemKey(item);
+                            const originalItem = originalOrderItems?.find((oi: any) => getCartItemKey(oi) === cartItemKey);
+                            const originalQty = originalItem?.quantity || 0;
+                            const isStatusAllowed = !isEditing || !originalOrderStatus || allowedQuantityReductionStatuses.includes(originalOrderStatus);
+                            const canDecrease = isStatusAllowed || item.quantity > originalQty;
+                            const isBundle = item.subItems && item.subItems.length > 0;
+                            const isDeal = item.selectedSelections && item.selectedSelections.length > 0;
+                            const hasDetails = isBundle || isDeal;
+                            const isExpanded = expandedBundles[cartItemKey] || false;
+
+                            return (
+                                <div key={cartItemKey} className={`group animate-in slide-in-from-right-4 border-b border-border-subtle pb-3 last:border-0`}>
+                                    <div className="flex gap-2 lg:gap-4 items-center">
+                                        {stationConfig?.showCartImages !== false && (
+                                            <div className="size-8 lg:size-12 rounded-lg overflow-hidden border border-border-subtle shrink-0">
+                                                <img src={item.imageUrl} alt={item.title} className="w-full h-full object-cover" />
+                                            </div>
+                                        )}
+                                        <div className="flex-1 min-w-0" onClick={() => hasDetails && toggleBundle(cartItemKey)}>
+                                            <div className="flex items-center gap-1.5 cursor-pointer group/title">
+                                                <h5 className="text-text-main font-bold text-[11px] lg:text-[14px] truncate uppercase leading-tight">
+                                                    {item.title}
+                                                    {item.selectedVariant && <span className="text-text-muted text-[9px] lg:text-[10px]"> ({item.selectedVariant.label})</span>}
+                                                    {item.selectedFlavor && <span className="text-text-muted/60 text-[9px] lg:text-[9px] ml-1"> [{item.selectedFlavor.label}]</span>}
+                                                </h5>
+                                                {hasDetails && (
+                                                    <ChevronDown className={`w-3.5 h-3.5 transition-transform duration-300 ${isExpanded ? 'rotate-180' : ''} text-primary`} />
+                                                )}
+                                                {isBundle && (
+                                                    <button 
+                                                        onClick={(e) => { e.stopPropagation(); onEditBundle?.(cartItemKey); }}
+                                                        className="size-5 rounded-md bg-primary/10 text-primary flex items-center justify-center hover:bg-primary hover:text-black transition-all cursor-pointer shadow-sm ml-1"
+                                                        title="Edit Bundle"
+                                                    >
+                                                        <Edit size={10} />
+                                                    </button>
+                                                )}
+                                                {isDeal && (
+                                                    <button 
+                                                        onClick={(e) => { e.stopPropagation(); onEditDeal?.(cartItemKey); }}
+                                                        className="size-5 rounded-md bg-primary/10 text-primary flex items-center justify-center hover:bg-primary hover:text-black transition-all cursor-pointer shadow-sm ml-1"
+                                                        title="Edit Deal"
+                                                    >
+                                                        <Edit size={10} />
+                                                    </button>
+                                                )}
+                                            </div>
+                                            {isDeal && (
+                                                <div className={`flex flex-wrap gap-1.5 px-0.5 transition-all duration-300 overflow-hidden ${isExpanded ? 'max-h-96 opacity-100 mt-2' : 'max-h-0 opacity-0 mt-0'}`}>
+                                                    {groupSubItems(item.selectedSelections || []).map((group, groupIdx) => (
+                                                        <div key={groupIdx} className="group relative px-2 py-1 bg-dark/20 border border-primary/20 rounded-lg flex items-center gap-1.5 hover:bg-primary/5 transition-all">
+                                                            <div className="size-1.5 rounded-full bg-primary/40 group-hover:bg-primary animate-pulse transition-all shadow-[0_0_5px_rgba(212,175,55,0.4)]" />
+                                                            <span className="text-[8px] lg:text-[9px] font-black text-text-main/80 uppercase tracking-tight leading-none group-hover:text-text-main transition-colors">
+                                                                {group.quantity > 1 && <span className="text-primary mr-1">{group.quantity}x</span>}
+                                                                {group.item.productTitle || group.item.title}
+                                                                {group.item.variantLabel && <span className="text-text-muted/60 lowercase ml-1">({group.item.variantLabel})</span>}
+                                                                {group.item.flavorLabel && <span className="text-primary/70 ml-1">[{group.item.flavorLabel}]</span>}
+                                                            </span>
+                                                        </div>
+                                                    ))}
+                                                </div>
+                                            )}
+                                            <div className="flex items-center gap-2 mt-0.5">
+                                                {(() => {
+                                                    const unitPrice = item.price + (item.subItems?.reduce((acc, s) => acc + s.price, 0) || 0);
+                                                    const totalPrice = unitPrice * item.quantity;
+                                                    return (
+                                                        <>
+                                                            <p className="text-text-muted/60 font-black text-[8px] lg:text-[9px] font-mono">
+                                                                {unitPrice.toFixed(0)}
+                                                            </p>
+                                                            {item.quantity > 1 && (
+                                                                <p className="text-text-main font-black text-[9px] lg:text-[10px] border-l border-border-subtle pl-2 font-mono">
+                                                                    {totalPrice.toFixed(0)}
+                                                                </p>
+                                                            )}
+                                                        </>
+                                                    );
+                                                })()}
+                                                {isBundle && (
+                                                    <span className="text-[7.5px] lg:text-[9px] text-text-main font-black uppercase tracking-widest bg-surface-lighter px-1.5 py-0.5 rounded-full border border-border-subtle">
+                                                        Bundle
+                                                    </span>
+                                                )}
+                                            </div>
+                                        </div>
+                                        <div className="flex items-center bg-surface-lighter p-1 lg:p-1 rounded-xl border border-border-subtle gap-1.5 lg:gap-3">
+                                            <button
+                                                onClick={() => canDecrease && updateQuantity(cartItemKey, -1)}
+                                                disabled={Boolean(isPlacing || !canDecrease)}
+                                                className={`size-6 lg:size-7 rounded-lg flex items-center justify-center transition-all cursor-pointer ${!canDecrease ? 'opacity-30 cursor-not-allowed text-text-muted' : 'border border-border-subtle bg-surface hover:border-primary text-text-muted hover:text-primary active:scale-95'}`}
+                                            >
+                                                <span className="text-sm font-black">-</span>
+                                            </button>
+                                            <span className="text-[10px] lg:text-xs font-black text-text-main w-4 lg:w-6 text-center font-mono">
+                                                {item.quantity}
+                                            </span>
+                                            <button
+                                                onClick={() => updateQuantity(cartItemKey, 1)}
+                                                className="size-6 lg:size-7 rounded-lg flex items-center justify-center border border-border-subtle bg-surface hover:border-primary text-text-muted hover:text-primary active:scale-95 cursor-pointer"
+                                            >
+                                                <span className="text-sm font-black">+</span>
+                                            </button>
+                                        </div>
+                                    </div>
+
+                                    {/* [Sub-items Display with Expand/Collapse & Delete] */}
+                                    {isBundle && (
+                                        <div className={`mt-2 ml-10 space-y-1 overflow-hidden transition-all duration-300 ${isExpanded ? 'max-h-96 opacity-100' : 'max-h-0 opacity-0'}`}>
+                                            {groupSubItems(item.subItems || []).map((group) => {
+                                                const subKey = `${cartItemKey}-${group.key}`;
+                                                return (
+                                                    <div key={group.key} className="flex justify-between items-center bg-surface-lighter p-1.5 px-2.5 rounded-lg border border-border-subtle/50 gap-2 group/sub">
+                                                        <div 
+                                                            className="flex-1 min-w-0 cursor-pointer"
+                                                            onClick={() => setExpandedCompletedSubs(prev => ({ ...prev, [subKey]: !prev[subKey] }))}
+                                                        >
+                                                            <div className="flex items-center gap-2">
+                                                                <div className="flex items-center gap-1.5 min-w-0">
+                                                                    {group.quantity > 1 && (
+                                                                        <span className="text-[9px] font-black text-primary shrink-0">
+                                                                            {group.quantity}x
+                                                                        </span>
+                                                                    )}
+                                                                    <span className={`text-[9px] font-bold text-text-main uppercase tracking-tight ${expandedCompletedSubs[subKey] ? '' : 'truncate'}`}>
+                                                                        {group.item.title}
+                                                                    </span>
+                                                                </div>
+                                                                <span className="text-[8px] font-mono text-text-muted shrink-0">+{group.item.price.toFixed(0)}</span>
+                                                            </div>
+                                                        </div>
+                                                        <button 
+                                                            onClick={() => onRemoveSubItem?.(cartItemKey, group.lastIndex)}
+                                                            className="size-4 rounded-md bg-red-500/10 text-red-500 flex items-center justify-center hover:bg-red-500 hover:text-white transition-all cursor-pointer opacity-0 group-hover/sub:opacity-100 shrink-0"
+                                                        >
+                                                            <X size={8} />
+                                                        </button>
+                                                    </div>
+                                                );
+                                            })}
+                                        </div>
+                                    )}
+                                </div>
+                            );
+                        })}
+                    </div>
                 )}
             </div>
 
             <div className="p-3 lg:p-5 bg-surface-lighter border-t border-border-subtle space-y-1.5 lg:space-y-3">
                 <div className="space-y-0.5 lg:space-y-1.5">
-                    <div className="flex justify-between text-[8px] lg:text-[11px] text-text-muted font-bold uppercase tracking-wider">
+                    <div className="flex justify-between text-[8px] lg:text-[11px] text-text-main/70 font-bold uppercase tracking-wider">
                         <span>Subtotal</span>
                         <span className="text-text-main font-mono">{subtotal.toFixed(0)}</span>
                     </div>
                     {tax > 0 && (
-                        <div className="flex justify-between text-[7.5px] lg:text-[11px] text-text-muted font-bold uppercase tracking-wider mt-1 items-center">
+                        <div className="flex justify-between text-[7.5px] lg:text-[11px] text-text-main/70 font-bold uppercase tracking-wider mt-1 items-center">
                             <span className="flex items-center gap-1.5">
                                 Tax ({taxPercentage}%)
                                 {isManualTax && <span className="size-1 bg-primary rounded-full" />}
@@ -314,7 +534,7 @@ const CartSection: FC<CartSectionProps> = memo(({
                         </div>
                     )}
                     {deliveryFee > 0 && (
-                        <div className="flex justify-between text-[7.5px] lg:text-[11px] text-text-muted font-bold uppercase tracking-wider mt-1 items-center">
+                        <div className="flex justify-between text-[7.5px] lg:text-[11px] text-text-main/70 font-bold uppercase tracking-wider mt-1 items-center">
                             <span className="flex items-center gap-1.5">
                                 Delivery Fee
                                 {isManualDelivery && <span className="size-1 bg-primary rounded-full" />}
@@ -323,7 +543,7 @@ const CartSection: FC<CartSectionProps> = memo(({
                         </div>
                     )}
                     {packagingCharges > 0 && (
-                        <div className="flex justify-between text-[7.5px] lg:text-[11px] text-text-muted font-bold uppercase tracking-wider items-center">
+                        <div className="flex justify-between text-[7.5px] lg:text-[11px] text-text-main/70 font-bold uppercase tracking-wider items-center">
                             <span className="flex items-center gap-1.5">
                                 Packaging
                                 {isManualPackaging && <span className="size-1 bg-primary rounded-full" />}
@@ -438,7 +658,7 @@ const CartSection: FC<CartSectionProps> = memo(({
                                     <div className="relative">
                                         <button
                                             onClick={() => setIsPaymentMenuOpen(!isPaymentMenuOpen)}
-                                            className={`w-full h-full flex items-center justify-between p-2 lg:p-2.5 rounded-xl border transition-all cursor-pointer ${isPaymentMenuOpen ? 'border-primary ring-2 ring-primary/10' : 'bg-dark/20 border-border-subtle hover:border-primary/30'}`}
+                                            className={`w-full h-full flex items-center justify-between p-2 lg:p-2.5 rounded-xl border transition-all cursor-pointer ${isPaymentMenuOpen ? 'border-primary ring-2 ring-primary/10' : 'bg-surface-light border-border-subtle hover:border-primary/30'}`}
                                         >
                                             <div className="flex items-center gap-2.5">
                                                 <div className={`size-7 rounded-lg flex items-center justify-center bg-surface-light border border-border-subtle shadow-sm ${activeMethod.color}`}>
@@ -450,8 +670,8 @@ const CartSection: FC<CartSectionProps> = memo(({
                                         </button>
 
                                         {isPaymentMenuOpen && (
-                                            <div className="absolute bottom-full left-0 right-0 mb-2 bg-white dark:bg-black border border-border-subtle rounded-2xl shadow-2xl overflow-hidden z-[100] animate-in slide-in-from-bottom-2 duration-200">
-                                                <div className="p-1.5 bg-surface-light/50 dark:bg-black backdrop-blur-md">
+                                            <div className="absolute bottom-full left-0 right-0 mb-2 bg-surface border border-border-subtle rounded-2xl shadow-2xl overflow-hidden z-[100] animate-in slide-in-from-bottom-2 duration-200">
+                                                 <div className="p-1.5 bg-surface-light backdrop-blur-md">
                                                     {paymentMethods.map((m) => (
                                                         <button
                                                             key={m.id}
@@ -461,10 +681,10 @@ const CartSection: FC<CartSectionProps> = memo(({
                                                                 else setIsPaid(true);
                                                                 setIsPaymentMenuOpen(false);
                                                             }}
-                                                            className={`w-full flex items-center justify-between p-3 rounded-xl transition-all mb-1 last:mb-0 group cursor-pointer ${paymentMethod === m.id ? 'bg-primary/10 text-primary border border-primary/20' : 'hover:bg-gray-100 dark:hover:bg-white/5 text-gray-700 dark:text-gray-300 border border-transparent'}`}
+                                                            className={`w-full flex items-center justify-between p-3 rounded-xl transition-all mb-1 last:mb-0 group cursor-pointer ${paymentMethod === m.id ? 'bg-primary/10 text-primary border border-primary/20' : 'hover:bg-surface-lighter text-text-main border border-transparent'}`}
                                                         >
                                                             <div className="flex items-center gap-3">
-                                                                <div className={`size-8 rounded-lg flex items-center justify-center transition-all ${paymentMethod === m.id ? 'bg-primary text-black' : 'bg-surface-light group-hover:bg-white text-text-muted'}`}>
+                                                                 <div className={`size-8 rounded-lg flex items-center justify-center transition-all ${paymentMethod === m.id ? 'bg-primary text-black' : 'bg-surface group-hover:bg-surface-light text-text-muted'}`}>
                                                                     <m.icon size={16} />
                                                                 </div>
                                                                 <span className="text-[11px] font-black uppercase tracking-widest">{m.label}</span>
@@ -495,8 +715,8 @@ const CartSection: FC<CartSectionProps> = memo(({
                                     {isStatusDropdownOpen && (
                                         <>
                                             <div className="fixed inset-0 z-[110]" onClick={() => setIsStatusDropdownOpen(false)} />
-                                            <div className="absolute bottom-full left-0 right-0 mb-2 bg-white dark:bg-black border border-border-subtle rounded-2xl shadow-2xl overflow-hidden z-[120] animate-in slide-in-from-bottom-2 duration-200">
-                                                <div className="p-1.5 bg-surface-light/50 dark:bg-black backdrop-blur-md max-h-[250px] overflow-y-auto no-scrollbar">
+                                            <div className="absolute bottom-full left-0 right-0 mb-2 bg-surface border border-border-subtle rounded-2xl shadow-2xl overflow-hidden z-[120] animate-in slide-in-from-bottom-2 duration-200">
+                                                 <div className="p-1.5 bg-surface-light backdrop-blur-md max-h-[250px] overflow-y-auto no-scrollbar">
                                                     {statusOptions.map((opt) => (
                                                         <button
                                                             key={opt.id}
@@ -504,7 +724,7 @@ const CartSection: FC<CartSectionProps> = memo(({
                                                                 onUpdateOrderStatus(opt.id);
                                                                 setIsStatusDropdownOpen(false);
                                                             }}
-                                                            className={`w-full flex items-center justify-between p-3 rounded-xl transition-all mb-1 last:mb-0 group cursor-pointer ${originalOrderStatus === opt.id ? 'bg-primary/10 text-primary border border-primary/20' : 'hover:bg-gray-100 dark:hover:bg-white/5 text-gray-700 dark:text-gray-300 border border-transparent'}`}
+                                                            className={`w-full flex items-center justify-between p-3 rounded-xl transition-all mb-1 last:mb-0 group cursor-pointer ${originalOrderStatus === opt.id ? 'bg-primary/10 text-primary border border-primary/20' : 'hover:bg-surface-lighter text-text-main border border-transparent'}`}
                                                         >
                                                             <div className="flex items-center gap-3">
                                                                 <div className={`px-2 py-0.5 rounded-md text-[8px] font-black uppercase tracking-widest border ${opt.color}`}>
@@ -533,7 +753,7 @@ const CartSection: FC<CartSectionProps> = memo(({
                             <select
                                 value={onlineAccountId}
                                 onChange={(e) => setOnlineAccountId(e.target.value)}
-                                className="w-full bg-white dark:bg-[#121212] border border-border-subtle rounded-xl px-2 py-1.5 text-[10px] font-bold text-text-main dark:text-white outline-none focus:border-orange-500/50 transition-all uppercase appearance-none"
+                                className="w-full bg-surface-light border border-border-subtle rounded-xl px-2 py-1.5 text-[10px] font-bold text-text-main outline-none focus:border-orange-500/50 transition-all uppercase appearance-none"
                                 style={{
                                     backgroundImage: `url("data:image/svg+xml;charset=UTF-8,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='${encodeURIComponent('rgb(107, 114, 128)')}' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3e%3cpolyline points='6 9 12 15 18 9'%3e%3c/polyline%3e%3c/svg%3e")`,
                                     backgroundRepeat: 'no-repeat',
@@ -541,11 +761,11 @@ const CartSection: FC<CartSectionProps> = memo(({
                                     backgroundSize: '1em'
                                 }}
                             >
-                                <option value="" className="bg-white text-black dark:bg-[#121212] dark:text-white">Choose Account...</option>
+                                <option value="" className="bg-surface text-text-main">Choose Account...</option>
                                 {financeAccounts
                                     .filter(acc => acc.type === 'bank' || acc.type === 'cash')
                                     .map(acc => (
-                                        <option key={acc.id} value={acc.id} className="bg-white text-black dark:bg-[#121212] dark:text-white">{acc.name}</option>
+                                        <option key={acc.id} value={acc.id} className="bg-surface text-text-main">{acc.name}</option>
                                     ))}
                             </select>
                         </div>
@@ -555,7 +775,7 @@ const CartSection: FC<CartSectionProps> = memo(({
                 <div className="h-px bg-border-subtle my-1"></div>
                 <div className="flex justify-between items-center py-1.5">
                     <span className="text-[10px] font-black text-text-muted uppercase tracking-widest">Grand Total</span>
-                    <span className="text-xl lg:text-2xl font-black text-primary font-mono tracking-tighter shadow-sm">{total.toFixed(0)}</span>
+                    <span className="text-xl lg:text-2xl font-black text-text-main font-mono tracking-tighter shadow-sm">{total.toFixed(0)}</span>
                 </div>
                 <button
                     onClick={() => handlePlaceOrder()}
@@ -588,8 +808,9 @@ const CartSection: FC<CartSectionProps> = memo(({
                 setOnlineAccountId={setOnlineAccountId}
                 canProcessOnlinePayments={canProcessOnlinePayments}
                 onConfirm={() => {
+                    const sum = Number(partialAmounts.cash) + Number(partialAmounts.card) + Number(partialAmounts.ledger);
                     setIsPartial(true);
-                    setIsPaid(false);
+                    setIsPaid(sum >= total);
                     setIsPartialModalOpen(false);
                 }}
             />

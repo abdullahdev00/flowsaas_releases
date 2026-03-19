@@ -92,11 +92,66 @@ const OrderPreviewModal: FC<OrderPreviewModalProps> = ({ order, onClose }) => {
                                 </div>
                                 <div>
                                     <p className="text-xs font-black uppercase text-text-main tracking-tight group-hover:text-primary transition-colors">{item.title}</p>
-                                    <p className="text-[10px] text-text-muted font-bold tracking-widest">Rate: {item.price}</p>
+                                    <div className="flex items-center gap-2">
+                                        <p className="text-[10px] text-text-muted font-bold tracking-widest">Rate: {item.price}</p>
+                                        {item.selectedVariant && (
+                                            <span className="text-[9px] text-text-muted font-black uppercase bg-surface-lighter px-1.5 py-0.5 rounded-md border border-border-subtle">- {item.selectedVariant.label}</span>
+                                        )}
+                                        {item.selectedFlavor && (
+                                            <span className="text-[9px] text-text-muted font-black uppercase bg-surface-lighter px-1.5 py-0.5 rounded-md border border-border-subtle">/ {item.selectedFlavor.label}</span>
+                                        )}
+                                    </div>
+
+                                    {/* Static Deal Items */}
+                                    {item.category === 'deals' && item.items && item.items.length > 0 && (
+                                        <div className="mt-2 space-y-1 pl-3 border-l-2 border-border-subtle/30">
+                                            {item.items.map((sub: any, sIdx: number) => (
+                                                <p key={sIdx} className="text-[9px] font-bold text-text-muted uppercase tracking-wider italic">
+                                                    + {sub.productTitle} (x{sub.quantity})
+                                                </p>
+                                            ))}
+                                        </div>
+                                    )}
+
+                                    {/* Dynamic Deal Selections */}
+                                    {item.selectedSelections && item.selectedSelections.length > 0 && (
+                                        <div className="mt-2 space-y-1 pl-3 border-l-2 border-primary/20">
+                                            {item.selectedSelections.map((sel: any, sIdx: number) => (
+                                                <div key={sIdx} className="flex flex-wrap items-center gap-x-2">
+                                                    <p className="text-[9px] font-black uppercase text-text-main/80 tracking-tight leading-none">
+                                                        + {sel.productTitle} (x{sel.quantity})
+                                                    </p>
+                                                    {sel.selectedVariant && (
+                                                        <span className="text-[8px] text-text-muted font-bold italic">- {sel.selectedVariant.label}</span>
+                                                    )}
+                                                    {sel.selectedFlavor && (
+                                                        <span className="text-[8px] text-text-muted font-bold italic">/ {sel.selectedFlavor.label}</span>
+                                                    )}
+                                                </div>
+                                            ))}
+                                        </div>
+                                    )}
+
+                                    {/* Bundled Sub-Items / Addons */}
+                                    {item.subItems && item.subItems.length > 0 && (
+                                        <div className="mt-2 space-y-1 pl-3 border-l-2 border-border-subtle/30">
+                                            {item.subItems.map((si: any, sIdx: number) => (
+                                                <p key={sIdx} className="text-[9px] font-bold text-text-muted uppercase tracking-wider italic">
+                                                    + {si.title} {si.price > 0 && `(+${si.price})`}
+                                                </p>
+                                            ))}
+                                        </div>
+                                    )}
+
+                                    {item.notes && (
+                                        <p className="mt-1.5 text-[9px] font-black text-primary uppercase tracking-tighter leading-none italic">
+                                            Note: {item.notes}
+                                        </p>
+                                    )}
                                 </div>
                             </div>
                             <div className="text-right">
-                                <p className="text-sm font-black text-text-main leading-none">{(item.price * item.quantity).toFixed(0)}</p>
+                                <p className="text-sm font-black text-text-main leading-none">{(item.totalPrice || item.price * item.quantity).toFixed(0)}</p>
                             </div>
                         </div>
                     ))}
