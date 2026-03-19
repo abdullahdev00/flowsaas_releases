@@ -5,7 +5,7 @@ import {
     LayoutDashboard, ScrollText, ChefHat, Truck, MonitorSmartphone, Armchair,
     UtensilsCrossed, Package2, Wallet, Tag, Ticket, Users,
     UserCog, LineChart, Settings, Tv, Database, ShieldCheck,
-    X, Download, ChevronRight, BookUser, Receipt, Landmark, Building2
+    X, Download, ChevronRight, BookUser, Receipt, Landmark, Building2, Terminal
 } from 'lucide-react';
 
 
@@ -19,7 +19,7 @@ interface SidebarProps {
 export default function Sidebar({ isCollapsed, setIsCollapsed, isMobileOpen, setIsMobileOpen }: SidebarProps) {
     const location = useLocation();
 
-    const { role, permissions } = useAuth();
+    const { role, permissions, isDeveloper } = useAuth();
     const { deferredPrompt, isInstallable, clearPrompt } = usePWAStore();
 
     const handleInstallClick = async () => {
@@ -54,11 +54,14 @@ export default function Sidebar({ isCollapsed, setIsCollapsed, isMobileOpen, set
         { id: 'receipt-settings', label: 'Receipt Settings', path: '/receipt-settings', icon: <Receipt size={24} /> },
         { id: 'branches', label: 'Branches', path: '/branches', icon: <Building2 size={24} /> },
         { id: 'health', label: 'DB Health', path: '/health', icon: <Database size={24} /> },
+        { id: 'plan-activation', label: 'Plan Activation', path: '/plan-activation', icon: <Terminal size={24} />, developerOnly: true },
     ];
 
 
     const filteredNavItems = navItems.filter(item => {
-        if (role === 'superadmin') return true;
+        const isSuperAdmin = role?.toLowerCase() === 'superadmin';
+        if ((item as any).developerOnly) return isDeveloper && isSuperAdmin;
+        if (isSuperAdmin) return true;
         return permissions.includes(item.id);
     });
 

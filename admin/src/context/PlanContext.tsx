@@ -4,15 +4,18 @@ import { db } from '../firebase';
 import { useAuth } from './AuthContext';
 
 export interface PlanDetails {
+    planId?: string;
     name: string;
     startDate: Timestamp;
     expiryDate: Timestamp;
-    status: 'active' | 'expired';
+    status: 'active' | 'expired' | 'warning';
     isLifetime?: boolean;
     price?: number;
     billingCycle?: string;
     maxBranches?: number;
     allowedPermissions?: string[];
+    updatedAt?: Date | Timestamp | any;
+    updatedBy?: string;
 }
 
 interface PlanContextType {

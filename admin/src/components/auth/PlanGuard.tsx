@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { usePlan } from '../../context/PlanContext';
+import { useAuth } from '../../context/AuthContext';
 import { ShieldAlert, LogOut, Phone, RefreshCw } from 'lucide-react';
 import { auth } from '../../firebase';
 
@@ -14,6 +15,8 @@ export default function PlanGuard({ children }: { children: React.ReactNode }) {
         setTimeout(() => setIsRetrying(false), 1000);
     };
 
+    const { role } = useAuth();
+
     if (loading) {
         return (
             <div className="min-h-screen bg-dark w-full flex items-center justify-center">
@@ -25,7 +28,8 @@ export default function PlanGuard({ children }: { children: React.ReactNode }) {
         );
     }
 
-    if (isExpired) {
+    // SuperAdmin bypasses the global block to allow plan fixing
+    if (isExpired && role !== 'superadmin') {
         return (
             <div className="min-h-screen bg-dark flex items-center justify-center p-6 sm:p-10 relative overflow-hidden">
                 {/* Background Decor */}

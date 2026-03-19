@@ -7,9 +7,17 @@ service cloud.firestore {
     // Check if the user is an authenticated Admin/Staff
     function isAdmin() {
       return request.auth != null && (
-        exists(/databases/$(database)/documents/admins/$(request.auth.token.email)) ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.token.email.lower())) ||
         request.auth.token.admin == true
       );
+    }
+
+    // Check if the user is a verified Developer
+    function isDeveloper() {
+      let email = request.auth.token.email.lower();
+      let adminData = get(/databases/$(database)/documents/admins/$(email)).data;
+      return adminData.role.lower() == 'superadmin' && 
+             (adminData.isDeveloper == true || adminData.isdeveloper == true);
     }
 
     // Check if the user owns the document (Customer)
@@ -19,9 +27,11 @@ service cloud.firestore {
 
 
     // --- 1. MASTER ADMIN OVERRIDE ---
-    // Admins get full access to everything by default
+    // Admins get access to most things, but plan/security is restricted to Developers
     match /{document=**} {
-      allow read, write: if isAdmin();
+      allow read, write: if isAdmin() && 
+                         !request.path.segments().hasAll(['settings', 'plan']) &&
+                         !request.path.segments().hasAll(['settings', 'security']);
     }
 
     // --- 2. PUBLIC / CUSTOMER APP COLLECTIONS ---
@@ -85,10 +95,11 @@ service cloud.firestore {
 
       // Plan Security: READ only for check, WRITE locked for all (Console only)
       allow read: if docId == 'plan' && request.auth != null;
-      allow write: if docId == 'plan' && false;
+      allow write: if docId == 'plan' && isDeveloper();
 
       // Branding & Other Settings: Public read, Admin write
       allow read: if docId != 'security' && docId != 'plan';
+      allow write: if docId != 'security' && docId != 'plan' && isAdmin();
     }
 
     // --- 5. INTERNAL MANAGEMENT (ADMIN ONLY) ---

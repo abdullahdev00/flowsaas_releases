@@ -82,14 +82,22 @@ export const useFinanceStore = create<FinanceState>((set, get) => ({
             staffQ = query(staffQ, where('branchAccess', 'array-contains', branchId));
         }
         unsubs.push(onSnapshot(staffQ, (snap) => {
-            const data = snap.docs.map(doc => ({
-                id: doc.id,
-                name: doc.data().displayName,
-                type: (doc.data().role === 'partner' ? 'partner' : 'staff'),
-                balance: doc.data().walletBalance || 0,
-                loanBalance: doc.data().loanBalance || 0,
-                salary: doc.data().salary
-            } as Entity));
+            const data = snap.docs
+                .map(doc => ({ id: doc.id, ...(doc.data() as any) }))
+                .filter((data: any) => 
+                    data.isDeveloper !== true && 
+                    String(data.isDeveloper).toLowerCase() !== 'true' &&
+                    data.isdeveloper !== true &&
+                    String(data.isdeveloper).toLowerCase() !== 'true'
+                )
+                .map(data => ({
+                    id: data.id,
+                    name: data.displayName,
+                    type: (data.role === 'partner' ? 'partner' : 'staff'),
+                    balance: data.walletBalance || 0,
+                    loanBalance: data.loanBalance || 0,
+                    salary: data.salary
+                } as Entity));
             set(state => ({ entities: [...state.entities.filter(e => e.type !== 'staff' && e.type !== 'partner'), ...data] }));
         }));
 
@@ -157,14 +165,23 @@ export const useFinanceStore = create<FinanceState>((set, get) => ({
                 getDocs(vltQ)
             ]);
 
+            const filteredStaff = staff.docs
+                .map(doc => ({ id: doc.id, ...(doc.data() as any) }))
+                .filter((data: any) => 
+                    data.isDeveloper !== true && 
+                    String(data.isDeveloper).toLowerCase() !== 'true' &&
+                    data.isdeveloper !== true &&
+                    String(data.isdeveloper).toLowerCase() !== 'true'
+                );
+
             const allEntities: Entity[] = [
                 ...sups.docs.map(doc => ({ id: doc.id, name: doc.data().name, type: 'supplier', balance: doc.data().currentBalance } as Entity)),
-                ...staff.docs.map(doc => ({
-                    id: doc.id,
-                    name: doc.data().displayName,
-                    type: (doc.data().role === 'partner' ? 'partner' : 'staff'),
-                    balance: doc.data().walletBalance || 0,
-                    loanBalance: doc.data().loanBalance || 0
+                ...filteredStaff.map(data => ({
+                    id: data.id,
+                    name: data.displayName,
+                    type: (data.role === 'partner' ? 'partner' : 'staff'),
+                    balance: data.walletBalance || 0,
+                    loanBalance: data.loanBalance || 0
                 } as Entity)),
                 ...custs.docs.map(doc => ({ id: doc.id, name: doc.data().displayName, type: 'customer', balance: doc.data().ledgerBalance } as Entity))
             ];

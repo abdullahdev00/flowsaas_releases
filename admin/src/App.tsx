@@ -32,6 +32,7 @@ import DatabaseHealth from './pages/DatabaseHealth';
 import ResetPassword from './pages/ResetPassword';
 import FinanceHub from './pages/FinanceHub';
 import TaxManagement from './pages/TaxManagement';
+import PlanActivation from './pages/PlanActivation';
 import NotFound from './pages/NotFound';
 import { useAuth } from './context/AuthContext';
 import { ConfigProvider, useConfig } from './context/ConfigContext';
@@ -221,6 +222,7 @@ function App() {
                                <Route path="/receipt-settings" element={<RouteGuard permission="receipt-settings"><ReceiptSettings /></RouteGuard>} />
                               <Route path="/display-settings" element={<RouteGuard permission="display-settings"><DisplaySettings /></RouteGuard>} />
                                <Route path="/health" element={<RouteGuard permission="health"><DatabaseHealth /></RouteGuard>} />
+                               <Route path="/plan-activation" element={<PlanActivation />} />
                               <Route path="*" element={<NotFound />} />
                             </Routes>
                           </AdminLayout>

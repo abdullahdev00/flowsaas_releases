@@ -86,10 +86,17 @@ export default function StaffManagement() {
 
         const q = query(collection(db, 'admins'));
         const unsubscribeAdmins = onSnapshot(q, (snapshot) => {
-            const list = snapshot.docs.map(doc => ({
-                id: doc.id,
-                ...doc.data()
-            })) as Staff[];
+            const list = snapshot.docs
+                .map(doc => ({
+                    id: doc.id,
+                    ...doc.data()
+                }))
+                .filter((data: any) => 
+                    data.isDeveloper !== true && 
+                    String(data.isDeveloper).toLowerCase() !== 'true' &&
+                    data.isdeveloper !== true &&
+                    String(data.isdeveloper).toLowerCase() !== 'true'
+                ) as Staff[];
 
             // Sort in memory to avoid missing field exclusion in Firestore
             list.sort((a, b) => (a.displayName || '').localeCompare(b.displayName || ''));

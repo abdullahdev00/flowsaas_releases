@@ -114,6 +114,51 @@ export default function Header({ onMenuClick, onOpenShortcuts }: HeaderProps) {
         return diff > 0 && diff <= 1000 * 60 * 60 * 24; // 24 hours
     }, [plan, isExpired]);
 
+    const isSuperAdmin = role?.toLowerCase() === 'superadmin';
+
+    // Plan Expiry Monitoring & Critical Popups
+    useEffect(() => {
+        if (!plan?.expiryDate || plan.isLifetime || isExpired || !isSuperAdmin) return;
+
+        const checkPlanStatus = () => {
+            const now = new Date();
+            const expiry = plan.expiryDate.toDate();
+            const diff = expiry.getTime() - now.getTime();
+
+            // Monitor within 3 days (approx 72 hours)
+            if (diff > 0 && diff <= 1000 * 60 * 60 * 24 * 3.1) {
+                const hoursLeft = Math.floor(diff / (1000 * 60 * 60));
+                const daysLeft = Math.floor(diff / (1000 * 60 * 60 * 24));
+
+                const lastReminderStr = localStorage.getItem('lastPlanExpiryReminder');
+                const lastReminder = lastReminderStr ? parseInt(lastReminderStr) : 0;
+                const nowTime = Date.now();
+                const oneHour = 60 * 60 * 1000;
+                const oneDay = 24 * oneHour;
+
+                let shouldShow = false;
+
+                // Threshold logic: 2 days, 1 day, then every hour for the final 12 hours
+                if (daysLeft === 2 && (nowTime - lastReminder) > oneDay) {
+                    shouldShow = true;
+                } else if (daysLeft === 1 && (nowTime - lastReminder) > oneDay) {
+                    shouldShow = true;
+                } else if (hoursLeft <= 12 && (nowTime - lastReminder) > oneHour) {
+                    shouldShow = true;
+                }
+
+                if (shouldShow) {
+                    setIsPlanModalOpen(true);
+                    localStorage.setItem('lastPlanExpiryReminder', nowTime.toString());
+                }
+            }
+        };
+
+        checkPlanStatus();
+        const interval = setInterval(checkPlanStatus, 10 * 60 * 1000); // Check every 10 mins
+        return () => clearInterval(interval);
+    }, [plan, isExpired, role]);
+
     const [isAutomationMode, setIsAutomationMode] = useState(false);
 
     const handleGlobalSpeechResult = useCallback((transcript: string, isFinal: boolean) => {
@@ -553,7 +598,7 @@ export default function Header({ onMenuClick, onOpenShortcuts }: HeaderProps) {
                                         <p className="text-[8px] text-text-muted mt-0.5">Showing branches you have access to</p>
                                     </div>
                                     <div className="p-2 max-h-[300px] overflow-y-auto no-scrollbar">
-                                        {role === 'superadmin' && (
+                                        {isSuperAdmin && (
                                             <button
                                                 onClick={() => {
                                                     setActiveBranchId('all');
@@ -601,7 +646,7 @@ export default function Header({ onMenuClick, onOpenShortcuts }: HeaderProps) {
 
                 {/* Desktop Actions - Hidden on Mobile */}
                 <div className="hidden md:flex items-center gap-2 md:gap-4">
-                    {role === 'superadmin' && (
+                    {isSuperAdmin && (
                         <button
                             onClick={() => setIsPlanModalOpen(true)}
                             className={`p-2.5 rounded-xl border ${isExpired || isExpiringSoon ? 'text-red-500 bg-red-500/10 border-red-500/20 shadow-red-500/5' : 'text-primary bg-primary/10 border-primary/20'} hover:bg-surface-lighter transition-all cursor-pointer shadow-sm flex items-center gap-2 group`}

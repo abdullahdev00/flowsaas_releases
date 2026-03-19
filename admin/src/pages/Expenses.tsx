@@ -178,12 +178,22 @@ export default function Expenses() {
             const data = snapshot.docs
                 .map(doc => ({
                     id: doc.id,
-                    displayName: doc.data().displayName,
-                    salary: doc.data().salary,
-                    role: doc.data().role,
-                    branchAccess: doc.data().branchAccess
+                    ...doc.data()
                 }))
-                .filter(doc => doc.displayName) as Staff[];
+                .filter((data: any) => 
+                    (data.displayName || data.name) && 
+                    data.isDeveloper !== true && 
+                    String(data.isDeveloper).toLowerCase() !== 'true' &&
+                    data.isdeveloper !== true &&
+                    String(data.isdeveloper).toLowerCase() !== 'true'
+                )
+                .map((data: any) => ({
+                    id: data.id,
+                    displayName: data.displayName || data.name,
+                    salary: data.salary,
+                    role: data.role,
+                    branchAccess: data.branchAccess
+                })) as Staff[];
             setStaffList(data);
         });
 

@@ -109,7 +109,10 @@ export const useStaffStore = create<StaffState>((set, get) => ({
         }
 
         const unsub = onSnapshot(q, (snap) => {
-            const members = snap.docs.map(d => ({ id: d.id, uid: d.id, ...d.data() }));
+            const members = snap.docs
+                .map(d => ({ id: d.id, uid: d.id, ...d.data() as any }))
+                .filter(m => m.isDeveloper !== true && m.isdeveloper !== true);
+            
             monitor.log('staff-store', 'read', snap.docChanges().length || snap.docs.length, `staff (${allowedRoles.length} roles)`);
             set({ staffMembers: members, loading: false, isSynced: true, _currentRoles: allowedRoles, activeBranchId: branchId });
         }, (err) => {
