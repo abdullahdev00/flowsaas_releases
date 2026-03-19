@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import { db, auth } from '../../firebase';
 import { useSpeechToText } from '../../hooks/useSpeechToText';
 import { createPortal } from 'react-dom';
@@ -105,6 +105,14 @@ export default function Header({ onMenuClick, onOpenShortcuts }: HeaderProps) {
         addNotification
     } = useNotificationStore();
     const count = unreadCount();
+
+    const isExpiringSoon = useMemo(() => {
+        if (!plan?.expiryDate || plan.isLifetime || isExpired) return false;
+        const now = new Date();
+        const expiry = plan.expiryDate.toDate();
+        const diff = expiry.getTime() - now.getTime();
+        return diff > 0 && diff <= 1000 * 60 * 60 * 24; // 24 hours
+    }, [plan, isExpired]);
 
     const [isAutomationMode, setIsAutomationMode] = useState(false);
 
@@ -260,6 +268,69 @@ export default function Header({ onMenuClick, onOpenShortcuts }: HeaderProps) {
     useEffect(() => {
         setSearchQuery('');
     }, [location.pathname, setSearchQuery]);
+
+    // Plan Expiry Reminders (2 days, 1 day, then hourly for last 12h)
+    useEffect(() => {
+        if (role !== 'superadmin' || !plan || plan.isLifetime || !plan.expiryDate) return;
+
+        const checkReminder = () => {
+            try {
+                const expiryDate = plan.expiryDate.toDate();
+                const now = new Date();
+                const msRemaining = expiryDate.getTime() - now.getTime();
+                
+                if (msRemaining <= 0) return;
+
+                const daysRemaining = msRemaining / (1000 * 60 * 60 * 24);
+                const hoursRemaining = msRemaining / (1000 * 60 * 60);
+                
+                const expiryKey = expiryDate.getTime().toString();
+                const storageKey = `plan_reminder_meta`;
+                const storedData = JSON.parse(localStorage.getItem(storageKey) || '{}');
+
+                // Reset flags if plan has been renewed or changed
+                if (storedData.expirySum !== expiryKey) {
+                    storedData.expirySum = expiryKey;
+                    storedData.shown2d = false;
+                    storedData.shown1d = false;
+                    storedData.lastHourlyShow = 0;
+                }
+
+                let shouldTrigger = false;
+
+                // Stage 1: 2 Days Left
+                if (daysRemaining <= 2 && daysRemaining > 1 && !storedData.shown2d) {
+                    shouldTrigger = true;
+                    storedData.shown2d = true;
+                } 
+                // Stage 2: 1 Day Left
+                else if (daysRemaining <= 1 && hoursRemaining > 12 && !storedData.shown1d) {
+                    shouldTrigger = true;
+                    storedData.shown1d = true;
+                } 
+                // Stage 3: < 12 Hours Left (Hourly Reminders)
+                else if (hoursRemaining <= 12) {
+                    const lastHourlyShow = storedData.lastHourlyShow || 0;
+                    const oneHourMs = 1000 * 60 * 60;
+                    if (now.getTime() - lastHourlyShow >= oneHourMs) {
+                        shouldTrigger = true;
+                        storedData.lastHourlyShow = now.getTime();
+                    }
+                }
+
+                if (shouldTrigger) {
+                    setIsPlanModalOpen(true);
+                    localStorage.setItem(storageKey, JSON.stringify(storedData));
+                }
+            } catch (err) {
+                console.warn("Plan reminder check failed:", err);
+            }
+        };
+
+        checkReminder();
+        const interval = setInterval(checkReminder, 60000); // Pulse every minute
+        return () => clearInterval(interval);
+    }, [plan, role]);
 
     useEffect(() => {
         if (isNotificationOpen) {
@@ -533,11 +604,13 @@ export default function Header({ onMenuClick, onOpenShortcuts }: HeaderProps) {
                     {role === 'superadmin' && (
                         <button
                             onClick={() => setIsPlanModalOpen(true)}
-                            className={`p-2.5 rounded-xl border border-border-subtle ${isExpired ? 'text-red-500 bg-red-500/10' : 'text-primary bg-primary/10'} hover:bg-surface-lighter transition-all cursor-pointer shadow-sm flex items-center gap-2 group`}
+                            className={`p-2.5 rounded-xl border ${isExpired || isExpiringSoon ? 'text-red-500 bg-red-500/10 border-red-500/20 shadow-red-500/5' : 'text-primary bg-primary/10 border-primary/20'} hover:bg-surface-lighter transition-all cursor-pointer shadow-sm flex items-center gap-2 group`}
                             title="View System Plan"
                         >
-                            <ShieldCheck size={20} className="group-hover:scale-110 transition-transform" />
-                            <span className="hidden md:inline text-[9px] font-black uppercase tracking-widest">{isExpired ? 'Expired' : (plan?.name || 'Plan')}</span>
+                            <ShieldCheck size={20} className={`${isExpired || isExpiringSoon ? 'text-red-500 animate-pulse' : 'text-primary'} group-hover:scale-110 transition-transform`} />
+                            <span className="hidden md:inline text-[9px] font-black uppercase tracking-widest">
+                                {isExpired ? 'Expired' : (isExpiringSoon ? 'Renew Soon' : plan?.name || 'Plan')}
+                            </span>
                         </button>
                     )}
 
@@ -616,10 +689,10 @@ export default function Header({ onMenuClick, onOpenShortcuts }: HeaderProps) {
                                     {role === 'superadmin' && (
                                         <button
                                             onClick={() => { setIsPlanModalOpen(true); setIsMoreMenuOpen(false); }}
-                                            className="w-full flex items-center gap-3 p-3 rounded-2xl hover:bg-primary/10 text-text-muted hover:text-primary transition-all text-xs font-black uppercase tracking-widest"
+                                            className={`w-full flex items-center gap-3 p-3 rounded-2xl hover:bg-primary/10 transition-all text-xs font-black uppercase tracking-widest ${isExpired || isExpiringSoon ? 'text-red-500' : 'text-text-muted hover:text-primary'}`}
                                         >
-                                            <ShieldCheck size={18} />
-                                            <span>{isExpired ? 'Expired' : 'Plan'}</span>
+                                            <ShieldCheck size={18} className={isExpired || isExpiringSoon ? 'text-red-500' : ''} />
+                                            <span>{isExpired ? 'Expired' : (isExpiringSoon ? 'Renew Soon' : 'Plan')}</span>
                                         </button>
                                     )}
 

@@ -10,6 +10,24 @@ interface PlanModalProps {
 
 export default function PlanModal({ isOpen, onClose }: PlanModalProps) {
     const { plan, isExpired, loading, refreshPlan } = usePlan();
+    
+    const getTimeRemaining = () => {
+        if (!plan?.expiryDate || plan.isLifetime || isExpired) return null;
+        const now = new Date();
+        const expiry = plan.expiryDate.toDate();
+        const diff = expiry.getTime() - now.getTime();
+        if (diff <= 0) return null;
+
+        const days = Math.floor(diff / (1000 * 60 * 60 * 24));
+        const hours = Math.floor((diff % (1000 * 60 * 60 * 24)) / (1000 * 60 * 60));
+        const mins = Math.floor((diff % (1000 * 60 * 60)) / (1000 * 60));
+
+        if (days > 0) return `${days} Days Left`;
+        if (hours > 0) return `${hours} Hours Left`;
+        return `${mins} Minutes Left`;
+    };
+
+    const timeRemaining = getTimeRemaining();
 
     if (!isOpen) return null;
 
@@ -62,10 +80,15 @@ export default function PlanModal({ isOpen, onClose }: PlanModalProps) {
                         <div className="space-y-6">
                             {/* Main Plan Card */}
                             <div className="p-6 rounded-3xl bg-dark/40 border border-border-subtle relative overflow-hidden group">
-                                <div className="absolute top-0 right-0 p-4">
+                                <div className="absolute top-0 right-0 p-4 flex flex-col items-end gap-2">
                                     <span className={`px-2.5 py-1 rounded-lg text-[9px] font-black uppercase tracking-[0.1em] ${isExpired ? 'bg-red-500 text-white' : 'bg-primary text-black'}`}>
                                         {isExpired ? 'Terminated' : 'Active'}
                                     </span>
+                                    {timeRemaining && (
+                                        <span className="px-2 py-0.5 rounded-md bg-yellow-500/10 text-yellow-500 border border-yellow-500/20 text-[8px] font-black uppercase tracking-widest animate-pulse">
+                                            {timeRemaining}
+                                        </span>
+                                    )}
                                 </div>
                                 <p className="text-[9px] font-black text-text-muted uppercase tracking-[0.2em] mb-1">Active Architecture</p>
                                 <h3 className="text-3xl font-black text-text-main uppercase tracking-tight mb-2 group-hover:text-primary transition-colors">{plan.name}</h3>
