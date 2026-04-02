@@ -7,6 +7,7 @@ import { PlusCircle } from 'lucide-react';
 import SupplierList from '../components/suppliers/SupplierList';
 import SupplierFormModal from '../components/suppliers/SupplierFormModal';
 import SupplierLedgerModal from '../components/suppliers/SupplierLedgerModal';
+import SupplierTransactionModal from '../components/suppliers/SupplierTransactionModal';
 import ConfirmationModal from '../components/ui/ConfirmationModal';
 
 interface Supplier {
@@ -33,6 +34,17 @@ export default function Suppliers() {
     const [editingSupplier, setEditingSupplier] = useState<Supplier | undefined>(undefined);
     const [confirmDelete, setConfirmDelete] = useState<{ isOpen: boolean; id: string }>({ isOpen: false, id: '' });
     const [isDeleting, setIsDeleting] = useState(false);
+
+    // Transaction Modal State
+    const [transactionModal, setTransactionModal] = useState<{
+        isOpen: boolean;
+        type: 'BILL' | 'PAYMENT';
+        supplier: Supplier | null;
+    }>({
+        isOpen: false,
+        type: 'BILL',
+        supplier: null
+    });
 
     useEffect(() => {
         const q = query(collection(db, 'suppliers'), orderBy('updatedAt', 'desc'));
@@ -101,6 +113,14 @@ export default function Suppliers() {
         setEditingSupplier(undefined);
     };
 
+    const handleAddTransaction = (supplier: Supplier, type: 'BILL' | 'PAYMENT') => {
+        setTransactionModal({
+            isOpen: true,
+            type,
+            supplier
+        });
+    };
+
     return (
         <div className="flex flex-col gap-8 pb-10 animate-in fade-in slide-in-from-bottom-4 duration-700">
             {/* Header */}
@@ -130,6 +150,7 @@ export default function Suppliers() {
                 onCardClick={setSelectedSupplier}
                 onEdit={handleEditSupplier}
                 onDelete={handleDeleteClick}
+                onAddTransaction={handleAddTransaction}
             />
 
             {/* Create/Edit Modal */}
@@ -146,6 +167,16 @@ export default function Suppliers() {
                 <SupplierLedgerModal
                     supplier={selectedSupplier}
                     onClose={() => setSelectedSupplier(null)}
+                />
+            )}
+
+            {/* Quick Transaction Modal */}
+            {transactionModal.isOpen && transactionModal.supplier && (
+                <SupplierTransactionModal
+                    isOpen={transactionModal.isOpen}
+                    onClose={() => setTransactionModal(prev => ({ ...prev, isOpen: false }))}
+                    type={transactionModal.type}
+                    supplier={transactionModal.supplier}
                 />
             )}
 

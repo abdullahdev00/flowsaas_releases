@@ -1,5 +1,5 @@
 import { Timestamp } from 'firebase/firestore';
-import { Phone, TrendingDown, TrendingUp, User, Edit2, Trash2, Globe, Store } from 'lucide-react';
+import { Phone, TrendingDown, TrendingUp, User, Edit2, Trash2, Globe, Store, PlusCircle, CreditCard } from 'lucide-react';
 import { useMenuStore } from '../../store/useMenuStore';
 
 interface Supplier {
@@ -19,9 +19,10 @@ interface SupplierCardProps {
     onClick: (supplier: Supplier) => void;
     onEdit: (supplier: Supplier) => void;
     onDelete: (id: string) => void;
+    onAddTransaction: (supplier: Supplier, type: 'BILL' | 'PAYMENT') => void;
 }
 
-export default function SupplierCard({ supplier, onClick, onEdit, onDelete }: SupplierCardProps) {
+export default function SupplierCard({ supplier, onClick, onEdit, onDelete, onAddTransaction }: SupplierCardProps) {
     const isPayable = supplier.currentBalance > 0;
     const isAdvance = supplier.currentBalance < 0;
 
@@ -114,6 +115,30 @@ export default function SupplierCard({ supplier, onClick, onEdit, onDelete }: Su
                             )}
                         </div>
                     </div>
+                </div>
+
+                {/* Quick Transaction Actions */}
+                <div className="grid grid-cols-2 gap-2 mt-4 pt-4 border-t border-border-subtle">
+                    <button
+                        onClick={(e) => {
+                            e.stopPropagation();
+                            onAddTransaction(supplier, 'BILL');
+                        }}
+                        className="flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl bg-red-500/5 text-red-600 hover:bg-red-500 hover:text-white transition-all duration-300 group/btn cursor-pointer"
+                    >
+                        <PlusCircle size={14} className="group-hover/btn:scale-110 transition-transform" />
+                        <span className="text-[10px] font-black uppercase tracking-widest">New Bill</span>
+                    </button>
+                    <button
+                        onClick={(e) => {
+                            e.stopPropagation();
+                            onAddTransaction(supplier, 'PAYMENT');
+                        }}
+                        className="flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl bg-green-500/5 text-green-600 hover:bg-green-500 hover:text-white transition-all duration-300 group/btn cursor-pointer"
+                    >
+                        <CreditCard size={14} className="group-hover/btn:scale-110 transition-transform" />
+                        <span className="text-[10px] font-black uppercase tracking-widest">Pay Now</span>
+                    </button>
                 </div>
             </div>
         </div>
