@@ -211,8 +211,8 @@ export const useOrderStore = create<OrderState>((set, get) => ({
              };
 
              fetchLocalOrders();
-             const interval = setInterval(fetchLocalOrders, 5000);
-             set({ _pollingInterval: interval, _currentPulseKey: pulseKey });
+             const interval = setInterval(fetchLocalOrders, 3000);
+             set({ _pollingInterval: interval, _currentPulseKey: pulseKey, loading: true });
         } else {
             set({ _pollingInterval: null, _localOrders: [] });
         }
@@ -290,7 +290,7 @@ export const useOrderStore = create<OrderState>((set, get) => ({
 
         if (skipCloudListener) {
             console.log("[OrderStore] Local Mode + Client Role: Skipping Firestore listener. Relying on Local Server.");
-            set({ loading: false, isSynced: true });
+            set({ isSynced: true }); 
             return;
         }
 

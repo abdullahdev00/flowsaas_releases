@@ -384,11 +384,12 @@ export default function Kitchen() {
             
             const timelineEvent = { 
                 action: 'item_ready_toggle', 
-                value: newState ? 'Item Ready' : 'Item Recalled',
+                value: `${targetItem.title} - ${newState ? 'READY' : 'RECALLED'}`,
                 status: finalStatus, 
                 at: new Date().toISOString(), 
                 user: { uid: staffInfo.uid, name: staffInfo.name },
                 itemName: targetItem.title,
+                itemIndex: itemIdx,
                 isReady: newState
             };
 
@@ -563,9 +564,54 @@ export default function Kitchen() {
     useEffect(() => { setSelectedIndex(0); }, [visibleOrders.length, selectedSectionId]);
 
     if (loading) return (
-        <div className="flex flex-col items-center justify-center h-[70vh] gap-4">
-            <div className="size-16 border-4 border-primary border-t-transparent rounded-full animate-spin"></div>
-            <p className="text-gray-500 font-black uppercase tracking-[0.3em] animate-pulse">Initializing Kitchen Matrix...</p>
+        <div className="fixed inset-0 z-50 bg-dark flex flex-col items-center justify-center overflow-hidden">
+            {/* Background Glows */}
+            <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[500px] h-[500px] bg-primary/20 blur-[120px] rounded-full animate-pulse"></div>
+            <div className="absolute top-1/4 left-1/4 w-[300px] h-[300px] bg-blue-500/10 blur-[100px] rounded-full animate-bounce duration-[10000ms]"></div>
+            
+            <div className="relative flex flex-col items-center gap-8">
+                <div className="relative">
+                    {/* Ring Path */}
+                    <div className="size-24 rounded-full border-[3px] border-surface-light border-t-primary animate-spin duration-1000"></div>
+                    <div className="absolute inset-0 size-24 rounded-full border-[3px] border-primary/20"></div>
+                    
+                    {/* Pulse Center */}
+                    <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 size-12 bg-primary/10 rounded-full flex items-center justify-center">
+                        <div className="size-8 bg-primary rounded-full animate-pulse"></div>
+                    </div>
+                </div>
+                
+                <div className="text-center space-y-2">
+                    <h2 className="text-2xl font-black text-white uppercase tracking-[0.4em] drop-shadow-2xl">
+                        Kitchen <span className="text-primary italic">Matrix</span>
+                    </h2>
+                    <div className="flex items-center justify-center gap-3">
+                        <span className="h-px w-8 bg-gradient-to-r from-transparent to-primary/50"></span>
+                        <p className="text-[10px] font-bold text-text-muted uppercase tracking-[0.3em] animate-pulse">
+                            Synchronizing Local Node
+                        </p>
+                        <span className="h-px w-8 bg-gradient-to-l from-transparent to-primary/50"></span>
+                    </div>
+                </div>
+            </div>
+
+            {/* Bottom Status */}
+            <div className="absolute bottom-12 left-1/2 -translate-x-1/2 flex items-center gap-4">
+                <div className="flex items-center gap-2 px-4 py-2 bg-surface-light/50 border border-border-subtle/50 rounded-full backdrop-blur-md">
+                    <div className={`size-2 rounded-full ${isOnline ? 'bg-green-500' : 'bg-red-500'} animate-pulse`}></div>
+                    <span className="text-[9px] font-black uppercase tracking-widest text-text-muted">
+                        {isOnline ? 'Network Online' : 'Offline Mode'}
+                    </span>
+                </div>
+                {isLocalFirst && (
+                    <div className="flex items-center gap-2 px-4 py-2 bg-primary/10 border border-primary/20 rounded-full backdrop-blur-md">
+                        <div className="size-2 rounded-full bg-primary animate-ping"></div>
+                        <span className="text-[9px] font-black uppercase tracking-widest text-primary">
+                            Local Link Active
+                        </span>
+                    </div>
+                )}
+            </div>
         </div>
     );
 

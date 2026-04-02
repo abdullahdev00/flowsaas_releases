@@ -284,8 +284,7 @@ export default function SupplierFormModal({ onClose, onSuccess, editingSupplier 
                     {!editingSupplier && (
                         <div className="p-4 bg-primary/5 border border-primary/10 rounded-2xl space-y-2">
                             <label className="text-[10px] font-black text-primary uppercase tracking-widest ml-1 flex justify-between">
-                                <span>Opening Balance ()</span>
-                                <span className="opacity-50 italic">Positive = Payable</span>
+                                <span>Opening Balance</span>
                             </label>
                             <div className="relative group">
                                 <Wallet className="absolute left-4 top-1/2 -translate-y-1/2 text-primary/50 group-focus-within:text-primary transition-colors" size={16} />

@@ -489,39 +489,51 @@ export default function FinanceHub() {
                 setIsSaving(true);
                 try {
                     await runTransaction(db, async (txn) => {
+                        const oldToAccRef = editingTx.toAccountId ? doc(db, 'finance_accounts', editingTx.toAccountId) : null;
+                        const oldFromAccRef = editingTx.fromAccountId ? doc(db, 'finance_accounts', editingTx.fromAccountId) : null;
+                        let oldEntRef = null;
+                        if (editingTx.entityId && editingTx.entityType) {
+                            const collMap: any = { supplier: 'suppliers', staff: 'admins', customer: 'users', partner: 'admins' };
+                            oldEntRef = doc(db, collMap[editingTx.entityType], editingTx.entityId);
+                        }
+
+                        // READS FIRST
+                        const [oldToDoc, oldFromDoc, oldEntDoc] = await Promise.all([
+                            oldToAccRef ? txn.get(oldToAccRef) : Promise.resolve(null),
+                            oldFromAccRef ? txn.get(oldFromAccRef) : Promise.resolve(null),
+                            oldEntRef ? txn.get(oldEntRef) : Promise.resolve(null)
+                        ]);
+
+                        // WRITES AFTER
                         if (editingTx.status === 'posted') {
-                            const oldToAccRef = editingTx.toAccountId ? doc(db, 'finance_accounts', editingTx.toAccountId) : null;
-                            const oldFromAccRef = editingTx.fromAccountId ? doc(db, 'finance_accounts', editingTx.fromAccountId) : null;
-
-                            if (oldToAccRef) {
-                                const oldToDoc = await txn.get(oldToAccRef);
-                                if (oldToDoc.exists()) txn.update(oldToAccRef, { balance: (oldToDoc.data().balance || 0) - editingTx.amount, updatedAt: serverTimestamp() });
+                            if (oldToAccRef && oldToDoc?.exists()) {
+                                txn.update(oldToAccRef, { 
+                                    balance: (oldToDoc.data().balance || 0) - editingTx.amount, 
+                                    updatedAt: serverTimestamp() 
+                                });
                             }
-                            if (oldFromAccRef) {
-                                const oldFromDoc = await txn.get(oldFromAccRef);
-                                if (oldFromDoc.exists()) txn.update(oldFromAccRef, { balance: (oldFromDoc.data().balance || 0) + editingTx.amount, updatedAt: serverTimestamp() });
+                            if (oldFromAccRef && oldFromDoc?.exists()) {
+                                txn.update(oldFromAccRef, { 
+                                    balance: (oldFromDoc.data().balance || 0) + editingTx.amount, 
+                                    updatedAt: serverTimestamp() 
+                                });
                             }
 
-                            if (editingTx.entityId && editingTx.entityType) {
-                                const collMap: any = { supplier: 'suppliers', staff: 'admins', customer: 'users', partner: 'admins' };
-                                const oldEntRef = doc(db, collMap[editingTx.entityType], editingTx.entityId);
-                                const oldEntDoc = await txn.get(oldEntRef);
-                                if (oldEntDoc.exists()) {
-                                    const propName = (editingTx.entityType === 'staff' || editingTx.entityType === 'partner')
-                                        ? (editingTx.staffBalanceType === 'loan' ? 'loanBalance' : 'walletBalance')
-                                        : (editingTx.entityType === 'supplier' ? 'currentBalance' : 'ledgerBalance');
+                            if (oldEntRef && oldEntDoc?.exists()) {
+                                const propName = (editingTx.entityType === 'staff' || editingTx.entityType === 'partner')
+                                    ? (editingTx.staffBalanceType === 'loan' ? 'loanBalance' : 'walletBalance')
+                                    : (editingTx.entityType === 'supplier' ? 'currentBalance' : 'ledgerBalance');
 
-                                    const cur = oldEntDoc.data()[propName] || 0;
+                                const cur = oldEntDoc.data()[propName] || 0;
 
-                                    let mod = 0;
-                                    if (editingTx.entityType === 'staff' || editingTx.entityType === 'partner' || editingTx.entityType === 'customer') {
-                                        mod = editingTx.type === 'expense' ? editingTx.amount : -editingTx.amount;
-                                    } else if (editingTx.entityType === 'supplier') {
-                                        mod = editingTx.type === 'expense' ? -editingTx.amount : editingTx.amount;
-                                    }
-
-                                    txn.update(oldEntRef, { [propName]: cur - mod, updatedAt: serverTimestamp() });
+                                let mod = 0;
+                                if (editingTx.entityType === 'staff' || editingTx.entityType === 'partner' || editingTx.entityType === 'customer') {
+                                    mod = editingTx.type === 'expense' ? editingTx.amount : -editingTx.amount;
+                                } else if (editingTx.entityType === 'supplier') {
+                                    mod = editingTx.type === 'expense' ? -editingTx.amount : editingTx.amount;
                                 }
+
+                                txn.update(oldEntRef, { [propName]: cur - mod, updatedAt: serverTimestamp() });
                             }
                         }
 
