@@ -92,7 +92,7 @@ export const generateThermalReceiptData = async (
                                 </>
                             )}
                             <Row left="TYPE:" right={order.deliveryMethod?.toUpperCase() || 'DEFAULT'} />
-                            <Row left="RECEIPT:" right={`${order.orderNumber || '00'}-${new Date().toLocaleDateString().replace(/\//g, '-')}`} />
+                            <Row left="RECEIPT:" right={order.orderNumber ? order.orderNumber.toString().split('-').pop()?.padStart(3, '0') : '000'} />
                             <Line />
                             <Br />
                         </>

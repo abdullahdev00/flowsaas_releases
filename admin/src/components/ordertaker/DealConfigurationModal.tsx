@@ -40,7 +40,19 @@ export default function DealConfigurationModal({
     const stepProducts = useMemo(() => {
         if (!currentStep) return [];
         if (currentStep.selectionType === 'category') {
-            return products.filter(p => p.category === currentStep.categoryId);
+            let prods = products.filter(p => p.category === currentStep.categoryId);
+            
+            if (currentStep.variantLabel) {
+                prods = prods.filter(p => 
+                    p.variants?.some(v => v.label.trim().toLowerCase() === currentStep.variantLabel?.trim().toLowerCase() && v.isAvailable)
+                );
+            }
+            if (currentStep.flavorLabel) {
+                prods = prods.filter(p => 
+                    p.flavors?.some(f => f.label.trim().toLowerCase() === currentStep.flavorLabel?.trim().toLowerCase() && f.isAvailable)
+                );
+            }
+            return prods;
         }
         // For dynamic flavor of a fixed product, we just show that product
         return products.filter(p => p.id === currentStep.productId);
@@ -153,12 +165,42 @@ export default function DealConfigurationModal({
                             <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6 gap-3">
                                 {filteredStepProducts.map(product => {
                                     const isSelected = selections[currentStepIndex]?.productId === product.id;
-                                    const hasOptions = (product.flavors && product.flavors.length > 0) || (product.variants && product.variants.length > 0);
+                                    const handleProductClick = () => {
+                                        let filteredProduct = { ...product };
+                                        
+                                        if (currentStep.variantLabel && filteredProduct.variants) {
+                                            filteredProduct.variants = filteredProduct.variants.filter(
+                                                v => v.label.trim().toLowerCase() === currentStep.variantLabel?.trim().toLowerCase() && v.isAvailable
+                                            );
+                                        }
+                                        
+                                        if (currentStep.flavorLabel && filteredProduct.flavors) {
+                                            filteredProduct.flavors = filteredProduct.flavors.filter(
+                                                f => f.label.trim().toLowerCase() === currentStep.flavorLabel?.trim().toLowerCase() && f.isAvailable
+                                            );
+                                        }
+
+                                        const needsVariant = filteredProduct.variants && filteredProduct.variants.length > 0;
+                                        const needsFlavor = filteredProduct.flavors && filteredProduct.flavors.length > 0;
+                                        const hasMultipleOptions = (needsVariant && filteredProduct.variants!.length > 1) || 
+                                                                   (needsFlavor && filteredProduct.flavors!.length > 1) || 
+                                                                   (needsFlavor && !currentStep.flavorLabel); // if flavors exist and aren't forced, let user pick
+                                        
+                                        if (hasMultipleOptions) {
+                                            setVariantModalItem(filteredProduct);
+                                        } else {
+                                            handleSelect(
+                                                product, 
+                                                needsVariant ? filteredProduct.variants![0] : undefined, 
+                                                needsFlavor ? filteredProduct.flavors![0] : undefined
+                                            );
+                                        }
+                                    };
                                     
                                     return (
                                         <button
                                             key={product.id}
-                                            onClick={() => hasOptions ? setVariantModalItem(product) : handleSelect(product)}
+                                            onClick={handleProductClick}
                                             className={`group relative aspect-square bg-surface border-2 rounded-2xl transition-all flex flex-col items-center justify-center p-3 gap-2 cursor-pointer ${isSelected ? 'border-primary bg-primary/5 shadow-xl shadow-primary/10' : 'border-border-subtle hover:border-primary/40 hover:bg-surface-light'}`}
                                         >
                                             <div className="size-12 sm:size-16 rounded-xl overflow-hidden border border-border-subtle bg-surface-lighter shadow-sm group-hover:scale-105 transition-transform duration-300">

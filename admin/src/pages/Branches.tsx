@@ -33,6 +33,7 @@ interface Branch {
     address: string;
     phone: string;
     phone2?: string;
+    ipAddress?: string;
     isActive: boolean;
     isOpen?: boolean;
     googleMapUrl?: string;
@@ -76,6 +77,7 @@ export default function Branches() {
         address: '',
         phone: '',
         phone2: '',
+        ipAddress: '',
         googleMapUrl: '',
         isActive: true,
         isOpen: true
@@ -103,6 +105,7 @@ export default function Branches() {
                 address: branch.address,
                 phone: branch.phone,
                 phone2: branch.phone2 || '',
+                ipAddress: branch.ipAddress || '',
                 googleMapUrl: branch.googleMapUrl || '',
                 isActive: branch.isActive,
                 isOpen: branch.isOpen ?? true
@@ -114,6 +117,7 @@ export default function Branches() {
                 address: '',
                 phone: '',
                 phone2: '',
+                ipAddress: '',
                 googleMapUrl: '',
                 isActive: true,
                 isOpen: true
@@ -404,6 +408,17 @@ export default function Branches() {
                                         placeholder="e.g. 0300-1234567"
                                         value={formData.phone2}
                                         onChange={(e) => setFormData({ ...formData, phone2: e.target.value })}
+                                        className="w-full bg-dark/40 border border-border-subtle rounded-2xl px-5 py-4 text-sm text-text-main focus:border-primary outline-none transition-all"
+                                    />
+                                </div>
+
+                                <div className="space-y-2">
+                                    <label className="text-[10px] font-black uppercase tracking-[0.2em] text-text-muted ml-1">Local Server IP Address <span className="lowercase text-[8px] opacity-70 italic">(e.g. 192.168.1.10)</span></label>
+                                    <input
+                                        type="text"
+                                        placeholder="e.g. 192.168.1.100"
+                                        value={formData.ipAddress}
+                                        onChange={(e) => setFormData({ ...formData, ipAddress: e.target.value })}
                                         className="w-full bg-dark/40 border border-border-subtle rounded-2xl px-5 py-4 text-sm text-text-main focus:border-primary outline-none transition-all"
                                     />
                                 </div>

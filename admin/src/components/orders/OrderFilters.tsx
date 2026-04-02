@@ -1,5 +1,5 @@
 import { useState, memo } from 'react';
-import { Calendar, Layers, ChevronDown, Filter, X, ArrowLeft, ArrowUpDown } from 'lucide-react';
+import { Calendar, Layers, ChevronDown, Filter, X, ArrowLeft, Settings } from 'lucide-react';
 import { useOrderStore } from '../../store/useOrderStore';
 import { useAuth } from '../../context/AuthContext';
 
@@ -14,9 +14,8 @@ interface OrderFiltersProps {
     onPaymentStatusChange: (status: string) => void;
     selectedDiscountFilter: string;
     onDiscountFilterChange: (filter: string) => void;
-    sortOrder: 'asc' | 'desc';
-    onSortOrderChange: (order: 'asc' | 'desc') => void;
     onScrollToBottom?: () => void;
+    onOpenSettings?: () => void;
 }
 
 const OrderFilters = memo(({
@@ -30,9 +29,8 @@ const OrderFilters = memo(({
     onPaymentStatusChange,
     selectedDiscountFilter,
     onDiscountFilterChange,
-    sortOrder,
-    onSortOrderChange,
-    onScrollToBottom
+    onScrollToBottom,
+    onOpenSettings
 }: OrderFiltersProps) => {
     const { role, deliveryMethodAccess } = useAuth();
     const { currentResetTimestamp } = useOrderStore();
@@ -90,12 +88,12 @@ const OrderFilters = memo(({
 
                     <div className="flex items-center gap-2 w-full lg:w-auto">
                         <button
-                            onClick={() => onSortOrderChange(sortOrder === 'asc' ? 'desc' : 'asc')}
-                            className="flex-1 lg:flex-none flex items-center justify-center gap-2 px-4 py-2.5 bg-surface-light border border-border-subtle hover:border-primary/50 text-text-main rounded-xl text-[9px] md:text-[10px] font-black uppercase tracking-widest transition-all cursor-pointer group"
-                            title={`Current: ${sortOrder === 'desc' ? 'Newest First' : 'Oldest First'}`}
+                            onClick={onOpenSettings}
+                            className="flex-[2] lg:flex-none flex items-center justify-center gap-2 px-5 py-2.5 bg-surface-light border border-border-subtle hover:border-primary/50 text-text-main rounded-xl text-[9px] md:text-[10px] font-black uppercase tracking-widest transition-all hover:shadow-lg hover:shadow-primary/5 cursor-pointer group shrink-0"
+                            title="Order Settings & Sync"
                         >
-                            <ArrowUpDown size={14} className={`${sortOrder === 'asc' ? 'rotate-180' : ''} text-primary/70 transition-transform`} />
-                            {sortOrder === 'desc' ? 'DESC' : 'ASC'}
+                            <Settings size={14} className="text-primary group-hover:rotate-45 transition-transform" />
+                            Settings
                         </button>
                         <button
                             onClick={onScrollToBottom}

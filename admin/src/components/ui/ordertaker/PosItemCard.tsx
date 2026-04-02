@@ -54,8 +54,8 @@ const PosItemCard: FC<PosItemCardProps> = memo(({ item, addToCart, viewMode, car
                     <h4 className={`text-text-main font-black line-clamp-2 uppercase tracking-normal ${isUrduTitle ? 'text-sm lg:text-lg leading-relaxed' : 'text-[10px] lg:text-[13px] leading-tight'}`}>
                         {item.title}
                     </h4>
-                    <p className="text-text-main/80 font-black text-[9px] lg:text-[11px]">
-                        {item.variants && item.variants.length > 0 ? 'Options' : `${item.price.toFixed(0)}`}
+                    <p className="text-text-main/80 font-black text-[9px] lg:text-[11px] uppercase italic">
+                        {item.isCustomizable ? 'Customizable' : (item.variants && item.variants.length > 0 ? 'Options' : `${item.price.toFixed(0)}`)}
                     </p>
                 </div>
                 <div className={`size-8 rounded-lg flex items-center justify-center transition-all ${isAdded
@@ -66,7 +66,7 @@ const PosItemCard: FC<PosItemCardProps> = memo(({ item, addToCart, viewMode, car
                         <Check className="w-5 h-5" />
                     ) : item.isAvailable === false ? (
                         <X className="w-4 h-4" />
-                    ) : (item.variants && item.variants.length > 0 ? (
+                    ) : (item.variants && item.variants.length > 0 || item.isCustomizable ? (
                         <PenLine className="w-5 h-5" />
                     ) : (
                         <Plus className="w-5 h-5" />
@@ -100,7 +100,9 @@ const PosItemCard: FC<PosItemCardProps> = memo(({ item, addToCart, viewMode, car
                             {item.title}
                         </h4>
                         <p className="text-text-main/80 font-black text-[8px] lg:text-[10px]">
-                            {item.variants && item.variants.length > 0 ? (
+                            {item.isCustomizable ? (
+                                <span className="text-[7px] lg:text-[8px] text-primary uppercase tracking-widest italic">Customizable</span>
+                            ) : item.variants && item.variants.length > 0 ? (
                                 <span className="text-[7px] lg:text-[8px] text-text-muted uppercase tracking-widest italic">Options</span>
                             ) : (
                                 `${item.price.toFixed(0)}`
@@ -125,9 +127,11 @@ const PosItemCard: FC<PosItemCardProps> = memo(({ item, addToCart, viewMode, car
                                 <p className={`text-white font-black line-clamp-2 uppercase tracking-tight mb-0.5 ${isUrduTitle ? 'text-xs lg:text-lg leading-relaxed font-urdu' : 'text-[9px] lg:text-[11px] leading-tight'}`}>
                                     {item.title}
                                 </p>
-                                <p className="text-white/80 font-black text-[8px] lg:text-[10px] leading-none">
-                                    {item.variants && item.variants.length > 0 ? (
-                                        <span className="opacity-80 italic lowercase">options</span>
+                                <p className="text-white/80 font-black text-[8px] lg:text-[10px] leading-none uppercase">
+                                    {item.isCustomizable ? (
+                                        <span className="opacity-100 italic">customizable</span>
+                                    ) : item.variants && item.variants.length > 0 ? (
+                                        <span className="opacity-80 italic">options</span>
                                     ) : (
                                         `${item.price.toFixed(0)}`
                                     )}
@@ -157,11 +161,13 @@ const PosItemCard: FC<PosItemCardProps> = memo(({ item, addToCart, viewMode, car
                             <p className="text-text-main font-black text-[9px] sm:text-[11px] lg:text-base leading-none">
                                 {item.isAvailable === false ? (
                                     <span className="text-red-500 text-[8px] lg:text-xs">OUT OF STOCK</span>
-                                ) : (item.variants && item.variants.length > 0 ? (
+                                ) : item.isCustomizable ? (
+                                    <span className="text-[7.5px] sm:text-[9px] lg:text-[10px] text-primary uppercase tracking-widest font-black italic">Customizable</span>
+                                ) : item.variants && item.variants.length > 0 ? (
                                     <span className="text-[7.5px] sm:text-[9px] lg:text-[10px] text-text-muted uppercase tracking-widest font-black italic">Options</span>
                                 ) : (
                                     `${item.price.toFixed(0)}`
-                                ))}
+                                )}
                             </p>
                         </div>
                     </div>
@@ -183,7 +189,7 @@ const PosItemCard: FC<PosItemCardProps> = memo(({ item, addToCart, viewMode, car
                 }`}>
                 {isAdded ? (
                     <Check className={`${cardDesign === 'compact' ? 'w-3 h-3' : 'w-3 h-3 lg:w-5 lg:h-5'} stroke-[3]`} />
-                ) : (item.variants && item.variants.length > 0 ? (
+                ) : (item.variants && item.variants.length > 0 || item.isCustomizable ? (
                     <PenLine className={`${cardDesign === 'compact' ? 'w-3 h-3' : 'w-3 h-3 lg:w-5 lg:h-5'} stroke-[3]`} />
                 ) : (
                     <Plus className={`${cardDesign === 'compact' ? 'w-3 h-3' : 'w-3 h-3 lg:w-5 lg:h-5'} stroke-[3]`} />

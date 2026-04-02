@@ -8,7 +8,7 @@ import {
     Calendar, ChevronDown, Wallet, Database, ShoppingCart,
     LineChart as LucideLineChart, Activity, TrendingUp,
     TrendingDown, PieChart, Package, ArrowRight, ChevronUp, Package2, BarChart3,
-    BookOpen, CreditCard, DollarSign, Tag, Ticket, HelpCircle
+    BookOpen, CreditCard, DollarSign, Tag, Ticket, HelpCircle, Boxes
 } from 'lucide-react';
 import RevenueLineChart from '../components/analytics/RevenueLineChart';
 import { useConfig } from '../context/ConfigContext';
@@ -16,7 +16,8 @@ import { useConfig } from '../context/ConfigContext';
 
 export default function Analytics() {
     const [orders, setOrders] = useState<any[]>([]);
-    const [snapshots, setSnapshots] = useState<any[]>([]); // New: Daily snapshots from vault
+    const [snapshots, setSnapshots] = useState<any[]>([]); 
+    const [developers, setDevelopers] = useState<Set<string>>(new Set()); // UIDs to exclude from analysis
     const [loading, setLoading] = useState(true);
     const [selectedTimeRange, setSelectedTimeRange] = useState(() => {
         const h = localStorage.getItem('global_pulse_hours') || '0';
@@ -52,7 +53,15 @@ export default function Analytics() {
         return ['Business Date', 'Current Session', 'Last 24 Hours'].includes(selectedTimeRange);
     }, [selectedTimeRange]);
 
-    const effectiveOrders = isWithinPulseRange ? storeOrders : orders;
+    const effectiveOrders = useMemo(() => {
+        const base = isWithinPulseRange ? storeOrders : orders;
+        // System-wide filter: Exclude orders placed/prepared by developers
+        return base.filter(o => 
+            !developers.has(o.createdBy || '') && 
+            !developers.has(o.preparedBy || '') &&
+            !developers.has(o.staffId || '')
+        );
+    }, [isWithinPulseRange, storeOrders, orders, developers]);
 
     // 🚀 Bidirectional Sync: Keep UI in sync with Global Pulse
     useEffect(() => {
@@ -88,6 +97,23 @@ export default function Analytics() {
         deliveryMethodAccess: deliveryMethodAccess || [],
         activeBranchId
     }), [user, role, permissions, categoryAccess, deliveryMethodAccess, activeBranchId]);
+
+    // 🚀 Fetch Developer UIDs for filtering
+    useEffect(() => {
+        const q = query(collection(db, 'admins'));
+        return onSnapshot(q, (snap) => {
+            const devIds = snap.docs
+                .filter(doc => {
+                    const data = doc.data();
+                    return data.isDeveloper === true || 
+                           String(data.isDeveloper).toLowerCase() === 'true' || 
+                           data.isdeveloper === true || 
+                           String(data.isdeveloper).toLowerCase() === 'true';
+                })
+                .map(doc => doc.id);
+            setDevelopers(new Set(devIds));
+        });
+    }, []);
 
     useEffect(() => {
         if (isWithinPulseRange && user && role) {
@@ -359,38 +385,60 @@ export default function Analytics() {
             const payStatus = (order.paymentStatus || '').toLowerCase();
             const isAccounted = status === 'completed' || (['paid', 'partial_ledger', 'ledger'].includes(payStatus) && !['cancelled', 'rejected', 'returned'].includes(status));
             if (!isAccounted) return;
-            order.items?.forEach((item: any) => {
-                const variantId = item.selectedVariant?.id || '';
-                const key = variantId ? `${item.id}-${variantId}` : item.id;
+            const processItem = (item: any, parentQty: number = 1, isRecursive: boolean = false, parentKey?: string) => {
+                const qty = (item.quantity || 1) * parentQty;
+                
+                const itemRevenue = isRecursive ? (item.price || 0) * qty : (item.price || 0) * (item.quantity || 1);
+                const cp = item.selectedVariant?.costPrice || item.costPrice || 0;
+                const itemCost = isRecursive ? cp * qty : cp * (item.quantity || 1);
+
+                const variantId = item.selectedVariant?.id || item.variantId || '';
+                const key = variantId ? `${item.id || item.productId}-${variantId}` : (item.id || item.productId);
 
                 if (!counts[key]) {
-                    const p = products.find(prod => prod.id === item.id);
-                    const d = deals.find(deal => deal.id === item.id);
+                    const p = products.find(prod => prod.id === (item.id || item.productId));
+                    const d = deals.find(deal => deal.id === (item.id || item.productId));
                     const master = p || d;
 
-                    const displayName = item.title || master?.title || 'Unknown';
+                    const displayName = item.title || item.name || master?.title || 'Unknown';
+                    const isBundle = !isRecursive && (!!(item.subItems || item.selectedSelections) || !!d || !!(p as any)?.isCustomizable);
+
                     counts[key] = {
                         name: (displayName && !displayName.toLowerCase().includes('undefined')) ? displayName : (master?.title || 'Unknown'),
-                        variantLabel: item.selectedVariant?.label || '',
+                        variantLabel: item.selectedVariant?.label || item.variantLabel || '',
                         category: item.category || master?.category || 'General',
                         price: item.price || master?.price || 0,
                         sold: 0,
                         revenue: 0,
                         cost: 0,
                         profit: 0,
-                        img: item.imageUrl || master?.imageUrl || ''
+                        img: item.imageUrl || item.img || master?.imageUrl || '',
+                        isBundle,
+                        mix: {} // New: Track sub-item frequency for bundles
                     };
                 }
 
-                const itemRevenue = (item.price || 0) * (item.quantity || 1);
-                const cp = item.selectedVariant?.costPrice || item.costPrice || 0;
-                const itemCost = cp * (item.quantity || 1);
-
-                counts[key].sold += (item.quantity || 1);
+                counts[key].sold += qty;
                 counts[key].revenue += itemRevenue;
                 counts[key].cost += itemCost;
                 counts[key].profit += (itemRevenue - itemCost);
-            });
+
+                // Track Mix for Parent
+                if (parentKey && counts[parentKey]) {
+                    if (!counts[parentKey].mix) counts[parentKey].mix = {};
+                    counts[parentKey].mix[key] = (counts[parentKey].mix[key] || 0) + qty;
+                }
+
+                // Recursive Processing for Bundles / Customizations
+                if (item.subItems && Array.isArray(item.subItems)) {
+                    item.subItems.forEach((sub: any) => processItem(sub, qty, true, key));
+                }
+                if (item.selectedSelections && Array.isArray(item.selectedSelections)) {
+                    item.selectedSelections.forEach((sel: any) => processItem(sel, qty, true, key));
+                }
+            };
+
+            order.items?.forEach((item: any) => processItem(item));
         });
 
         // 2. Process Snapshots (Historical)
@@ -413,7 +461,8 @@ export default function Analytics() {
                         revenue: 0,
                         cost: 0,
                         profit: 0,
-                        img: master?.imageUrl || ''
+                        img: master?.imageUrl || '',
+                        isBundle: !!d || !!(p as any)?.isCustomizable
                     };
                 }
                 counts[cleanId].sold += (data.qty || 0);
@@ -423,7 +472,12 @@ export default function Analytics() {
             });
         });
 
-        return Object.values(counts).sort((a: any, b: any) => b.sold - a.sold);
+        const all = Object.values(counts);
+        return {
+            regular: all.filter(i => !i.isBundle).sort((a, b) => b.sold - a.sold),
+            bundles: all.filter(i => i.isBundle).sort((a, b) => b.sold - a.sold),
+            rawCounts: counts // Expose for name lookup in UI
+        };
     }, [effectiveOrders, snapshots, products, deals]);
 
     const categoryStats = useMemo(() => {
@@ -437,11 +491,14 @@ export default function Analytics() {
             const payStatus = (order.paymentStatus || '').toLowerCase();
             const isAccounted = status === 'completed' || (['paid', 'partial_ledger', 'ledger'].includes(payStatus) && !['cancelled', 'rejected', 'returned'].includes(status));
             if (!isAccounted) return;
-            order.items?.forEach((item: any) => {
+            const processForCategory = (item: any, parentQty: number = 1, isRecursive: boolean = false) => {
                 const cat = item.category || 'General';
-                const rev = (item.price || 0) * (item.quantity || 1);
+                const qty = item.quantity || 1;
+                
+                // Financials at top level, or at sub-item if price exists
+                const rev = isRecursive ? (item.price || 0) * qty * parentQty : (item.price || 0) * qty;
                 const cp = item.selectedVariant?.costPrice || item.costPrice || 0;
-                const cost = cp * (item.quantity || 1);
+                const cost = isRecursive ? cp * qty * parentQty : cp * qty;
                 const profit = rev - cost;
 
                 if (!cats[cat]) cats[cat] = { revenue: 0, profit: 0 };
@@ -449,7 +506,16 @@ export default function Analytics() {
                 cats[cat].profit += profit;
                 totalRevenue += rev;
                 totalProfit += profit;
-            });
+
+                if (item.subItems && Array.isArray(item.subItems)) {
+                    item.subItems.forEach((sub: any) => processForCategory(sub, qty * parentQty, true));
+                }
+                if (item.selectedSelections && Array.isArray(item.selectedSelections)) {
+                    item.selectedSelections.forEach((sel: any) => processForCategory(sel, qty * parentQty, true));
+                }
+            };
+
+            order.items?.forEach((item: any) => processForCategory(item));
         });
 
         // Historical
@@ -567,8 +633,17 @@ export default function Analytics() {
 
                 if (isPulseRange) {
                     const hourlyOrders = effectiveOrders.filter(o => {
-                        const d = o.createdAt?.toDate();
-                        return d && d.getHours() === date.getHours() && d.getDate() === date.getDate();
+                        const rawDate = o.createdAt;
+                        if (!rawDate) return false;
+                        const d = rawDate.toDate ? rawDate.toDate() : (rawDate instanceof Date ? rawDate : new Date(rawDate));
+                        
+                        // Check if order matches this specific hour bucket
+                        const sameHour = d && d.getHours() === date.getHours();
+                        const sameDay = d && d.toDateString() === date.toDateString();
+                        
+                        // In Pulse mode, we show any order from the current session that matches the hour
+                        // In Single Date mode, we only show orders from that specific calendar day
+                        return sameHour && (isSingleDate ? sameDay : true);
                     });
 
                     count = hourlyOrders.length;
@@ -869,6 +944,7 @@ export default function Analytics() {
             }
         }
 
+        console.log('📊 Chart Data Points Generated:', dataPoints.length);
         return dataPoints;
     }, [effectiveOrders, snapshots, selectedTimeRange, loading]);
 
@@ -1046,7 +1122,7 @@ export default function Analytics() {
             </div>
 
             {/* Hyper-responsive Stat Cards Grid */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4 md:gap-6">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4 md:gap-4">
                 <StatCard
                     label="Total Revenue"
                     value={stats.revenue}
@@ -1090,9 +1166,9 @@ export default function Analytics() {
             </div>
 
             {/* Performance Visualizations */}
-            <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-                {/* Revenue Momentum Chart */}
-                <div className="lg:col-span-2 bg-surface border border-border-subtle rounded-[2rem] md:rounded-[2.5rem] p-4 md:p-10 flex flex-col shadow-2xl relative overflow-hidden">
+            <div className="flex flex-col gap-5">
+                {/* Revenue Momentum Chart - Full Width */}
+                <div className="bg-surface border border-border-subtle rounded-[1.8rem] md:rounded-[2.2rem] p-4 md:p-8 flex flex-col shadow-2xl relative overflow-hidden">
                     <div className="absolute top-0 right-0 size-64 bg-primary/5 blur-[100px] -mr-32 -mt-32"></div>
 
                     <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-8 md:mb-12 relative z-10">
@@ -1117,9 +1193,9 @@ export default function Analytics() {
                             <div className="relative">
                                 <button
                                     onClick={() => setShowLegend(!showLegend)}
-                                    className={`size-10 rounded-xl flex items-center justify-center transition-all shadow-lg active:scale-90 border cursor-pointer ${showLegend ? 'bg-primary text-black border-primary' : 'bg-dark/20 text-text-muted border-border-subtle hover:text-primary hover:border-primary/30'}`}
+                                    className={`size-8 md:size-10 rounded-xl flex items-center justify-center transition-all shadow-lg active:scale-90 border cursor-pointer ${showLegend ? 'bg-primary text-black border-primary' : 'bg-dark/20 text-text-muted border-border-subtle hover:text-primary hover:border-primary/30'}`}
                                 >
-                                    <HelpCircle size={20} />
+                                    <HelpCircle size={18} />
                                 </button>
 
                                 {showLegend && (
@@ -1196,7 +1272,7 @@ export default function Analytics() {
                         ))}
                     </div>
 
-                    <div className="flex-1 min-h-[350px] w-full relative z-10">
+                    <div className="h-[300px] md:h-[400px] w-full relative z-10">
                         {selectedTimeRange === 'Single Date' && !loading && snapshots.length === 0 && (
                             <div className="absolute inset-0 z-[100] flex items-center justify-center bg-surface/60 backdrop-blur-md rounded-[2.5rem]">
                                 <div className="flex flex-col items-center gap-4 p-10 bg-dark/80 border border-primary/20 rounded-3xl shadow-2xl animate-in fade-in zoom-in duration-500">
@@ -1213,40 +1289,70 @@ export default function Analytics() {
                     </div>
                 </div>
 
-                {/* Segment Allocation */}
-                <div className="bg-surface border border-border-subtle rounded-[2rem] md:rounded-[2.5rem] p-4 md:p-10 flex flex-col shadow-2xl relative overflow-hidden">
-                    <div className="absolute bottom-0 left-0 size-64 bg-primary/5 blur-[100px] -ml-32 -mb-32"></div>
-
-                    <h3 className="text-lg md:text-xl font-black text-text-main uppercase tracking-tight mb-6 md:mb-8 relative z-10">Category Saturation</h3>
-                    <div className="flex-1 flex flex-col justify-center gap-8 relative z-10">
-                        {categoryStats.length > 0 ? categoryStats.slice(0, 4).map((cat, idx) => (
-                            <CategoryProgress
-                                key={cat.label}
-                                label={cat.label}
-                                percent={cat.percent}
-                                color={idx === 0 ? 'primary' : 'secondary'}
-                            />
-                        )) : (
-                            <div className="flex flex-col items-center justify-center space-y-4 py-10 opacity-30 grayscale">
-                                <PieChart className="text-4xl text-text-muted" size={48} />
-                                <p className="text-text-muted text-[10px] font-black uppercase tracking-widest">No Sector Intelligence</p>
-                            </div>
-                        )}
-
-                        {categoryStats.length > 0 && (
-                            <div className="mt-6 p-5 rounded-2xl bg-dark/40 border border-border-subtle flex items-center justify-between group hover:border-primary/20 transition-all">
-                                <div>
-                                    <p className="text-[9px] uppercase text-text-muted/60 font-black tracking-[0.2em] mb-1">Dominant Class</p>
-                                    <p className="text-text-main font-black text-sm uppercase tracking-tight">{categoryStats[0].label}</p>
+                {/* Second Row: Market Segment & Bundle Metrics */}
+                <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
+                    {/* Category Saturation (Span 1) */}
+                    <div className="bg-surface border border-border-subtle rounded-[1.8rem] md:rounded-[2.2rem] p-4 md:p-8 flex flex-col shadow-2xl relative overflow-hidden">
+                        <div className="absolute bottom-0 left-0 size-64 bg-primary/5 blur-[100px] -ml-32 -mb-32"></div>
+                        <h3 className="text-lg md:text-xl font-black text-text-main uppercase tracking-tight mb-6 md:mb-8 relative z-10">Category Saturation</h3>
+                        <div className="flex-1 flex flex-col justify-center gap-8 relative z-10">
+                            {categoryStats.length > 0 ? categoryStats.slice(0, 4).map((cat, idx) => (
+                                <CategoryProgress
+                                    key={cat.label}
+                                    label={cat.label}
+                                    percent={cat.percent}
+                                    color={idx === 0 ? 'primary' : 'secondary'}
+                                />
+                            )) : (
+                                <div className="flex flex-col items-center justify-center space-y-4 py-10 opacity-30 grayscale">
+                                    <PieChart className="text-4xl text-text-muted" size={48} />
+                                    <p className="text-text-muted text-[10px] font-black uppercase tracking-widest">No Sector Intelligence</p>
                                 </div>
-                                <div className="size-10 rounded-xl bg-primary shadow-lg shadow-primary/20 flex items-center justify-center text-black">
-                                    <TrendingUp className="text-xl font-black" size={24} />
+                            )}
+
+                            {categoryStats.length > 0 && (
+                                <div className="mt-6 p-5 rounded-2xl bg-dark/40 border border-border-subtle flex items-center justify-between group hover:border-primary/20 transition-all">
+                                    <div>
+                                        <p className="text-[9px] uppercase text-text-muted/60 font-black tracking-[0.2em] mb-1">Dominant Class</p>
+                                        <p className="text-text-main font-black text-sm uppercase tracking-tight">{categoryStats[0].label}</p>
+                                    </div>
+                                    <div className="size-10 rounded-xl bg-primary shadow-lg shadow-primary/20 flex items-center justify-center text-black">
+                                        <TrendingUp className="text-xl font-black" size={24} />
+                                    </div>
                                 </div>
-                            </div>
-                        )}
+                            )}
+                        </div>
+                    </div>
+
+                    <div className="lg:col-span-2 bg-surface border border-border-subtle rounded-[1.8rem] md:rounded-[2.2rem] p-4 md:p-8 flex flex-col shadow-2xl relative overflow-hidden">
+                        <div className="absolute top-0 right-0 size-64 bg-secondary/5 blur-[100px] -mr-32 -mt-32"></div>
+                        <h3 className="text-lg md:text-xl font-black text-text-main uppercase tracking-tight mb-6 md:mb-8 relative z-10">Bundle Dynamics</h3>
+                        <div className="flex-1 flex flex-col gap-6 relative z-10 overflow-y-auto max-h-[400px] pr-2 custom-scrollbar">
+                            {itemsSummary.bundles.length > 0 ? itemsSummary.bundles.map((bundle: any) => (
+                                <div key={bundle.name} className="flex items-center gap-5 group/bundle">
+                                    <div className="size-12 rounded-[1.2rem] bg-dark/40 border border-border-subtle shrink-0 overflow-hidden relative group-hover/bundle:border-secondary/30 transition-all">
+                                        <img src={bundle.img} className="size-full object-cover grayscale-[0.5] group-hover/bundle:grayscale-0 transition-all" alt="" />
+                                    </div>
+                                    <div className="flex-1">
+                                        <CategoryProgress 
+                                            label={bundle.name} 
+                                            percent={(bundle.sold / itemsSummary.bundles[0].sold) * 100}
+                                            color="secondary"
+                                        />
+                                        <p className="text-[8px] font-black text-secondary/60 uppercase tracking-widest mt-1">
+                                            {bundle.sold} Units Sold
+                                        </p>
+                                    </div>
+                                </div>
+                            )) : (
+                                <div className="h-full py-20 flex flex-col items-center justify-center opacity-40">
+                                    <Boxes className="text-text-muted mb-4 opacity-20" size={64} />
+                                    <p className="text-[10px] font-black uppercase tracking-[0.3em] text-text-muted">No Bundle Data</p>
+                                </div>
+                            )}
+                        </div>
                     </div>
                 </div>
-            </div>
 
             {/* High-Velocity Assets (Items) */}
             <div className="lg:col-span-3 bg-surface border border-border-subtle rounded-[2rem] md:rounded-[2.5rem] flex flex-col overflow-hidden shadow-2xl">
@@ -1256,7 +1362,7 @@ export default function Analytics() {
                             <Package2 className="text-primary text-sm font-black" size={16} />
                         </div>
                         <h3 className="text-lg font-black text-text-main uppercase tracking-tight">
-                            {showFullPortfolio ? `Full Asset Portfolio (${itemsSummary.length})` : 'Top Performance Assets'}
+                            {showFullPortfolio ? `Full Asset Portfolio (${itemsSummary.regular.length})` : 'Top Performance Assets'}
                         </h3>
                     </div>
                     <button
@@ -1283,7 +1389,7 @@ export default function Analytics() {
                             </tr>
                         </thead>
                         <tbody className="divide-y border-border-subtle">
-                            {itemsSummary.slice(0, showFullPortfolio ? undefined : 8).map((item: any) => (
+                            {itemsSummary.regular.slice(0, showFullPortfolio ? undefined : 8).map((item: any) => (
                                 <TopItemRow
                                     key={item.id || item.name}
                                     name={item.name}
@@ -1296,7 +1402,7 @@ export default function Analytics() {
                                     img={item.img}
                                 />
                             ))}
-                            {itemsSummary.length === 0 && (
+                            {itemsSummary.regular.length === 0 && (
                                 <tr>
                                     <td colSpan={5} className="p-20 text-center opacity-40">
                                         <div className="flex flex-col items-center gap-4">
@@ -1312,31 +1418,43 @@ export default function Analytics() {
 
                 {/* Mobile Items Cards */}
                 <div className="md:hidden divide-y border-border-subtle">
-                    {itemsSummary.slice(0, showFullPortfolio ? undefined : 8).map((item: any) => (
+                    {itemsSummary.regular.slice(0, showFullPortfolio ? undefined : 8).map((item: any) => (
                         <div key={item.id || item.name} className="p-5 flex items-center gap-4 hover:bg-surface-light transition-colors">
                             <div className="size-14 rounded-[1.2rem] bg-dark/40 border border-border-subtle shrink-0 overflow-hidden">
                                 <img src={item.img} alt={item.name} className="size-full object-cover grayscale-[0.2] hover:grayscale-0 transition-all" />
                             </div>
                             <div className="flex-1 min-w-0 overflow-hidden">
-                                <p className="text-text-main font-black text-xs uppercase truncate tracking-tight" title={`${item.name} ${item.variantLabel ? `[${item.variantLabel}]` : ''}`}>
+                                <p className="text-text-main font-black text-sm uppercase truncate tracking-tight flex items-center gap-2" title={`${item.name} ${item.variantLabel ? `[${item.variantLabel}]` : ''}`}>
                                     {item.name}
-                                    {item.variantLabel && <span className="text-primary ml-1.5 opacity-80">[{item.variantLabel}]</span>}
+                                    {item.variantLabel && <span className="text-primary text-[10px] opacity-80 bg-primary/10 px-1.5 py-0.5 rounded border border-primary/10">[{item.variantLabel}]</span>}
                                 </p>
-                                <p className="text-text-muted text-[8px] font-black uppercase tracking-widest mt-0.5 truncate">{item.category}</p>
-                                <div className="flex flex-col gap-1 mt-2">
-                                    <div className="flex items-center gap-3">
-                                        <span className="text-primary font-black text-[10px]">Rev: {item.revenue.toFixed(2)}</span>
-                                        <span className={`font-black text-[10px] ${item.profit >= 0 ? 'text-green-500' : 'text-red-500'}`}>
-                                            Profit: {item.profit.toFixed(2)} ({item.revenue > 0 ? ((item.profit / item.revenue) * 100).toFixed(2) : 0}%)
+                                <p className="text-text-muted text-[8px] font-black uppercase tracking-widest mt-0.5 truncate bg-dark/20 px-2 py-0.5 rounded w-fit border border-border-subtle">{item.category}</p>
+                                <div className="flex flex-col gap-2 mt-3">
+                                    <div className="flex items-center justify-between">
+                                        <div className="flex flex-col">
+                                            <span className="text-text-muted text-[7px] uppercase font-black tracking-widest leading-none">Yield (Revenue)</span>
+                                            <span className="text-primary font-black text-xs tracking-tight">{item.revenue.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
+                                        </div>
+                                        <div className="flex flex-col items-end">
+                                            <span className="text-text-muted text-[7px] uppercase font-black tracking-widest leading-none">Efficiency (Profit)</span>
+                                            <span className={`font-black text-xs tracking-tight ${item.profit >= 0 ? 'text-green-500' : 'text-red-500'}`}>
+                                                {item.profit >= 0 ? '+' : ''}{item.profit.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                                            </span>
+                                        </div>
+                                    </div>
+                                    <div className="flex items-center justify-between pt-2 border-t border-border-subtle/40">
+                                        <span className="text-text-muted font-bold text-[8px] uppercase tracking-widest px-2 py-1 bg-dark border border-border-subtle rounded-lg">
+                                            {item.sold} Units Moved
+                                        </span>
+                                        <span className={`text-[8px] font-black uppercase tracking-widest ${item.profit >= 0 ? 'text-green-500/80' : 'text-red-500/80'}`}>
+                                            {item.revenue > 0 ? ((item.profit / item.revenue) * 100).toFixed(1) : 0}% Margin
                                         </span>
                                     </div>
-                                    <span className="text-text-muted font-bold text-[8px] uppercase tracking-widest px-1.5 py-0.5 bg-dark border border-border-subtle rounded-md w-fit">
-                                        {item.sold} Units Sold
-                                    </span>
                                 </div>
                             </div>
                         </div>
-                    ))}
+                        ))}
+                    </div>
                 </div>
             </div>
         </div>
@@ -1381,16 +1499,17 @@ function StatCard({ label, value, trend, trendUp, icon, bgIcon }: any) {
 
 function CategoryProgress({ label, percent, color }: any) {
     const isPrimary = color === 'primary';
+    const isSecondary = color === 'secondary';
 
     return (
         <div className="group/prog">
             <div className="flex justify-between items-end mb-3">
                 <span className="text-[10px] font-black text-text-muted uppercase tracking-[0.2em] group-hover/prog:text-text-main transition-colors">{label}</span>
-                <span className={`text-xs font-black tracking-tighter ${isPrimary ? 'text-primary' : 'text-text-main/60'}`}>{percent.toFixed(2)}%</span>
+                <span className={`text-xs font-black tracking-tighter ${isPrimary ? 'text-primary' : isSecondary ? 'text-secondary' : 'text-text-main/60'}`}>{percent.toFixed(2)}%</span>
             </div>
             <div className="w-full h-2.5 bg-dark/40 border border-border-subtle rounded-full overflow-hidden p-[2px]">
                 <div
-                    className={`h-full rounded-full transition-all duration-1000 ease-out ${isPrimary ? 'bg-primary shadow-[0_0_15px_rgba(212,175,55,0.4)]' : 'bg-surface-lighter group-hover/prog:bg-surface-lighter/80'}`}
+                    className={`h-full rounded-full transition-all duration-1000 ease-out ${isPrimary ? 'bg-primary shadow-[0_0_15px_rgba(212,175,55,0.4)]' : isSecondary ? 'bg-secondary shadow-[0_0_15px_rgba(14,165,233,0.4)]' : 'bg-surface-lighter group-hover/prog:bg-surface-lighter/80'}`}
                     style={{ width: `${percent}%` }}
                 >
                     <div className="w-full h-full bg-gradient-to-r from-transparent to-text-main/20"></div>
@@ -1411,9 +1530,13 @@ function TopItemRow({ name, variantLabel, category, price, sold, revenue, profit
                         <div className="absolute inset-0 bg-primary/5 opacity-0 group-hover:opacity-100 transition-opacity"></div>
                     </div>
                     <div className="flex flex-col min-w-0 overflow-hidden">
-                        <p className="font-black text-text-main text-sm uppercase tracking-tight group-hover:text-primary transition-colors truncate" title={`${name} ${variantLabel ? `[${variantLabel}]` : ''}`}>{name}</p>
+                        <p className="font-black text-text-main text-sm uppercase tracking-tight group-hover:text-primary transition-colors truncate" title={`${name} ${variantLabel ? `[${variantLabel}]` : ''}`}>
+                            {name}
+                        </p>
                         {variantLabel && (
-                            <p className="text-[10px] font-bold text-primary/70 uppercase tracking-widest mt-0.5 truncate">{variantLabel}</p>
+                            <p className="text-[10px] font-bold text-primary/70 uppercase tracking-widest mt-0.5 truncate bg-primary/5 px-2 py-0.5 rounded-md w-fit border border-primary/10">
+                                {variantLabel}
+                            </p>
                         )}
                     </div>
                 </div>

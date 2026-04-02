@@ -18,10 +18,15 @@ router.get('/orders/next-number', async (req, res) => {
     }
 });
 
-// GET: All Local Orders
+// GET: All Local Orders with Filters
 router.get('/orders', async (req, res) => {
     try {
-        const orders = await OrderService.getAllOrders();
+        const { branchId, businessDate, limit } = req.query;
+        const orders = await OrderService.getAllOrders({ 
+            branchId, 
+            businessDate, 
+            limit: limit ? parseInt(limit) : 100 
+        });
         res.json({ success: true, data: orders });
     } catch (err) {
         res.status(500).json({ success: false, error: err.message });
@@ -37,6 +42,15 @@ router.post('/orders', async (req, res) => {
         }
 
         const result = await OrderService.saveOrder(orderData);
+        res.json({ success: true, result });
+    } catch (err) {
+        res.status(500).json({ success: false, error: err.message });
+    }
+});
+
+router.patch('/orders/:id', async (req, res) => {
+    try {
+        const result = await OrderService.patchOrder(req.params.id, req.body);
         res.json({ success: true, result });
     } catch (err) {
         res.status(500).json({ success: false, error: err.message });
@@ -96,6 +110,15 @@ router.post('/sync/done', async (req, res) => {
         const { syncId } = req.body;
         await OrderService.markAsSynced(syncId);
         res.json({ success: true });
+    } catch (err) {
+        res.status(500).json({ success: false, error: err.message });
+    }
+});
+
+router.post('/sync/purge', async (req, res) => {
+    try {
+        const result = await OrderService.purgeSyncedOrders();
+        res.json({ success: true, ...result });
     } catch (err) {
         res.status(500).json({ success: false, error: err.message });
     }

@@ -1,4 +1,5 @@
 rules_version = '2';
+
 service cloud.firestore {
   match /databases/{database}/documents {
     
@@ -20,6 +21,12 @@ service cloud.firestore {
              (adminData.isDeveloper == true || adminData.isdeveloper == true);
     }
 
+    // Check if the user is a Super Admin
+    function isSuperAdmin() {
+      return isAdmin() && 
+             get(/databases/$(database)/documents/admins/$(request.auth.token.email.lower())).data.role.lower() == 'superadmin';
+    }
+
     // Check if the user owns the document (Customer)
     function isOwner(userId) {
       return request.auth != null && request.auth.uid == userId;
@@ -27,11 +34,13 @@ service cloud.firestore {
 
 
     // --- 1. MASTER ADMIN OVERRIDE ---
-    // Admins get access to most things, but plan/security is restricted to Developers
     match /{document=**} {
+      // Super admins bypass all restrictions
+      allow read, write: if isSuperAdmin();
+      
+      // Standard admins can read/write most things except for sensitive categories
       allow read, write: if isAdmin() && 
-                         !request.path.segments().hasAll(['settings', 'plan']) &&
-                         !request.path.segments().hasAll(['settings', 'security']);
+                         !request.path.segments().hasAny(['plan', 'security']);
     }
 
     // --- 2. PUBLIC / CUSTOMER APP COLLECTIONS ---
@@ -96,6 +105,10 @@ service cloud.firestore {
       // Plan Security: READ only for check, WRITE locked for all (Console only)
       allow read: if docId == 'plan' && request.auth != null;
       allow write: if docId == 'plan' && isDeveloper();
+
+      // Security Settings (Maintenance PIN): Superadmin only
+      allow read, write: if docId == 'security' && isAdmin() && 
+                         get(/databases/$(database)/documents/admins/$(request.auth.token.email.lower())).data.role.lower() == 'superadmin';
 
       // Branding & Other Settings: Public read, Admin write
       allow read: if docId != 'security' && docId != 'plan';

@@ -1,21 +1,10 @@
 import { useState, useEffect } from 'react';
 import { db } from '../firebase';
-import { doc, getDoc, setDoc, serverTimestamp } from 'firebase/firestore';
-import { Save, ShieldCheck, Info, AlertCircle, CheckCircle2, ChevronRight } from 'lucide-react';
+import { doc, getDoc, setDoc, serverTimestamp, collection, getDocs } from 'firebase/firestore';
+import { Save, ShieldCheck, Info, AlertCircle, CheckCircle2, ChevronRight, Store, Percent, CheckSquare } from 'lucide-react';
 import { useConfig } from '../context/ConfigContext';
-import TaxComplianceSettings from '../components/settings/TaxComplianceSettings';
-
-interface TaxConfig {
-    authority: 'FBR' | 'PRA' | 'NONE';
-    posId: string;
-    licenseKey: string;
-    sandboxUrl: string;
-    productionUrl: string;
-    environment: 'sandbox' | 'production';
-    ntn: string;
-    strn: string;
-    autoSync: boolean;
-}
+import TaxComplianceSettings, { type TaxConfig } from '../components/settings/TaxComplianceSettings';
+import type { Branch } from '../types/branch';
 
 const INITIAL_TAX_CONFIG: TaxConfig = {
     authority: 'NONE',
@@ -26,13 +15,18 @@ const INITIAL_TAX_CONFIG: TaxConfig = {
     environment: 'sandbox',
     ntn: '',
     strn: '',
-    autoSync: false
+    autoSync: false,
+    applyGlobally: true,
+    applicableBranches: [],
+    taxEnabled: true,
+    taxPercentage: 5
 };
 
 export default function TaxManagement() {
     const { features: globalFeatures } = useConfig();
     const [features, setFeatures] = useState(globalFeatures);
     const [config, setConfig] = useState<TaxConfig>(INITIAL_TAX_CONFIG);
+    const [branches, setBranches] = useState<Branch[]>([]);
     const [loading, setLoading] = useState(true);
     const [saving, setSaving] = useState(false);
     const [message, setMessage] = useState<{ text: string, type: 'success' | 'error' | '' }>({ text: '', type: '' });
@@ -42,20 +36,30 @@ export default function TaxManagement() {
     }, [globalFeatures]);
 
     useEffect(() => {
-        const fetchConfig = async () => {
+        const fetchInitialData = async () => {
             try {
+                // Fetch config
                 const docRef = doc(db, 'settings', 'restaurant');
                 const docSnap = await getDoc(docRef);
+                
+                // Fetch branches
+                const bSnap = await getDocs(collection(db, 'branches'));
+                const branchesList = bSnap.docs.map(d => ({ id: d.id, ...d.data() } as Branch));
+                setBranches(branchesList);
+
                 if (docSnap.exists() && docSnap.data().taxConfig) {
-                    setConfig(docSnap.data().taxConfig);
+                    setConfig({
+                        ...INITIAL_TAX_CONFIG,
+                        ...docSnap.data().taxConfig
+                    });
                 }
             } catch (err) {
-                console.error("Error fetching tax config:", err);
+                console.error("Error fetching tax settings:", err);
             } finally {
                 setLoading(false);
             }
         };
-        fetchConfig();
+        fetchInitialData();
     }, []);
 
     const handleSave = async () => {
@@ -230,9 +234,107 @@ export default function TaxManagement() {
                     <div className={`relative group overflow-hidden rounded-2xl border border-border-subtle bg-surface p-6 md:p-8 shadow-sm transition-all duration-700 ${!features.taxIntegration ? 'opacity-30 pointer-events-none grayscale' : ''}`}>
                         <div className="relative z-10">
                             <div className="mb-6 pb-4 border-b border-white/5">
-                                <h2 className="text-sm md:text-base font-black text-text-main uppercase tracking-tight">Technical Configuration</h2>
+                                <h2 className="text-sm md:text-base font-black text-text-main uppercase tracking-tight">Basic Tax Setup</h2>
                                 <p className="text-[10px] text-text-muted font-medium mt-1 leading-relaxed opacity-50 uppercase tracking-widest">
-                                    Configure restaurant connection parameters. Ensure registrations match official details.
+                                    Configure invoice tax percentages and features.
+                                </p>
+                            </div>
+
+                            <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-8 bg-surface-light/30 p-5 rounded-2xl border border-border-subtle">
+                                <div className="space-y-4">
+                                    <label className="text-[10px] font-black text-text-muted uppercase tracking-widest pl-1">Primary Tax (%)</label>
+                                    <div className="relative">
+                                        <div className="absolute inset-y-0 left-4 flex items-center pointer-events-none">
+                                            <Percent className="text-primary size-4" />
+                                        </div>
+                                        <input
+                                            type="number"
+                                            value={config.taxPercentage ?? 0}
+                                            onChange={(e) => setConfig({ ...config, taxPercentage: parseFloat(e.target.value) || 0 })}
+                                            className="w-full bg-surface border border-border-subtle rounded-xl py-3 pl-11 pr-4 text-text-main focus:border-primary outline-none transition-all font-bold text-sm"
+                                        />
+                                    </div>
+                                    <label className="flex items-center gap-3 cursor-pointer pt-2">
+                                        <div className="relative inline-flex items-center">
+                                            <input
+                                                type="checkbox"
+                                                checked={config.taxEnabled}
+                                                onChange={(e) => setConfig({ ...config, taxEnabled: e.target.checked })}
+                                                className="sr-only peer"
+                                            />
+                                            <div className="w-9 h-5 bg-surface border border-border-subtle rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-primary shadow-inner"></div>
+                                        </div>
+                                        <span className="text-[10px] font-black text-text-main uppercase tracking-widest">Apply Tax on Orders</span>
+                                    </label>
+                                </div>
+
+                                <div className="space-y-4">
+                                    <label className="text-[10px] font-black text-text-muted uppercase tracking-widest pl-1 border-b border-border-subtle pb-2 block mb-3">Branch Application Strategy</label>
+                                    
+                                    <div className="flex bg-surface rounded-xl p-1 border border-border-subtle">
+                                        <button
+                                            autoFocus={false}
+                                            type="button"
+                                            onClick={() => setConfig({ ...config, applyGlobally: true })}
+                                            className={`flex-1 py-2 text-[9px] font-black uppercase tracking-widest rounded-lg transition-all ${
+                                                config.applyGlobally ? 'bg-primary text-black shadow-sm' : 'text-text-muted hover:text-text-main'
+                                            }`}
+                                        >
+                                            All Branches
+                                        </button>
+                                        <button
+                                            autoFocus={false}
+                                            type="button"
+                                            onClick={() => setConfig({ ...config, applyGlobally: false })}
+                                            className={`flex-1 py-2 text-[9px] font-black uppercase tracking-widest rounded-lg transition-all ${
+                                                !config.applyGlobally ? 'bg-primary text-black shadow-sm' : 'text-text-muted hover:text-text-main'
+                                            }`}
+                                        >
+                                            Specific Branches
+                                        </button>
+                                    </div>
+
+                                    {!config.applyGlobally && (
+                                        <div className="mt-4 space-y-2 max-h-40 overflow-y-auto pr-2 custom-scrollbar">
+                                            {branches.map(branch => {
+                                                const isSelected = config.applicableBranches?.includes(branch.id);
+                                                return (
+                                                    <label key={branch.id} className={`flex items-center gap-3 p-3 rounded-xl border cursor-pointer transition-all ${isSelected ? 'bg-primary/5 border-primary/30' : 'bg-surface hover:bg-surface-lighter border-border-subtle'}`}>
+                                                        <div className={`size-4 rounded border flex items-center justify-center transition-colors ${isSelected ? 'bg-primary border-primary text-black' : 'border-text-muted/30'}`}>
+                                                            {isSelected && <CheckSquare size={12} />}
+                                                        </div>
+                                                        <div className="flex items-center gap-2">
+                                                            <Store size={12} className={isSelected ? 'text-primary' : 'text-text-muted'} />
+                                                            <span className={`text-[10px] font-bold uppercase tracking-widest ${isSelected ? 'text-text-main' : 'text-text-muted'}`}>
+                                                                {branch.name}
+                                                            </span>
+                                                        </div>
+                                                        <input
+                                                            type="checkbox"
+                                                            checked={isSelected}
+                                                            onChange={(e) => {
+                                                                const newBranches = e.target.checked 
+                                                                    ? [...(config.applicableBranches || []), branch.id]
+                                                                    : (config.applicableBranches || []).filter(id => id !== branch.id);
+                                                                setConfig({ ...config, applicableBranches: newBranches });
+                                                            }}
+                                                            className="sr-only"
+                                                        />
+                                                    </label>
+                                                );
+                                            })}
+                                            {branches.length === 0 && (
+                                                <p className="text-[10px] text-text-muted italic">No branches found.</p>
+                                            )}
+                                        </div>
+                                    )}
+                                </div>
+                            </div>
+
+                            <div className="mb-6 pb-4 border-b border-white/5 pt-4">
+                                <h2 className="text-sm md:text-base font-black text-text-main uppercase tracking-tight">Authority Integration</h2>
+                                <p className="text-[10px] text-text-muted font-medium mt-1 leading-relaxed opacity-50 uppercase tracking-widest">
+                                    Configure REST APIs, tokens and reporting logic for the selected branches.
                                 </p>
                             </div>
 

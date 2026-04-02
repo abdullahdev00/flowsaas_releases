@@ -183,7 +183,7 @@ export default function OrderReceipts({ order, settings, receiptSettings, printT
                                     </div>
                                     <div className="flex justify-between">
                                         <span style={getTypoStyle('modern', 'orderInfo')}>Receipt No.:</span>
-                                        <span style={getTypoStyle('modern', 'orderInfo')} className="tracking-tight">{orderNumber}-{formattedDate.split(',')[0].replace(/\//g, '-')}</span>
+                                        <span style={getTypoStyle('modern', 'orderInfo')} className="tracking-tight">{orderNumber ? orderNumber.toString().split('-').pop()?.padStart(3, '0') : '000'}</span>
                                     </div>
                                 </div>
                             )}
@@ -325,7 +325,7 @@ export default function OrderReceipts({ order, settings, receiptSettings, printT
 
                                 {s.showOrderNumber && (
                                     <div className="border-t-2 border-b-2 border-black my-2 py-1 flex items-center justify-center">
-                                        <span style={getTypoStyle('classic', 'orderNumber')} className="leading-none">#{orderNumber ? orderNumber.toString().padStart(3, '0') : '000'}</span>
+                                        <span style={getTypoStyle('classic', 'orderNumber')} className="leading-none">#{orderNumber ? orderNumber.toString().split('-').pop()?.padStart(3, '0') : '000'}</span>
                                     </div>
                                 )}
 
@@ -525,7 +525,7 @@ export default function OrderReceipts({ order, settings, receiptSettings, printT
                             {deliveryMethod?.replace('_', ' ')}
                             {order.tableNumber ? ` (T${order.tableNumber})` : ''}
                         </span>
-                        <span style={getTypoStyle('kot', 'orderNumber')} className="tracking-tighter">#{orderNumber ? orderNumber.toString().padStart(3, '0') : id.slice(-6).toUpperCase()}</span>
+                        <span style={getTypoStyle('kot', 'orderNumber')} className="tracking-tighter">#{orderNumber ? orderNumber.toString().split('-').pop()?.padStart(3, '0') : id.slice(-6).toUpperCase()}</span>
                     </div>
 
                     <div className="flex justify-between items-center mb-2 px-1 text-black">

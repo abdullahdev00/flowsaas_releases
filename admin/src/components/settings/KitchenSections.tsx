@@ -8,6 +8,7 @@ import {
     deleteDoc,
     doc,
     query,
+    where,
     orderBy,
     serverTimestamp
 } from 'firebase/firestore';
@@ -25,10 +26,11 @@ interface KitchenSection {
     categories: string[];
     targetPrepTime: number; // in minutes
     order: number;
+    branchId?: string; // Optional for global, required for branch-specific
     createdAt?: any;
 }
 
-export default function KitchenSections() {
+export default function KitchenSections({ branchId }: { branchId?: string }) {
     const [sections, setSections] = useState<KitchenSection[]>([]);
     const [categories, setCategories] = useState<Category[]>([]);
     const [loading, setLoading] = useState(true);
@@ -45,12 +47,42 @@ export default function KitchenSections() {
     });
 
     useEffect(() => {
-        const qSections = query(collection(db, 'kitchen_sections'), orderBy('order', 'asc'));
+        setLoading(true);
+        // Filter sections by branchId if provided and not 'all'
+        let qSections;
+        if (branchId && branchId !== 'all') {
+            qSections = query(
+                collection(db, 'kitchen_sections'), 
+                where('branchId', '==', branchId),
+                orderBy('order', 'asc')
+            );
+        } else {
+            // Fallback to legacy global sections or show all? 
+            // In a multi-tenant setup, there might not be "global" sections if everything is branch-based.
+            // For now, if no branchId, show sections where branchId is null or missing.
+            qSections = query(
+                collection(db, 'kitchen_sections'),
+                orderBy('order', 'asc')
+            );
+        }
+
         const qCategories = query(collection(db, 'categories'), orderBy('order', 'asc'));
 
         const unsubSections = onSnapshot(qSections, (snapshot) => {
-            const data = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() })) as KitchenSection[];
+            let data = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() })) as KitchenSection[];
+            
+            // If we are in "Global" mode but things have branch IDs, we might want to filter them out 
+            // OR if we are in Legacy mode, just show everything.
+            // The 'where' clause above handles the branch-specific case.
+            // For the global case, if a restaurant is totally branch-based, the global list might be empty.
+            if (!branchId || branchId === 'all') {
+                data = data.filter(s => !s.branchId || s.branchId === 'all');
+            }
+
             setSections(data);
+            setLoading(false);
+        }, (err) => {
+            console.error("Error listening to sections:", err);
             setLoading(false);
         });
 
@@ -63,7 +95,7 @@ export default function KitchenSections() {
             unsubSections();
             unsubCategories();
         };
-    }, []);
+    }, [branchId]);
 
     const handleSaveSection = async () => {
         if (!newSection.name.trim()) return;
@@ -74,13 +106,15 @@ export default function KitchenSections() {
                     name: newSection.name,
                     categories: newSection.categories,
                     targetPrepTime: newSection.targetPrepTime,
-                    updatedAt: serverTimestamp()
+                    updatedAt: serverTimestamp(),
+                    branchId: branchId || 'all'
                 });
             } else {
                 await addDoc(collection(db, 'kitchen_sections'), {
                     ...newSection,
                     order: sections.length,
-                    createdAt: serverTimestamp()
+                    createdAt: serverTimestamp(),
+                    branchId: branchId || 'all'
                 });
             }
             setIsAdding(false);

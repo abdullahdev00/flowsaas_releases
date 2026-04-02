@@ -63,31 +63,35 @@ export default function BottomNav() {
                 <div className={`bg-surface/95 backdrop-blur-xl border border-white/10 rounded-[2rem] shadow-2xl transition-all duration-300 px-6 py-3`}>
                     {isSearchMode ? (
                         /* Search Bar Mode */
-                        <div className="flex items-center gap-2">
-                            <Search size={18} className="text-primary shrink-0" />
-                            <input
-                                ref={inputRef}
-                                type="text"
-                                value={searchValue}
-                                onChange={(e) => handleSearchChange(e.target.value)}
-                                onKeyDown={handleKeyDown}
-                                placeholder="Search menu items..."
-                                className="flex-1 bg-transparent text-white text-sm font-medium outline-none placeholder:text-muted/60 py-2"
-                            />
-                            {searchValue.trim() && (
+                        <div className="flex items-center gap-3 w-full bg-black/40 rounded-2xl border border-white/5 p-1 transition-all animate-in zoom-in-95 duration-300">
+                            <div className="flex items-center gap-3 flex-1 pl-4">
+                                <Search size={14} className="text-primary shrink-0 opacity-70" />
+                                <input
+                                    ref={inputRef}
+                                    type="text"
+                                    value={searchValue}
+                                    onChange={(e) => handleSearchChange(e.target.value)}
+                                    onKeyDown={handleKeyDown}
+                                    placeholder="SEARCH SIGNATURE..."
+                                    className="flex-1 bg-transparent text-white text-[10px] font-black outline-none placeholder:text-muted/20 uppercase tracking-[0.2em] italic py-3"
+                                />
+                            </div>
+                            <div className="flex items-center gap-1.5 pr-1">
+                                {searchValue.trim() && (
+                                    <button
+                                        onClick={handleSearchSubmit}
+                                        className="flex items-center justify-center size-9 rounded-xl bg-primary text-black shrink-0 active:scale-90 transition-all cursor-pointer shadow-lg shadow-primary/20"
+                                    >
+                                        <ArrowRight size={16} strokeWidth={3} />
+                                    </button>
+                                )}
                                 <button
-                                    onClick={handleSearchSubmit}
-                                    className="flex items-center justify-center size-9 rounded-full bg-primary text-black shrink-0 active:scale-90 transition-all cursor-pointer"
+                                    onClick={() => { setIsSearchMode(false); setSearchValue(''); }}
+                                    className="flex items-center justify-center size-9 rounded-xl bg-white/5 text-muted shrink-0 hover:text-white active:scale-90 transition-all cursor-pointer border border-white/5"
                                 >
-                                    <ArrowRight size={16} />
+                                    <X size={16} />
                                 </button>
-                            )}
-                            <button
-                                onClick={() => { setIsSearchMode(false); setSearchValue(''); }}
-                                className="flex items-center justify-center size-9 rounded-full bg-white/10 text-muted shrink-0 hover:text-white active:scale-90 transition-all cursor-pointer"
-                            >
-                                <X size={16} />
-                            </button>
+                            </div>
                         </div>
                     ) : (
                         /* Normal Nav Mode */

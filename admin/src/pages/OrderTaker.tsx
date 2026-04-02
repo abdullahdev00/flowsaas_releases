@@ -120,7 +120,6 @@ export default function OrderTaker() {
     const allOrders = useOrderStore(state => state.orders);
     const sync = useOrderStore(state => state.sync);
     const unsync = useOrderStore(state => state.unsync);
-    const pulseHours = useOrderStore(state => state.pulseHours);
     const currentResetTimestamp = useOrderStore(state => state.currentResetTimestamp);
 
     const [showActiveOrdersModal, setShowActiveOrdersModal] = useState(false);
@@ -204,17 +203,21 @@ export default function OrderTaker() {
 
     // Auto-sync active order types with staff permissions by default
     useEffect(() => {
-        if (deliveryMethodAccess && deliveryMethodAccess.length > 0) {
+        const defaultAll = ['dine_in', 'pickup', 'delivery', 'kiosk'];
+        const isSuper = role === 'superadmin' || role === 'admin';
+        
+        setStationConfig(prev => {
             // Only auto-initialize if it's currently at the hardcoded default ['dine_in']
-            // and the staff has more or different permissions
-            setStationConfig(prev => {
-                if (prev.activeOrderTypes.length === 1 && prev.activeOrderTypes[0] === 'dine_in') {
+            if (prev.activeOrderTypes.length === 1 && prev.activeOrderTypes[0] === 'dine_in') {
+                if (isSuper || !deliveryMethodAccess || deliveryMethodAccess.length === 0) {
+                    return { ...prev, activeOrderTypes: defaultAll };
+                } else {
                     return { ...prev, activeOrderTypes: deliveryMethodAccess };
                 }
-                return prev;
-            });
-        }
-    }, [deliveryMethodAccess]);
+            }
+            return prev;
+        });
+    }, [deliveryMethodAccess, role]);
 
     const [manualAdjustments, setManualAdjustments] = useState<{
         tax: number | null,
@@ -450,7 +453,8 @@ export default function OrderTaker() {
     const activeOrders = useMemo(() => {
         if (!stationConfig.fetchActiveOrders || !stationConfig.activeOrderTypes) return [];
 
-        const allowedTypes = (role === 'superadmin' || !deliveryMethodAccess)
+        const isSuper = role === 'superadmin' || role === 'admin';
+        const allowedTypes = (isSuper || !deliveryMethodAccess || deliveryMethodAccess.length === 0)
             ? stationConfig.activeOrderTypes
             : stationConfig.activeOrderTypes.filter(type => deliveryMethodAccess.includes(type));
 
@@ -458,9 +462,15 @@ export default function OrderTaker() {
             const badStatuses = ['cancelled', 'rejected', 'returned', 'returned_to_kitchen'];
             if (badStatuses.includes(o.status)) return false;
 
+            // Show if it's NOT completed OR if it's completed but unpaid (ledger/credit)
             const matchesStatus = o.status !== 'completed' || o.paymentStatus === 'unpaid';
-            const matchesType = allowedTypes.includes(o.deliveryMethod);
-            return matchesStatus && matchesType;
+            
+            // Branch Check (Critical for Modal consistency)
+            const matchesBranch = !activeBranchId || activeBranchId === 'all' || o.branchId === activeBranchId;
+            
+            const matchesType = allowedTypes.includes(o.deliveryMethod || 'dine_in');
+            
+            return matchesStatus && matchesType && matchesBranch;
         }).sort((a: any, b: any) => {
             // Prioritize provisional (offline) orders at the top
             if (a.isProvisional && !b.isProvisional) return -1;
@@ -763,9 +773,9 @@ export default function OrderTaker() {
             deliveryMethodAccess: deliveryMethodAccess || [],
             activeBranchId,
             businessDate: globalSettings?.businessDate
-        });
+        }); // FORCE Business Date pulse for POS terminal consistency
         return () => unsync('order-taker');
-    }, [user, role, permissions, categoryAccess, deliveryMethodAccess, sync, unsync, pulseHours, activeBranchId, globalSettings?.businessDate]);
+    }, [user, role, permissions, categoryAccess, deliveryMethodAccess, sync, unsync, activeBranchId, globalSettings?.businessDate]);
 
     // 🌐 Staff Sync Logic
     useEffect(() => {
@@ -1449,16 +1459,47 @@ export default function OrderTaker() {
                     return `${sId}-${localCount}`;
                 }
                 try {
-                    const counterRef = doc(db, 'settings', 'counters');
+                    // Use branch-specific counter if branchId is available
+                    const counterPath = activeBranchId && activeBranchId !== 'all' 
+                        ? ['branch_counters', activeBranchId] 
+                        : ['settings', 'counters'];
+                    
+
+                    if (isLocalFirst && isServerOnline) {
+                        try {
+                            const params = new URLSearchParams();
+                            if (activeBranchId && activeBranchId !== 'all') {
+                                params.append('branchId', activeBranchId);
+                            }
+                            const res = await fetch(`http://${localServerIp}:3001/api/orders/next-number?${params.toString()}`);
+                            if (res.ok) {
+                                const data = await res.json();
+                                return data.nextNumber.toString();
+                            }
+                        } catch { }
+                    }
+
+                    const counterRef = doc(db, counterPath[0], counterPath[1]);
+                    
                     return await runTransaction(db, async (t) => {
                         const snap = await t.get(counterRef);
-                        let n = 1; if (snap.exists()) n = (snap.data().lastOrderNumber || 0) + 1;
-                        t.set(counterRef, { lastOrderNumber: n }, { merge: true });
+                        let n = 1; 
+                        if (snap.exists()) {
+                            n = (snap.data().lastOrderNumber || 0) + 1;
+                        }
+                        t.set(counterRef, { 
+                            lastOrderNumber: n,
+                            updatedAt: serverTimestamp() 
+                        }, { merge: true });
                         return n.toString();
                     });
                 } catch (err) {
-                    const localCount = parseInt(localStorage.getItem('pos_local_counter') || '0') + 1;
-                    localStorage.setItem('pos_local_counter', localCount.toString());
+                    console.error("Counter Transaction Failed:", err);
+                    const branchIdForLocal = (activeBranchId && activeBranchId !== 'all') ? activeBranchId : 'global';
+                    const localKey = `pos_local_counter_${branchIdForLocal}`;
+                    const localCount = parseInt(localStorage.getItem(localKey) || '0') + 1;
+                    localStorage.setItem(localKey, localCount.toString());
+                    const sId = stationId || 'POS';
                     return `${sId}-${localCount}`;
                 }
             };
@@ -1506,7 +1547,9 @@ export default function OrderTaker() {
                         deductedQuantity: i.deductedQuantity || oldQty,
                         isServed: finalIsServed,
                         servedQuantity: alreadyServed,
-                        subItems: i.subItems || null
+                        subItems: i.subItems ? JSON.parse(JSON.stringify(i.subItems)) : null,
+                        items: i.items ? JSON.parse(JSON.stringify(i.items)) : null,
+                        selectedSelections: i.selectedSelections ? JSON.parse(JSON.stringify(i.selectedSelections)) : null
                     };
                 }),
                 categories: Array.from(new Set(cart.map(i => i.category).filter(Boolean))),
@@ -1575,14 +1618,27 @@ export default function OrderTaker() {
                     source: 'local_pos',
                     processedBy: staff,
                     isProvisional: true, // Mark as local/offline
-                    createdAt: new Date().toISOString(),
+                    createdAt: editingOrderId && originalOrder && originalOrder.createdAt 
+                        ? (typeof originalOrder.createdAt === 'string' ? originalOrder.createdAt : (originalOrder.createdAt.toDate ? originalOrder.createdAt.toDate().toISOString() : new Date((originalOrder.createdAt.seconds || Date.now() / 1000) * 1000).toISOString()))
+                        : new Date().toISOString(),
                     updatedAt: new Date().toISOString(),
-                    timeline: [{
-                        action: 'order_placed',
-                        value: 'pending',
-                        at: new Date().toISOString(),
-                        user: { uid: staff.uid, name: staff.name, email: user?.email || '', role: role || 'staff' }
-                    }]
+                    timeline: editingOrderId && originalOrder
+                        ? [
+                            ...(Array.isArray(originalOrder.timeline) ? originalOrder.timeline : []),
+                            {
+                                action: 'order_updated',
+                                value: 'Order Modified',
+                                at: new Date().toISOString(),
+                                user: { uid: staff.uid, name: staff.name, email: user?.email || '', role: role || 'staff' },
+                                note: tempStatus && tempStatus !== originalOrder.status ? `Status changed to ${tempStatus}` : 'Updated via Local POS'
+                            }
+                        ]
+                        : [{
+                            action: 'order_placed',
+                            value: 'pending',
+                            at: new Date().toISOString(),
+                            user: { uid: staff.uid, name: staff.name, email: user?.email || '', role: role || 'staff' }
+                        }]
                 };
 
                 const tryBrowserFallback = async () => {
@@ -2227,6 +2283,15 @@ export default function OrderTaker() {
     const finishCustomization = useCallback(() => {
         if (!customizingItem) return;
         
+        if (customizingItem.isCustomizable && (!customizingItem.subItems || customizingItem.subItems.length === 0)) {
+            addNotification({
+                title: 'Empty Customization',
+                message: 'Please add at least 1 item to finish.',
+                type: 'warning'
+            });
+            return;
+        }
+
         const getCartItemKey = (i: any) => {
             const base = `${i.id}-${i.selectedVariant?.id || 'base'}-${i.selectedFlavor?.id || 'base'}`;
             if (i.subItems && i.subItems.length > 0) {

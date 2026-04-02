@@ -24,15 +24,113 @@ if (ipcMain) {
 
     ipcMain.handle('get-local-ip', async () => {
         const interfaces = os.networkInterfaces();
+        const candidates = [];
+        let systemChoice = null;
+
+        // 🏆 Strategy 1: The "Physical Header" Discovery (Windows ONLY)
+        // Find the physical adapter that is currently UP and has the lowest metric.
+        // This explicitly ignores VirtualBox, VMware, and other software-defined adapters.
+        if (process.platform === 'win32') {
+            try {
+                const { execSync } = require('child_process');
+                // 🚀 POWER-UP: Find the interface with the actual Default Gateway (Active Internet/Lan)
+                // This is the single most reliable way to find the "Correct" IP on multi-homed Windows machines.
+                const psCmd = `powershell -Command "$route = Get-NetRoute -DestinationPrefix '0.0.0.0/0' | Sort-Object RouteMetric | Select-Object -First 1; if ($route) { $adapter = Get-NetAdapter -InterfaceIndex $route.InterfaceIndex; $ipInfo = Get-NetIPAddress -InterfaceIndex $route.InterfaceIndex -AddressFamily IPv4 | Select-Object -First 1; if ($ipInfo) { @{ IPAddress = $ipInfo.IPAddress; InterfaceAlias = $adapter.Name } | ConvertTo-Json } else { '' } } else { '' }"`;
+                const output = execSync(psCmd).toString().trim();
+                
+                if (output && output.startsWith('{')) {
+                    const parsed = JSON.parse(output);
+                    const ip = parsed.IPAddress;
+                    const name = parsed.InterfaceAlias;
+                    
+                    if (ip && ip !== '127.0.0.1') {
+                        systemChoice = { address: ip, name: name || 'Physical Adapter' };
+                        console.log(`🎯 Windows Primary Route Detected: ${ip} (${name})`);
+                    }
+                }
+            } catch (e) {
+                console.error('PowerShell Route Discovery failed, falling back to heuristic:', e.message);
+            }
+        }
+
+        console.log('--- Network Interface Heuristic Audit ---');
         for (const name of Object.keys(interfaces)) {
+            // Updated filtering to catch common virtual/cloud/container names
+            // Specifically targeting VirtualBox, VMware, and WSL common names
+            const isVirtual = /virtual|vbox|vmware|pseudo|docker|veth|lo|fallback|ifb|host-only|tap|wsl|vEthernet|hyper-v|loopback|bridge/i.test(name);
+            const isWiFi = /wi-fi|wlan|wireless/i.test(name);
+            const isEthernet = /ethernet/i.test(name) && !isVirtual;
+            
+            // Common physical driver names in the description/name
+            const isPhysicalBrand = /intel|realtek|qualcomm|broadcom|killer|marvell/i.test(name);
+
             for (const iface of interfaces[name]) {
-                // Check for IPv4 and skip internal (localhost)
                 if (iface.family === 'IPv4' && !iface.internal) {
-                    return iface.address;
+                    // ⚠️ ABSOLUTE SKIP FOR VIRTUALBOX/VMWARE COMMON SUBNETS
+                    if (iface.address.startsWith('192.168.56.') || iface.address.startsWith('192.168.99.')) {
+                        console.log(`[NETWORK] Skipping explicitly blacklisted IP: ${iface.address}`);
+                        continue;
+                    }
+
+                    let score = 0;
+                    
+                    if (isWiFi) score += 200;
+                    if (isEthernet) score += 150;
+                    if (isPhysicalBrand) score += 100;
+                    
+                    if (isVirtual) score -= 5000;
+
+                    // Address Range Penalties (Aggressive for common VM ranges)
+                    if (iface.address.startsWith('169.254.')) score -= 20000;   // APIPA (No connection)
+                    if (iface.address.startsWith('172.17.')) score -= 5000;     // Docker Default
+                    
+                    // Penalize Host-Only common ranges (often 10., 172.16-31.)
+                    if (iface.address.startsWith('172.')) {
+                        const octets = iface.address.split('.');
+                        const secondOctet = parseInt(octets[1]);
+                        if (secondOctet >= 16 && secondOctet <= 31) score -= 8000;
+                    }
+
+                    // Penalize default gateway-like host addresses (.1, .254) as they are often virtual host IPs
+                    // UNLESS this was the one picked by PowerShell
+                    if ((iface.address.endsWith('.1') || iface.address.endsWith('.254')) && (!systemChoice || iface.address !== systemChoice.address)) {
+                        score -= 2000;
+                    }
+
+                    // Standard Private Range Bonus (Prefer common home/office subnets)
+                    if (iface.address.startsWith('192.168.')) score += 100;
+                    if (iface.address.startsWith('10.')) score += 50;
+
+                    // MASSIVE Bonus if this matches what systemChoice found (Gateway confirmed)
+                    if (systemChoice && iface.address === systemChoice.address) {
+                        score += 50000;
+                    }
+
+                    console.log(`[${name}] ${iface.address} - Heuristic Score: ${score}`);
+                    candidates.push({ 
+                        address: iface.address, 
+                        score, 
+                        name,
+                        isPrimary: systemChoice && iface.address === systemChoice.address 
+                    });
                 }
             }
         }
-        return '127.0.0.1';
+
+        // Sort candidates and return all
+        if (candidates.length > 0) {
+            candidates.sort((a, b) => b.score - a.score);
+            console.log(`🚀 Found ${candidates.length} network interfaces. Best: ${candidates[0].address}`);
+            return candidates.map(c => ({
+                address: c.address,
+                name: c.name,
+                score: c.score,
+                isPrimary: c.isPrimary
+            }));
+        }
+
+        // Fallback for isolated machines
+        return [{ address: 'localhost', name: 'loopback', score: -1000 }];
     });
 }
 

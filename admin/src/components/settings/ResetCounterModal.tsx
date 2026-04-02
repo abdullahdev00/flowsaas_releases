@@ -8,10 +8,11 @@ interface ResetCounterModalProps {
     onConfirm: (params: { resetCounter: boolean }) => void;
     isLoading: boolean;
     currentCount: number;
+    branchName?: string;
 }
 
 const ResetCounterModal: FC<ResetCounterModalProps> = ({
-    isOpen, onClose, onConfirm, isLoading, currentCount
+    isOpen, onClose, onConfirm, isLoading, currentCount, branchName = 'Global'
 }) => {
     const [mounted, setMounted] = useState(false);
 
@@ -38,8 +39,12 @@ const ResetCounterModal: FC<ResetCounterModalProps> = ({
                         </div>
                         <div>
                             <h2 className="text-2xl font-black text-text-main uppercase tracking-tighter leading-none">Reset Order Sequence</h2>
-                            <p className="text-[10px] text-text-muted font-bold uppercase tracking-widest mt-2">
-                                Current Active Count: <span className="text-red-500">{currentCount}</span>
+                            <p className="text-[10px] text-text-muted font-bold uppercase tracking-widest mt-2 flex items-center justify-center gap-2">
+                                <span>Branch:</span>
+                                <span className="text-red-500 font-black">{branchName}</span>
+                                <span className="text-text-muted/30">|</span>
+                                <span>Current Count:</span>
+                                <span className="text-red-500 font-black">{currentCount}</span>
                             </p>
                         </div>
                     </div>

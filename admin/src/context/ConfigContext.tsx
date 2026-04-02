@@ -17,6 +17,9 @@ export interface Features {
     menuGridMode: boolean;
     taxIntegration: boolean;
     advancedAccounting: boolean;
+    promoSystems: boolean;
+    vipProtocol: boolean;
+    orderCutoff: boolean;
 }
 
 interface ConfigContextType {
@@ -79,6 +82,9 @@ const DEFAULT_FEATURES: Features = {
     menuGridMode: true,
     taxIntegration: false,
     advancedAccounting: true,
+    promoSystems: true,
+    vipProtocol: true,
+    orderCutoff: true,
 };
 
 export function ConfigProvider({ children }: { children: React.ReactNode }) {

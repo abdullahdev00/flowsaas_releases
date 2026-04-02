@@ -2,6 +2,8 @@
 trigger: always_on
 ---
 
+// FOR ANTIGRAVITY: Active Account: muhammadabdulllah505@gmail.com | Active Project: resturant-project-de4ec
+
 **The Rule:** No major feature should be hardcoded as "always on." Every feature must check a toggle from the `clientConfig`.
 
 - **Admin App**: Check `config.features.featureName` before rendering buttons or pages.

@@ -32,6 +32,7 @@ interface Product {
     price: number;
     costPrice: number;
     imageUrl: string;
+    category: string;
     variants?: Variant[];
     flavors?: Flavor[];
 }
@@ -81,12 +82,22 @@ export default function DealModal({ onClose, editingDeal }: DealModalProps) {
 
     const [searchTerm, setSearchTerm] = useState('');
     const [selectedProductForOptions, setSelectedProductForOptions] = useState<Product | null>(null);
-    const [catalogTab, setCatalogTab] = useState<'products' | 'categories'>('products');
+    const [activeCategory, setActiveCategory] = useState<string>('all');
+    const [isSearchMode, setIsSearchMode] = useState(false);
+    const searchInputRef = useRef<HTMLInputElement>(null);
     const { branches, categories } = useMenuStore();
 
-    const filteredProducts = products.filter(p =>
-        p.title.toLowerCase().includes(searchTerm.toLowerCase())
-    );
+    useEffect(() => {
+        if (isSearchMode && searchInputRef.current) {
+            searchInputRef.current.focus();
+        }
+    }, [isSearchMode]);
+
+    const filteredProducts = products.filter(p => {
+        const matchesSearch = p.title.toLowerCase().includes(searchTerm.toLowerCase());
+        const matchesCategory = activeCategory === 'all' || p.category === activeCategory;
+        return matchesSearch && matchesCategory;
+    });
 
     const calculateTotals = (items: any[]) => {
         const originalPrice = items.reduce((total, item) => total + (item.price * item.quantity), 0);
@@ -293,41 +304,93 @@ export default function DealModal({ onClose, editingDeal }: DealModalProps) {
                 <div className="flex-1 overflow-y-auto no-scrollbar p-6 sm:p-8">
                     <form id="deal-form" onSubmit={handleSubmit} className="grid grid-cols-1 lg:grid-cols-12 gap-8 sm:gap-10">
                         {/* Left Column: Product Selection (7 cols) */}
-                        <div className="lg:col-span-7 space-y-8">
-                            {/* Search Section */}
-                            <div className="relative group">
-                                <span className="absolute left-4 top-1/2 -translate-y-1/2 text-text-muted group-focus-within:text-primary transition-colors">
-                                    <Search size={16} />
-                                </span>
-                                <input
-                                    className="w-full bg-surface-light border border-border-subtle rounded-2xl py-3 pl-12 pr-5 text-sm outline-none focus:ring-2 focus:ring-primary/20 transition-all placeholder:text-text-muted"
-                                    placeholder="Search products by name..."
-                                    value={searchTerm}
-                                    onChange={(e) => setSearchTerm(e.target.value)}
-                                />
+                        <div className="lg:col-span-7 space-y-6">
+                            {/* Unified Search & Category Bar */}
+                            <div className="bg-surface-light border border-border-subtle shadow-sm rounded-full relative overflow-hidden group">
+                                <div className="absolute -inset-1 bg-gradient-to-r from-primary/0 via-primary/5 to-primary/0 opacity-0 group-hover:opacity-100 transition-opacity duration-1000 pointer-events-none"></div>
+                                <div className="flex items-center relative z-10 w-full min-h-[44px]">
+                                    {isSearchMode ? (
+                                        <div className="flex-1 flex items-center gap-3 px-4 animate-in slide-in-from-right-4 duration-300">
+                                            <Search size={18} className="text-primary shrink-0" />
+                                            <input
+                                                ref={searchInputRef}
+                                                type="text"
+                                                value={searchTerm}
+                                                onChange={(e) => setSearchTerm(e.target.value)}
+                                                placeholder="Search products..."
+                                                className="flex-1 bg-transparent text-text-main text-sm font-bold outline-none placeholder:text-text-muted/40 uppercase tracking-widest"
+                                            />
+                                            <button
+                                                type="button"
+                                                onClick={() => {
+                                                    setSearchTerm('');
+                                                    setIsSearchMode(false);
+                                                }}
+                                                className="size-8 rounded-full flex items-center justify-center text-text-muted hover:text-text-main hover:bg-surface transition-all cursor-pointer"
+                                            >
+                                                <X size={16} />
+                                            </button>
+                                        </div>
+                                    ) : (
+                                        <div className="flex-1 overflow-hidden">
+                                            <div className="flex flex-nowrap overflow-x-auto no-scrollbar gap-2 items-center py-1 px-2">
+                                                <button
+                                                    type="button"
+                                                    onClick={() => { setActiveCategory('all'); setSearchTerm(''); }}
+                                                    className={`px-5 py-2 rounded-full font-bold text-[10px] md:text-xs transition-all cursor-pointer whitespace-nowrap shrink-0 border uppercase tracking-widest ${activeCategory === 'all' && !searchTerm
+                                                        ? "bg-primary text-black border-primary shadow-[0_0_15px_rgba(212,175,55,0.3)] scale-105"
+                                                        : "bg-surface border-border-subtle text-text-muted hover:border-primary/50 hover:text-primary"
+                                                        }`}
+                                                >
+                                                    All
+                                                </button>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => { setActiveCategory('dynamic_choices'); setSearchTerm(''); }}
+                                                    className={`px-5 py-2 rounded-full font-bold text-[10px] md:text-xs transition-all cursor-pointer whitespace-nowrap shrink-0 border uppercase tracking-widest ${activeCategory === 'dynamic_choices' && !searchTerm
+                                                        ? "bg-amber-500 text-black border-amber-500 shadow-[0_0_15px_rgba(245,158,11,0.3)] scale-105"
+                                                        : "bg-surface border-border-subtle text-text-muted hover:border-primary/50 hover:text-primary"
+                                                        }`}
+                                                >
+                                                    🎁 Dynamic Choices
+                                                </button>
+                                                {categories.map((cat) => (
+                                                    <button
+                                                        key={cat.id}
+                                                        type="button"
+                                                        onClick={() => { setActiveCategory(cat.id); setSearchTerm(''); }}
+                                                        className={`px-5 py-2 rounded-full font-bold text-[10px] md:text-xs transition-all cursor-pointer whitespace-nowrap shrink-0 border uppercase tracking-widest ${activeCategory === cat.id && !searchTerm
+                                                            ? "bg-primary text-black border-primary shadow-[0_0_15px_rgba(212,175,55,0.3)] scale-105"
+                                                            : "bg-surface border-border-subtle text-text-muted hover:border-primary/50 hover:text-primary"
+                                                            }`}
+                                                    >
+                                                        {cat.label}
+                                                    </button>
+                                                ))}
+                                            </div>
+                                        </div>
+                                    )}
+
+                                    <div className="flex items-center ml-1 border-l border-border-subtle/50 pl-1 shrink-0 gap-1 mr-1">
+                                        {!isSearchMode && (
+                                            <button
+                                                type="button"
+                                                onClick={() => setIsSearchMode(true)}
+                                                className="size-10 flex items-center justify-center rounded-full text-text-muted hover:text-primary hover:bg-surface transition-all cursor-pointer"
+                                                title="Search Menu"
+                                            >
+                                                <Search size={18} />
+                                            </button>
+                                        )}
+                                    </div>
+                                </div>
                             </div>
 
                             {/* Catalog Tabs & Grid */}
                             <div className="space-y-4">
-                                <div className="flex items-center justify-between px-1">
-                                    <div className="flex items-center gap-4">
-                                        <button 
-                                            type="button"
-                                            onClick={() => setCatalogTab('products')}
-                                            className={`text-[10px] font-black uppercase tracking-[0.2em] transition-all ${catalogTab === 'products' ? 'text-primary' : 'text-text-muted hover:text-text-main'}`}
-                                        >
-                                            Products
-                                        </button>
-                                        <button 
-                                            type="button"
-                                            onClick={() => setCatalogTab('categories')}
-                                            className={`text-[10px] font-black uppercase tracking-[0.2em] transition-all ${catalogTab === 'categories' ? 'text-primary' : 'text-text-muted hover:text-text-main'}`}
-                                        >
-                                            Categories
-                                        </button>
-                                    </div>
+                                <div className="flex items-center justify-end px-1">
                                     <span className="text-[8px] font-bold text-text-muted bg-surface-lighter py-0.5 px-2 rounded-full border border-border-subtle">
-                                        {catalogTab === 'products' ? filteredProducts.length : categories.length} Items
+                                        {activeCategory === 'dynamic_choices' ? categories.length : filteredProducts.length} Items
                                     </span>
                                 </div>
                                     <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 xl:grid-cols-6 gap-2">
@@ -335,7 +398,7 @@ export default function DealModal({ onClose, editingDeal }: DealModalProps) {
                                             [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(i => (
                                                 <div key={i} className="aspect-square bg-surface-light border border-border-subtle rounded-2xl animate-pulse"></div>
                                             ))
-                                        ) : catalogTab === 'products' ? (
+                                        ) : activeCategory !== 'dynamic_choices' ? (
                                             filteredProducts.map(product => {
                                             const itemsInCategory = formData.items.filter((i: any) => i.productId === product.id);
                                             const itemCount = itemsInCategory.reduce((sum: number, i: any) => sum + i.quantity, 0);
@@ -372,23 +435,33 @@ export default function DealModal({ onClose, editingDeal }: DealModalProps) {
                                             );
                                         })
                                     ) : (
-                                        categories.filter(c => c.label.toLowerCase().includes(searchTerm.toLowerCase())).map(category => (
-                                            <div key={category.id} className="relative group/card">
-                                                <button
-                                                    type="button"
-                                                    onClick={() => handleAddCategoryChoice(category)}
-                                                    className="w-full aspect-square bg-surface border border-border-subtle rounded-xl transition-all flex flex-col items-center justify-center p-1.5 gap-1 hover:border-primary hover:shadow-lg hover:shadow-primary/10 cursor-pointer"
-                                                >
-                                                    <div className="size-8 sm:size-10 rounded-lg overflow-hidden border border-border-subtle shadow-sm bg-primary/5 flex items-center justify-center shrink-0">
-                                                        <Gift className="w-5 h-5 text-primary opacity-50" />
-                                                    </div>
-                                                    <div className="text-center min-w-0 w-full px-1">
-                                                        <p className="text-[7.5px] sm:text-[8.5px] font-bold text-text-main truncate uppercase tracking-tighter leading-tight">{category.label}</p>
-                                                        <p className="text-[6px] font-black text-primary/60 uppercase tracking-[0.1em] italic">Pick Choice</p>
-                                                    </div>
-                                                </button>
-                                            </div>
-                                        ))
+                                        categories.filter(c => c.label.toLowerCase().includes(searchTerm.toLowerCase())).map(category => {
+                                            const categoryItems = formData.items.filter((i: any) => i.selectionType === 'category' && i.categoryId === category.id);
+                                            const categoryItemCount = categoryItems.reduce((sum: number, i: any) => sum + i.quantity, 0);
+
+                                            return (
+                                                <div key={category.id} className="relative group/card">
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => handleAddCategoryChoice(category)}
+                                                        className={`w-full aspect-square bg-surface border border-border-subtle rounded-xl transition-all flex flex-col items-center justify-center p-1.5 gap-1 hover:border-primary hover:shadow-lg hover:shadow-primary/10 cursor-pointer ${categoryItemCount > 0 ? 'border-primary/50' : ''}`}
+                                                    >
+                                                        <div className="size-8 sm:size-10 rounded-lg overflow-hidden border border-border-subtle shadow-sm bg-primary/5 flex items-center justify-center shrink-0">
+                                                            <Gift className={`w-5 h-5 text-primary ${categoryItemCount > 0 ? 'opacity-100' : 'opacity-50'}`} />
+                                                        </div>
+                                                        <div className="text-center min-w-0 w-full px-1">
+                                                            <p className="text-[7.5px] sm:text-[8.5px] font-bold text-text-main truncate uppercase tracking-tighter leading-tight">{category.label}</p>
+                                                            <p className="text-[6px] font-black text-primary/60 uppercase tracking-[0.1em] italic">Pick Choice</p>
+                                                        </div>
+                                                    </button>
+                                                    {categoryItemCount > 0 && (
+                                                        <div className="absolute -top-1 -right-1 size-4 rounded-full bg-primary text-black flex items-center justify-center text-[8px] font-black shadow-lg border border-surface z-20">
+                                                            {categoryItemCount}
+                                                        </div>
+                                                    )}
+                                                </div>
+                                            );
+                                        })
                                     )}
                                     </div>
                             </div>
@@ -424,11 +497,38 @@ export default function DealModal({ onClose, editingDeal }: DealModalProps) {
                                                             {item.selectionType === 'category' && (
                                                                 <span className="text-[7px] px-1.5 py-0.5 rounded-full bg-primary/10 border border-primary/20 text-primary font-black uppercase italic">Dynamic Choice</span>
                                                             )}
-                                                            {(item.variantLabel || item.flavorLabel) && (
-                                                                <div className="flex gap-1">
-                                                                    {item.variantLabel && <span className="text-[7px] px-1.5 py-0.5 rounded-full bg-primary/10 border border-primary/20 text-primary font-black uppercase">{item.variantLabel}</span>}
-                                                                    {item.flavorLabel && <span className="text-[7px] px-1.5 py-0.5 rounded-full bg-surface-lighter border border-border-subtle text-text-muted font-black uppercase">{item.flavorLabel}</span>}
+                                                            {item.selectionType === 'category' ? (
+                                                                <div className="flex gap-2">
+                                                                    <input 
+                                                                        type="text" 
+                                                                        placeholder="Variant (e.g. Small)" 
+                                                                        className="w-28 bg-surface-lighter border border-border-subtle rounded-md px-2 py-1 text-[9px] font-bold text-text-main focus:ring-1 focus:ring-primary outline-none uppercase placeholder:normal-case"
+                                                                        value={item.variantLabel || ''} 
+                                                                        onChange={e => {
+                                                                            const newItems = [...formData.items];
+                                                                            newItems[index].variantLabel = e.target.value;
+                                                                            setFormData({ ...formData, items: newItems });
+                                                                        }} 
+                                                                    />
+                                                                    <input 
+                                                                        type="text" 
+                                                                        placeholder="Flavor (e.g. Classic)" 
+                                                                        className="w-28 bg-surface-lighter border border-border-subtle rounded-md px-2 py-1 text-[9px] font-bold text-text-main focus:ring-1 focus:ring-primary outline-none uppercase placeholder:normal-case"
+                                                                        value={item.flavorLabel || ''} 
+                                                                        onChange={e => {
+                                                                            const newItems = [...formData.items];
+                                                                            newItems[index].flavorLabel = e.target.value;
+                                                                            setFormData({ ...formData, items: newItems });
+                                                                        }} 
+                                                                    />
                                                                 </div>
+                                                            ) : (
+                                                                (item.variantLabel || item.flavorLabel) && (
+                                                                    <div className="flex gap-1">
+                                                                        {item.variantLabel && <span className="text-[7px] px-1.5 py-0.5 rounded-full bg-primary/10 border border-primary/20 text-primary font-black uppercase">{item.variantLabel}</span>}
+                                                                        {item.flavorLabel && <span className="text-[7px] px-1.5 py-0.5 rounded-full bg-surface-lighter border border-border-subtle text-text-muted font-black uppercase">{item.flavorLabel}</span>}
+                                                                    </div>
+                                                                )
                                                             )}
                                                         </div>
                                                         <div className="flex items-center gap-2 mt-0.5">

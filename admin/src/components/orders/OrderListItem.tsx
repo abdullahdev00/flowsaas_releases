@@ -14,7 +14,9 @@ import {
     BookOpen,
     HandCoins,
     Store,
-    Globe
+    Globe,
+    Cloud,
+    Server
 } from 'lucide-react';
 import { useMenuStore } from '../../store/useMenuStore';
 
@@ -137,6 +139,20 @@ const OrderListItem = memo(({ order, onStatusChange, onViewDetails }: OrderListI
                                     'bg-orange-500/10 text-orange-400 border-orange-500/20 animate-pulse'
                                 }`}>
                             {order.taxSyncStatus === 'synced' ? 'Tax OK' : order.taxSyncStatus === 'failed' ? 'Tax Fail' : 'Tax Sync'}
+                        </div>
+                    )}
+                    {order._source && (
+                        <div className="flex items-center gap-0.5 mt-0.5">
+                            {(order._source === 'cloud' || order._source === 'both') && (
+                                <div title="Cloud Sync" className="p-0.5 rounded bg-blue-500/10 text-blue-400 border border-blue-500/20">
+                                    <Cloud size={8} />
+                                </div>
+                            )}
+                            {(order._source === 'local' || order._source === 'both') && (
+                                <div title="Local Server" className="p-0.5 rounded bg-amber-500/10 text-amber-500 border border-amber-500/20">
+                                    <Server size={8} />
+                                </div>
+                            )}
                         </div>
                     )}
                 </div>

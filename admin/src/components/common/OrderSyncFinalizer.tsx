@@ -28,7 +28,10 @@ export default function OrderSyncFinalizer() {
 
             try {
                 const orderRef = doc(db, 'orders', order.id);
-                const counterRef = doc(db, 'settings', 'counters');
+                const counterPath = order.branchId && order.branchId !== 'all' 
+                    ? ['branch_counters', order.branchId] 
+                    : ['settings', 'counters'];
+                const counterRef = doc(db, counterPath[0], counterPath[1]);
 
                 await runTransaction(db, async (t) => {
                     const oSnap = await t.get(orderRef);
@@ -38,7 +41,10 @@ export default function OrderSyncFinalizer() {
                     const nextNum = (cSnap.data()?.lastOrderNumber || 0) + 1;
                     const finalOrderNumber = nextNum.toString();
 
-                    t.update(counterRef, { lastOrderNumber: nextNum });
+                    t.set(counterRef, { 
+                        lastOrderNumber: nextNum,
+                        updatedAt: serverTimestamp()
+                    }, { merge: true });
                     t.update(orderRef, {
                         orderNumber: finalOrderNumber,
                         isProvisional: false,

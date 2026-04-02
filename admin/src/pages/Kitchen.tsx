@@ -1,5 +1,6 @@
 import { useState, useEffect, useMemo, useRef } from 'react';
 import { db } from '../firebase';
+import { useLocalServerStore } from '../store/useLocalServerStore';
 import { useAuth } from '../context/AuthContext';
 import {
     collection,
@@ -58,6 +59,11 @@ export default function Kitchen() {
     const pulseHours = useOrderStore(state => state.pulseHours);
     const allOrders = useOrderStore(state => state.orders);
     const storeLoading = useOrderStore(state => state.loading);
+    
+    // --- Local Server Store Properties ---
+    const isLocalFirst = useLocalServerStore(state => state.isLocalFirst);
+    const isServerOnline = useLocalServerStore(state => state.isServerOnline);
+    const localServerIp = useLocalServerStore(state => state.localServerIp);
 
     const [sections, setSections] = useState<any[]>([]);
     const [selectedSectionId, setSelectedSectionId] = useState<string | null>(() => {
@@ -288,10 +294,53 @@ export default function Kitchen() {
                 return baseItem;
             });
             if (isReadyNow) setGhostOrders(prev => [...prev, { ...currentOrder, status: 'ready', items: projectedItems } as KitchenOrder]);
-            const updateData: any = { items: projectedItems, status: newStatus, updatedAt: serverTimestamp(), timeline: arrayUnion({ action: 'status_change', value: newStatus, at: new Date().toISOString(), user: { uid: staffInfo.uid, name: staffInfo.name, email: user?.email || '', role: 'chef' } }) };
+            const updateData: any = { 
+                items: projectedItems, 
+                status: newStatus, 
+                updatedAt: new Date().toISOString() // Use ISO string for local/firebase consistency
+            };
+
+            const timelineEvent = { 
+                action: 'status_change', 
+                value: newStatus, 
+                status: newStatus,
+                at: new Date().toISOString(), 
+                user: { uid: staffInfo.uid, name: staffInfo.name, email: user?.email || '', role: 'chef' } 
+            };
+            
             if (isReadyNow) updateData.readyBy = staffInfo;
             if (newStatus === 'cooking') updateData.cookingBy = staffInfo;
-            await updateDoc(doc(db, 'orders', orderId), updateData);
+
+            // --- HYBRID UPDATE LOGIC ---
+            if (isLocalFirst && isServerOnline && localServerIp) {
+                try {
+                    // Update PouchDB via local API
+                    const currentTimeline = currentOrder.timeline || [];
+                    const updatedTimeline = [...currentTimeline, timelineEvent];
+                    
+                    const response = await fetch(`http://${localServerIp}:3001/api/orders/${orderId}`, {
+                        method: 'PATCH',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({
+                            ...updateData,
+                            timeline: updatedTimeline
+                        })
+                    });
+                    
+                    if (!response.ok) throw new Error("Local Patch Failed");
+                } catch (err) {
+                    console.error("[Kitchen] Local update failed, attempting Firebase fallback...", err);
+                    // Direct Firebase Update (Fallback)
+                    updateData.updatedAt = serverTimestamp();
+                    updateData.timeline = arrayUnion(timelineEvent);
+                    await updateDoc(doc(db, 'orders', orderId), updateData);
+                }
+            } else {
+                // Direct Firebase Update
+                updateData.updatedAt = serverTimestamp(); // Use serverTimestamp for Cloud
+                updateData.timeline = arrayUnion(timelineEvent);
+                await updateDoc(doc(db, 'orders', orderId), updateData);
+            }
             monitor.log('kitchen', 'write', 1, 'orders');
 
             // Trigger inventory deduction on Ready or Completed
@@ -332,9 +381,51 @@ export default function Kitchen() {
             const allReady = newItems.every((item: any) => item.isReady);
             const finalStatus = (allReady && order.riderId) ? 'out_for_delivery' : (allReady ? 'ready' : (order.status === 'pending' ? 'cooking' : order.status));
             if (allReady) setGhostOrders(prev => [...prev, { ...order, status: finalStatus, items: newItems } as KitchenOrder]);
-            const updateData: any = { items: newItems, status: finalStatus, updatedAt: serverTimestamp(), timeline: arrayUnion({ status: finalStatus, at: new Date(), user: { uid: staffInfo.uid, name: staffInfo.name } }) };
+            
+            const timelineEvent = { 
+                action: 'item_ready_toggle', 
+                value: newState ? 'Item Ready' : 'Item Recalled',
+                status: finalStatus, 
+                at: new Date().toISOString(), 
+                user: { uid: staffInfo.uid, name: staffInfo.name },
+                itemName: targetItem.title,
+                isReady: newState
+            };
+
+            const updateData: any = { 
+                items: newItems, 
+                status: finalStatus, 
+                updatedAt: new Date().toISOString() 
+            };
             if (allReady) updateData.readyBy = staffInfo;
-            await updateDoc(doc(db, 'orders', orderId), updateData);
+
+            // --- HYBRID UPDATE LOGIC ---
+            if (isLocalFirst && isServerOnline && localServerIp) {
+                try {
+                    const currentTimeline = order.timeline || [];
+                    const updatedTimeline = [...currentTimeline, timelineEvent];
+                    
+                    const response = await fetch(`http://${localServerIp}:3001/api/orders/${orderId}`, {
+                        method: 'PATCH',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({
+                            ...updateData,
+                            timeline: updatedTimeline
+                        })
+                    });
+                    
+                    if (!response.ok) throw new Error("Local Patch Failed");
+                } catch (err) {
+                    console.error("[Kitchen] Local item toggle failed, falling back to Firebase...", err);
+                    updateData.updatedAt = serverTimestamp();
+                    updateData.timeline = arrayUnion(timelineEvent);
+                    await updateDoc(doc(db, 'orders', orderId), updateData);
+                }
+            } else {
+                updateData.updatedAt = serverTimestamp();
+                updateData.timeline = arrayUnion(timelineEvent);
+                await updateDoc(doc(db, 'orders', orderId), updateData);
+            }
             monitor.log('kitchen', 'write', 1, 'orders');
 
             // Trigger inventory deduction if anything was marked ready or order moved to cooking/ready
@@ -372,9 +463,49 @@ export default function Kitchen() {
             const allReady = newItems.every((item: any) => item.isReady);
             const finalStatus = (allReady && orderData.riderId) ? 'out_for_delivery' : (allReady ? 'ready' : 'cooking');
             if (allReady) setGhostOrders(prev => [...prev, { ...orderData, status: finalStatus, items: newItems } as KitchenOrder]);
-            const updateData: any = { items: newItems, status: finalStatus, updatedAt: serverTimestamp(), timeline: arrayUnion({ action: 'section_finish', status: finalStatus, at: new Date(), user: { uid: staffInfo.uid, name: staffInfo.name } }) };
+            
+            const timelineEvent = { 
+                action: 'section_finish', 
+                value: 'Section Finished',
+                status: finalStatus, 
+                at: new Date().toISOString(), 
+                user: { uid: staffInfo.uid, name: staffInfo.name } 
+            };
+
+            const updateData: any = { 
+                items: newItems, 
+                status: finalStatus, 
+                updatedAt: new Date().toISOString() 
+            };
             if (allReady) updateData.readyBy = staffInfo;
-            await updateDoc(doc(db, 'orders', orderId), updateData);
+
+            // --- HYBRID UPDATE LOGIC ---
+            if (isLocalFirst && isServerOnline && localServerIp) {
+                try {
+                    const currentTimeline = orderData.timeline || [];
+                    const updatedTimeline = [...currentTimeline, timelineEvent];
+                    
+                    const response = await fetch(`http://${localServerIp}:3001/api/orders/${orderId}`, {
+                        method: 'PATCH',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({
+                            ...updateData,
+                            timeline: updatedTimeline
+                        })
+                    });
+                    
+                    if (!response.ok) throw new Error("Local Patch Failed");
+                } catch (err) {
+                    console.error("[Kitchen] Local section finish failed, falling back to Firebase...", err);
+                    updateData.updatedAt = serverTimestamp();
+                    updateData.timeline = arrayUnion(timelineEvent);
+                    await updateDoc(doc(db, 'orders', orderId), updateData);
+                }
+            } else {
+                updateData.updatedAt = serverTimestamp();
+                updateData.timeline = arrayUnion(timelineEvent);
+                await updateDoc(doc(db, 'orders', orderId), updateData);
+            }
             monitor.log('kitchen', 'write', 1, 'orders');
 
             // Trigger inventory deduction

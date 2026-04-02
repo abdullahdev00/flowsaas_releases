@@ -1,6 +1,6 @@
 import { ShieldCheck, Info, Link2, Globe, Cpu } from 'lucide-react';
 
-interface TaxConfig {
+export interface TaxConfig {
     authority: 'FBR' | 'PRA' | 'NONE';
     posId: string;
     licenseKey: string;
@@ -10,6 +10,10 @@ interface TaxConfig {
     ntn: string;
     strn: string;
     autoSync: boolean;
+    applyGlobally?: boolean;
+    applicableBranches?: string[];
+    taxEnabled?: boolean;
+    taxPercentage?: number;
 }
 
 interface Props {
@@ -93,7 +97,7 @@ export default function TaxComplianceSettings({ config, onChange }: Props) {
                             <input
                                 type="text"
                                 placeholder="Enter POS Registration ID"
-                                value={config.posId}
+                                value={config.posId || ''}
                                 onChange={(e) => updateField('posId', e.target.value)}
                                 className="w-full bg-surface-light border border-border-subtle rounded-2xl p-4 text-text-main focus:border-primary outline-none transition-all font-bold text-sm"
                             />
@@ -105,7 +109,7 @@ export default function TaxComplianceSettings({ config, onChange }: Props) {
                             <input
                                 type="password"
                                 placeholder="Enter Authentication Secret"
-                                value={config.licenseKey}
+                                value={config.licenseKey || ''}
                                 onChange={(e) => updateField('licenseKey', e.target.value)}
                                 className="w-full bg-surface-light border border-border-subtle rounded-2xl p-4 text-text-main focus:border-primary outline-none transition-all font-bold text-sm"
                             />
@@ -117,7 +121,7 @@ export default function TaxComplianceSettings({ config, onChange }: Props) {
                             <input
                                 type="text"
                                 placeholder="e.g. 1234567-8"
-                                value={config.ntn}
+                                value={config.ntn || ''}
                                 onChange={(e) => updateField('ntn', e.target.value)}
                                 className="w-full bg-surface-light border border-border-subtle rounded-2xl p-4 text-text-main focus:border-primary outline-none transition-all font-bold text-sm"
                             />
@@ -129,7 +133,7 @@ export default function TaxComplianceSettings({ config, onChange }: Props) {
                             <input
                                 type="text"
                                 placeholder="Sales Tax Reg Number"
-                                value={config.strn}
+                                value={config.strn || ''}
                                 onChange={(e) => updateField('strn', e.target.value)}
                                 className="w-full bg-surface-light border border-border-subtle rounded-2xl p-4 text-text-main focus:border-primary outline-none transition-all font-bold text-sm"
                             />
@@ -149,7 +153,7 @@ export default function TaxComplianceSettings({ config, onChange }: Props) {
                                 </label>
                                 <input
                                     type="text"
-                                    value={config.sandboxUrl}
+                                    value={config.sandboxUrl || ''}
                                     onChange={(e) => updateField('sandboxUrl', e.target.value)}
                                     className="w-full bg-surface-light border border-border-subtle rounded-2xl p-4 text-text-muted focus:text-text-main focus:border-primary outline-none transition-all font-medium text-xs"
                                 />
@@ -160,7 +164,7 @@ export default function TaxComplianceSettings({ config, onChange }: Props) {
                                 </label>
                                 <input
                                     type="text"
-                                    value={config.productionUrl}
+                                    value={config.productionUrl || ''}
                                     onChange={(e) => updateField('productionUrl', e.target.value)}
                                     className="w-full bg-surface-light border border-border-subtle rounded-2xl p-4 text-text-muted focus:text-text-main focus:border-primary outline-none transition-all font-medium text-xs"
                                 />

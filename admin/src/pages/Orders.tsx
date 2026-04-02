@@ -21,13 +21,15 @@ import {
     writeBatch,
     serverTimestamp
 } from 'firebase/firestore';
-import { ClipboardList, Printer, ChartPie, List, FileDown, Eye, EyeOff, SearchCode, SearchX, MoreVertical, ChevronUp, HandCoins, Check } from 'lucide-react';
+import { ClipboardList, Printer, ChartPie, List, FileDown, Eye, EyeOff, SearchCode, SearchX, MoreVertical, ChevronUp, HandCoins, Check, Server } from 'lucide-react';
 import { useSearch } from '../context/SearchContext';
 import { useAuth } from '../context/AuthContext';
+import { useLocalServerStore } from '../store/useLocalServerStore';
 import { isPrinterActive } from '../utils/printer';
 import { PrinterConnectionModal } from '../components/common/PrinterConnectionModal';
 import OrderStats from '../components/orders/OrderStats';
 import OrderFilters from '../components/orders/OrderFilters';
+import OrderSettingsModal from '../components/orders/OrderSettingsModal';
 import OrderListItem from '../components/orders/OrderListItem';
 import OrderCardMobile from '../components/orders/OrderCardMobile';
 import OrderDetailsModal from '../components/orders/OrderDetailsModal';
@@ -162,6 +164,16 @@ export default function Orders() {
     // Optimization: Selective store picking
     const storeOrders = useOrderStore(state => state.orders);
     const storeLoading = useOrderStore(state => state.loading);
+    const sourceFilter = useOrderStore(state => state.sourceFilter);
+    const sortType = useOrderStore(state => state.sortType);
+    const sortDirection = useOrderStore(state => state.sortDirection);
+    const setSortDirection = useOrderStore(state => state.setSortDirection);
+
+    // --- Local Server Store Properties ---
+    const isLocalFirst = useLocalServerStore(state => state.isLocalFirst);
+    const isServerOnline = useLocalServerStore(state => state.isServerOnline);
+    const localServerIp = useLocalServerStore(state => state.localServerIp);
+    const detectedInterface = useLocalServerStore(state => state.detectedInterface);
     const [selectedTimeRange, setSelectedTimeRange] = useState(() => {
         const stored = localStorage.getItem('global_pulse_hours') || '-1';
         if (stored === '-1') return 'Business Date';
@@ -173,7 +185,7 @@ export default function Orders() {
     const { searchQuery } = useSearch();
     const [selectedOrder, setSelectedOrder] = useState<any | null>(null);
     const [isPrinterModalOpen, setIsPrinterModalOpen] = useState(false);
-    const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('desc');
+    const [isSettingsModalOpen, setIsSettingsModalOpen] = useState(false);
     const [batchSize, setBatchSize] = useState<'30' | '50' | '100' | 'All'>(() => {
         return (localStorage.getItem('orders_batch_size') as '30' | '50' | '100' | 'All') || '50';
     });
@@ -329,6 +341,15 @@ export default function Orders() {
     const effectiveOrders = isWithinPulseRange ? storeOrders : orders;
     const effectiveLoading = isWithinPulseRange ? storeLoading : loading;
 
+    // --- Dynamic Source Stats for Hybrid View ---
+    const sourceStats = useMemo(() => {
+        return effectiveOrders.reduce((acc, order) => {
+            const src = order._source || 'cloud';
+            acc[src] = (acc[src] || 0) + 1;
+            return acc;
+        }, { local: 0, cloud: 0, both: 0 } as Record<string, number>);
+    }, [effectiveOrders]);
+
     useEffect(() => {
         if (isWithinPulseRange || !isPageMounted) return; // Managed by Global Store or Waiting for mount
         setLoading(true);
@@ -460,16 +481,15 @@ export default function Orders() {
     };
 
     const filteredOrders = useMemo(() => {
-        // Optimization: If no search and all filters are 'All', we still need to apply sorting
-        if (!searchQuery && selectedMethod === 'All' && selectedStatus === 'All' && selectedPaymentStatus === 'All' && selectedDiscountFilter === 'All') {
+        // Optimization: Handle sorting-only path correctly with sourceFilter
+        if (!searchQuery && sourceFilter === 'all' && selectedMethod === 'All' && selectedStatus === 'All' && selectedPaymentStatus === 'All' && selectedDiscountFilter === 'All') {
             return [...effectiveOrders].sort((a, b) => {
-                const orderA = String(a.orderNumber || '');
-                const orderB = String(b.orderNumber || '');
-
-                if (orderA && orderB && orderA !== orderB) {
-                    return sortOrder === 'asc'
-                        ? orderA.localeCompare(orderB, undefined, { numeric: true, sensitivity: 'base' })
-                        : orderB.localeCompare(orderA, undefined, { numeric: true, sensitivity: 'base' });
+                if (sortType === 'number') {
+                    const orderA = Number(a.orderNumber) || 0;
+                    const orderB = Number(b.orderNumber) || 0;
+                    if (orderA !== orderB) {
+                        return sortDirection === 'asc' ? orderA - orderB : orderB - orderA;
+                    }
                 }
 
                 const extractTime = (order: any) => {
@@ -477,12 +497,17 @@ export default function Orders() {
                     if (order.createdAt?.seconds) return order.createdAt.seconds * 1000;
                     return new Date(order.createdAt).getTime() || 0;
                 };
-                return sortOrder === 'asc' ? extractTime(a) - extractTime(b) : extractTime(b) - extractTime(a);
+                return sortDirection === 'asc' ? extractTime(a) - extractTime(b) : extractTime(b) - extractTime(a);
             });
         }
 
         const query = searchQuery.toLowerCase().trim();
         return effectiveOrders.filter(order => {
+            // Source Filter
+            const src = order._source || 'cloud';
+            if (sourceFilter === 'cloud' && src === 'local') return false;
+            if (sourceFilter === 'local' && src === 'cloud') return false;
+
             const methodKey = order.deliveryMethod?.toLowerCase() || '';
             const filterMethod = selectedMethod === 'Dine In' ? 'dine_in' : selectedMethod.toLowerCase();
             const matchesMethod = selectedMethod === 'All' || methodKey === filterMethod;
@@ -534,17 +559,16 @@ export default function Orders() {
                 item.title?.toLowerCase().includes(query)
             );
         }).sort((a, b) => {
-            // Sort by Order Number (Preferred by user)
-            const orderA = String(a.orderNumber || '');
-            const orderB = String(b.orderNumber || '');
+            if (sortType === 'number') {
+                const orderA = Number(a.orderNumber) || 0;
+                const orderB = Number(b.orderNumber) || 0;
 
-            if (orderA && orderB && orderA !== orderB) {
-                return sortOrder === 'asc'
-                    ? orderA.localeCompare(orderB, undefined, { numeric: true, sensitivity: 'base' })
-                    : orderB.localeCompare(orderA, undefined, { numeric: true, sensitivity: 'base' });
+                if (orderA && orderB && orderA !== orderB) {
+                    return sortDirection === 'asc' ? orderA - orderB : orderB - orderA;
+                }
             }
 
-            // Fallback to Timestamps if orderNumber is equal or missing
+            // Fallback to Timestamps
             const extractTime = (order: any) => {
                 if (order.createdAt?.toMillis) return order.createdAt.toMillis();
                 if (order.createdAt?.seconds) return order.createdAt.seconds * 1000;
@@ -553,9 +577,9 @@ export default function Orders() {
 
             const timeA = extractTime(a);
             const timeB = extractTime(b);
-            return sortOrder === 'asc' ? timeA - timeB : timeB - timeA;
+            return sortDirection === 'asc' ? timeA - timeB : timeB - timeA;
         });
-    }, [effectiveOrders, selectedMethod, selectedStatus, selectedPaymentStatus, selectedDiscountFilter, searchQuery, sortOrder]);
+    }, [effectiveOrders, selectedMethod, selectedStatus, selectedPaymentStatus, selectedDiscountFilter, searchQuery, sortDirection, sortType, sourceFilter]);
 
     // --- RENDER PAGINATION (Virtualization alternative for 400+ orders) ---
     const [renderLimit, setRenderLimit] = useState(() => {
@@ -598,7 +622,7 @@ export default function Orders() {
         'alt+3': () => setSelectedMethod('Pickup'),
         'alt+4': () => setSelectedMethod('Dine In'),
         'alt+5': () => setSelectedMethod('Kiosk'),
-        'alt+z': () => setSortOrder(prev => prev === 'asc' ? 'desc' : 'asc'),
+        'alt+z': () => setSortDirection(sortDirection === 'asc' ? 'desc' : 'asc'),
         'ctrl+f': () => {
             const searchInput = document.querySelector('input[placeholder*="Search"]') as HTMLInputElement;
             searchInput?.focus();
@@ -607,7 +631,7 @@ export default function Orders() {
             if (selectedOrder) setSelectedOrder(null);
             if (confirmAction.isOpen) setConfirmAction(prev => ({ ...prev, isOpen: false }));
         }
-    }), [filteredOrders, selectedIndex, printOrder, selectedOrder, confirmAction.isOpen, setSelectedOrder, setSelectedMethod]);
+    }), [filteredOrders, selectedIndex, printOrder, selectedOrder, confirmAction.isOpen, setSelectedOrder, setSelectedMethod, sortDirection, setSortDirection]);
 
     useKeyboardShortcuts(shortcutActions);
 
@@ -837,23 +861,45 @@ export default function Orders() {
                 }
             }
 
-            // Sync timeline entries
-            updateData.timeline = arrayUnion(...timelineEntries);
-
-            // Stat tracking: If moved to completed, increment user's total spent
-            if (newStatus === 'completed' && currentOrder.status !== 'completed' && currentOrder.uid) {
+            // --- HYBRID UPDATE LOGIC ---
+            if (isLocalFirst && isServerOnline && localServerIp) {
                 try {
-                    const userRef = doc(db, 'users', currentOrder.uid);
-                    await updateDoc(userRef, {
-                        totalSpent: increment(currentOrder.total || 0)
+                    // Update PouchDB via local API
+                    const currentTimeline = currentOrder.timeline || [];
+                    const updatedTimeline = [...currentTimeline, ...timelineEntries];
+                    
+                    const response = await fetch(`http://${localServerIp}:3001/api/orders/${orderId}`, {
+                        method: 'PATCH',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({
+                            ...updateData,
+                            timeline: updatedTimeline,
+                            updatedAt: new Date().toISOString()
+                        })
                     });
-                } catch (uErr) {
-                    console.error("Failed to update user spend stats:", uErr);
+                    
+                    if (!response.ok) throw new Error("Local Patch Failed");
+                } catch (err) {
+                    console.error("[Orders] Local update failed, attempting Firebase fallback...", err);
+                    updateData.timeline = arrayUnion(...timelineEntries);
+                    await updateDoc(doc(db, 'orders', orderId), updateData);
                 }
+            } else {
+                // Direct Firebase Update
+                // Stat tracking: If moved to completed, increment user's total spent
+                if (newStatus === 'completed' && currentOrder.status !== 'completed' && currentOrder.uid) {
+                    try {
+                        const userRef = doc(db, 'users', currentOrder.uid);
+                        await updateDoc(userRef, {
+                            totalSpent: increment(currentOrder.total || 0)
+                        });
+                    } catch (uErr) {
+                        console.error("Failed to update user spend stats:", uErr);
+                    }
+                }
+                updateData.timeline = arrayUnion(...timelineEntries);
+                await updateDoc(doc(db, 'orders', orderId), updateData);
             }
-
-            // The main order update
-            await updateDoc(doc(db, 'orders', orderId), updateData);
 
             // 3. Post-Update Operations (Analytics & Inventory)
 
@@ -1058,6 +1104,56 @@ export default function Orders() {
                 </div>
             </div>
 
+            {/* Hybrid Mode / Local First Indicator */}
+            {isLocalFirst && showStats && (
+                <div className="px-1 animate-in slide-in-from-top-4 duration-500">
+                    <div className="bg-surface/40 backdrop-blur-xl border border-border-subtle rounded-3xl p-4 md:p-6 flex flex-col lg:flex-row lg:items-center justify-between gap-6 shadow-[0_8px_32px_rgba(0,0,0,0.12)] border-t-primary/20">
+                        <div className="flex items-center gap-4 sm:gap-5 min-w-0">
+                            <div className={`size-11 sm:size-14 rounded-[18px] sm:rounded-[22px] flex items-center justify-center shadow-2xl transition-all duration-500 transform hover:scale-105 shrink-0 ${isServerOnline ? 'bg-amber-500/20 text-amber-500 shadow-amber-500/20 ring-1 ring-amber-500/30' : 'bg-red-500/20 text-red-500 shadow-red-500/20 ring-1 ring-red-500/30'}`}>
+                                <Server className={`w-5 h-5 sm:w-7 sm:h-7 ${isServerOnline && 'animate-[pulse_2s_infinite]'}`} />
+                            </div>
+                            <div className="flex flex-col gap-1 min-w-0 overflow-hidden">
+                                <div className="flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-3">
+                                    <h2 className="text-text-main font-black text-lg sm:text-xl tracking-tight uppercase leading-none truncate">Hybrid POS Mode</h2>
+                                    <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                                        <div className={`px-2 py-0.5 rounded-md text-[7px] sm:text-[8px] font-black uppercase tracking-wider flex items-center gap-1 whitespace-nowrap ${isServerOnline ? 'bg-amber-500/10 text-amber-500 border border-amber-500/20' : 'bg-red-500/10 text-red-500 border border-red-500/20'}`}>
+                                            <div className={`size-1 sm:size-1.5 rounded-full ${isServerOnline ? 'bg-amber-500 animate-pulse' : 'bg-red-500'}`}></div>
+                                            Local: {isServerOnline ? 'Online' : 'Off'}
+                                        </div>
+                                        <div className={`px-2 py-0.5 rounded-md text-[7px] sm:text-[8px] font-black uppercase tracking-wider flex items-center gap-1 whitespace-nowrap ${isOnline ? 'bg-blue-500/10 text-blue-500 border border-blue-500/20' : 'bg-slate-500/10 text-slate-500 border border-slate-500/20'}`}>
+                                            <div className={`size-1 sm:size-1.5 rounded-full ${isOnline ? 'bg-blue-500 animate-pulse' : 'bg-slate-500'}`}></div>
+                                            Cloud: {isOnline ? 'Live' : 'Off'}
+                                        </div>
+                                    </div>
+                                </div>
+                                <p className="text-text-muted text-[10px] sm:text-[11px] font-medium tracking-tight opacity-70 flex items-center gap-2 truncate pr-4">
+                                    <span className="shrink-0">Terminal IP:</span> 
+                                    <span className="text-amber-500 font-bold bg-amber-500/5 px-1.5 rounded border border-amber-500/10 truncate">
+                                        {localServerIp || 'Discovering...'}
+                                    </span>
+                                    {detectedInterface && <span className="text-[8px] sm:text-[9px] opacity-40 italic shrink-0 hidden md:inline">({detectedInterface})</span>}
+                                </p>
+                            </div>
+                        </div>
+
+                        <div className="grid grid-cols-3 sm:flex items-center gap-2 sm:gap-3 shrink-0">
+                            <div className="flex flex-col items-center px-1.5 sm:px-5 py-2 sm:py-3 bg-surface-light/50 border border-border-subtle rounded-[15px] sm:rounded-[20px] backdrop-blur-sm group hover:border-amber-500/30 transition-all">
+                                <span className="text-[6px] sm:text-[9px] text-text-muted font-black uppercase tracking-widest mb-1 opacity-60 text-center">Local</span>
+                                <span className="text-lg sm:text-2xl font-black text-amber-500 leading-none tracking-tighter">{sourceStats.local}</span>
+                            </div>
+                            <div className="flex flex-col items-center px-1.5 sm:px-5 py-2 sm:py-3 bg-surface-light/50 border border-border-subtle rounded-[15px] sm:rounded-[20px] backdrop-blur-sm group hover:border-blue-500/30 transition-all">
+                                <span className="text-[6px] sm:text-[9px] text-text-muted font-black uppercase tracking-widest mb-1 opacity-60 text-center">Cloud</span>
+                                <span className="text-lg sm:text-2xl font-black text-blue-500 leading-none tracking-tighter">{sourceStats.cloud}</span>
+                            </div>
+                            <div className="flex flex-col items-center px-1.5 sm:px-5 py-2 sm:py-3 bg-surface-light/50 border border-border-subtle rounded-[15px] sm:rounded-[20px] backdrop-blur-sm group hover:border-primary/30 transition-all">
+                                <span className="text-[6px] sm:text-[9px] text-text-muted font-black uppercase tracking-widest mb-1 opacity-60 text-center">Synced</span>
+                                <span className="text-lg sm:text-2xl font-black text-primary leading-none tracking-tighter">{sourceStats.both}</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            )}
+
             {/* Stats Header */}
             {showStats ? (
                 <div className="no-print animate-in fade-in slide-in-from-top-4 duration-300">
@@ -1096,9 +1192,8 @@ export default function Orders() {
                     onPaymentStatusChange={setSelectedPaymentStatus}
                     selectedDiscountFilter={selectedDiscountFilter}
                     onDiscountFilterChange={setSelectedDiscountFilter}
-                    sortOrder={sortOrder}
-                    onSortOrderChange={setSortOrder}
                     onScrollToBottom={scrollToBottom}
+                    onOpenSettings={() => setIsSettingsModalOpen(true)}
                 />}
 
                 {showAnalytics ? (
@@ -1219,6 +1314,11 @@ export default function Orders() {
                     canAddDiscount={canAddDiscount}
                 />
             )}
+
+            <OrderSettingsModal
+                isOpen={isSettingsModalOpen}
+                onClose={() => setIsSettingsModalOpen(false)}
+            />
 
             {/* Analytics has been moved inside the main content area for better layout control */}
 

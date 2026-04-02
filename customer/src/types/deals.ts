@@ -1,4 +1,3 @@
-
 export interface DealItem {
     id: string;
     title: string;
@@ -17,5 +16,11 @@ export interface DealItem {
         isFree?: boolean;
         variantLabel?: string;
         variantId?: string;
+        flavorLabel?: string;
+        flavorId?: string;
+        selectionType?: 'fixed' | 'category';
+        categoryId?: string;
+        categoryName?: string;
+        isFlavorDynamic?: boolean;
     }[];
 }

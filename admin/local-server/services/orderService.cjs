@@ -7,20 +7,36 @@ const OrderService = {
     /**
      * Get all orders sorted by date
      */
-    async getAllOrders() {
+    /**
+     * Get all orders with optional filtering
+     */
+    async getAllOrders(filters = {}) {
         try {
+            const { branchId, businessDate, limit = 50 } = filters;
+            
+            const selector = {
+                createdAt: { $gt: null }
+            };
+
+            if (branchId && branchId !== 'all') {
+                selector.branchId = branchId;
+            }
+
+            if (businessDate) {
+                selector.businessDate = businessDate;
+            }
+
             // Use the find() API to leverage indexes and sort properly
             const result = await db.orders.find({
-                selector: {
-                    createdAt: { $gt: null } // Match all docs with a createdAt field
-                },
-                sort: [{ createdAt: 'desc' }]
+                selector,
+                sort: [{ createdAt: 'desc' }],
+                limit
             });
             return result.docs;
         } catch (err) {
             console.error('PouchDB Fetch Error:', err);
             // Fallback if index isn't ready or fails
-            const result = await db.orders.allDocs({ include_docs: true });
+            const result = await db.orders.allDocs({ include_docs: true, limit: filters.limit || 50 });
             return result.rows.map(row => row.doc);
         }
     },
@@ -53,6 +69,32 @@ const OrderService = {
             return response;
         } catch (err) {
             console.error('PouchDB Save Error:', err);
+            throw err;
+        }
+    },
+
+    /**
+     * Partially update an order
+     */
+    async patchOrder(orderId, patchData) {
+        try {
+            const existing = await db.orders.get(orderId);
+            const updated = {
+                ...existing,
+                ...patchData,
+                _id: orderId,
+                _rev: existing._rev,
+                updatedAt: new Date().toISOString()
+            };
+
+            const response = await db.orders.put(updated);
+            
+            // Add to sync queue for propagation
+            await this.addToSyncQueue(orderId, 'order');
+            
+            return response;
+        } catch (err) {
+            console.error('PouchDB Patch Error:', err);
             throw err;
         }
     },
@@ -119,9 +161,63 @@ const OrderService = {
             const item = await db.sync_queue.get(syncId);
             item.synced = true;
             item.syncedAt = new Date().toISOString();
-            return await db.sync_queue.put(item);
+            await db.sync_queue.put(item);
+
+            // Also mark the original document as synced if it's an order
+            if (item.entityType === 'order') {
+                try {
+                    const order = await db.orders.get(item.entityId);
+                    order.syncedToCloud = true;
+                    order.syncedAt = new Date().toISOString();
+                    await db.orders.put(order);
+                } catch (e) {
+                    console.error('Failed to mark order doc as synced:', e);
+                }
+            }
+            return { success: true };
         } catch (err) {
             console.error('Mark Synced Error:', err);
+            throw err;
+        }
+    },
+
+    /**
+     * Delete terminal orders that have been successfully synced
+     * Terminal Statuses: 'done', 'cancelled', 'refunded', 'void'
+     */
+    async purgeSyncedOrders() {
+        try {
+            const terminalStatuses = ['done', 'cancelled', 'refunded', 'void'];
+            const result = await db.orders.find({
+                selector: {
+                    syncedToCloud: true,
+                    status: { $in: terminalStatuses }
+                }
+            });
+
+            const deletedDocs = [];
+            for (const doc of result.docs) {
+                doc._deleted = true;
+                deletedDocs.push(doc);
+            }
+
+            if (deletedDocs.length > 0) {
+                await db.orders.bulkDocs(deletedDocs);
+            }
+
+            // Also cleanup the sync queue for processed items
+            const processedItems = await db.sync_queue.find({
+                selector: { synced: true }
+            });
+
+            const deletedQueue = processedItems.docs.map(d => ({ ...d, _deleted: true }));
+            if (deletedQueue.length > 0) {
+                await db.sync_queue.bulkDocs(deletedQueue);
+            }
+
+            return { success: true, count: deletedDocs.length };
+        } catch (err) {
+            console.error('Purge Error:', err);
             throw err;
         }
     },

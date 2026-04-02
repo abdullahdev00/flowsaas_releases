@@ -10,30 +10,33 @@ import {
     Bike,
     MapPin,
     Ticket,
-    Gift,
     CookingPot,
+    Store,
+    Globe,
+    Receipt,
+    Clock,
+    BookOpen,
+    CreditCard,
     CheckCircle2,
+    DollarSign,
+    ShieldCheck,
     Truck,
     CheckCheck,
     XCircle,
-    Clock,
-    History,
-    Receipt,
-    CreditCard,
-    BookOpen,
-    DollarSign,
-    ShieldCheck
+    History as HistoryIcon
 } from 'lucide-react';
-import { doc, updateDoc, arrayUnion, serverTimestamp, increment, addDoc, collection } from 'firebase/firestore';
-import { useAuth } from '../../context/AuthContext';
-import OrderReceipts from './OrderReceipts';
-import { useThermalPrint } from '../../hooks/useThermalPrint';
-import { useConfig } from '../../context/ConfigContext';
-import { useKeyboardShortcuts } from '../../hooks/useKeyboardShortcuts';
-import { syncOrderWithTaxAuthority } from '../../services/taxSync';
-import { useMenuStore } from '../../store/useMenuStore';
-import { Store, Globe } from 'lucide-react';
+import { doc, updateDoc, serverTimestamp, arrayUnion, increment, addDoc, collection } from 'firebase/firestore';
 import ConfirmationModal from '../ui/ConfirmationModal';
+import { useAuth } from '../../context/AuthContext';
+import { useConfig } from '../../context/ConfigContext';
+import { useThermalPrint } from '../../hooks/useThermalPrint';
+import { useMenuStore } from '../../store/useMenuStore';
+import { syncOrderWithTaxAuthority } from '../../services/taxSync';
+import { useKeyboardShortcuts } from '../../hooks/useKeyboardShortcuts';
+import OrderReceipts from './OrderReceipts';
+import { groupSubItems } from '../../utils/orderUtils';
+import { useLocalServerStore } from '../../store/useLocalServerStore';
+
 
 interface OrderDetailsModalProps {
     order: any;
@@ -63,6 +66,10 @@ export default function OrderDetailsModal({ order: initialOrder, onClose, canAdd
         variant: 'primary'
     });
     const branches = useMenuStore(state => state.branches);
+
+    const isLocalFirst = useLocalServerStore(state => state.isLocalFirst);
+    const isServerOnline = useLocalServerStore(state => state.isServerOnline);
+    const localServerIp = useLocalServerStore(state => state.localServerIp);
 
     const branchName = order.branchId === 'all'
         ? 'Global / All Branches'
@@ -160,6 +167,9 @@ export default function OrderDetailsModal({ order: initialOrder, onClose, canAdd
     const orderDate = createdAt?.seconds ? new Date(createdAt.seconds * 1000) : new Date();
     const sessionDate = sessionStartDate?.seconds ? new Date(sessionStartDate.seconds * 1000) : (sessionStartDate?.toDate ? sessionStartDate.toDate() : null);
 
+    // Removed local groupSubItems as it's now imported from utils/orderUtils
+
+
     const handlePrint = (type: 'customer' | 'kot' | 'all') => {
         printOrder(order, type);
     };
@@ -198,12 +208,41 @@ export default function OrderDetailsModal({ order: initialOrder, onClose, canAdd
 
             const isPaid = newStatus === 'paid';
 
-            await updateDoc(orderRef, {
-                paymentStatus: newStatus,
-                riderPaymentStatus: isPaid ? 'settled' : 'pending',
-                updatedAt: serverTimestamp(),
-                timeline: arrayUnion(timelineEntry)
-            });
+            // --- HYBRID UPDATE LOGIC ---
+            if (isLocalFirst && isServerOnline && localServerIp) {
+                try {
+                    const currentTimeline = order.timeline || [];
+                    const updatedTimeline = [...currentTimeline, timelineEntry];
+
+                    const response = await fetch(`http://${localServerIp}:3001/api/orders/${id}`, {
+                        method: 'PATCH',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({
+                            paymentStatus: newStatus,
+                            riderPaymentStatus: isPaid ? 'settled' : 'pending',
+                            updatedAt: new Date().toISOString(),
+                            timeline: updatedTimeline
+                        })
+                    });
+
+                    if (!response.ok) throw new Error("Local Patch Failed");
+                } catch (err) {
+                    console.error("[OrderModal] Local payment update failed, falling back to Firebase...", err);
+                    await updateDoc(orderRef, {
+                        paymentStatus: newStatus,
+                        riderPaymentStatus: isPaid ? 'settled' : 'pending',
+                        updatedAt: serverTimestamp(),
+                        timeline: arrayUnion(timelineEntry)
+                    });
+                }
+            } else {
+                await updateDoc(orderRef, {
+                    paymentStatus: newStatus,
+                    riderPaymentStatus: isPaid ? 'settled' : 'pending',
+                    updatedAt: serverTimestamp(),
+                    timeline: arrayUnion(timelineEntry)
+                });
+            }
 
             const amount = Number(total || 0);
 
@@ -238,7 +277,7 @@ export default function OrderDetailsModal({ order: initialOrder, onClose, canAdd
                 // Mark Admin's hand as carrying the cash (+ on Paid, - on Unpaid)
                 await updateDoc(adminRef, {
                     walletBalance: increment(isPaid ? amount : -amount)
-                }).catch(err => console.error("[Wallet Sync] Error:", err));
+                }).catch((err: any) => console.error("[Wallet Sync] Error:", err));
 
                 // Clear Staff/Rider debt automatically (Handover Logic)
                 if (order.riderId && order.riderId.toLowerCase() !== targetAdminEmail) {
@@ -619,7 +658,7 @@ export default function OrderDetailsModal({ order: initialOrder, onClose, canAdd
                                                                     entry.status === 'out_for_delivery' ? <Truck className="w-3.5 h-3.5" /> :
                                                                         entry.status === 'completed' ? <CheckCheck className="w-3.5 h-3.5" /> :
                                                                             entry.status === 'cancelled' ? <XCircle className="w-3.5 h-3.5" /> :
-                                                                                entry.status === 'pending' ? <Clock className="w-3.5 h-3.5" /> : <History className="w-3.5 h-3.5" />}
+                                                                                entry.status === 'pending' ? <Clock className="w-3.5 h-3.5" /> : <HistoryIcon className="w-3.5 h-3.5" />}
                                                         </div>
                                                     </div>
                                                     <div className="flex-1 min-w-0">
@@ -632,6 +671,17 @@ export default function OrderDetailsModal({ order: initialOrder, onClose, canAdd
                                                                 ) : entry.action === 'status_change' || entry.action === 'order_placed' || entry.action === 'order_updated' ? (
                                                                     <span className="flex items-center gap-1.5 text-blue-400">
                                                                         Status: <span>{entry.value || entry.status || entry.action?.split('_')[1] || entry.action}</span>
+                                                                    </span>
+                                                                ) : entry.action === 'item_ready_toggle' ? (
+                                                                    <span className="flex items-center gap-1.5">
+                                                                        <span className={entry.isReady ? 'text-green-500' : 'text-orange-500'}>
+                                                                            {entry.isReady ? 'READY:' : 'RECALLED:'}
+                                                                        </span>
+                                                                        <span className="text-text-main truncate max-w-[120px] font-black">{entry.itemName}</span>
+                                                                    </span>
+                                                                ) : entry.action === 'section_finish' ? (
+                                                                    <span className="flex items-center gap-1.5 text-emerald-500 font-bold italic tracking-wider">
+                                                                        SECTION FINISHED
                                                                     </span>
                                                                 ) : (
                                                                     entry.status || entry.value || entry.action?.replace(/_/g, ' ') || 'Record Update'
@@ -662,96 +712,96 @@ export default function OrderDetailsModal({ order: initialOrder, onClose, canAdd
 
                         {/* Right Column: Order Items & Summary */}
                         <div className="space-y-6">
-                            <section>
-                                <h3 className="text-[10px] font-black text-primary uppercase tracking-widest mb-3 flex items-center gap-2">
-                                    <span className="size-1 bg-primary rounded-full"></span>
-                                    Assembly Manifest
-                                </h3>
-                                <div className="space-y-3">
-                                    {items.map((item: any, idx: number) => (
-                                        <div key={idx} className="bg-surface-light p-4 rounded-xl border border-border-subtle space-y-3">
-                                            <div className="flex justify-between items-center gap-4">
-                                                <div className="flex items-center gap-3 min-w-0 flex-1 text-left">
-                                                    <div className={`size-8 rounded-lg flex items-center justify-center font-black text-xs shrink-0 ${item.isGift ? 'bg-primary text-black' : 'bg-surface text-primary border border-primary/20'}`}>
-                                                        {item.isGift ? (
-                                                            <Gift className="w-4 h-4" />
-                                                        ) : item.quantity}
-                                                    </div>
-                                                    <div className="min-w-0 flex-1">
-                                                        <div className="flex items-center gap-2">
-                                                            <span className="text-xs md:text-sm text-text-main font-black uppercase tracking-tight truncate block">{item.title}</span>
-                                                            {item.isGift && (
-                                                                <span className="text-[7px] font-black bg-primary text-black px-1.5 py-0.5 rounded uppercase tracking-widest">Free</span>
-                                                            )}
-                                                        </div>
-                                                        {item.selectedVariant && (
-                                                            <span className="block text-[8px] font-black text-primary/70 uppercase tracking-widest mt-0.5 truncate">
-                                                                Type: {item.selectedVariant.label}
+                                    <section>
+                                        <h3 className="text-[11px] font-black text-text-muted uppercase tracking-widest mb-3">
+                                            Assembly Manifest
+                                        </h3>
+                                        <div className="space-y-3">
+                                            {items.map((item: any, idx: number) => {
+                                                const mainVariant = item.selectedVariant?.label || item.variantLabel;
+                                                const mainFlavor = item.selectedFlavor?.label || item.flavorLabel;
+
+                                                return (
+                                                    <div key={idx} className="flex flex-col gap-0.5 pb-2 border-b border-border-subtle/30 last:border-0 last:pb-0">
+                                                        <div className="flex items-baseline gap-2">
+                                                            <span className="text-[12px] font-black text-primary shrink-0 leading-none">
+                                                                {item.isGift ? 'FREE' : `${item.quantity}x`}
                                                             </span>
-                                                        )}
-                                                        {item.selectedFlavor && (
-                                                            <span className="block text-[8px] font-black text-indigo-400 uppercase tracking-widest mt-0.5 truncate">
-                                                                Flavor: {item.selectedFlavor.label}
-                                                            </span>
-                                                        )}
-                                                        {item.category === 'deals' && (
-                                                            <span className="block text-[7px] font-black text-primary uppercase tracking-widest mt-0.5 opacity-60">Package Bundle</span>
-                                                        )}
-                                                        {/* [Bundled Sub-items] */}
-                                                        {item.subItems && item.subItems.length > 0 && (
-                                                            <div className="mt-2 space-y-1 pl-2 border-l border-primary/20">
-                                                                {item.subItems.map((si: any, sIdx: number) => (
-                                                                    <div key={sIdx} className="flex items-center gap-1.5">
-                                                                        <div className="size-1 rounded-full bg-primary/40" />
-                                                                        <span className="text-[9px] font-bold text-text-muted uppercase tracking-tight">
-                                                                            {si.title}
-                                                                        </span>
+                                                            <div className="min-w-0 flex-1">
+                                                                <div className="flex items-center gap-2">
+                                                                    <span className="text-[13px] text-text-main font-black uppercase tracking-tight truncate">{item.title}</span>
+                                                                </div>
+
+                                                                {(mainVariant || mainFlavor) && (
+                                                                    <div className="flex flex-wrap gap-x-2 mt-0">
+                                                                        {mainVariant && (
+                                                                            <span className="text-[10px] font-bold text-primary mr-1">Size: {mainVariant}</span>
+                                                                        )}
+                                                                        {mainFlavor && (
+                                                                            <span className="text-[10px] font-bold text-primary-light italic">({mainFlavor})</span>
+                                                                        )}
                                                                     </div>
-                                                                ))}
+                                                                )}
+
+                                                                 {/* [Bundled Sub-items, Fixed Items, Selections] */}
+                                                                <div className="mt-1 space-y-0.5">
+                                                                    {/* Sub Items (Bundles) */}
+                                                                    {item.subItems && item.subItems.length > 0 && (
+                                                                        <div className="flex flex-wrap gap-x-3 gap-y-1 pl-3 border-l-2 border-primary/20 bg-primary/[0.02] py-1 rounded-r-lg">
+                                                                            {groupSubItems(item.subItems).map((si: any, sIdx: number) => (
+                                                                                <div key={`sub-${sIdx}`} className="flex items-center gap-1.5 min-w-fit">
+                                                                                    <span className="text-[10px] font-black text-primary/70">{si.quantity}x</span>
+                                                                                    <div className="flex flex-col">
+                                                                                        <span className="text-[10px] font-bold text-text-main/90 uppercase truncate max-w-[120px]">
+                                                                                            {si.title}
+                                                                                        </span>
+                                                                                        {(si.variant || si.flavor) && (
+                                                                                            <span className="text-[8px] font-medium text-primary/60 uppercase leading-tight -mt-0.5">
+                                                                                                {si.variant}{si.variant && si.flavor ? ' • ' : ''}{si.flavor}
+                                                                                            </span>
+                                                                                        )}
+                                                                                    </div>
+                                                                                </div>
+                                                                            ))}
+                                                                        </div>
+                                                                    )}
+
+                                                                    {/* Deal Items (Fixed + Selections) Unified */}
+                                                                    {((item.items && item.items.length > 0) || (item.selectedSelections && item.selectedSelections.length > 0)) && (
+                                                                        <div className="flex flex-wrap gap-x-4 gap-y-2 pl-3 border-l-2 border-amber-500/20 bg-amber-500/[0.02] py-1.5 rounded-r-lg">
+                                                                            {[
+                                                                                ...(item.items?.filter((si: any) => si.selectionType !== 'category' && !si.isFlavorDynamic) || []),
+                                                                                ...(item.selectedSelections || [])
+                                                                            ].length > 0 && groupSubItems([
+                                                                                ...(item.items?.filter((si: any) => si.selectionType !== 'category' && !si.isFlavorDynamic) || []),
+                                                                                ...(item.selectedSelections || [])
+                                                                            ]).map((si: any, sIdx: number) => (
+                                                                                <div key={`deal-comp-${sIdx}`} className="flex flex-col min-w-fit">
+                                                                                    <div className="flex items-center gap-1.5">
+                                                                                        <span className="text-[10px] font-black text-amber-600/70">{si.quantity}x</span>
+                                                                                        <span className="text-[10px] font-bold text-text-main/90 uppercase truncate max-w-[150px]">
+                                                                                            {si.title}
+                                                                                        </span>
+                                                                                    </div>
+                                                                                    {(si.variant || si.flavor) && (
+                                                                                        <span className="text-[8px] font-medium text-amber-600/80 uppercase leading-none mt-0.5 pl-5">
+                                                                                            {si.variant || ''}{si.variant && si.flavor ? ' / ' : ''}{si.flavor || ''}
+                                                                                        </span>
+                                                                                    )}
+                                                                                </div>
+                                                                            ))}
+                                                                        </div>
+                                                                    )}
+                                                                </div>
+
                                                             </div>
-                                                        )}
-                                                    </div>
-                                                </div>
-                                                <span className={`text-xs font-black tracking-widest shrink-0 ${item.isGift ? 'text-green-500' : 'text-text-muted'}`}>
-                                                    {item.isGift ? '0' : ((item.price + (item.subItems?.reduce((acc: number, si: any) => acc + si.price, 0) || 0)) * item.quantity).toFixed(0)}
-                                                </span>
-                                            </div>
-
-                                            {/* Status indicators */}
-                                            <div className="flex items-center gap-3 pt-2 border-t border-border-subtle/30">
-                                                <div className="flex items-center gap-1.5">
-                                                    <div className={`size-1.5 rounded-full ${item.isReady || (item.readyQuantity === item.quantity) ? 'bg-primary' : 'bg-text-muted opacity-30'}`}></div>
-                                                    <span className={`text-[8px] font-black uppercase tracking-widest ${item.isReady || (item.readyQuantity === item.quantity) ? 'text-primary' : 'text-text-muted opacity-50'}`}>
-                                                        {item.isReady || (item.readyQuantity === item.quantity) ? 'Ready to Serve' : (item.readyQuantity > 0 ? `${item.readyQuantity}/${item.quantity} Ready` : 'Preparing')}
-                                                    </span>
-                                                </div>
-                                                <div className="flex items-center gap-1.5">
-                                                    <div className={`size-1.5 rounded-full ${item.isServed ? 'bg-green-500' : 'bg-text-muted opacity-30'}`}></div>
-                                                    <span className={`text-[8px] font-black uppercase tracking-widest ${item.isServed ? 'text-green-500' : 'text-text-muted opacity-50'}`}>
-                                                        {item.isServed ? 'Fully Served' : (item.servedQuantity > 0 ? `${item.servedQuantity}/${item.quantity} Served` : 'Pending Serve')}
-                                                    </span>
-                                                </div>
-                                            </div>
-
-                                            {/* Deal Contents Breakdown */}
-                                            {item.category === 'deals' && item.items && (
-                                                <div className="pl-11 space-y-2 pt-2 border-t border-border-subtle">
-                                                    {item.items.map((subItem: any, sIdx: number) => (
-                                                        <div key={sIdx} className="flex items-center justify-between text-[9px] font-black uppercase tracking-widest text-text-muted">
-                                                            <span className="flex items-center gap-2">
-                                                                <span className="size-1 rounded-full bg-border-subtle"></span>
-                                                                {subItem.productTitle}
-                                                                {subItem.isFree && <span className="text-[7px] text-green-500 px-1 rounded uppercase">Free</span>}
-                                                            </span>
-                                                            <span>x{subItem.quantity}</span>
                                                         </div>
-                                                    ))}
-                                                </div>
-                                            )}
+                                                    </div>
+                                                );
+                                            })}
                                         </div>
-                                    ))}
-                                </div>
-                            </section>
+                                    </section>
+
 
                             <section className="bg-primary/5 rounded-2xl p-5 border border-primary/10">
                                 <div className="space-y-3 mb-5">

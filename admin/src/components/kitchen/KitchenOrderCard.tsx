@@ -57,6 +57,26 @@ export const KitchenOrderCard = memo(({
         order._globalReadyCount !== undefined &&
         order._globalReadyCount < order._originalItemsCount;
 
+    const groupSubItems = (items: any[]) => {
+        const groups: { item: any; quantity: number; key: string }[] = [];
+        items.forEach((item) => {
+            const id = item.id || item.productId;
+            const title = item.title || item.productTitle;
+            const price = item.price || 0;
+            const variant = item.selectedVariant?.label || item.variantLabel || '';
+            const flavor = item.selectedFlavor?.label || item.flavorLabel || '';
+            
+            const groupKey = `${id}-${title}-${price}-${variant}-${flavor}`;
+            const existing = groups.find(g => g.key === groupKey);
+            if (existing) {
+                existing.quantity += (item.quantity || 1);
+            } else {
+                groups.push({ item, quantity: (item.quantity || 1), key: groupKey });
+            }
+        });
+        return groups;
+    };
+
     return (
         <div
             className={`bg-surface border rounded-3xl overflow-hidden flex flex-col transition-all duration-500 hover:shadow-2xl hover:shadow-primary/5 ${order.status === 'cooking' ? 'border-primary/40' : 'border-border-subtle'
@@ -185,34 +205,113 @@ export const KitchenOrderCard = memo(({
                                     {/* [Premium Bundled Sub-items] */}
                                     {item.subItems && item.subItems.length > 0 && (
                                         <div className="space-y-0.5 pl-3 border-l-2 border-primary/30 py-0.5 mb-1 bg-primary/[0.02] rounded-r-lg">
-                                            {item.subItems.map((si: any, sIdx: number) => (
-                                                <div key={sIdx} className="flex flex-col gap-0.5 group/sub">
-                                                    <div className="flex items-center gap-2">
-                                                        <div className="size-1 rounded-full bg-primary/40 shrink-0 group-hover/sub:bg-primary transition-colors" />
-                                                        <span className={`text-[11px] font-black text-text-main/90 uppercase tracking-tight leading-none ${item.isReady ? 'line-through decoration-primary/30 opacity-50' : ''}`}>
-                                                            {si.title}
-                                                        </span>
-                                                    </div>
-                                                    
-                                                    {/* Sub-item Attributes (Mirroring Main Item Style) */}
-                                                    {(si.selectedVariant || si.selectedFlavor) && (
-                                                        <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 pl-3 mt-0.5">
-                                                            {si.selectedVariant && (
-                                                                <div className="flex items-center gap-1">
-                                                                    <span className="text-[7px] text-text-muted font-black uppercase tracking-tight">Size:</span>
-                                                                    <span className="text-[8px] text-primary/80 font-black uppercase">{si.selectedVariant.label}</span>
-                                                                </div>
-                                                            )}
-                                                            {si.selectedFlavor && (
-                                                                <div className={`flex items-center gap-1 ${si.selectedVariant ? 'border-l border-border-subtle pl-2' : ''}`}>
-                                                                    <span className="text-[7px] text-text-muted font-black uppercase tracking-tight">Flavor:</span>
-                                                                    <span className="text-[8px] text-indigo-400/80 font-black uppercase">{si.selectedFlavor.label}</span>
-                                                                </div>
-                                                            )}
+                                            {groupSubItems(item.subItems).map((group: any, sIdx: number) => {
+                                                const si = group.item;
+                                                return (
+                                                    <div key={`sub-${sIdx}`} className="flex flex-col gap-0.5 group/sub">
+                                                        <div className="flex items-center gap-2">
+                                                            <div className="size-1 rounded-full bg-primary/40 shrink-0 group-hover/sub:bg-primary transition-colors" />
+                                                            <span className={`text-[11px] font-black text-text-main/90 uppercase tracking-tight leading-none ${item.isReady ? 'line-through decoration-primary/30 opacity-50' : ''}`}>
+                                                                {group.quantity > 1 ? `${group.quantity}x ` : ''}{si.title}
+                                                            </span>
                                                         </div>
-                                                    )}
-                                                </div>
-                                            ))}
+                                                        
+                                                        {/* Sub-item Attributes (Mirroring Main Item Style) */}
+                                                        {(si.selectedVariant || si.selectedFlavor) && (
+                                                            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 pl-3 mt-0.5">
+                                                                {si.selectedVariant && (
+                                                                    <div className="flex items-center gap-1">
+                                                                        <span className="text-[7px] text-text-muted font-black uppercase tracking-tight">Size:</span>
+                                                                        <span className="text-[8px] text-primary/80 font-black uppercase">{si.selectedVariant.label}</span>
+                                                                    </div>
+                                                                )}
+                                                                {si.selectedFlavor && (
+                                                                    <div className={`flex items-center gap-1 ${si.selectedVariant ? 'border-l border-border-subtle pl-2' : ''}`}>
+                                                                        <span className="text-[7px] text-text-muted font-black uppercase tracking-tight">Flavor:</span>
+                                                                        <span className="text-[8px] text-indigo-400/80 font-black uppercase">{si.selectedFlavor.label}</span>
+                                                                    </div>
+                                                                )}
+                                                            </div>
+                                                        )}
+                                                    </div>
+                                                );
+                                            })}
+                                        </div>
+                                    )}
+
+                                    {/* [Fixed Deal Items or Grouped Items] */}
+                                    {item.items && item.items.length > 0 && (
+                                        <div className="space-y-0.5 pl-3 border-l-2 border-primary/30 py-0.5 mb-1 bg-primary/[0.02] rounded-r-lg">
+                                            {groupSubItems(item.items.filter((si: any) => si.selectionType !== 'category' && !si.isFlavorDynamic)).map((group: any, sIdx: number) => {
+                                                const si = group.item;
+                                                const vLabel = si.selectedVariant?.label || si.variantLabel || si.size;
+                                                const fLabel = si.selectedFlavor?.label || si.flavorLabel;
+                                                return (
+                                                    <div key={`fixed-${sIdx}`} className="flex flex-col gap-0.5 group/sub">
+                                                        <div className="flex items-center gap-2">
+                                                            <div className="size-1 rounded-full bg-primary/40 shrink-0 group-hover/sub:bg-primary transition-colors" />
+                                                            <span className={`text-[11px] font-black text-text-main/90 uppercase tracking-tight leading-none ${item.isReady ? 'line-through decoration-primary/30 opacity-50' : ''}`}>
+                                                                {group.quantity > 1 ? `${group.quantity}x ` : ''}{si.productTitle || si.title}
+                                                            </span>
+                                                        </div>
+                                                        
+                                                        {(vLabel || fLabel) && (
+                                                            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 pl-3 mt-0.5">
+                                                                {vLabel && (
+                                                                    <div className="flex items-center gap-1">
+                                                                        <span className="text-[7px] text-text-muted font-black uppercase tracking-tight">Size:</span>
+                                                                        <span className="text-[8px] text-primary/80 font-black uppercase">{vLabel}</span>
+                                                                    </div>
+                                                                )}
+                                                                {fLabel && (
+                                                                    <div className={`flex items-center gap-1 ${vLabel ? 'border-l border-border-subtle pl-2' : ''}`}>
+                                                                        <span className="text-[7px] text-text-muted font-black uppercase tracking-tight">Flavor:</span>
+                                                                        <span className="text-[8px] text-indigo-400/80 font-black uppercase">{fLabel}</span>
+                                                                    </div>
+                                                                )}
+                                                            </div>
+                                                        )}
+                                                    </div>
+                                                );
+                                            })}
+                                        </div>
+                                    )}
+
+                                    {/* [Dynamic Deal Selections] */}
+                                    {item.selectedSelections && item.selectedSelections.length > 0 && (
+                                        <div className="space-y-0.5 pl-3 border-l-2 border-amber-500/30 py-0.5 mb-1 bg-amber-500/[0.02] rounded-r-lg">
+                                            {groupSubItems(item.selectedSelections).map((group: any, sIdx: number) => {
+                                                const sel = group.item;
+                                                const variantLabel = sel.selectedVariant?.label || sel.variantLabel || sel.size;
+                                                const flavorLabel = sel.selectedFlavor?.label || sel.flavorLabel;
+                                                return (
+                                                    <div key={`sel-${sIdx}`} className="flex flex-col gap-0.5 group/sub">
+                                                        <div className="flex items-center gap-2">
+                                                            <div className="size-1 rounded-full bg-amber-500/40 shrink-0 group-hover/sub:bg-amber-500 transition-colors" />
+                                                            <span className={`text-[11px] font-black text-text-main/90 uppercase tracking-tight leading-none ${item.isReady ? 'line-through decoration-amber-500/30 opacity-50' : ''}`}>
+                                                                {group.quantity > 1 ? `${group.quantity}x ` : ''}{sel.title || sel.productTitle}
+                                                            </span>
+                                                        </div>
+                                                        
+                                                        {(variantLabel || flavorLabel) && (
+                                                            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 pl-3 mt-0.5">
+                                                                {variantLabel && (
+                                                                    <div className="flex items-center gap-1">
+                                                                        <span className="text-[7px] text-text-muted font-black uppercase tracking-tight">Size:</span>
+                                                                        <span className="text-[8px] text-amber-500/80 font-black uppercase">{variantLabel}</span>
+                                                                    </div>
+                                                                )}
+                                                                {flavorLabel && (
+                                                                    <div className={`flex items-center gap-1 ${variantLabel ? 'border-l border-border-subtle pl-2' : ''}`}>
+                                                                        <span className="text-[7px] text-text-muted font-black uppercase tracking-tight">Flavor:</span>
+                                                                        <span className="text-[8px] text-amber-500/80 font-black uppercase">{flavorLabel}</span>
+                                                                    </div>
+                                                                )}
+                                                            </div>
+                                                        )}
+                                                    </div>
+                                                );
+                                            })}
                                         </div>
                                     )}
 

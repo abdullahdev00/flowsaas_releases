@@ -115,14 +115,15 @@ export default function RevenueLineChart({ data, mode = 'performance' }: Revenue
                     <CartesianGrid
                         vertical={false}
                         strokeDasharray="3 3"
-                        stroke="rgba(255,255,255,0.05)"
+                        stroke="currentColor"
+                        opacity={0.1}
                     />
 
                     <XAxis
                         dataKey="label"
                         axisLine={false}
                         tickLine={false}
-                        tick={{ fill: 'rgba(255,255,255,0.4)', fontSize: 10, fontWeight: 800 }}
+                        tick={{ fill: 'currentColor', fontSize: 10, fontWeight: 800, opacity: 0.6 }}
                         dy={10}
                         padding={{ left: 20, right: 20 }}
                     />

@@ -425,10 +425,30 @@ export const DispatchOrderCard = memo(({
         </div>
     );
 }, (prev, next) => {
-    return prev.order.id === next.order.id &&
-        prev.order.status === next.order.status &&
-        prev.isFocused === next.isFocused &&
-        prev.order.riderId === next.order.riderId &&
-        prev.order.paymentStatus === next.order.paymentStatus &&
-        prev.order.riderPaymentStatus === next.order.riderPaymentStatus;
+    // Basic structural equality check for the order object itself
+    // If the reference changed, we re-render (Zustand/Firebase updates usually provide new objects)
+    if (prev.order !== next.order) {
+        // Double check if it's actually different or just a new reference of the same deep content
+        // (Though usually new reference means update in this codebase)
+        if (prev.order.id !== next.order.id) return false;
+        if (prev.order.status !== next.order.status) return false;
+        if (prev.order.riderId !== next.order.riderId) return false;
+        if (prev.order.paymentStatus !== next.order.paymentStatus) return false;
+        if (prev.order.riderPaymentStatus !== next.order.riderPaymentStatus) return false;
+        
+        // CRITICAL FIX: Check if items changed (e.g. servedQuantity, isServed)
+        if (JSON.stringify(prev.order.items) !== JSON.stringify(next.order.items)) return false;
+        
+        // Check if anything else in the object changed (timestamp, etc)
+        // If we reach here, the objects might be different references but same data
+        // For safety in Dispatch, we return false if the order reference is different and we aren't 100% sure it's the same
+        return false;
+    }
+    
+    // Check other props
+    return prev.isFocused === next.isFocused &&
+        prev.riders === next.riders &&
+        prev.ridersActiveCounts === next.ridersActiveCounts &&
+        prev.dispatchSettings === next.dispatchSettings &&
+        prev.currentRiderActiveCount === next.currentRiderActiveCount;
 });

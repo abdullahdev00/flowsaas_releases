@@ -20,11 +20,13 @@ import { useKeyboardShortcuts } from '../hooks/useKeyboardShortcuts';
 import { useSearch } from '../context/SearchContext';
 import { useOrderStore } from '../store/useOrderStore';
 import { useStaffStore, ALL_STAFF_ROLES } from '../store/useStaffStore';
+import { useLocalServerStore } from '../store/useLocalServerStore';
 
 export default function Dispatch() {
     const { searchQuery } = useSearch();
     const { user, role, permissions, categoryAccess, deliveryMethodAccess, name, canAssignStaff, staffRoleAccess, activeBranchId } = useAuth();
     const { settings } = useConfig();
+    const { isLocalFirst, localServerIp, isServerOnline } = useLocalServerStore();
 
     const allOrders = useOrderStore(state => state.orders);
     const sync = useOrderStore(state => state.sync);
@@ -223,45 +225,116 @@ export default function Dispatch() {
 
     const handleUpdateStatus = async (orderId: string, newStatus: string, assignedRider?: any) => {
         try {
+            const currentOrder = allOrders.find(o => o.id === orderId);
+            if (!currentOrder) return;
+
             const orderRef = doc(db, 'orders', orderId);
+            const staffInfo = { uid: user?.uid || 'unknown', name: name || user?.displayName || user?.email?.split('@')[0] || 'Staff', at: new Date() };
+            
             if (newStatus === 'out_for_delivery') {
-                await runTransaction(db, async (transaction) => {
-                    const freshSnap = await transaction.get(orderRef);
-                    if (!freshSnap.exists()) throw "Order not found";
-                    const freshData = freshSnap.data();
-                    const targetRiderId = (assignedRider?.id || assignedRider?.email || assignedRider?.uid || freshData.riderId || user?.email || user?.uid || 'unknown').toLowerCase();
-                    const targetRiderName = assignedRider?.displayName || assignedRider?.name || assignedRider?.email || (targetRiderId === freshData.riderId?.toLowerCase() ? freshData.riderName : null) || name || user?.displayName || user?.email?.split('@')[0] || 'Staff';
-                    if (freshData.status === 'out_for_delivery') throw `Order already dispatched by ${freshData.riderName || 'another staff'}`;
-                    if (freshData.riderId && freshData.riderId.toLowerCase() !== targetRiderId) throw `Order already assigned to ${freshData.riderName || 'another staff'}`;
-                    if (role === 'rider' || role === 'staff') {
-                        const activeDeliveries = ridersActiveCounts[targetRiderId] || 0;
-                        const limit = dispatchSettings?.maxActiveOrders || 3;
-                        if (activeDeliveries >= limit) throw `Limit reached! ${targetRiderId === user?.email?.toLowerCase() ? 'You' : targetRiderName} can only have ${limit} active deliveries.`;
+                // Out for delivery logic (Assignment)
+                const targetRiderId = (assignedRider?.id || assignedRider?.email || assignedRider?.uid || currentOrder.riderId || user?.email || user?.uid || 'unknown').toLowerCase();
+                const targetRiderName = assignedRider?.displayName || assignedRider?.name || assignedRider?.email || (targetRiderId === currentOrder.riderId?.toLowerCase() ? currentOrder.riderName : null) || name || user?.displayName || user?.email?.split('@')[0] || 'Staff';
+                
+                if (currentOrder.status === 'out_for_delivery') throw new Error(`Order already dispatched by ${currentOrder.riderName || 'another staff'}`);
+                
+                if (role === 'rider' || role === 'staff') {
+                    const activeDeliveries = ridersActiveCounts[targetRiderId] || 0;
+                    const limit = dispatchSettings?.maxActiveOrders || 3;
+                    if (activeDeliveries >= limit) throw new Error(`Limit reached! ${targetRiderId === user?.email?.toLowerCase() ? 'You' : targetRiderName} can only have ${limit} active deliveries.`);
+                }
+
+                const updateData: any = { 
+                    status: newStatus, 
+                    updatedAt: new Date().toISOString(),
+                    dispatchedBy: staffInfo, 
+                    pickedAt: new Date().toISOString(), 
+                    riderPaymentStatus: currentOrder.paymentStatus === 'paid' ? 'settled' : 'pending', 
+                    riderId: targetRiderId, 
+                    riderName: targetRiderName 
+                };
+
+                const timelineEvent = { 
+                    action: 'status_change',
+                    value: newStatus,
+                    status: newStatus,
+                    at: new Date().toISOString(), 
+                    user: { ...staffInfo, email: user?.email || '', role: 'dispatcher' } 
+                };
+
+                // Optimistic Update
+                useOrderStore.getState().updateLocalOrder(orderId, { ...updateData, timeline: [...(currentOrder.timeline || []), timelineEvent] });
+
+                if (isLocalFirst && isServerOnline && localServerIp) {
+                    try {
+                        await fetch(`http://${localServerIp}:3001/api/orders/${orderId}`, {
+                            method: 'PATCH',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({ ...updateData, timeline: [...(currentOrder.timeline || []), timelineEvent] })
+                        });
+                    } catch (err) {
+                        console.error("[Dispatch] Local assign failed, falling back to Firebase...");
+                        await updateDoc(orderRef, { ...updateData, updatedAt: serverTimestamp(), pickedAt: serverTimestamp(), timeline: arrayUnion(timelineEvent) });
                     }
-                    const staffInfo = { uid: user?.uid || 'unknown', name: name || user?.displayName || user?.email?.split('@')[0] || 'Staff', at: new Date() };
-                    transaction.update(orderRef, { status: newStatus, updatedAt: serverTimestamp(), timeline: arrayUnion({ status: newStatus, at: new Date(), user: staffInfo }), dispatchedBy: staffInfo, pickedAt: serverTimestamp(), riderPaymentStatus: freshData.paymentStatus === 'paid' ? 'settled' : 'pending', riderId: targetRiderId, riderName: targetRiderName });
-                });
+                } else {
+                    await updateDoc(orderRef, { ...updateData, updatedAt: serverTimestamp(), pickedAt: serverTimestamp(), timeline: arrayUnion(timelineEvent) });
+                }
                 return;
             }
-            const docSnap = await getDoc(orderRef);
-            if (!docSnap.exists()) return;
-            const orderData = docSnap.data();
-            const staffInfo = { uid: user?.uid || 'unknown', name: name || user?.displayName || user?.email?.split('@')[0] || 'Staff', at: new Date() };
-            const updateData: any = { status: newStatus, updatedAt: serverTimestamp(), timeline: arrayUnion({ action: 'status_change', value: newStatus, at: new Date().toISOString(), user: { uid: staffInfo.uid, name: staffInfo.name, email: user?.email || '', role: 'dispatcher' } }) };
+
+            // Other status updates (Ready -> Completed etc)
+            const timelineEvent = { 
+                action: 'status_change', 
+                value: newStatus, 
+                status: newStatus,
+                at: new Date().toISOString(), 
+                user: { uid: staffInfo.uid, name: staffInfo.name, email: user?.email || '', role: 'dispatcher' } 
+            };
+
+            const updateData: any = { 
+                status: newStatus, 
+                updatedAt: new Date().toISOString() 
+            };
+
             if (newStatus === 'completed') {
-                updateData.completedAt = serverTimestamp();
+                updateData.completedAt = new Date().toISOString();
                 updateData.completedBy = staffInfo;
-                updateData.items = (orderData.items || []).map((item: any) => ({ ...item, isServed: true, servedQuantity: item.quantity || 1, servedAt: item.servedAt || new Date(), servedBy: item.servedBy || staffInfo }));
-                if (orderData.riderId && orderData.paymentStatus !== 'paid') {
+                updateData.items = (currentOrder.items || []).map((item: any) => ({ 
+                    ...item, 
+                    isServed: true, 
+                    servedQuantity: item.quantity || 1, 
+                    servedAt: item.servedAt || new Date().toISOString(), 
+                    servedBy: item.servedBy || staffInfo 
+                }));
+                
+                if (currentOrder.riderId && currentOrder.paymentStatus !== 'paid') {
                     updateData.riderPaymentStatus = 'collected';
-                    const riderRef = doc(db, 'admins', orderData.riderId.toLowerCase());
-                    const riderSnap = await getDoc(riderRef);
-                    if (riderSnap.exists()) {
-                        await updateDoc(riderRef, { walletBalance: increment(orderData.total || 0) });
-                    }
-                } else updateData.riderPaymentStatus = 'settled';
+                    // Wallet updates only work in Firebase for now, but we'll try/catch
+                    try {
+                        const riderRef = doc(db, 'admins', currentOrder.riderId.toLowerCase());
+                        await updateDoc(riderRef, { walletBalance: increment(currentOrder.total || 0) });
+                    } catch (e) { console.warn("Wallet update failed in hybrid mode", e); }
+                } else {
+                    updateData.riderPaymentStatus = 'settled';
+                }
             }
-            await updateDoc(orderRef, updateData);
+
+            // Optimistic Update
+            useOrderStore.getState().updateLocalOrder(orderId, { ...updateData, timeline: [...(currentOrder.timeline || []), timelineEvent] });
+
+            if (isLocalFirst && isServerOnline && localServerIp) {
+                try {
+                    await fetch(`http://${localServerIp}:3001/api/orders/${orderId}`, {
+                        method: 'PATCH',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ ...updateData, timeline: [...(currentOrder.timeline || []), timelineEvent] })
+                    });
+                } catch (err) {
+                    await updateDoc(orderRef, { ...updateData, updatedAt: serverTimestamp(), timeline: arrayUnion(timelineEvent) });
+                }
+            } else {
+                await updateDoc(orderRef, { ...updateData, updatedAt: serverTimestamp(), timeline: arrayUnion(timelineEvent) });
+            }
 
         } catch (error: any) { alert(error.message || "Failed to update status."); }
     };
@@ -270,32 +343,57 @@ export default function Dispatch() {
         try {
             const order = allOrders.find(o => o.id === orderId);
             if (!order) return;
+            
             const staffInfo = { uid: user?.uid || 'unknown', name: name || user?.displayName || user?.email?.split('@')[0] || 'Staff' };
-            const updateData: any = { paymentStatus: newPaymentStatus, updatedAt: serverTimestamp(), timeline: arrayUnion({ action: 'payment_status_change', value: newPaymentStatus, at: new Date().toISOString(), user: { uid: staffInfo.uid, name: staffInfo.name, email: user?.email || '', role: 'dispatcher' } }) };
+            const timelineEvent = { 
+                action: 'payment_status_change', 
+                value: newPaymentStatus, 
+                at: new Date().toISOString(), 
+                user: { uid: staffInfo.uid, name: staffInfo.name, email: user?.email || '', role: 'dispatcher' } 
+            };
+            
+            const updateData: any = { 
+                paymentStatus: newPaymentStatus, 
+                updatedAt: new Date().toISOString() 
+            };
             if (newPaymentStatus === 'paid') updateData.riderPaymentStatus = 'settled';
-            await updateDoc(doc(db, 'orders', orderId), updateData);
+
+            // Optimistic Update
+            useOrderStore.getState().updateLocalOrder(orderId, { ...updateData, timeline: [...(order.timeline || []), timelineEvent] });
+
+            if (isLocalFirst && isServerOnline && localServerIp) {
+                try {
+                    await fetch(`http://${localServerIp}:3001/api/orders/${orderId}`, {
+                        method: 'PATCH',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ ...updateData, timeline: [...(order.timeline || []), timelineEvent] })
+                    });
+                } catch (err) {
+                    await updateDoc(doc(db, 'orders', orderId), { ...updateData, updatedAt: serverTimestamp(), timeline: arrayUnion(timelineEvent) });
+                }
+            } else {
+                await updateDoc(doc(db, 'orders', orderId), { ...updateData, updatedAt: serverTimestamp(), timeline: arrayUnion(timelineEvent) });
+            }
+
+            // Wallet Balance Update (Best effort connection to Firebase)
             if (user?.email) {
-                const amount = Number(order.total || 0);
-                const isPaid = newPaymentStatus === 'paid';
-                let targetAdminEmail = user.email.toLowerCase();
-                if (!isPaid) {
-                    const lastPaidEntry = [...(order.timeline || [])].reverse().find((t: any) => t.action === 'payment_status_change' && t.value === 'paid');
-                    if (lastPaidEntry?.user?.email) targetAdminEmail = lastPaidEntry.user.email.toLowerCase();
-                }
+                try {
+                    const amount = Number(order.total || 0);
+                    const isPaid = newPaymentStatus === 'paid';
+                    let targetAdminEmail = user.email.toLowerCase();
+                    if (!isPaid) {
+                        const lastPaidEntry = [...(order.timeline || [])].reverse().find((t: any) => t.action === 'payment_status_change' && t.value === 'paid');
+                        if (lastPaidEntry?.user?.email) targetAdminEmail = lastPaidEntry.user.email.toLowerCase();
+                    }
 
-                const adminRef = doc(db, 'admins', targetAdminEmail);
-                const adminSnap = await getDoc(adminRef);
-                if (adminSnap.exists()) {
+                    const adminRef = doc(db, 'admins', targetAdminEmail);
                     await updateDoc(adminRef, { walletBalance: increment(isPaid ? amount : -amount) });
-                }
 
-                if (order.riderId && order.riderId.toLowerCase() !== targetAdminEmail) {
-                    const riderRef = doc(db, 'admins', order.riderId.toLowerCase());
-                    const riderSnap = await getDoc(riderRef);
-                    if (riderSnap.exists()) {
+                    if (order.riderId && order.riderId.toLowerCase() !== targetAdminEmail) {
+                        const riderRef = doc(db, 'admins', order.riderId.toLowerCase());
                         await updateDoc(riderRef, { walletBalance: increment(isPaid ? -amount : amount) });
                     }
-                }
+                } catch (e) { console.warn("Syncing wallet balance failed", e); }
             }
         } catch (error) { console.error(error); alert("Failed to update payment."); }
     };
@@ -306,16 +404,56 @@ export default function Dispatch() {
             const order = allOrders.find(o => o.id === orderId);
             if (!order) return;
             const newItems = [...order.items];
-            const item = newItems[itemIdx];
+            const item = { ...newItems[itemIdx] };
             const currentServed = item.servedQuantity || (item.isServed ? item.quantity : 0);
             const nextServed = currentServed < item.quantity ? currentServed + 1 : 0;
             const isNowServed = nextServed === item.quantity;
-            newItems[itemIdx] = { ...item, isServed: isNowServed, servedQuantity: nextServed, servedAt: nextServed > 0 ? new Date() : null, servedBy: nextServed > 0 ? { uid: user?.uid || 'unknown', name: name || user?.displayName || user?.email?.split('@')[0] || 'Staff' } : null };
-            const updateData: any = { items: newItems, updatedAt: serverTimestamp(), timeline: arrayUnion({ action: 'item_served_toggle', at: new Date(), user: { uid: user?.uid, name: name || user?.displayName }, note: `Item ${itemIdx + 1} marked as ${isNowServed ? 'served' : 'unserved'}` }) };
-            if (newItems.every((item: any) => item.isServed) && order.deliveryMethod === 'dine_in') {
-                updateData.status = 'completed'; updateData.completedAt = serverTimestamp(); updateData.completedBy = { uid: user?.uid || 'unknown', name: name || user?.displayName || user?.email?.split('@')[0] || 'Staff' };
+            
+            newItems[itemIdx] = { 
+                ...item, 
+                isServed: isNowServed, 
+                servedQuantity: nextServed, 
+                servedAt: nextServed > 0 ? new Date().toISOString() : null, 
+                servedBy: nextServed > 0 ? { uid: user?.uid || 'unknown', name: name || user?.displayName || user?.email?.split('@')[0] || 'Staff' } : null 
+            };
+
+            const timelineEvent = { 
+                action: 'item_served_toggle', 
+                at: new Date().toISOString(), 
+                user: { uid: user?.uid, name: name || user?.displayName }, 
+                note: `Item ${item.title || itemIdx + 1} marked as ${isNowServed ? 'fully served' : `served (${nextServed}/${item.quantity})`}`,
+                itemName: item.title,
+                isServed: isNowServed,
+                servedQuantity: nextServed
+            };
+
+            const updateData: any = { 
+                items: newItems, 
+                updatedAt: new Date().toISOString() 
+            };
+
+            if (newItems.every((item: any) => item.isServed) && (order.deliveryMethod === 'dine_in' || order.deliveryMethod === 'dine-in')) {
+                updateData.status = 'completed'; 
+                updateData.completedAt = new Date().toISOString(); 
+                updateData.completedBy = { uid: user?.uid || 'unknown', name: name || user?.displayName || user?.email?.split('@')[0] || 'Staff' };
             }
-            await updateDoc(doc(db, 'orders', orderId), updateData);
+
+            // Optimistic Update
+            useOrderStore.getState().updateLocalOrder(orderId, { ...updateData, timeline: [...(order.timeline || []), timelineEvent] });
+
+            if (isLocalFirst && isServerOnline && localServerIp) {
+                try {
+                    await fetch(`http://${localServerIp}:3001/api/orders/${orderId}`, {
+                        method: 'PATCH',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ ...updateData, timeline: [...(order.timeline || []), timelineEvent] })
+                    });
+                } catch (err) {
+                    await updateDoc(doc(db, 'orders', orderId), { ...updateData, updatedAt: serverTimestamp(), timeline: arrayUnion(timelineEvent) });
+                }
+            } else {
+                await updateDoc(doc(db, 'orders', orderId), { ...updateData, updatedAt: serverTimestamp(), timeline: arrayUnion(timelineEvent) });
+            }
         } catch (error) { console.error(error); alert("Action Failed"); }
     };
 

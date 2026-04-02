@@ -5,31 +5,45 @@ export default function OfflineOverlay() {
     const [isOffline, setIsOffline] = useState(!window.navigator.onLine);
     const [isChecking, setIsChecking] = useState(false);
     const lastCheckTime = useRef(0);
+    const failCount = useRef(0);
 
-    const checkConnection = useCallback(async () => {
-        if (Date.now() - lastCheckTime.current < 2000) return;
+    const checkConnection = useCallback(async (force = false) => {
+        if (!force && Date.now() - lastCheckTime.current < 4000) return;
         lastCheckTime.current = Date.now();
 
-        try {
-            const controller = new AbortController();
-            const timeoutId = setTimeout(() => controller.abort(), 3000);
+        const controller = new AbortController();
+        const timeoutId = setTimeout(() => controller.abort(), 8000); // Wait up to 8 seconds for slow internet
 
+        try {
             await fetch('https://www.google.com/favicon.ico', {
                 mode: 'no-cors',
                 cache: 'no-store',
                 signal: controller.signal
             });
 
-            clearTimeout(timeoutId);
             setIsOffline(false);
+            failCount.current = 0;
         } catch (e) {
-            setIsOffline(true);
+            failCount.current += 1;
+            // Only show offline if it fails twice concurrently OR the browser tells us we're offline
+            if (failCount.current >= 2 || !navigator.onLine) {
+                setIsOffline(true);
+            }
+        } finally {
+            clearTimeout(timeoutId);
         }
     }, []);
 
     useEffect(() => {
-        const handleOnline = () => checkConnection();
-        const handleOffline = () => setIsOffline(true);
+        const handleOnline = () => {
+            failCount.current = 0;
+            setIsOffline(false);
+            checkConnection(true);
+        };
+        const handleOffline = () => {
+            failCount.current = 2; // Force to offline immediately
+            setIsOffline(true);
+        };
 
         window.addEventListener('online', handleOnline);
         window.addEventListener('offline', handleOffline);
@@ -38,9 +52,12 @@ export default function OfflineOverlay() {
             if (navigator.onLine) {
                 checkConnection();
             } else {
-                setIsOffline(true);
+                handleOffline();
             }
-        }, 3000);
+        }, 10000); // Check every 10 seconds
+
+        // Run initial check
+        if (navigator.onLine) checkConnection();
 
         return () => {
             window.removeEventListener('online', handleOnline);
@@ -51,7 +68,10 @@ export default function OfflineOverlay() {
 
     const handleManualCheck = async () => {
         setIsChecking(true);
-        await checkConnection();
+        await checkConnection(true);
+        if (failCount.current > 0 && navigator.onLine) {
+           // Allow a grace period so they don't immediately see it again if it failed once on manual check
+        }
         setIsChecking(false);
     };
 

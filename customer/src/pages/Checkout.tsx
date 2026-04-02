@@ -263,7 +263,13 @@ export default function Checkout() {
                     getDoc(doc(db, 'users', profile.uid)),
                     (async () => {
                         try {
-                            const counterRef = doc(db, 'settings', 'counters');
+                            const branchId = selectedBranch?.id || pendingBranchId;
+                            const counterPath = branchId && branchId !== 'all' 
+                                ? ['branch_counters', branchId] 
+                                : ['settings', 'counters'];
+                            
+                            const counterRef = doc(db, counterPath[0], counterPath[1]);
+                            
                             return await runTransaction(db, async (transaction) => {
                                 const counterDoc = await transaction.get(counterRef);
                                 let num = 1;
@@ -273,7 +279,10 @@ export default function Checkout() {
                                     num = (data.lastOrderNumber || 0) + 1;
                                     resetTs = data.updatedAt || null;
                                 }
-                                transaction.set(counterRef, { lastOrderNumber: num }, { merge: true });
+                                transaction.set(counterRef, { 
+                                    lastOrderNumber: num,
+                                    updatedAt: serverTimestamp()
+                                }, { merge: true });
                                 return { orderNum: num.toString().padStart(3, '0'), sessionStartDate: resetTs };
                             });
                         } catch (err) {

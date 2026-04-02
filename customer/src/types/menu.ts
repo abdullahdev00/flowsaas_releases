@@ -16,6 +16,12 @@ export interface Variant {
     };
 }
 
+export interface Flavor {
+    id: string;
+    label: string;
+    isAvailable: boolean;
+}
+
 export interface MenuItem {
     id: string;
     title: string;
@@ -29,6 +35,7 @@ export interface MenuItem {
     branchIds?: string[];
     costPrice?: number;
     variants?: Variant[];
+    flavors?: Flavor[];
     createdAt?: any;
     inventoryConfig?: {
         mode: 'none' | 'stock' | 'recipe' | 'ready';

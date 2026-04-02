@@ -1,9 +1,10 @@
 import { useState, useEffect } from 'react';
 import { db } from '../firebase';
 import { useAuth } from '../context/AuthContext';
-import { doc, getDoc, setDoc, serverTimestamp } from 'firebase/firestore';
+import { doc, getDoc, setDoc, serverTimestamp, collection, getDocs, onSnapshot, DocumentSnapshot } from 'firebase/firestore';
 import ConfirmationModal from '../components/ui/ConfirmationModal';
 import { hashSecurityPin } from '../utils/security';
+import { useLocalServerStore } from '../store/useLocalServerStore';
 import {
     BellRing,
     BellOff,
@@ -11,21 +12,26 @@ import {
     Info,
     Wallet,
     Truck,
-    Banknote,
+    Banknote, // Trivial update to refresh linting
     Shield,
     Diamond,
-    History,
+    History as HistoryIcon,
     Hash,
     RefreshCw,
-    ShieldCheck,
-    UtensilsCrossed,
-    UserCheck,
     Calendar,
     Copy,
     CheckCircle2,
     AlertCircle,
     ChefHat,
-    LayoutGrid
+    LayoutGrid,
+    Building2,
+    Network,
+    Laptop,
+    Search,
+    Signal,
+    Globe,
+    Database,
+    Monitor
 } from 'lucide-react';
 import KitchenSections from '../components/settings/KitchenSections';
 import ResetCounterModal from '../components/settings/ResetCounterModal';
@@ -33,6 +39,11 @@ import BusinessDateModal from '../components/settings/BusinessDateModal';
 import BrandingSettings from '../components/settings/BrandingSettings';
 import type { BrandingConfig } from '../components/settings/BrandingSettings';
 import { FeatureToggle, useConfig, type Features } from '../context/ConfigContext';
+import type { Branch } from '../types/branch';
+import OperationalProtocol from '../components/settings/OperationalProtocol';
+import DispatchProtocol from '../components/settings/DispatchProtocol';
+import MaintenanceProtocol from '../components/settings/MaintenanceProtocol';
+
 
 interface DaySchedule {
     isOpen: boolean;
@@ -110,18 +121,6 @@ interface RestaurantSettings {
     businessDate: string;
     maintenancePin?: string;
     updatedAt?: any;
-
-    // Tax Compliance (FBR/PRA)
-    taxConfig?: {
-        authority: 'FBR' | 'PRA' | 'NONE';
-        posId: string;
-        licenseKey: string;
-        sandboxUrl: string;
-        productionUrl: string;
-        environment: 'sandbox' | 'production';
-        ntn: string;
-        strn: string;
-    };
 }
 
 const DEFAULT_SCHEDULE: DaySchedule = {
@@ -185,17 +184,7 @@ const INITIAL_SETTINGS: RestaurantSettings = {
         maxActiveOrders: 3
     },
     businessDate: new Date().toISOString().split('T')[0],
-    maintenancePin: '1234',
-    taxConfig: {
-        authority: 'NONE',
-        posId: '',
-        licenseKey: '',
-        sandboxUrl: 'https://ims.pral.com.pk/ims/sandbox/api/Live/PostData',
-        productionUrl: 'https://ims.pral.com.pk/ims/production/api/Live/PostData',
-        environment: 'sandbox',
-        ntn: '',
-        strn: ''
-    }
+    maintenancePin: '1234'
 };
 
 const SETTINGS_LS_KEY = 'restaurant_settings_cache';
@@ -204,9 +193,64 @@ const SETTINGS_LS_KEY = 'restaurant_settings_cache';
 
 const DAYS_LIST = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'] as const;
 
+
+function BranchCounterCard({ branch, isActive, onReset, isSelectedView }: { branch: Branch, isActive: boolean, onReset: () => void, isSelectedView?: boolean }) {
+    const [count, setCount] = useState<number | null>(null);
+
+    useEffect(() => {
+        const counterRef = doc(db, 'branch_counters', branch.id);
+        const unsubscribe = onSnapshot(counterRef, (snap: DocumentSnapshot) => {
+            if (snap.exists()) {
+                setCount(snap.data().lastOrderNumber || 0);
+            } else {
+                setCount(0);
+            }
+        }, (err: Error) => {
+            console.error(`Error listening to counter for branch ${branch.id}:`, err);
+        });
+        return () => unsubscribe();
+    }, [branch.id]);
+
+    return (
+        <div className={`p-4 rounded-2xl border transition-all flex flex-col gap-3 ${
+            isActive || isSelectedView ? 'bg-primary/5 border-primary/30 shadow-lg shadow-primary/5' : 'bg-surface-light border-border-subtle'
+        }`}>
+            <div className="flex items-center justify-between">
+                <span className="text-[10px] font-black text-text-muted uppercase tracking-widest truncate max-w-[120px]">
+                    {branch.name}
+                </span>
+                {(isActive || isSelectedView) && <div className="text-[8px] font-black text-primary uppercase bg-primary/10 px-1.5 py-0.5 rounded-full">Active</div>}
+            </div>
+            <div className="flex items-end justify-between">
+                <span className="text-2xl font-black text-text-main leading-none">
+                    {count === null ? '...' : String(count).padStart(3, '0')}
+                </span>
+                <button
+                    onClick={onReset}
+                    className="p-2 text-text-muted hover:text-red-500 transition-all cursor-pointer group/brreset"
+                    title={`Reset ${branch.name} Counter`}
+                >
+                    <RefreshCw size={14} className="group-hover/brreset:rotate-180 transition-transform duration-500" />
+                </button>
+            </div>
+        </div>
+    );
+}
+
 export default function Settings() {
     const { role, activeBranchId } = useAuth();
     const { branding: globalBranding, features: globalFeatures } = useConfig();
+    const { 
+        isLocalFirst: storeIsLocalFirst, 
+        localServerIp: storeLocalServerIp, 
+        autoDiscover: storeAutoDiscover,
+        setLocalFirst: setStoreLocalFirst,
+        setLocalServerIp: setStoreLocalServerIp,
+        setAutoDiscover: setStoreAutoDiscover,
+        deviceRole: storeDeviceRole,
+        setDeviceRole: setStoreDeviceRole
+    } = useLocalServerStore();
+
     const [features, setFeatures] = useState<Features>(globalFeatures);
     const [settings, setSettings] = useState<RestaurantSettings>(() => {
         // Try local cache first
@@ -231,7 +275,12 @@ export default function Settings() {
     const [tempStatusToggle, setTempStatusToggle] = useState(false);
     const [currentCounter, setCurrentCounter] = useState<number>(0);
     const [isResetting, setIsResetting] = useState(false);
-    const [maintenancePin, setMaintenancePin] = useState('00-00');
+    const [maintenancePin, setMaintenancePin] = useState('');
+    const [branches, setBranches] = useState<Branch[]>([]);
+    const [selectedBranch, setSelectedBranch] = useState<Branch | null>(null);
+    const activeBranchName: string = activeBranchId === 'all'
+        ? 'Global'
+        : branches.find(b => b.id === activeBranchId)?.name || (activeBranchId ?? 'Global');
 
     useEffect(() => {
         const fetchSettings = async () => {
@@ -255,13 +304,16 @@ export default function Settings() {
 
         const fetchCounter = async () => {
             try {
-                const counterSnap = await getDoc(doc(db, 'settings', 'counters'));
+                const counterRef = (!activeBranchId || activeBranchId === 'all')
+                    ? doc(db, 'settings', 'counters')
+                    : doc(db, 'branch_counters', activeBranchId);
+                
+                const counterSnap = await getDoc(counterRef);
                 if (counterSnap.exists()) {
                     const data = counterSnap.data();
                     setCurrentCounter(data.lastOrderNumber || 0);
-                    if (data.lastResetAt) {
-                        // lastResetAt was used for vault checks, now unnecessary but keep for metadata if needed
-                    }
+                } else {
+                    setCurrentCounter(0);
                 }
             } catch (err) {
                 console.error("Error fetching counter:", err);
@@ -269,9 +321,12 @@ export default function Settings() {
         };
 
         const fetchSecurity = async () => {
+            if (role !== 'superadmin') return;
             try {
                 const secSnap = await getDoc(doc(db, 'settings', 'security'));
                 if (secSnap.exists()) {
+                    // Security exists, but we can't read hashed PIN
+                    // Just keep it empty for new input
                     setMaintenancePin('');
                 }
             } catch (err) {
@@ -291,19 +346,49 @@ export default function Settings() {
             }
         };
 
+        const fetchBranches = async () => {
+            try {
+                const querySnapshot = await getDocs(collection(db, 'branches'));
+                const branchesData = querySnapshot.docs.map(doc => ({
+                    id: doc.id,
+                    ...doc.data()
+                })) as Branch[];
+                setBranches(branchesData);
+
+                // Update selectedBranch locally if applicable
+                if (activeBranchId && activeBranchId !== 'all') {
+                    const activeBranch = branchesData.find(b => b.id === activeBranchId);
+                    if (activeBranch) {
+                        setSelectedBranch(activeBranch);
+                        // Sync branch IP to local server store as per "location change = IP change" rule
+                        if (activeBranch.ipAddress) {
+                            useLocalServerStore.getState().setLocalServerIp(activeBranch.ipAddress);
+                        }
+                    }
+                } else {
+                    setSelectedBranch(null);
+                }
+            } catch (err) {
+                console.error("Error fetching branches:", err);
+            }
+        };
+
         fetchSettings();
         fetchCounter();
         fetchSecurity();
         fetchBranding();
-    }, []);
+        fetchBranches();
+    }, [activeBranchId]);
 
 
     const handleResetCounter = async (params: { resetCounter: boolean }) => {
         setIsResetting(true);
         try {
             if (params.resetCounter) {
-                // Wipe Counter - Atomic Transaction
-                const counterRef = doc(db, 'settings', 'counters');
+                const counterRef = (!activeBranchId || activeBranchId === 'all')
+                    ? doc(db, 'settings', 'counters')
+                    : doc(db, 'branch_counters', activeBranchId);
+
                 await setDoc(counterRef, { 
                     lastOrderNumber: 0, 
                     lastResetAt: serverTimestamp(),
@@ -333,11 +418,53 @@ export default function Settings() {
                 maintenancePin: maintenancePin,
                 updatedAt: serverTimestamp()
             };
+
+            // 1. Save Global Settings
             await setDoc(doc(db, 'settings', 'restaurant'), settingsToSave);
 
+            // 2. If a specific branch is selected, save branch-specific overrides
+            if (activeBranchId && activeBranchId !== 'all' && selectedBranch) {
+                const branchRef = doc(db, 'branches', activeBranchId);
+                const branchUpdateRaw: Partial<Branch> = {
+                    name: selectedBranch.name,
+                    address: selectedBranch.address,
+                    phone: selectedBranch.phone,
+                    phone2: selectedBranch.phone2 || '',
+                    ipAddress: selectedBranch.ipAddress || '',
+                    taxEnabled: selectedBranch.taxEnabled,
+                    taxPercentage: selectedBranch.taxPercentage,
+                    serviceChargeEnabled: selectedBranch.serviceChargeEnabled,
+                    serviceChargePercentage: selectedBranch.serviceChargePercentage,
+                    deliveryCharges: selectedBranch.deliveryCharges,
+                    packagingCharges: selectedBranch.packagingCharges,
+                    freeDeliveryMinOrder: selectedBranch.freeDeliveryMinOrder,
+                    minimumOrderAmount: selectedBranch.minimumOrderAmount,
+                    orderCutoffMinutes: selectedBranch.orderCutoffMinutes,
+                    operatingDays: selectedBranch.operatingDays,
+                    orderMethods: selectedBranch.orderMethods,
+                    paymentTiming: selectedBranch.paymentTiming,
+                    orderVerification: selectedBranch.orderVerification,
+                    dispatchSettings: selectedBranch.dispatchSettings,
+                    isLocalFirst: selectedBranch.isLocalFirst,
+                    autoDiscover: selectedBranch.autoDiscover,
+                    taxConfig: selectedBranch.taxConfig,
+                    isOpen: selectedBranch.isOpen,
+                    updatedAt: serverTimestamp() as any
+                };
 
-            // Save PIN to private document - HASHED
-            if (maintenancePin) {
+                // Remove undefined values to prevent Firestore errors
+                const branchUpdate = Object.fromEntries(
+                    Object.entries(branchUpdateRaw).filter(([_, v]) => v !== undefined)
+                ) as Partial<Branch>;
+
+                await setDoc(branchRef, branchUpdate, { merge: true });
+                
+                // Update local branches state
+                setBranches(prev => prev.map(b => b.id === activeBranchId ? { ...b, ...branchUpdate } : b));
+            }
+
+            // Save PIN to private document - HASHED (Superadmin Only)
+            if (maintenancePin && role === 'superadmin') {
                 const hashedPin = await hashSecurityPin(maintenancePin);
                 await setDoc(doc(db, 'settings', 'security'), {
                     pin: hashedPin,
@@ -374,36 +501,67 @@ export default function Settings() {
     };
 
     const confirmStatusToggle = async () => {
-        const newSettings = { ...settings, isOpen: tempStatusToggle };
-        setSettings(newSettings);
-        setShowStatusConfirm(false);
+        if (selectedBranch) {
+            const updatedBranch = { ...selectedBranch, isOpen: tempStatusToggle };
+            setSelectedBranch(updatedBranch);
+            setShowStatusConfirm(false);
 
-        try {
-            setSaving(true);
-            await setDoc(doc(db, 'settings', 'restaurant'), {
-                ...newSettings,
-                updatedAt: serverTimestamp()
-            });
-            localStorage.setItem(SETTINGS_LS_KEY, JSON.stringify(newSettings));
-            setMessage(`Restaurant is now ${tempStatusToggle ? 'OPEN' : 'CLOSED'}`);
-            setTimeout(() => setMessage(''), 3000);
-        } catch (err) {
-            console.error("Error toggling status:", err);
-            setMessage('Failed to update status.');
-        } finally {
-            setSaving(false);
+            try {
+                setSaving(true);
+                const branchRef = doc(db, 'branches', selectedBranch.id);
+                await setDoc(branchRef, { 
+                    isOpen: tempStatusToggle,
+                    updatedAt: serverTimestamp() 
+                }, { merge: true });
+                
+                // Update local branches list
+                setBranches(prev => prev.map(b => b.id === selectedBranch.id ? { ...b, isOpen: tempStatusToggle } : b));
+                
+                setMessage(`${selectedBranch.name} is now ${tempStatusToggle ? 'OPEN' : 'CLOSED'}`);
+                setTimeout(() => setMessage(''), 3000);
+            } catch (err) {
+                console.error("Error toggling branch status:", err);
+                setMessage('Failed to update branch status.');
+            } finally {
+                setSaving(false);
+            }
+        } else {
+            const newSettings = { ...settings, isOpen: tempStatusToggle };
+            setSettings(newSettings);
+            setShowStatusConfirm(false);
+
+            try {
+                setSaving(true);
+                await setDoc(doc(db, 'settings', 'restaurant'), {
+                    ...newSettings,
+                    updatedAt: serverTimestamp()
+                });
+                localStorage.setItem(SETTINGS_LS_KEY, JSON.stringify(newSettings));
+                setMessage(`Restaurant is now ${tempStatusToggle ? 'OPEN' : 'CLOSED'}`);
+                setTimeout(() => setMessage(''), 3000);
+            } catch (err) {
+                console.error("Error toggling status:", err);
+                setMessage('Failed to update status.');
+            } finally {
+                setSaving(false);
+            }
         }
     };
 
     const applyMondayToAll = () => {
-        const mondaySchedule = { ...settings.operatingDays.monday };
-        const updatedDays = { ...settings.operatingDays };
+        const sourceDays = selectedBranch?.operatingDays || settings.operatingDays;
+        const mondaySchedule = { ...sourceDays.monday };
+        const updatedDays = { ...sourceDays };
 
         DAYS_LIST.forEach(day => {
             updatedDays[day] = { ...mondaySchedule };
         });
 
-        setSettings(prev => ({ ...prev, operatingDays: updatedDays }));
+        if (selectedBranch) {
+            setSelectedBranch(prev => prev ? ({ ...prev, operatingDays: updatedDays }) : null);
+        } else {
+            setSettings(prev => ({ ...prev, operatingDays: updatedDays }));
+        }
         setMessage('Monday schedule applied to all days!');
         setTimeout(() => setMessage(''), 3000);
     };
@@ -479,16 +637,27 @@ export default function Settings() {
     };
 
     const updateDaySchedule = (day: keyof RestaurantSettings['operatingDays'], field: keyof DaySchedule, value: any) => {
-        setSettings(prev => ({
-            ...prev,
-            operatingDays: {
-                ...prev.operatingDays,
-                [day]: {
-                    ...prev.operatingDays[day],
-                    [field]: value
+        if (selectedBranch) {
+            const updatedDays = { 
+                ...(selectedBranch.operatingDays || settings.operatingDays) 
+            };
+            updatedDays[day] = {
+                ...updatedDays[day],
+                [field]: value
+            };
+            setSelectedBranch({ ...selectedBranch, operatingDays: updatedDays });
+        } else {
+            setSettings(prev => ({
+                ...prev,
+                operatingDays: {
+                    ...prev.operatingDays,
+                    [day]: {
+                        ...prev.operatingDays[day],
+                        [field]: value
+                    }
                 }
-            }
-        }));
+            }));
+        }
     };
 
     if (loading && !localStorage.getItem(SETTINGS_LS_KEY)) {
@@ -510,16 +679,17 @@ export default function Settings() {
                     <button
                         type="button"
                         onClick={() => {
-                            setTempStatusToggle(!settings.isOpen);
+                            const currentStatus = selectedBranch ? (selectedBranch.isOpen ?? true) : settings.isOpen;
+                            setTempStatusToggle(!currentStatus);
                             setShowStatusConfirm(true);
                         }}
-                        className={`flex-1 md:flex-none px-4 md:px-6 py-3 rounded-2xl border transition-all cursor-pointer flex items-center justify-center gap-2 ${settings.isOpen
+                        className={`flex-1 md:flex-none px-4 md:px-6 py-3 rounded-2xl border transition-all cursor-pointer flex items-center justify-center gap-2 ${(selectedBranch ? (selectedBranch.isOpen ?? true) : settings.isOpen)
                             ? 'bg-green-500/10 border-green-500/20 text-green-500 hover:bg-green-500/20'
                             : 'bg-red-500/10 border-red-500/20 text-red-500 hover:bg-red-500/20'
                             }`}
                     >
-                        {settings.isOpen ? <BellRing className="size-5" /> : <BellOff className="size-5" />}
-                        <span className="text-[10px] md:text-xs font-black uppercase whitespace-nowrap">{settings.isOpen ? 'Shop is Open' : 'Shop is Closed'}</span>
+                        {(selectedBranch ? (selectedBranch.isOpen ?? true) : settings.isOpen) ? <BellRing className="size-5" /> : <BellOff className="size-5" />}
+                        <span className="text-[10px] md:text-xs font-black uppercase whitespace-nowrap">{(selectedBranch ? (selectedBranch.isOpen ?? true) : settings.isOpen) ? 'Shop is Open' : 'Shop is Closed'}</span>
                     </button>
 
                     <button
@@ -537,28 +707,73 @@ export default function Settings() {
                 </div>
             </div>
 
-            {/* General Info */}
-            <div className="bg-surface border border-border-subtle rounded-[1.5rem] md:rounded-[2.5rem] p-5 md:p-8 shadow-2xl">
+            {/* Identity & Contact */}
+            <div className="bg-surface border border-border-subtle rounded-[1.5rem] md:rounded-[2.5rem] p-5 md:p-8 shadow-2xl relative overflow-hidden">
+                {selectedBranch && (
+                    <div className="absolute top-4 right-4 md:top-8 md:right-8 bg-primary/10 text-primary text-[10px] font-black px-4 py-2 rounded-2xl border border-primary/20 backdrop-blur-md z-10 animate-in fade-in zoom-in duration-500">
+                        <span className="flex items-center gap-2">
+                           <Building2 size={12} />
+                           BRANCH SPECIFIC MODE
+                        </span>
+                    </div>
+                )}
+
                 <div className="flex items-center gap-3 mb-6 pb-4 border-b border-border-subtle">
                     <Info className="text-primary size-6" />
-                    <h2 className="text-lg md:text-xl font-black text-text-main uppercase tracking-tight">Identity & Contact</h2>
+                    <div>
+                        <h2 className="text-lg md:text-xl font-black text-text-main uppercase tracking-tight">
+                            {selectedBranch ? 'Branch Identity & Contact' : 'Identity & Contact'}
+                        </h2>
+                        {selectedBranch && (
+                            <p className="text-[10px] text-text-muted font-bold uppercase tracking-widest">
+                                Editing info for: <span className="text-primary">{selectedBranch.name}</span>
+                            </p>
+                        )}
+                    </div>
                 </div>
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4 md:gap-6">
+                    {/* Restaurant Name - Global */}
                     <div className="space-y-2">
-                        <label className="text-[10px] font-black text-text-muted uppercase tracking-widest pl-1">Name</label>
+                        <div className="flex items-center justify-between pl-1">
+                            <label className="text-[10px] font-black text-text-muted uppercase tracking-widest">Restaurant Name</label>
+                            <span className="text-[7px] font-black bg-primary/10 text-primary px-1.5 py-0.5 rounded-full border border-primary/20 uppercase tracking-tighter">Global</span>
+                        </div>
                         <input
                             type="text"
-                            value={settings.restaurantName}
+                            value={settings.restaurantName || ''}
                             onChange={(e) => setSettings({ ...settings, restaurantName: e.target.value })}
-                            className="w-full bg-surface-light border border-border-subtle rounded-2xl p-4 text-text-main focus:border-primary outline-none transition-all font-bold text-sm"
+                            className={`w-full bg-surface-light border border-border-subtle rounded-2xl p-4 text-text-main focus:border-primary outline-none transition-all font-bold text-sm ${selectedBranch ? 'opacity-50 cursor-not-allowed' : ''}`}
+                            placeholder="e.g. Hafiz Sons"
+                            disabled={!!selectedBranch}
                         />
                     </div>
+
+                    {/* Branch Name - Only in Branch Mode */}
+                    {selectedBranch && (
+                        <div className="space-y-2">
+                            <label className="text-[10px] font-black text-text-muted uppercase tracking-widest pl-1">Branch Name</label>
+                            <input
+                                type="text"
+                                value={selectedBranch.name || ''}
+                                onChange={(e) => setSelectedBranch({ ...selectedBranch, name: e.target.value })}
+                                className="w-full bg-surface-light border border-border-subtle rounded-2xl p-4 text-primary focus:border-primary outline-none transition-all font-bold text-sm"
+                                placeholder="e.g. Pakpattan"
+                            />
+                        </div>
+                    )}
+
                     <div className="space-y-2">
                         <label className="text-[10px] font-black text-text-muted uppercase tracking-widest pl-1">Phone 1</label>
                         <input
                             type="text"
-                            value={settings.phone}
-                            onChange={(e) => setSettings({ ...settings, phone: e.target.value })}
+                            value={(selectedBranch ? selectedBranch.phone : settings.phone) || ''}
+                            onChange={(e) => {
+                                if (selectedBranch) {
+                                    setSelectedBranch({ ...selectedBranch, phone: e.target.value });
+                                } else {
+                                    setSettings({ ...settings, phone: e.target.value });
+                                }
+                            }}
                             className="w-full bg-surface-light border border-border-subtle rounded-2xl p-4 text-text-main focus:border-primary outline-none transition-all font-bold text-sm"
                         />
                     </div>
@@ -566,75 +781,310 @@ export default function Settings() {
                         <label className="text-[10px] font-black text-text-muted uppercase tracking-widest pl-1">Phone 2 <span className="lowercase text-[8px] opacity-70 italic">(optional)</span></label>
                         <input
                             type="text"
-                            value={settings.phone2}
-                            onChange={(e) => setSettings({ ...settings, phone2: e.target.value })}
+                            value={selectedBranch ? (selectedBranch.phone2 || '') : (settings.phone2 || '')}
+                            onChange={(e) => {
+                                if (selectedBranch) {
+                                    setSelectedBranch({ ...selectedBranch, phone2: e.target.value });
+                                } else {
+                                    setSettings({ ...settings, phone2: e.target.value });
+                                }
+                            }}
                             className="w-full bg-surface-light border border-border-subtle rounded-2xl p-4 text-text-main focus:border-primary outline-none transition-all font-bold text-sm"
                         />
                     </div>
-                    <div className="space-y-2">
-                        <label className="text-[10px] font-black text-text-muted uppercase tracking-widest pl-1">Email</label>
-                        <input
-                            type="email"
-                            value={settings.email}
-                            onChange={(e) => setSettings({ ...settings, email: e.target.value })}
-                            className="w-full bg-surface-light border border-border-subtle rounded-2xl p-4 text-text-main focus:border-primary outline-none transition-all font-bold text-sm"
-                        />
-                    </div>
+                    {!selectedBranch && (
+                        <div className="space-y-2">
+                            <label className="text-[10px] font-black text-text-muted uppercase tracking-widest pl-1">Email</label>
+                            <input
+                                type="email"
+                                value={settings.email || ''}
+                                onChange={(e) => setSettings({ ...settings, email: e.target.value })}
+                                className="w-full bg-surface-light border border-border-subtle rounded-2xl p-4 text-text-main focus:border-primary outline-none transition-all font-bold text-sm"
+                            />
+                        </div>
+                    )}
                     <div className="space-y-2">
                         <label className="text-[10px] font-black text-text-muted uppercase tracking-widest pl-1">Address</label>
                         <input
                             type="text"
-                            value={settings.address}
-                            onChange={(e) => setSettings({ ...settings, address: e.target.value })}
+                            value={(selectedBranch ? selectedBranch.address : settings.address) || ''}
+                            onChange={(e) => {
+                                if (selectedBranch) {
+                                    setSelectedBranch({ ...selectedBranch, address: e.target.value });
+                                } else {
+                                    setSettings({ ...settings, address: e.target.value });
+                                }
+                            }}
                             className="w-full bg-surface-light border border-border-subtle rounded-2xl p-4 text-text-main focus:border-primary outline-none transition-all font-bold text-sm"
                         />
                     </div>
                 </div>
             </div>
 
-            {/* Branding & Theme */}
-            <div className="bg-surface border border-border-subtle rounded-[1.5rem] md:rounded-[2.5rem] p-5 md:p-8 shadow-2xl">
-                <BrandingSettings
-                    branding={branding}
-                    onChange={setBranding}
-                />
-            </div>
-
-
-            {/* Feature Management */}
-            <div className="bg-surface border border-border-subtle rounded-[1.5rem] md:rounded-[2.5rem] p-5 md:p-8 shadow-2xl">
-                <div className="flex items-center gap-3 mb-8 pb-4 border-b border-border-subtle">
-                    <LayoutGrid className="text-primary size-6" />
-                    <h2 className="text-lg md:text-xl font-black text-text-main uppercase tracking-tight">Feature Management</h2>
+            {/* Branding & Theme (Global Only) */}
+            {!selectedBranch && (
+                <div className="bg-surface border border-border-subtle rounded-[1.5rem] md:rounded-[2.5rem] p-5 md:p-8 shadow-2xl">
+                    <BrandingSettings
+                        branding={branding}
+                        onChange={setBranding}
+                    />
                 </div>
+            )}
 
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-                    {/* Menu Grid Mode Toggle */}
-                    <div className="p-6 bg-surface-light rounded-2xl border border-border-subtle group hover:border-primary/30 transition-all flex flex-col justify-between">
-                        <div className="space-y-4">
-                            <div className="flex items-center justify-between">
-                                <div className="space-y-1">
-                                    <span className="text-[10px] font-black text-text-main uppercase tracking-widest block">Menu Grid Mode</span>
-                                    <p className="text-[9px] text-text-muted font-medium">Allow customers to toggle between List and Grid view (2 items per row) on the menu page.</p>
-                                </div>
-                                <label className="relative inline-flex items-center cursor-pointer">
-                                    <input
-                                        type="checkbox"
-                                        checked={features.menuGridMode}
-                                        onChange={(e) => setFeatures({ ...features, menuGridMode: e.target.checked })}
-                                        className="sr-only peer"
-                                    />
-                                    <div className="w-11 h-6 bg-gray-400 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-primary"></div>
-                                </label>
-                            </div>
+
+            {/* Local Server / Hybrid Mode Configuration */}
+            <div className="bg-surface border border-border-subtle rounded-[1.5rem] md:rounded-[2.5rem] p-5 md:p-8 shadow-2xl relative overflow-hidden group">
+                <div className="absolute top-0 right-0 p-8 opacity-[0.03] group-hover:opacity-[0.07] transition-opacity pointer-events-none">
+                    <Network size={120} />
+                </div>
+                
+                <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-8 pb-4 border-b border-border-subtle">
+                    <div className="flex items-center gap-3">
+                        <div className="p-3 bg-primary/10 rounded-2xl">
+                            <Laptop className="text-primary size-6" />
                         </div>
-                        <div className="mt-4 p-3 bg-primary/5 rounded-xl border border-primary/10 border-dashed">
-                            <p className="text-[8px] text-primary/60 font-black uppercase tracking-widest text-center">Recommended for images-rich menus</p>
+                        <div>
+                            <h2 className="text-lg md:text-xl font-black text-text-main uppercase tracking-tight">
+                                {selectedBranch ? `System Data Protocol - ${selectedBranch.name}` : 'System Data Protocol'}
+                            </h2>
+                            <p className="text-[10px] text-text-muted font-bold uppercase tracking-widest">
+                                {selectedBranch ? 'Local branch connectivity' : 'Local-First / Hybrid Architecture'}
+                            </p>
                         </div>
                     </div>
 
+                    {/* Connection Badges */}
+                    <div className="flex items-center gap-2">
+                        <div className={`px-3 py-1.5 rounded-full border flex items-center gap-2 transition-all ${
+                            useLocalServerStore.getState().isServerOnline 
+                            ? 'bg-green-500/10 border-green-500/20 text-green-500' 
+                            : 'bg-red-500/10 border-red-500/20 text-red-500'
+                        }`}>
+                            <Signal size={12} className={useLocalServerStore.getState().isServerOnline ? 'animate-pulse' : ''} />
+                            <span className="text-[9px] font-black uppercase tracking-widest">
+                                {useLocalServerStore.getState().isServerOnline ? 'Local Link Active' : 'Local Link Offline'}
+                            </span>
+                        </div>
+                        <div className="px-3 py-1.5 rounded-full bg-blue-500/10 border border-blue-500/20 text-blue-500 flex items-center gap-2">
+                            <Globe size={12} />
+                            <span className="text-[9px] font-black uppercase tracking-widest">Cloud Sync Ready</span>
+                        </div>
+                    </div>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                    {/* Toggle Local First */}
+                    <div className="p-6 bg-surface-light rounded-2xl border border-border-subtle hover:border-primary/40 transition-all space-y-4">
+                        <div className="flex items-center justify-between">
+                            <div className="space-y-1">
+                                <span className="text-[10px] font-black text-text-main uppercase tracking-widest block">Local-First Mode {selectedBranch ? `- ${selectedBranch.name}` : ''}</span>
+                                <p className="text-[9px] text-text-muted font-medium">Save orders locally during traffic/internet-outage.</p>
+                            </div>
+                            <label className="relative inline-flex items-center cursor-pointer">
+                                <input
+                                    type="checkbox"
+                                    checked={selectedBranch ? (selectedBranch.isLocalFirst ?? storeIsLocalFirst ?? false) : (storeIsLocalFirst ?? false)}
+                                    onChange={(e) => {
+                                        const val = e.target.checked;
+                                        setStoreLocalFirst(val);
+                                        if (selectedBranch) {
+                                            setSelectedBranch({ ...selectedBranch, isLocalFirst: val });
+                                        }
+                                    }}
+                                    className="sr-only peer"
+                                />
+                                <div className="w-11 h-6 bg-gray-400 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-primary"></div>
+                            </label>
+                        </div>
+                    </div>
+
+                    {/* Server IP Configuration */}
+                    <div className="p-6 bg-surface-light rounded-2xl border border-border-subtle hover:border-primary/40 transition-all space-y-4">
+                        <div className="space-y-1">
+                            <span className="text-[10px] font-black text-text-main uppercase tracking-widest block">Local Server IP {selectedBranch ? `- ${selectedBranch.name}` : '(Main POS)'}</span>
+                            <p className="text-[9px] text-text-muted font-medium">Set to 'localhost' on Main PC, or use Local IP for remote devices.</p>
+                        </div>
+                        <div className="relative">
+                            <input
+                                type="text"
+                                placeholder="e.g. 192.168.1.15"
+                                value={selectedBranch ? (selectedBranch.ipAddress || '') : (storeLocalServerIp || '')}
+                                onChange={(e) => {
+                                    const val = e.target.value;
+                                    setStoreLocalServerIp(val);
+                                    // If a branch is selected, update its IP as well
+                                    if (selectedBranch) {
+                                        setSelectedBranch({ ...selectedBranch, ipAddress: val });
+                                    }
+                                }}
+                                className="w-full bg-surface border border-border-subtle rounded-xl p-3 pl-10 text-text-main font-bold text-sm focus:border-primary outline-none"
+                            />
+                            <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-text-muted size-4" />
+                        </div>
+                    </div>
+
+                    {/* Auto-Discovery */}
+                    <div className="p-6 bg-surface-light rounded-2xl border border-border-subtle hover:border-primary/40 transition-all space-y-4">
+                        <div className="flex items-center justify-between">
+                            <div className="space-y-1">
+                                <span className="text-[10px] font-black text-text-main uppercase tracking-widest block">Intelligent Discovery {selectedBranch ? `- ${selectedBranch.name}` : ''}</span>
+                                <p className="text-[9px] text-text-muted font-medium">Auto-scan local network to find Main POS server.</p>
+                            </div>
+                            <label className="relative inline-flex items-center cursor-pointer">
+                                <input
+                                    type="checkbox"
+                                    checked={selectedBranch ? (selectedBranch.autoDiscover ?? storeAutoDiscover ?? false) : (storeAutoDiscover ?? false)}
+                                    onChange={(e) => {
+                                        const val = e.target.checked;
+                                        setStoreAutoDiscover(val);
+                                        if (selectedBranch) {
+                                            setSelectedBranch({ ...selectedBranch, autoDiscover: val });
+                                        }
+                                    }}
+                                    className="sr-only peer"
+                                />
+                                <div className="w-11 h-6 bg-gray-400 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-primary"></div>
+                            </label>
+                        </div>
+                    </div>
+
+                    {/* Device Role Selection */}
+                    <div className="p-6 bg-surface-light rounded-2xl border border-border-subtle hover:border-primary/40 transition-all space-y-4">
+                        <div className="space-y-1">
+                            <span className="text-[10px] font-black text-text-main uppercase tracking-widest block">Device Synchronization Role</span>
+                            <p className="text-[9px] text-text-muted font-medium">Only 'Main Server' will sync local data to Firebase Cloud.</p>
+                        </div>
+                        <div className="flex p-1 bg-surface rounded-xl border border-border-subtle">
+                            <button
+                                onClick={() => setStoreDeviceRole('server')}
+                                className={`flex-1 flex items-center justify-center gap-2 py-2 rounded-lg text-[9px] font-black uppercase tracking-widest transition-all ${
+                                    storeDeviceRole === 'server' 
+                                    ? 'bg-primary text-black shadow-lg' 
+                                    : 'text-text-muted hover:text-text-main'
+                                }`}
+                            >
+                                <Database size={14} />
+                                Main Server
+                            </button>
+                            <button
+                                onClick={() => setStoreDeviceRole('client')}
+                                className={`flex-1 flex items-center justify-center gap-2 py-2 rounded-lg text-[9px] font-black uppercase tracking-widest transition-all ${
+                                    storeDeviceRole === 'client' 
+                                    ? 'bg-primary text-black shadow-lg' 
+                                    : 'text-text-muted hover:text-text-main'
+                                }`}
+                            >
+                                <Monitor size={14} />
+                                Remote Client
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <div className="mt-6 p-4 bg-primary/5 rounded-xl border border-primary/20 flex items-center gap-4">
+                    <AlertCircle className="text-primary size-5 shrink-0" />
+                    <p className="text-[9px] text-text-muted font-bold uppercase tracking-wide leading-relaxed">
+                        Pro Tip: On mobile devices, manually enter your PC's IPv4 address above to establish a lightning-fast local link.
+                    </p>
                 </div>
             </div>
+            {!selectedBranch && (
+                <div className="bg-surface border border-border-subtle rounded-[1.5rem] md:rounded-[2.5rem] p-5 md:p-8 shadow-2xl">
+                    <div className="flex items-center gap-3 mb-8 pb-4 border-b border-border-subtle">
+                        <LayoutGrid className="text-primary size-6" />
+                        <h2 className="text-lg md:text-xl font-black text-text-main uppercase tracking-tight">Feature Management</h2>
+                    </div>
+
+                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                        {/* Menu Grid Mode Toggle */}
+                        <div className="p-6 bg-surface-light rounded-2xl border border-border-subtle group hover:border-primary/30 transition-all flex flex-col justify-between">
+                            <div className="space-y-4">
+                                <div className="flex items-center justify-between">
+                                    <div className="space-y-1">
+                                        <span className="text-[10px] font-black text-text-main uppercase tracking-widest block">Menu Grid Mode</span>
+                                        <p className="text-[9px] text-text-muted font-medium">Allow customers to toggle between List and Grid view (2 items per row) on the menu page.</p>
+                                    </div>
+                                    <label className="relative inline-flex items-center cursor-pointer">
+                                        <input
+                                            type="checkbox"
+                                            checked={features.menuGridMode ?? false}
+                                            onChange={(e) => setFeatures({ ...features, menuGridMode: e.target.checked })}
+                                            className="sr-only peer"
+                                        />
+                                        <div className="w-11 h-6 bg-gray-400 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-primary"></div>
+                                    </label>
+                                </div>
+                            </div>
+                            <div className="mt-4 p-3 bg-primary/5 rounded-xl border border-primary/10 border-dashed">
+                                <p className="text-[8px] text-primary/60 font-black uppercase tracking-widest text-center">Recommended for images-rich menus</p>
+                            </div>
+                        </div>
+
+                        {/* Promo Systems Toggle */}
+                        <div className="p-6 bg-surface-light rounded-2xl border border-border-subtle group hover:border-primary/30 transition-all flex flex-col justify-between">
+                            <div className="space-y-4">
+                                <div className="flex items-center justify-between">
+                                    <div className="space-y-1">
+                                        <span className="text-[10px] font-black text-text-main uppercase tracking-widest block">Promo Systems</span>
+                                        <p className="text-[9px] text-text-muted font-medium">Enable advanced discounting and coupon validation logic.</p>
+                                    </div>
+                                    <label className="relative inline-flex items-center cursor-pointer">
+                                        <input
+                                            type="checkbox"
+                                            checked={features.promoSystems ?? false}
+                                            onChange={(e) => setFeatures({ ...features, promoSystems: e.target.checked })}
+                                            className="sr-only peer"
+                                        />
+                                        <div className="w-11 h-6 bg-gray-400 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-primary"></div>
+                                    </label>
+                                </div>
+                            </div>
+                        </div>
+
+                        {/* VIP Protocol Toggle */}
+                        <div className="p-6 bg-surface-light rounded-2xl border border-border-subtle group hover:border-primary/30 transition-all flex flex-col justify-between">
+                            <div className="space-y-4">
+                                <div className="flex items-center justify-between">
+                                    <div className="space-y-1">
+                                        <span className="text-[10px] font-black text-text-main uppercase tracking-widest block">VIP Protocol</span>
+                                        <p className="text-[9px] text-text-muted font-medium">Auto-tagging of high-value customers for premium service.</p>
+                                    </div>
+                                    <label className="relative inline-flex items-center cursor-pointer">
+                                        <input
+                                            type="checkbox"
+                                            checked={features.vipProtocol ?? false}
+                                            onChange={(e) => setFeatures({ ...features, vipProtocol: e.target.checked })}
+                                            className="sr-only peer"
+                                        />
+                                        <div className="w-11 h-6 bg-gray-400 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-primary"></div>
+                                    </label>
+                                </div>
+                            </div>
+                        </div>
+
+                        {/* Order Cutoff Toggle */}
+                        <div className="p-6 bg-surface-light rounded-2xl border border-border-subtle group hover:border-primary/30 transition-all flex flex-col justify-between">
+                            <div className="space-y-4">
+                                <div className="flex items-center justify-between">
+                                    <div className="space-y-1">
+                                        <span className="text-[10px] font-black text-text-main uppercase tracking-widest block">Operational Cutoff</span>
+                                        <p className="text-[9px] text-text-muted font-medium">Stop accepting orders X minutes before closing time.</p>
+                                    </div>
+                                    <label className="relative inline-flex items-center cursor-pointer">
+                                        <input
+                                            type="checkbox"
+                                            checked={features.orderCutoff ?? false}
+                                            onChange={(e) => setFeatures({ ...features, orderCutoff: e.target.checked })}
+                                            className="sr-only peer"
+                                        />
+                                        <div className="w-11 h-6 bg-gray-400 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-primary"></div>
+                                    </label>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            )}
 
 
             {/* Financials & Delivery */}
@@ -644,55 +1094,72 @@ export default function Settings() {
                         <Wallet className="text-primary size-6" />
                         <h2 className="text-lg md:text-xl font-black text-text-main uppercase tracking-tight">Financials</h2>
                     </div>
-                    <div className="space-y-6">
-                        <div className="grid grid-cols-2 gap-4">
-                            <div className="space-y-2">
-                                <label className="text-[10px] font-black text-text-muted uppercase tracking-widest pl-1">Tax (%)</label>
+                    <div className="grid grid-cols-2 gap-4 md:gap-6">
+                        {/* Tax Settings */}
+                        <div className="space-y-2">
+                            <label className="text-[10px] font-black text-text-muted uppercase tracking-widest pl-1">Tax (%)</label>
+                            <input
+                                type="number"
+                                value={selectedBranch ? (selectedBranch.taxPercentage ?? settings.taxPercentage ?? 0) : (settings.taxPercentage ?? 0)}
+                                onChange={(e) => {
+                                    const val = e.target.value === '' ? 0 : parseFloat(e.target.value);
+                                    if (selectedBranch) setSelectedBranch({ ...selectedBranch, taxPercentage: val });
+                                    else setSettings({ ...settings, taxPercentage: val });
+                                }}
+                                className="w-full bg-surface-light border border-border-subtle rounded-2xl p-4 text-text-main focus:border-primary outline-none transition-all font-bold text-sm"
+                                placeholder="0"
+                            />
+                        </div>
+                        <div className="flex items-center gap-3 pt-6">
+                            <label className="relative inline-flex items-center cursor-pointer">
                                 <input
-                                    type="number"
-                                    value={settings.taxPercentage}
-                                    onChange={(e) => setSettings({ ...settings, taxPercentage: parseFloat(e.target.value) })}
-                                    className="w-full bg-surface-light border border-border-subtle rounded-2xl p-4 text-text-main focus:border-primary outline-none transition-all font-bold text-sm"
+                                    type="checkbox"
+                                    checked={selectedBranch ? (selectedBranch.taxEnabled ?? settings.taxEnabled ?? false) : (settings.taxEnabled ?? false)}
+                                    onChange={(e) => {
+                                        const val = e.target.checked;
+                                        if (selectedBranch) setSelectedBranch({ ...selectedBranch, taxEnabled: val });
+                                        else setSettings({ ...settings, taxEnabled: val });
+                                    }}
+                                    className="sr-only peer"
                                 />
-                            </div>
-                            <div className="flex items-center gap-3 pt-6">
-                                <label className="relative inline-flex items-center cursor-pointer">
-                                    <input
-                                        type="checkbox"
-                                        checked={settings.taxEnabled}
-                                        onChange={(e) => setSettings({ ...settings, taxEnabled: e.target.checked })}
-                                        className="sr-only peer"
-                                    />
-                                    <div className="w-10 h-5.5 bg-surface-light peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-4.5 after:w-4.5 after:transition-all peer-checked:bg-primary"></div>
-                                </label>
-                                <span className="text-[10px] font-bold text-text-muted uppercase">Apply</span>
-                            </div>
+                                <div className="w-10 h-5.5 bg-surface-light peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-text-main after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-text-main after:rounded-full after:h-4.5 after:w-4.5 after:transition-all peer-checked:bg-primary"></div>
+                            </label>
+                            <span className="text-[10px] font-bold text-text-muted uppercase">Apply Tax</span>
                         </div>
 
-                        <div className="grid grid-cols-2 gap-4">
-                            <div className="space-y-2">
-                                <label className="text-[10px] font-black text-text-muted uppercase tracking-widest pl-1">Service (%)</label>
+                        {/* Service Settings */}
+                        <div className="space-y-2">
+                            <label className="text-[10px] font-black text-text-muted uppercase tracking-widest pl-1">Service (%)</label>
+                            <input
+                                type="number"
+                                value={selectedBranch ? (selectedBranch.serviceChargePercentage ?? settings.serviceChargePercentage ?? 0) : (settings.serviceChargePercentage ?? 0)}
+                                onChange={(e) => {
+                                    const val = e.target.value === '' ? 0 : parseFloat(e.target.value);
+                                    if (selectedBranch) setSelectedBranch({ ...selectedBranch, serviceChargePercentage: val });
+                                    else setSettings({ ...settings, serviceChargePercentage: val });
+                                }}
+                                className="w-full bg-surface-light border border-border-subtle rounded-2xl p-4 text-text-main focus:border-primary outline-none transition-all font-bold text-sm"
+                                placeholder="0"
+                            />
+                        </div>
+                        <div className="flex items-center gap-3 pt-6">
+                            <label className="relative inline-flex items-center cursor-pointer">
                                 <input
-                                    type="number"
-                                    value={settings.serviceChargePercentage}
-                                    onChange={(e) => setSettings({ ...settings, serviceChargePercentage: parseFloat(e.target.value) })}
-                                    className="w-full bg-surface-light border border-border-subtle rounded-2xl p-4 text-text-main focus:border-primary outline-none transition-all font-bold text-sm"
+                                    type="checkbox"
+                                    checked={selectedBranch ? (selectedBranch.serviceChargeEnabled ?? settings.serviceChargeEnabled ?? false) : (settings.serviceChargeEnabled ?? false)}
+                                    onChange={(e) => {
+                                        const val = e.target.checked;
+                                        if (selectedBranch) setSelectedBranch({ ...selectedBranch, serviceChargeEnabled: val });
+                                        else setSettings({ ...settings, serviceChargeEnabled: val });
+                                    }}
+                                    className="sr-only peer"
                                 />
-                            </div>
-                            <div className="flex items-center gap-3 pt-6">
-                                <label className="relative inline-flex items-center cursor-pointer">
-                                    <input
-                                        type="checkbox"
-                                        checked={settings.serviceChargeEnabled}
-                                        onChange={(e) => setSettings({ ...settings, serviceChargeEnabled: e.target.checked })}
-                                        className="sr-only peer"
-                                    />
-                                    <div className="w-10 h-5.5 bg-surface-light peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-text-main after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-text-main after:rounded-full after:h-4.5 after:w-4.5 after:transition-all peer-checked:bg-primary"></div>
-                                </label>
-                                <span className="text-[10px] font-bold text-text-muted uppercase">Apply</span>
-                            </div>
+                                <div className="w-10 h-5.5 bg-surface-light peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-text-main after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-text-main after:rounded-full after:h-4.5 after:w-4.5 after:transition-all peer-checked:bg-primary"></div>
+                            </label>
+                            <span className="text-[10px] font-bold text-text-muted uppercase">Apply Service</span>
                         </div>
                     </div>
+
                 </div>
 
                 <div className="bg-surface border border-border-subtle rounded-[1.5rem] md:rounded-[2.5rem] p-5 md:p-8 shadow-2xl h-full">
@@ -705,8 +1172,12 @@ export default function Settings() {
                             <label className="text-[10px] font-black text-text-muted uppercase tracking-widest pl-1">Fee</label>
                             <input
                                 type="number"
-                                value={settings.deliveryCharges}
-                                onChange={(e) => setSettings({ ...settings, deliveryCharges: parseFloat(e.target.value) })}
+                                value={selectedBranch ? (selectedBranch.deliveryCharges ?? settings.deliveryCharges ?? 0) : (settings.deliveryCharges ?? 0)}
+                                onChange={(e) => {
+                                    const val = parseFloat(e.target.value) || 0;
+                                    if (selectedBranch) setSelectedBranch({ ...selectedBranch, deliveryCharges: val });
+                                    else setSettings({ ...settings, deliveryCharges: val });
+                                }}
                                 className="w-full bg-surface-light border border-border-subtle rounded-2xl p-4 text-text-main focus:border-primary outline-none transition-all font-bold text-sm"
                             />
                         </div>
@@ -714,8 +1185,12 @@ export default function Settings() {
                             <label className="text-[10px] font-black text-text-muted uppercase tracking-widest pl-1">Free Above</label>
                             <input
                                 type="number"
-                                value={settings.freeDeliveryMinOrder}
-                                onChange={(e) => setSettings({ ...settings, freeDeliveryMinOrder: parseFloat(e.target.value) })}
+                                value={selectedBranch ? (selectedBranch.freeDeliveryMinOrder ?? settings.freeDeliveryMinOrder ?? 0) : (settings.freeDeliveryMinOrder ?? 0)}
+                                onChange={(e) => {
+                                    const val = e.target.value === '' ? 0 : parseFloat(e.target.value);
+                                    if (selectedBranch) setSelectedBranch({ ...selectedBranch, freeDeliveryMinOrder: val });
+                                    else setSettings({ ...settings, freeDeliveryMinOrder: val });
+                                }}
                                 className="w-full bg-surface-light border border-border-subtle rounded-2xl p-4 text-text-main focus:border-primary outline-none transition-all font-bold text-sm"
                             />
                         </div>
@@ -723,8 +1198,12 @@ export default function Settings() {
                             <label className="text-[10px] font-black text-text-muted uppercase tracking-widest pl-1">Min. Order</label>
                             <input
                                 type="number"
-                                value={settings.minimumOrderAmount}
-                                onChange={(e) => setSettings({ ...settings, minimumOrderAmount: parseFloat(e.target.value) })}
+                                value={selectedBranch ? (selectedBranch.minimumOrderAmount ?? settings.minimumOrderAmount ?? 0) : (settings.minimumOrderAmount ?? 0)}
+                                onChange={(e) => {
+                                    const val = e.target.value === '' ? 0 : parseFloat(e.target.value);
+                                    if (selectedBranch) setSelectedBranch({ ...selectedBranch, minimumOrderAmount: val });
+                                    else setSettings({ ...settings, minimumOrderAmount: val });
+                                }}
                                 className="w-full bg-surface-light border border-border-subtle rounded-2xl p-4 text-text-main focus:border-primary outline-none transition-all font-bold text-sm"
                             />
                         </div>
@@ -732,8 +1211,12 @@ export default function Settings() {
                             <label className="text-[10px] font-black text-text-muted uppercase tracking-widest pl-1">Packaging</label>
                             <input
                                 type="number"
-                                value={settings.packagingCharges}
-                                onChange={(e) => setSettings({ ...settings, packagingCharges: parseFloat(e.target.value) })}
+                                value={selectedBranch ? (selectedBranch.packagingCharges ?? settings.packagingCharges ?? 0) : (settings.packagingCharges ?? 0)}
+                                onChange={(e) => {
+                                    const val = parseFloat(e.target.value);
+                                    if (selectedBranch) setSelectedBranch({ ...selectedBranch, packagingCharges: val });
+                                    else setSettings({ ...settings, packagingCharges: val });
+                                }}
                                 className="w-full bg-surface-light border border-border-subtle rounded-2xl p-4 text-text-main focus:border-primary outline-none transition-all font-bold text-sm"
                             />
                         </div>
@@ -741,11 +1224,14 @@ export default function Settings() {
                 </div>
             </div>
 
+
             {/* Order Methods & Payments */}
             <div className="bg-surface border border-border-subtle rounded-[1.5rem] md:rounded-[2.5rem] p-5 md:p-8 shadow-2xl">
                 <div className="flex items-center gap-3 mb-6 pb-4 border-b border-border-subtle">
                     <Banknote className="text-primary size-6" />
-                    <h2 className="text-lg md:text-xl font-black text-text-main uppercase tracking-tight">Order Methods & Payments</h2>
+                    <h2 className="text-lg md:text-xl font-black text-text-main uppercase tracking-tight">
+                        {selectedBranch ? 'Branch Order Methods & Payments' : 'Global Order Methods & Payments'}
+                    </h2>
                 </div>
 
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
@@ -756,11 +1242,20 @@ export default function Settings() {
                             <label className="relative inline-flex items-center cursor-pointer">
                                 <input
                                     type="checkbox"
-                                    checked={settings.orderMethods?.delivery ?? true}
-                                    onChange={(e) => setSettings({
-                                        ...settings,
-                                        orderMethods: { ...settings.orderMethods, delivery: e.target.checked }
-                                    })}
+                                    checked={(selectedBranch ? selectedBranch.orderMethods?.delivery : settings.orderMethods?.delivery) ?? true}
+                                    onChange={(e) => {
+                                        if (selectedBranch) {
+                                            setSelectedBranch({
+                                                ...selectedBranch,
+                                                orderMethods: { ...(selectedBranch.orderMethods || settings.orderMethods), delivery: e.target.checked }
+                                            });
+                                        } else {
+                                            setSettings({
+                                                ...settings,
+                                                orderMethods: { ...settings.orderMethods, delivery: e.target.checked }
+                                            });
+                                        }
+                                    }}
                                     className="sr-only peer"
                                 />
                                 <div className="w-10 h-5.5 bg-surface-lighter peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-4.5 after:w-4.5 after:transition-all peer-checked:bg-primary"></div>
@@ -772,11 +1267,21 @@ export default function Settings() {
                                 <span className="text-[7px] bg-primary/10 text-primary/60 px-1.5 py-0.5 rounded-full border border-primary/20 tracking-normal">Online Coming Soon</span>
                             </label>
                             <select
-                                value={settings.paymentTiming?.delivery ?? 'after'}
-                                onChange={(e) => setSettings({
-                                    ...settings,
-                                    paymentTiming: { ...settings.paymentTiming, delivery: e.target.value as 'before' | 'after' }
-                                })}
+                                value={(selectedBranch ? selectedBranch.paymentTiming?.delivery : settings.paymentTiming?.delivery) ?? 'after'}
+                                onChange={(e) => {
+                                    const val = e.target.value as 'before' | 'after';
+                                    if (selectedBranch) {
+                                        setSelectedBranch({
+                                            ...selectedBranch,
+                                            paymentTiming: { ...(selectedBranch.paymentTiming || settings.paymentTiming), delivery: val }
+                                        });
+                                    } else {
+                                        setSettings({
+                                            ...settings,
+                                            paymentTiming: { ...settings.paymentTiming, delivery: val }
+                                        });
+                                    }
+                                }}
                                 className="w-full bg-surface-lighter border border-border-subtle rounded-xl p-3 text-text-main font-bold text-xs focus:border-primary outline-none"
                             >
                                 <option value="before" disabled className="bg-surface opacity-50">Before Placing Order (Coming Soon)</option>
@@ -792,11 +1297,20 @@ export default function Settings() {
                             <label className="relative inline-flex items-center cursor-pointer">
                                 <input
                                     type="checkbox"
-                                    checked={settings.orderMethods?.pickup ?? true}
-                                    onChange={(e) => setSettings({
-                                        ...settings,
-                                        orderMethods: { ...settings.orderMethods, pickup: e.target.checked }
-                                    })}
+                                    checked={(selectedBranch ? selectedBranch.orderMethods?.pickup : settings.orderMethods?.pickup) ?? true}
+                                    onChange={(e) => {
+                                        if (selectedBranch) {
+                                            setSelectedBranch({
+                                                ...selectedBranch,
+                                                orderMethods: { ...(selectedBranch.orderMethods || settings.orderMethods), pickup: e.target.checked }
+                                            });
+                                        } else {
+                                            setSettings({
+                                                ...settings,
+                                                orderMethods: { ...settings.orderMethods, pickup: e.target.checked }
+                                            });
+                                        }
+                                    }}
                                     className="sr-only peer"
                                 />
                                 <div className="w-10 h-5.5 bg-surface-lighter peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-4.5 after:w-4.5 after:transition-all peer-checked:bg-primary"></div>
@@ -808,11 +1322,21 @@ export default function Settings() {
                                 <span className="text-[7px] bg-primary/10 text-primary/60 px-1.5 py-0.5 rounded-full border border-primary/20 tracking-normal">Online Coming Soon</span>
                             </label>
                             <select
-                                value={settings.paymentTiming?.pickup ?? 'after'}
-                                onChange={(e) => setSettings({
-                                    ...settings,
-                                    paymentTiming: { ...settings.paymentTiming, pickup: e.target.value as 'before' | 'after' }
-                                })}
+                                value={(selectedBranch ? selectedBranch.paymentTiming?.pickup : settings.paymentTiming?.pickup) ?? 'after'}
+                                onChange={(e) => {
+                                    const val = e.target.value as 'before' | 'after';
+                                    if (selectedBranch) {
+                                        setSelectedBranch({
+                                            ...selectedBranch,
+                                            paymentTiming: { ...(selectedBranch.paymentTiming || settings.paymentTiming), pickup: val }
+                                        });
+                                    } else {
+                                        setSettings({
+                                            ...settings,
+                                            paymentTiming: { ...settings.paymentTiming, pickup: val }
+                                        });
+                                    }
+                                }}
                                 className="w-full bg-surface-lighter border border-border-subtle rounded-xl p-3 text-text-main font-bold text-xs focus:border-primary outline-none"
                             >
                                 <option value="before" disabled className="bg-surface opacity-50">Before Placing Order (Coming Soon)</option>
@@ -828,11 +1352,20 @@ export default function Settings() {
                             <label className="relative inline-flex items-center cursor-pointer">
                                 <input
                                     type="checkbox"
-                                    checked={settings.orderMethods?.dineIn ?? true}
-                                    onChange={(e) => setSettings({
-                                        ...settings,
-                                        orderMethods: { ...settings.orderMethods, dineIn: e.target.checked }
-                                    })}
+                                    checked={(selectedBranch ? selectedBranch.orderMethods?.dineIn : settings.orderMethods?.dineIn) ?? true}
+                                    onChange={(e) => {
+                                        if (selectedBranch) {
+                                            setSelectedBranch({
+                                                ...selectedBranch,
+                                                orderMethods: { ...(selectedBranch.orderMethods || settings.orderMethods), dineIn: e.target.checked }
+                                            });
+                                        } else {
+                                            setSettings({
+                                                ...settings,
+                                                orderMethods: { ...settings.orderMethods, dineIn: e.target.checked }
+                                            });
+                                        }
+                                    }}
                                     className="sr-only peer"
                                 />
                                 <div className="w-10 h-5.5 bg-surface-lighter peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-4.5 after:w-4.5 after:transition-all peer-checked:bg-primary"></div>
@@ -844,11 +1377,21 @@ export default function Settings() {
                                 <span className="text-[7px] bg-primary/10 text-primary/60 px-1.5 py-0.5 rounded-full border border-primary/20 tracking-normal">Online Coming Soon</span>
                             </label>
                             <select
-                                value={settings.paymentTiming?.dineIn ?? 'after'}
-                                onChange={(e) => setSettings({
-                                    ...settings,
-                                    paymentTiming: { ...settings.paymentTiming, dineIn: e.target.value as 'before' | 'after' }
-                                })}
+                                value={(selectedBranch ? selectedBranch.paymentTiming?.dineIn : settings.paymentTiming?.dineIn) ?? 'after'}
+                                onChange={(e) => {
+                                    const val = e.target.value as 'before' | 'after';
+                                    if (selectedBranch) {
+                                        setSelectedBranch({
+                                            ...selectedBranch,
+                                            paymentTiming: { ...(selectedBranch.paymentTiming || settings.paymentTiming), dineIn: val }
+                                        });
+                                    } else {
+                                        setSettings({
+                                            ...settings,
+                                            paymentTiming: { ...settings.paymentTiming, dineIn: val }
+                                        });
+                                    }
+                                }}
                                 className="w-full bg-surface-lighter border border-border-subtle rounded-xl p-3 text-text-main font-bold text-xs focus:border-primary outline-none"
                             >
                                 <option value="before" disabled className="bg-surface opacity-50">Before (Advanced Pay) - Coming Soon</option>
@@ -864,11 +1407,20 @@ export default function Settings() {
                             <label className="relative inline-flex items-center cursor-pointer">
                                 <input
                                     type="checkbox"
-                                    checked={settings.orderMethods?.counter ?? true}
-                                    onChange={(e) => setSettings({
-                                        ...settings,
-                                        orderMethods: { ...settings.orderMethods, counter: e.target.checked }
-                                    })}
+                                    checked={(selectedBranch ? selectedBranch.orderMethods?.counter : settings.orderMethods?.counter) ?? true}
+                                    onChange={(e) => {
+                                        if (selectedBranch) {
+                                            setSelectedBranch({
+                                                ...selectedBranch,
+                                                orderMethods: { ...(selectedBranch.orderMethods || settings.orderMethods), counter: e.target.checked }
+                                            });
+                                        } else {
+                                            setSettings({
+                                                ...settings,
+                                                orderMethods: { ...settings.orderMethods, counter: e.target.checked }
+                                            });
+                                        }
+                                    }}
                                     className="sr-only peer"
                                 />
                                 <div className="w-10 h-5.5 bg-surface-light peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-4.5 after:w-4.5 after:transition-all peer-checked:bg-primary"></div>
@@ -880,7 +1432,7 @@ export default function Settings() {
                                 <span className="text-[7px] bg-primary/10 text-primary/60 px-1.5 py-0.5 rounded-full border border-primary/20 tracking-normal">At Counter</span>
                             </label>
                             <select
-                                value={settings.paymentTiming?.counter ?? 'after'}
+                                value={(selectedBranch ? selectedBranch.paymentTiming?.counter : settings.paymentTiming?.counter) ?? 'after'}
                                 disabled
                                 className="w-full bg-surface-light border border-border-subtle rounded-xl p-3 text-primary font-bold text-xs focus:border-primary outline-none opacity-80"
                             >
@@ -891,92 +1443,102 @@ export default function Settings() {
                 </div>
             </div>
 
-            {/* Promo Code Security */}
-            <div className="bg-surface border border-border-subtle rounded-[1.5rem] md:rounded-[2.5rem] p-5 md:p-8 shadow-2xl">
-                <div className="flex items-center gap-3 mb-6 pb-4 border-b border-border-subtle">
-                    <Shield className="text-primary size-6" />
-                    <h2 className="text-lg md:text-xl font-black text-text-main uppercase tracking-tight">Promo Code Security</h2>
-                </div>
+            {/* Promo Code Security - Hide in Branch Mode */}
+            {!selectedBranch && (
+                <FeatureToggle feature="promoSystems">
+                    <div className="bg-surface border border-border-subtle rounded-[1.5rem] md:rounded-[2.5rem] p-5 md:p-8 shadow-2xl">
+                        <div className="flex items-center gap-3 mb-6 pb-4 border-b border-border-subtle">
+                            <Shield className="text-primary size-6" />
+                            <h2 className="text-lg md:text-xl font-black text-text-main uppercase tracking-tight">Promo Code Security</h2>
+                        </div>
 
-                <div className="flex flex-col md:flex-row items-center justify-between p-6 bg-surface-light rounded-2xl border border-border-subtle gap-6">
-                    <div className="flex-1 space-y-2 text-center md:text-left">
-                        <h3 className="text-text-main font-black uppercase text-xs tracking-widest flex items-center justify-center md:justify-start gap-2">
-                            Anti-Spam Threshold
-                        </h3>
-                        <p className="text-[10px] text-text-muted font-medium uppercase tracking-wide">
-                            Maximum failed attempts allowed before a 24-hour block is applied to the customer's account.
-                        </p>
-                    </div>
+                        <div className="flex flex-col md:flex-row items-center justify-between p-6 bg-surface-light rounded-2xl border border-border-subtle gap-6">
+                            <div className="flex-1 space-y-2 text-center md:text-left">
+                                <h3 className="text-text-main font-black uppercase text-xs tracking-widest flex items-center justify-center md:justify-start gap-2">
+                                    Anti-Spam Threshold
+                                </h3>
+                                <p className="text-[10px] text-text-muted font-medium uppercase tracking-wide">
+                                    Maximum failed attempts allowed before a 24-hour block is applied to the customer's account.
+                                </p>
+                            </div>
 
-                    <div className="flex items-center gap-4 bg-surface-lighter p-4 rounded-2xl border border-border-subtle">
-                        <div className="flex flex-col items-center gap-1">
-                            <input
-                                type="number"
-                                min="1"
-                                max="20"
-                                value={settings.promoAttemptsLimit}
-                                onChange={(e) => setSettings({ ...settings, promoAttemptsLimit: parseInt(e.target.value) || 5 })}
-                                className="w-20 bg-surface border border-border-subtle rounded-xl p-3 text-text-main text-center font-bold text-xl focus:border-primary outline-none transition-all"
-                            />
-                            <span className="text-[10px] text-text-muted font-black uppercase tracking-widest">Attempts</span>
+                            <div className="flex items-center gap-4 bg-surface-lighter p-4 rounded-2xl border border-border-subtle">
+                                <div className="flex flex-col items-center gap-1">
+                                    <input
+                                        type="number"
+                                        min="1"
+                                        max="20"
+                                        value={settings.promoAttemptsLimit ?? 5}
+                                        onChange={(e) => setSettings({ ...settings, promoAttemptsLimit: parseInt(e.target.value) || 5 })}
+                                        className="w-20 bg-surface border border-border-subtle rounded-xl p-3 text-text-main text-center font-bold text-xl focus:border-primary outline-none transition-all"
+                                    />
+                                    <span className="text-[10px] text-text-muted font-black uppercase tracking-widest">Attempts</span>
+                                </div>
+                            </div>
                         </div>
                     </div>
-                </div>
-            </div>
+                </FeatureToggle>
+            )}
 
-            {/* VIP Protocol */}
-            <div className="bg-surface border border-border-subtle rounded-[1.5rem] md:rounded-[2.5rem] p-5 md:p-8 shadow-2xl">
-                <div className="flex items-center gap-3 mb-6 pb-4 border-b border-border-subtle">
-                    <Diamond className="text-primary size-6" />
-                    <h2 className="text-lg md:text-xl font-black text-text-main uppercase tracking-tight">VIP Protocol</h2>
-                </div>
-
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                    <div className="p-6 bg-surface-light rounded-2xl border border-border-subtle space-y-4">
-                        <div className="flex items-center gap-3 mb-1">
-                            <Banknote className="text-primary size-4" />
-                            <h3 className="text-text-main font-black uppercase text-xs tracking-widest">Spending Threshold</h3>
+            {/* VIP Protocol - Hide in Branch Mode */}
+            {!selectedBranch && (
+                <FeatureToggle feature="vipProtocol">
+                    <div className="bg-surface border border-border-subtle rounded-[1.5rem] md:rounded-[2.5rem] p-5 md:p-8 shadow-2xl">
+                        <div className="flex items-center gap-3 mb-6 pb-4 border-b border-border-subtle">
+                            <Diamond className="text-primary size-6" />
+                            <h2 className="text-lg md:text-xl font-black text-text-main uppercase tracking-tight">VIP Protocol</h2>
                         </div>
-                        <p className="text-[10px] text-text-muted font-medium uppercase tracking-wide leading-relaxed">
-                            Customers who spend more than this amount () will be automatically tagged as <span className="text-primary font-black">VIP Members</span>.
-                        </p>
-                        <div className="pt-2">
-                            <input
-                                type="number"
-                                value={settings.vipThresholdSpend}
-                                onChange={(e) => setSettings({ ...settings, vipThresholdSpend: parseFloat(e.target.value) || 0 })}
-                                className="w-full bg-surface-lighter border border-border-subtle rounded-xl p-4 text-text-main font-bold text-lg focus:border-primary outline-none transition-all"
-                                placeholder="e.g. 5000"
-                            />
+
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                            <div className="p-6 bg-surface-light rounded-2xl border border-border-subtle space-y-4">
+                                <div className="flex items-center gap-3 mb-1">
+                                    <Banknote className="text-primary size-4" />
+                                    <h3 className="text-text-main font-black uppercase text-xs tracking-widest">Spending Threshold</h3>
+                                </div>
+                                <p className="text-[10px] text-text-muted font-medium uppercase tracking-wide leading-relaxed">
+                                    Customers who spend more than this amount () will be automatically tagged as <span className="text-primary font-black">VIP Members</span>.
+                                </p>
+                                <div className="pt-2">
+                                    <input
+                                        type="number"
+                                        value={settings.vipThresholdSpend ?? 5000}
+                                        onChange={(e) => setSettings({ ...settings, vipThresholdSpend: parseFloat(e.target.value) || 0 })}
+                                        className="w-full bg-surface-lighter border border-border-subtle rounded-xl p-4 text-text-main font-bold text-lg focus:border-primary outline-none transition-all"
+                                        placeholder="e.g. 5000"
+                                    />
+                                </div>
+                            </div>
+
+                            <div className="p-6 bg-surface-light rounded-2xl border border-border-subtle space-y-4">
+                                <div className="flex items-center gap-3 mb-1">
+                                    <HistoryIcon className="text-primary size-4" />
+                                    <h3 className="text-text-main font-black uppercase text-xs tracking-widest">Order Frequency</h3>
+                                </div>
+                                <p className="text-[10px] text-text-muted font-medium uppercase tracking-wide leading-relaxed">
+                                    Customers with more than this number of cycles (completed orders) will be considered <span className="text-primary font-black">VIP</span>.
+                                </p>
+                                <div className="pt-2">
+                                    <input
+                                        type="number"
+                                        value={settings.vipThresholdOrders ?? 10}
+                                        onChange={(e) => setSettings({ ...settings, vipThresholdOrders: parseInt(e.target.value) || 0 })}
+                                        className="w-full bg-surface-lighter border border-border-subtle rounded-xl p-4 text-text-main font-bold text-lg focus:border-primary outline-none transition-all"
+                                        placeholder="e.g. 10"
+                                    />
+                                </div>
+                            </div>
                         </div>
                     </div>
-
-                    <div className="p-6 bg-surface-light rounded-2xl border border-border-subtle space-y-4">
-                        <div className="flex items-center gap-3 mb-1">
-                            <History className="text-primary size-4" />
-                            <h3 className="text-text-main font-black uppercase text-xs tracking-widest">Order Frequency</h3>
-                        </div>
-                        <p className="text-[10px] text-text-muted font-medium uppercase tracking-wide leading-relaxed">
-                            Customers with more than this number of cycles (completed orders) will be considered <span className="text-primary font-black">VIP</span>.
-                        </p>
-                        <div className="pt-2">
-                            <input
-                                type="number"
-                                value={settings.vipThresholdOrders}
-                                onChange={(e) => setSettings({ ...settings, vipThresholdOrders: parseInt(e.target.value) || 0 })}
-                                className="w-full bg-surface-lighter border border-border-subtle rounded-xl p-4 text-text-main font-bold text-lg focus:border-primary outline-none transition-all"
-                                placeholder="e.g. 10"
-                            />
-                        </div>
-                    </div>
-                </div>
-            </div>
+                </FeatureToggle>
+            )}
 
             {/* Order Numbering Control */}
             <div className="bg-surface border border-border-subtle rounded-[1.5rem] md:rounded-[2.5rem] p-5 md:p-8 shadow-2xl">
                 <div className="flex items-center gap-3 mb-6 pb-4 border-b border-border-subtle">
                     <Hash className="text-primary size-6" />
-                    <h2 className="text-lg md:text-xl font-black text-text-main uppercase tracking-tight">Order Numbering</h2>
+                    <h2 className="text-lg md:text-xl font-black text-text-main uppercase tracking-tight">
+                        {selectedBranch ? `Order Numbering - ${selectedBranch.name}` : 'Global Order Numbering'}
+                    </h2>
                 </div>
 
                 <div className="flex flex-col md:flex-row items-center justify-between p-6 bg-surface-light rounded-2xl border border-border-subtle gap-6">
@@ -991,281 +1553,176 @@ export default function Settings() {
 
                     <button
                         onClick={() => setShowCounterResetConfirm(true)}
-                        className="px-6 py-3 bg-red-500/10 hover:bg-red-500 text-red-500 hover:text-white border border-red-500/20 rounded-xl transition-all cursor-pointer text-[10px] font-black uppercase tracking-widest flex items-center gap-2 group"
+                        className="px-6 py-3 bg-red-500 hover:bg-red-600 text-white border border-red-500/20 rounded-xl transition-all cursor-pointer text-[10px] font-black uppercase tracking-widest flex items-center gap-2 group shadow-lg shadow-red-500/20 active:scale-95"
                     >
                         <RefreshCw className="size-4 group-hover:rotate-180 transition-transform duration-500" />
-                        Reset Counter to 001
+                        Reset {activeBranchId === 'all' ? 'Global' : (activeBranchName as string)} Counter
                     </button>
                 </div>
 
-                <div className="mt-6 p-6 bg-primary/5 rounded-2xl border border-primary/20 flex flex-col md:flex-row items-center justify-between gap-6">
-                    <div className="flex-1 space-y-2">
-                        <h3 className="text-primary font-black uppercase text-xs tracking-widest flex items-center gap-2">
-                            <Calendar className="size-4" />
-                            Official Business Date
-                        </h3>
-                        <p className="text-[10px] text-text-muted font-medium uppercase tracking-wide leading-relaxed">
-                            All orders placed will be tagged with this date for accounting. <span className="text-primary font-black">Change this daily</span> before starting operations.
-                        </p>
+                {/* Status Alert */}
+                <div className="mt-4 p-4 bg-surface-lighter rounded-2xl border border-border-subtle flex items-center gap-4">
+                    <div className="p-2 bg-primary/10 rounded-lg">
+                        <Info size={16} className="text-primary" />
                     </div>
-                    <div className="w-full md:w-auto flex flex-col md:flex-row items-center gap-4">
-                        <div className="px-6 py-4 bg-surface-lighter border-2 border-border-subtle rounded-2xl flex items-center gap-3 shadow-inner">
-                            <Calendar className="size-5 text-primary" />
-                            <div className="flex flex-col">
-                                <span className="text-[8px] font-black text-text-muted uppercase">ACTIVE BUSINESS DATE</span>
-                                <span className="text-sm font-black text-text-main">{settings.businessDate}</span>
-                            </div>
-                        </div>
-
-                        <button
-                            onClick={() => setShowBusinessDateModal(true)}
-                            className="w-full md:w-auto px-8 py-4 bg-primary text-black font-black uppercase tracking-widest rounded-2xl hover:scale-[1.02] active:scale-95 transition-all shadow-xl shadow-primary/30 cursor-pointer flex items-center justify-center gap-3 group relative overflow-hidden"
-                        >
-                            <Calendar className="size-5 group-hover:rotate-12 transition-transform" />
-                            <div className="flex flex-col items-start leading-none text-left">
-                                <span className="text-[11px] font-black uppercase tracking-tighter">
-                                    Update Date & Sync
-                                </span>
-                                <span className="text-[8px] opacity-70 font-bold uppercase">Generate Shift Report</span>
-                            </div>
-                        </button>
-                    </div>
+                    <p className="text-[9px] text-text-muted font-bold uppercase tracking-wide leading-relaxed">
+                        Resetting the counter will restart order numbers from 001. This action is usually performed at the start of each business day.
+                    </p>
                 </div>
 
-                <BusinessDateModal
-                    isOpen={showBusinessDateModal}
-                    onClose={() => setShowBusinessDateModal(false)}
-                    onConfirm={updateBusinessDateAndReport}
-                    onGenerateOnly={handleGenerateReportOnly}
-                    isLoading={isResetting}
-                    currentDate={settings.businessDate}
-                />
+                {/* Multi-Branch Dashboard (SuperAdmin Only - Hidden when branch selected as per user request) */}
+                {role === 'superadmin' && activeBranchId === 'all' && branches.length > 0 && (
+                    <div className="mt-8 pt-8 border-t border-border-subtle">
+                        <div className="flex items-center gap-3 mb-6">
+                            <Building2 className="text-primary size-5" />
+                            <h3 className="text-sm font-black text-text-main uppercase tracking-widest">Multi-Branch Counter Dashboard</h3>
+                        </div>
+                        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                            {/* Special Global Entry */}
+                            <div className="p-4 bg-surface-light rounded-2xl border border-border-subtle flex flex-col gap-3">
+                                <div className="flex items-center justify-between">
+                                    <span className="text-[10px] font-black text-text-muted uppercase tracking-widest">Global Sequence</span>
+                                    <div className="size-2 rounded-full bg-primary animate-pulse shadow-[0_0_10px_rgba(var(--color-primary),0.5)]"></div>
+                                </div>
+                                <div className="flex items-end justify-between">
+                                    <span className="text-2xl font-black text-text-main leading-none">
+                                        {currentCounter}
+                                    </span>
+                                    <button
+                                        onClick={() => setShowCounterResetConfirm(true)}
+                                        className="p-2 text-text-muted hover:text-primary transition-all cursor-pointer"
+                                        title="Reset Global Counter"
+                                    >
+                                        <RefreshCw size={14} />
+                                    </button>
+                                </div>
+                            </div>
+
+                            {/* Branch Entries */}
+                            {branches.map(branch => (
+                                <BranchCounterCard 
+                                    key={branch.id} 
+                                    branch={branch} 
+                                    isActive={false} // Only relevant if 'all' is selected, otherwise we hide dashboard
+                                    onReset={() => {
+                                        if (confirm(`Are you sure you want to reset the counter for ${branch.name}?`)) {
+                                            const counterRef = doc(db, 'branch_counters', branch.id);
+                                            setDoc(counterRef, { 
+                                                lastOrderNumber: 0, 
+                                                lastResetAt: serverTimestamp(),
+                                                updatedAt: serverTimestamp()
+                                            }, { merge: true }).then(() => {
+                                                setMessage(`${branch.name} counter reset!`);
+                                                setTimeout(() => setMessage(''), 3000);
+                                                // Trigger local state update if it's the active one
+                                                if (activeBranchId === branch.id) setCurrentCounter(0);
+                                            });
+                                        }
+                                    }}
+                                />
+                            ))}
+                        </div>
+                    </div>
+                )}
+
+                {/* Active Branch Counter View */}
+                {selectedBranch && activeBranchId !== 'all' && (
+                    <div className="mt-8 pt-8 border-t border-border-subtle">
+                         <div className="flex items-center gap-3 mb-6">
+                            <div className="p-2 bg-primary/10 rounded-xl">
+                                <Building2 className="text-primary size-4" />
+                            </div>
+                            <h3 className="text-sm font-black text-text-main uppercase tracking-widest">Selected Branch Counter</h3>
+                        </div>
+                        <div className="max-w-md">
+                            <BranchCounterCard 
+                                branch={selectedBranch as Branch} 
+                                isActive={false}
+                                isSelectedView={true}
+                                onReset={() => setShowCounterResetConfirm(true)}
+                            />
+                        </div>
+                    </div>
+                )}
             </div>
 
-
-            {/* Operational Protocol */}
-            <div className="bg-surface border border-border-subtle rounded-[1.5rem] md:rounded-[2.5rem] p-5 md:p-8 shadow-2xl">
-                <div className="flex items-center gap-3 mb-6 pb-4 border-b border-border-subtle">
-                    <ShieldCheck className="text-primary size-6" />
-                    <h2 className="text-lg md:text-xl font-black text-text-main uppercase tracking-tight">Operational Protocol</h2>
-                </div>
-
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                    {/* Customer Method Verification */}
-                    <div className="p-6 bg-surface-light rounded-2xl border border-border-subtle space-y-4">
-                        <h3 className="text-text-main font-black uppercase text-xs tracking-widest flex items-center gap-2 mb-2">
-                            <UtensilsCrossed className="size-4" />
-                            Customer Order Verification
-                        </h3>
-
-                        <div className="space-y-4">
-                            <div className="flex items-center justify-between p-3 bg-surface-lighter rounded-xl border border-border-subtle">
-                                <span className="text-[10px] font-black text-text-muted uppercase tracking-widest">Delivery Orders</span>
-                                <label className="relative inline-flex items-center cursor-pointer">
-                                    <input
-                                        type="checkbox"
-                                        checked={settings.orderVerification?.delivery}
-                                        onChange={(e) => setSettings({
-                                            ...settings,
-                                            orderVerification: { ...settings.orderVerification, delivery: e.target.checked }
-                                        })}
-                                        className="sr-only peer"
-                                    />
-                                    <div className="w-10 h-5.5 bg-gray-400 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-4.5 after:w-4.5 after:transition-all peer-checked:bg-primary"></div>
-                                </label>
-                            </div>
-
-                            <div className="flex items-center justify-between p-3 bg-surface-lighter rounded-xl border border-border-subtle">
-                                <span className="text-[10px] font-black text-text-muted uppercase tracking-widest">Pickup Orders</span>
-                                <label className="relative inline-flex items-center cursor-pointer">
-                                    <input
-                                        type="checkbox"
-                                        checked={settings.orderVerification?.pickup}
-                                        onChange={(e) => setSettings({
-                                            ...settings,
-                                            orderVerification: { ...settings.orderVerification, pickup: e.target.checked }
-                                        })}
-                                        className="sr-only peer"
-                                    />
-                                    <div className="w-10 h-5.5 bg-gray-400 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-4.5 after:w-4.5 after:transition-all peer-checked:bg-primary"></div>
-                                </label>
-                            </div>
-
-                            <div className="flex items-center justify-between p-3 bg-surface-lighter rounded-xl border border-border-subtle">
-                                <span className="text-[10px] font-black text-text-muted uppercase tracking-widest">Dine-in Orders</span>
-                                <label className="relative inline-flex items-center cursor-pointer">
-                                    <input
-                                        type="checkbox"
-                                        checked={settings.orderVerification?.dineIn}
-                                        onChange={(e) => setSettings({
-                                            ...settings,
-                                            orderVerification: { ...settings.orderVerification, dineIn: e.target.checked }
-                                        })}
-                                        className="sr-only peer"
-                                    />
-                                    <div className="w-10 h-5.5 bg-gray-400 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-4.5 after:w-4.5 after:transition-all peer-checked:bg-primary"></div>
-                                </label>
-                            </div>
-
-                            <div className="flex items-center justify-between p-3 bg-primary/5 rounded-xl border border-primary/20">
-                                <span className="text-[10px] font-black text-primary uppercase tracking-widest">Counter Kiosk Orders</span>
-                                <label className="relative inline-flex items-center cursor-pointer">
-                                    <input
-                                        type="checkbox"
-                                        checked={settings.orderVerification?.counter}
-                                        onChange={(e) => setSettings({
-                                            ...settings,
-                                            orderVerification: { ...settings.orderVerification, counter: e.target.checked }
-                                        })}
-                                        className="sr-only peer"
-                                    />
-                                    <div className="w-10 h-5.5 bg-surface-lighter peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-text-main after:rounded-full after:h-4.5 after:w-4.5 after:transition-all peer-checked:bg-primary"></div>
-                                </label>
-                            </div>
-                        </div>
+            {/* Operation Date - Hide in Branch Mode */}
+            {!selectedBranch && (
+                <div className="bg-surface border border-border-subtle rounded-[1.5rem] md:rounded-[2.5rem] p-5 md:p-8 shadow-2xl">
+                    <div className="flex items-center gap-3 mb-6 pb-4 border-b border-border-subtle">
+                        <Calendar className="text-primary size-6" />
+                        <h2 className="text-lg md:text-xl font-black text-text-main uppercase tracking-tight">Operation Date</h2>
                     </div>
 
-                    {/* Staff Verification */}
-                    <div className="p-6 bg-surface-light rounded-2xl border border-border-subtle space-y-6 flex flex-col justify-between">
-                        <div className="space-y-4">
-                            <h3 className="text-text-main font-black uppercase text-xs tracking-widest flex items-center gap-2 mb-2">
-                                <UserCheck className="size-4" />
-                                Admin / Staff Verification
+                    <div className="mt-6 p-6 bg-primary/5 rounded-2xl border border-primary/20 flex flex-col md:flex-row items-center justify-between gap-6">
+                        <div className="flex-1 space-y-2">
+                            <h3 className="text-primary font-black uppercase text-xs tracking-widest flex items-center gap-2">
+                                <Calendar className="size-4" />
+                                Official Business Date
                             </h3>
-
-                            <div className="flex items-center justify-between p-4 bg-surface-lighter rounded-xl border border-border-subtle group hover:border-primary/30 transition-all">
-                                <div className="space-y-1">
-                                    <span className="text-[10px] font-black text-text-main uppercase tracking-widest block">Counter Staff Verification</span>
-                                    <p className="text-[9px] text-text-muted font-medium">Verify orders placed via Order Taker page</p>
-                                </div>
-                                <label className="relative inline-flex items-center cursor-pointer">
-                                    <input
-                                        type="checkbox"
-                                        checked={settings.orderVerification?.staff}
-                                        onChange={(e) => setSettings({
-                                            ...settings,
-                                            orderVerification: { ...settings.orderVerification, staff: e.target.checked }
-                                        })}
-                                        className="sr-only peer"
-                                    />
-                                    <div className="w-11 h-6 bg-gray-400 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-primary"></div>
-                                </label>
-                            </div>
-                        </div>
-
-                        <div className="p-4 bg-primary/5 rounded-xl border border-primary/10 border-dashed">
-                            <p className="text-[9px] text-primary/60 font-black uppercase tracking-widest text-center leading-relaxed">
-                                Note: If enabled, all staff-placed orders will require approval in the Order Log before hit the kitchen.
+                            <p className="text-[10px] text-text-muted font-medium uppercase tracking-wide leading-relaxed">
+                                All orders placed will be tagged with this date for accounting. <span className="text-primary font-black">Change this daily</span> before starting operations.
                             </p>
                         </div>
-                    </div>
-                    {/* Dispatch Protocol */}
-                    <div className="p-6 bg-blue-500/5 rounded-2xl border border-blue-500/10 space-y-6">
-                        <div className="flex items-center justify-between">
-                            <h3 className="text-blue-500 font-black uppercase text-xs tracking-widest flex items-center gap-2">
-                                <Truck className="size-4" />
-                                Dispatch Protocol
-                            </h3>
-                            <div className="bg-blue-500/10 text-blue-500 text-[8px] font-black px-2 py-1 rounded-full border border-blue-500/20 uppercase">
-                                Logistics Control
-                            </div>
-                        </div>
-
-                        <div className="space-y-4">
-                            <div className="space-y-2">
-                                <label className="text-[10px] font-black text-text-muted uppercase tracking-widest pl-1">Assignment Mode</label>
-                                <div className="grid grid-cols-2 gap-2">
-                                    <button
-                                        type="button"
-                                        onClick={() => setSettings({
-                                            ...settings,
-                                            dispatchSettings: { ...settings.dispatchSettings, assignmentMode: 'admin' }
-                                        })}
-                                        className={`p-3 rounded-xl border text-[10px] font-black uppercase tracking-widest transition-all ${settings.dispatchSettings?.assignmentMode === 'admin'
-                                            ? 'bg-blue-600 border-blue-600 text-white'
-                                            : 'bg-surface border-border-subtle text-text-muted hover:border-blue-500/30'
-                                            }`}
-                                    >
-                                        Admin Assigned
-                                    </button>
-                                    <button
-                                        type="button"
-                                        onClick={() => setSettings({
-                                            ...settings,
-                                            dispatchSettings: { ...settings.dispatchSettings, assignmentMode: 'rider' }
-                                        })}
-                                        className={`p-3 rounded-xl border text-[10px] font-black uppercase tracking-widest transition-all ${settings.dispatchSettings?.assignmentMode === 'rider'
-                                            ? 'bg-blue-600 border-blue-600 text-white'
-                                            : 'bg-surface border-border-subtle text-text-muted hover:border-blue-500/30'
-                                            }`}
-                                    >
-                                        Rider Self-Pick
-                                    </button>
-                                </div>
-                                <p className="text-[9px] text-text-muted font-medium italic mt-1 px-1">
-                                    {settings.dispatchSettings?.assignmentMode === 'admin'
-                                        ? "Admin manually assigns riders to each order."
-                                        : "Riders can claim available 'Ready' orders themselves."}
-                                </p>
-                            </div>
-
-                            <div className="space-y-2">
-                                <label className="text-[10px] font-black text-text-muted uppercase tracking-widest pl-1">Max Active Orders per Rider</label>
-                                <div className="flex items-center gap-4 bg-surface p-3 rounded-xl border border-border-subtle">
-                                    <input
-                                        type="number"
-                                        min="1"
-                                        max="10"
-                                        value={settings.dispatchSettings?.maxActiveOrders || 3}
-                                        onChange={(e) => setSettings({
-                                            ...settings,
-                                            dispatchSettings: { ...settings.dispatchSettings, maxActiveOrders: parseInt(e.target.value) || 1 }
-                                        })}
-                                        className="w-16 bg-surface-light border border-border-subtle rounded-lg p-2 text-text-main text-center font-bold text-sm outline-none focus:border-blue-500 transition-all"
-                                    />
-                                    <span className="text-[9px] text-text-muted font-black uppercase tracking-widest">Active Deliveries Limit</span>
+                        <div className="w-full md:w-auto flex flex-col md:flex-row items-center gap-4">
+                            <div className="px-6 py-4 bg-surface-lighter border-2 border-border-subtle rounded-2xl flex items-center gap-3 shadow-inner">
+                                <Calendar className="size-5 text-primary" />
+                                <div className="flex flex-col">
+                                    <span className="text-[8px] font-black text-text-muted uppercase">ACTIVE BUSINESS DATE</span>
+                                    <span className="text-sm font-black text-text-main">{settings.businessDate}</span>
                                 </div>
                             </div>
+
+                            <button
+                                onClick={() => setShowBusinessDateModal(true)}
+                                className="w-full md:w-auto px-8 py-4 bg-primary text-black font-black uppercase tracking-widest rounded-2xl hover:scale-[1.02] active:scale-95 transition-all shadow-xl shadow-primary/30 cursor-pointer flex items-center justify-center gap-3 group relative overflow-hidden"
+                            >
+                                <Calendar className="size-5 group-hover:rotate-12 transition-transform" />
+                                <div className="flex flex-col items-start leading-none text-left">
+                                    <span className="text-[11px] font-black uppercase tracking-tighter">
+                                        Update Date & Sync
+                                    </span>
+                                    <span className="text-[8px] opacity-70 font-bold uppercase">Generate Shift Report</span>
+                                </div>
+                            </button>
                         </div>
                     </div>
 
-                    {role === 'superadmin' && (
-                        <div className="p-6 bg-red-500/5 rounded-2xl border border-red-500/10 space-y-6">
-                            <div className="flex items-center justify-between">
-                                <h3 className="text-red-500 font-black uppercase text-xs tracking-widest flex items-center gap-2">
-                                    <ShieldCheck className="size-4" />
-                                    Maintenance Protocol
-                                </h3>
-                                <div className="bg-red-500/10 text-red-500 text-[8px] font-black px-2 py-1 rounded-full border border-red-500/20 uppercase">
-                                    Superadmin Only
-                                </div>
-                            </div>
-
-                            <div className="space-y-4">
-                                <div className="space-y-2">
-                                    <label className="text-[10px] font-black text-text-muted uppercase tracking-widest pl-1">Master Security Pin</label>
-                                    <div className="relative group">
-                                        <div className="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none text-text-muted group-focus-within:text-primary transition-colors">
-                                            <Hash size={16} />
-                                        </div>
-                                        <input
-                                            type="password"
-                                            maxLength={6}
-                                            value={maintenancePin}
-                                            onChange={(e) => setMaintenancePin(e.target.value)}
-                                            placeholder="Enter New 4-6 Digit PIN"
-                                            className="w-full bg-surface border border-border-subtle rounded-xl py-4 pl-12 pr-4 text-text-main font-bold text-lg outline-none focus:border-red-500 transition-all placeholder:text-[10px] placeholder:font-black placeholder:uppercase placeholder:tracking-widest"
-                                        />
-                                    </div>
-                                    <p className="text-[9px] text-text-muted font-medium italic mt-1 px-1 leading-relaxed">
-                                        This PIN is required for critical operations like resetting counters, deleting logs, or changing sensitive terminal settings.
-                                    </p>
-                                </div>
-                            </div>
-                        </div>
-                    )}
+                    <BusinessDateModal
+                        isOpen={showBusinessDateModal}
+                        onClose={() => setShowBusinessDateModal(false)}
+                        onConfirm={updateBusinessDateAndReport}
+                        onGenerateOnly={handleGenerateReportOnly}
+                        isLoading={isResetting}
+                        currentDate={settings.businessDate}
+                    />
                 </div>
-            </div>
+            )}
+
+            {/* Protocols */}
+            {selectedBranch ? (
+                <div className="flex flex-col gap-6">
+                    <OperationalProtocol 
+                        settings={selectedBranch as any} 
+                        setSettings={(val: any) => setSelectedBranch(prev => prev ? ({...prev, ...val}) : null)} 
+                    />
+                    <DispatchProtocol 
+                        settings={selectedBranch as any} 
+                        setSettings={(val: any) => setSelectedBranch(prev => prev ? ({...prev, ...val}) : null)} 
+                    />
+                </div>
+            ) : (
+                <div className="flex flex-col gap-6">
+                    <OperationalProtocol settings={settings} setSettings={setSettings} />
+                    <DispatchProtocol settings={settings} setSettings={setSettings} />
+                </div>
+            )}
+            
+            {!selectedBranch && role === 'superadmin' && (
+                <div className="bg-surface border border-border-subtle rounded-[1.5rem] md:rounded-[2.5rem] p-5 md:p-8 shadow-2xl">
+                    <MaintenanceProtocol role={role} maintenancePin={maintenancePin} setMaintenancePin={setMaintenancePin} />
+                </div>
+            )}
 
             {/* Daily Schedule */}
             <div className="bg-surface border border-border-subtle rounded-[1.5rem] md:rounded-[2.5rem] p-5 md:p-8 shadow-2xl">
@@ -1284,30 +1741,41 @@ export default function Settings() {
                             Apply Mon to All
                         </button>
                     </div>
-                    <div className="flex items-center justify-between md:justify-end gap-4 w-full md:w-auto p-3 bg-surface-light rounded-xl border border-border-subtle">
-                        <label className="text-[10px] font-bold text-text-muted uppercase tracking-widest">Order Cutoff</label>
-                        <div className="flex items-center gap-2">
-                            <input
-                                type="number"
-                                value={settings.orderCutoffMinutes}
-                                onChange={(e) => setSettings({ ...settings, orderCutoffMinutes: parseInt(e.target.value) })}
-                                className="w-12 md:w-16 bg-surface-lighter border border-border-subtle rounded-lg p-2 text-text-main text-center font-bold text-xs"
-                            />
-                            <span className="text-[10px] text-text-muted font-bold uppercase">Mins</span>
+                    <FeatureToggle feature="orderCutoff">
+                        <div className="flex items-center justify-between md:justify-end gap-4 w-full md:w-auto p-3 bg-surface-light rounded-xl border border-border-subtle">
+                            <label className="text-[10px] font-bold text-text-muted uppercase tracking-widest">Order Cutoff</label>
+                            <div className="flex items-center gap-2">
+                                <input
+                                    type="number"
+                                    value={selectedBranch ? (selectedBranch.orderCutoffMinutes ?? settings.orderCutoffMinutes ?? 30) : (settings.orderCutoffMinutes ?? 30)}
+                                    onChange={(e) => {
+                                        const val = parseInt(e.target.value);
+                                        if (selectedBranch) {
+                                            setSelectedBranch({ ...selectedBranch, orderCutoffMinutes: val });
+                                        } else {
+                                            setSettings({ ...settings, orderCutoffMinutes: val });
+                                        }
+                                    }}
+                                    className="w-12 md:w-16 bg-surface-lighter border border-border-subtle rounded-lg p-2 text-text-main text-center font-bold text-xs"
+                                />
+                                <span className="text-[10px] text-text-muted font-bold uppercase">Mins</span>
+                            </div>
                         </div>
-                    </div>
+                    </FeatureToggle>
                 </div>
 
                 <div className="space-y-3 md:space-y-4">
-                    {DAYS_LIST.map(day => (
-                        <div key={day} className={`flex flex-col lg:grid lg:grid-cols-4 gap-4 p-4 md:p-6 rounded-2xl md:rounded-3xl border transition-all ${settings.operatingDays[day].isOpen ? 'bg-surface-light border-border-subtle' : 'bg-red-500/5 border-red-500/10 opacity-60 grayscale'
+                    {DAYS_LIST.map(day => {
+                        const daySchedule = (selectedBranch?.operatingDays?.[day]) || settings.operatingDays[day];
+                        return (
+                        <div key={day} className={`flex flex-col lg:grid lg:grid-cols-4 gap-4 p-4 md:p-6 rounded-2xl md:rounded-3xl border transition-all ${daySchedule.isOpen ? 'bg-surface-light border-border-subtle' : 'bg-red-500/5 border-red-500/10 opacity-60 grayscale'
                             }`}>
                             <div className="flex items-center justify-between lg:justify-start gap-4">
                                 <div className="flex items-center gap-3">
                                     <label className="relative inline-flex items-center cursor-pointer">
                                         <input
                                             type="checkbox"
-                                            checked={settings.operatingDays[day].isOpen}
+                                            checked={daySchedule.isOpen ?? true}
                                             onChange={(e) => updateDaySchedule(day, 'isOpen', e.target.checked)}
                                             className="sr-only peer"
                                         />
@@ -1315,9 +1783,9 @@ export default function Settings() {
                                     </label>
                                     <span className="text-xs md:text-sm font-black text-text-main uppercase tracking-wide">{day}</span>
                                 </div>
-                                <span className={`lg:hidden text-[8px] font-black px-2 py-1 rounded-full border ${settings.operatingDays[day].isOpen ? 'bg-primary/10 border-primary/20 text-primary' : 'bg-red-500/10 border-red-500/20 text-red-500'
+                                <span className={`lg:hidden text-[8px] font-black px-2 py-1 rounded-full border ${daySchedule.isOpen ? 'bg-primary/10 border-primary/20 text-primary' : 'bg-red-500/10 border-red-500/20 text-red-500'
                                     } uppercase tracking-widest`}>
-                                    {settings.operatingDays[day].isOpen ? 'Open' : 'Holiday'}
+                                    {daySchedule.isOpen ? 'Open' : 'Holiday'}
                                 </span>
                             </div>
 
@@ -1326,8 +1794,8 @@ export default function Settings() {
                                     <label className="text-[8px] font-bold text-text-muted uppercase">Open</label>
                                     <input
                                         type="time"
-                                        disabled={!settings.operatingDays[day].isOpen}
-                                        value={settings.operatingDays[day].openingTime}
+                                        disabled={!daySchedule.isOpen}
+                                        value={daySchedule.openingTime || ''}
                                         onChange={(e) => updateDaySchedule(day, 'openingTime', e.target.value)}
                                         className="w-full bg-surface-lighter border border-border-subtle rounded-xl p-2.5 text-text-main font-bold text-xs"
                                     />
@@ -1337,8 +1805,8 @@ export default function Settings() {
                                     <label className="text-[8px] font-bold text-text-muted uppercase">Close</label>
                                     <input
                                         type="time"
-                                        disabled={!settings.operatingDays[day].isOpen}
-                                        value={settings.operatingDays[day].closingTime}
+                                        disabled={!daySchedule.isOpen}
+                                        value={daySchedule.closingTime || ''}
                                         onChange={(e) => updateDaySchedule(day, 'closingTime', e.target.value)}
                                         className="w-full bg-surface-lighter border border-border-subtle rounded-xl p-2.5 text-text-main font-bold text-xs"
                                     />
@@ -1346,26 +1814,36 @@ export default function Settings() {
                             </div>
 
                             <div className="hidden lg:flex items-center justify-end">
-                                <span className={`text-[10px] font-black px-3 py-1.5 rounded-full border ${settings.operatingDays[day].isOpen ? 'bg-primary/10 border-primary/20 text-primary' : 'bg-red-500/10 border-red-500/20 text-red-500'
+                                <span className={`text-[10px] font-black px-3 py-1.5 rounded-full border ${daySchedule.isOpen ? 'bg-primary/10 border-primary/20 text-primary' : 'bg-red-500/10 border-red-500/20 text-red-500'
                                     } uppercase tracking-widest`}>
-                                    {settings.operatingDays[day].isOpen ? 'Operational' : 'Holiday'}
+                                    {daySchedule.isOpen ? 'Operational' : 'Holiday'}
                                 </span>
                             </div>
                         </div>
-                    ))}
+                    );})}
                 </div>
             </div>
+
 
             {/* Kitchen Sections */}
             <FeatureToggle feature="kitchenSections">
                 <div className="bg-surface border border-border-subtle rounded-[1.5rem] md:rounded-[2.5rem] p-5 md:p-8 shadow-2xl relative overflow-hidden group">
                     <div className="flex items-center gap-3 mb-6 pb-4 border-b border-border-subtle">
                         <ChefHat className="text-primary size-6" />
-                        <h2 className="text-lg md:text-xl font-black text-text-main uppercase tracking-tight">Kitchen Workflow</h2>
+                        <div>
+                            <h2 className="text-lg md:text-xl font-black text-text-main uppercase tracking-tight">
+                                {selectedBranch ? `Kitchen Workflow - ${selectedBranch.name}` : 'Global Kitchen Workflow'}
+                            </h2>
+                            {selectedBranch && (
+                                <p className="text-[10px] text-text-muted font-bold uppercase tracking-widest mt-0.5">Managing stations for this branch only</p>
+                            )}
+                        </div>
                     </div>
-                    <KitchenSections />
+                    <KitchenSections branchId={selectedBranch?.id || 'all'} />
                 </div>
             </FeatureToggle>
+
+
 
 
 
@@ -1408,6 +1886,7 @@ export default function Settings() {
                 onConfirm={handleResetCounter}
                 isLoading={isResetting}
                 currentCount={currentCounter}
+                branchName={activeBranchName as string}
             />
         </div>
     );

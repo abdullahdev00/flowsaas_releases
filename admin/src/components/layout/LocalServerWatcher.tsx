@@ -1,15 +1,17 @@
 import { useEffect, useState, useRef } from 'react';
 import { useMenuStore } from '../../store/useMenuStore';
 import { useLocalServerStore } from '../../store/useLocalServerStore';
-import { CheckCircle2, ServerOff, Loader2, CloudUpload } from 'lucide-react';
 import { db } from '../../firebase';
-import { doc, setDoc, serverTimestamp, onSnapshot } from 'firebase/firestore';
-import { encryptString, decryptString } from '../../utils/encryption';
+import { doc, setDoc, serverTimestamp, onSnapshot, query, collection, where, orderBy, limit } from 'firebase/firestore';
+import type { QuerySnapshot, DocumentChange } from 'firebase/firestore';
+import { encryptString } from '../../utils/encryption';
+import { useAuth } from '../../context/AuthContext';
+
 
 declare global {
     interface Window {
         electronAPI?: {
-            getLocalIP: () => Promise<string>;
+            getLocalIP: () => Promise<any[]>;
             isMainHost: () => boolean;
         };
         isElectron?: boolean;
@@ -25,63 +27,97 @@ const isElectron = !!window.isElectron;
  */
 export default function LocalServerWatcher() {
     const { products, categories, deals, isSynced } = useMenuStore();
-    const { localServerIp, setLocalServerIp, setServerOnline, autoSync } = useLocalServerStore();
+    const { 
+        localServerIp, setLocalServerIp, setServerOnline, autoSync, autoDiscover, 
+        setBroadcastedIp, setLastBroadcastTime, setDetectedInterface, setDetectedIps 
+    } = useLocalServerStore();
     const LOCAL_API = `http://${localServerIp}:3001/api`;
     
     // Status: 'checking' | 'offline' | 'syncing' | 'synced' | 'error'
     const [status, setStatus] = useState<'checking' | 'offline' | 'syncing' | 'synced' | 'error'>('checking');
-    const [pendingSyncCount, setPendingSyncCount] = useState(0);
-    const [isUploading, setIsUploading] = useState(false);
-
+ 
     const isDev = import.meta.env.MODE === 'development';
     const lastSyncHash = useRef(''); 
-
+ 
+    const { activeBranchId } = useAuth();
+    
     // 1. 🔍 IP Auto-Discovery Logic
     useEffect(() => {
-        // A. If we are the MAIN HOST in Electron, announce our IP to Firestore
-        if (isElectron && window.electronAPI?.isMainHost()) {
+        const { deviceRole } = useLocalServerStore.getState();
+        
+        // A. If we are the MAIN HOST (Server), announce our IP to Firestore
+        if (deviceRole === 'server' && isElectron && window.electronAPI?.isMainHost() && activeBranchId && activeBranchId !== 'all') {
             const broadcastIp = async () => {
-                const myIp = await window.electronAPI!.getLocalIP();
-                if (myIp && myIp !== '127.0.0.1') {
+                const rawInterfaces = await window.electronAPI!.getLocalIP() as any;
+                const interfacesArray = Array.isArray(rawInterfaces) ? rawInterfaces : typeof rawInterfaces === 'string' ? [{ address: rawInterfaces, name: 'Local' }] : [];
+                
+                const processedInterfaces = interfacesArray.map((i: any) => {
+                    const addr = i?.address || '';
+                    let name = i?.name || 'Local';
+                    
+                    if (name.toLowerCase().includes('wi-fi') || name.toLowerCase().includes('wlan')) name = 'Wi-Fi';
+                    else if (name.toLowerCase().includes('ethernet')) name = 'Ethernet';
+                    else if (name.toLowerCase().includes('local')) name = 'Local';
+                    
+                    return { address: addr, name };
+                }).filter(i => i.address && i.address !== '127.0.0.1' && i.address !== 'localhost');
+
+                setDetectedIps(processedInterfaces);
+                
+                if (processedInterfaces.length > 0) {
+                    const bestIface = processedInterfaces[0];
+                    const myIp = bestIface.address;
+                    
+                    setDetectedInterface(bestIface.name);
+                    setBroadcastedIp(myIp);
+                    
+                    // 1. Update Global Legacy IP (Optional but kept for compatibility)
                     const encryptedIp = encryptString(myIp);
+                    const allEncryptedIps = processedInterfaces.map(i => encryptString(i.address));
+                    
                     await setDoc(doc(db, 'settings', 'ip'), {
                         mainIp: encryptedIp,
+                        allIps: allEncryptedIps,
                         updatedAt: serverTimestamp(),
                         hostName: 'main-pos',
-                        status: 'online'
+                        status: 'online',
+                        branchId: activeBranchId // Traceability
                     }, { merge: true });
-                    console.log("📢 Main POS IP Broadcasted to settings/ip (Encrypted)");
+
+                    // 2. Update Branch-Specific Document (The Source of Truth)
+                    await setDoc(doc(db, 'branches', activeBranchId), {
+                        ipAddress: myIp,
+                        updatedAt: serverTimestamp()
+                    }, { merge: true });
+                    
+                    setLastBroadcastTime(new Date().toLocaleTimeString());
                 }
             };
             broadcastIp();
-            // Also broadcast occasionally to keep it fresh
-            const interval = setInterval(broadcastIp, 300000); // 5 minutes
+            const interval = setInterval(broadcastIp, 300000);
             return () => clearInterval(interval);
         }
 
         // B. Listen for IP updates from Firestore (Discovery Mode)
-        const unsub = onSnapshot(doc(db, 'settings', 'ip'), (snap) => {
-            // ONLY clients (non-main hosts) should auto-update their IP from discovery
-            const isMainHost = isElectron && window.electronAPI?.isMainHost();
-            
-            if (snap.exists() && !isMainHost) {
-                const data = snap.data();
-                if (data.mainIp) {
-                    try {
-                        const decryptedIp = decryptString(data.mainIp);
-                        if (decryptedIp && decryptedIp !== localServerIp && decryptedIp !== '127.0.0.1') {
-                            console.log("📡 Remote POS IP Discovered:", decryptedIp);
-                            setLocalServerIp(decryptedIp);
-                        }
-                    } catch (err) {
-                        console.error("Failed to decrypt discovered IP:", err);
+        // If we are a client, we listen to OUR branch's document for the IP
+        if (activeBranchId && activeBranchId !== 'all') {
+            const unsub = onSnapshot(doc(db, 'branches', activeBranchId), (snap) => {
+                const { deviceRole } = useLocalServerStore.getState();
+                
+                if (snap.exists() && deviceRole === 'client' && autoDiscover) {
+                    const data = snap.data();
+                    if (data.ipAddress && data.ipAddress !== localServerIp && data.ipAddress !== '127.0.0.1') {
+                        console.log(`📡 [${activeBranchId}] Branch POS IP Discovered:`, data.ipAddress);
+                        setLocalServerIp(data.ipAddress);
+                        setBroadcastedIp(data.ipAddress);
                     }
                 }
-            }
-        });
+            });
+            return () => unsub();
+        }
 
-        return () => unsub();
-    }, [localServerIp, setLocalServerIp]);
+        return () => {};
+    }, [localServerIp, setLocalServerIp, autoDiscover, activeBranchId]);
 
     // 2. 🔌 Server Health Connection Check
     useEffect(() => {
@@ -121,10 +157,14 @@ export default function LocalServerWatcher() {
         checkServer();
         const interval = setInterval(checkServer, 10000); // Check every 10s
         return () => clearInterval(interval);
-    }, [localServerIp, setServerOnline, isElectron]);
+    }, [localServerIp, setServerOnline]);
 
     // 3. 🔄 Auto-Sync Logic (Firebase -> Local PouchDB)
     useEffect(() => {
+        // ONLY the server (Boss PC) should perform cloud -> local synchronization
+        const { deviceRole } = useLocalServerStore.getState();
+        if (deviceRole !== 'server') return;
+
         // Stop if auto-sync is OFF or server is unavailable
         if (!autoSync || !isSynced || status === 'offline' || status === 'checking') return;
 
@@ -158,7 +198,8 @@ export default function LocalServerWatcher() {
     
     // 🔄 EFFECT: Monitor Sync Queue and push Local Orders to Firestore
     useEffect(() => {
-        if (status === 'offline' || !navigator.onLine || !autoSync) return;
+        const { deviceRole } = useLocalServerStore.getState();
+        if (deviceRole !== 'server' || status === 'offline' || !navigator.onLine || !autoSync) return;
 
         const processSyncQueue = async () => {
             try {
@@ -167,12 +208,8 @@ export default function LocalServerWatcher() {
                 
                 const data = await res.json();
                 if (!data.success || !data.queue?.length) {
-                    setPendingSyncCount(0);
                     return;
                 }
-
-                setPendingSyncCount(data.queue.length);
-                setIsUploading(true);
 
                 for (const item of data.queue) {
                     try {
@@ -186,9 +223,9 @@ export default function LocalServerWatcher() {
                         });
                     } catch (err) { console.error(err); }
                 }
-                
-                setIsUploading(false);
-            } catch (err) { setIsUploading(false); }
+                // 🧹 NEW: Trigger automatic purge of synced terminal orders
+                await fetch(`${LOCAL_API}/sync/purge`, { method: 'POST' });
+            } catch (err) { }
         };
 
         const interval = setInterval(processSyncQueue, 15000);
@@ -196,59 +233,50 @@ export default function LocalServerWatcher() {
         return () => clearInterval(interval);
     }, [status, LOCAL_API, autoSync]);
 
-    const manualSync = async () => {
-        if (isUploading) return;
-        setIsUploading(true);
-        // We just call the processSyncQueue logic once here
-        try {
-            const res = await fetch(`${LOCAL_API}/sync/queue`);
-            const data = await res.json();
-            if (data.success && data.queue?.length) {
-                for (const item of data.queue) {
-                    const orderRef = doc(db, 'orders', item.entityId);
-                    const { _id, _rev, ...firestoreData } = item.data;
-                    await setDoc(orderRef, { ...firestoreData, updatedAt: serverTimestamp() }, { merge: true });
-                    await fetch(`${LOCAL_API}/sync/done`, {
-                        method: 'POST',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({ syncId: item._id })
-                    });
+    // 5. ☁️ Cloud -> Local Sync (Incoming Cloud Orders)
+    // ONLY the server (Boss PC) pulls from Firestore and pushes to Local PouchDB.
+    // It strictly pulls only orders matching the activeBranchId.
+    useEffect(() => {
+        const { deviceRole, isLocalFirst } = useLocalServerStore.getState();
+        if (deviceRole !== 'server' || !isLocalFirst || !activeBranchId || activeBranchId === 'all' || status === 'offline' || !autoSync) return;
+
+        console.log(`[Sync] Starting Cloud -> Local branch-aware listener for: ${activeBranchId}`);
+
+        const cloudQuery = query(
+            collection(db, 'orders'),
+            where('branchId', '==', activeBranchId),
+            orderBy('updatedAt', 'desc'),
+            limit(50)
+        );
+
+        const unsub = onSnapshot(cloudQuery, (snapshot: QuerySnapshot) => {
+            snapshot.docChanges().forEach(async (change: DocumentChange) => {
+                if (change.type === 'added' || change.type === 'modified') {
+                    const order = { id: change.doc.id, ...change.doc.data() } as any;
+                    
+                    // Optimization: Only push to local if cloud was updated more recently
+                    try {
+                        await fetch(`${LOCAL_API}/orders/cloud-sync`, {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify(order)
+                        });
+                    } catch (err) {
+                        console.error("[LocalServerWatcher] Cloud-sync push failed:", err);
+                    }
                 }
-            }
-        } catch (e) { console.error(e); }
-        setIsUploading(false);
-    };
+            });
+        }, (err: Error) => {
+            console.error("[LocalServerWatcher] Cloud-sync listener error:", err);
+        });
 
-    if (!isDev && !isElectron) return null;
-    if (status === 'offline') return null; 
+        return () => unsub();
+    }, [status, LOCAL_API, autoSync, activeBranchId]);
 
-    return (
-        <div className="fixed bottom-4 left-24 z-[60] flex items-center space-x-2 rounded-full border border-zinc-200 bg-white px-3 py-1.5 text-xs font-semibold shadow-sm dark:border-zinc-800 dark:bg-zinc-900 transition-all duration-300">
-            {status === 'checking' && <span className="flex items-center gap-1.5 text-zinc-500"><Loader2 className="h-3.5 w-3.5 animate-spin" /> Local Server...</span>}
-            {status === 'syncing' && <span className="flex items-center gap-1.5 text-blue-500"><Loader2 className="h-3.5 w-3.5 animate-spin" /> Pushing to PouchDB...</span>}
-            {status === 'synced' && (
-                <div className="flex items-center gap-3">
-                    <span className="flex items-center gap-1.5 text-emerald-600 dark:text-emerald-400">
-                        <CheckCircle2 className="h-3.5 w-3.5" /> Local Ready
-                    </span>
-                    {pendingSyncCount > 0 && (
-                        <div className="flex items-center gap-2">
-                            <span className={`flex items-center gap-1.5 ${isUploading ? 'text-amber-500 animate-pulse' : 'text-amber-500'}`}>
-                                <CloudUpload className="h-3.5 w-3.5" /> {pendingSyncCount} {isUploading ? 'Syncing...' : 'Pending'}
-                            </span>
-                            {!autoSync && !isUploading && (
-                                <button 
-                                    onClick={manualSync}
-                                    className="px-2 py-0.5 bg-primary text-black rounded text-[10px] font-bold hover:bg-primary/80"
-                                >
-                                    Sync Now
-                                </button>
-                            )}
-                        </div>
-                    )}
-                </div>
-            )}
-            {status === 'error' && <span className="flex items-center gap-1.5 text-red-500"><ServerOff className="h-3.5 w-3.5" /> Failed</span>}
-        </div>
-    );
+    // Only hide if we are in pure cloud mode (not local-first) and not in electron
+    const { isLocalFirst } = useLocalServerStore.getState();
+    if (!isElectron && !isLocalFirst && !isDev) return null;
+
+    return null;
 }
+
