@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { db, storage } from '../../firebase';
 import { collection, runTransaction, doc, Timestamp } from 'firebase/firestore';
+import { ref, deleteObject } from 'firebase/storage';
 import { X, Calendar, Clock, Paperclip, FileText, Camera, Upload, Trash, ArrowDownLeft, ArrowUpRight, CheckCircle2 } from 'lucide-react';
 import { uploadToFirebase } from '../../utils/firebaseStorage';
 
@@ -139,6 +140,22 @@ export default function SupplierTransactionModal({
                     updatedAt: Timestamp.now()
                 });
             });
+
+            // 🗑️ Cleanup Old Attachment if replaced during Edit
+            if (selectedFile && editingTransaction?.attachmentUrl) {
+                try {
+                    const oldRef = ref(storage, editingTransaction.attachmentUrl);
+                    await deleteObject(oldRef);
+                } catch (e) {
+                    // Manual extraction fallback
+                    try {
+                        const path = decodeURIComponent(editingTransaction.attachmentUrl).split('/o/')[1]?.split('?')[0];
+                        if (path) await deleteObject(ref(storage, path));
+                    } catch (e2) {
+                        console.warn("Could not clean up old attachment:", e2);
+                    }
+                }
+            }
 
             onClose();
         } catch (error) {

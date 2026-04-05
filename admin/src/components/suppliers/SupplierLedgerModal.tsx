@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
-import { db } from '../../firebase';
+import { db, storage } from '../../firebase';
 import { collection, query, where, onSnapshot, runTransaction, doc, Timestamp } from 'firebase/firestore';
+import { ref, deleteObject } from 'firebase/storage';
 import { X, TrendingUp, ArrowDownLeft, ArrowUpRight, Edit2, Trash2, Paperclip } from 'lucide-react';
 import ConfirmationModal from '../ui/ConfirmationModal';
 import SupplierTransactionModal from './SupplierTransactionModal';
@@ -112,6 +113,40 @@ export default function SupplierLedgerModal({ supplier, onClose }: SupplierLedge
                 transaction.update(supplierRef, { currentBalance: newBalance });
                 transaction.delete(doc(db, 'supplier_transactions', tx.id));
             });
+
+            // 🗑️ Delete attachment from storage BEFORE closing modal but AFTER db transaction
+            if (tx.attachmentUrl && tx.attachmentUrl.trim().length > 10) {
+                try {
+                    let attachmentRef;
+                    if (tx.attachmentUrl.includes('firebasestorage.googleapis.com')) {
+                        attachmentRef = ref(storage, tx.attachmentUrl);
+                    } else {
+                        // Might be a relative path stored previously
+                        attachmentRef = ref(storage, tx.attachmentUrl);
+                    }
+                    
+                    if (attachmentRef) {
+                        await deleteObject(attachmentRef);
+                        console.log("Attachment storage cleaned up successfully");
+                    }
+                } catch (storageError: any) {
+                    console.error("Storage delete fail, trying fallback:", storageError);
+                    // Fallback: If ref(storage, url) failed, try manual path extraction
+                    try {
+                        const decodedUrl = decodeURIComponent(tx.attachmentUrl);
+                        const pathPart = decodedUrl.split('/o/')[1]?.split('?')[0];
+                        if (pathPart) {
+                            const fallbackRef = ref(storage, pathPart);
+                            await deleteObject(fallbackRef);
+                            console.log("Fallback cleanup success");
+                        }
+                    } catch (fallbackError) {
+                        console.warn("Storage cleanup failed completely - file might be orphaned:", fallbackError);
+                        // We still proceed so the user doesn't get stuck with a ghost transaction
+                    }
+                }
+            }
+
             setConfirmDeleteTx({ isOpen: false, transaction: null });
         } catch (error) {
             console.error("Failed to delete transaction:", error);
@@ -182,7 +217,7 @@ export default function SupplierLedgerModal({ supplier, onClose }: SupplierLedge
                         ) : (
                             <>
                                 <div className="space-y-3">
-                                    {paginatedTransactions.map((tx, idx) => {
+                                    {paginatedTransactions.map((tx: Transaction, idx: number) => {
                                         const isExpanded = expandedTxId === tx.id;
                                         return (
                                             <div 
@@ -282,7 +317,7 @@ export default function SupplierLedgerModal({ supplier, onClose }: SupplierLedge
                                 {totalPages > 1 && (
                                     <div className="flex items-center justify-center gap-8 mt-10">
                                         <button
-                                            onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
+                                            onClick={() => setCurrentPage((p: number) => Math.max(1, p - 1))}
                                             disabled={currentPage === 1}
                                             className="px-6 py-2.5 rounded-2xl border border-border-subtle text-[11px] font-black uppercase tracking-[0.2em] text-text-muted hover:text-text-main hover:border-primary/50 disabled:opacity-20 cursor-pointer transition-all"
                                         >
@@ -292,7 +327,7 @@ export default function SupplierLedgerModal({ supplier, onClose }: SupplierLedge
                                             <span className="text-text-main font-black">{currentPage}</span> / {totalPages}
                                         </span>
                                         <button
-                                            onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))}
+                                            onClick={() => setCurrentPage((p: number) => Math.min(totalPages, p + 1))}
                                             disabled={currentPage === totalPages}
                                             className="px-6 py-2.5 rounded-2xl border border-border-subtle text-[11px] font-black uppercase tracking-[0.2em] text-text-muted hover:text-text-main hover:border-primary/50 disabled:opacity-20 cursor-pointer transition-all"
                                         >

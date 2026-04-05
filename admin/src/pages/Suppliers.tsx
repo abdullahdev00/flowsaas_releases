@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
-import { db } from '../firebase';
+import { db, storage } from '../firebase';
 import { collection, onSnapshot, query, orderBy, writeBatch, where, getDocs, doc } from 'firebase/firestore';
+import { ref, deleteObject } from 'firebase/storage';
 import { useSearch } from '../context/SearchContext';
 import { useAuth } from '../context/AuthContext';
 import { PlusCircle } from 'lucide-react';
@@ -94,9 +95,34 @@ export default function Suppliers() {
             const txQuery = query(collection(db, 'supplier_transactions'), where('supplierId', '==', supplierId));
             const txDocs = await getDocs(txQuery);
 
-            txDocs.forEach((doc) => {
-                batch.delete(doc.ref);
+            const storagePromises: Promise<any>[] = [];
+            txDocs.forEach((docSnap: any) => {
+                const data = docSnap.data();
+                // 🗑️ Collect storage cleanup promises
+                if (data.attachmentUrl) {
+                    const deleteFn = async () => {
+                        try {
+                            const attachmentRef = ref(storage, data.attachmentUrl);
+                            await deleteObject(attachmentRef);
+                        } catch (e) {
+                            // Manual fallback extraction
+                            try {
+                                const path = decodeURIComponent(data.attachmentUrl).split('/o/')[1]?.split('?')[0];
+                                if (path) await deleteObject(ref(storage, path));
+                            } catch (e2) {
+                                console.warn("Could not delete attachment:", data.attachmentUrl, e2);
+                            }
+                        }
+                    };
+                    storagePromises.push(deleteFn());
+                }
+                batch.delete(docSnap.ref);
             });
+
+            // Wait for all storage deletions (even if some fail)
+            if (storagePromises.length > 0) {
+                await Promise.all(storagePromises);
+            }
 
             await batch.commit();
             setConfirmDelete({ isOpen: false, id: '' });
@@ -174,7 +200,7 @@ export default function Suppliers() {
             {transactionModal.isOpen && transactionModal.supplier && (
                 <SupplierTransactionModal
                     isOpen={transactionModal.isOpen}
-                    onClose={() => setTransactionModal(prev => ({ ...prev, isOpen: false }))}
+                    onClose={() => setTransactionModal((prev: any) => ({ ...prev, isOpen: false }))}
                     type={transactionModal.type}
                     supplier={transactionModal.supplier}
                 />
