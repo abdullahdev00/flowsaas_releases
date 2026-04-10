@@ -15,6 +15,7 @@ import {
     type Unsubscribe,
     type QueryFilterConstraint
 } from 'firebase/firestore';
+import { useNotificationStore } from './useNotificationStore';
 
 interface OrderState {
     orders: any[];
@@ -32,7 +33,8 @@ interface OrderState {
     _activePages: Set<string>;
     _currentPulseKey: string | null;
     _killTimeout: any | null;
-    currentResetTimestamp: Timestamp | null;
+    currentResetTimestamp: any | null;
+    localResetTimestamp: any | null;
     _lastSyncParams: any | null;
     _pollingInterval: any | null;
 
@@ -69,6 +71,7 @@ export const useOrderStore = create<OrderState>((set, get) => ({
     _currentPulseKey: null,
     _killTimeout: null,
     currentResetTimestamp: null,
+    localResetTimestamp: null,
     _lastSyncParams: null,
     _pollingInterval: null,
     _localOrders: [],
@@ -116,24 +119,30 @@ export const useOrderStore = create<OrderState>((set, get) => ({
         const safePerms = permissions || [];
         const safePermsKey = [...safePerms].sort().join(',');
 
-        const currentTsMillis = (state.pulseHours === 0) ? (state.currentResetTimestamp?.toMillis() || 0) : 0;
+        const currentState = get();
+        const getTsMillis = (o: any) => {
+            if (!o) return 0;
+            if (o.toMillis) return o.toMillis();
+            if (o.seconds) return o.seconds * 1000;
+            if (typeof o === 'string') return new Date(o).getTime();
+            return new Date(o).getTime() || 0;
+        };
+
+        const currentTsMillis = (currentState.pulseHours === 0) ? getTsMillis(currentState.currentResetTimestamp) : 0;
+        const localTsMillis = (currentState.pulseHours === 0) ? getTsMillis(currentState.localResetTimestamp) : 0;
         const businessDateHeader = businessDate || 'none';
 
-        const pulseKey = `${role}-${user?.uid}-${safeCats}-${safeMethods}-${safePermsKey}-${state.pulseHours}-${currentTsMillis}-${activeBranchId}-${businessDateHeader}`;
+        const pulseKey = `${role}-${user?.uid}-${safeCats}-${safeMethods}-${safePermsKey}-${currentState.pulseHours}-${currentTsMillis}-${localTsMillis}-${activeBranchId}-${businessDateHeader}`;
 
         // Save for potential automated re-sync (on counter reset)
         set({ _lastSyncParams: params });
 
         const { isLocalFirst, localServerIp, isServerOnline } = useLocalServerStore.getState();
 
-        // Helper to get time-based priority for merging
         const getOrderTime = (o: any) => {
-            if (o.updatedAt?.toMillis) return o.updatedAt.toMillis();
-            if (o.updatedAt?.seconds) return o.updatedAt.seconds * 1000;
-            if (o.updatedAt) return new Date(o.updatedAt).getTime();
-            if (o.createdAt?.toMillis) return o.createdAt.toMillis();
-            if (o.createdAt?.seconds) return o.createdAt.seconds * 1000;
-            return o.createdAt ? new Date(o.createdAt).getTime() : 0;
+            if (o.updatedAt) return getTsMillis(o.updatedAt);
+            if (o.createdAt) return getTsMillis(o.createdAt);
+            return 0;
         };
 
         const mergeOrders = (local: any[], cloud: any[]) => {
@@ -180,15 +189,91 @@ export const useOrderStore = create<OrderState>((set, get) => ({
 
         // --- LOCAL FIRST SYNC logic (Hybrid Mode) ---
         if (isLocalFirst && isServerOnline) {
-             console.log("[OrderStore] Local First Mode Active. Polling Local + Listening Cloud.");
              
              const fetchLocalOrders = async () => {
                  try {
-                     const url = `http://${localServerIp}:3001/api/orders?branchId=${activeBranchId || 'all'}&businessDate=${businessDate || ''}&limit=100`;
+                     const isCurrentSession = get().pulseHours === 0;
+                     let sinceTs = '';
+
+                     if (isCurrentSession) {
+                         // 🔥 FETCH LOCAL COUNTER to get current reset timestamp (Local Source of Truth)
+                         try {
+                            const cRes = await fetch(`http://${localServerIp}:3001/api/orders/counter/current?branchId=${activeBranchId || 'all'}`);
+                            if (cRes.ok) {
+                                const cData = await cRes.json();
+                                if (cData.success && cData.updatedAt) {
+                                    sinceTs = cData.updatedAt;
+
+                                    // 🔥 SYNC STORE TIMESTAMP: Ensure cloud listener also knows about the new local session 
+                                    const localDate = new Date(cData.updatedAt);
+                                    const localTs = Timestamp.fromDate(localDate);
+                                    const currentTs = get().currentResetTimestamp;
+                                    const newNum = cData.orderNumber || 0;
+                                    
+                                    // 🛡️ SECURITY: Only allow a 'Reset' if:
+                                    // 1. Counter is 0 (Fresh Session)
+                                    // 2. Counter has DECREASED (Manual Override)
+                                    // 3. We don't have a session yet
+                                    const isRealReset = newNum === 0 || (!currentTs) || (currentTs && newNum < (get().orders[0]?.orderNumber || 999999));
+
+                                    // If local is newer AND it's a real reset, update store
+                                    if (isRealReset && (!currentTs || getTsMillis(localTs) > getTsMillis(currentTs) + 1000)) {
+                                        set({ currentResetTimestamp: localTs });
+
+                                        // 🔥 FORCE RE-SYNC: Restart everything with updated session metadata
+                                        const lastParams = get()._lastSyncParams;
+                                        if (lastParams && get()._activePages.size > 0) {
+                                           const pageId = Array.from(get()._activePages)[0];
+                                           get().sync(pageId, lastParams);
+                                        }
+                                    }
+                                }
+                            }
+                         } catch (e) {
+                             useNotificationStore.getState().addNotification({
+                                 title: 'Sync Warning',
+                                 message: 'Local counter fetch failed. Using cloud timestamp fallback.',
+                                 type: 'warning'
+                             });
+                         }
+
+                         if (!sinceTs) {
+                            const ts = state.currentResetTimestamp;
+                            if (ts) {
+                                sinceTs = typeof ts === 'string' ? ts : (typeof ts.toDate === 'function' ? ts.toDate().toISOString() : new Date(ts.seconds * 1000).toISOString());
+                            }
+                         }
+                     } else if (get().pulseHours > 0) {
+                        const timeLimit = new Date();
+                        timeLimit.setHours(timeLimit.getHours() - (get().pulseHours as number));
+                        sinceTs = timeLimit.toISOString();
+                     }
+
+                     const url = `http://${localServerIp}:3001/api/orders?branchId=${activeBranchId || 'all'}&businessDate=${businessDate || ''}&since=${sinceTs}&limit=100`;
                      const response = await fetch(url);
                      if (!response.ok) throw new Error("Local API error");
                      const result = await response.json();
-                     const newData = result.data || [];
+                     const newData = (result.data || []).map((o: any) => {
+                        // Normalize local dates to look like cloud dates (POJO format) for store consistency
+                        const normalize = (val: any) => {
+                            if (!val || typeof val !== 'string') return val;
+                            const d = new Date(val);
+                            if (isNaN(d.getTime())) return val;
+                            return { 
+                                seconds: Math.floor(d.getTime() / 1000), 
+                                nanoseconds: 0,
+                                toDate: () => d 
+                            };
+                        };
+
+                        return {
+                            ...o,
+                            createdAt: normalize(o.createdAt),
+                            updatedAt: normalize(o.updatedAt),
+                            sessionStartDate: normalize(o.sessionStartDate),
+                            _source: 'local'
+                        };
+                     });
                      
                      set(s => {
                          // Strictly filter local orders by branch if requested
@@ -206,7 +291,13 @@ export const useOrderStore = create<OrderState>((set, get) => ({
                          };
                      });
                  } catch (err: any) {
-                     console.error("[OrderStore] Local Poll Failed:", err);
+                     useNotificationStore.getState().addNotification({
+                         id: 'local-poll-fail',
+                         title: 'Local Sync Error',
+                         message: 'Failed to poll local orders. Check local server connection.',
+                         type: 'error',
+                         persistent: true
+                     });
                  }
              };
 
@@ -231,26 +322,48 @@ export const useOrderStore = create<OrderState>((set, get) => ({
         }
 
         if (!state._counterUnsubscribe || (state._lastSyncParams?.activeBranchId !== activeBranchId)) {
+            // Track last seen counter number for this branch in the store (volatile)
+            let lastCounterNum = 0;
+
             const unsubCounter = onSnapshot(counterRef, (snap) => {
                 if (snap.exists()) {
                     const data = snap.data();
-                    const newTs = data.updatedAt;
-                    if (newTs) {
-                        const oldStoreState = get();
-                        const oldTs = oldStoreState.currentResetTimestamp;
+                    const state = get();
+                    const newNum = data.orderNumber || 0;
+                    const newTs = data.lastResetAt || null;
+                    const newLocalTs = data.localSessionStartDate || null;
+                    const oldTs = state.currentResetTimestamp;
+                    const oldLocalTs = state.localResetTimestamp;
 
-                        if (oldTs?.toMillis() !== newTs.toMillis()) {
-                            console.log(`[OrderStore] ${activeBranchId === 'all' ? 'Master' : 'Branch'} Counter Updated. Reset Detected.`);
-                            set({ currentResetTimestamp: newTs });
+                    // 1. Update metadata in EVERY snapshot to keep filters accurate
+                    const newMillis = getTsMillis(newTs);
+                    const oldMillis = getTsMillis(oldTs);
+                    const newLocalMillis = getTsMillis(newLocalTs);
+                    const oldLocalMillis = getTsMillis(oldLocalTs);
 
-                            // 🔥 THE FIX: If in 'Current' mode and timestamp changed, trigger a re-sync
-                            if (oldStoreState.pulseHours === 0 && oldStoreState._activePages.size > 0 && oldStoreState._lastSyncParams) {
-                                console.log("[OrderStore] Forcing re-sync for Current pulse...");
-                                const firstPage = Array.from(oldStoreState._activePages)[0];
-                                get().sync(firstPage, oldStoreState._lastSyncParams);
-                            }
+                    const tsChanged = (newMillis !== oldMillis) || (newLocalMillis !== oldLocalMillis);
+                    
+                    if (tsChanged) {
+                        set({ 
+                            currentResetTimestamp: newTs, 
+                            localResetTimestamp: newLocalTs 
+                        });
+                    }
+
+                    // 2. 🛡️ RESET DETECTION: Trigger re-sync only on actual sequence resets
+                    // A reset is: Counter is 0, OR counter decreased, OR it's our first time seeing it.
+                    const isRealReset = newNum === 0 || newNum < lastCounterNum || !oldTs;
+
+                    if (isRealReset && tsChanged) {
+                        
+                        // If in 'Current' mode, trigger a re-sync
+                        if (state.pulseHours === 0 && state._activePages.size > 0 && state._lastSyncParams) {
+                            const firstPage = Array.from(state._activePages)[0];
+                            get().sync(firstPage, state._lastSyncParams);
                         }
                     }
+                    
+                    lastCounterNum = newNum;
                 }
             });
             set({ _counterUnsubscribe: unsubCounter });
@@ -289,14 +402,18 @@ export const useOrderStore = create<OrderState>((set, get) => ({
         const skipCloudListener = isLocalFirst && deviceRole === 'client' && isServerOnline;
 
         if (skipCloudListener) {
-            console.log("[OrderStore] Local Mode + Client Role: Skipping Firestore listener. Relying on Local Server.");
+            useNotificationStore.getState().addNotification({
+                id: 'local-mode-active',
+                title: 'Hybrid Mode',
+                message: 'Connected to Local Server. Cloud listener suspended for performance.',
+                type: 'info'
+            });
             set({ isSynced: true }); 
             return;
         }
 
         // 4. Kill old listener if exists
         if (state._unsubscribe) {
-            console.log(`[OrderStore] Pulse Scope Shift (${state._currentPulseKey} -> ${pulseKey}). New Listener Required.`);
             state._unsubscribe();
         }
 
@@ -357,10 +474,37 @@ export const useOrderStore = create<OrderState>((set, get) => ({
         if (state.pulseHours === -1) {
             // Strict Business Date Mode
             timeFilter = where('businessDate', '==', businessDate || 'NONE');
-        } else if (state.pulseHours === 0) {
+        } else if (get().pulseHours === 0) {
             // Strict Current Session (Rolling since last reset)
-            const ts = state.currentResetTimestamp || Timestamp.fromDate(new Date(Date.now() - 12 * 60 * 60 * 1000));
-            timeFilter = where('createdAt', '>=', ts);
+            const globalTs = get().currentResetTimestamp;
+            const localTs = get().localResetTimestamp;
+            
+            // 🔥 SESSION FILTERING (Multi-Session Safety)
+            // Match either the traditional global timestamp OR the exact local session ISO string
+            const conditions = [];
+
+            if (globalTs) {
+                const gTs = typeof globalTs === 'string' ? Timestamp.fromDate(new Date(globalTs)) : globalTs;
+                conditions.push(where('createdAt', '>=', gTs));
+            }
+
+            if (localTs) {
+                // Ensure we use the exact ISO string format for matching
+                const localSessionString = typeof localTs === 'string' 
+                    ? localTs 
+                    : (localTs.toDate ? localTs.toDate().toISOString() : new Date((localTs as any).seconds * 1000).toISOString());
+                
+                conditions.push(where('sessionStartDate', '==', localSessionString));
+            }
+
+            if (conditions.length > 1) {
+                timeFilter = or(...conditions);
+            } else if (conditions.length === 1) {
+                timeFilter = conditions[0];
+            } else {
+                const ts = Timestamp.fromDate(new Date(Date.now() - 12 * 60 * 60 * 1000));
+                timeFilter = where('createdAt', '>=', ts);
+            }
         } else {
             const timeLimit = new Date();
             timeLimit.setHours(timeLimit.getHours() - (get().pulseHours as number));
@@ -402,7 +546,12 @@ export const useOrderStore = create<OrderState>((set, get) => ({
                 };
             });
         }, (err) => {
-            console.error("[OrderStore] Pulse Error:", err);
+            useNotificationStore.getState().addNotification({
+                title: 'Database Error',
+                message: `Order sync lost: ${err.message}`,
+                type: 'error',
+                persistent: true
+            });
             set({ error: err.message, loading: false });
         });
 
@@ -423,11 +572,9 @@ export const useOrderStore = create<OrderState>((set, get) => ({
                 const innerState = get();
                 if (innerState._activePages.size === 0) {
                     if (innerState._unsubscribe) {
-                        console.log("[OrderStore] Grace period expired. Killing Firestore listener.");
                         innerState._unsubscribe();
                     }
                     if (innerState._pollingInterval) {
-                        console.log("[OrderStore] Grace period expired. Killing Polling interval.");
                         clearInterval(innerState._pollingInterval);
                     }
                     set({ _unsubscribe: null, _pollingInterval: null, isSynced: false, _currentPulseKey: null, orders: [] });
@@ -464,7 +611,6 @@ useLocalServerStore.subscribe(
             if (activePages.size > 0 && lastParams) {
                 // Pick a random active page key to trigger sync
                 const pageId = Array.from(activePages)[0];
-                console.log(`[OrderStore] Local Mode/Connection Changed. Triggering re-sync for: ${pageId}`);
                 orderStore.sync(pageId, lastParams);
             }
         }

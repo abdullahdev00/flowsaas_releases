@@ -16,7 +16,7 @@ export default function OrderSyncFinalizer() {
         const canFinalize = role === 'superadmin' || role === 'admin' || role === 'manager';
         if (!canFinalize || !navigator.onLine) return;
 
-        const provisionalOrders = orders.filter(o => o.isProvisional);
+        const provisionalOrders = orders.filter(o => o.isProvisional && String(o.orderNumber).indexOf('-') !== -1);
         if (provisionalOrders.length === 0) return;
 
         const finalizeNext = async () => {
@@ -24,7 +24,6 @@ export default function OrderSyncFinalizer() {
             if (finalizingRef.current.has(order.id)) return;
 
             finalizingRef.current.add(order.id);
-            console.log(`[SyncFinalizer] Attempting to finalize order: ${order.orderNumber} (${order.id})`);
 
             try {
                 const orderRef = doc(db, 'orders', order.id);
@@ -70,7 +69,6 @@ export default function OrderSyncFinalizer() {
                         });
                     }
                 });
-                console.log(`[SyncFinalizer] Successfully finalized order ${order.id}`);
             } catch (err) {
                 console.error(`[SyncFinalizer] Failed to finalize ${order.id}:`, err);
             } finally {

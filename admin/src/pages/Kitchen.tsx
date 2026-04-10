@@ -27,6 +27,7 @@ import { useKeyboardShortcuts } from '../hooks/useKeyboardShortcuts';
 import { monitor } from '../utils/firestore_monitor';
 import { Eye } from 'lucide-react';
 import { useOrderStore } from '../store/useOrderStore';
+import { useNotificationStore } from '../store/useNotificationStore';
 
 export interface KitchenOrder {
     id: string;
@@ -56,6 +57,7 @@ export default function Kitchen() {
     const { searchQuery } = useSearch();
     const sync = useOrderStore(state => state.sync);
     const unsync = useOrderStore(state => state.unsync);
+    const addNotification = useNotificationStore(state => state.addNotification);
     const pulseHours = useOrderStore(state => state.pulseHours);
     const allOrders = useOrderStore(state => state.orders);
     const storeLoading = useOrderStore(state => state.loading);
@@ -82,7 +84,7 @@ export default function Kitchen() {
     const [printedOrders, setPrintedOrders] = useState<Record<string, boolean>>(() => {
         try {
             return JSON.parse(localStorage.getItem('kitchen_printed_orders') || '{}');
-        } catch (e) { return {}; }
+        } catch (_e) { return {}; }
     });
     const [selectedIndex, setSelectedIndex] = useState(0);
     const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('asc');
@@ -228,7 +230,7 @@ export default function Kitchen() {
 
         if (soundEnabled && relevantNewOrders.length > 0) {
             const audio = new Audio('https://assets.mixkit.co/active_storage/sfx/2869/2869-preview.mp3');
-            audio.play().catch(e => console.log('Audio playback blocked:', e));
+            audio.play().catch(_e => { /* Audio blocked */ });
         }
 
         if (autoPrintEnabled && relevantNewOrders.length > 0) {
@@ -273,26 +275,28 @@ export default function Kitchen() {
         try {
             const staffInfo = { uid: user?.uid || 'unknown', name: name || user?.displayName || user?.email?.split('@')[0] || 'Kitchen Staff', at: new Date() };
             const isReadyNow = newStatus === 'ready' || newStatus === 'completed';
-            const projectedItems = currentOrder.items.map((item: any) => {
+            const markItemAndNestedReady = (item: any, isReadyNow: boolean) => {
                 if (!isReadyNow) return item;
-                const baseItem = { 
-                    ...item, 
-                    isReady: true, 
-                    readyAt: new Date(), 
-                    readyBy: staffInfo, 
-                    readyQuantity: item.quantity 
+                const updated = {
+                    ...item,
+                    isReady: true,
+                    readyAt: new Date(),
+                    readyBy: staffInfo,
+                    readyQuantity: item.quantity
                 };
-                if (baseItem.subItems && Array.isArray(baseItem.subItems)) {
-                    baseItem.subItems = baseItem.subItems.map((si: any) => ({
-                        ...si,
-                        isReady: true,
-                        readyAt: new Date(),
-                        readyBy: staffInfo,
-                        readyQuantity: si.quantity || 1
-                    }));
-                }
-                return baseItem;
-            });
+                
+                // Deep recursive ready for nested items/subitems/selections
+                const nestedProps = ['subItems', 'items', 'selectedSelections'];
+                nestedProps.forEach(prop => {
+                    if (updated[prop] && Array.isArray(updated[prop])) {
+                        updated[prop] = updated[prop].map((nested: any) => markItemAndNestedReady(nested, true));
+                    }
+                });
+                
+                return updated;
+            };
+
+            const projectedItems = currentOrder.items.map((item: any) => markItemAndNestedReady(item, isReadyNow));
             if (isReadyNow) setGhostOrders(prev => [...prev, { ...currentOrder, status: 'ready', items: projectedItems } as KitchenOrder]);
             const updateData: any = { 
                 items: projectedItems, 
@@ -328,8 +332,8 @@ export default function Kitchen() {
                     });
                     
                     if (!response.ok) throw new Error("Local Patch Failed");
-                } catch (err) {
-                    console.error("[Kitchen] Local update failed, attempting Firebase fallback...", err);
+                } catch (_err) {
+                    addNotification({ title: 'Sync Error', message: 'Local update failed, attempting Firebase fallback', type: 'warning' });
                     // Direct Firebase Update (Fallback)
                     updateData.updatedAt = serverTimestamp();
                     updateData.timeline = arrayUnion(timelineEvent);
@@ -346,11 +350,13 @@ export default function Kitchen() {
             // Trigger inventory deduction on Ready or Completed
             if (isReadyNow || newStatus === 'cooking') {
                 const refreshedOrder = { ...currentOrder, ...updateData, items: projectedItems };
-                processOrderInventory(refreshedOrder).catch(err => console.error("[Kitchen] Inventory deduction failed:", err));
+                processOrderInventory(refreshedOrder).catch(_err => {
+                    addNotification({ title: 'Inventory Error', message: 'Failed to process inventory deduction', type: 'error' });
+                });
             }
 
             if (isReadyNow) setTimeout(() => setGhostOrders(prev => prev.filter(o => o.id !== orderId)), 1500);
-        } catch (err: any) { setGhostOrders(prev => prev.filter(o => o.id !== orderId)); alert(err.message); }
+        } catch (err: any) { setGhostOrders(prev => prev.filter(o => o.id !== orderId)); addNotification({ title: 'Status Update Failed', message: err.message, type: 'error' }); }
     };
 
     const toggleItemReady = async (orderId: string, itemIdx: number) => {
@@ -369,6 +375,24 @@ export default function Kitchen() {
 
             if (targetItem.subItems && Array.isArray(targetItem.subItems)) {
                 targetItem.subItems = targetItem.subItems.map((si: any) => ({
+                    ...si,
+                    isReady: newState,
+                    readyQuantity: newState ? (si.quantity || 1) : 0,
+                    readyAt: newState ? new Date() : null,
+                    readyBy: newState ? { uid: staffInfo.uid, name: staffInfo.name } : null
+                }));
+            }
+            if (targetItem.items && Array.isArray(targetItem.items)) {
+                targetItem.items = targetItem.items.map((si: any) => ({
+                    ...si,
+                    isReady: newState,
+                    readyQuantity: newState ? (si.quantity || 1) : 0,
+                    readyAt: newState ? new Date() : null,
+                    readyBy: newState ? { uid: staffInfo.uid, name: staffInfo.name } : null
+                }));
+            }
+            if (targetItem.selectedSelections && Array.isArray(targetItem.selectedSelections)) {
+                targetItem.selectedSelections = targetItem.selectedSelections.map((si: any) => ({
                     ...si,
                     isReady: newState,
                     readyQuantity: newState ? (si.quantity || 1) : 0,
@@ -416,8 +440,8 @@ export default function Kitchen() {
                     });
                     
                     if (!response.ok) throw new Error("Local Patch Failed");
-                } catch (err) {
-                    console.error("[Kitchen] Local item toggle failed, falling back to Firebase...", err);
+                } catch (_err) {
+                    addNotification({ title: 'Sync Error', message: 'Local item toggle failed, attempting Firebase fallback', type: 'warning' });
                     updateData.updatedAt = serverTimestamp();
                     updateData.timeline = arrayUnion(timelineEvent);
                     await updateDoc(doc(db, 'orders', orderId), updateData);
@@ -430,10 +454,12 @@ export default function Kitchen() {
             monitor.log('kitchen', 'write', 1, 'orders');
 
             // Trigger inventory deduction if anything was marked ready or order moved to cooking/ready
-            processOrderInventory({ ...order, ...updateData }).catch(err => console.error("[Kitchen] Inventory deduction failed:", err));
+            processOrderInventory({ ...order, ...updateData }).catch(_err => {
+                addNotification({ title: 'Inventory Error', message: 'Failed to process inventory deduction', type: 'error' });
+            });
 
             if (allReady) setTimeout(() => setGhostOrders(prev => prev.filter(o => o.id !== orderId)), 1500);
-        } catch (err: any) { setGhostOrders(prev => prev.filter(o => o.id !== orderId)); alert(err.message); }
+        } catch (_err: any) { setGhostOrders(prev => prev.filter(o => o.id !== orderId)); addNotification({ title: 'Toggle Failed', message: _err.message, type: 'error' }); }
     };
 
     const handleFinishAction = async (orderId: string) => {
@@ -441,25 +467,31 @@ export default function Kitchen() {
         if (!orderData) return;
         try {
             const staffInfo = { uid: user?.uid || 'unknown', name: name || user?.displayName || user?.email?.split('@')[0] || 'Kitchen Staff', at: new Date() };
-            const newItems = orderData.items.map((item: any) => {
-                if (!(activeCategories.length === 0 || activeCategories.includes(item.category))) return item;
-                const baseItem = { 
-                    ...item, 
-                    isReady: true, 
-                    readyAt: item.readyAt || new Date(), 
-                    readyBy: item.readyBy || staffInfo, 
-                    readyQuantity: item.quantity 
+            const isMasterView = !selectedSectionId;
+            const hasFullAccess = (role === 'superadmin' && isMasterView) || (!selectedSectionId && (categoryAccess?.length === 0 || !categoryAccess));
+
+            const markItemAndNestedReady = (item: any) => {
+                const updated = {
+                    ...item,
+                    isReady: true,
+                    readyAt: item.readyAt || new Date(),
+                    readyBy: item.readyBy || staffInfo,
+                    readyQuantity: item.quantity
                 };
-                if (baseItem.subItems && Array.isArray(baseItem.subItems)) {
-                    baseItem.subItems = baseItem.subItems.map((si: any) => ({
-                        ...si,
-                        isReady: true,
-                        readyAt: si.readyAt || new Date(),
-                        readyBy: si.readyBy || staffInfo,
-                        readyQuantity: si.quantity || 1
-                    }));
-                }
-                return baseItem;
+
+                const nestedProps = ['subItems', 'items', 'selectedSelections'];
+                nestedProps.forEach(prop => {
+                    if (updated[prop] && Array.isArray(updated[prop])) {
+                        updated[prop] = updated[prop].map(markItemAndNestedReady);
+                    }
+                });
+
+                return updated;
+            };
+
+            const newItems = orderData.items.map((item: any) => {
+                if (!(hasFullAccess || activeCategories.length === 0 || activeCategories.includes(item.category))) return item;
+                return markItemAndNestedReady(item);
             });
             const allReady = newItems.every((item: any) => item.isReady);
             const finalStatus = (allReady && orderData.riderId) ? 'out_for_delivery' : (allReady ? 'ready' : 'cooking');
@@ -496,8 +528,8 @@ export default function Kitchen() {
                     });
                     
                     if (!response.ok) throw new Error("Local Patch Failed");
-                } catch (err) {
-                    console.error("[Kitchen] Local section finish failed, falling back to Firebase...", err);
+                } catch (_err) {
+                    addNotification({ title: 'Sync Error', message: 'Local section finish failed, falling back to Firebase', type: 'warning' });
                     updateData.updatedAt = serverTimestamp();
                     updateData.timeline = arrayUnion(timelineEvent);
                     await updateDoc(doc(db, 'orders', orderId), updateData);
@@ -510,10 +542,12 @@ export default function Kitchen() {
             monitor.log('kitchen', 'write', 1, 'orders');
 
             // Trigger inventory deduction
-            processOrderInventory({ ...orderData, ...updateData }).catch(err => console.error("[Kitchen] Inventory deduction failed:", err));
+            processOrderInventory({ ...orderData, ...updateData }).catch(_err => {
+                addNotification({ title: 'Inventory Error', message: 'Failed to process inventory deduction', type: 'error' });
+            });
 
             if (allReady) setTimeout(() => setGhostOrders(prev => prev.filter(o => o.id !== orderId)), 1500);
-        } catch (err: any) { setGhostOrders(prev => prev.filter(o => o.id !== orderId)); alert(err.message); }
+        } catch (err: any) { setGhostOrders(prev => prev.filter(o => o.id !== orderId)); addNotification({ title: 'Finish Action Failed', message: err.message, type: 'error' }); }
     };
 
     const visibleOrders = useMemo(() => {

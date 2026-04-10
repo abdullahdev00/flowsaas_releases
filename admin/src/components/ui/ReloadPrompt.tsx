@@ -8,7 +8,6 @@ export default function ReloadPrompt() {
         updateServiceWorker,
     } = useRegisterSW({
         onRegistered(r: ServiceWorkerRegistration | undefined) {
-            console.log('SW Registered: ' + r);
             // Check for updates every 10 minutes (600,000 ms)
             if (r) {
                 const interval = setInterval(() => {
@@ -17,8 +16,7 @@ export default function ReloadPrompt() {
                 return () => clearInterval(interval);
             }
         },
-        onRegisterError(error: any) {
-            console.log('SW registration error', error);
+        onRegisterError(_error: any) {
         },
     });
 

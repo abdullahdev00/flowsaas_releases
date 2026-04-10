@@ -610,7 +610,7 @@ export default function Inventory() {
                                                 <span className="text-[7px] text-text-muted font-bold uppercase tracking-[0.2em]">ID: {item.id.slice(-8).toUpperCase()}</span>
                                             </div>
                                         </div>
-                                        <div className="flex gap-2">
+                                        <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 shrink-0 justify-end">
                                             <button
                                                 onClick={() => {
                                                     // Auto-detect siblings for batch editing (Mobile)
@@ -672,16 +672,16 @@ export default function Inventory() {
                                     </div>
 
                                     <div className="flex flex-col pt-2 border-t border-border-subtle">
-                                        <div className="flex justify-between items-end mb-2">
+                                        <div className="flex flex-wrap justify-between items-end mb-2 gap-2">
                                             <div className="flex flex-col">
-                                                <span className="text-[7px] text-text-muted font-bold uppercase tracking-[0.2em] mb-1">Stock Status</span>
+                                                <span className="text-[7px] text-text-muted font-bold uppercase tracking-widest mb-1">Stock Status</span>
                                                 <div className="flex items-baseline gap-1">
                                                     <span className="text-text-main font-black text-xs">{item.quantity}</span>
                                                     <span className="text-[8px] text-text-muted font-bold uppercase">{item.unit}</span>
                                                 </div>
                                             </div>
-                                            <div className="flex flex-col items-end">
-                                                <span className="text-[7px] text-text-muted font-bold uppercase tracking-[0.2em] mb-1">Inflow Statistics</span>
+                                            <div className="flex flex-col items-end text-right">
+                                                <span className="text-[7px] text-text-muted font-bold uppercase tracking-widest mb-1">Inflow Stats</span>
                                                 <span className="text-[9px] text-primary font-black">Rem: {item.quantity} / Total: {item.stockIn || item.quantity}</span>
                                             </div>
                                         </div>
@@ -692,14 +692,14 @@ export default function Inventory() {
                                                 style={{ width: `${Math.min(100, (item.quantity / (item.stockIn || item.quantity)) * 100)}%` }}
                                             />
                                         </div>
-                                        <div className="grid grid-cols-2 gap-4 mt-3">
-                                            <div className="flex flex-col">
-                                                <span className="text-[7px] text-text-muted font-bold uppercase tracking-[0.2em] mb-1">Threshold</span>
-                                                <span className="text-text-main font-black text-[10px] uppercase">Alert at {item.minStock} {item.unit}</span>
+                                        <div className="grid grid-cols-2 gap-2 sm:gap-4 mt-3">
+                                            <div className="flex flex-col min-w-0">
+                                                <span className="text-[7px] text-text-muted font-bold uppercase tracking-widest mb-1 truncate">Threshold</span>
+                                                <span className="text-text-main font-black text-[10px] uppercase truncate">Alert at {item.minStock} {item.unit}</span>
                                             </div>
-                                            <div className="flex flex-col items-end">
-                                                <span className="text-[7px] text-text-muted font-bold uppercase tracking-[0.2em] mb-1">Expiry Protocol</span>
-                                                <span className="text-text-main font-black text-[10px] uppercase">{item.expiryDate ? safeToDate(item.expiryDate)?.toLocaleDateString() : 'NO EXPIRY'}</span>
+                                            <div className="flex flex-col items-end text-right min-w-0">
+                                                <span className="text-[7px] text-text-muted font-bold uppercase tracking-widest mb-1 truncate">Expiry Date</span>
+                                                <span className="text-text-main font-black text-[10px] uppercase truncate">{item.expiryDate ? safeToDate(item.expiryDate)?.toLocaleDateString() : 'NO EXPIRY'}</span>
                                             </div>
                                         </div>
                                     </div>
@@ -1002,7 +1002,7 @@ export default function Inventory() {
                                         Processing...
                                     </>
                                 ) : (
-                                    editingItem ? 'Update Operational Database' : 'Finalize Registration'
+                                    editingItem ? 'Update' : 'Finalize'
                                 )}
                             </button>
                         </form>

@@ -38,7 +38,7 @@ interface NotificationStore {
 }
 
 const DEFAULT_SETTINGS: NotificationSettings = {
-    showSuccessToasts: false,
+    showSuccessToasts: true,
     showErrorToasts: true,
     showWarningToasts: true,
     showInfoToasts: true
@@ -76,7 +76,7 @@ export const useNotificationStore = create<NotificationStore>()(
                 };
 
                 const shouldShowToast =
-                    (n.type === 'success' && settings.showSuccessToasts) ||
+                    n.type === 'success' ||
                     (n.type === 'error' && settings.showErrorToasts) ||
                     (n.type === 'warning' && settings.showWarningToasts) ||
                     (n.type === 'info' && settings.showInfoToasts);

@@ -86,9 +86,19 @@ export const generateOrderLogPDF = (orders: Order[], config: ExportConfig) => {
         });
 
         const profit = netAmount - totalCost;
-        const date = order.createdAt?.seconds
-            ? format(new Date(order.createdAt.seconds * 1000), 'dd/MM HH:mm')
-            : 'N/A';
+        const getFormattedDate = (val: any) => {
+            if (!val) return 'N/A';
+            try {
+                // Firebase Timestamp
+                if (val.seconds) return format(new Date(val.seconds * 1000), 'dd/MM HH:mm');
+                // ISO String or Date object
+                return format(new Date(val), 'dd/MM HH:mm');
+            } catch (e) {
+                return 'N/A';
+            }
+        };
+
+        const date = getFormattedDate(order.createdAt);
 
         return [
             `#${orderNum}`,

@@ -8,6 +8,11 @@ export interface Variant {
         mode: 'none' | 'stock' | 'recipe' | 'ready';
         currentStock?: number;
     };
+    branchOverrides?: Record<string, {
+        price?: number;
+        costPrice?: number;
+        isAvailable?: boolean;
+    }>;
 }
 
 export interface Flavor {
@@ -50,6 +55,11 @@ export interface MenuItem {
         mode: 'none' | 'stock' | 'recipe' | 'ready';
         currentStock?: number;
     };
+    branchOverrides?: Record<string, {
+        price?: number;
+        costPrice?: number;
+        isAvailable?: boolean;
+    }>;
     order?: number;
 }
 

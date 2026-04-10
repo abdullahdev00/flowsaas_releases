@@ -393,6 +393,7 @@ export default function Checkout() {
                 paymentTiming: timing || 'after',
                 sessionStartDate: sessionStartDate,
                 createdAt: serverTimestamp(),
+                updatedAt: serverTimestamp(),
                 businessDate: settings?.businessDate || new Date().toISOString().split('T')[0],
                 branchId: selectedBranch?.id || pendingBranchId || 'all',
                 branchName: selectedBranch?.name || pendingBranchName || 'Main Branch'

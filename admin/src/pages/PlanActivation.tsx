@@ -115,7 +115,6 @@ export default function PlanActivation() {
             window.scrollTo({ top: 0, behavior: 'smooth' });
             setTimeout(() => setSuccess(false), 5000);
         } catch (err: any) {
-            console.error(err);
             setError(err.message || 'Operation Failed');
         } finally {
             setLoading(false);

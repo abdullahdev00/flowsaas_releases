@@ -25,7 +25,7 @@ import {
     XCircle,
     History as HistoryIcon
 } from 'lucide-react';
-import { doc, updateDoc, serverTimestamp, arrayUnion, increment, addDoc, collection } from 'firebase/firestore';
+import { doc, serverTimestamp, arrayUnion, increment, collection, writeBatch } from 'firebase/firestore';
 import ConfirmationModal from '../ui/ConfirmationModal';
 import { useAuth } from '../../context/AuthContext';
 import { useConfig } from '../../context/ConfigContext';
@@ -72,7 +72,7 @@ export default function OrderDetailsModal({ order: initialOrder, onClose, canAdd
     const localServerIp = useLocalServerStore(state => state.localServerIp);
 
     const branchName = order.branchId === 'all'
-        ? 'Global / All Branches'
+        ? 'Global'
         : (branches.find(b => b.id === order.branchId)?.name || order.branchId || 'Main Branch');
 
     const handleSyncTax = async () => {
@@ -164,7 +164,16 @@ export default function OrderDetailsModal({ order: initialOrder, onClose, canAdd
         riderRole
     } = order;
 
-    const orderDate = createdAt?.seconds ? new Date(createdAt.seconds * 1000) : new Date();
+    let orderDate = new Date();
+    if (createdAt) {
+        if (createdAt.seconds) {
+            orderDate = new Date(createdAt.seconds * 1000);
+        } else if (typeof createdAt.toDate === 'function') {
+            orderDate = createdAt.toDate();
+        } else {
+            orderDate = new Date(createdAt);
+        }
+    }
     const sessionDate = sessionStartDate?.seconds ? new Date(sessionStartDate.seconds * 1000) : (sessionStartDate?.toDate ? sessionStartDate.toDate() : null);
 
     // Removed local groupSubItems as it's now imported from utils/orderUtils
@@ -188,6 +197,9 @@ export default function OrderDetailsModal({ order: initialOrder, onClose, canAdd
 
         try {
             const orderRef = doc(db, 'orders', id);
+            const batch = writeBatch(db);
+            let updateOrderInCloud = true;
+
             const staffInfo = {
                 uid: user?.uid || 'unknown',
                 name: name || user?.displayName || user?.email?.split('@')[0] || 'Staff',
@@ -225,18 +237,19 @@ export default function OrderDetailsModal({ order: initialOrder, onClose, canAdd
                         })
                     });
 
-                    if (!response.ok) throw new Error("Local Patch Failed");
+                    if (response.ok) {
+                        updateOrderInCloud = false; // Local succeeded, skip direct cloud order update
+                    } else {
+                        throw new Error("Local Patch Failed");
+                    }
                 } catch (err) {
                     console.error("[OrderModal] Local payment update failed, falling back to Firebase...", err);
-                    await updateDoc(orderRef, {
-                        paymentStatus: newStatus,
-                        riderPaymentStatus: isPaid ? 'settled' : 'pending',
-                        updatedAt: serverTimestamp(),
-                        timeline: arrayUnion(timelineEntry)
-                    });
                 }
-            } else {
-                await updateDoc(orderRef, {
+            }
+
+            // 2. Add Order status update to batch if needed
+            if (updateOrderInCloud) {
+                batch.update(orderRef, {
                     paymentStatus: newStatus,
                     riderPaymentStatus: isPaid ? 'settled' : 'pending',
                     updatedAt: serverTimestamp(),
@@ -246,23 +259,19 @@ export default function OrderDetailsModal({ order: initialOrder, onClose, canAdd
 
             const amount = Number(total || 0);
 
-            // 2. Ledger Update Logic (For Khata Orders)
+            // 3. Ledger Update Logic (For Khata Orders)
             if (paymentMethod === 'ledger' && order.uid) {
                 const userRef = doc(db, 'users', order.uid);
-                // If marked as Paid -> Subtract from Ledger
-                // If marked as Unpaid -> Add back to Ledger
-                await updateDoc(userRef, {
+                batch.update(userRef, {
                     ledgerBalance: increment(isPaid ? -amount : amount)
-                }).catch(err => console.error("[Ledger Sync] Error:", err));
+                });
             }
 
-            // 3. Wallet Allocation & Handover Logic
+            // 4. Wallet Allocation & Handover Logic
             if (user?.email) {
-                // Determine target: current user (if paid) or original payer (if reversing)
                 let targetAdminEmail = user.email.toLowerCase();
 
                 if (!isPaid) {
-                    // Intelligent Reversal: Find who last marked it as paid
                     const lastPaidEntry = [...(order.timeline || [])]
                         .reverse()
                         .find((t: any) => t.action === 'payment_status_change' && t.value === 'paid');
@@ -273,21 +282,20 @@ export default function OrderDetailsModal({ order: initialOrder, onClose, canAdd
                 }
 
                 const adminRef = doc(db, 'admins', targetAdminEmail);
-
-                // Mark Admin's hand as carrying the cash (+ on Paid, - on Unpaid)
-                await updateDoc(adminRef, {
+                batch.update(adminRef, {
                     walletBalance: increment(isPaid ? amount : -amount)
-                }).catch((err: any) => console.error("[Wallet Sync] Error:", err));
+                });
 
                 // Clear Staff/Rider debt automatically (Handover Logic)
                 if (order.riderId && order.riderId.toLowerCase() !== targetAdminEmail) {
                     const riderRef = doc(db, 'admins', order.riderId.toLowerCase());
-                    await updateDoc(riderRef, {
+                    batch.update(riderRef, {
                         walletBalance: increment(isPaid ? -amount : amount)
-                    }).catch(() => { }); // Silence errors for guest riders/deleted accounts
+                    });
 
                     // LOG RIDER DEBT CLEARANCE
-                    await addDoc(collection(db, 'wallet_logs'), {
+                    const riderLogRef = doc(collection(db, 'wallet_logs'));
+                    batch.set(riderLogRef, {
                         staffId: order.riderId.toLowerCase(),
                         type: isPaid ? 'order_collection' : 'reversal',
                         amount: isPaid ? -amount : amount,
@@ -296,11 +304,12 @@ export default function OrderDetailsModal({ order: initialOrder, onClose, canAdd
                         timestamp: serverTimestamp(),
                         note: isPaid ? `Handover from order #${order.orderNumber}` : `Reversal of order #${order.orderNumber}`,
                         performedBy: { uid: staffInfo.uid, name: staffInfo.name }
-                    }).catch(err => console.error("[Wallet Log] Rider Error:", err));
+                    });
                 }
 
                 // LOG ADMIN WALLET UPDATE
-                await addDoc(collection(db, 'wallet_logs'), {
+                const adminLogRef = doc(collection(db, 'wallet_logs'));
+                batch.set(adminLogRef, {
                     staffId: targetAdminEmail,
                     type: isPaid ? 'order_collection' : 'reversal',
                     amount: isPaid ? amount : -amount,
@@ -309,17 +318,18 @@ export default function OrderDetailsModal({ order: initialOrder, onClose, canAdd
                     timestamp: serverTimestamp(),
                     note: isPaid ? `Payment received for order #${order.orderNumber}` : `Reversal of order #${order.orderNumber}`,
                     performedBy: { uid: staffInfo.uid, name: staffInfo.name }
-                }).catch(err => console.error("[Wallet Log] Admin Error:", err));
+                });
             }
 
-            // 4. Update Analytics Vault
-            // Analytics update is now handled in batch during counter reset.
+            // 5. Commit all cloud updates in ONE network request
+            await batch.commit();
 
-            // 5. Sync history locally as well
+            // 6. Sync history locally
             setOrder((prev: any) => ({
                 ...prev,
                 timeline: [...(prev.timeline || []), timelineEntry]
             }));
+
         } catch (error) {
             // 6. Revert on failure
             setOrder((prev: any) => ({ ...prev, paymentStatus: prevStatus }));
@@ -351,33 +361,33 @@ export default function OrderDetailsModal({ order: initialOrder, onClose, canAdd
 
             <div className="relative bg-surface border border-border-subtle w-full max-w-2xl rounded-2xl md:rounded-3xl overflow-hidden shadow-2xl animate-in zoom-in-95 duration-200 no-print flex flex-col max-h-[90vh]">
                 {/* Header */}
-                <div className="p-5 md:p-6 border-b border-border-subtle flex justify-between items-center bg-surface-light shrink-0">
-                    <div>
-                        <h2 className="text-lg md:text-xl font-black text-text-main flex items-center gap-2 uppercase tracking-tighter">
+                <div className="p-5 md:p-6 border-b border-border-subtle flex justify-between items-start bg-surface-light shrink-0">
+                    <div className="flex-1 pr-4">
+                        <h2 className="text-lg md:text-xl font-black text-text-main flex flex-wrap items-center gap-2 uppercase tracking-tighter">
                             Order #{order.orderNumber ? order.orderNumber.toString().padStart(3, '0') : id.slice(-6).toUpperCase()}
-                            <span className={`text-[9px] px-2 py-0.5 rounded-lg border border-border-subtle text-text-muted uppercase font-black tracking-widest bg-surface-lighter`}>
+                            <span className={`text-[9px] px-2 py-0.5 rounded-lg border border-border-subtle text-text-muted uppercase font-black tracking-widest bg-surface-lighter mt-1`}>
                                 {status}
                             </span>
                             {paymentMethod === 'ledger' && (
-                                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-indigo-500/10 border border-indigo-500/20 text-indigo-400 text-[10px] font-black uppercase tracking-widest shadow-lg shadow-indigo-500/10">
+                                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-indigo-500/10 border border-indigo-500/20 text-indigo-400 text-[10px] font-black uppercase tracking-widest shadow-lg shadow-indigo-500/10 mt-1">
                                     <BookOpen size={12} />
                                     Khata Order
                                 </span>
                             )}
                             {paymentMethod === 'split' && (
-                                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 text-[10px] font-black uppercase tracking-widest shadow-lg shadow-emerald-500/10">
+                                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 text-[10px] font-black uppercase tracking-widest shadow-lg shadow-emerald-500/10 mt-1">
                                     <CreditCard size={12} />
                                     Split Settlement
                                 </span>
                             )}
-                            <div className="flex items-center mt-2">
+                            <div className="flex items-center mt-1">
                                 <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-primary/10 border border-primary/20 text-primary text-[10px] font-black uppercase tracking-widest">
                                     {order.branchId === 'all' ? <Globe size={12} /> : <Store size={12} />}
                                     {branchName}
                                 </span>
                             </div>
                         </h2>
-                        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 mt-1">
+                        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 mt-2">
                             <p className="text-text-muted text-[10px] md:text-xs font-medium">
                                 {new Intl.DateTimeFormat('en-US', { dateStyle: 'medium', timeStyle: 'short' }).format(orderDate)}
                             </p>
@@ -389,7 +399,7 @@ export default function OrderDetailsModal({ order: initialOrder, onClose, canAdd
                             )}
                         </div>
                     </div>
-                    <button onClick={onClose} className="size-10 flex items-center justify-center hover:bg-surface-lighter rounded-full text-text-muted hover:text-text-main transition-colors cursor-pointer">
+                    <button onClick={onClose} className="size-10 flex shrink-0 items-center justify-center hover:bg-surface-lighter rounded-full text-text-muted hover:text-text-main transition-colors cursor-pointer">
                         <X className="w-5 h-5" />
                     </button>
                 </div>
@@ -643,7 +653,17 @@ export default function OrderDetailsModal({ order: initialOrder, onClose, canAdd
                                     <div className="bg-surface-light rounded-2xl border border-border-subtle overflow-hidden">
                                         {timeline.map((entry: any, tIdx: number) => {
                                             const rawDate = entry.at || entry.timestamp || entry.timestampAt;
-                                            const entryDate = rawDate?.seconds ? new Date(rawDate.seconds * 1000) : (rawDate ? new Date(rawDate) : null);
+                                            
+                                            let entryDate = null;
+                                            if (rawDate) {
+                                                if (rawDate.seconds) {
+                                                    entryDate = new Date(rawDate.seconds * 1000);
+                                                } else if (typeof rawDate.toDate === 'function') {
+                                                    entryDate = rawDate.toDate();
+                                                } else {
+                                                    entryDate = new Date(rawDate);
+                                                }
+                                            }
 
                                             // Safety Check: Prevent crash on invalid date
                                             const isValidDate = entryDate instanceof Date && !isNaN(entryDate.getTime());
@@ -850,17 +870,17 @@ export default function OrderDetailsModal({ order: initialOrder, onClose, canAdd
                 </div>
 
                 {/* Footer Actions */}
-                <div className="p-4 md:p-6 bg-surface-light border-t border-border-subtle flex flex-wrap items-center justify-between gap-4 shrink-0">
+                <div className="p-3 md:p-6 bg-surface-light border-t border-border-subtle flex items-center justify-between gap-2 md:gap-4 shrink-0 overflow-x-auto no-scrollbar">
                     {/* Payment Toggle in Footer */}
-                    <div className="flex items-center gap-4 bg-surface px-4 py-2.5 rounded-xl border border-border-subtle relative overflow-hidden">
+                    <div className="flex items-center gap-2 md:gap-4 bg-surface px-3 md:px-4 py-2 md:py-2.5 rounded-xl border border-border-subtle relative overflow-hidden shrink-0">
                         {isUpdatingPayment && (
                             <div className="absolute inset-0 bg-primary/10 backdrop-blur-[1px] flex items-center justify-center">
                                 <div className="size-3 border-2 border-primary border-t-transparent rounded-full animate-spin"></div>
                             </div>
                         )}
                         <div className="flex flex-col">
-                            <span className="text-[7px] text-text-muted font-black uppercase tracking-widest leading-none mb-1">Payment</span>
-                            <span className={`text-[9px] font-black uppercase tracking-widest leading-none ${paymentStatus === 'paid' ? 'text-green-500' : 'text-orange-500'}`}>
+                            <span className="text-[6px] md:text-[7px] text-text-muted font-black uppercase tracking-widest leading-none mb-1">Payment</span>
+                            <span className={`text-[8px] md:text-[9px] font-black uppercase tracking-widest leading-none ${paymentStatus === 'paid' ? 'text-green-500' : 'text-orange-500'}`}>
                                 {paymentStatus === 'paid' ? 'Paid' : 'Unpaid'}
                             </span>
                         </div>
@@ -872,7 +892,7 @@ export default function OrderDetailsModal({ order: initialOrder, onClose, canAdd
                                 className="sr-only peer"
                                 disabled={isUpdatingPayment}
                             />
-                            <div className="w-9 h-5 bg-surface-lighter rounded-full peer peer-checked:after:translate-x-full after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-text-muted after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-green-500 peer-checked:after:bg-white border border-border-subtle"></div>
+                            <div className="w-8 md:w-9 h-4 md:h-5 bg-surface-lighter rounded-full peer peer-checked:after:translate-x-full after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-text-muted after:rounded-full after:h-3 md:after:h-4 after:w-3 md:after:w-4 after:transition-all peer-checked:bg-green-500 peer-checked:after:bg-white border border-border-subtle"></div>
                         </label>
                         {paymentMethod === 'ledger' && !order.uid && (
                             <div className="hidden lg:block absolute -top-8 left-0 right-0 text-center">
@@ -883,26 +903,25 @@ export default function OrderDetailsModal({ order: initialOrder, onClose, canAdd
                         )}
                     </div>
 
-                    <div className="flex flex-wrap items-center gap-3 ml-auto">
-                        <button
-                            disabled={isPrinting}
-                            onClick={() => handlePrint('customer')}
-                            className={`flex-1 md:flex-none flex items-center justify-center gap-2 px-5 py-3 bg-surface border border-border-subtle text-text-main rounded-xl font-black uppercase tracking-widest hover:bg-surface-lighter transition-all text-[10px] cursor-pointer ${isPrinting ? 'opacity-50' : ''}`}
-                        >
-                            <Receipt className="w-4 h-4" />
-                            Receipt
-                        </button>
-                        <button
-                            disabled={isPrinting}
-                            onClick={() => handlePrint('kot')}
-                            className={`flex-1 md:flex-none flex items-center justify-center gap-2 px-5 py-3 bg-orange-500 text-white rounded-xl font-black uppercase tracking-widest hover:bg-orange-600 transition-all text-[10px] cursor-pointer shadow-xl ${isPrinting ? 'opacity-50' : ''}`}
-                        >
-                            <Utensils className="w-4 h-4" />
-                            K.O.T
-                        </button>
-                        <button onClick={onClose} className="hidden md:block px-6 py-3 bg-surface border border-border-subtle rounded-xl text-text-muted font-black uppercase tracking-widest text-[10px] hover:bg-surface-lighter transition-all cursor-pointer">
-                            Dismiss
-                        </button>
+                    <div className="flex items-center shrink-0 ml-auto pb-0.5">
+                        <div className="flex items-center shadow-sm">
+                            <button
+                                disabled={isPrinting}
+                                onClick={() => handlePrint('customer')}
+                                className={`flex items-center justify-center gap-1.5 md:gap-2 px-3 md:px-5 py-2 md:py-3 bg-surface border border-border-subtle text-text-main rounded-l-xl font-black uppercase tracking-widest hover:bg-surface-lighter transition-all text-[8px] md:text-[10px] cursor-pointer ${isPrinting ? 'opacity-50' : ''}`}
+                            >
+                                <Receipt className="w-3.5 h-3.5 md:w-4 md:h-4" />
+                                Receipt
+                            </button>
+                            <button
+                                disabled={isPrinting}
+                                onClick={() => handlePrint('kot')}
+                                className={`flex items-center justify-center gap-1.5 md:gap-2 px-3 md:px-5 py-2 md:py-3 bg-orange-500 border border-orange-500 border-l-0 text-white rounded-r-xl font-black uppercase tracking-widest hover:bg-orange-600 transition-all text-[8px] md:text-[10px] cursor-pointer shadow-inner ${isPrinting ? 'opacity-50' : ''}`}
+                            >
+                                <Utensils className="w-3.5 h-3.5 md:w-4 md:h-4" />
+                                K.O.T
+                            </button>
+                        </div>
                     </div>
                 </div>
             </div>

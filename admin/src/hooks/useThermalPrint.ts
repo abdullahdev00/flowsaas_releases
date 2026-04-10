@@ -37,11 +37,6 @@ export const useThermalPrint = () => {
         setActivePrintType(type);
         setIsPrinting(true);
 
-        console.log("🔍 Debug Print Flags:", {
-            directPrinting: features.directPrinting,
-            useCloudRelay: isRelayEnabled,
-            type
-        });
 
         // 🚀 Strategy 1: Local Relay API (Dynamic N-Printers)
         if (features.directPrinting) {
@@ -83,7 +78,6 @@ export const useThermalPrint = () => {
                         });
 
                         if (response.ok) {
-                            console.log(`⚡ Dynamic Relay: Sent to ${targets.length} printers.`);
                             setIsPrinting(false);
                             return;
                         } else {

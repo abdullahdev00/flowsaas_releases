@@ -9,6 +9,7 @@ import {
     collection,
     addDoc
 } from 'firebase/firestore';
+import { useNotificationStore } from '../store/useNotificationStore';
 
 export interface InventoryLogItem {
     itemId: string;
@@ -45,7 +46,12 @@ export async function logInventoryTransaction(transaction: Omit<InventoryLog, 'i
             timestamp: new Date()
         });
     } catch (err) {
-        console.error("[InventoryLog] Failed to log transaction:", err);
+        useNotificationStore.getState().addNotification({
+            title: 'Inventory Log Error',
+            message: 'Failed to record inventory transaction history.',
+            type: 'error',
+            persistent: false
+        });
     }
 }
 
@@ -155,12 +161,16 @@ export async function processOrderInventory(order: any) {
         }
 
         // --- STEP 4: TRANSACTION ---
-        await runTransaction(db, async (transaction) => {
+        const result = await runTransaction(db, async (transaction) => {
             const orderRef = doc(db, 'orders', order.id);
             const orderDoc = await transaction.get(orderRef);
-            if (!orderDoc.exists()) return;
+            if (!orderDoc.exists()) return { changesMade: false };
 
             const currentOrderData = orderDoc.data();
+            
+            // 🛡️ IDEMPOTENCY CHECK: If already processed, stop here
+            if (currentOrderData.inventoryProcessed) return { changesMade: false };
+
             const items = [...(currentOrderData.items || [])];
             let hasChanges = false;
 
@@ -318,12 +328,25 @@ export async function processOrderInventory(order: any) {
 
             // Finalize Order state
             transaction.update(orderRef, { items, inventoryProcessed: true, inventoryProcessedAt: new Date() });
+            return { changesMade: true, orderNumber: order.orderNumber };
         });
 
-        console.log(`[Inventory] Deducted stock for order ${order.id} (processed bundled items)`);
+        if (result?.changesMade) {
+            useNotificationStore.getState().addNotification({
+                id: `inv_deduct_${order.id}`,
+                title: 'Inventory Deducted',
+                message: `Successfully updated stock for Order #${result.orderNumber || order.orderNumber}.`,
+                type: 'success'
+            });
+        }
         return { success: true };
-    } catch (error) {
-        console.error(`[Inventory] Deduction failed for order ${order.id}:`, error);
+    } catch (error: any) {
+        useNotificationStore.getState().addNotification({
+            title: 'Inventory Sync Failed',
+            message: `Could not process inventory for order #${order.orderNumber}: ${error.message}`,
+            type: 'error',
+            persistent: true
+        });
         throw error;
     }
 }
@@ -398,12 +421,16 @@ export async function revertOrderInventory(order: any) {
             if (!allInventoryRefsMap[finalId]) allInventoryRefsMap[finalId] = doc(db, 'inventory', finalId);
         }
 
-        await runTransaction(db, async (transaction) => {
+        const result = await runTransaction(db, async (transaction) => {
             const orderRef = doc(db, 'orders', order.id);
             const orderDoc = await transaction.get(orderRef);
-            if (!orderDoc.exists()) return;
+            if (!orderDoc.exists()) return { changesMade: false };
 
             const currentOrderData = orderDoc.data();
+
+            // 🛡️ IDEMPOTENCY CHECK: If already reverted or never processed, stop here
+            if (!currentOrderData.inventoryProcessed) return { changesMade: false };
+
             const items = [...(currentOrderData.items || [])];
             let hasChanges = false;
 
@@ -530,11 +557,25 @@ export async function revertOrderInventory(order: any) {
             }
 
             transaction.update(orderRef, { items, inventoryProcessed: false, inventoryProcessedAt: null });
+            return { changesMade: true, orderNumber: order.orderNumber };
         });
 
+        if (result?.changesMade) {
+            useNotificationStore.getState().addNotification({
+                id: `inv_revert_${order.id}`,
+                title: 'Inventory Reverted',
+                message: `Successfully returned stock for Order #${result.orderNumber || order.orderNumber}.`,
+                type: 'warning'
+            });
+        }
         return { success: true };
-    } catch (error) {
-        console.error(`[Inventory] Reversion failed for order ${order.id}:`, error);
+    } catch (error: any) {
+        useNotificationStore.getState().addNotification({
+            title: 'Inventory Reversion Failed',
+            message: `Could not revert inventory for order #${order.orderNumber}: ${error.message}`,
+            type: 'error',
+            persistent: true
+        });
         throw error;
     }
 }

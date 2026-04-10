@@ -73,7 +73,6 @@ export default function Dispatch() {
             syncStaff('dispatch', ALL_STAFF_ROLES, { canAssignStaff, staffRoleAccess }, activeBranchId);
             return () => unsyncStaff('dispatch');
         } else {
-            console.log("[Dispatch] Staff access denied. Skipping staff listener.");
         }
     }, [syncStaff, unsyncStaff, canAssignStaff, staffRoleAccess, activeBranchId]);
 
@@ -125,7 +124,7 @@ export default function Dispatch() {
             const isLimitReached = (role === 'rider' || role === 'staff' || role === 'waiter') && myActiveCount >= limit;
             if (!isLimitReached || soundOnLimit) {
                 const audio = new Audio('https://assets.mixkit.co/active_storage/sfx/2869/2869-preview.mp3');
-                audio.play().catch(e => console.log('Audio playback blocked:', e));
+                audio.play().catch(() => {});
             }
         }
         const nextRef: any = {};

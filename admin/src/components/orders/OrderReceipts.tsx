@@ -77,6 +77,8 @@ export default function OrderReceipts({ order, settings, receiptSettings, printT
         showTotals: typeSettings.showTotals ?? receiptSettings?.showTotals ?? true,
         showFooter: typeSettings.showFooter ?? receiptSettings?.showFooter ?? true,
         showQRCode: typeSettings.showQRCode ?? receiptSettings?.showQRCode ?? true,
+        showCashierName: typeSettings.showCashierName ?? receiptSettings?.showCashierName ?? true,
+        showRiderName: typeSettings.showRiderName ?? receiptSettings?.showRiderName ?? true,
         footerMessage: typeSettings.footerMessage || receiptSettings?.common?.footerMessage || receiptSettings?.footerMessage || 'Thank you! Visit again.',
         design: typeSettings?.receiptDesign || receiptSettings?.receiptDesign || 'classic'
     };
@@ -185,6 +187,18 @@ export default function OrderReceipts({ order, settings, receiptSettings, printT
                                         <span style={getTypoStyle('modern', 'orderInfo')}>Receipt No.:</span>
                                         <span style={getTypoStyle('modern', 'orderInfo')} className="tracking-tight">{orderNumber ? orderNumber.toString().split('-').pop()?.padStart(3, '0') : '000'}</span>
                                     </div>
+                                    {(s.showCashierName) && (
+                                        <div className="flex justify-between border-t border-dashed border-black mt-1 pt-1">
+                                            <span style={getTypoStyle('modern', 'orderInfo')}>Cashier:</span>
+                                            <span style={getTypoStyle('modern', 'orderInfo')} className="tracking-tight">{order.processedBy?.name || order.assignedByName || 'Counter'}</span>
+                                        </div>
+                                    )}
+                                    {(s.showRiderName && order.riderName) && (
+                                        <div className="flex justify-between">
+                                            <span style={getTypoStyle('modern', 'orderInfo')}>Rider:</span>
+                                            <span style={getTypoStyle('modern', 'orderInfo')} className="tracking-tight">{order.riderName}</span>
+                                        </div>
+                                    )}
                                 </div>
                             )}
 
@@ -353,13 +367,26 @@ export default function OrderReceipts({ order, settings, receiptSettings, printT
                                                 </span>
                                             </div>
                                         )}
-                                        <div className="flex justify-between gap-2 border-b border-black py-1">
+                                        <div className="flex justify-between gap-2 py-1">
                                             <span style={getTypoStyle('classic', 'orderInfo')} className="shrink-0">Type:</span>
                                             <span style={getTypoStyle('classic', 'orderInfo')} className="text-right">
                                                 {deliveryMethod?.replace('_', ' ')}
                                                 {deliveryMethod === 'dine_in' && order.tableNumber ? ` (${order.tableNumber})` : ''}
                                             </span>
                                         </div>
+                                        {s.showCashierName && (
+                                            <div className="flex justify-between gap-2 py-1 border-t border-dashed border-black">
+                                                <span style={getTypoStyle('classic', 'orderInfo')} className="shrink-0">Cashier:</span>
+                                                <span style={getTypoStyle('classic', 'orderInfo')} className="text-right">{order.processedBy?.name || order.assignedByName || 'Counter'}</span>
+                                            </div>
+                                        )}
+                                        {(s.showRiderName && order.riderName) && (
+                                            <div className="flex justify-between gap-2 py-1 border-t border-dashed border-black">
+                                                <span style={getTypoStyle('classic', 'orderInfo')} className="shrink-0">Rider:</span>
+                                                <span style={getTypoStyle('classic', 'orderInfo')} className="text-right">{order.riderName}</span>
+                                            </div>
+                                        )}
+                                        <div className="border-b border-black w-full" />
                                     </div>
                                 )}
 

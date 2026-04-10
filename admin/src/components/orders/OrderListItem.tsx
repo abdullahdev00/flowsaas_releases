@@ -93,7 +93,17 @@ const OrderListItem = memo(({ order, onStatusChange, onViewDetails }: OrderListI
     const branchName = branchId === 'all' ? 'Global' : (branches.find(b => b.id === branchId)?.name || branchId || 'Main');
 
     const styles = getStatusStyles(status);
-    const orderDate = createdAt?.seconds ? new Date(createdAt.seconds * 1000) : new Date();
+    
+    let orderDate = new Date();
+    if (createdAt) {
+        if (createdAt.seconds) {
+            orderDate = new Date(createdAt.seconds * 1000);
+        } else if (typeof createdAt.toDate === 'function') {
+            orderDate = createdAt.toDate();
+        } else {
+            orderDate = new Date(createdAt);
+        }
+    }
     const formattedTime = timeFormatter.format(orderDate);
 
     // Summary of items
@@ -251,19 +261,19 @@ const OrderListItem = memo(({ order, onStatusChange, onViewDetails }: OrderListI
                                 onChange={(e) => onStatusChange(id, e.target.value)}
                                 className={`w-full bg-surface border ${styles.border} ${styles.text} text-[10px] font-black uppercase tracking-[0.15em] rounded-xl px-4 py-2.5 outline-none focus:ring-1 focus:ring-primary/50 cursor-pointer appearance-none transition-all shadow-inner`}
                             >
-                                <option value="waiting_payment" className="bg-surface">Waiting Payment</option>
-                                <option value="on_hold" className="bg-surface">On Hold</option>
-                                <option value="verifying" className="bg-surface">Verifying</option>
-                                <option value="pending" className="bg-surface">Pending</option>
+                                <option value="waiting_payment" className="bg-surface cursor-pointer">Waiting Payment</option>
+                                <option value="on_hold" className="bg-surface cursor-pointer">On Hold</option>
+                                <option value="verifying" className="bg-surface cursor-pointer">Verifying</option>
+                                <option value="pending" className="bg-surface cursor-pointer">Pending</option>
 
-                                <option value="cooking" className="bg-surface">Cooking</option>
-                                <option value="ready" className="bg-surface">Ready</option>
-                                <option value="out_for_delivery" className="bg-surface">Out for Delivery</option>
-                                <option value="completed" className="bg-surface">Completed</option>
-                                <option value="returned" className="bg-surface">Returned</option>
-                                <option value="cancelled" className="bg-surface">Cancelled</option>
-                                <option value="void" className="bg-surface">Void</option>
-                                <option value="refunded" className="bg-surface">Refunded</option>
+                                <option value="cooking" className="bg-surface cursor-pointer">Cooking</option>
+                                <option value="ready" className="bg-surface cursor-pointer">Ready</option>
+                                <option value="out_for_delivery" className="bg-surface cursor-pointer">Out for Delivery</option>
+                                <option value="completed" className="bg-surface cursor-pointer">Completed</option>
+                                <option value="returned" className="bg-surface cursor-pointer">Returned</option>
+                                <option value="cancelled" className="bg-surface cursor-pointer">Cancelled</option>
+                                <option value="void" className="bg-surface cursor-pointer">Void</option>
+                                <option value="refunded" className="bg-surface cursor-pointer">Refunded</option>
                             </select>
                             <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 text-sm opacity-30 pointer-events-none w-4 h-4" />
                         </div>

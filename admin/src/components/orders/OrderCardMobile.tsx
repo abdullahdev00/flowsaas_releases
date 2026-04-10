@@ -93,7 +93,17 @@ const OrderCardMobile = memo(({ order, onStatusChange, onViewDetails }: OrderCar
     const branchName = branchId === 'all' ? 'Global' : (branches.find(b => b.id === branchId)?.name || branchId || 'Main');
 
     const styles = getStatusStyles(status);
-    const orderDate = createdAt?.seconds ? new Date(createdAt.seconds * 1000) : new Date();
+    
+    let orderDate = new Date();
+    if (createdAt) {
+        if (createdAt.seconds) {
+            orderDate = new Date(createdAt.seconds * 1000);
+        } else if (typeof createdAt.toDate === 'function') {
+            orderDate = createdAt.toDate();
+        } else {
+            orderDate = new Date(createdAt);
+        }
+    }
     const formattedTime = timeFormatter.format(orderDate);
 
     const itemsSummary = items.map((i: any) => `${i.quantity}x ${i.title}`).join(', ');
@@ -109,8 +119,8 @@ const OrderCardMobile = memo(({ order, onStatusChange, onViewDetails }: OrderCar
             <div className={`absolute left-0 top-0 bottom-0 w-1 ${styles.dot} opacity-40 shadow-[0_0_10px_currentColor]`}></div>
 
             {/* Card Header: ID & Status */}
-            <div className="flex justify-between items-center gap-2">
-                <div className="flex items-center gap-1.5 min-w-0">
+            <div className="flex justify-between items-start gap-2">
+                <div className="flex flex-wrap items-center gap-1.5 min-w-0">
                     <span className="text-[9px] font-mono font-black text-text-muted bg-surface-light px-1.5 py-0.5 rounded-lg border border-border-subtle tracking-wider truncate">
                         #{order.orderNumber ? order.orderNumber.toString().padStart(3, '0') : id.slice(-4).toUpperCase()}
                     </span>

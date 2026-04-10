@@ -79,8 +79,8 @@ export default function Sidebar({ isCollapsed, setIsCollapsed, isMobileOpen, set
                     </div>
                     {isExpanded && (
                         <div className="ml-3 transition-opacity duration-300 whitespace-nowrap">
-                            <h2 className="text-sm font-bold leading-none tracking-widest uppercase text-text-main">Techdine</h2>
-                            <span className="text-[10px] text-primary font-bold uppercase tracking-widest">Management</span>
+                            <h2 className="text-sm font-black leading-none tracking-widest uppercase text-text-main">Tech Dine</h2>
+                            <span className="text-[10px] text-primary font-black uppercase tracking-widest">By FlowSaas</span>
                         </div>
                     )}
                 </div>

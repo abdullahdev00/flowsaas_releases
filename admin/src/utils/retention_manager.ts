@@ -1,5 +1,6 @@
 import { collection, query, where, getDocs, writeBatch, doc, getDoc, Timestamp, orderBy, updateDoc } from 'firebase/firestore';
 import { db } from '../firebase';
+import { useNotificationStore } from '../store/useNotificationStore';
 
 export interface DailyRetentionSummary {
     date: string;
@@ -103,8 +104,13 @@ export const purgeOrdersForDate = async (dateId: string, progressCallback?: (del
             'metadata.isVerified': true,
             'metadata.purgedAt': Timestamp.now()
         });
-    } catch (err) {
-        console.error("Failed to update vault verification status:", err);
+    } catch (err: any) {
+        useNotificationStore.getState().addNotification({
+            title: 'Maintenance Error',
+            message: `Failed to mark vault as verified for ${dateId}: ${err.message}`,
+            type: 'error',
+            persistent: true
+        });
     }
 
     return deletedCount;

@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { db, storage } from '../firebase';
 import { collection, onSnapshot, query, orderBy, writeBatch, where, getDocs, doc } from 'firebase/firestore';
+import { useNotificationStore } from '../store/useNotificationStore';
 import { ref, deleteObject } from 'firebase/storage';
 import { useSearch } from '../context/SearchContext';
 import { useAuth } from '../context/AuthContext';
@@ -24,6 +25,7 @@ interface Supplier {
 }
 
 export default function Suppliers() {
+    const addNotification = useNotificationStore((state) => state.addNotification);
     const [suppliers, setSuppliers] = useState<Supplier[]>([]);
     const [loading, setLoading] = useState(true);
     const { activeBranchId } = useAuth();
@@ -110,7 +112,7 @@ export default function Suppliers() {
                                 const path = decodeURIComponent(data.attachmentUrl).split('/o/')[1]?.split('?')[0];
                                 if (path) await deleteObject(ref(storage, path));
                             } catch (e2) {
-                                console.warn("Could not delete attachment:", data.attachmentUrl, e2);
+                                // Manual fallback extraction failed silently
                             }
                         }
                     };
@@ -127,8 +129,7 @@ export default function Suppliers() {
             await batch.commit();
             setConfirmDelete({ isOpen: false, id: '' });
         } catch (error) {
-            console.error("Error deleting supplier:", error);
-            alert("Failed to delete supplier. Check console.");
+            addNotification({ title: 'Deletion Failed', message: 'Failed to delete supplier and their transaction history.', type: 'error' });
         } finally {
             setIsDeleting(false);
         }

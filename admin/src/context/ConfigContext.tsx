@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import { doc, onSnapshot } from 'firebase/firestore';
 import { db } from '../firebase';
+import { useNotificationStore } from '../store/useNotificationStore';
 
 export interface Features {
     loyaltyPoints: boolean;
@@ -87,7 +88,10 @@ const DEFAULT_FEATURES: Features = {
     orderCutoff: true,
 };
 
+import { useAuth } from './AuthContext';
+
 export function ConfigProvider({ children }: { children: React.ReactNode }) {
+    const { activeBranchId } = useAuth();
     const [features, setFeatures] = useState<Features>(DEFAULT_FEATURES);
     const [branding, setBranding] = useState({
         primaryColor: '#D4AF37',
@@ -116,9 +120,34 @@ export function ConfigProvider({ children }: { children: React.ReactNode }) {
         });
 
         // Listen to restaurant specific settings
-        const unsubSettings = onSnapshot(doc(db, 'settings', 'restaurant'), (doc) => {
-            if (doc.exists()) {
-                setSettings(doc.data());
+        let unsubBranch: (() => void) | null = null;
+        
+        const unsubSettings = onSnapshot(doc(db, 'settings', 'restaurant'), (docSnap) => {
+            if (docSnap.exists()) {
+                const globalData = docSnap.data();
+                
+                // If we have an active branch, we need to merge its overrides
+                if (activeBranchId && activeBranchId !== 'all') {
+                    // Start listening to the branch document if not already
+                    if (unsubBranch) unsubBranch();
+                    
+                    unsubBranch = onSnapshot(doc(db, 'branches', activeBranchId), (branchSnap) => {
+                        if (branchSnap.exists()) {
+                            const branchData = branchSnap.data();
+                            // Merge: branch data overrides global data
+                            setSettings({
+                                ...globalData,
+                                ...branchData,
+                                // Special case: preserve some global fields if branch doesn't have them
+                                businessDate: branchData.businessDate || globalData.businessDate
+                            });
+                        } else {
+                            setSettings(globalData);
+                        }
+                    });
+                } else {
+                    setSettings(globalData);
+                }
             }
         });
 
@@ -127,11 +156,14 @@ export function ConfigProvider({ children }: { children: React.ReactNode }) {
             if (doc.exists()) {
                 setReceiptSettings(doc.data());
             }
-            // Move loading false to here or after all initial fetches.
-            // Simplified for now assuming this is fast enough.
             setLoading(false);
-        }, (error) => {
-            console.error("Receipt settings fetch error:", error);
+        }, (_error) => {
+            useNotificationStore.getState().addNotification({
+                title: 'Configuration Error',
+                message: 'Failed to load receipt settings. Please check your connection.',
+                type: 'error',
+                persistent: true
+            });
             setLoading(false);
         });
 
@@ -139,8 +171,9 @@ export function ConfigProvider({ children }: { children: React.ReactNode }) {
             unsubConfig();
             unsubSettings();
             unsubReceipt();
+            if (unsubBranch) unsubBranch();
         };
-    }, []);
+    }, [activeBranchId]);
 
     return (
         <ConfigContext.Provider value={{ features, branding, settings, receiptSettings, loading }}>

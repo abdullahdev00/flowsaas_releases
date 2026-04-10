@@ -1,10 +1,11 @@
 import { useState, useEffect } from 'react';
 import { db } from '../firebase';
 import { useAuth } from '../context/AuthContext';
-import { doc, getDoc, setDoc, serverTimestamp, collection, getDocs, onSnapshot, DocumentSnapshot } from 'firebase/firestore';
+import { doc, getDoc, setDoc, serverTimestamp, collection, getDocs, onSnapshot, DocumentSnapshot, runTransaction, Transaction, query, where, limit } from 'firebase/firestore';
 import ConfirmationModal from '../components/ui/ConfirmationModal';
 import { hashSecurityPin } from '../utils/security';
 import { useLocalServerStore } from '../store/useLocalServerStore';
+import { useNotificationStore } from '../store/useNotificationStore';
 import {
     BellRing,
     BellOff,
@@ -31,7 +32,9 @@ import {
     Signal,
     Globe,
     Database,
-    Monitor
+    Monitor,
+    Loader2,
+    Cloud
 } from 'lucide-react';
 import KitchenSections from '../components/settings/KitchenSections';
 import ResetCounterModal from '../components/settings/ResetCounterModal';
@@ -196,6 +199,9 @@ const DAYS_LIST = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'satu
 
 function BranchCounterCard({ branch, isActive, onReset, isSelectedView }: { branch: Branch, isActive: boolean, onReset: () => void, isSelectedView?: boolean }) {
     const [count, setCount] = useState<number | null>(null);
+    const [offlineCount, setOfflineCount] = useState<number | null>(null);
+    const [isSyncing, setIsSyncing] = useState(false);
+    const { isServerOnline, localServerIp } = useLocalServerStore();
 
     useEffect(() => {
         const counterRef = doc(db, 'branch_counters', branch.id);
@@ -206,10 +212,95 @@ function BranchCounterCard({ branch, isActive, onReset, isSelectedView }: { bran
                 setCount(0);
             }
         }, (err: Error) => {
-            console.error(`Error listening to counter for branch ${branch.id}:`, err);
+            useNotificationStore.getState().addNotification({
+                type: 'error',
+                title: 'Counter Sync Error',
+                message: `Error listening to counter for branch ${branch.id}: ${err.message}`,
+                persistent: true
+            });
         });
         return () => unsubscribe();
     }, [branch.id]);
+
+    const fetchOfflineCounter = async () => {
+        if (!isServerOnline || !localServerIp) return;
+        try {
+            const res = await fetch(`http://${localServerIp}:3001/api/orders/counter/current?branchId=${branch.id}`);
+            if (res.ok) {
+                const data = await res.json();
+                if (data.success) {
+                    setOfflineCount(data.orderNumber);
+                }
+            }
+        } catch (err) {
+            // Persistent error not needed here as it's an interval check
+        }
+    };
+
+    useEffect(() => {
+        if (isServerOnline && localServerIp) {
+            fetchOfflineCounter();
+            const interval = setInterval(fetchOfflineCounter, 4000); 
+            return () => clearInterval(interval);
+        } else {
+            setOfflineCount(null);
+        }
+    }, [isServerOnline, localServerIp, branch.id]);
+
+    const handleManualSync = async (forcePushToCloud: boolean = false) => {
+        if (!isServerOnline || !localServerIp || count === null) return;
+        setIsSyncing(true);
+        try {
+            // CASE A: IF LOCAL IS AHEAD OR EXPLICIT PUSH -> PUSH LOCAL TO CLOUD
+            if (forcePushToCloud || (offlineCount !== null && offlineCount > count)) {
+                const targetVal = offlineCount || 0;
+                const counterRef = doc(db, 'branch_counters', branch.id);
+                
+                await runTransaction(db, async (transaction: Transaction) => {
+                    const snap = await transaction.get(counterRef);
+                    const currentCloud = snap.exists() ? (snap.data().lastOrderNumber || 0) : 0;
+                    
+                    if (targetVal > currentCloud) {
+                        transaction.set(counterRef, {
+                            lastOrderNumber: targetVal,
+                            updatedAt: serverTimestamp()
+                        }, { merge: true });
+                    }
+                });
+                useNotificationStore.getState().addNotification({
+                    type: 'success',
+                    title: 'Sync Success',
+                    message: `Pushed local counter (${targetVal}) to cloud for ${branch.name}.`
+                });
+            } 
+            
+            // CASE B: ALWAYS PULL CLOUD TO LOCAL (Ensure PouchDB is updated or verified)
+            // If local was already ahead, this confirms it on the local server side
+            const res = await fetch(`http://${localServerIp}:3001/api/orders/counter/sync`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ 
+                    branchId: branch.id, 
+                    lastOrderNumber: count 
+                })
+            });
+
+            if (res.ok) {
+                await fetchOfflineCounter();
+                setTimeout(() => setIsSyncing(false), 800);
+            } else {
+                setIsSyncing(false);
+            }
+        } catch (err) {
+            useNotificationStore.getState().addNotification({
+                type: 'error',
+                title: 'Manual Sync Failed',
+                message: 'Failed to synchronize counters. Check server connection.',
+                persistent: true
+            });
+            setIsSyncing(false);
+        }
+    };
 
     return (
         <div className={`p-4 rounded-2xl border transition-all flex flex-col gap-3 ${
@@ -219,15 +310,46 @@ function BranchCounterCard({ branch, isActive, onReset, isSelectedView }: { bran
                 <span className="text-[10px] font-black text-text-muted uppercase tracking-widest truncate max-w-[120px]">
                     {branch.name}
                 </span>
-                {(isActive || isSelectedView) && <div className="text-[8px] font-black text-primary uppercase bg-primary/10 px-1.5 py-0.5 rounded-full">Active</div>}
+                <div className="flex items-center gap-2">
+                    {isServerOnline && (
+                        <button
+                            onClick={() => handleManualSync()}
+                            disabled={isSyncing || count === null}
+                            className={`p-1.5 rounded-lg border transition-all cursor-pointer flex items-center justify-center ${
+                                isSyncing 
+                                ? 'bg-primary/10 border-primary/30 text-primary animate-pulse' 
+                                : (offlineCount !== null && offlineCount !== count)
+                                  ? 'bg-orange-500/10 border-orange-500/30 text-orange-500 hover:bg-orange-500/20'
+                                  : 'bg-surface border-border-subtle text-text-muted hover:border-primary/50 hover:text-primary active:scale-95'
+                            }`}
+                            title={offlineCount !== null && offlineCount > (count || 0) ? "Push Local to Cloud" : "Pull Cloud to Local"}
+                        >
+                            {isSyncing ? <Loader2 size={10} className="animate-spin" /> : <RefreshCw size={10} />}
+                        </button>
+                    )}
+                    {(isActive || isSelectedView) && <div className="text-[8px] font-black text-primary uppercase bg-primary/10 px-1.5 py-0.5 rounded-full">Active</div>}
+                </div>
             </div>
-            <div className="flex items-end justify-between">
-                <span className="text-2xl font-black text-text-main leading-none">
-                    {count === null ? '...' : String(count).padStart(3, '0')}
-                </span>
+            <div className="flex items-center justify-between">
+                <div className="flex flex-col gap-2">
+                    <div className="flex items-center gap-2">
+                        <span className="text-2xl font-black text-text-main leading-none">
+                            {count === null ? '...' : String(count).padStart(3, '0')}
+                        </span>
+                        <span className="text-[8px] font-black uppercase tracking-widest text-text-muted bg-surface py-0.5 px-2 rounded-sm border border-border-subtle">Cloud Sync</span>
+                    </div>
+                    {offlineCount !== null && (
+                        <div className="flex items-center gap-2">
+                            <span className="text-2xl font-black text-green-500 leading-none">
+                                {String(offlineCount).padStart(3, '0')}
+                            </span>
+                            <span className="text-[8px] font-black uppercase tracking-widest text-green-500 bg-green-500/10 py-0.5 px-2 rounded-sm border border-green-500/20">Local Server</span>
+                        </div>
+                    )}
+                </div>
                 <button
                     onClick={onReset}
-                    className="p-2 text-text-muted hover:text-red-500 transition-all cursor-pointer group/brreset"
+                    className="p-2 text-text-muted hover:text-red-500 transition-all cursor-pointer group/brreset self-center"
                     title={`Reset ${branch.name} Counter`}
                 >
                     <RefreshCw size={14} className="group-hover/brreset:rotate-180 transition-transform duration-500" />
@@ -274,9 +396,68 @@ export default function Settings() {
     const [showBusinessDateModal, setShowBusinessDateModal] = useState(false);
     const [tempStatusToggle, setTempStatusToggle] = useState(false);
     const [currentCounter, setCurrentCounter] = useState<number>(0);
+    const [isSyncing, setIsSyncing] = useState(false);
+    const { isServerOnline, localServerIp, autoSync, setAutoSync } = useLocalServerStore();
+    const [branches, setBranches] = useState<Branch[]>([]);
     const [isResetting, setIsResetting] = useState(false);
     const [maintenancePin, setMaintenancePin] = useState('');
-    const [branches, setBranches] = useState<Branch[]>([]);
+
+    const handleCloudToLocalManualSync = async (days: number = 1) => {
+        if (!isServerOnline || !localServerIp || !activeBranchId || activeBranchId === 'all') {
+            setMessage('Server is offline or no branch selected.');
+            return;
+        }
+
+        setIsSyncing(true);
+        setMessage(`Fetching last ${days} day(s) of orders from cloud...`);
+        
+        try {
+            // 1. Query Firestore for recent branch orders
+            const today = new Date();
+            today.setHours(0, 0, 0, 0);
+            if (days > 1) today.setDate(today.getDate() - (days - 1));
+            
+            const q = query(
+                collection(db, 'orders'),
+                where('branchId', '==', activeBranchId),
+                where('createdAt', '>=', today.toISOString()),
+                limit(1000)
+            );
+            
+            const snap = await getDocs(q);
+            const orders = snap.docs.map(doc => ({ id: doc.id, ...doc.data() as any }));
+            
+            if (orders.length === 0) {
+                setMessage('No cloud orders found for this period.');
+                setIsSyncing(false);
+                return;
+            }
+
+            // 2. Push to local in batch
+            const res = await fetch(`http://${localServerIp}:3001/api/orders/cloud-sync-batch`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ orders })
+            });
+
+            if (res.ok) {
+                await res.json();
+                setMessage(`✅ Imported ${orders.length} orders from Cloud.`);
+            } else {
+                setMessage('❌ Cloud import failed on local server.');
+            }
+        } catch (err: any) {
+            useNotificationStore.getState().addNotification({
+                type: 'error',
+                title: 'Cloud Import Error',
+                message: 'Error importing orders: ' + err.message,
+                persistent: true
+            });
+        } finally {
+            setIsSyncing(false);
+            setTimeout(() => setMessage(''), 5000);
+        }
+    };
     const [selectedBranch, setSelectedBranch] = useState<Branch | null>(null);
     const activeBranchName: string = activeBranchId === 'all'
         ? 'Global'
@@ -288,7 +469,22 @@ export default function Settings() {
                 const docRef = doc(db, 'settings', 'restaurant');
                 const docSnap = await getDoc(docRef);
                 if (docSnap.exists()) {
-                    const fetchedData = docSnap.data() as RestaurantSettings;
+                    let fetchedData = docSnap.data() as RestaurantSettings;
+                    
+                    // If we have an active branch, merge its specific settings
+                    if (activeBranchId && activeBranchId !== 'all') {
+                        const branchRef = doc(db, 'branches', activeBranchId);
+                        const branchSnap = await getDoc(branchRef);
+                        if (branchSnap.exists()) {
+                            const branchData = branchSnap.data() as Branch;
+                            fetchedData = {
+                                ...fetchedData,
+                                // Override with branch specific date if it exists
+                                businessDate: branchData.businessDate || fetchedData.businessDate
+                            };
+                        }
+                    }
+
                     setSettings(prev => ({ ...prev, ...fetchedData }));
                     if (fetchedData.maintenancePin) {
                         setMaintenancePin(fetchedData.maintenancePin);
@@ -296,7 +492,7 @@ export default function Settings() {
                     localStorage.setItem(SETTINGS_LS_KEY, JSON.stringify(fetchedData));
                 }
             } catch (err) {
-                console.error("Error fetching settings:", err);
+                // Background fetch error - silent or low impact
             } finally {
                 setLoading(false);
             }
@@ -316,7 +512,7 @@ export default function Settings() {
                     setCurrentCounter(0);
                 }
             } catch (err) {
-                console.error("Error fetching counter:", err);
+                useNotificationStore.getState().addNotification({ title: 'Error', message: 'Error fetching counter.', type: 'error' });
             }
         };
 
@@ -330,7 +526,7 @@ export default function Settings() {
                     setMaintenancePin('');
                 }
             } catch (err) {
-                console.error("Error fetching security:", err);
+                useNotificationStore.getState().addNotification({ title: 'Error', message: 'Error fetching security.', type: 'error' });
             }
         };
 
@@ -342,7 +538,7 @@ export default function Settings() {
                     setBranding(docSnap.data().branding);
                 }
             } catch (err) {
-                console.error("Error fetching branding:", err);
+                useNotificationStore.getState().addNotification({ title: 'Error', message: 'Error fetching branding.', type: 'error' });
             }
         };
 
@@ -369,7 +565,7 @@ export default function Settings() {
                     setSelectedBranch(null);
                 }
             } catch (err) {
-                console.error("Error fetching branches:", err);
+                useNotificationStore.getState().addNotification({ title: 'Error', message: 'Error fetching branches.', type: 'error' });
             }
         };
 
@@ -381,28 +577,61 @@ export default function Settings() {
     }, [activeBranchId]);
 
 
-    const handleResetCounter = async (params: { resetCounter: boolean }) => {
+    const handleResetCounterFor = async (branchId?: string, branchName?: string) => {
         setIsResetting(true);
         try {
-            if (params.resetCounter) {
-                const counterRef = (!activeBranchId || activeBranchId === 'all')
-                    ? doc(db, 'settings', 'counters')
-                    : doc(db, 'branch_counters', activeBranchId);
+            const targetBranchId = branchId || activeBranchId;
+            const isGlobal = !targetBranchId || targetBranchId === 'all';
+            
+            // 1. Reset Firebase Counter
+            const counterPath = isGlobal 
+                ? ['settings', 'counters'] 
+                : ['branch_counters', targetBranchId!];
+            
+            const counterRef = doc(db, counterPath[0], counterPath[1]);
 
-                await setDoc(counterRef, { 
-                    lastOrderNumber: 0, 
-                    lastResetAt: serverTimestamp(),
-                    updatedAt: serverTimestamp()
-                }, { merge: true });
+            const nowIso = new Date().toISOString();
+            await setDoc(counterRef, { 
+                lastOrderNumber: 0, 
+                lastResetAt: serverTimestamp(),
+                localSessionStartDate: nowIso,
+                updatedAt: serverTimestamp()
+            }, { merge: true });
+
+            if (isGlobal || targetBranchId === activeBranchId) {
                 setCurrentCounter(0);
             }
 
-            setMessage('Order sequence has been reset successfully!');
+            // 2. Reset Local Server Counter (if online and matches branch)
+            // We only reset local server if it's the one we are currently connected to
+            const { localServerIp, isServerOnline } = useLocalServerStore.getState();
+            if (isServerOnline && localServerIp) {
+                try {
+                    await fetch(`http://${localServerIp}:3001/api/orders/counter/reset`, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ branchId: targetBranchId || 'default' })
+                    });
+                } catch (err) {
+                    // Local reset failed - usually handled by sync later
+                }
+            }
+
+            // 3. Reset LocalStorage fallback counters
+            const localKey = `pos_local_counter_${targetBranchId || 'default'}`;
+            localStorage.setItem(localKey, '0');
+            if (isGlobal) localStorage.setItem('pos_local_counter', '0');
+
+            setMessage(`${branchName || 'Order sequence'} has been reset successfully!`);
             setTimeout(() => setMessage(''), 3000);
             setShowCounterResetConfirm(false);
-        } catch (err) {
-            console.error("Error resetting counter:", err);
-            setMessage('Counter reset failed. Please try again.');
+        } catch (err: any) {
+            useNotificationStore.getState().addNotification({
+                type: 'error',
+                title: 'Reset Failed',
+                message: 'Counter reset failed: ' + err.message,
+                persistent: true
+            });
         } finally {
             setIsResetting(false);
         }
@@ -449,6 +678,7 @@ export default function Settings() {
                     autoDiscover: selectedBranch.autoDiscover,
                     taxConfig: selectedBranch.taxConfig,
                     isOpen: selectedBranch.isOpen,
+                    businessDate: settings.businessDate,
                     updatedAt: serverTimestamp() as any
                 };
 
@@ -487,14 +717,18 @@ export default function Settings() {
                 updatedAt: serverTimestamp()
             }, { merge: true });
 
-            // Sync local storage
-            localStorage.setItem(SETTINGS_LS_KEY, JSON.stringify(settingsToSave));
-
-            setMessage('Settings saved successfully!');
-            setTimeout(() => setMessage(''), 3000);
+            useNotificationStore.getState().addNotification({
+                type: 'success',
+                title: 'Settings Saved',
+                message: 'All configuration changes have been synced successfully.'
+            });
         } catch (err) {
-            console.error("Error saving settings:", err);
-            setMessage('Failed to save settings.');
+            useNotificationStore.getState().addNotification({
+                type: 'error',
+                title: 'Save Failed',
+                message: 'Critical error while saving settings to cloud.',
+                persistent: true
+            });
         } finally {
             setSaving(false);
         }
@@ -520,8 +754,12 @@ export default function Settings() {
                 setMessage(`${selectedBranch.name} is now ${tempStatusToggle ? 'OPEN' : 'CLOSED'}`);
                 setTimeout(() => setMessage(''), 3000);
             } catch (err) {
-                console.error("Error toggling branch status:", err);
-                setMessage('Failed to update branch status.');
+                useNotificationStore.getState().addNotification({
+                    type: 'error',
+                    title: 'Status Update Failed',
+                    message: 'Could not update branch operational status.',
+                    persistent: true
+                });
             } finally {
                 setSaving(false);
             }
@@ -540,8 +778,12 @@ export default function Settings() {
                 setMessage(`Restaurant is now ${tempStatusToggle ? 'OPEN' : 'CLOSED'}`);
                 setTimeout(() => setMessage(''), 3000);
             } catch (err) {
-                console.error("Error toggling status:", err);
-                setMessage('Failed to update status.');
+                useNotificationStore.getState().addNotification({
+                    type: 'error',
+                    title: 'Global Status Failed',
+                    message: 'Could not update restaurant operational status.',
+                    persistent: true
+                });
             } finally {
                 setSaving(false);
             }
@@ -592,8 +834,22 @@ export default function Settings() {
             };
             setSettings(updatedSettings);
 
-            // 3. Save to Firestore
-            await setDoc(doc(db, 'settings', 'restaurant'), updatedSettings, { merge: true });
+            // 3. Save to Firestore (Branch Specific or Global)
+            if (activeBranchId && activeBranchId !== 'all') {
+                const branchRef = doc(db, 'branches', activeBranchId);
+                await setDoc(branchRef, { 
+                    businessDate: targetNextDate,
+                    updatedAt: serverTimestamp()
+                }, { merge: true });
+                
+                // Update local branches list
+                setBranches(prev => prev.map(b => b.id === activeBranchId ? { ...b, businessDate: targetNextDate } : b));
+            } else {
+                await setDoc(doc(db, 'settings', 'restaurant'), {
+                    businessDate: targetNextDate,
+                    updatedAt: serverTimestamp()
+                }, { merge: true });
+            }
 
             // 4. Sync local storage
             localStorage.setItem(SETTINGS_LS_KEY, JSON.stringify(updatedSettings));
@@ -602,7 +858,7 @@ export default function Settings() {
             setTimeout(() => setMessage(''), 5000);
             setShowBusinessDateModal(false);
         } catch (err: any) {
-            console.error("Error updating business date:", err);
+            useNotificationStore.getState().addNotification({ title: 'Error', message: 'Error updating business date.', type: 'error' });
             setMessage(`❌ Error: ${err.message || 'Operation failed'}`);
         } finally {
             setIsResetting(false);
@@ -629,7 +885,7 @@ export default function Settings() {
             setTimeout(() => setMessage(''), 5000);
             setShowBusinessDateModal(false);
         } catch (err: any) {
-            console.error("Error generating report:", err);
+            useNotificationStore.getState().addNotification({ title: 'Error', message: 'Error generating report.', type: 'error' });
             setMessage(`❌ Error: ${err.message || 'Operation failed'}`);
         } finally {
             setIsResetting(false);
@@ -1345,7 +1601,81 @@ export default function Settings() {
                         </div>
                     </div>
 
-                    {/* Dine-in Settings */}
+                    {/* Cloud Order Sync & Maintenance */}
+                <div className="bg-surface border border-border-subtle rounded-[1.5rem] md:rounded-[2.5rem] p-5 md:p-8 shadow-2xl relative overflow-hidden flex flex-col h-full">
+                    <div className="absolute top-0 right-0 p-4 opacity-5 pointer-events-none group-hover:opacity-10 transition-opacity">
+                        <Cloud className="size-32" />
+                    </div>
+                    <div className="flex items-center justify-between mb-6 pb-4 border-b border-border-subtle">
+                        <div className="flex items-center gap-3">
+                            <Cloud className="text-primary size-6" />
+                            <h2 className="text-lg md:text-xl font-black text-text-main uppercase tracking-tight">Cloud Data Sync</h2>
+                        </div>
+                        <div className="flex items-center gap-3 bg-surface-light px-4 py-2 rounded-2xl border border-border-subtle">
+                         <span className="text-[10px] font-black text-text-muted uppercase tracking-widest">Auto Sync</span>
+                         <label className="relative inline-flex items-center cursor-pointer">
+                            <input
+                                type="checkbox"
+                                checked={autoSync}
+                                onChange={(e) => setAutoSync(e.target.checked)}
+                                className="sr-only peer"
+                            />
+                            <div className="w-10 h-5.5 bg-gray-300 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-4.5 after:w-4.5 after:transition-all peer-checked:bg-primary"></div>
+                         </label>
+                        </div>
+                    </div>
+
+                    <div className="space-y-4 flex-1">
+                        <p className="text-[10px] text-text-muted font-medium uppercase tracking-wide leading-relaxed">
+                            Bridge the gap between Cloud and Local Server. Use these tools if website orders are missing from the POS.
+                        </p>
+
+                        <div className="grid grid-cols-1 gap-3 pt-2">
+                            <button
+                                onClick={() => handleCloudToLocalManualSync(1)}
+                                disabled={isSyncing || !isServerOnline}
+                                className="w-full flex items-center justify-between p-4 bg-surface-light border border-border-subtle rounded-2xl hover:border-primary/50 transition-all group/sync active:scale-95 disabled:opacity-50 disabled:grayscale"
+                            >
+                                <div className="flex items-center gap-3">
+                                    <div className="p-2 rounded-xl bg-primary/10 text-primary group-hover/sync:bg-primary group-hover/sync:text-white transition-colors">
+                                        <Calendar size={16} />
+                                    </div>
+                                    <div className="text-left">
+                                        <div className="text-[10px] font-black text-text-main uppercase tracking-widest">Sync Today</div>
+                                        <div className="text-[8px] text-text-muted font-bold uppercase tracking-tighter">Import all orders from today</div>
+                                    </div>
+                                </div>
+                                {isSyncing ? <Loader2 size={16} className="animate-spin text-primary" /> : <RefreshCw size={14} className="text-text-muted group-hover/sync:rotate-180 transition-transform duration-500" />}
+                            </button>
+
+                            <button
+                                onClick={() => handleCloudToLocalManualSync(7)}
+                                disabled={isSyncing || !isServerOnline}
+                                className="w-full flex items-center justify-between p-4 bg-surface-light border border-border-subtle rounded-2xl hover:border-primary/50 transition-all group/sync active:scale-95 disabled:opacity-50 disabled:grayscale"
+                            >
+                                <div className="flex items-center gap-3">
+                                    <div className="p-2 rounded-xl bg-orange-500/10 text-orange-500 group-hover/sync:bg-orange-500 group-hover/sync:text-white transition-colors">
+                                        <HistoryIcon size={16} />
+                                    </div>
+                                    <div className="text-left">
+                                        <div className="text-[10px] font-black text-text-main uppercase tracking-widest">Full Backfill (7 Days)</div>
+                                        <div className="text-[8px] text-text-muted font-bold uppercase tracking-tighter">Sync missing historical data</div>
+                                    </div>
+                                </div>
+                                {isSyncing ? <Loader2 size={16} className="animate-spin text-orange-500" /> : <RefreshCw size={14} className="text-text-muted group-hover/sync:rotate-180 transition-transform duration-500" />}
+                            </button>
+                        </div>
+                    </div>
+                    
+                    <div className="mt-6 pt-4 border-t border-border-subtle">
+                        <div className="flex items-center gap-2 text-[9px] font-black uppercase text-primary/60">
+                            <Signal size={10} />
+                            {isServerOnline ? 'Local Server Connected' : 'Local Server Offline'}
+                        </div>
+                    </div>
+                </div>
+
+                {/* Mode Management Card */}
                     <div className="p-4 bg-surface-light rounded-2xl border border-border-subtle space-y-4">
                         <div className="flex items-center justify-between">
                             <span className="text-sm font-black text-text-main uppercase tracking-wide">Dine-in (Table)</span>
@@ -1606,17 +1936,7 @@ export default function Settings() {
                                     isActive={false} // Only relevant if 'all' is selected, otherwise we hide dashboard
                                     onReset={() => {
                                         if (confirm(`Are you sure you want to reset the counter for ${branch.name}?`)) {
-                                            const counterRef = doc(db, 'branch_counters', branch.id);
-                                            setDoc(counterRef, { 
-                                                lastOrderNumber: 0, 
-                                                lastResetAt: serverTimestamp(),
-                                                updatedAt: serverTimestamp()
-                                            }, { merge: true }).then(() => {
-                                                setMessage(`${branch.name} counter reset!`);
-                                                setTimeout(() => setMessage(''), 3000);
-                                                // Trigger local state update if it's the active one
-                                                if (activeBranchId === branch.id) setCurrentCounter(0);
-                                            });
+                                            handleResetCounterFor(branch.id, branch.name);
                                         }
                                     }}
                                 />
@@ -1646,58 +1966,59 @@ export default function Settings() {
                 )}
             </div>
 
-            {/* Operation Date - Hide in Branch Mode */}
-            {!selectedBranch && (
-                <div className="bg-surface border border-border-subtle rounded-[1.5rem] md:rounded-[2.5rem] p-5 md:p-8 shadow-2xl">
-                    <div className="flex items-center gap-3 mb-6 pb-4 border-b border-border-subtle">
-                        <Calendar className="text-primary size-6" />
-                        <h2 className="text-lg md:text-xl font-black text-text-main uppercase tracking-tight">Operation Date</h2>
-                    </div>
-
-                    <div className="mt-6 p-6 bg-primary/5 rounded-2xl border border-primary/20 flex flex-col md:flex-row items-center justify-between gap-6">
-                        <div className="flex-1 space-y-2">
-                            <h3 className="text-primary font-black uppercase text-xs tracking-widest flex items-center gap-2">
-                                <Calendar className="size-4" />
-                                Official Business Date
-                            </h3>
-                            <p className="text-[10px] text-text-muted font-medium uppercase tracking-wide leading-relaxed">
-                                All orders placed will be tagged with this date for accounting. <span className="text-primary font-black">Change this daily</span> before starting operations.
-                            </p>
-                        </div>
-                        <div className="w-full md:w-auto flex flex-col md:flex-row items-center gap-4">
-                            <div className="px-6 py-4 bg-surface-lighter border-2 border-border-subtle rounded-2xl flex items-center gap-3 shadow-inner">
-                                <Calendar className="size-5 text-primary" />
-                                <div className="flex flex-col">
-                                    <span className="text-[8px] font-black text-text-muted uppercase">ACTIVE BUSINESS DATE</span>
-                                    <span className="text-sm font-black text-text-main">{settings.businessDate}</span>
-                                </div>
-                            </div>
-
-                            <button
-                                onClick={() => setShowBusinessDateModal(true)}
-                                className="w-full md:w-auto px-8 py-4 bg-primary text-black font-black uppercase tracking-widest rounded-2xl hover:scale-[1.02] active:scale-95 transition-all shadow-xl shadow-primary/30 cursor-pointer flex items-center justify-center gap-3 group relative overflow-hidden"
-                            >
-                                <Calendar className="size-5 group-hover:rotate-12 transition-transform" />
-                                <div className="flex flex-col items-start leading-none text-left">
-                                    <span className="text-[11px] font-black uppercase tracking-tighter">
-                                        Update Date & Sync
-                                    </span>
-                                    <span className="text-[8px] opacity-70 font-bold uppercase">Generate Shift Report</span>
-                                </div>
-                            </button>
-                        </div>
-                    </div>
-
-                    <BusinessDateModal
-                        isOpen={showBusinessDateModal}
-                        onClose={() => setShowBusinessDateModal(false)}
-                        onConfirm={updateBusinessDateAndReport}
-                        onGenerateOnly={handleGenerateReportOnly}
-                        isLoading={isResetting}
-                        currentDate={settings.businessDate}
-                    />
+            {/* Operation Date Settings */}
+            <div className="bg-surface border border-border-subtle rounded-[1.5rem] md:rounded-[2.5rem] p-5 md:p-8 shadow-2xl">
+                <div className="flex items-center gap-3 mb-6 pb-4 border-b border-border-subtle">
+                    <Calendar className="text-primary size-6" />
+                    <h2 className="text-lg md:text-xl font-black text-text-main uppercase tracking-tight">Operation Date</h2>
                 </div>
-            )}
+
+                <div className="mt-6 p-6 bg-primary/5 rounded-2xl border border-primary/20 flex flex-col md:flex-row items-center justify-between gap-6">
+                    <div className="flex-1 space-y-2">
+                        <h3 className="text-primary font-black uppercase text-xs tracking-widest flex items-center gap-2">
+                            <Calendar className="size-4" />
+                            Official Business Date
+                        </h3>
+                        <p className="text-[10px] text-text-muted font-medium uppercase tracking-wide leading-relaxed">
+                            All orders placed will be tagged with this date for accounting. <span className="text-primary font-black">Change this daily</span> before starting operations.
+                        </p>
+                    </div>
+                    <div className="w-full md:w-auto flex flex-col md:flex-row items-center gap-4">
+                        <div className="px-6 py-4 bg-surface-lighter border-2 border-border-subtle rounded-2xl flex items-center gap-3 shadow-inner">
+                            <Calendar className="size-5 text-primary" />
+                            <div className="flex flex-col">
+                                <span className="text-[8px] font-black text-text-muted uppercase">ACTIVE BUSINESS DATE</span>
+                                <span className="text-sm font-black text-text-main">{settings.businessDate}</span>
+                            </div>
+                        </div>
+
+                        <button
+                            onClick={() => setShowBusinessDateModal(true)}
+                            className="w-full md:w-auto px-8 py-4 bg-primary text-black font-black uppercase tracking-widest rounded-2xl hover:scale-[1.02] active:scale-95 transition-all shadow-xl shadow-primary/30 cursor-pointer flex items-center justify-center gap-3 group relative overflow-hidden"
+                        >
+                            <Calendar className="size-5 group-hover:rotate-12 transition-transform" />
+                            <div className="flex flex-col items-start leading-none text-left">
+                                <span className="text-[11px] font-black uppercase tracking-tighter">
+                                    Update Date & Sync
+                                </span>
+                                <span className="text-[8px] opacity-70 font-bold uppercase">Generate Shift Report</span>
+                            </div>
+                        </button>
+                    </div>
+                </div>
+
+                {/* Render Modal */}
+                <BusinessDateModal
+                    isOpen={showBusinessDateModal}
+                    isLoading={isResetting}
+                    onClose={() => setShowBusinessDateModal(false)}
+                    onConfirm={updateBusinessDateAndReport}
+                    onGenerateOnly={handleGenerateReportOnly}
+                    currentDate={settings.businessDate}
+                    branchId={activeBranchId && activeBranchId !== 'all' ? activeBranchId : undefined}
+                    branchName={selectedBranch ? selectedBranch.name : 'Global'}
+                />
+            </div>
 
             {/* Protocols */}
             {selectedBranch ? (
@@ -1883,10 +2204,10 @@ export default function Settings() {
             <ResetCounterModal
                 isOpen={showCounterResetConfirm}
                 onClose={() => setShowCounterResetConfirm(false)}
-                onConfirm={handleResetCounter}
+                onConfirm={() => handleResetCounterFor()}
                 isLoading={isResetting}
                 currentCount={currentCounter}
-                branchName={activeBranchName as string}
+                branchName={selectedBranch?.name || 'Global'}
             />
         </div>
     );

@@ -2,6 +2,7 @@
  * 🔒 Simple Encryption for IP Discovery
  * This protects the IP address and sensitive local settings in Firestore.
  */
+import { useNotificationStore } from '../store/useNotificationStore';
 
 // Not a secret key, but enough to obfuscate the IP from casual viewing.
 const IP_KEY = 'hafizsons_pos_legacy_2026';
@@ -21,7 +22,12 @@ export const encryptString = (text: string): string => {
         
         return btoa(String.fromCharCode(...encrypted));
     } catch (e) {
-        console.error("Encryption Failed:", e);
+        useNotificationStore.getState().addNotification({
+            title: 'Security Error',
+            message: 'Encryption failed. Data may be compromised or format is invalid.',
+            type: 'error',
+            persistent: false
+        });
         return text;
     }
 };
@@ -45,7 +51,12 @@ export const decryptString = (encoded: string): string => {
         
         return new TextDecoder().decode(decrypted);
     } catch (e) {
-        console.error("Decryption Failed:", e);
+        useNotificationStore.getState().addNotification({
+            title: 'Security Error',
+            message: 'Decryption failed. Data may be corrupted.',
+            type: 'error',
+            persistent: false
+        });
         return encoded;
     }
 };
@@ -60,7 +71,12 @@ export const localVault = {
             const data = localStorage.getItem(key);
             return data ? JSON.parse(data) : null;
         } catch (e) {
-            console.error(`Error reading ${key} from storage:`, e);
+            useNotificationStore.getState().addNotification({
+                title: 'Storage Error',
+                message: `Failed to read ${key} from local storage.`,
+                type: 'error',
+                persistent: false
+            });
             return null;
         }
     },
@@ -69,7 +85,12 @@ export const localVault = {
             localStorage.setItem(key, JSON.stringify(value));
             return true;
         } catch (e) {
-            console.error(`Error saving ${key} to storage:`, e);
+            useNotificationStore.getState().addNotification({
+                title: 'Storage Error',
+                message: `Failed to save ${key} to local storage.`,
+                type: 'error',
+                persistent: false
+            });
             return false;
         }
     },

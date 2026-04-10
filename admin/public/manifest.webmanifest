@@ -1,0 +1,21 @@
+{
+  "name": "Tech Dine Admin",
+  "short_name": "TechDine",
+  "description": "Tech dine powered by Flowsaas - Admin Panel",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#0A0A0A",
+  "theme_color": "#D4AF37",
+  "icons": [
+    {
+      "src": "pwa-192x192.webp",
+      "sizes": "192x192",
+      "type": "image/webp"
+    },
+    {
+      "src": "pwa-512x512.webp",
+      "sizes": "512x512",
+      "type": "image/webp"
+    }
+  ]
+}

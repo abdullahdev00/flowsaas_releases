@@ -1,6 +1,6 @@
 import React from 'react';
 import { useConfig } from '../../context/ConfigContext';
-import { X, Utensils, ShoppingBag, Bike, Smartphone, Usb, RefreshCw, Printer as PrinterIcon, Plus, Trash2, Wifi } from 'lucide-react';
+import { X, Utensils, ShoppingBag, Bike, Smartphone, Usb, RefreshCw, Printer as PrinterIcon, Plus, Trash2, Wifi, ClipboardList } from 'lucide-react';
 
 export interface PrintSettings {
     receipt: {
@@ -49,6 +49,10 @@ export const PrintSettingsModal: React.FC<PrintSettingsModalProps> = ({
     const [availableUsbPrinters, setAvailableUsbPrinters] = React.useState<any[]>([]);
     const [isAddingPrinter, setIsAddingPrinter] = React.useState(false);
     const [newPrinter, setNewPrinter] = React.useState<Partial<TerminalPrinter>>({ type: 'usb', role: 'customer', name: '' });
+
+    const [autoPrintKOT, setAutoPrintKOT] = React.useState(() => {
+        return localStorage.getItem('orders_auto_print_kot') === 'true';
+    });
 
     React.useEffect(() => {
         setLocalSettings(settings);
@@ -140,7 +144,39 @@ export const PrintSettingsModal: React.FC<PrintSettingsModalProps> = ({
                     </button>
                 </div>
 
-                <div className="p-8 pt-6 space-y-8 max-h-[60vh] overflow-y-auto no-scrollbar">
+                <div className="p-8 pt-6 space-y-8 max-h-[70vh] overflow-y-auto no-scrollbar">
+                    {/* Printer Automation */}
+                    <div className="space-y-6">
+                        <div>
+                            <div className="flex items-center gap-2 mb-4">
+                                <span className="size-1.5 bg-yellow-500 rounded-full animate-pulse"></span>
+                                <p className="text-[11px] text-text-main font-black uppercase tracking-[0.2em]">Order Automation</p>
+                            </div>
+                            <div className="flex items-center justify-between p-4 bg-surface-light border border-border-subtle rounded-2xl">
+                                <div className="flex items-center gap-3">
+                                    <ClipboardList className={`w-[18px] h-[18px] ${autoPrintKOT ? 'text-primary' : 'text-text-muted'}`} />
+                                    <div className="flex flex-col">
+                                        <span className="text-[10px] font-black text-text-muted uppercase tracking-widest">Auto-Print KOT</span>
+                                        <span className="text-[7px] text-text-muted/60 uppercase font-bold tracking-widest leading-none mt-1">Automatically print upon order arrival</span>
+                                    </div>
+                                </div>
+                                <label className="relative inline-flex items-center cursor-pointer">
+                                    <input
+                                        type="checkbox"
+                                        checked={autoPrintKOT}
+                                        onChange={(e) => {
+                                            const val = e.target.checked;
+                                            setAutoPrintKOT(val);
+                                            localStorage.setItem('orders_auto_print_kot', String(val));
+                                        }}
+                                        className="sr-only peer"
+                                    />
+                                    <div className="w-9 h-5 bg-surface-lighter rounded-full peer peer-checked:after:translate-x-full after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-yellow-500 border border-border-subtle"></div>
+                                </label>
+                            </div>
+                        </div>
+                    </div>
+
                     {/* Customer Receipt Section */}
                     <div>
                         <div className="flex items-center gap-2 mb-4">

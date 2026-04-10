@@ -1,7 +1,9 @@
 {
   "name": "admin",
   "private": true,
-  "version": "4.2.0",
+  "version": "5.0.0",
+  "description": "Tech Dine - Powered by FlowSaas",
+  "author": "FlowSaas",
   "type": "module",
   "main": "electron-main.cjs",
   "scripts": {
@@ -62,7 +64,6 @@
     "concurrently": "^9.2.1",
     "electron": "^40.8.0",
     "electron-builder": "^26.8.1",
-    "electron-rebuild": "^3.2.9",
     "eslint": "^9.39.1",
     "eslint-plugin-react-hooks": "^7.0.1",
     "eslint-plugin-react-refresh": "^0.4.24",
@@ -77,8 +78,8 @@
     "workbox-window": "^7.4.0"
   },
   "build": {
-    "appId": "com.hafizsons.pos",
-    "productName": "Hafizsons POS",
+    "appId": "com.techdine.pos",
+    "productName": "Tech Dine",
     "directories": {
       "output": "dist-electron"
     },
@@ -89,10 +90,12 @@
       ".env",
       ".env2",
       "package.json",
+      "local-server/**/*",
       "node_modules/**/*"
     ],
     "win": {
-      "target": "nsis"
+      "target": "nsis",
+      "icon": "public/logo.png"
     }
   }
 }

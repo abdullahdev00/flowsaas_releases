@@ -73,4 +73,5 @@ export interface Branch {
     // Data Protocol Settings
     isLocalFirst?: boolean;
     autoDiscover?: boolean;
+    businessDate?: string;
 }

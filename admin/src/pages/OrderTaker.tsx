@@ -121,6 +121,7 @@ export default function OrderTaker() {
     const sync = useOrderStore(state => state.sync);
     const unsync = useOrderStore(state => state.unsync);
     const currentResetTimestamp = useOrderStore(state => state.currentResetTimestamp);
+    const localResetTimestamp = useOrderStore(state => state.localResetTimestamp);
 
     const [showActiveOrdersModal, setShowActiveOrdersModal] = useState(false);
     const [editingOrderId, setEditingOrderId] = useState<string | null>(null);
@@ -268,7 +269,7 @@ export default function OrderTaker() {
                 if (snap.exists()) {
                     setSelectedCustomer({ id: snap.id, ...snap.data() } as Customer);
                 }
-            }).catch(err => console.error("Error fetching customer during edit:", err));
+            }).catch(_err => addNotification({ title: 'Error', message: 'Error fetching customer during edit.', type: 'error' }));
         } else {
             setSelectedCustomer(null);
         }
@@ -409,7 +410,7 @@ export default function OrderTaker() {
     const playReadySound = useCallback(() => {
         if (!configRef.current.readyNotifications) return;
         const audio = new Audio('https://assets.mixkit.co/active_storage/sfx/2869/2869-preview.mp3');
-        audio.play().catch(e => console.log('Audio playback blocked:', e));
+        audio.play().catch(() => {});
     }, []);
 
     const menuItems = useMemo(() => {
@@ -597,6 +598,16 @@ export default function OrderTaker() {
         return () => unsyncMenu('order-taker');
     }, [syncMenu, unsyncMenu, activeBranchId]);
 
+    // Clear cart when branch changes to prevent cross-branch ordering or "All Branches" data contamination
+    useEffect(() => {
+        if (cart.length > 0) {
+            setCart([]);
+            setTableNumber('');
+            setSelectedCustomer(null);
+            setFormData({ fullName: '', phoneNumber: '', whatsappNumber: '', address: '' });
+        }
+    }, [activeBranchId]);
+
     useEffect(() => {
         const handleOnline = () => {
             addNotification({
@@ -656,7 +667,7 @@ export default function OrderTaker() {
                     setAssignToMe(mergedConfig.defaultAssignToMe);
                 }
             } catch (e) {
-                console.error("Config Initialization Error:", e);
+                addNotification({ title: 'Config Error', message: 'Failed to initialize config.', type: 'error' });
             }
         }
     }, []);
@@ -752,12 +763,12 @@ export default function OrderTaker() {
                 // We pass the updated state (paid) and the previous state (order)
 
             } catch (aErr) {
-                console.error("Analytics update failed during settlement:", aErr);
+                addNotification({ title: 'Analytics Error', message: 'Failed to update analytics during settlement.', type: 'error' });
             }
 
             addNotification({ title: 'Payment Settled', message: `${amount.toLocaleString()} received.`, type: 'success' });
         } catch (error) {
-            console.error("Settlement failed:", error);
+            // Settlement failed
             addNotification({ title: 'Error', message: 'Failed to settle payment.', type: 'error' });
         }
     }, [activeOrders, user, name, addNotification]);
@@ -981,8 +992,7 @@ export default function OrderTaker() {
             setAllCustomers(res);
             setSearchCache(p => ({ ...p, [q]: res }));
             setShowCustomerSearch(true);
-        } catch (error) {
-            console.error(error);
+            addNotification({ title: 'Search Failed', message: 'Failed to search customers. Please check your connection.', type: 'error' });
         } finally {
             setIsCustomerLoading(false);
         }
@@ -1028,6 +1038,17 @@ export default function OrderTaker() {
     }, [configuringDeal, getCartItemKey, addNotification]);
 
     const addToCart = useCallback((item: MenuItem, variant?: Variant, flavor?: Flavor, quantity: number = 1) => {
+        // Enforce branch selection: Cannot add items if "All" branch is selected
+        if (!activeBranchId || activeBranchId === 'all') {
+            setAlertModal({
+                isOpen: true,
+                title: 'Branch Required',
+                message: 'Please select a specific branch from the header before adding items to the cart. "All Branches" is for viewing only.',
+                type: 'warning'
+            });
+            return;
+        }
+
         // 1. Initial Customizable Click (If not already in customization mode)
         if (item.isCustomizable && !customizingItem) {
             setCustomizingItem({
@@ -1285,7 +1306,7 @@ export default function OrderTaker() {
             setTimeout(() => setCustomerActionStatus('idle'), 3000);
             setSearchCache({});
         } catch (e) {
-            console.error(e);
+            addNotification({ title: 'Error', message: 'Failed to create customer.', type: 'error' });
             setCustomerActionStatus('error');
             setTimeout(() => setCustomerActionStatus('idle'), 3000);
         } finally {
@@ -1360,7 +1381,7 @@ export default function OrderTaker() {
             setTimeout(() => setCustomerActionStatus('idle'), 3000);
             setSearchCache({});
         } catch (e) {
-            console.error(e);
+            addNotification({ title: 'Error', message: 'Failed to update customer.', type: 'error' });
             setCustomerActionStatus('error');
             setTimeout(() => setCustomerActionStatus('idle'), 3000);
         } finally {
@@ -1370,6 +1391,17 @@ export default function OrderTaker() {
 
     const handlePlaceOrder = useCallback(async (confirmedStaff?: any, skipShopCheck = false) => {
         if (cart.length === 0) return;
+
+        // Enforce branch selection: Cannot place order if "All" branch is selected
+        if (!activeBranchId || activeBranchId === 'all') {
+            setAlertModal({
+                isOpen: true,
+                title: 'Branch Required',
+                message: 'Please select a specific branch from the header before placing an order.',
+                type: 'warning'
+            });
+            return;
+        }
 
         // Shop Status Check: Block non-superadmins if shop is closed
         if (!settings?.isOpen && !skipShopCheck) {
@@ -1386,8 +1418,7 @@ export default function OrderTaker() {
                 return;
             }
         }
-        const startTime = performance.now();
-        console.log("%c🛡️ [Safe-Hybrid Mode] Starting Order Process...", "color: #3b82f6; font-weight: bold;");
+        // const startTime = performance.now();
 
         if (orderType === 'dine_in' && stationConfig.requireTableForDineIn && tables.length > 0 && !tableNumber) { setAlertModal({ isOpen: true, title: 'Table Required', message: "Enter Table Number" }); return; }
         if (orderType === 'delivery' && !formData.address) { setAlertModal({ isOpen: true, title: 'Address Required', message: "Enter Address" }); return; }
@@ -1438,47 +1469,56 @@ export default function OrderTaker() {
             const finalPhone = selectedCustomer ? selectedCustomer.phoneNumber : (formData.phoneNumber || '0000000000');
             const finalWhatsapp = selectedCustomer ? selectedCustomer.whatsappNumber : (formData.whatsappNumber || '0000000000');
 
-            // SECURITY: Get REAL number (Local or Cloud)
-            const getFinalNumber = async () => {
-                const sId = stationConfig.stationId || 'S0';
+            // 🔢 Get Order Number (Local or Cloud)
+            const getFinalNumber = async (): Promise<string> => {
+                const sId = stationConfig?.stationId || 'POS';
+                const branchIdForLocal = (activeBranchId && activeBranchId !== 'all') ? activeBranchId : 'default';
 
-                // If Local First Mode is active, fetch from Local Server Counter
-                if (isLocalFirst && isServerOnline) {
-                    try {
-                        const res = await fetch(`http://${localServerIp}:3001/api/orders/next-number`);
-                        const data = await res.json();
-                        if (data.success) return data.orderNumber;
-                    } catch (err) {
-                        console.error("Local Counter Fetch Failed:", err);
+                // Helper to try fetching from PouchDB Local Server
+                const tryLocalServer = async () => {
+                    if (isServerOnline && localServerIp) {
+                        try {
+                            const res = await fetch(`http://${localServerIp}:3001/api/orders/next-number?branchId=${branchIdForLocal}`);
+                            if (res.ok) {
+                                const data = await res.json();
+                                if (data.success) return String(data.orderNumber);
+                            }
+                        } catch (_err) {
+                            addNotification({ title: 'Local Server Error', message: 'Failed to fetch the next order number from local server.', type: 'warning' });
+                        }
                     }
+                    return null;
+                };
+
+                // Fallback to localStorage if everything else fails
+                const tryLocalStorage = () => {
+                    const localKey = `pos_local_counter_${branchIdForLocal}`;
+                    const nextVal = (parseInt(localStorage.getItem(localKey) || '0')) + 1;
+                    localStorage.setItem(localKey, nextVal.toString());
+                    return `${sId}-${nextVal}`;
+                };
+
+                // Scenario 1: Local First Mode -> Local Server is primary
+                if (isLocalFirst) {
+                    const localNum = await tryLocalServer();
+                    if (localNum) return localNum;
+                    // If local server fails while in local first mode:
+                    if (!navigator.onLine) return tryLocalStorage();
                 }
 
-                if (!navigator.onLine) {
-                    const localCount = parseInt(localStorage.getItem('pos_local_counter') || '0') + 1;
-                    localStorage.setItem('pos_local_counter', localCount.toString());
-                    return `${sId}-${localCount}`;
+                // Scenario 2: Cloud Mode but Offline -> Prefer Local Server, then LocalStorage
+                if (!navigator.onLine && !isLocalFirst) {
+                    const localNum = await tryLocalServer();
+                    if (localNum) return localNum;
+                    return tryLocalStorage();
                 }
+
+                // Scenario 3: Regular Cloud (Firebase) with Atomic Transaction
                 try {
-                    // Use branch-specific counter if branchId is available
                     const counterPath = activeBranchId && activeBranchId !== 'all' 
                         ? ['branch_counters', activeBranchId] 
                         : ['settings', 'counters'];
                     
-
-                    if (isLocalFirst && isServerOnline) {
-                        try {
-                            const params = new URLSearchParams();
-                            if (activeBranchId && activeBranchId !== 'all') {
-                                params.append('branchId', activeBranchId);
-                            }
-                            const res = await fetch(`http://${localServerIp}:3001/api/orders/next-number?${params.toString()}`);
-                            if (res.ok) {
-                                const data = await res.json();
-                                return data.nextNumber.toString();
-                            }
-                        } catch { }
-                    }
-
                     const counterRef = doc(db, counterPath[0], counterPath[1]);
                     
                     return await runTransaction(db, async (t) => {
@@ -1489,18 +1529,17 @@ export default function OrderTaker() {
                         }
                         t.set(counterRef, { 
                             lastOrderNumber: n,
+                            lastResetAt: snap.exists() ? snap.data().lastResetAt : serverTimestamp(),
                             updatedAt: serverTimestamp() 
                         }, { merge: true });
                         return n.toString();
                     });
-                } catch (err) {
-                    console.error("Counter Transaction Failed:", err);
-                    const branchIdForLocal = (activeBranchId && activeBranchId !== 'all') ? activeBranchId : 'global';
-                    const localKey = `pos_local_counter_${branchIdForLocal}`;
-                    const localCount = parseInt(localStorage.getItem(localKey) || '0') + 1;
-                    localStorage.setItem(localKey, localCount.toString());
-                    const sId = stationId || 'POS';
-                    return `${sId}-${localCount}`;
+                } catch (_err) {
+                    addNotification({ title: 'Cloud Sync Issue', message: 'Cloud counter failed. Falling back to local server for order numbering.', type: 'warning' });
+                    const localNum = await tryLocalServer();
+                    if (localNum) return localNum;
+                    
+                    return tryLocalStorage();
                 }
             };
 
@@ -1565,7 +1604,24 @@ export default function OrderTaker() {
                 },
                 paymentStatus: isPaid ? 'paid' : (paymentMethod === 'ledger' ? 'ledger' : (isPartial && partialAmounts.ledger > 0 ? 'partial_ledger' : 'unpaid')),
                 paymentTiming: originalOrder?.paymentTiming || 'after',
-                sessionStartDate: currentResetTimestamp || null,
+                sessionStartDate: (function() {
+                    const globalTs = currentResetTimestamp;
+                    const localTs = localResetTimestamp;
+                    const getTsMillis = (o: any) => {
+                        if (!o) return 0;
+                        if (o.toMillis) return o.toMillis();
+                        if (o.seconds) return o.seconds * 1000;
+                        if (typeof o === 'string') return new Date(o).getTime();
+                        return new Date(o).getTime() || 0;
+                    };
+                    const gMillis = getTsMillis(globalTs);
+                    const lMillis = getTsMillis(localTs);
+                    
+                    if (gMillis > 0 && lMillis > 0) {
+                        return gMillis < lMillis ? globalTs : localTs;
+                    }
+                    return globalTs || localTs || null;
+                })(),
                 createdAt: editingOrderId ? originalOrder?.createdAt : serverTimestamp(),
                 paymentMethod: isPartial ? 'split' : paymentMethod,
                 paymentSplits: isPartial ? partialAmounts : null,
@@ -1617,9 +1673,12 @@ export default function OrderTaker() {
                     status: editingOrderId && originalOrder ? (tempStatus || originalOrder.status) : (settings?.orderVerification?.staff ? 'verifying' : 'pending'),
                     source: 'local_pos',
                     processedBy: staff,
-                    isProvisional: true, // Mark as local/offline
+                    isProvisional: String(confirmedNumber).includes('-'),
+                    sessionStartDate: baseOrderData.sessionStartDate 
+                        ? (typeof baseOrderData.sessionStartDate === 'string' ? baseOrderData.sessionStartDate : ((baseOrderData.sessionStartDate as any).toDate?.()?.toISOString() || new Date(((baseOrderData.sessionStartDate as any).seconds || Date.now() / 1000) * 1000).toISOString()))
+                        : new Date().toISOString(),
                     createdAt: editingOrderId && originalOrder && originalOrder.createdAt 
-                        ? (typeof originalOrder.createdAt === 'string' ? originalOrder.createdAt : (originalOrder.createdAt.toDate ? originalOrder.createdAt.toDate().toISOString() : new Date((originalOrder.createdAt.seconds || Date.now() / 1000) * 1000).toISOString()))
+                        ? (typeof originalOrder.createdAt === 'string' ? originalOrder.createdAt : ((originalOrder.createdAt as any).toDate?.()?.toISOString() || new Date(((originalOrder.createdAt as any).seconds || Date.now() / 1000) * 1000).toISOString()))
                         : new Date().toISOString(),
                     updatedAt: new Date().toISOString(),
                     timeline: editingOrderId && originalOrder
@@ -1657,7 +1716,7 @@ export default function OrderTaker() {
                         });
                         return true;
                     } catch (fallbackErr) {
-                        console.error("❌ Browser Storage fallback failed:", fallbackErr);
+                        addNotification({ title: 'Storage Failure', message: 'Critical: Could not save order to browser storage fallback.', type: 'error', persistent: true });
                         return false;
                     }
                 };
@@ -1666,7 +1725,6 @@ export default function OrderTaker() {
 
                 if (isServerOnline && localServerIp) {
                     try {
-                        console.log("%c📡 [Local First] Sending Order to PouchDB...", "color: #10b981; font-weight: bold;");
                         const response = await fetch(`http://${localServerIp}:3001/api/orders`, {
                             method: 'POST',
                             headers: { 'Content-Type': 'application/json' },
@@ -1683,13 +1741,13 @@ export default function OrderTaker() {
                         } else {
                             throw new Error("Server response not OK");
                         }
-                    } catch (err) {
-                        console.error("❌ Local Server unreachable, trying browser storage:", err);
+                    } catch (_err) {
+                        addNotification({ title: 'Server Unreachable', message: 'Local server is down. Saving order to browser storage...', type: 'warning' });
                         savedLocally = await tryBrowserFallback();
                     }
                 } else {
                     // IP not provided or explicitly offline
-                    console.warn("⚠️ Local Server IP not set or offline, trying browser storage...");
+                    addNotification({ title: 'Server Offline', message: 'Local server IP missing or offline. Saving to browser storage...', type: 'warning' });
                     savedLocally = await tryBrowserFallback();
                 }
 
@@ -1737,14 +1795,14 @@ export default function OrderTaker() {
                     if (ledgerDiff !== 0) {
                         updateDoc(doc(db, 'users', newUid), {
                             ledgerBalance: increment(ledgerDiff)
-                        }).catch(err => console.error("[Ledger Sync] Error:", err));
+                        }).catch(() => addNotification({ title: 'Ledger Update Failed', message: 'Failed to sync ledger balance for the customer.', type: 'error' }));
                     }
 
                     // If it's a NEW order (not editing), increment totalOrders
                     if (!editingOrderId) {
                         updateDoc(doc(db, 'users', newUid), {
                             totalOrders: increment(1)
-                        }).catch(err => console.error("[Order Count] Error:", err));
+                        }).catch(() => addNotification({ title: 'Stats Sync Failed', message: 'Failed to update order count for the customer.', type: 'warning' }));
                     }
                 }
             } else {
@@ -1758,7 +1816,7 @@ export default function OrderTaker() {
                     // Since the order is being moved AWAY from this user, decrement their count
                     updatePayload.totalOrders = increment(-1);
 
-                    updateDoc(doc(db, 'users', oldUid), updatePayload).catch(err => console.error("[User Revert] Error:", err));
+                    updateDoc(doc(db, 'users', oldUid), updatePayload).catch(() => addNotification({ title: 'Reversion Failed', message: 'Failed to revert balance for the previous customer.', type: 'error' }));
                 }
 
                 // 2b. Add to new customer
@@ -1767,7 +1825,7 @@ export default function OrderTaker() {
                     if (isNowLedgerLiability) updatePayload.ledgerBalance = increment(baseOrderData.total || 0);
                     else if (isPartial && partialAmounts.ledger > 0) updatePayload.ledgerBalance = increment(partialAmounts.ledger);
 
-                    updateDoc(doc(db, 'users', newUid), updatePayload).catch(err => console.error("[User Sync] Error:", err));
+                    updateDoc(doc(db, 'users', newUid), updatePayload).catch(() => addNotification({ title: 'Balance Sync Failed', message: 'Failed to update ledger balance for the new customer.', type: 'error' }));
                 }
             }
 
@@ -1788,7 +1846,7 @@ export default function OrderTaker() {
                     const targetEmail = user.email.toLowerCase();
                     updateDoc(doc(db, 'admins', targetEmail), {
                         walletBalance: increment(walletDiff)
-                    }).catch(err => console.error("[Wallet Sync] Failed:", err));
+                    }).catch(() => addNotification({ title: 'Wallet Sync Failed', message: 'Failed to update staff wallet balance.', type: 'error' }));
 
                     // LOG WALLET UPDATE
                     addDoc(collection(db, 'wallet_logs'), {
@@ -1800,7 +1858,7 @@ export default function OrderTaker() {
                         timestamp: serverTimestamp(),
                         note: walletDiff > 0 ? `Payment received for order #${confirmedNumber}` : `Reversal of order #${confirmedNumber}`,
                         performedBy: { uid: staff.uid, name: staff.name }
-                    }).catch(err => console.error("[Wallet Log] Error:", err));
+                    }).catch(() => addNotification({ title: 'Log Error', message: 'Failed to create wallet transaction log.', type: 'warning' }));
                 }
             }
 
@@ -1816,7 +1874,7 @@ export default function OrderTaker() {
                     const staffRef = doc(db, 'admins', targetEmail);
                     updateDoc(staffRef, {
                         walletBalance: increment(isRestore ? amount : -amount)
-                    }).catch(err => console.error("[Wallet] Transaction failed:", err));
+                    }).catch(() => addNotification({ title: 'Transaction Failed', message: 'Failed to update staff wallet during reversal.', type: 'error' }));
 
                     // Log the transaction
                     addDoc(collection(db, 'wallet_logs'), {
@@ -1828,7 +1886,7 @@ export default function OrderTaker() {
                         timestamp: serverTimestamp(),
                         note: isRestore ? `Refund added back for restored order #${confirmedNumber}` : `Deduction for ${tempStatus || 'updated'} order #${confirmedNumber}`,
                         performedBy: { uid: staff.uid || 'unknown', name: staff.name || 'Admin' }
-                    }).catch(err => console.error("[Wallet Log] Error:", err));
+                    }).catch(() => addNotification({ title: 'Log Error', message: 'Failed to create wallet transaction log.', type: 'warning' }));
 
                     walletTimelineEntry = {
                         action: 'wallet_action',
@@ -1842,7 +1900,7 @@ export default function OrderTaker() {
                         note: isRestore ? `Amount Rs. ${amount} added back to ${targetEmail}` : `Amount Rs. ${amount} deducted from ${targetEmail}`
                     };
                 } catch (deductErr) {
-                    console.error("[Wallet] Operation failed:", deductErr);
+                    addNotification({ title: 'Operation Failed', message: 'Wallet deduction/restoration failed.', type: 'error' });
                 }
             }
 
@@ -1861,7 +1919,6 @@ export default function OrderTaker() {
             clearManualAdjustments();
             setDeductInfo(null);
 
-            console.log(`%c🏁 Order Safe-Processed in ${((performance.now() - startTime) / 1000).toFixed(2)}s`, "color: #10b981; font-weight: bold;");
 
             // Save to DB in background
             const saveToDb = async () => {
@@ -1956,7 +2013,7 @@ export default function OrderTaker() {
                                     note: `Inventory reverted due to status change to ${nextStatus}`
                                 });
                             } catch (invErr) {
-                                console.error("[OrderTaker] Inventory reversal failed:", invErr);
+                                addNotification({ title: 'Inventory Error', message: 'Failed to revert item inventory.', type: 'error' });
                             }
 
                             // Auto-reverse online payments if payment method was card
@@ -2031,7 +2088,7 @@ export default function OrderTaker() {
                                         });
                                     }
                                 } catch (fErr) {
-                                    console.error("[OrderTaker] Finance auto-reversal failed:", fErr);
+                                    addNotification({ title: 'Finance Error', message: 'Failed to auto-reverse online payment entries.', type: 'error' });
                                 }
                             }
                         } else if (nonTerminalStatuses.includes(nextStatus) && terminalStatuses.includes(originalOrder?.status)) {
@@ -2046,14 +2103,13 @@ export default function OrderTaker() {
                                     note: `Inventory re-deducted due to status restoration to ${nextStatus}`
                                 });
                             } catch (invErr) {
-                                console.error("[OrderTaker] Inventory re-deduction failed:", invErr);
+                                addNotification({ title: 'Inventory Error', message: 'Failed to re-deduct item inventory.', type: 'error' });
                             }
                         }
 
-                        await updateDoc(orderSnapshot, { ...finalOrderData, timeline: arrayUnion(...timelineEntries) });
-
+                        await updateDoc(orderSnapshot, { ...finalOrderData, updatedAt: serverTimestamp(), timeline: arrayUnion(...timelineEntries) });
                     } else {
-                        await setDoc(orderSnapshot, { ...finalOrderData, createdAt: serverTimestamp(), timeline: initialTimeline });
+                        await setDoc(orderSnapshot, { ...finalOrderData, createdAt: serverTimestamp(), updatedAt: serverTimestamp(), timeline: initialTimeline });
                     }
 
                     // FINANCE INTEGRATION: Re-evaluate and Create Pending Voucher for Online Payments
@@ -2125,7 +2181,7 @@ export default function OrderTaker() {
                                 }
                             }
                         } catch (fErr) {
-                            console.error("[OrderTaker] Finance reversal during edit failed:", fErr);
+                            addNotification({ title: 'Finance Error', message: 'Failed to reverse previous finance entries during edit.', type: 'error' });
                         }
                     }
 
@@ -2170,7 +2226,7 @@ export default function OrderTaker() {
                             // If auto-verified, update account balance immediately
                             await updateDoc(doc(db, 'finance_accounts', onlineAccountId), {
                                 balance: increment(cardAmount)
-                            }).catch(err => console.error("[Account Sync] Failed:", err));
+                            }).catch(() => addNotification({ title: 'Account Sync Failed', message: 'Failed to update finance account balance.', type: 'error' }));
 
                             addNotification({
                                 title: 'Payment Verified',
@@ -2185,17 +2241,25 @@ export default function OrderTaker() {
                         message: `Order successfully saved to cloud. Total: ${baseOrderData.total}`,
                         type: 'success'
                     });
+
+                    // 🛰️ DUAL-SYNC: Push to Local Server in background if online (even in Cloud Mode)
+                    if (isServerOnline && localServerIp) {
+                        fetch(`http://${localServerIp}:3001/api/orders/cloud-sync`, {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({ ...finalOrderData, id: finalId, createdAt: baseOrderData.createdAt })
+                        }).catch(() => addNotification({ title: 'Local Sync Delayed', message: 'Could not push order to local server. It will be synced later.', type: 'warning' }));
+                    }
                 } catch (e) {
-                    console.error("BG Save Error:", e);
+                    // Background save failed
                     addNotification({ title: `Sync Failed: #${confirmedNumber}`, message: `Check your internet.`, type: 'error', persistent: true });
                 }
             };
             saveToDb();
 
-        } catch (err) {
+        } catch (_err) {
             setIsPlacing(false);
-            console.error(err);
-            alert("Order placement failed. Check connection.");
+            addNotification({ title: 'Order Failed', message: 'Order placement failed. Please check your connection.', type: 'error', persistent: true });
         }
     }, [cart, settings, role, orderType, stationConfig, tables, tableNumber, formData, subtotal, canAssignStaff, pendingStaffAssignment, assignToMe, deliveryMethodAccess, user, name, selectedCustomer, editingOrderId, originalOrder, db, tax, deliveryFee, packagingCharges, total, isPaid, paymentMethod, printSettings, handlePrint, addNotification, clearManualAdjustments, defaultFinanceAccount, requireOnlineVerification]);
     const handleUpdateOrderStatus = useCallback((newStatus: string) => {

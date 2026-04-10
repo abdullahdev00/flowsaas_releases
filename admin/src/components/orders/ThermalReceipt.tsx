@@ -47,6 +47,8 @@ export const generateThermalReceiptData = async (
     const showTotals = typeSettings.showTotals ?? receiptSettings?.showTotals ?? true;
     const showFooter = typeSettings.showFooter ?? receiptSettings?.showFooter ?? true;
     const showQRCode = typeSettings.showQRCode ?? receiptSettings?.showQRCode ?? true;
+    const showCashierName = typeSettings.showCashierName ?? receiptSettings?.showCashierName ?? true;
+    const showRiderName = typeSettings.showRiderName ?? receiptSettings?.showRiderName ?? true;
     const footerMessage = typeSettings.footerMessage || receiptSettings?.common?.footerMessage || receiptSettings?.footerMessage || 'Thank you! Visit again.';
     const printerWidth = 46; // Hardcoded to 80mm (Approx 46-48 characters)
 
@@ -93,6 +95,12 @@ export const generateThermalReceiptData = async (
                             )}
                             <Row left="TYPE:" right={order.deliveryMethod?.toUpperCase() || 'DEFAULT'} />
                             <Row left="RECEIPT:" right={order.orderNumber ? order.orderNumber.toString().split('-').pop()?.padStart(3, '0') : '000'} />
+                            {showCashierName && (
+                                <Row left="CASHIER:" right={(order.processedBy?.name || order.assignedByName || 'Counter').toUpperCase()} />
+                            )}
+                            {(showRiderName && order.riderName) && (
+                                <Row left="RIDER:" right={order.riderName.toUpperCase()} />
+                            )}
                             <Line />
                             <Br />
                         </>
@@ -241,10 +249,18 @@ export const generateThermalReceiptData = async (
                         right={new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: true })}
                     />
                     {!isKOT && (
-                        <Row
-                            left={`TYPE: ${order.deliveryMethod?.toUpperCase()}`}
-                            right={order.tableNumber ? `TABLE: ${order.tableNumber}` : ''}
-                        />
+                        <>
+                            <Row
+                                left={`TYPE: ${order.deliveryMethod?.toUpperCase()}`}
+                                right={order.tableNumber ? `TABLE: ${order.tableNumber}` : ''}
+                            />
+                            {showCashierName && (
+                                <Row left="CASHIER:" right={(order.processedBy?.name || order.assignedByName || 'Counter').toUpperCase()} />
+                            )}
+                            {(showRiderName && order.riderName) && (
+                                <Row left="RIDER:" right={order.riderName.toUpperCase()} />
+                            )}
+                        </>
                     )}
                     {isKOT && order.tableNumber && (
                         <Text bold>TABLE: {order.tableNumber}</Text>

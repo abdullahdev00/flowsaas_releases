@@ -23,4 +23,9 @@ export interface DealItem {
         categoryName?: string;
         isFlavorDynamic?: boolean;
     }[];
+    branchOverrides?: Record<string, {
+        price?: number;
+        costPrice?: number;
+        isAvailable?: boolean;
+    }>;
 }

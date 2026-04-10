@@ -171,7 +171,7 @@ export default function BranchSelectorModal({
                 onConfirm={handleConfirm}
                 title="Switch Branch?"
                 message={`Are you sure you want to switch to ${confirmBranch === 'all' ? 'All Branches' : confirmBranch?.name}? This will refresh your active operational data.`}
-                confirmText="Yes, Switch Now"
+                confirmText="Switch"
                 variant="primary"
             />
         </div>,

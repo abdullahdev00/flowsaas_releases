@@ -77,7 +77,8 @@ export default function DealModal({ onClose, editingDeal }: DealModalProps) {
         branchIds: editingDeal?.branchIds || (editingDeal?.branchId ? [editingDeal.branchId] : (activeBranchId === 'all' ? [] : [activeBranchId])),
         showOnAllBranches: editingDeal
             ? ((editingDeal.branchIds || []).includes('all') || editingDeal.branchId === 'all')
-            : true
+            : true,
+        branchOverrides: editingDeal?.branchOverrides || {} as Record<string, { price?: number; costPrice?: number; isAvailable?: boolean }>
     });
 
     const [searchTerm, setSearchTerm] = useState('');
@@ -247,6 +248,25 @@ export default function DealModal({ onClose, editingDeal }: DealModalProps) {
         setLoading(true);
 
         try {
+            // Helper to clean data for Firestore (recursively removes undefined, null, and NaN)
+            const cleanData = (data: any): any => {
+                if (data === null || data === undefined) return undefined;
+                if (typeof data !== 'object' || data instanceof Date) return (typeof data === 'number' && isNaN(data)) ? undefined : data;
+                
+                if (Array.isArray(data)) {
+                    return data.map(v => cleanData(v)).filter(v => v !== undefined);
+                }
+
+                const clean: any = {};
+                Object.entries(data).forEach(([key, value]) => {
+                    const sanitized = cleanData(value);
+                    if (sanitized !== undefined) {
+                        clean[key] = sanitized;
+                    }
+                });
+                return Object.keys(clean).length > 0 ? clean : undefined;
+            };
+
             const dataToSave = { ...formData };
             delete (dataToSave as any).showOnAllBranches;
 
@@ -260,8 +280,18 @@ export default function DealModal({ onClose, editingDeal }: DealModalProps) {
                 return;
             }
 
+            // Explicitly filter branchOverrides to match current selection
+            if (dataToSave.branchOverrides) {
+                const filteredOverrides: Record<string, any> = {};
+                Object.entries(dataToSave.branchOverrides).forEach(([branchId, overrides]: [string, any]) => {
+                    const isSelected = formData.showOnAllBranches ? true : formData.branchIds.includes(branchId);
+                    if (isSelected) filteredOverrides[branchId] = overrides;
+                });
+                dataToSave.branchOverrides = filteredOverrides;
+            }
+
             const dealData = {
-                ...dataToSave,
+                ...cleanData(dataToSave),
                 updatedAt: serverTimestamp(),
             };
 
@@ -690,6 +720,86 @@ export default function DealModal({ onClose, editingDeal }: DealModalProps) {
                                     </div>
                                 )}
                             </div>
+
+                            {/* Branch Specific Pricing Overrides */}
+                            {((formData.showOnAllBranches && branches.length > 1) || (!formData.showOnAllBranches && formData.branchIds.length > 1)) && (
+                                <div className="space-y-4 animate-in fade-in slide-in-from-bottom-4 duration-500">
+                                    <div className="flex items-center justify-between px-1">
+                                        <div className="flex flex-col">
+                                            <h3 className="text-[10px] font-black text-primary uppercase tracking-[0.2em]">Location Overrides</h3>
+                                            <p className="text-[7px] text-text-muted font-bold uppercase mt-1">Configure unique pricing for specific branches</p>
+                                        </div>
+                                        <div className="size-6 bg-primary/10 rounded-full flex items-center justify-center border border-primary/20">
+                                            <DollarSign size={10} className="text-primary" />
+                                        </div>
+                                    </div>
+
+                                    <div className="space-y-2 bg-surface-lighter/50 p-3 rounded-2xl border border-border-subtle/50">
+                                        {(formData.showOnAllBranches ? branches : branches.filter(b => formData.branchIds.includes(b.id))).map(branch => (
+                                            <div key={branch.id} className="bg-surface border border-border-subtle rounded-xl p-3 flex flex-col gap-3 group/branch hover:border-primary/30 transition-all">
+                                                <div className="flex items-center justify-between">
+                                                    <div className="flex items-center gap-2">
+                                                        <div className="size-2 rounded-full bg-primary/50 group-hover/branch:bg-primary transition-colors"></div>
+                                                        <span className="text-[9px] font-black text-text-main uppercase tracking-tight">{branch.name}</span>
+                                                    </div>
+                                                    <div className="flex items-center gap-3">
+                                                        <span className="text-[7px] font-bold text-text-muted uppercase">Status:</span>
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => {
+                                                                const overrides = { ...formData.branchOverrides };
+                                                                const current = overrides[branch.id] || {};
+                                                                overrides[branch.id] = { ...current, isAvailable: current.isAvailable === false };
+                                                                setFormData({ ...formData, branchOverrides: overrides });
+                                                            }}
+                                                            className={`px-2 py-0.5 rounded-full text-[7px] font-black uppercase transition-all ${
+                                                                formData.branchOverrides[branch.id]?.isAvailable !== false
+                                                                    ? 'bg-green-500/10 text-green-500 border border-green-500/20'
+                                                                    : 'bg-danger/10 text-danger border border-danger/20'
+                                                            }`}
+                                                        >
+                                                            {formData.branchOverrides[branch.id]?.isAvailable !== false ? 'Active' : 'Hidden'}
+                                                        </button>
+                                                    </div>
+                                                </div>
+
+                                                <div className="grid grid-cols-2 gap-2">
+                                                    <div className="relative">
+                                                        <span className="absolute left-3 top-1/2 -translate-y-1/2 text-[8px] font-black text-text-muted">PKR</span>
+                                                        <input
+                                                            type="number"
+                                                            placeholder={`Price: ${formData.price}`}
+                                                            className="w-full bg-surface-light border border-border-subtle rounded-lg py-2 pl-9 pr-3 text-[10px] font-bold text-text-main focus:ring-1 focus:ring-primary outline-none placeholder:text-text-muted/30"
+                                                            value={formData.branchOverrides[branch.id]?.price || ''}
+                                                            onChange={e => {
+                                                                const overrides = { ...formData.branchOverrides };
+                                                                const val = e.target.value === '' ? undefined : parseFloat(e.target.value);
+                                                                overrides[branch.id] = { ...overrides[branch.id], price: val };
+                                                                setFormData({ ...formData, branchOverrides: overrides });
+                                                            }}
+                                                        />
+                                                    </div>
+                                                    <div className="relative">
+                                                        <span className="absolute left-3 top-1/2 -translate-y-1/2 text-[8px] font-black text-text-muted">COST</span>
+                                                        <input
+                                                            type="number"
+                                                            placeholder={`Cost: ${formData.costPrice}`}
+                                                            className="w-full bg-surface-light border border-border-subtle rounded-lg py-2 pl-9 pr-3 text-[10px] font-bold text-text-main focus:ring-1 focus:ring-primary outline-none placeholder:text-text-muted/30"
+                                                            value={formData.branchOverrides[branch.id]?.costPrice || ''}
+                                                            onChange={e => {
+                                                                const overrides = { ...formData.branchOverrides };
+                                                                const val = e.target.value === '' ? undefined : parseFloat(e.target.value);
+                                                                overrides[branch.id] = { ...overrides[branch.id], costPrice: val };
+                                                                setFormData({ ...formData, branchOverrides: overrides });
+                                                            }}
+                                                        />
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        ))}
+                                    </div>
+                                </div>
+                            )}
                         </div>
                     </form>
                 </div>

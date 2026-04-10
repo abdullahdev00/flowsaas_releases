@@ -1,6 +1,6 @@
 import { useState, memo } from 'react';
 import { Clock, X, Check, Flame, CheckCircle2 } from 'lucide-react';
-import { Timestamp } from 'firebase/firestore';
+
 
 import type { KitchenOrder } from '../../pages/Kitchen';
 
@@ -28,7 +28,9 @@ export const KitchenOrderCard = memo(({
     const getTimeElapsed = (timestamp: any) => {
         if (!timestamp) return '0m';
         const now = new Date();
-        const created = timestamp instanceof Timestamp ? timestamp.toDate() : new Date(timestamp);
+        const created = (timestamp && typeof timestamp === 'object' && timestamp.seconds) 
+            ? new Date(timestamp.seconds * 1000) 
+            : new Date(timestamp);
         const totalMinutes = Math.floor((now.getTime() - created.getTime()) / 60000);
 
         if (totalMinutes < 60) return `${totalMinutes}m`;
@@ -40,7 +42,9 @@ export const KitchenOrderCard = memo(({
     const getMinutesElapsed = (timestamp: any) => {
         if (!timestamp) return 0;
         const now = new Date();
-        const created = timestamp instanceof Timestamp ? timestamp.toDate() : new Date(timestamp);
+        const created = (timestamp && typeof timestamp === 'object' && timestamp.seconds) 
+            ? new Date(timestamp.seconds * 1000) 
+            : new Date(timestamp);
         return Math.floor((now.getTime() - created.getTime()) / 60000);
     };
 

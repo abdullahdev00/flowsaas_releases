@@ -132,7 +132,7 @@ const OrderFilters = memo(({
                         </div>
                     </div>
 
-                    <div className="flex-1 flex flex-col sm:flex-row items-stretch sm:items-center gap-2 md:gap-3">
+                    <div className="flex-1 flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-2 md:gap-3">
                         {/* Time Range Filter */}
                         <div className="relative group flex-1">
                             <Calendar className="absolute left-3 top-1/2 -translate-y-1/2 text-primary/60 group-focus-within:text-primary" size={12} />
@@ -221,7 +221,7 @@ const OrderFilters = memo(({
 
                     <button
                         onClick={() => setIsExpanded(false)}
-                        className="md:hidden w-full py-2.5 bg-primary text-black font-black uppercase text-[10px] tracking-widest rounded-lg shadow-lg shadow-primary/20"
+                        className="md:hidden w-full py-2.5 bg-primary text-black font-black uppercase text-[10px] tracking-widest rounded-lg shadow-lg shadow-primary/20 cursor-pointer"
                     >
                         Apply Filters
                     </button>

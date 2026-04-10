@@ -8,11 +8,50 @@ const CounterService = require('./services/counterService.cjs');
  * 🛒 ORDERS API
  */
 
+// GET: Current Local Counter
+router.get('/orders/counter/current', async (req, res) => {
+    try {
+        const { branchId } = req.query;
+        const counter = await CounterService.getCurrentOrderNumber(branchId);
+        res.json({ 
+            success: true, 
+            orderNumber: counter.lastNumber || 0,
+            updatedAt: counter.updatedAt,
+            counter: counter 
+        });
+    } catch (err) {
+        res.status(500).json({ success: false, error: err.message });
+    }
+});
+
 // GET: Generate next Order Number
 router.get('/orders/next-number', async (req, res) => {
     try {
-        const nextNumber = await CounterService.getNextOrderNumber();
+        const { branchId } = req.query;
+        const nextNumber = await CounterService.getNextOrderNumber(branchId);
         res.json({ success: true, orderNumber: nextNumber });
+    } catch (err) {
+        res.status(500).json({ success: false, error: err.message });
+    }
+});
+
+// POST: Reset Local Counter
+router.post('/orders/counter/reset', async (req, res) => {
+    try {
+        const { branchId } = req.body;
+        await CounterService.resetCounter(branchId);
+        res.json({ success: true, message: 'Counter reset successfully' });
+    } catch (err) {
+        res.status(500).json({ success: false, error: err.message });
+    }
+});
+
+// POST: Sync Local Counter with Cloud
+router.post('/orders/counter/sync', async (req, res) => {
+    try {
+        const { branchId, lastOrderNumber } = req.body;
+        const currentLocal = await CounterService.syncCounter(branchId, lastOrderNumber);
+        res.json({ success: true, currentLocal });
     } catch (err) {
         res.status(500).json({ success: false, error: err.message });
     }
@@ -21,10 +60,11 @@ router.get('/orders/next-number', async (req, res) => {
 // GET: All Local Orders with Filters
 router.get('/orders', async (req, res) => {
     try {
-        const { branchId, businessDate, limit } = req.query;
+        const { branchId, businessDate, since, limit } = req.query;
         const orders = await OrderService.getAllOrders({ 
             branchId, 
             businessDate, 
+            since,
             limit: limit ? parseInt(limit) : 100 
         });
         res.json({ success: true, data: orders });
@@ -42,6 +82,26 @@ router.post('/orders', async (req, res) => {
         }
 
         const result = await OrderService.saveOrder(orderData);
+        res.json({ success: true, result });
+    } catch (err) {
+        res.status(500).json({ success: false, error: err.message });
+    }
+});
+
+// POST: Save Cloud-Originated Order (No Sync Queue)
+router.post('/orders/cloud-sync', async (req, res) => {
+    try {
+        const result = await OrderService.saveCloudOrder(req.body);
+        res.json({ success: true, result });
+    } catch (err) {
+        res.status(500).json({ success: false, error: err.message });
+    }
+});
+
+router.post('/orders/cloud-sync-batch', async (req, res) => {
+    try {
+        const { orders } = req.body;
+        const result = await OrderService.saveCloudOrdersBatch(orders);
         res.json({ success: true, result });
     } catch (err) {
         res.status(500).json({ success: false, error: err.message });
@@ -97,19 +157,20 @@ router.post('/sync/menu', async (req, res) => {
 // GET: Fetch unsynced items from the queue
 router.get('/sync/queue', async (req, res) => {
     try {
-        const result = await OrderService.getUnsyncedQueue();
+        const { limit, branchId } = req.query;
+        const result = await OrderService.getUnsyncedQueue(limit ? parseInt(limit) : 100, branchId);
         res.json({ success: true, queue: result });
     } catch (err) {
         res.status(500).json({ success: false, error: err.message });
     }
 });
 
-// POST: Mark item as synced in local DB
-router.post('/sync/done', async (req, res) => {
+// POST: Mark multiple items as synced
+router.post('/sync/done-batch', async (req, res) => {
     try {
-        const { syncId } = req.body;
-        await OrderService.markAsSynced(syncId);
-        res.json({ success: true });
+        const { syncIds } = req.body;
+        const result = await OrderService.markBatchAsSynced(syncIds);
+        res.json({ success: true, count: result.count });
     } catch (err) {
         res.status(500).json({ success: false, error: err.message });
     }
@@ -117,7 +178,8 @@ router.post('/sync/done', async (req, res) => {
 
 router.post('/sync/purge', async (req, res) => {
     try {
-        const result = await OrderService.purgeSyncedOrders();
+        const { branchId } = req.query;
+        const result = await OrderService.purgeSyncedOrders(branchId);
         res.json({ success: true, ...result });
     } catch (err) {
         res.status(500).json({ success: false, error: err.message });
@@ -126,7 +188,8 @@ router.post('/sync/purge', async (req, res) => {
 
 router.get('/sync/status', async (req, res) => {
     try {
-        const result = await OrderService.getSyncStatus();
+        const { branchId } = req.query;
+        const result = await OrderService.getSyncStatus(branchId);
         res.json({ success: true, ...result });
     } catch (err) {
         res.status(500).json({ success: false, error: err.message });

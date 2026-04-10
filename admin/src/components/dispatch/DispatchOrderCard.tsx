@@ -1,6 +1,6 @@
 import React, { useState, memo } from 'react';
 import { Clock, User, MapPin, Truck, CheckCircle2, ChevronDown, UserCheck } from 'lucide-react';
-import { Timestamp } from 'firebase/firestore';
+
 import ConfirmationModal from '../ui/ConfirmationModal';
 import { DispatchOrderDetailsModal } from './DispatchOrderDetailsModal';
 import { useAuth } from '../../context/AuthContext';
@@ -103,7 +103,9 @@ export const DispatchOrderCard = memo(({
     const getTimeElapsed = (timestamp: any) => {
         if (!timestamp) return '0m';
         const now = new Date();
-        const created = timestamp instanceof Timestamp ? timestamp.toDate() : new Date(timestamp);
+        const created = (timestamp && typeof timestamp === 'object' && timestamp.seconds) 
+            ? new Date(timestamp.seconds * 1000) 
+            : new Date(timestamp);
         const diff = Math.floor((now.getTime() - created.getTime()) / 60000);
 
         if (diff < 60) return `${diff}m`;

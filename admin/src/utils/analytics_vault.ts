@@ -1,5 +1,7 @@
 import { db } from '../firebase';
 import { collection, query, where, getDocs, Timestamp, doc, setDoc, serverTimestamp } from 'firebase/firestore';
+import { useLocalServerStore } from '../store/useLocalServerStore';
+import { useNotificationStore } from '../store/useNotificationStore';
 
 /**
  * Utility to update the daily analytics snapshot.
@@ -21,7 +23,7 @@ export const recalculateAnalyticsForRange = async (startTime: Date, endTime: Dat
         // The business date is usually the first part of the vault key (before _Session_ if present)
         const businessDate = vaultKey.split('_')[0];
 
-        console.log(`[Analytics] Syncing range: ${startTime.toLocaleString()} to ${endTime.toLocaleString()} (Business Date: ${businessDate}) into vault key: ${effectiveVaultKey} ${branchId ? `for branch: ${branchId}` : ''}`);
+
 
         // Try to fetch by businessDate first
         let constraints: any[] = [
@@ -38,7 +40,7 @@ export const recalculateAnalyticsForRange = async (startTime: Date, endTime: Dat
         // Optional Fallback: ONLY collect legacy orders (without a businessDate) that fall in the timestamp range.
         // This ensures retro-compatibility without mixing dates.
         if (snapshot.empty) {
-            console.log(`[Analytics] No orders found for businessDate ${businessDate}. Attempting legacy fallback.`);
+
             const fallbackConstraints = [
                 where('createdAt', '>=', Timestamp.fromDate(startTime)),
                 where('createdAt', '<=', Timestamp.fromDate(endTime))
@@ -56,11 +58,73 @@ export const recalculateAnalyticsForRange = async (startTime: Date, endTime: Dat
             });
 
             if (legacyOrders.length > 0) {
-                console.log(`[Analytics] Found ${legacyOrders.length} legacy orders within range.`);
+
                 snapshot = { docs: legacyOrders } as any;
             }
         }
-        const orders = snapshot.docs.map(d => ({ id: d.id, ...(d.data() as any) } as any));
+        const cloudOrders = snapshot.docs.map(d => ({ id: d.id, ...(d.data() as any) } as any));
+
+        // 2. Fetch Local Orders (if in hybrid mode)
+        let orders = [...cloudOrders.map(o => ({ ...o, _source: 'cloud' }))];
+        const { isLocalFirst, localServerIp, isServerOnline } = useLocalServerStore.getState();
+
+        if (isLocalFirst && isServerOnline) {
+            try {
+                const controller = new AbortController();
+                const timeoutId = setTimeout(() => controller.abort(), 8000); // 8 second timeout
+
+                const localUrl = `http://${localServerIp}:3001/api/orders?branchId=${branchId || 'all'}&businessDate=${businessDate || ''}&limit=1000`;
+                const localRes = await fetch(localUrl, { signal: controller.signal });
+                clearTimeout(timeoutId);
+
+                if (localRes.ok) {
+                    const localResult = await localRes.json();
+                    const localOrders = localResult.data || [];
+
+                    // Normalize local dates to look like cloud dates (POJO format) for store consistency
+                    const normalize = (val: any) => {
+                        if (!val || typeof val !== 'string') return val;
+                        const d = new Date(val);
+                        if (isNaN(d.getTime())) return val;
+                        return {
+                            seconds: Math.floor(d.getTime() / 1000),
+                            nanoseconds: 0,
+                            toDate: () => d
+                        };
+                    };
+
+                    const map = new Map();
+                    // 1. Add Cloud (Base)
+                    cloudOrders.forEach(o => map.set(o.id, { ...o, _source: 'cloud' }));
+                    
+                    // 2. Overlay Local (Primary if exists)
+                    localOrders.forEach((lo: any) => {
+                         const normalizedLocal = {
+                            ...lo,
+                            createdAt: normalize(lo.createdAt),
+                            updatedAt: normalize(lo.updatedAt),
+                            sessionStartDate: normalize(lo.sessionStartDate),
+                            _source: 'local'
+                        };
+                        
+                        // If it already exists in cloud, we mark it as 'both' for the breakdown
+                        if (map.has(lo.id)) {
+                            map.set(lo.id, { ...normalizedLocal, _source: 'both' });
+                        } else {
+                            map.set(lo.id, normalizedLocal);
+                        }
+                    });
+
+                    orders = Array.from(map.values());
+                }
+            } catch (err) {
+                useNotificationStore.getState().addNotification({
+                    type: 'warning',
+                    title: 'Analytics Sync Delay',
+                    message: 'Failed to fetch some local orders. Reporting may be incomplete.'
+                });
+            }
+        }
 
         // 2. Initialize Aggregate State
         const data: any = {
@@ -91,7 +155,8 @@ export const recalculateAnalyticsForRange = async (startTime: Date, endTime: Dat
                 payment_revenue: {},
                 method: {},
                 method_revenue: {},
-                hourly: {} // NEW: Track performance by hour
+                source: { cloud: 0, local: 0, both: 0 }, // Breakdown of data sources
+                hourly: {} 
             },
             insights: {
                 items: {},
@@ -151,6 +216,10 @@ export const recalculateAnalyticsForRange = async (startTime: Date, endTime: Dat
             // Origination (Hourly & Daily) - Count for ALL attempted orders
             if (source === 'web-ordering') hr.webOrders++;
             else hr.staffOrders++;
+
+            // Data Source Tracking
+            const oSource = o._source || 'cloud';
+            data.breakdowns.source[oSource] = (data.breakdowns.source[oSource] || 0) + 1;
 
             // Logistics Tracking (Hourly & Daily) - Count for ALL attempted orders
             data.breakdowns.method[delMethod] = (data.breakdowns.method[delMethod] || 0) + 1;
@@ -277,11 +346,16 @@ export const recalculateAnalyticsForRange = async (startTime: Date, endTime: Dat
         if (saveToVault) {
             const vaultRef = doc(db, 'analytics_vault', effectiveVaultKey);
             await setDoc(vaultRef, data);
-            console.log(`[Analytics] Successfully synced ${orders.length} orders for ${effectiveVaultKey}`);
+
         }
         return data;
-    } catch (err) {
-        console.error("Critical error in batch analytics sync:", err);
+    } catch (err: any) {
+        useNotificationStore.getState().addNotification({
+            type: 'error',
+            title: 'Analytics Error',
+            message: 'Critical error during analytics recalculation: ' + (err.message || 'Unknown error'),
+            persistent: true
+        });
         return null;
     }
 };

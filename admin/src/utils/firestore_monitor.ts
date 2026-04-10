@@ -20,18 +20,6 @@ class FirestoreMonitor {
 
         const entry = { page, type, count, collection, timestamp: Date.now() };
         this.logs.push(entry);
-
-        // Fancy Console Logging
-        const color = type === 'write' ? '#ef4444' : (type === 'cache_hit' ? '#22c55e' : '#3b82f6');
-        const icon = type === 'write' ? '✍️' : (type === 'cache_hit' ? '⚡' : '📖');
-
-        console.groupCollapsed(
-            `%c${icon} Firestore ${type.toUpperCase()} | ${page} | +${count} | Total: ${type === 'write' ? this.totalWrites : this.totalReads}`,
-            `color: ${color}; font-weight: bold;`
-        );
-        console.log("Details:", entry);
-        console.trace("Call Stack");
-        console.groupEnd();
     }
 
     getStats() {

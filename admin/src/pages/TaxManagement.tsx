@@ -5,7 +5,7 @@ import { Save, ShieldCheck, Info, AlertCircle, CheckCircle2, ChevronRight, Store
 import { useConfig } from '../context/ConfigContext';
 import TaxComplianceSettings, { type TaxConfig } from '../components/settings/TaxComplianceSettings';
 import type { Branch } from '../types/branch';
-
+import { useNotificationStore } from '../store/useNotificationStore';
 const INITIAL_TAX_CONFIG: TaxConfig = {
     authority: 'NONE',
     posId: '',
@@ -53,8 +53,12 @@ export default function TaxManagement() {
                         ...docSnap.data().taxConfig
                     });
                 }
-            } catch (err) {
-                console.error("Error fetching tax settings:", err);
+            } catch (err: any) {
+                useNotificationStore.getState().addNotification({
+                    title: 'Error',
+                    message: err.message || 'Failed to fetch tax settings',
+                    type: 'error'
+                });
             } finally {
                 setLoading(false);
             }
@@ -86,7 +90,6 @@ export default function TaxManagement() {
             setMessage({ text: 'Tax compliance configuration and feature settings saved!', type: 'success' });
             setTimeout(() => setMessage({ text: '', type: '' }), 4000);
         } catch (err) {
-            console.error("Error saving tax config:", err);
             setMessage({ text: 'Failed to save configuration. Please check your connection.', type: 'error' });
         } finally {
             setSaving(false);

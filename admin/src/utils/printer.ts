@@ -2,6 +2,7 @@
  * Utility for direct thermal printing via Web Serial or WebUSB API.
  * This allows silent printing by bypassing the browser's print dialog.
  */
+import { useNotificationStore } from '../store/useNotificationStore';
 
 export type PrinterConnection = {
     type: 'serial' | 'usb';
@@ -36,7 +37,12 @@ let activeConnections: Record<string, PrinterConnection | null> = {
 
 export const connectSerial = async (role: 'counter' | 'kitchen' = 'counter'): Promise<PrinterConnection | null> => {
     if (!('serial' in navigator)) {
-        alert('Web Serial API is not supported in this browser.');
+        useNotificationStore.getState().addNotification({
+            title: 'Not Supported',
+            message: 'Web Serial API is not supported in this browser.',
+            type: 'error',
+            persistent: true
+        });
         return null;
     }
     try {
@@ -46,14 +52,24 @@ export const connectSerial = async (role: 'counter' | 'kitchen' = 'counter'): Pr
         activeConnections[role] = connection;
         return connection;
     } catch (err) {
-        console.warn(`${role} serial connection failed:`, err);
+        useNotificationStore.getState().addNotification({
+            title: 'Connection Failed',
+            message: `${role} serial connection failed. Please check the cable and try again.`,
+            type: 'error',
+            persistent: true
+        });
         return null;
     }
 };
 
 export const connectUSB = async (role: 'counter' | 'kitchen' = 'counter'): Promise<PrinterConnection | null> => {
     if (!('usb' in navigator)) {
-        alert('WebUSB API is not supported in this browser.');
+        useNotificationStore.getState().addNotification({
+            title: 'Not Supported',
+            message: 'WebUSB API is not supported in this browser.',
+            type: 'error',
+            persistent: true
+        });
         return null;
     }
     try {
@@ -69,8 +85,12 @@ export const connectUSB = async (role: 'counter' | 'kitchen' = 'counter'): Promi
         try {
             await device.claimInterface(0);
         } catch (claimErr) {
-            console.error('Could not claim interface:', claimErr);
-            alert(`CRITICAL: Windows is blocking the ${role} USB printer. \n\nSolution: \n1. Go to Device Manager \n2. Find "USB Printing Support" \n3. Uninstall it OR use "Virtual COM Driver".`);
+            useNotificationStore.getState().addNotification({
+                title: 'Driver Conflict',
+                message: `CRITICAL: Windows is blocking the ${role} USB printer. \n\nSolution: \n1. Go to Device Manager \n2. Find "USB Printing Support" \n3. Uninstall it OR use "Virtual COM Driver".`,
+                type: 'error',
+                persistent: true
+            });
             return null;
         }
 
@@ -78,9 +98,13 @@ export const connectUSB = async (role: 'counter' | 'kitchen' = 'counter'): Promi
         activeConnections[role] = connection;
         return connection;
     } catch (err: any) {
-        console.error(`${role} USB connection failed:`, err);
         if (err.name === 'NotFoundError') return null;
-        alert(`USB Error: ${err.message}`);
+        useNotificationStore.getState().addNotification({
+            title: 'USB Error',
+            message: `${role} USB connection failed: ${err.message}`,
+            type: 'error',
+            persistent: true
+        });
         return null;
     }
 };
@@ -112,8 +136,12 @@ export const sendToPrinter = async (connection: PrinterConnection, data: Uint8Ar
             }
         }
     } catch (err) {
-        console.error('Printing failed:', err);
-        alert('Print failed. Please reconnect the printer.');
+        useNotificationStore.getState().addNotification({
+            title: 'Printing Failed',
+            message: 'Print failed. Please reconnect the printer.',
+            type: 'error',
+            persistent: true
+        });
         // Clear all connections if one fails (or just the specific one?)
         // For now, let's just log it.
     }
@@ -140,7 +168,7 @@ export const openCashDrawer = async (connection: PrinterConnection) => {
             }
         }
     } catch (err) {
-        console.error('Cash drawer failed:', err);
+        // Silent failure for cash drawer as it's secondary to printing
     }
 };
 
@@ -179,7 +207,7 @@ export const getOrConnectPrinter = async (role: 'counter' | 'kitchen' = 'counter
                 activeConnections[role] = { type: 'usb', device: device, status: 'connected' };
                 return activeConnections[role];
             } catch (e) {
-                console.warn(`Existing USB device for ${role} failed to open`, e);
+                // Ignore silent auto-reconnect failures
             }
         }
     }

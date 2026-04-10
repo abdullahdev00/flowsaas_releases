@@ -7,7 +7,7 @@ import { useLocation } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { useKeyboardShortcuts } from '../../hooks/useKeyboardShortcuts';
 import ConfirmationModal from '../ui/ConfirmationModal';
-import { doc, setDoc, serverTimestamp, onSnapshot } from 'firebase/firestore';
+import { doc, setDoc, serverTimestamp, onSnapshot, getDoc, runTransaction } from 'firebase/firestore';
 import { format } from 'date-fns';
 import { useConfig } from '../../context/ConfigContext';
 import { useTheme } from '../../context/ThemeContext';
@@ -110,6 +110,13 @@ export default function Header({ onMenuClick, onOpenShortcuts }: HeaderProps) {
     const [isNotificationOpen, setIsNotificationOpen] = useState(false);
     const [isMoreMenuOpen, setIsMoreMenuOpen] = useState(false);
     const [showNotificationSettings, setShowNotificationSettings] = useState(false);
+    const [isModeSyncModalOpen, setIsModeSyncModalOpen] = useState(false);
+    const [pendingLocalFirst, setPendingLocalFirst] = useState(false);
+    const [isSyncInProgress, setIsSyncInProgress] = useState(false);
+    const [shouldSyncOnSwitch, setShouldSyncOnSwitch] = useState(true);
+    const [cloudCounter, setCloudCounter] = useState<number | null>(null);
+    const [localCounter, setLocalCounter] = useState<number | null>(null);
+    const [isLoadingCounters, setIsLoadingCounters] = useState(false);
     const {
         notifications,
         markAsRead,
@@ -461,6 +468,102 @@ export default function Header({ onMenuClick, onOpenShortcuts }: HeaderProps) {
         auth.signOut();
         setIsLogoutModalOpen(false);
         setIsProfileOpen(false);
+    };
+
+    // Mode Sync Logic Handlers
+    const handleModeToggle = async (val: boolean) => {
+        // Reset states
+        setCloudCounter(null);
+        setLocalCounter(null);
+        setIsLoadingCounters(false);
+        
+        setPendingLocalFirst(val);
+        setShouldSyncOnSwitch(true); // Default to sync
+        setIsModeSyncModalOpen(true);
+
+        // Fetch counters for display
+        if (activeBranchId && localServerIp) {
+            setIsLoadingCounters(true);
+            try {
+                // Fetch Cloud Counter
+                const counterRef = doc(db, 'branch_counters', activeBranchId);
+                const snap = await getDoc(counterRef);
+                const cloudVal = snap.exists() ? (snap.data().lastOrderNumber || 0) : 0;
+                setCloudCounter(cloudVal);
+
+                // Fetch Local Counter
+                const res = await fetch(`http://${localServerIp}:3001/api/orders/counter/current?branchId=${activeBranchId}`);
+                if (res.ok) {
+                    const data = await res.json();
+                    if (data.success) {
+                        setLocalCounter(data.orderNumber);
+                    }
+                }
+            } catch (err) {
+                console.error("Failed to fetch counter preview:", err);
+            } finally {
+                setIsLoadingCounters(false);
+            }
+        }
+    };
+
+    const executeModeSwitch = async () => {
+        if (shouldSyncOnSwitch && activeBranchId && localServerIp) {
+            setIsSyncInProgress(true);
+            try {
+                if (pendingLocalFirst) {
+                    // Pull from Firebase to Local: "ka local mode sync krna ha?"
+                    const counterRef = doc(db, 'branch_counters', activeBranchId);
+                    const snap = await getDoc(counterRef);
+                    if (snap.exists()) {
+                        const cloudVal = snap.data().lastOrderNumber || 0;
+                        await fetch(`http://${localServerIp}:3001/api/orders/counter/sync`, {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({ branchId: activeBranchId, lastOrderNumber: cloudVal })
+                        });
+                    }
+                } else {
+                    // Push from Local to Firebase: "local counter ko firebase sy sync"
+                    const res = await fetch(`http://${localServerIp}:3001/api/orders/counter/current?branchId=${activeBranchId}`);
+                    if (res.ok) {
+                        const data = await res.json();
+                        if (data.success) {
+                            const localVal = data.orderNumber;
+                            const counterRef = doc(db, 'branch_counters', activeBranchId);
+                            await runTransaction(db, async (transaction) => {
+                                const snap = await transaction.get(counterRef);
+                                const currentCloud = snap.exists() ? (snap.data().lastOrderNumber || 0) : 0;
+                                if (localVal > currentCloud) {
+                                    transaction.set(counterRef, {
+                                        lastOrderNumber: localVal,
+                                        updatedAt: serverTimestamp()
+                                    }, { merge: true });
+                                }
+                            });
+                        }
+                    }
+                }
+                
+                addNotification({
+                    title: "Sync Completed",
+                    message: `Mode switched and counters aligned successfully.`,
+                    type: 'success'
+                });
+            } catch (err) {
+                console.error("Mode switch sync fail:", err);
+                addNotification({
+                    title: "Sync Failed",
+                    message: "Switched mode, but could not align counters.",
+                    type: 'warning'
+                });
+            } finally {
+                setIsSyncInProgress(false);
+            }
+        }
+        
+        setLocalFirst(pendingLocalFirst);
+        setIsModeSyncModalOpen(false);
     };
 
     // Determine placeholder based on current page
@@ -986,7 +1089,7 @@ export default function Header({ onMenuClick, onOpenShortcuts }: HeaderProps) {
                                             </span>
                                         </div>
                                         <div className="flex items-center justify-between">
-                                            <span className="text-[9px] font-black text-text-muted uppercase tracking-widest">Hand-in Cash</span>
+                                            <span className="text-[9px] font-black text-text-muted uppercase tracking-widest">Cash in Hand</span>
                                             <span className={`px-2 py-0.5 rounded-md text-[10px] font-black tracking-tighter ${walletBalance > 0 ? 'bg-green-500/10 text-green-500 border border-green-500/20' : 'bg-surface-light text-text-muted'}`}>
                                                 {walletBalance?.toLocaleString()}
                                             </span>
@@ -1181,7 +1284,7 @@ export default function Header({ onMenuClick, onOpenShortcuts }: HeaderProps) {
                                             <div className="flex items-center justify-between px-2">
                                                 <span className="text-[10px] font-black uppercase tracking-widest text-text-main">Network Path</span>
                                                 <button 
-                                                    onClick={() => setLocalFirst(!isLocalFirst)}
+                                                    onClick={() => handleModeToggle(!isLocalFirst)}
                                                     className={`relative w-12 h-6 rounded-full transition-all duration-500 p-1 ${isLocalFirst ? 'bg-primary' : 'bg-surface-lighter border border-border-subtle'}`}
                                                 >
                                                     <div className={`size-4 rounded-full transition-all duration-500 shadow-sm ${isLocalFirst ? 'translate-x-6 bg-black' : 'translate-x-0 bg-text-muted'}`} />
@@ -1385,6 +1488,75 @@ export default function Header({ onMenuClick, onOpenShortcuts }: HeaderProps) {
                                 setSearchQuery(data);
                             }}
                         />
+
+                        {/* Mode Sync Confirmation Modal */}
+                        <ConfirmationModal
+                            isOpen={isModeSyncModalOpen}
+                            onClose={() => !isSyncInProgress && setIsModeSyncModalOpen(false)}
+                            onConfirm={executeModeSwitch}
+                            title={pendingLocalFirst ? "Switch to Local Mode" : "Switch to Cloud Mode"}
+                            message={pendingLocalFirst 
+                                ? "Kya aap Firebase se is branch ka data local server ke sath sync karna chahte hain?" 
+                                : "Internet connect ho gaya hai. Kya aap local counter ko Firebase pe sync (update) karna chahte hain?"
+                            }
+                            confirmText={isSyncInProgress ? "Syncing..." : "Switch"}
+                            cancelText="Cancel"
+                            variant="primary"
+                            isLoading={isSyncInProgress}
+                        >
+                            <div className="mt-6 space-y-4">
+                                {/* Counter Visualizer */}
+                                <div className="grid grid-cols-2 gap-3">
+                                    <div className="p-4 rounded-2xl bg-surface-dark/50 border border-border-subtle/50 flex flex-col items-center gap-2 group/cloud transition-all hover:bg-surface-dark hover:border-primary/20">
+                                        <div className="size-8 rounded-full bg-blue-500/10 flex items-center justify-center text-blue-500 group-hover/cloud:scale-110 transition-transform">
+                                            <Cloud size={16} />
+                                        </div>
+                                        <div className="text-center">
+                                            <span className="text-[8px] font-black uppercase tracking-widest text-text-muted block mb-0.5">Cloud Counter</span>
+                                            <div className="text-xl font-mono font-black text-text-main tabular-nums">
+                                                {isLoadingCounters ? (
+                                                    <div className="h-6 w-12 bg-surface-light animate-pulse rounded mx-auto" />
+                                                ) : cloudCounter ?? '---'}
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    <div className="p-4 rounded-2xl bg-surface-dark/50 border border-border-subtle/50 flex flex-col items-center gap-2 group/local transition-all hover:bg-surface-dark hover:border-primary/20">
+                                        <div className="size-8 rounded-full bg-primary/10 flex items-center justify-center text-primary group-hover/local:scale-110 transition-transform">
+                                            <Store size={16} />
+                                        </div>
+                                        <div className="text-center">
+                                            <span className="text-[8px] font-black uppercase tracking-widest text-text-muted block mb-0.5">Local Counter</span>
+                                            <div className="text-xl font-mono font-black text-text-main tabular-nums">
+                                                {isLoadingCounters ? (
+                                                    <div className="h-6 w-12 bg-surface-light animate-pulse rounded mx-auto" />
+                                                ) : localCounter ?? '---'}
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                {/* Sync Toggle */}
+                                <div className="flex items-center justify-between p-4 bg-primary/5 rounded-2xl border border-primary/20 shadow-sm transition-all hover:bg-primary/10">
+                                    <div className="flex flex-col items-start gap-1 text-left">
+                                        <div className="flex items-center gap-2">
+                                            <div className="size-2 rounded-full bg-primary animate-pulse" />
+                                            <span className="text-xs font-black uppercase text-text-main tracking-wider">
+                                                {pendingLocalFirst ? "Pull From Cloud" : "Push To Cloud"}
+                                            </span>
+                                        </div>
+                                        <span className="text-[10px] text-text-muted font-medium">Automatic number alignment between Cloud & Local</span>
+                                    </div>
+                                    <button 
+                                        onClick={() => setShouldSyncOnSwitch(!shouldSyncOnSwitch)}
+                                        disabled={isSyncInProgress}
+                                        className={`relative w-12 h-6 rounded-full transition-all duration-500 p-1 cursor-pointer ${shouldSyncOnSwitch ? 'bg-primary shadow-lg shadow-primary/20' : 'bg-surface-dark border border-border-subtle'}`}
+                                    >
+                                        <div className={`size-4 rounded-full transition-all duration-500 shadow-xl ${shouldSyncOnSwitch ? 'translate-x-6 bg-black' : 'translate-x-0 bg-text-muted'}`} />
+                                    </button>
+                                </div>
+                            </div>
+                        </ConfirmationModal>
 
                         {/* Floating Action Button (FAB) */}
                         {showFAB && (

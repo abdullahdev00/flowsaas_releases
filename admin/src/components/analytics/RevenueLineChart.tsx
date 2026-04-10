@@ -35,7 +35,7 @@ interface DataPoint {
 
 interface RevenueLineChartProps {
     data: DataPoint[];
-    mode?: 'performance' | 'liquidity' | 'logistics' | 'segmentation' | 'settlement' | 'origination' | 'status';
+    mode?: 'performance' | 'liquidity' | 'logistics' | 'segmentation' | 'settlement' | 'origination' | 'status' | 'source';
 }
 
 export default function RevenueLineChart({ data, mode = 'performance' }: RevenueLineChartProps) {
@@ -110,6 +110,10 @@ export default function RevenueLineChart({ data, mode = 'performance' }: Revenue
                             <stop offset="5%" stopColor="#06b6d4" stopOpacity={0.3} />
                             <stop offset="95%" stopColor="#06b6d4" stopOpacity={0} />
                         </linearGradient>
+                        <linearGradient id="colorEmerald" x1="0" y1="0" x2="0" y2="1">
+                            <stop offset="5%" stopColor="#10b981" stopOpacity={0.3} />
+                            <stop offset="95%" stopColor="#10b981" stopOpacity={0} />
+                        </linearGradient>
                     </defs>
 
                     <CartesianGrid
@@ -157,8 +161,8 @@ export default function RevenueLineChart({ data, mode = 'performance' }: Revenue
 
                     {mode === 'logistics' && (
                         <>
-                            <Area name="Dining" type="monotone" dataKey="dineIn" stroke="#10b981" strokeWidth={3} fillOpacity={1} fill="url(#colorGreen)" animationDuration={1000} />
-                            <Area name="Delivery" type="monotone" dataKey="delivery" stroke="#6366f1" strokeWidth={3} fillOpacity={1} fill="url(#colorBlue)" animationDuration={1500} />
+                            <Area name="Dining" type="monotone" dataKey="dineIn" stroke="#10b981" strokeWidth={3} fillOpacity={1} fill="url(#colorEmerald)" animationDuration={1000} />
+                            <Area name="Delivery" type="monotone" dataKey="delivery" stroke="#6366f1" strokeWidth={3} fillOpacity={1} fill="url(#colorIndigo)" animationDuration={1500} />
                             <Area name="Kiosk/Web" type="monotone" dataKey="kiosk" stroke="#ec4899" strokeWidth={2} fillOpacity={1} fill="url(#colorPink)" animationDuration={1800} />
                             <Line name="Pickup" type="monotone" dataKey="takeaway" stroke="#f59e0b" strokeWidth={2} strokeDasharray="3 3" animationDuration={2000} />
                         </>
@@ -166,7 +170,7 @@ export default function RevenueLineChart({ data, mode = 'performance' }: Revenue
 
                     {mode === 'segmentation' && (
                         <>
-                            <Area name="Dine-in Rev" type="monotone" dataKey="dineInRev" stroke="#10b981" strokeWidth={3} fillOpacity={1} fill="url(#colorGreen)" animationDuration={1000} />
+                            <Area name="Dine-in Rev" type="monotone" dataKey="dineInRev" stroke="#10b981" strokeWidth={3} fillOpacity={1} fill="url(#colorEmerald)" animationDuration={1000} />
                             <Area name="Delivery Rev" type="monotone" dataKey="deliveryRev" stroke="#6366f1" strokeWidth={3} fillOpacity={1} fill="url(#colorIndigo)" animationDuration={1500} />
                             <Area name="Kiosk Rev" type="monotone" dataKey="kioskRev" stroke="#ec4899" strokeWidth={2} fillOpacity={1} fill="url(#colorPink)" animationDuration={1800} />
                             <Area name="Pickup Rev" type="monotone" dataKey="takeawayRev" stroke="#f59e0b" strokeWidth={2} fillOpacity={1} fill="url(#colorOrange)" animationDuration={2000} />
@@ -175,7 +179,7 @@ export default function RevenueLineChart({ data, mode = 'performance' }: Revenue
 
                     {mode === 'settlement' && (
                         <>
-                            <Area name="Paid Rev" type="monotone" dataKey="paidRev" stroke="#10b981" strokeWidth={3} fillOpacity={1} fill="url(#colorGreen)" animationDuration={1000} />
+                            <Area name="Paid Rev" type="monotone" dataKey="paidRev" stroke="#10b981" strokeWidth={3} fillOpacity={1} fill="url(#colorEmerald)" animationDuration={1000} />
                             <Area name="Unpaid/Pending" type="monotone" dataKey="unpaidRev" stroke="#ef4444" strokeWidth={2} fillOpacity={1} fill="url(#colorRed)" animationDuration={1500} />
                         </>
                     )}
@@ -189,11 +193,20 @@ export default function RevenueLineChart({ data, mode = 'performance' }: Revenue
 
                     {mode === 'status' && (
                         <>
-                            <Area name="Completed" type="monotone" dataKey="completedCount" stroke="#10b981" strokeWidth={3} fillOpacity={1} fill="url(#colorGreen)" animationDuration={1000} />
+                            <Area name="Completed" type="monotone" dataKey="completedCount" stroke="#10b981" strokeWidth={3} fillOpacity={1} fill="url(#colorEmerald)" animationDuration={1000} />
                             <Area name="Cancelled" type="monotone" dataKey="cancelledCount" stroke="#ef4444" strokeWidth={2} fillOpacity={1} fill="url(#colorRed)" animationDuration={1500} />
                             <Area name="Rejected/Returned" type="monotone" dataKey="rejectedCount" stroke="#f59e0b" strokeWidth={2} fillOpacity={1} fill="url(#colorOrange)" animationDuration={2000} />
                         </>
                     )}
+
+                    {mode === 'source' && (
+                        <>
+                            <Area name="Synced (Confirmed)" type="monotone" dataKey="srcBoth" stroke="#10b981" strokeWidth={3} fillOpacity={1} fill="url(#colorEmerald)" animationDuration={1000} />
+                            <Area name="Cloud Original" type="monotone" dataKey="srcCloud" stroke="#3b82f6" strokeWidth={2} fillOpacity={1} fill="url(#colorBlue)" animationDuration={1500} />
+                            <Area name="Offline Captured" type="monotone" dataKey="srcLocal" stroke="#f59e0b" strokeWidth={2} fillOpacity={1} fill="url(#colorOrange)" animationDuration={2000} />
+                        </>
+                    )}
+
                 </AreaChart>
             </ResponsiveContainer>
         </div>

@@ -142,7 +142,7 @@ export default function FinanceHub() {
             const doc = generateTransactionVoucherPDF(tx, branding.restaurantName);
             doc.save(`Voucher_${tx.voucherNo}_${tx.entityName || 'General'}.pdf`);
         } catch (error) {
-            console.error("PDF Profile Failed:", error);
+            showAlert("PDF Profile Failed", error instanceof Error ? error.message : "Unknown Error", "danger");
             showAlert("System Error", "Voucher generation failed. Check console.", "danger");
         } finally {
             setIsExporting(false);
@@ -160,7 +160,7 @@ export default function FinanceHub() {
             });
             doc.save(`Statement_${account.name}_${new Date().toISOString().split('T')[0]}.pdf`);
         } catch (error) {
-            console.error("Statement generation failed:", error);
+            showAlert("Statement generation failed", error instanceof Error ? error.message : "Unknown Error", "danger");
             showAlert("System Error", "Statement generation failed.", "danger");
         } finally {
             setIsExporting(false);
@@ -245,7 +245,8 @@ export default function FinanceHub() {
             if (doc.exists()) {
                 const data = doc.data();
                 if (data.lastResetAt) {
-                    const dateStr = data.lastResetAt.toDate().toISOString().split('T')[0];
+                    const dateObj = typeof data.lastResetAt.toDate === 'function' ? data.lastResetAt.toDate() : new Date(data.lastResetAt.seconds ? data.lastResetAt.seconds * 1000 : data.lastResetAt);
+                    const dateStr = dateObj.toISOString().split('T')[0];
                     setBusinessDate(dateStr);
                     setDateRange(prev => ({ ...prev, start: dateStr, end: dateStr }));
                     setFormData(prev => ({ ...prev, date: dateStr }));
@@ -461,7 +462,7 @@ export default function FinanceHub() {
             setIsTxModalOpen(false);
             resetTxForm();
         } catch (error) {
-            console.error(error);
+            // error captured by showAlert
             showAlert("Protocol Violation", (error instanceof Error ? error.message : "Internal Server Error"), "danger");
         } finally { setIsSaving(false); }
     };
@@ -546,7 +547,7 @@ export default function FinanceHub() {
                     setIsTxModalOpen(false);
                     resetTxForm();
                 } catch (error) {
-                    console.error(error);
+                    // error captured by showAlert
                     showAlert("Delete Failed", (error instanceof Error ? error.message : "Unknown Error"), "danger");
                 } finally {
                     setIsSaving(false);
@@ -625,7 +626,7 @@ export default function FinanceHub() {
                     });
 
                 } catch (error: any) {
-                    console.error("Quick Verify Error:", error);
+                    // Quick Verify Error
                     alert(error instanceof Error ? error.message : "Quick Verify Failed");
                 } finally {
                     setIsSaving(false);
@@ -665,7 +666,7 @@ export default function FinanceHub() {
             setIsAccountModalOpen(false);
             resetAccountForm();
         } catch (error) {
-            console.error(error);
+            // error captured by showAlert
             showAlert("Protocol Failed", (error instanceof Error ? error.message : "Internal Server Error"), "danger");
         } finally { setIsSaving(false); }
     };
@@ -682,7 +683,7 @@ export default function FinanceHub() {
                 await runTransaction(db, async (txn) => { txn.delete(doc(db, 'finance_accounts', id)); });
                 setIsAccountModalOpen(false);
             } catch (error) {
-                console.error(error);
+                // error captured by showAlert
                 showAlert("Delete Failed", (error instanceof Error ? error.message : "Internal Server Error"), "danger");
             } finally { setIsSaving(false); }
         });
@@ -948,7 +949,7 @@ export default function FinanceHub() {
                                                     </div>
                                                     <div className="min-w-0">
                                                         <p className="text-[10px] font-black text-text-main uppercase truncate">{tx.entityName || tx.description || tx.category}</p>
-                                                        <p className="text-[7px] font-black text-text-muted uppercase opacity-60 tracking-widest">{tx.businessDate || (tx.date as any)?.toDate()?.toLocaleDateString()} • {tx.category}</p>
+                                                        <p className="text-[7px] font-black text-text-muted uppercase opacity-60 tracking-widest">{tx.businessDate || (tx.date && typeof (tx.date as any).toDate === 'function' ? (tx.date as any).toDate() : new Date((tx.date as any)?.seconds ? (tx.date as any).seconds * 1000 : (tx.date as any))).toLocaleDateString()} • {tx.category}</p>
                                                     </div>
                                                 </div>
                                                 <div className="flex items-center gap-4">

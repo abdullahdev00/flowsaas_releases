@@ -10,6 +10,7 @@ import {
     doc,
     type Unsubscribe
 } from 'firebase/firestore';
+import { useNotificationStore } from './useNotificationStore';
 
 interface MenuState {
     products: any[];
@@ -56,7 +57,6 @@ export const useMenuStore = create<MenuState>((set, get) => ({
 
         // If branch changed, we must restart everything
         if (state.activeBranchId !== branchId && state.isSynced) {
-            console.log(`[MenuStore] Branch changed from ${state.activeBranchId} to ${branchId}. Restarting...`);
             state._unsubs.forEach(unsub => unsub());
             set({
                 _unsubs: [],
@@ -69,6 +69,12 @@ export const useMenuStore = create<MenuState>((set, get) => ({
                 inventoryMap: {},
                 activeBranchId: branchId,
                 loading: true // Show skeleton when switching branch
+            });
+
+            useNotificationStore.getState().addNotification({
+                title: 'Updating Menu',
+                message: branchId === 'all' ? 'Loading data for all branches...' : `Switching to branch menu...`,
+                type: 'info'
             });
         }
 
@@ -84,14 +90,12 @@ export const useMenuStore = create<MenuState>((set, get) => ({
         }
 
         if (get().isSynced) {
-            console.log(`[MenuStore] Reusing menu data for ${pageId} (0 new reads)`);
             return;
         }
 
         const currentActiveBranchId = branchId;
         set({ activeBranchId: currentActiveBranchId });
 
-        console.log(`[MenuStore] Initializing menu listeners for ${pageId} (Branch: ${currentActiveBranchId})...`);
 
         let qProducts = query(collection(db, 'products'), orderBy('category', 'asc'));
         let qCategories = query(collection(db, 'categories'), orderBy('order', 'asc'));
@@ -113,7 +117,34 @@ export const useMenuStore = create<MenuState>((set, get) => ({
                 ? allItems.filter((item: any) =>
                     item.branchId === currentActiveBranchId ||
                     (item.branchIds && Array.isArray(item.branchIds) && (item.branchIds.includes(currentActiveBranchId) || item.branchIds.includes('all')))
-                )
+                ).map((item: any) => {
+                    const overrides = item.branchOverrides?.[currentActiveBranchId];
+                    
+                    // 1. Start with the base item, applying top-level overrides if they exist
+                    const mergedItem = overrides ? {
+                        ...item,
+                        price: overrides.price ?? item.price,
+                        costPrice: overrides.costPrice ?? item.costPrice,
+                        isAvailable: overrides.isAvailable ?? item.isAvailable,
+                    } : item;
+
+                    // 2. Always apply variant overrides if variants exist
+                    return {
+                        ...mergedItem,
+                        variants: item.variants?.map((v: any) => {
+                            const vOverrides = v.branchOverrides?.[currentActiveBranchId];
+                            if (vOverrides) {
+                                return {
+                                    ...v,
+                                    price: vOverrides.price ?? v.price,
+                                    costPrice: vOverrides.costPrice ?? v.costPrice,
+                                    isAvailable: vOverrides.isAvailable ?? v.isAvailable,
+                                };
+                            }
+                            return v;
+                        })
+                    };
+                })
                 : allItems;
 
             monitor.log('menu-store', snap.metadata.fromCache ? 'cache_hit' : 'read', snap.docChanges().length || snap.docs.length, 'products');
@@ -131,7 +162,18 @@ export const useMenuStore = create<MenuState>((set, get) => ({
                 ? allDeals.filter((deal: any) =>
                     deal.branchId === currentActiveBranchId ||
                     (deal.branchIds && Array.isArray(deal.branchIds) && (deal.branchIds.includes(currentActiveBranchId) || deal.branchIds.includes('all')))
-                )
+                ).map((deal: any) => {
+                    const overrides = deal.branchOverrides?.[currentActiveBranchId];
+                    if (overrides) {
+                        return {
+                            ...deal,
+                            price: overrides.price ?? deal.price,
+                            costPrice: overrides.costPrice ?? deal.costPrice,
+                            isAvailable: overrides.isAvailable ?? deal.isAvailable,
+                        };
+                    }
+                    return deal;
+                })
                 : allDeals;
 
             monitor.log('menu-store', snap.metadata.fromCache ? 'cache_hit' : 'read', snap.docChanges().length || snap.docs.length, 'deals');
@@ -206,7 +248,6 @@ export const useMenuStore = create<MenuState>((set, get) => ({
             const timeout = setTimeout(() => {
                 const innerState = get();
                 if (innerState._activePages.size === 0 && innerState._unsubs.length > 0) {
-                    console.log("[MenuStore] Grace period expired. Killing menu listeners.");
                     innerState._unsubs.forEach(unsub => unsub());
                     set({ 
                         _unsubs: [], 

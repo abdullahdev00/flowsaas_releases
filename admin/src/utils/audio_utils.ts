@@ -25,6 +25,5 @@ export const playBeep = () => {
         oscillator.stop(audioCtx.currentTime + 0.15);
     } catch (err) {
         // Silently fail if audio context is blocked or unsupported
-        console.warn("Could not play beep sound:", err);
     }
 };

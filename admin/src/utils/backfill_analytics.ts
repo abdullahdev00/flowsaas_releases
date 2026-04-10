@@ -1,5 +1,6 @@
 import { collection, getDocs, Timestamp, query, orderBy, setDoc, doc, where } from 'firebase/firestore';
 import { db } from '../firebase';
+import { useNotificationStore } from '../store/useNotificationStore';
 
 /**
  * Syncs specific dates or all historical data to the analytics vault.
@@ -10,7 +11,7 @@ export const syncVaultDates = async (
     progressCallback?: (stats: { processed: number, total: number, date: string }) => void
 ) => {
     try {
-        console.log("Starting vault sync...");
+
 
         // 1. Determine which orders to fetch
         const ordersRef = collection(db, 'orders');
@@ -242,10 +243,15 @@ export const syncVaultDates = async (
             await setDoc(vaultRef, agg);
         }
 
-        console.log("Sync completed.");
+
         return true;
-    } catch (err) {
-        console.error("Sync failed:", err);
+    } catch (err: any) {
+        useNotificationStore.getState().addNotification({
+            title: 'Vault Sync Failed',
+            message: `Analytical backfill failed: ${err.message}`,
+            type: 'error',
+            persistent: true
+        });
         throw err;
     }
 };

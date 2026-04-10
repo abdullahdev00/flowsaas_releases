@@ -184,7 +184,8 @@ let KITCHEN_PRINTER_IP = process.env.KITCHEN_IP || '192.168.1.100';
  * This allows the UI to speak to hardware via local API calls.
  */
 expressApp.use(cors());
-expressApp.use(bodyParser.json());
+expressApp.use(bodyParser.json({ limit: '50mb' }));
+expressApp.use(bodyParser.urlencoded({ limit: '50mb', extended: true }));
 
 // Mount the Offline NoSQL Datastore REST API Interface
 const localApi = require('./local-server/api.cjs');
@@ -319,8 +320,8 @@ function createWindow() {
     const win = new BrowserWindow({
         width: 1280,
         height: 800,
-        title: 'Hafizsons POS Admin',
-        icon: path.join(__dirname, 'public/logo.png'), // Fallback if exists
+        title: 'Tech Dine - Powered by FlowSaas',
+        icon: path.join(__dirname, 'public/logo.png'), // Using PNG for compatibility
         webPreferences: {
             nodeIntegration: false,
             contextIsolation: true,

@@ -26,7 +26,7 @@ export default function DatabaseHealth() {
     const [masterPin, setMasterPin] = useState('HS-92');
     const [isMasterHashed, setIsMasterHashed] = useState(false);
 
-    const { role } = useAuth();
+    const { canDeleteOrder } = useAuth();
     const { searchQuery } = useSearch();
 
     const filteredSummaries = summaries.filter(s =>
@@ -101,7 +101,7 @@ export default function DatabaseHealth() {
     };
 
     const confirmPurge = (dateId?: string, isAll?: boolean) => {
-        if (role !== 'superadmin') {
+        if (!canDeleteOrder) {
             alert("Access Denied: Only Superadmins can perform database resets.");
             return;
         }
@@ -217,7 +217,7 @@ export default function DatabaseHealth() {
                             </button>
                         )}
 
-                        {summaries.some(s => s.canPurge) && (
+                        {canDeleteOrder && summaries.some(s => s.canPurge) && (
                             <button
                                 onClick={() => confirmPurge(undefined, true)}
                                 disabled={isPurgingAll || isSyncing !== null}
@@ -322,9 +322,9 @@ export default function DatabaseHealth() {
                                             </div>
                                         ) : (
                                             <button
-                                                disabled={!s.canPurge || isPurgingAll || isSyncing !== null}
+                                                disabled={!canDeleteOrder || !s.canPurge || isPurgingAll || isSyncing !== null}
                                                 onClick={() => confirmPurge(s.date)}
-                                                className={`px-5 py-2.5 rounded-full text-[9px] font-black uppercase tracking-widest transition-all ${s.canPurge
+                                                className={`px-5 py-2.5 rounded-full text-[9px] font-black uppercase tracking-widest transition-all ${s.canPurge && canDeleteOrder
                                                     ? 'bg-red-500/10 text-red-500 border border-red-500/20 hover:bg-red-500 hover:text-white cursor-pointer active:scale-95'
                                                     : 'bg-surface-lighter text-text-muted/40 border border-border-subtle cursor-not-allowed opacity-30'
                                                     }`}
@@ -391,9 +391,9 @@ export default function DatabaseHealth() {
                                         <span className="text-[8px] font-black text-blue-500 uppercase tracking-widest bg-blue-500/5 px-3 py-1.5 rounded-lg inline-block">Today's Live Buffer</span>
                                     ) : (
                                         <button
-                                            disabled={!s.canPurge || isPurgingAll || isSyncing !== null}
+                                            disabled={!canDeleteOrder || !s.canPurge || isPurgingAll || isSyncing !== null}
                                             onClick={() => confirmPurge(s.date)}
-                                            className={`w-full py-3 rounded-xl text-[9px] font-black uppercase tracking-widest transition-all ${s.canPurge
+                                            className={`w-full py-3 rounded-xl text-[9px] font-black uppercase tracking-widest transition-all ${s.canPurge && canDeleteOrder
                                                 ? 'bg-red-500 text-white shadow-lg shadow-red-500/20 active:scale-95'
                                                 : 'bg-surface-light text-text-muted/40 border border-border-subtle opacity-20 cursor-not-allowed'
                                                 }`}

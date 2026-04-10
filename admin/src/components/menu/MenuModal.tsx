@@ -18,6 +18,8 @@ interface Variant {
         totalStock?: number;
         recipe: { ingredientId: string, quantity: number }[];
     };
+    branchOverrides?: Record<string, { price?: number, costPrice?: number, isAvailable?: boolean }>;
+    showOverrides?: boolean;
 }
 
 interface Flavor {
@@ -61,7 +63,8 @@ export default function MenuModal({ onClose, editingItem, categories, menuItems 
             ? ((editingItem.branchIds || []).includes('all') || editingItem.branchId === 'all')
             : true,
         isCustomizable: editingItem?.isCustomizable || false,
-        maxItems: editingItem?.maxItems || 0
+        maxItems: editingItem?.maxItems || 0,
+        branchOverrides: (editingItem?.branchOverrides || {}) as Record<string, { price?: number, costPrice?: number, isAvailable?: boolean }>
     });
     const { branches: allBranches } = useMenuStore();
     const branches = isSuperAdmin ? allBranches : allBranches.filter(b => branchAccess.includes(b.id));
@@ -196,20 +199,27 @@ export default function MenuModal({ onClose, editingItem, categories, menuItems 
         }
 
         try {
+            // Helper to clean data for Firestore (recursively removes undefined, null, and NaN)
+            const cleanData = (data: any): any => {
+                if (data === null || data === undefined) return undefined;
+                if (typeof data !== 'object' || data instanceof Date) return (typeof data === 'number' && isNaN(data)) ? undefined : data;
+                
+                if (Array.isArray(data)) {
+                    return data.map(v => cleanData(v)).filter(v => v !== undefined);
+                }
+
+                const clean: any = {};
+                Object.entries(data).forEach(([key, value]) => {
+                    const sanitized = cleanData(value);
+                    if (sanitized !== undefined) {
+                        clean[key] = sanitized;
+                    }
+                });
+                return Object.keys(clean).length > 0 ? clean : undefined;
+            };
+
             const dataToSave = { ...formData };
             delete (dataToSave as any).showOnAllBranches;
-
-            if (dataToSave.isCustomizable) {
-                dataToSave.variants = [];
-                dataToSave.flavors = [];
-                dataToSave.price = 0;
-                dataToSave.costPrice = 0;
-                // Keep maxItems as it's required for customizable items
-            }
-
-            if (formData.showOnAllBranches) {
-                dataToSave.branchIds = ['all'];
-            }
 
             if (dataToSave.branchIds.length === 0) {
                 alert("Please select at least one branch for this item.");
@@ -217,8 +227,46 @@ export default function MenuModal({ onClose, editingItem, categories, menuItems 
                 return;
             }
 
+            if (dataToSave.isCustomizable) {
+                dataToSave.variants = dataToSave.variants || [];
+                dataToSave.flavors = dataToSave.flavors || [];
+                dataToSave.price = 0;
+                dataToSave.costPrice = 0;
+            }
+
+            if (formData.showOnAllBranches) {
+                dataToSave.branchIds = ['all'];
+            }
+
+            // Explicitly filter branchOverrides to match current selection
+            if (dataToSave.branchOverrides) {
+                const filteredOverrides: Record<string, any> = {};
+                Object.entries(dataToSave.branchOverrides).forEach(([branchId, overrides]: [string, any]) => {
+                    const isSelected = formData.showOnAllBranches ? true : formData.branchIds.includes(branchId);
+                    if (isSelected) filteredOverrides[branchId] = overrides;
+                });
+                dataToSave.branchOverrides = filteredOverrides;
+            }
+
+            // Explicitly filter variant branchOverrides
+            if (dataToSave.variants && Array.isArray(dataToSave.variants)) {
+                dataToSave.variants = dataToSave.variants.map(v => {
+                    const { showOverrides, ...vCopy } = v;
+                    if (vCopy.branchOverrides) {
+                        const filteredVOverrides: Record<string, any> = {};
+                        Object.entries(vCopy.branchOverrides).forEach(([branchId, overrides]: [string, any]) => {
+                            const isSelected = formData.showOnAllBranches ? true : formData.branchIds.includes(branchId);
+                            if (isSelected) filteredVOverrides[branchId] = overrides;
+                        });
+                        vCopy.branchOverrides = filteredVOverrides;
+                    }
+                    return vCopy;
+                });
+            }
+
+            // Final deep sanitize to catch any undefined/NaN/null
             const itemData = {
-                ...dataToSave,
+                ...cleanData(dataToSave),
                 updatedAt: serverTimestamp(),
             };
 
@@ -227,7 +275,7 @@ export default function MenuModal({ onClose, editingItem, categories, menuItems 
             } else {
                 await addDoc(collection(db, 'products'), {
                     ...itemData,
-                    createdAt: serverTimestamp()
+                    createdAt: serverTimestamp(),
                 });
             }
 
@@ -398,6 +446,83 @@ export default function MenuModal({ onClose, editingItem, categories, menuItems 
                                     </div>
                                 </>
                             )}
+
+                            {/* Branch Pricing Overrides */}
+                            {((formData.branchIds.length > ((formData.branchIds.includes('all') || formData.showOnAllBranches) ? 0 : 1)) || formData.showOnAllBranches) && !formData.isCustomizable && (
+                                <div className="col-span-1 sm:col-span-2 space-y-4 bg-surface-lighter/50 p-5 rounded-3xl border border-border-subtle group/overrides animate-in fade-in slide-in-from-top-4 duration-500">
+                                    <div className="flex items-center justify-between">
+                                        <div className="flex flex-col gap-1">
+                                            <h4 className="text-[10px] font-black text-text-main uppercase tracking-widest leading-none flex items-center gap-2">
+                                                <Zap className="size-3.5 text-primary" />
+                                                Location Based Price Adjustments
+                                            </h4>
+                                            <p className="text-[8px] text-text-muted font-bold uppercase tracking-widest italic opacity-60 ml-5">Items will use fallback price unless overridden below</p>
+                                        </div>
+                                    </div>
+                                    <div className="grid grid-cols-1 gap-2.5 max-h-52 overflow-y-auto pr-1 thin-scrollbar">
+                                        {branches.filter(b => formData.showOnAllBranches || formData.branchIds.includes(b.id)).map(branch => {
+                                            const override = formData.branchOverrides[branch.id] || {};
+                                            return (
+                                                <div key={branch.id} className="flex flex-col sm:flex-row sm:items-center gap-4 p-3.5 bg-surface rounded-2xl border border-border-subtle shadow-sm transition-all hover:border-primary/40 hover:shadow-md">
+                                                    <div className="flex-1 min-w-0">
+                                                        <div className="flex items-center gap-2">
+                                                            <div className="size-2 rounded-full bg-primary/20 flex items-center justify-center">
+                                                                <div className="size-1 rounded-full bg-primary" />
+                                                            </div>
+                                                            <span className="text-[10px] font-black text-text-main uppercase truncate block tracking-tighter">{branch.name}</span>
+                                                        </div>
+                                                    </div>
+                                                    <div className="flex items-center gap-4">
+                                                        <div className="flex flex-col gap-1.5">
+                                                            <label className="text-[7px] font-black text-primary uppercase tracking-widest ml-1">Override Price</label>
+                                                            <div className="relative group/input">
+                                                                <input
+                                                                    type="number"
+                                                                    className="w-28 bg-surface-lighter border border-border-subtle rounded-xl py-2 px-3 text-[11px] font-mono outline-none focus:border-primary focus:ring-1 focus:ring-primary/20 transition-all placeholder:text-text-muted/30"
+                                                                    placeholder={`Base: ${formData.price}`}
+                                                                    value={override.price ?? ''}
+                                                                    onChange={e => {
+                                                                        const val = e.target.value;
+                                                                        setFormData({
+                                                                            ...formData,
+                                                                            branchOverrides: {
+                                                                                ...formData.branchOverrides,
+                                                                                [branch.id]: { ...override, price: val === '' ? undefined : parseFloat(val) }
+                                                                            }
+                                                                        });
+                                                                    }}
+                                                                />
+                                                            </div>
+                                                        </div>
+                                                        <div className="flex flex-col gap-1.5">
+                                                            <label className="text-[7px] font-black text-text-muted uppercase tracking-widest ml-1">Override Cost</label>
+                                                            <div className="relative group/input">
+                                                                <input
+                                                                    type="number"
+                                                                    className="w-28 bg-surface-lighter border border-border-subtle rounded-xl py-2 px-3 text-[11px] font-mono outline-none focus:border-primary focus:ring-1 focus:ring-primary/20 transition-all placeholder:text-text-muted/30"
+                                                                    placeholder={`Base: ${formData.costPrice}`}
+                                                                    value={override.costPrice ?? ''}
+                                                                    onChange={e => {
+                                                                        const val = e.target.value;
+                                                                        setFormData({
+                                                                            ...formData,
+                                                                            branchOverrides: {
+                                                                                ...formData.branchOverrides,
+                                                                                [branch.id]: { ...override, costPrice: val === '' ? undefined : parseFloat(val) }
+                                                                            }
+                                                                        });
+                                                                    }}
+                                                                />
+                                                            </div>
+                                                        </div>
+                                                    </div>
+                                                </div>
+                                            );
+                                        })}
+                                    </div>
+                                </div>
+                            )}
+
                                 <div className="space-y-2">
                                     <label className="text-[10px] font-bold text-text-muted uppercase tracking-widest ml-1">Category</label>
                                     <select
@@ -773,7 +898,7 @@ export default function MenuModal({ onClose, editingItem, categories, menuItems 
                                                         {v.isAvailable ? <CheckCircle2 className="w-4 h-4" /> : <XCircle className="w-4 h-4" />}
                                                     </button>
                                                 </div>
-                                                <div className="sm:col-span-4">
+                                                <div className="sm:col-span-3">
                                                     <input
                                                         required
                                                         placeholder="Label (e.g. Half Plate)"
@@ -807,7 +932,7 @@ export default function MenuModal({ onClose, editingItem, categories, menuItems 
                                                         />
                                                     </div>
                                                 </div>
-                                                <div className="sm:col-span-2 flex items-center justify-center gap-2">
+                                                <div className="sm:col-span-1 flex items-center justify-center">
                                                     <div className="text-center">
                                                         <p className="text-[7px] font-black text-text-muted uppercase tracking-tighter">Profit</p>
                                                         <p className={`text-[10px] font-black ${(v.price - v.costPrice) >= 0 ? 'text-green-500' : 'text-red-500'} `}>
@@ -815,7 +940,7 @@ export default function MenuModal({ onClose, editingItem, categories, menuItems 
                                                         </p>
                                                     </div>
                                                 </div>
-                                                <div className="sm:col-span-2 flex items-center justify-center gap-2">
+                                                <div className="sm:col-span-2 flex flex-col gap-1">
                                                     <button
                                                         type="button"
                                                         onClick={() => {
@@ -825,8 +950,8 @@ export default function MenuModal({ onClose, editingItem, categories, menuItems 
                                                                 mode: current.mode === 'none' ? 'stock' : (current.mode === 'stock' ? 'recipe' : 'none')
                                                             });
                                                         }}
-                                                        className={`w-full flex items-center justify-center gap-1.5 py-2 px-1 rounded-xl border text-[8px] font-black uppercase tracking-tight transition-all ${v.inventoryConfig?.mode === 'none' || !v.inventoryConfig?.mode
-                                                            ? 'bg-surface border-border-subtle text-text-muted'
+                                                        className={`w-full flex items-center justify-center gap-1.5 py-1.5 px-2 rounded-lg border text-[8px] font-black uppercase tracking-tight transition-all ${v.inventoryConfig?.mode === 'none' || !v.inventoryConfig?.mode
+                                                            ? 'bg-surface border-border-subtle text-text-muted hover:border-text-muted/40'
                                                             : v.inventoryConfig?.mode === 'stock'
                                                                 ? 'bg-blue-500/10 border-blue-500/20 text-blue-500'
                                                                 : 'bg-orange-500/10 border-orange-500/20 text-orange-500'
@@ -834,6 +959,18 @@ export default function MenuModal({ onClose, editingItem, categories, menuItems 
                                                     >
                                                         {v.inventoryConfig?.mode === 'recipe' ? 'Recipe' : (v.inventoryConfig?.mode === 'stock' || v.inventoryConfig?.mode === 'ready' ? 'Stock' : 'No Track')}
                                                     </button>
+                                                    {(formData.branchIds.length > ((formData.branchIds.includes('all') || formData.showOnAllBranches) ? 0 : 1)) && (
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => updateVariant(v.id, 'showOverrides', !v.showOverrides)}
+                                                            className={`w-full flex items-center justify-center gap-1.5 py-1.5 px-2 rounded-lg border text-[8px] font-black uppercase tracking-tighter transition-all ${v.branchOverrides && Object.keys(v.branchOverrides).length > 0
+                                                                ? 'bg-primary/20 border-primary/30 text-primary'
+                                                                : 'bg-surface border-border-subtle text-text-muted hover:border-primary/20'
+                                                                } `}
+                                                        >
+                                                            {v.branchOverrides && Object.keys(v.branchOverrides).length > 0 ? 'Has Overrides' : 'Loc. Overrides'}
+                                                        </button>
+                                                    )}
                                                 </div>
                                                 <div className="sm:col-span-1 flex justify-center">
                                                     <button
@@ -845,6 +982,54 @@ export default function MenuModal({ onClose, editingItem, categories, menuItems 
                                                     </button>
                                                 </div>
                                             </div>
+
+                                            {/* Variant Branch Overrides Panel */}
+                                            {v.showOverrides && (
+                                                <div className="p-4 bg-primary/5 border-t border-primary/10 space-y-3 animate-in slide-in-from-top-2 duration-200">
+                                                    <div className="flex items-center gap-2 mb-1">
+                                                        <Zap className="size-3 text-primary" />
+                                                        <span className="text-[9px] font-black text-text-main uppercase tracking-widest">Location Pricing for {v.label || 'this variant'}</span>
+                                                    </div>
+                                                    <div className="grid grid-cols-1 gap-2">
+                                                        {branches.filter(b => formData.showOnAllBranches || formData.branchIds.includes(b.id)).map(branch => {
+                                                            const o = v.branchOverrides?.[branch.id] || {};
+                                                            return (
+                                                                <div key={branch.id} className="flex items-center gap-3 p-2 bg-surface rounded-xl border border-border-subtle">
+                                                                    <span className="text-[9px] font-bold text-text-main uppercase tracking-tighter flex-1 truncate">{branch.name}</span>
+                                                                    <div className="flex items-center gap-2">
+                                                                        <div className="relative">
+                                                                            <input
+                                                                                type="number"
+                                                                                placeholder={`Sell: ${v.price}`}
+                                                                                className="w-20 bg-surface-lighter border border-border-subtle rounded-lg py-1 px-2 text-[10px] font-mono outline-none focus:border-primary"
+                                                                                value={o.price ?? ''}
+                                                                                onChange={e => {
+                                                                                    const val = e.target.value;
+                                                                                    const newOv = { ...(v.branchOverrides || {}), [branch.id]: { ...o, price: val === '' ? undefined : parseFloat(val) } };
+                                                                                    updateVariant(v.id, 'branchOverrides', newOv);
+                                                                                }}
+                                                                            />
+                                                                        </div>
+                                                                        <div className="relative">
+                                                                            <input
+                                                                                type="number"
+                                                                                placeholder={`Cost: ${v.costPrice}`}
+                                                                                className="w-20 bg-surface-lighter border border-border-subtle rounded-lg py-1 px-2 text-[10px] font-mono outline-none focus:border-primary"
+                                                                                value={o.costPrice ?? ''}
+                                                                                onChange={e => {
+                                                                                    const val = e.target.value;
+                                                                                    const newOv = { ...(v.branchOverrides || {}), [branch.id]: { ...o, costPrice: val === '' ? undefined : parseFloat(val) } };
+                                                                                    updateVariant(v.id, 'branchOverrides', newOv);
+                                                                                }}
+                                                                            />
+                                                                        </div>
+                                                                    </div>
+                                                                </div>
+                                                            );
+                                                        })}
+                                                    </div>
+                                                </div>
+                                            )}
 
                                             {/* Variant Specific Inventory Config */}
                                             {v.inventoryConfig && v.inventoryConfig.mode !== 'none' && (
@@ -863,7 +1048,7 @@ export default function MenuModal({ onClose, editingItem, categories, menuItems 
                                                                             const val = Math.max(0, Number(e.target.value));
                                                                             updateVariant(v.id, 'isAvailable', val > 0);
                                                                             updateVariant(v.id, 'inventoryConfig', {
-                                                                                ...v.inventoryConfig,
+                                                                                ...v.inventoryConfig!,
                                                                                 currentStock: val
                                                                             });
                                                                         }}
@@ -881,7 +1066,7 @@ export default function MenuModal({ onClose, editingItem, categories, menuItems 
                                                                         onChange={e => {
                                                                             const val = Math.max(0, Number(e.target.value));
                                                                             updateVariant(v.id, 'inventoryConfig', {
-                                                                                ...v.inventoryConfig,
+                                                                                ...v.inventoryConfig!,
                                                                                 totalStock: val
                                                                             });
                                                                         }}
@@ -898,7 +1083,7 @@ export default function MenuModal({ onClose, editingItem, categories, menuItems 
                                                                 <button
                                                                     type="button"
                                                                     onClick={() => updateVariant(v.id, 'inventoryConfig', {
-                                                                        ...v.inventoryConfig,
+                                                                        ...v.inventoryConfig!,
                                                                         recipe: [...(v.inventoryConfig?.recipe || []), { ingredientId: '', quantity: 0 }]
                                                                     })}
                                                                     className="text-primary text-[9px] font-black uppercase tracking-widest flex items-center gap-1"
@@ -915,8 +1100,8 @@ export default function MenuModal({ onClose, editingItem, categories, menuItems 
                                                                             value={ing.ingredientId}
                                                                             onChange={e => {
                                                                                 const newRecipe = [...(v.inventoryConfig?.recipe || [])];
-                                                                                newRecipe[ingIdx].ingredientId = e.target.value;
-                                                                                updateVariant(v.id, 'inventoryConfig', { ...v.inventoryConfig, recipe: newRecipe });
+                                                                                newRecipe[ingIdx] = { ...newRecipe[ingIdx], ingredientId: e.target.value };
+                                                                                updateVariant(v.id, 'inventoryConfig', { ...v.inventoryConfig!, recipe: newRecipe });
                                                                             }}
                                                                         >
                                                                             <option value="">Ing...</option>
@@ -935,8 +1120,8 @@ export default function MenuModal({ onClose, editingItem, categories, menuItems 
                                                                             value={ing.quantity || ''}
                                                                             onChange={e => {
                                                                                 const newRecipe = [...(v.inventoryConfig?.recipe || [])];
-                                                                                newRecipe[ingIdx].quantity = parseFloat(e.target.value) || 0;
-                                                                                updateVariant(v.id, 'inventoryConfig', { ...v.inventoryConfig, recipe: newRecipe });
+                                                                                newRecipe[ingIdx] = { ...newRecipe[ingIdx], quantity: parseFloat(e.target.value) || 0 };
+                                                                                updateVariant(v.id, 'inventoryConfig', { ...v.inventoryConfig!, recipe: newRecipe });
                                                                             }}
                                                                         />
                                                                     </div>
@@ -944,8 +1129,8 @@ export default function MenuModal({ onClose, editingItem, categories, menuItems 
                                                                         <button
                                                                             type="button"
                                                                             onClick={() => {
-                                                                                const newRecipe = (v.inventoryConfig?.recipe || []).filter((_, i) => i !== ingIdx);
-                                                                                updateVariant(v.id, 'inventoryConfig', { ...v.inventoryConfig, recipe: newRecipe });
+                                                                                const newRecipe = (v.inventoryConfig!.recipe || []).filter((_, i) => i !== ingIdx);
+                                                                                updateVariant(v.id, 'inventoryConfig', { ...v.inventoryConfig!, recipe: newRecipe });
                                                                             }}
                                                                             className="text-red-500"
                                                                         >

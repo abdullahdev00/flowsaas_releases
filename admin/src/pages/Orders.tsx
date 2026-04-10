@@ -43,6 +43,7 @@ import { useKeyboardShortcuts } from '../hooks/useKeyboardShortcuts';
 import { useThermalPrint } from '../hooks/useThermalPrint';
 import { arrayUnion } from 'firebase/firestore';
 import { useOrderStore } from '../store/useOrderStore';
+import { useNotificationStore } from '../store/useNotificationStore';
 
 // --- LAZY COMPONENTS ---
 const OrderAnalytics = lazy(() => import('../components/orders/OrderAnalytics'));
@@ -105,7 +106,7 @@ const OrderActionMenu = ({
                 <div className="absolute right-0 top-full mt-2 w-61 max-w-[calc(100vw-2rem)] bg-surface-dark/95 backdrop-blur-xl border border-border-subtle rounded-2xl shadow-2xl p-2 z-[100] animate-in fade-in zoom-in-95 duration-200 shadow-primary/10">
                     <button
                         onClick={() => { setShowAnalytics(!showAnalytics); setIsOpen(false); }}
-                        className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl transition-all mb-1 ${showAnalytics ? 'bg-primary text-white font-bold' : 'hover:bg-surface-light text-text-muted hover:text-primary'}`}
+                        className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl transition-all mb-1 cursor-pointer ${showAnalytics ? 'bg-primary text-white font-bold' : 'hover:bg-surface-light text-text-muted hover:text-primary'}`}
                     >
                         {showAnalytics ? <List size={18} /> : <ChartPie size={18} />}
                         <span className="text-[11px] font-black uppercase tracking-wider">{showAnalytics ? 'View Logs' : 'Analytics Center'}</span>
@@ -114,7 +115,7 @@ const OrderActionMenu = ({
                     <button
                         onClick={() => { handleExportPDF(); setIsOpen(false); }}
                         disabled={!hasOrders}
-                        className="w-full flex items-center gap-3 px-4 py-3 rounded-xl transition-all mb-1 hover:bg-surface-light text-text-muted hover:text-primary disabled:opacity-30"
+                        className="w-full flex items-center gap-3 px-4 py-3 rounded-xl transition-all mb-1 hover:bg-surface-light text-text-muted hover:text-primary disabled:opacity-30 cursor-pointer disabled:cursor-not-allowed"
                     >
                         <FileDown size={18} />
                         <span className="text-[11px] font-black uppercase tracking-wider">Export PDF Report</span>
@@ -127,7 +128,7 @@ const OrderActionMenu = ({
                             localStorage.setItem('orders_show_stats', String(newValue));
                             setIsOpen(false);
                         }}
-                        className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl transition-all mb-1 ${showStats ? 'bg-surface-light text-primary font-bold' : 'text-text-muted hover:bg-surface-light hover:text-primary'}`}
+                        className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl transition-all mb-1 cursor-pointer ${showStats ? 'bg-surface-light text-primary font-bold' : 'text-text-muted hover:bg-surface-light hover:text-primary'}`}
                     >
                         {showStats ? <Eye size={18} /> : <EyeOff size={18} />}
                         <span className="text-[11px] font-black uppercase tracking-wider">{showStats ? 'Hide Cards' : 'Show Cards'}</span>
@@ -137,7 +138,7 @@ const OrderActionMenu = ({
 
                     <button
                         onClick={() => { setIsDeepSearch(!isDeepSearch); setIsOpen(false); }}
-                        className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl transition-all ${isDeepSearch ? 'bg-red-500/10 text-red-500 border border-red-500/20 shadow-lg shadow-red-500/5' : 'text-text-muted hover:bg-surface-light hover:text-primary'}`}
+                        className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl transition-all cursor-pointer ${isDeepSearch ? 'bg-red-500/10 text-red-500 border border-red-500/20 shadow-lg shadow-red-500/5' : 'text-text-muted hover:bg-surface-light hover:text-primary'}`}
                     >
                         <SearchCode size={18} />
                         <div className="flex flex-col items-start text-left">
@@ -152,6 +153,7 @@ const OrderActionMenu = ({
 };
 
 export default function Orders() {
+    const { addNotification } = useNotificationStore();
     const [isPageMounted, setIsPageMounted] = useState(false);
     const [orders, setOrders] = useState<any[]>([]);
     const [loading, setLoading] = useState(true);
@@ -215,7 +217,7 @@ export default function Orders() {
 
     const [printerStatus, setPrinterStatus] = useState(isPrinterActive());
     const [isOnline, setIsOnline] = useState(navigator.onLine);
-    const { user, name, role, permissions, categoryAccess, deliveryMethodAccess, canAddDiscount, activeBranchId } = useAuth();
+    const { user, name, role, permissions, categoryAccess, deliveryMethodAccess, canAddDiscount, activeBranchId, canDeleteOrder } = useAuth();
     const { settings, features, receiptSettings, branding } = useConfig();
 
     const handleViewDetails = useCallback((order: any) => setSelectedOrder(order), []);
@@ -341,6 +343,47 @@ export default function Orders() {
     const effectiveOrders = isWithinPulseRange ? storeOrders : orders;
     const effectiveLoading = isWithinPulseRange ? storeLoading : loading;
 
+    // --- Global New Order Detection (Sound & Auto Print) ---
+    const knownOrderIds = useRef<Set<string>>(new Set());
+    const initialLoadDone = useRef(false);
+
+    useEffect(() => {
+        if (!isPageMounted) return;
+
+        if (!initialLoadDone.current && effectiveOrders.length > 0) {
+            initialLoadDone.current = true;
+            effectiveOrders.forEach((o: any) => knownOrderIds.current.add(o.id));
+            return;
+        }
+
+        if (initialLoadDone.current) {
+            let newlyArrived: any[] = [];
+            effectiveOrders.forEach((o: any) => {
+                if (!knownOrderIds.current.has(o.id)) {
+                    knownOrderIds.current.add(o.id);
+                    newlyArrived.push(o);
+                }
+            });
+
+            if (newlyArrived.length > 0) {
+                // Play sound safely
+                if (soundEnabled) {
+                    try {
+                        const audio = new Audio('https://assets.mixkit.co/active_storage/sfx/2869/2869-preview.mp3');
+                        audio.play().catch(() => { });
+                    } catch (e) {}
+                }
+
+                // Auto Print KOT
+                const autoPrintKOTEnabled = localStorage.getItem('orders_auto_print_kot') === 'true';
+                if (autoPrintKOTEnabled) {
+                    // Print the first newest available order
+                    printOrder(newlyArrived[0], 'kot');
+                }
+            }
+        }
+    }, [effectiveOrders, isPageMounted, soundEnabled, printOrder]);
+
     // --- Dynamic Source Stats for Hybrid View ---
     const sourceStats = useMemo(() => {
         return effectiveOrders.reduce((acc, order) => {
@@ -437,36 +480,12 @@ export default function Orders() {
                 ...doc.data()
             }));
 
-            setOrders((prev: any[]) => {
-                // Detect if any NEW order was added at the top
-                // We use the ID of the first (newest) item
-                const newestIdInPrev = prev[0]?.id;
-                const newestIdInNew = ordersData[0]?.id;
-
-                if (newestIdInNew && newestIdInNew !== newestIdInPrev && prev.length > 0) {
-                    // Check if this new order is actually not in the previous set at all
-                    const isTrulyNew = !prev.some(o => o.id === newestIdInNew);
-
-                    if (isTrulyNew) {
-                        // Play sound safely
-                        if (localStorage.getItem('orders_sound_enabled') !== 'false') {
-                            try {
-                                const audio = new Audio('https://assets.mixkit.co/active_storage/sfx/2869/2869-preview.mp3');
-                                // Fire and forget with catch to prevent unhandled promise rejections
-                                audio.play().catch(() => { });
-                            } catch (e) {
-                                // Ignore audio errors
-                            }
-                        }
-                    }
-                }
-                return ordersData;
-            });
+            setOrders(ordersData);
 
             setHasMore(snapshot.docs.length === limitCount);
             setLoading(false);
         }, (err: FirestoreError) => {
-            console.error("Firestore error:", err);
+            addNotification({ title: 'Error', type: 'error', message: `Firestore error: ${err.message}` });
             setLoading(false);
         });
 
@@ -724,8 +743,8 @@ export default function Orders() {
                         await updateDoc(staffRef, {
                             walletBalance: increment(currentOrder.total || 0)
                         });
-                    } catch (wErr) {
-                        console.error("[Wallet] Quick pay balance update failed:", wErr);
+                    } catch (wErr: any) {
+                        addNotification({ title: 'Error', type: 'error', message: `[Wallet] Quick pay balance update failed: ${wErr.message}` });
                     }
                 }
             }
@@ -770,8 +789,8 @@ export default function Orders() {
                         },
                         note: isRestore ? `Amount Rs. ${amount} added back to ${targetEmail}` : `Amount Rs. ${amount} deducted from ${targetEmail}`
                     });
-                } catch (deductErr) {
-                    console.error("[Wallet] Transaction failed:", deductErr);
+                } catch (deductErr: any) {
+                    addNotification({ title: 'Error', type: 'error', message: `[Wallet] Transaction failed: ${deductErr.message}` });
                 }
             }
 
@@ -790,8 +809,8 @@ export default function Orders() {
                         user: { name: name || 'Admin', email: user?.email || '', role: role || 'admin' },
                         note: `Inventory deductions reverted due to ${newStatus} status.`
                     });
-                } catch (invErr) {
-                    console.error("[Inventory] Reversion failed:", invErr);
+                } catch (invErr: any) {
+                    addNotification({ title: 'Error', type: 'error', message: `[Inventory] Reversion failed: ${invErr.message}` });
                 }
 
                 try {
@@ -836,8 +855,8 @@ export default function Orders() {
                         });
                         await batch.commit();
                     }
-                } catch (ftErr) {
-                    console.error("Failed to auto-reverse finance transactions:", ftErr);
+                } catch (ftErr: any) {
+                    addNotification({ title: 'Error', type: 'error', message: `Failed to auto-reverse finance transactions: ${ftErr.message}` });
                 }
             } else if (nonTerminalStatuses.includes(newStatus) && terminalStatuses.includes(currentOrder.status)) {
                 // Moving from Terminal back to Active: RE-DEDUCT Inventory
@@ -856,8 +875,8 @@ export default function Orders() {
                         },
                         note: `Inventory items re-deducted due to status restoration to ${newStatus}`
                     });
-                } catch (invErr) {
-                    console.error("[Inventory] Re-deduction failed during status restoration:", invErr);
+                } catch (invErr: any) {
+                    addNotification({ title: 'Error', type: 'error', message: `[Inventory] Re-deduction failed during status restoration: ${invErr.message}` });
                 }
             }
 
@@ -879,8 +898,8 @@ export default function Orders() {
                     });
                     
                     if (!response.ok) throw new Error("Local Patch Failed");
-                } catch (err) {
-                    console.error("[Orders] Local update failed, attempting Firebase fallback...", err);
+                } catch (err: any) {
+                    addNotification({ title: 'Warning', type: 'warning', message: `[Orders] Local update failed, attempting Firebase fallback... ${err.message}` });
                     updateData.timeline = arrayUnion(...timelineEntries);
                     await updateDoc(doc(db, 'orders', orderId), updateData);
                 }
@@ -893,8 +912,8 @@ export default function Orders() {
                         await updateDoc(userRef, {
                             totalSpent: increment(currentOrder.total || 0)
                         });
-                    } catch (uErr) {
-                        console.error("Failed to update user spend stats:", uErr);
+                    } catch (uErr: any) {
+                        addNotification({ title: 'Error', type: 'error', message: `Failed to update user spend stats: ${uErr.message}` });
                     }
                 }
                 updateData.timeline = arrayUnion(...timelineEntries);
@@ -912,8 +931,8 @@ export default function Orders() {
                     updatedOrder.paymentStatus = 'paid';
                 }
 
-            } catch (analyticsErr) {
-                console.error("Analytics update failed:", analyticsErr);
+            } catch (analyticsErr: any) {
+                addNotification({ title: 'Error', type: 'error', message: `Analytics update failed: ${analyticsErr.message}` });
             }
 
             // Inventory - Background Execution
@@ -924,8 +943,8 @@ export default function Orders() {
             if (isDeductionState && hasPendingInventory) {
                 // Ensure we pass the updated items/status to the processor
                 const refreshedOrder = { ...currentOrder, status: newStatus, items: currentOrder.items?.map((item: any) => ({ ...item })) };
-                processOrderInventory(refreshedOrder).catch(invErr => {
-                    console.error("[Inventory] Background deduction failed:", invErr);
+                processOrderInventory(refreshedOrder).catch((invErr: any) => {
+                    addNotification({ title: 'Error', type: 'error', message: `[Inventory] Background deduction failed: ${invErr.message}` });
                 });
             }
 
@@ -940,7 +959,8 @@ export default function Orders() {
                 permissions?.includes('tax-management');
 
             if (canSyncTax) {
-                syncOrderWithTaxAuthority(currentOrder, settings.taxConfig).catch(taxErr => {
+                syncOrderWithTaxAuthority(currentOrder, settings.taxConfig).catch((taxErr: any) => {
+                    // addNotification({ title: 'Error', type: 'error', message: `[TaxSync] Background trigger failed: ${taxErr.message}` });
                     console.error("[TaxSync] Background trigger failed:", taxErr);
                 });
             }
@@ -948,7 +968,7 @@ export default function Orders() {
 
             // TABLE STATUS LOGIC removed based on request
         } catch (err: any) {
-            console.error("Failed to update status:", err);
+            addNotification({ title: 'Error', type: 'error', message: `Failed to update status: ${err.message}` });
             // ROLLBACK: Revert to previous state on failure
             setOrders(previousOrders);
             setFeedbackModal({
@@ -967,6 +987,17 @@ export default function Orders() {
         const currentOrder = effectiveOrders[orderIndex];
 
         if (statusesToConfirm.includes(newStatus)) {
+            // 🛡️ SECURITY: Only Superadmins can manually move orders to terminal/destructive statuses
+            if (!canDeleteOrder) {
+                addNotification({
+                    title: 'Access Denied',
+                    message: `Manual ${newStatus.toUpperCase()} is restricted to Superadmins only.`,
+                    type: 'error',
+                    persistent: true
+                });
+                return;
+            }
+
             // SCENARIO 1: Moving TO terminal status (already implemented)
             let originalPayer = undefined;
             let cashAmount = 0;
@@ -1056,21 +1087,21 @@ export default function Orders() {
                 filterStatus: selectedStatus,
                 timeRange: selectedTimeRange
             });
-        } catch (err) {
-            console.error("PDF generation failed:", err);
+        } catch (err: any) {
+            addNotification({ title: 'Error', type: 'error', message: `PDF generation failed: ${err.message}` });
         }
     };
 
     return (
         <div className="flex flex-col gap-4 md:gap-8 pb-10 w-full max-w-full overflow-x-hidden animate-in fade-in slide-in-from-bottom-4 duration-700">
             {/* Page Header - Compact & Responsive */}
-            <div className="px-1 flex items-end justify-between gap-4">
-                <div className="flex items-center gap-3">
+            <div className="px-1 flex flex-col sm:flex-row sm:items-end justify-between gap-4 sm:gap-4">
+                <div className="flex items-start sm:items-center justify-between sm:justify-start gap-3 w-full sm:w-auto">
                     <div>
                         <h1 className="text-2xl md:text-3xl font-black text-text-main uppercase tracking-tight">Order Log</h1>
                         <p className="text-text-muted text-xs md:text-sm">Real-time Transaction Matrix</p>
                     </div>
-                    <div className={`mt-1 px-2 py-0.5 rounded-md border text-[8px] font-black uppercase tracking-widest flex items-center gap-1.5 ${isOnline ? 'bg-green-500/10 border-green-500/20 text-green-500' : 'bg-red-500/10 border-red-500/20 text-red-500 animate-pulse'}`}>
+                    <div className={`mt-1 px-2 py-0.5 rounded-md border text-[8px] font-black uppercase tracking-widest flex items-center gap-1.5 shrink-0 ${isOnline ? 'bg-green-500/10 border-green-500/20 text-green-500' : 'bg-red-500/10 border-red-500/20 text-red-500 animate-pulse'}`}>
                         <div className={`size-1.5 rounded-full ${isOnline ? 'bg-green-500 shadow-[0_0_8px_rgba(34,197,94,0.5)]' : 'bg-red-500 shadow-[0_0_8px_rgba(239,68,68,0.5)]'}`}></div>
                         {isOnline ? 'Online' : 'Offline'}
                     </div>
@@ -1078,14 +1109,14 @@ export default function Orders() {
 
 
                 {/* Action Buttons */}
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-2 w-full sm:w-auto justify-end">
                     {/* Printer Setup Button - Always Visible */}
                     <button
                         onClick={() => setIsPrinterModalOpen(true)}
-                        className={`flex items-center gap-2 px-3 py-2 rounded-xl cursor-pointer transition-all border ${printerStatus ? 'bg-green-500/10 border-green-500/20 text-green-500 shadow-[0_0_15px_rgba(34,197,94,0.1)]' : 'bg-primary/10 border-primary/20 text-primary'}`}
+                        className={`flex-1 sm:flex-none flex items-center justify-center gap-2 px-3 py-2 rounded-xl cursor-pointer transition-all border ${printerStatus ? 'bg-green-500/10 border-green-500/20 text-green-500 shadow-[0_0_15px_rgba(34,197,94,0.1)]' : 'bg-primary/10 border-primary/20 text-primary'}`}
                     >
                         <Printer className="w-5 h-5 md:w-6 md:h-6" />
-                        <span className="text-[10px] font-black uppercase hidden sm:inline">
+                        <span className="text-[10px] font-black uppercase inline sm:inline">
                             {printerStatus ? 'Printer Ready' : 'Setup Printer'}
                         </span>
                     </button>
@@ -1126,17 +1157,17 @@ export default function Orders() {
                                         </div>
                                     </div>
                                 </div>
-                                <p className="text-text-muted text-[10px] sm:text-[11px] font-medium tracking-tight opacity-70 flex items-center gap-2 truncate pr-4">
+                                <p className="text-text-muted text-[10px] sm:text-[11px] font-medium tracking-tight opacity-70 flex flex-wrap items-center gap-2 pr-2">
                                     <span className="shrink-0">Terminal IP:</span> 
-                                    <span className="text-amber-500 font-bold bg-amber-500/5 px-1.5 rounded border border-amber-500/10 truncate">
+                                    <span className="text-amber-500 font-bold bg-amber-500/5 px-1.5 rounded border border-amber-500/10 truncate max-w-[120px] sm:max-w-none">
                                         {localServerIp || 'Discovering...'}
                                     </span>
-                                    {detectedInterface && <span className="text-[8px] sm:text-[9px] opacity-40 italic shrink-0 hidden md:inline">({detectedInterface})</span>}
+                                    {detectedInterface && <span className="text-[8px] sm:text-[9px] opacity-40 italic shrink-0 hidden md:inline ml-auto">({detectedInterface})</span>}
                                 </p>
                             </div>
                         </div>
 
-                        <div className="grid grid-cols-3 sm:flex items-center gap-2 sm:gap-3 shrink-0">
+                        <div className="grid grid-cols-3 sm:flex items-center gap-2 sm:gap-3 w-full lg:w-auto shrink-0">
                             <div className="flex flex-col items-center px-1.5 sm:px-5 py-2 sm:py-3 bg-surface-light/50 border border-border-subtle rounded-[15px] sm:rounded-[20px] backdrop-blur-sm group hover:border-amber-500/30 transition-all">
                                 <span className="text-[6px] sm:text-[9px] text-text-muted font-black uppercase tracking-widest mb-1 opacity-60 text-center">Local</span>
                                 <span className="text-lg sm:text-2xl font-black text-amber-500 leading-none tracking-tighter">{sourceStats.local}</span>
@@ -1269,7 +1300,7 @@ export default function Orders() {
 
 
                             {(hasMore || renderLimit < filteredOrders.length) && (
-                                <div className="flex items-center gap-3">
+                                <div className="flex flex-col sm:flex-row items-center gap-3 w-full md:w-auto justify-center">
                                     <div className="flex items-center gap-2 bg-surface p-1 rounded-xl border border-border-subtle group hover:border-primary/30 transition-all">
                                         <span className="text-[9px] font-black uppercase tracking-widest text-text-muted px-2 py-1">Batch:</span>
                                         {(['30', '50', '100', 'All'] as const).map((size) => (

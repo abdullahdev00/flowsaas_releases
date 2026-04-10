@@ -8,6 +8,7 @@ import {
     where,
     type Unsubscribe
 } from 'firebase/firestore';
+import { useNotificationStore } from './useNotificationStore';
 
 export const ALL_STAFF_ROLES = ['waiter', 'rider', 'cashier', 'admin', 'manager', 'general_manager', 'superadmin', 'chef'];
 
@@ -46,7 +47,6 @@ export const useStaffStore = create<StaffState>((set, get) => ({
 
         // 1. Permission Check
         if (!userPerms.canAssignStaff) {
-            console.log(`[StaffStore] Access denied for ${pageId} (canAssignStaff: false)`);
             return;
         }
 
@@ -74,7 +74,6 @@ export const useStaffStore = create<StaffState>((set, get) => ({
         }
 
         if (allowedRoles.length === 0) {
-            console.log(`[StaffStore] No allowed roles for ${pageId} after filtering.`);
             set({ _activePages: newPages, _pageRoles: newPageRoles });
             return;
         }
@@ -85,18 +84,15 @@ export const useStaffStore = create<StaffState>((set, get) => ({
         const branchChanged = state.activeBranchId !== branchId;
 
         if (state.isSynced && rolesKey === currentRolesKey && !branchChanged) {
-            console.log(`[StaffStore] Reusing staff data for ${pageId} (${allowedRoles.length} roles)`);
             set({ _activePages: newPages, _pageRoles: newPageRoles });
             return;
         }
 
         // 7. Roles changed or new listener needed
         if (state._unsubs.length > 0) {
-            console.log(`[StaffStore] Scope changed. Updating staff listener...`);
             state._unsubs.forEach(unsub => unsub());
         }
 
-        console.log(`[StaffStore] Initializing staff roles: [${allowedRoles.join(', ')}] for active pages...`);
         set({ loading: true, _activePages: newPages, _pageRoles: newPageRoles });
 
         let q = query(
@@ -115,8 +111,12 @@ export const useStaffStore = create<StaffState>((set, get) => ({
             
             monitor.log('staff-store', 'read', snap.docChanges().length || snap.docs.length, `staff (${allowedRoles.length} roles)`);
             set({ staffMembers: members, loading: false, isSynced: true, _currentRoles: allowedRoles, activeBranchId: branchId });
-        }, (err) => {
-            console.error("[StaffStore] Fetch Error:", err);
+        }, (_err) => {
+            useNotificationStore.getState().addNotification({
+                title: 'Staff Load Error',
+                message: 'Failed to synchronize staff data. Permission might be restricted.',
+                type: 'error'
+            });
             set({ loading: false });
         });
 
@@ -138,7 +138,6 @@ export const useStaffStore = create<StaffState>((set, get) => ({
             const timeout = setTimeout(() => {
                 const innerState = get();
                 if (innerState._activePages.size === 0 && innerState._unsubs.length > 0) {
-                    console.log("[StaffStore] Grace period expired. Killing staff listeners.");
                     innerState._unsubs.forEach(unsub => unsub());
                     set({ _unsubs: [], isSynced: false, staffMembers: [], _currentRoles: [], _pageRoles: new Map() });
                 }

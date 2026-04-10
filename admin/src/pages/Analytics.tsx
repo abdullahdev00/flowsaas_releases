@@ -1,5 +1,5 @@
 import { useState, useEffect, useMemo } from 'react';
-import { collection, query, onSnapshot, orderBy, where, Timestamp } from 'firebase/firestore';
+import { collection, query, onSnapshot, orderBy, where, Timestamp, doc } from 'firebase/firestore';
 import { db } from '../firebase';
 import { useOrderStore } from '../store/useOrderStore';
 import { useMenuStore } from '../store/useMenuStore';
@@ -7,8 +7,9 @@ import { useAuth } from '../context/AuthContext';
 import {
     Calendar, ChevronDown, Wallet, Database, ShoppingCart,
     LineChart as LucideLineChart, Activity, TrendingUp,
-    TrendingDown, PieChart, Package, ArrowRight, ChevronUp, Package2, BarChart3,
-    BookOpen, CreditCard, DollarSign, Tag, Ticket, HelpCircle, Boxes
+    TrendingDown, Package, ArrowRight, ChevronUp, Package2, BarChart3,
+    BookOpen, CreditCard, DollarSign, Tag, Ticket, HelpCircle, Boxes,
+    PieChart
 } from 'lucide-react';
 import RevenueLineChart from '../components/analytics/RevenueLineChart';
 import { useConfig } from '../context/ConfigContext';
@@ -26,7 +27,7 @@ export default function Analytics() {
         return `Last ${h} Hours`;
     });
     const [showFullPortfolio, setShowFullPortfolio] = useState(false);
-    const [chartView, setChartView] = useState<'performance' | 'liquidity' | 'logistics' | 'segmentation' | 'settlement' | 'origination' | 'status'>('performance');
+    const [chartView, setChartView] = useState<'performance' | 'liquidity' | 'logistics' | 'segmentation' | 'settlement' | 'origination' | 'status' | 'source'>('performance');
     const [customRange, setCustomRange] = useState({
         start: new Date().toISOString().split('T')[0],
         end: new Date().toISOString().split('T')[0]
@@ -36,6 +37,8 @@ export default function Analytics() {
         end: new Date().toISOString().split('T')[0]
     });
     const [showLegend, setShowLegend] = useState(false);
+    const [branchBusinessDate, setBranchBusinessDate] = useState<string | null>(null);
+
 
     // --- STORE INTEGRATION ---
     const { user, role, permissions, categoryAccess, deliveryMethodAccess, activeBranchId } = useAuth();
@@ -55,6 +58,7 @@ export default function Analytics() {
 
     const effectiveOrders = useMemo(() => {
         const base = isWithinPulseRange ? storeOrders : orders;
+        
         // System-wide filter: Exclude orders placed/prepared by developers
         return base.filter(o => 
             !developers.has(o.createdBy || '') && 
@@ -98,6 +102,21 @@ export default function Analytics() {
         activeBranchId
     }), [user, role, permissions, categoryAccess, deliveryMethodAccess, activeBranchId]);
 
+    // 🚀 Fetch branch-specific business date
+    useEffect(() => {
+        if (!activeBranchId || activeBranchId === 'all') {
+            setBranchBusinessDate(settings?.businessDate || null);
+            return;
+        }
+
+        return onSnapshot(doc(db, 'branches', activeBranchId), (snap) => {
+            if (snap.exists()) {
+                const data = snap.data();
+                setBranchBusinessDate(data.businessDate || settings?.businessDate || null);
+            }
+        });
+    }, [activeBranchId, settings?.businessDate]);
+
     // 🚀 Fetch Developer UIDs for filtering
     useEffect(() => {
         const q = query(collection(db, 'admins'));
@@ -116,14 +135,15 @@ export default function Analytics() {
     }, []);
 
     useEffect(() => {
-        if (isWithinPulseRange && user && role) {
+        if (isWithinPulseRange && user && role && activeBranchId) {
             syncOrders('analytics-page', {
                 ...syncConfig,
-                businessDate: settings?.businessDate
+                activeBranchId: activeBranchId, // Sync the selected branch specifically
+                businessDate: branchBusinessDate
             });
             return () => unsyncOrders('analytics-page');
         }
-    }, [isWithinPulseRange, syncConfig, syncOrders, unsyncOrders, pulseHours, settings?.businessDate]);
+    }, [isWithinPulseRange, syncConfig, syncOrders, unsyncOrders, pulseHours, branchBusinessDate, activeBranchId]);
 
     useEffect(() => {
         setLoading(true);
@@ -570,7 +590,7 @@ export default function Analytics() {
                 targetDate = now;
                 hoursCount = 24;
             } else if (selectedTimeRange === 'Business Date') {
-                targetDate = new Date(settings?.businessDate || now);
+                targetDate = new Date(branchBusinessDate || now);
                 hoursCount = 24;
             } else if (selectedTimeRange === 'Current Session') {
                 const resetTime = currentResetTimestamp?.toMillis() || (now.getTime() - 12 * 60 * 60 * 1000);
@@ -630,6 +650,7 @@ export default function Analytics() {
                 let dineInRev = 0, deliveryRev = 0, takeawayRev = 0, kioskRev = 0;
                 let paidRev = 0, unpaidRev = 0, webOrdersCount = 0, staffOrdersCount = 0;
                 let completedCount = 0, cancelledCount = 0, rejectedCount = 0, disc = 0;
+                let srcCloud = 0, srcLocal = 0, srcBoth = 0;
 
                 if (isPulseRange) {
                     const hourlyOrders = effectiveOrders.filter(o => {
@@ -705,6 +726,12 @@ export default function Analytics() {
                         else if (type.includes('takeaway') || type.includes('pickup')) { takeaway++; if (isAccounted && isFinanciallyAccounted) takeawayRev += orderAmt; }
                         else if (type.includes('kiosk') || type.includes('web')) { kiosk++; if (isAccounted && isFinanciallyAccounted) kioskRev += orderAmt; }
                         else { dineIn++; if (isAccounted && isFinanciallyAccounted) dineInRev += orderAmt; }
+
+                        // Source Breakdown
+                        const os = o._source || 'cloud';
+                        if (os === 'local') srcLocal++;
+                        else if (os === 'both') srcBoth++;
+                        else srcCloud++;
                     });
                 } else if (isSingleDate && snap) {
                     const hData = snap.breakdowns?.hourly?.[date.getHours()] || {};
@@ -730,6 +757,12 @@ export default function Analytics() {
                     completedCount = hData.completedCount || 0;
                     cancelledCount = hData.cancelledCount || 0;
                     rejectedCount = hData.rejectedCount || 0;
+
+                    // Source from Snapshot Hourly Breakdown
+                    const hSrc = hData.source || {};
+                    srcCloud = Number(hSrc.cloud) || 0;
+                    srcLocal = Number(hSrc.local) || 0;
+                    srcBoth = Number(hSrc.both) || 0;
                 }
 
                 dataPoints.push({
@@ -753,6 +786,9 @@ export default function Analytics() {
                     completedCount,
                     cancelledCount,
                     rejectedCount,
+                    srcCloud,
+                    srcLocal,
+                    srcBoth,
                     isActive: i === 0
                 });
             }
@@ -800,6 +836,9 @@ export default function Analytics() {
                 let rejectedCount = 0;
                 let count = 0;
                 let disc = 0;
+                let srcCloud = 0;
+                let srcLocal = 0;
+                let srcBoth = 0;
 
                 if (i === 0) {
                     effectiveOrders.forEach(o => {
@@ -862,6 +901,12 @@ export default function Analytics() {
                             dineIn++;
                             if (isAccounted) dineInRev += orderAmt;
                         }
+
+                        // Source Breakdown
+                        const os = o._source || 'cloud';
+                        if (os === 'local') srcLocal++;
+                        else if (os === 'both') srcBoth++;
+                        else srcCloud++;
                     });
                     // Total count for the day might be more accurate as effectiveOrders.length if we want all orders
                     count = effectiveOrders.length;
@@ -912,6 +957,12 @@ export default function Analytics() {
                         completedCount = Number(snapStatus.completed) || 0;
                         cancelledCount = Number(snapStatus.cancelled) || 0;
                         rejectedCount = (Number(snapStatus.rejected) || 0) + (Number(snapStatus.returned) || 0);
+
+                        // Source from snapshot
+                        const snapSource = snap.breakdowns?.source || {};
+                        srcCloud = Number(snapSource.cloud) || 0;
+                        srcLocal = Number(snapSource.local) || 0;
+                        srcBoth = Number(snapSource.both) || 0;
                     }
                 }
 
@@ -939,12 +990,14 @@ export default function Analytics() {
                     completedCount,
                     cancelledCount,
                     rejectedCount,
+                    srcCloud,
+                    srcLocal,
+                    srcBoth,
                     isActive: i === 0
                 });
             }
         }
 
-        console.log('📊 Chart Data Points Generated:', dataPoints.length);
         return dataPoints;
     }, [effectiveOrders, snapshots, selectedTimeRange, loading]);
 
@@ -954,7 +1007,8 @@ export default function Analytics() {
             completed: 0, cancelled: 0, rejected: 0, paid: 0, unpaid: 0,
             web: 0, staff: 0, discount: 0,
             dineIn: 0, delivery: 0, takeaway: 0, kiosk: 0,
-            dineInRev: 0, deliveryRev: 0, takeawayRev: 0, kioskRev: 0
+            dineInRev: 0, deliveryRev: 0, takeawayRev: 0, kioskRev: 0,
+            srcCloud: 0, srcLocal: 0, srcBoth: 0
         };
 
         revenueChartData.forEach(dp => {
@@ -980,6 +1034,9 @@ export default function Analytics() {
             totals.deliveryRev += dp.deliveryRev || 0;
             totals.takeawayRev += dp.takeawayRev || 0;
             totals.kioskRev += dp.kioskRev || 0;
+            totals.srcCloud += dp.srcCloud || 0;
+            totals.srcLocal += dp.srcLocal || 0;
+            totals.srcBoth += dp.srcBoth || 0;
         });
 
         return totals;
@@ -1025,12 +1082,18 @@ export default function Analytics() {
                 { label: 'Direct Staff', value: t.staff.toLocaleString(), color: 'text-purple-500' },
                 { label: 'Web %', value: `${t.orders > 0 ? ((t.web / t.orders) * 100).toFixed(1) : 0}%`, color: 'text-primary' }
             ];
+            case 'source': return [
+                { label: 'Cloud Synced', value: (t.srcCloud + t.srcBoth).toLocaleString(), color: 'text-emerald-500' },
+                { label: 'Local (Offline)', value: t.srcLocal.toLocaleString(), color: 'text-orange-500' },
+                { label: 'Sync Integrity', value: `${t.orders > 0 ? (((t.srcCloud + t.srcBoth) / t.orders) * 100).toFixed(1) : 0}%`, color: 'text-primary' }
+            ];
             default: return [
                 { label: 'Total Volume', value: t.revenue.toLocaleString(), color: 'text-text-main' },
                 { label: 'Order Count', value: t.orders.toLocaleString(), color: 'text-primary' }
             ];
         }
     }, [chartTotals, chartView]);
+
 
     if (loading) {
         return (
@@ -1105,18 +1168,20 @@ export default function Analytics() {
                             </button>
                         </div>
                     )}
-                    <div className="relative w-full sm:w-56">
-                        <Calendar className="absolute left-4 top-1/2 -translate-y-1/2 text-primary text-lg z-10" size={18} />
-                        <select
-                            value={selectedTimeRange}
-                            onChange={(e) => setSelectedTimeRange(e.target.value)}
-                            className="appearance-none w-full bg-dark/40 border border-border-subtle text-text-main text-[10px] md:text-xs font-black uppercase tracking-[0.2em] rounded-2xl pl-12 pr-10 py-3 focus:ring-1 focus:ring-primary/50 outline-none cursor-pointer transition-all shadow-xl"
-                        >
-                            {['Business Date', 'Current Session', 'Last 24 Hours', 'Yesterday', 'Today', 'Last 7 Days', 'Last 30 Days', 'This Year', 'All Time', 'Single Date', 'Custom Range'].map(range => (
-                                <option key={range} value={range} className="bg-surface">{range}</option>
-                            ))}
-                        </select>
-                        <ChevronDown className="absolute right-4 top-1/2 -translate-y-1/2 text-text-muted pointer-events-none text-lg opacity-50" size={18} />
+                    <div className="flex items-center gap-2">
+                        <div className="relative w-full sm:w-56">
+                            <Calendar className="absolute left-4 top-1/2 -translate-y-1/2 text-primary text-lg z-10" size={18} />
+                            <select
+                                value={selectedTimeRange}
+                                onChange={(e) => setSelectedTimeRange(e.target.value)}
+                                className="appearance-none w-full bg-dark/40 border border-border-subtle text-text-main text-[10px] md:text-xs font-black uppercase tracking-[0.2em] rounded-2xl pl-12 pr-10 py-3 focus:ring-1 focus:ring-primary/50 outline-none cursor-pointer transition-all shadow-xl"
+                            >
+                                {['Business Date', 'Current Session', 'Last 24 Hours', 'Last 7 Days', 'Last 30 Days', 'Single Date', 'Custom Range'].map(range => (
+                                    <option key={range} value={range} className="bg-surface">{range}</option>
+                                ))}
+                            </select>
+                            <ChevronDown className="absolute right-4 top-1/2 -translate-y-1/2 text-text-muted pointer-events-none text-lg opacity-50" size={18} />
+                        </div>
                     </div>
                 </div>
             </div>
@@ -1189,6 +1254,7 @@ export default function Analytics() {
                                 <option value="settlement">Settlement (Paid vs Unpaid)</option>
                                 <option value="origination">Origination (Web vs Staff)</option>
                                 <option value="status">Status (Progress Analysis)</option>
+                                <option value="source">Source Integrity (Local vs Cloud)</option>
                             </select>
                             <div className="relative">
                                 <button
@@ -1249,6 +1315,13 @@ export default function Analytics() {
                                                     <LegendItem color="bg-emerald-500" label="Completed" />
                                                     <LegendItem color="bg-red-500" label="Cancelled" />
                                                     <LegendItem color="bg-orange-500" label="Rejected/Returned" />
+                                                </div>
+                                            )}
+                                            {chartView === 'source' && (
+                                                <div className="space-y-4">
+                                                    <LegendItem color="bg-emerald-500" label="Synced (Confirmed)" />
+                                                    <LegendItem color="bg-blue-500" label="Cloud Original" />
+                                                    <LegendItem color="bg-orange-500" label="Offline Captured" />
                                                 </div>
                                             )}
                                         </div>

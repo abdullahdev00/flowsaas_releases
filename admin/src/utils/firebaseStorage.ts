@@ -1,5 +1,6 @@
 import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
 import { storage } from '../firebase';
+import { useNotificationStore } from '../store/useNotificationStore';
 
 /**
  * Uploads a file to Firebase Storage and returns the download URL.
@@ -21,7 +22,12 @@ export const uploadToFirebase = async (file: File, path: string): Promise<string
         const downloadURL = await getDownloadURL(snapshot.ref);
         return downloadURL;
     } catch (error: any) {
-        console.error("Firebase Storage upload error:", error);
+        useNotificationStore.getState().addNotification({
+            title: 'Upload Failed',
+            message: `Could not upload file: ${error.message}`,
+            type: 'error',
+            persistent: true
+        });
 
         if (error.code === 'storage/unauthorized') {
             throw new Error("Firebase Storage Rules are blocking the upload. Please check your rules.");

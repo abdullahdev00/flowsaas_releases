@@ -9,6 +9,8 @@ export interface Staff {
     salary?: {
         amount: number;
         frequency: 'daily' | 'monthly';
+        overtimeEnabled?: boolean;      // Allow overtime pay
+        overtimeMultiplier?: number;     // e.g. 1.5x
     };
     shiftId?: string;
     shiftStart?: string; // "09:00" - legacy or fallback
@@ -53,4 +55,23 @@ export interface AttendanceRecord {
     isPaid?: boolean;
     markedBy: string;
     branchId?: string;
+
+    // ─── Salary Tracking Fields ───
+    expectedHours?: number;        // Shift duration in hours
+    workedHours?: number;          // Actual worked hours
+    dailyRate?: number;            // Calculated daily rate for that day
+    hourlyRate?: number;           // Calculated hourly rate
+    earnedAmount?: number;         // Final earned amount for the day
+
+    // Early leave
+    isEarlyLeave?: boolean;
+    earlyLeaveHours?: number;      // Hours left early
+    earlyLeaveDeduction?: number;  // Amount deducted
+    earlyLeaveApplied?: boolean;   // Whether deduction was applied
+
+    // Overtime
+    isOvertime?: boolean;
+    overtimeHours?: number;        // Extra hours worked
+    overtimeAmount?: number;       // Additional overtime pay
+    overtimeApplied?: boolean;     // Whether overtime pay was added
 }

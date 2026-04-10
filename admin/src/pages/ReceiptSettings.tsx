@@ -50,6 +50,8 @@ interface ReceiptSectionSettings {
     showTotals: boolean;
     showFooter: boolean;
     showQRCode: boolean;
+    showCashierName: boolean;
+    showRiderName: boolean;
     footerMessage: string;
 }
 
@@ -126,6 +128,8 @@ const DEFAULT_SECTION_SETTINGS: ReceiptSectionSettings = {
     showTotals: true,
     showFooter: true,
     showQRCode: true,
+    showCashierName: true,
+    showRiderName: true,
     footerMessage: '',
 };
 
@@ -212,8 +216,7 @@ export default function ReceiptSettings() {
             await setDoc(doc(db, 'settings', 'receipt'), localSettings);
             localStorage.setItem('receipt_settings', JSON.stringify(localSettings));
             setHasChanges(false);
-        } catch (error) {
-            console.error("Failed to save receipt settings:", error);
+        } catch (error: any) {
             alert("Failed to save settings. Please try again.");
         } finally {
             setIsSaving(false);
@@ -362,6 +365,8 @@ export default function ReceiptSettings() {
                                     { id: 'showTotals', label: 'Totals' },
                                     { id: 'showFooter', label: 'Footer' },
                                     { id: 'showQRCode', label: 'QR Code' },
+                                    { id: 'showCashierName', label: 'Cashier' },
+                                    { id: 'showRiderName', label: 'Rider' },
                                 ].map((item) => (
                                     <button
                                         key={item.id}

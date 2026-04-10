@@ -2,6 +2,7 @@ import React, { createContext, useContext, useEffect, useState } from 'react';
 import { onAuthStateChanged, type User } from 'firebase/auth';
 import { auth, db } from '../firebase';
 import { doc, onSnapshot } from 'firebase/firestore';
+import { useNotificationStore } from '../store/useNotificationStore';
 
 interface AuthContextType {
     user: User | null;
@@ -23,6 +24,7 @@ interface AuthContextType {
     canEditOrder: boolean;
     canUpdateOrderStatus: boolean;
     canAddDiscount: boolean;
+    canDeleteOrder: boolean;
     staffRoleAccess: string[];
     defaultFinanceAccount: string | null;
     requireOnlineVerification: boolean;
@@ -52,6 +54,7 @@ const AuthContext = createContext<AuthContextType>({
     canEditOrder: false,
     canUpdateOrderStatus: false,
     canAddDiscount: false,
+    canDeleteOrder: false,
     staffRoleAccess: [],
     defaultFinanceAccount: null,
     requireOnlineVerification: true,
@@ -82,6 +85,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const [canEditOrder, setCanEditOrder] = useState(false);
     const [canUpdateOrderStatus, setCanUpdateOrderStatus] = useState(false);
     const [canAddDiscount, setCanAddDiscount] = useState(false);
+    const [canDeleteOrder, setCanDeleteOrder] = useState(false);
     const [staffRoleAccess, setStaffRoleAccess] = useState<string[]>([]);
     const [defaultFinanceAccount, setDefaultFinanceAccount] = useState<string | null>(null);
     const [requireOnlineVerification, setRequireOnlineVerification] = useState(true);
@@ -166,6 +170,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
                         const nextCanAddDiscount = data.canAddDiscount || data.role === 'superadmin' || false;
                         setCanAddDiscount(nextCanAddDiscount);
 
+                        const nextCanDelete = data.role === 'superadmin';
+                        setCanDeleteOrder(nextCanDelete);
+
                         const nextDefaultAccount = data.defaultFinanceAccount || null;
                         setDefaultFinanceAccount(nextDefaultAccount);
 
@@ -199,6 +206,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
                                 setCanEditOrder(true);
                                 setCanUpdateOrderStatus(true);
                                 setCanAddDiscount(true);
+                                setCanDeleteOrder(true);
                                 setWalletBalance(0);
                                 setShiftStart(null);
                                 setShiftEnd(null);
@@ -217,6 +225,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
                                 setCanEditOrder(false);
                                 setCanUpdateOrderStatus(false);
                                 setCanAddDiscount(false);
+                                setCanDeleteOrder(false);
                                 setWalletBalance(0);
                                 setShiftStart(null);
                                 setShiftEnd(null);
@@ -230,8 +239,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
                         });
                     }
                     setLoading(false);
-                }, (error) => {
-                    console.error("Auth doc listen error:", error);
+                }, (_error) => {
+                    useNotificationStore.getState().addNotification({
+                        title: 'Authentication Error',
+                        message: 'Failed to listen to authorization updates. Please check your connection.',
+                        type: 'error',
+                        persistent: true
+                    });
                     setLoading(false);
                 });
             } else {
@@ -267,7 +281,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         <AuthContext.Provider value={{
             user, isAdmin, role, permissions, categoryAccess, deliveryMethodAccess, financeAccountAccess, branchAccess,
             activeBranchId, setActiveBranchId, loading, name, walletBalance, shiftStart, shiftEnd, canAssignStaff,
-            canEditOrder, canUpdateOrderStatus, canAddDiscount, staffRoleAccess, defaultFinanceAccount, requireOnlineVerification, stationId, allowedStatusUpdates,
+            canEditOrder, canUpdateOrderStatus, canAddDiscount, canDeleteOrder, staffRoleAccess, defaultFinanceAccount, requireOnlineVerification, stationId, allowedStatusUpdates,
             allowedQuantityReductionStatuses, isDeveloper
         }}>
             {children}

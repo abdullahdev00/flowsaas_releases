@@ -12,7 +12,7 @@ const OrderService = {
      */
     async getAllOrders(filters = {}) {
         try {
-            const { branchId, businessDate, limit = 50 } = filters;
+            const { branchId, businessDate, since, limit = 50 } = filters;
             
             const selector = {
                 createdAt: { $gt: null }
@@ -24,6 +24,10 @@ const OrderService = {
 
             if (businessDate) {
                 selector.businessDate = businessDate;
+            }
+
+            if (since) {
+                selector.createdAt = { $gte: since };
             }
 
             // Use the find() API to leverage indexes and sort properly
@@ -69,6 +73,100 @@ const OrderService = {
             return response;
         } catch (err) {
             console.error('PouchDB Save Error:', err);
+            throw err;
+        }
+    },
+
+    /**
+     * Save Multiple Cloud Orders (Bulk)
+     */
+    async saveCloudOrdersBatch(orders) {
+        try {
+            if (!Array.isArray(orders) || orders.length === 0) return { success: true, count: 0 };
+
+            const preparedDocs = [];
+            const updatedAt = new Date().toISOString();
+
+            // 1. Prepare all docs. Use get() to find existing _rev if needed.
+            const existingRes = await db.orders.allDocs({
+                keys: orders.map(o => o.id),
+                include_docs: true
+            });
+
+            orders.forEach(orderData => {
+                const existingRow = existingRes.rows.find(r => r.key === orderData.id);
+                
+                // Normalize createdAt to ISO string
+                let createdAt = orderData.createdAt;
+                if (createdAt && typeof createdAt !== 'string') {
+                    if (createdAt.seconds) {
+                        createdAt = new Date(createdAt.seconds * 1000).toISOString();
+                    } else if (createdAt instanceof Date) {
+                        createdAt = createdAt.toISOString();
+                    } else {
+                        createdAt = new Date(createdAt).toISOString();
+                    }
+                }
+
+                const doc = {
+                    _id: orderData.id,
+                    ...orderData,
+                    createdAt: createdAt || updatedAt,
+                    syncedToCloud: true,
+                    updatedAt
+                };
+                if (existingRow && existingRow.doc) {
+                    doc._rev = existingRow.doc._rev;
+                }
+                preparedDocs.push(doc);
+            });
+
+            const results = await db.orders.bulkDocs(preparedDocs);
+            return { success: true, count: results.length };
+        } catch (err) {
+            console.error('PouchDB Bulk Cloud-Save Error:', err);
+            throw err;
+        }
+    },
+
+    /**
+     * Save Cloud Order (Incoming from Firestore)
+     * This avoids adding it to the sync queue since it's already in the cloud.
+     */
+    async saveCloudOrder(orderData) {
+        try {
+            const updatedAt = new Date().toISOString();
+            
+            // Normalize createdAt to ISO string
+            let createdAt = orderData.createdAt;
+            if (createdAt && typeof createdAt !== 'string') {
+                if (createdAt.seconds) { // Firestore Timestamp
+                    createdAt = new Date(createdAt.seconds * 1000).toISOString();
+                } else if (createdAt instanceof Date) {
+                    createdAt = createdAt.toISOString();
+                } else {
+                    createdAt = new Date(createdAt).toISOString();
+                }
+            }
+
+            const doc = {
+                _id: orderData.id,
+                ...orderData,
+                createdAt: createdAt || updatedAt,
+                syncedToCloud: true, // Mark as already synced
+                updatedAt
+            };
+
+            // Check if it exists to preserve _rev
+            try {
+                const existing = await db.orders.get(orderData.id);
+                doc._rev = existing._rev;
+            } catch (e) { }
+
+            const response = await db.orders.put(doc);
+            return response;
+        } catch (err) {
+            console.error('PouchDB Cloud-Save Error:', err);
             throw err;
         }
     },
@@ -128,25 +226,52 @@ const OrderService = {
     /**
      * Fetch all unsynced items with their actual data
      */
-    async getUnsyncedQueue() {
+    async getUnsyncedQueue(limit = 100, branchId) {
         try {
+            // 1. Get first 100 unsynced IDs from queue
             const queueItems = await db.sync_queue.find({
-                selector: { synced: false }
+                selector: { synced: false },
+                limit: branchId ? 999999 : limit // if branchId is provided, we must fetch more to filter locally.
             });
 
-            // For each queue item, fetch the actual document (order/inventory)
-            const tasks = queueItems.docs.map(async (item) => {
-                try {
-                    const dataStore = item.entityType === 'order' ? db.orders : db.inventory;
-                    const doc = await dataStore.get(item.entityId);
-                    return { ...item, data: doc };
-                } catch (e) {
-                    return null;
-                }
-            });
+            if (queueItems.docs.length === 0) return [];
 
-            const results = await Promise.all(tasks);
-            return results.filter(r => r !== null);
+            // 2. Fetch actual entity data in bulk
+            const orderItems = queueItems.docs.filter(i => i.entityType === 'order');
+            const inventoryItems = queueItems.docs.filter(i => i.entityType === 'inventory');
+
+            let ordersData = [];
+            let inventoryData = [];
+
+            if (orderItems.length > 0) {
+                const res = await db.orders.allDocs({
+                    keys: orderItems.map(i => i.entityId),
+                    include_docs: true
+                });
+                ordersData = res.rows.filter(r => r.doc).map(r => r.doc);
+            }
+
+            if (inventoryItems.length > 0) {
+                const res = await db.inventory.allDocs({
+                    keys: inventoryItems.map(i => i.entityId),
+                    include_docs: true
+                });
+                inventoryData = res.rows.filter(r => r.doc).map(r => r.doc);
+            }
+
+            // 3. Re-assemble queue objects with their data and filter if branchId
+            const assembled = queueItems.docs.map(item => {
+                const dataSet = item.entityType === 'order' ? ordersData : inventoryData;
+                const doc = dataSet.find(d => d._id === item.entityId);
+                return doc ? { ...item, data: doc } : null;
+            }).filter(r => r !== null);
+            
+            // 4. Branch Filtering
+            const finalResult = branchId && branchId !== 'all' 
+                ? assembled.filter(i => i.data && i.data.branchId === branchId)
+                : assembled;
+
+            return finalResult.slice(0, limit);
         } catch (err) {
             console.error('Fetch Unsynced Queue Error:', err);
             return [];
@@ -154,49 +279,95 @@ const OrderService = {
     },
 
     /**
-     * Mark an item as synced
+     * Mark an item as synced (Single item wrapper for batch)
      */
     async markAsSynced(syncId) {
-        try {
-            const item = await db.sync_queue.get(syncId);
-            item.synced = true;
-            item.syncedAt = new Date().toISOString();
-            await db.sync_queue.put(item);
+        return this.markBatchAsSynced([syncId]);
+    },
 
-            // Also mark the original document as synced if it's an order
-            if (item.entityType === 'order') {
-                try {
-                    const order = await db.orders.get(item.entityId);
-                    order.syncedToCloud = true;
-                    order.syncedAt = new Date().toISOString();
-                    await db.orders.put(order);
-                } catch (e) {
-                    console.error('Failed to mark order doc as synced:', e);
-                }
+    /**
+     * Mark multiple items as synced efficiently using bulk uploads
+     */
+    async markBatchAsSynced(syncIds) {
+        try {
+            const syncedAt = new Date().toISOString();
+            
+            // 1. Efficiently fetch all target queue items in bulk
+            const queueRes = await db.sync_queue.allDocs({
+                keys: syncIds,
+                include_docs: true
+            });
+            const validItems = queueRes.rows.filter(r => r.doc).map(r => r.doc);
+            
+            // 2. Prepare bulk updates for sync queue
+            const syncUpdates = validItems.map(item => ({
+                ...item,
+                synced: true,
+                syncedAt
+            }));
+
+            // 3. Extract and fetch original orders in bulk for marking
+            const orderIds = validItems.filter(i => i.entityType === 'order').map(i => i.entityId);
+            let orderUpdates = [];
+            
+            if (orderIds.length > 0) {
+                const ordersRes = await db.orders.allDocs({
+                    keys: orderIds,
+                    include_docs: true
+                });
+                orderUpdates = ordersRes.rows.filter(r => r.doc).map(r => ({
+                    ...r.doc,
+                    syncedToCloud: true,
+                    syncedAt
+                }));
             }
-            return { success: true };
+
+            // 4. Fire bulk docs updates (extremely fast)
+            const promises = [];
+            if (syncUpdates.length > 0) promises.push(db.sync_queue.bulkDocs(syncUpdates));
+            if (orderUpdates.length > 0) promises.push(db.orders.bulkDocs(orderUpdates));
+
+            await Promise.all(promises);
+            return { success: true, count: validItems.length };
         } catch (err) {
-            console.error('Mark Synced Error:', err);
+            console.error('Batch Mark Synced Error:', err);
             throw err;
         }
     },
 
     /**
      * Delete terminal orders that have been successfully synced
-     * Terminal Statuses: 'done', 'cancelled', 'refunded', 'void'
+     * Terminal Statuses: 'done', 'completed', 'cancelled', 'refunded', 'void'
      */
-    async purgeSyncedOrders() {
+    async purgeSyncedOrders(branchId) {
         try {
-            const terminalStatuses = ['done', 'cancelled', 'refunded', 'void'];
-            const result = await db.orders.find({
-                selector: {
+            const terminalStatuses = ['done', 'completed', 'cancelled', 'refunded', 'void'];
+            let docsToExamine = [];
+            
+            try {
+                const selector = {
                     syncedToCloud: true,
                     status: { $in: terminalStatuses }
+                };
+                if (branchId && branchId !== 'all') {
+                    selector.branchId = branchId;
                 }
-            });
+                const result = await db.orders.find({ selector });
+                docsToExamine = result.docs;
+            } catch (findErr) {
+                console.warn('purgeSyncedOrders index fallback applied');
+                const all = await db.orders.allDocs({ include_docs: true });
+                docsToExamine = all.rows
+                    .map(r => r.doc)
+                    .filter(d => 
+                        d.syncedToCloud === true && 
+                        terminalStatuses.includes(d.status) &&
+                        (!branchId || branchId === 'all' || d.branchId === branchId)
+                    );
+            }
 
             const deletedDocs = [];
-            for (const doc of result.docs) {
+            for (const doc of docsToExamine) {
                 doc._deleted = true;
                 deletedDocs.push(doc);
             }
@@ -225,18 +396,58 @@ const OrderService = {
     /**
      * Get Sync Counts
      */
-    async getSyncStatus() {
+    async getSyncStatus(branchId) {
         try {
-            const totalDocs = await db.orders.info();
-            const queueInfo = await db.sync_queue.find({
-                selector: { synced: false }
-            });
+            let totalDocs = 0;
+            let syncedCount = 0;
+            let pendingCount = 0;
+            
+            try {
+                const orderSelector = {};
+                if (branchId && branchId !== 'all') orderSelector.branchId = branchId;
+                
+                const totalDocsResult = await db.orders.find({ selector: orderSelector, limit: 999999 });
+                totalDocs = totalDocsResult.docs.length;
+                
+                const syncedDocsResult = await db.orders.find({
+                    selector: { ...orderSelector, syncedToCloud: true },
+                    limit: 999999
+                });
+                syncedCount = syncedDocsResult.docs.length;
+            } catch(e) {
+                // strict index fallback
+                const allOrders = await db.orders.allDocs({ include_docs: true });
+                const branchOrders = branchId && branchId !== 'all' ? allOrders.rows.map(r=>r.doc).filter(d=>d.branchId === branchId) : allOrders.rows.map(r=>r.doc);
+                totalDocs = branchOrders.length;
+                syncedCount = branchOrders.filter(d => d.syncedToCloud).length;
+            }
+
+            try {
+                const pendingSyncResult = await db.sync_queue.find({
+                    selector: { synced: false },
+                    limit: 999999
+                });
+                
+                if (branchId && branchId !== 'all') {
+                    // Queue doesn't expose branchId, so we get length of getUnsyncedQueue
+                    const queueData = await this.getUnsyncedQueue(999999, branchId);
+                    pendingCount = queueData.length;
+                } else {
+                    pendingCount = pendingSyncResult.docs.length;
+                }
+            } catch(e) {
+               // ... ignore if queue fails
+            }
+
             return {
-                localOrders: totalDocs.doc_count,
-                pendingSync: queueInfo.docs.length
+                localOrders: totalDocs,
+                syncedOrders: syncedCount,
+                pendingSync: pendingCount,
+                storageUsage: 'Unknown' // PouchDB doesn't easily expose file size
             };
         } catch (err) {
-            return { localOrders: 0, pendingSync: 0 };
+            console.error('Sync Status Error:', err);
+            return { localOrders: 0, syncedOrders: 0, pendingSync: 0 };
         }
     }
 };

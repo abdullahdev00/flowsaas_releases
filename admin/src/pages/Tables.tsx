@@ -22,6 +22,7 @@ import { LayoutGrid, QrCode, Image as ImageIcon, Copy, Paintbrush, Plus, Loader2
 import { useSearch } from '../context/SearchContext';
 import { useAuth } from '../context/AuthContext';
 import { useMenuStore } from '../store/useMenuStore';
+import { useNotificationStore } from '../store/useNotificationStore';
 
 export default function Tables() {
     const { searchQuery } = useSearch();
@@ -33,6 +34,7 @@ export default function Tables() {
         sync: syncMenu,
         unsync: unsyncMenu
     } = useMenuStore();
+    const addNotification = useNotificationStore((state) => state.addNotification);
 
     const loading = storeLoading;
     const [isModalOpen, setIsModalOpen] = useState(false);
@@ -93,7 +95,7 @@ export default function Tables() {
                     if (data.baseDomain) setBaseDomain(data.baseDomain);
                 }
             } catch (err) {
-                console.error(err);
+                addNotification({ title: 'Config Error', message: 'Failed to fetch QR mockup configuration.', type: 'warning' });
             }
         };
         fetchConfig();
@@ -166,7 +168,7 @@ export default function Tables() {
             }
             setConfirmModal({ ...confirmModal, isOpen: false });
         } catch (err) {
-            console.error(err);
+            addNotification({ title: 'Action Failed', message: 'Failed to update or delete table.', type: 'error' });
         } finally {
             setIsProcessing(false);
         }
@@ -201,7 +203,7 @@ export default function Tables() {
             link.href = canvas.toDataURL('image/png');
             link.click();
         } catch (err) {
-            console.error(err);
+            addNotification({ title: 'Download Failed', message: 'Failed to generate raw QR code.', type: 'error' });
         } finally {
             setIsDownloading(null);
         }
@@ -209,7 +211,7 @@ export default function Tables() {
 
     const handleDownloadBrandedCard = async (table: Table) => {
         if (!mockupConfig) {
-            alert("Please setup QR Design Mockup first!");
+            addNotification({ title: 'Mockup Missing', message: 'Please setup QR Design Mockup first!', type: 'warning' });
             setIsDesignModalOpen(true);
             return;
         }
@@ -263,8 +265,7 @@ export default function Tables() {
             link.download = `Table-${table.number}-Branded.png`;
             link.href = canvas.toDataURL('image/png');
             link.click();
-        } catch (err) {
-            console.error(err);
+        } catch (err: any) {
         } finally {
             setIsDownloading(null);
         }
@@ -298,8 +299,7 @@ export default function Tables() {
             link.download = `HafizSons-Counter-QR.png`;
             link.href = canvas.toDataURL('image/png');
             link.click();
-        } catch (err) {
-            console.error(err);
+        } catch (err: any) {
         } finally {
             setIsDownloading(null);
         }
@@ -307,7 +307,7 @@ export default function Tables() {
 
     const handleDownloadCounterBranded = async () => {
         if (!mockupConfig) {
-            alert("Please setup QR Design Mockup first!");
+            addNotification({ title: 'Mockup Missing', message: 'Please setup QR Design Mockup first!', type: 'warning' });
             setIsDesignModalOpen(true);
             return;
         }
@@ -361,8 +361,7 @@ export default function Tables() {
             link.download = `HafizSons-Counter-Kiosk.png`;
             link.href = canvas.toDataURL('image/png');
             link.click();
-        } catch (err) {
-            console.error(err);
+        } catch (err: any) {
         } finally {
             setIsDownloading(null);
         }
@@ -371,7 +370,7 @@ export default function Tables() {
     const handleCopyCounterLink = () => {
         const url = baseDomain.endsWith('/') ? `${baseDomain}menu?kiosk=${btoa('hs-counter')}` : `${baseDomain}/menu?kiosk=${btoa('hs-counter')}`;
         navigator.clipboard.writeText(url);
-        alert("Counter Ordering Link copied!");
+        addNotification({ title: 'Link Copied', message: 'Counter Ordering Link copied to clipboard.', type: 'info' });
     };
 
     const handleDownloadMenuQR = async () => {
@@ -403,8 +402,7 @@ export default function Tables() {
             link.href = canvas.toDataURL('image/png');
             link.click();
         } catch (err) {
-            console.error(err);
-            alert("Failed to generate Menu QR. Please try again.");
+            addNotification({ title: 'Download Failed', message: 'Failed to generate Menu QR. Please try again.', type: 'error' });
         } finally {
             setIsDownloading(null);
         }

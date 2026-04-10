@@ -20,6 +20,7 @@ import ConfirmationModal from '../components/ui/ConfirmationModal';
 import { useAuth } from '../context/AuthContext';
 import { useMenuStore } from '../store/useMenuStore';
 import { useSearch } from '../context/SearchContext';
+import { useNotificationStore } from '../store/useNotificationStore';
 import {
     UserPlus,
     Lock,
@@ -35,6 +36,8 @@ import StaffModal from '../components/staff/StaffModal';
 import StaffAnalytics from '../components/staff/StaffAnalytics';
 import StaffCashReconciliation from '../components/staff/StaffCashReconciliation';
 import ShiftManagement from '../components/staff/ShiftManagement';
+import CheckoutModal from '../components/staff/CheckoutModal';
+import type { CheckoutResult } from '../components/staff/CheckoutModal';
 import type { Staff, AttendanceRecord, Shift } from '../components/staff/types';
 import { Clock } from 'lucide-react';
 
@@ -49,6 +52,7 @@ const ALL_PAGE_IDS = [
 export default function StaffManagement() {
     const { role, user, name, activeBranchId } = useAuth();
     const { searchQuery } = useSearch();
+    const addNotification = useNotificationStore((state) => state.addNotification);
 
     // State
     const [staffList, setStaffList] = useState<Staff[]>([]);
@@ -77,6 +81,7 @@ export default function StaffManagement() {
         message: ''
     });
     const [analyticsStaff, setAnalyticsStaff] = useState<Staff | null>(null);
+    const [checkoutStaff, setCheckoutStaff] = useState<Staff | null>(null);
 
     const { sync: syncMenu, unsync: unsyncMenu } = useMenuStore();
 
@@ -224,22 +229,50 @@ export default function StaffManagement() {
 
             await setDoc(doc(db, 'staff_attendance', docId), record);
         } catch (error) {
-            console.error("Error marking attendance:", error);
-            alert("Failed to mark attendance");
+            addNotification({ title: 'Attendance Error', message: 'Failed to mark attendance for the staff member.', type: 'error' });
         }
     };
 
     const handleCheckOut = async (staff: Staff) => {
+        // Open the smart checkout modal instead of direct checkout
+        setCheckoutStaff(staff);
+    };
+
+    const handleCheckoutConfirm = async (result: CheckoutResult) => {
+        if (!checkoutStaff) return;
         try {
             const dateStr = format(selectedDate, 'yyyy-MM-dd');
-            const docId = `${staff.email}_${dateStr}`;
+            const docId = `${checkoutStaff.email}_${dateStr}`;
 
             await setDoc(doc(db, 'staff_attendance', docId), {
-                checkOutTime: serverTimestamp()
+                checkOutTime: serverTimestamp(),
+                // Salary data
+                expectedHours: result.expectedHours,
+                workedHours: result.workedHours,
+                dailyRate: result.dailyRate,
+                hourlyRate: result.hourlyRate,
+                earnedAmount: result.earnedAmount,
+                // Early leave
+                isEarlyLeave: result.isEarlyLeave,
+                earlyLeaveHours: result.earlyLeaveHours,
+                earlyLeaveDeduction: result.earlyLeaveDeduction,
+                earlyLeaveApplied: result.earlyLeaveApplied,
+                // Overtime
+                isOvertime: result.isOvertime,
+                overtimeHours: result.overtimeHours,
+                overtimeAmount: result.overtimeAmount,
+                overtimeApplied: result.overtimeApplied,
             }, { merge: true });
-        } catch (error) {
-            console.error("Error checking out:", error);
-            alert("Failed to check out");
+
+            addNotification({
+                title: 'Checkout Complete',
+                message: `${checkoutStaff.displayName} checked out. Today's earning: Rs. ${Math.round(result.earnedAmount).toLocaleString()}`,
+                type: 'success'
+            });
+
+            setCheckoutStaff(null);
+        } catch (_error) {
+            addNotification({ title: 'Checkout Error', message: 'Failed to check out the staff member.', type: 'error' });
         }
     };
 
@@ -258,7 +291,57 @@ export default function StaffManagement() {
                 isPaid: !currentData.isPaid
             }, { merge: true });
         } catch (error) {
-            console.error("Error toggling paid status:", error);
+            addNotification({ title: 'Status Error', message: 'Failed to toggle paid status.', type: 'error' });
+        }
+    };
+
+    const handlePayAllPending = async (staff: Staff, unpaidRecords: AttendanceRecord[], totalDue: number, accountId?: string) => {
+        if (unpaidRecords.length === 0 || totalDue <= 0) return;
+        
+        try {
+            const batch = writeBatch(db);
+
+            // 1. Mark all records as paid
+            unpaidRecords.forEach(r => {
+                const docId = `${staff.email}_${r.date}`;
+                const ref = doc(db, 'staff_attendance', docId);
+                batch.set(ref, { isPaid: true }, { merge: true });
+            });
+
+            // Find selected account if any
+            const account = accountId ? financeAccounts.find(a => a.id === accountId) : null;
+            const method = account ? (account.type === 'cash' ? 'Cash' : 'Bank') : 'Cash';
+
+            // 2. Create Finance Transaction
+            const transactionRef = doc(collection(db, 'finance_transactions'));
+            const voucherNo = `SAL-${Math.floor(Date.now() / 1000).toString().slice(-5)}`;
+
+            batch.set(transactionRef, {
+                voucherNo,
+                amount: totalDue,
+                category: 'Salary',
+                date: format(new Date(), 'yyyy-MM-dd'),
+                description: `Bulk salary payment for ${unpaidRecords.length} days`,
+                entityId: staff.email,
+                entityName: staff.displayName || staff.email,
+                type: 'out',
+                method,
+                accountId: account?.id || null,
+                accountName: account?.name || null,
+                reference: `${staff.displayName || staff.email} Salary Payout`,
+                addedBy: name || user?.displayName || user?.email || 'admin',
+                createdAt: serverTimestamp()
+            });
+
+            await batch.commit();
+
+            addNotification({ 
+                title: 'Bulk Payment Success', 
+                message: `Marked ${unpaidRecords.length} days as paid. Total: Rs. ${Math.round(totalDue).toLocaleString()}`, 
+                type: 'success' 
+            });
+        } catch (error) {
+            addNotification({ title: 'Payment Error', message: 'Failed to process bulk payment.', type: 'error' });
         }
     };
 
@@ -325,7 +408,7 @@ export default function StaffManagement() {
             setIsModalOpen(false);
             setEditingStaff(null);
         } catch (err: any) {
-            console.error(err);
+            addNotification({ title: 'Staff Update Failed', message: 'There was an error saving the staff profile.', type: 'error' });
             let errorData: any = { message: err.message };
 
             if (err.code === 'auth/email-already-in-use') {
@@ -372,8 +455,7 @@ export default function StaffManagement() {
 
             setConfirmModal({ ...confirmModal, isOpen: false, staffId: '', title: '', message: '' });
         } catch (err) {
-            console.error("Error deleting staff:", err);
-            alert("Failed to delete staff member cleanly.");
+            addNotification({ title: 'Deletion Failed', message: 'Failed to delete staff member cleanly.', type: 'error', persistent: true });
         } finally {
             setIsSubmitting(false);
         }
@@ -522,7 +604,18 @@ export default function StaffManagement() {
                 isOpen={!!analyticsStaff}
                 onClose={() => setAnalyticsStaff(null)}
                 staff={analyticsStaff}
+                financeAccounts={financeAccounts}
                 onTogglePaid={handleTogglePaidStatus}
+                onPayAll={handlePayAllPending}
+            />
+
+            <CheckoutModal
+                isOpen={!!checkoutStaff}
+                onClose={() => setCheckoutStaff(null)}
+                staff={checkoutStaff}
+                record={checkoutStaff ? attendanceRecords[checkoutStaff.email] || null : null}
+                shift={checkoutStaff ? shifts.find(s => s.id === checkoutStaff.shiftId) || null : null}
+                onConfirm={handleCheckoutConfirm}
             />
 
             <StaffModal
