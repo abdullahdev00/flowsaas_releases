@@ -341,7 +341,8 @@ const OrderService = {
      */
     async purgeSyncedOrders(branchId) {
         try {
-            const terminalStatuses = ['done', 'completed', 'cancelled', 'refunded', 'void'];
+            console.log(`[Purge] Request received for branch: ${branchId || 'all'}`);
+            const terminalStatuses = ['done', 'completed', 'cancelled', 'refunded', 'void', 'returned', 'delivered', 'dispatched'];
             let docsToExamine = [];
             
             try {
@@ -352,18 +353,22 @@ const OrderService = {
                 if (branchId && branchId !== 'all') {
                     selector.branchId = branchId;
                 }
-                const result = await db.orders.find({ selector });
+                const result = await db.orders.find({ selector, limit: 999999 });
                 docsToExamine = result.docs;
+                console.log(`[Purge] Index find returned ${docsToExamine.length} candidates.`);
             } catch (findErr) {
-                console.warn('purgeSyncedOrders index fallback applied');
+                const terminalStatuses = ['done', 'completed', 'cancelled', 'refunded', 'void', 'returned', 'delivered', 'dispatched'];
+                console.warn('[Purge] Index find failed, using fallback scan.');
                 const all = await db.orders.allDocs({ include_docs: true });
                 docsToExamine = all.rows
                     .map(r => r.doc)
                     .filter(d => 
+                        d &&
                         d.syncedToCloud === true && 
                         terminalStatuses.includes(d.status) &&
                         (!branchId || branchId === 'all' || d.branchId === branchId)
                     );
+                console.log(`[Purge] Fallback scan found ${docsToExamine.length} candidates.`);
             }
 
             const deletedDocs = [];
@@ -373,22 +378,42 @@ const OrderService = {
             }
 
             if (deletedDocs.length > 0) {
-                await db.orders.bulkDocs(deletedDocs);
+                const results = await db.orders.bulkDocs(deletedDocs);
+                const errors = results.filter(r => r.error);
+                if (errors.length > 0) {
+                    console.warn(`[Purge] ${errors.length} docs failed to delete due to conflicts:`, errors.slice(0, 3));
+                }
+                console.log(`[Purge] Successfully deleted ${deletedDocs.length - errors.length} orders.`);
+            } else {
+                // Diagnostic check
+                const allSyncedResult = await db.orders.allDocs({ include_docs: true });
+                const nonTerminalSynced = allSyncedResult.rows
+                    .map(r => r.doc)
+                    .filter(d => d && d.syncedToCloud === true && !terminalStatuses.includes(d.status));
+                
+                if (nonTerminalSynced.length > 0) {
+                    console.log(`[Purge] No orders deleted, but found ${nonTerminalSynced.length} synced orders with non-terminal statuses: ${[...new Set(nonTerminalSynced.map(d => d.status))].join(', ')}`);
+                }
             }
 
-            // Also cleanup the sync queue for processed items
-            const processedItems = await db.sync_queue.find({
-                selector: { synced: true }
-            });
-
-            const deletedQueue = processedItems.docs.map(d => ({ ...d, _deleted: true }));
-            if (deletedQueue.length > 0) {
-                await db.sync_queue.bulkDocs(deletedQueue);
+            // Also cleanup the sync queue for processed items to keep things clean
+            try {
+                const processedItems = await db.sync_queue.find({
+                    selector: { synced: true }
+                });
+                
+                if (processedItems.docs.length > 0) {
+                    const queueToDelete = processedItems.docs.map(item => ({ ...item, _deleted: true }));
+                    await db.sync_queue.bulkDocs(queueToDelete);
+                    console.log(`[Purge] Cleaned up ${queueToDelete.length} synced records from sync_queue.`);
+                }
+            } catch (queueErr) {
+                console.warn('[Purge] Failed to cleanup sync queue:', queueErr.message);
             }
 
             return { success: true, count: deletedDocs.length };
         } catch (err) {
-            console.error('Purge Error:', err);
+            console.error('[Purge] Critical error during purge:', err);
             throw err;
         }
     },
@@ -403,23 +428,31 @@ const OrderService = {
             let pendingCount = 0;
             
             try {
+                const terminalStatuses = ['done', 'completed', 'cancelled', 'refunded', 'void', 'returned', 'delivered', 'dispatched'];
                 const orderSelector = {};
                 if (branchId && branchId !== 'all') orderSelector.branchId = branchId;
                 
                 const totalDocsResult = await db.orders.find({ selector: orderSelector, limit: 999999 });
                 totalDocs = totalDocsResult.docs.length;
                 
+                // Only count orders that are both synced AND in a terminal state
+                // This matches the criteria used in purgeSyncedOrders
                 const syncedDocsResult = await db.orders.find({
-                    selector: { ...orderSelector, syncedToCloud: true },
+                    selector: { 
+                        ...orderSelector, 
+                        syncedToCloud: true,
+                        status: { $in: terminalStatuses } 
+                    },
                     limit: 999999
                 });
                 syncedCount = syncedDocsResult.docs.length;
             } catch(e) {
                 // strict index fallback
+                const terminalStatuses = ['done', 'completed', 'cancelled', 'refunded', 'void', 'returned', 'delivered', 'dispatched'];
                 const allOrders = await db.orders.allDocs({ include_docs: true });
                 const branchOrders = branchId && branchId !== 'all' ? allOrders.rows.map(r=>r.doc).filter(d=>d.branchId === branchId) : allOrders.rows.map(r=>r.doc);
                 totalDocs = branchOrders.length;
-                syncedCount = branchOrders.filter(d => d.syncedToCloud).length;
+                syncedCount = branchOrders.filter(d => d && d.syncedToCloud === true && terminalStatuses.includes(d.status)).length;
             }
 
             try {

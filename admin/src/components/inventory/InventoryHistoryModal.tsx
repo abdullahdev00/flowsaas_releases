@@ -13,6 +13,7 @@ import { X, Search, Calendar, Package, ArrowUpRight, ArrowDownLeft, RefreshCw, F
 import { type InventoryLog } from '../../utils/inventory_control';
 import { useMenuStore } from '../../store/useMenuStore';
 import UserProfilePopover from '../ui/UserProfilePopover';
+import { useLocalServerStore } from '../../store/useLocalServerStore';
 
 interface InventoryHistoryModalProps {
     isOpen: boolean;
@@ -35,9 +36,61 @@ export default function InventoryHistoryModal({ isOpen, onClose, activeBranchId,
     });
     const [queryLimit, setQueryLimit] = useState<number | 'all'>(20);
     
+    const { isLocalFirst, localServerIp, isServerOnline } = useLocalServerStore();
+    
     useEffect(() => {
         if (!isOpen) return;
 
+        // Auto-set date to business date of current branch if available
+        const branch = branches.find(b => b.id === activeBranchId);
+        if (branch?.businessDate) {
+            setSelectedDate(branch.businessDate);
+            setDraftDate(branch.businessDate);
+        }
+
+        if (isLocalFirst && isServerOnline) {
+            setLoading(true);
+            const fetchLocalHistory = async () => {
+                try {
+                    const res = await fetch(`http://${localServerIp}:3001/api/inventory/history?date=${selectedDate}&limit=${queryLimit}`);
+                    const data = await res.json();
+                    if (data.success) {
+                        let logs: InventoryLog[] = [];
+                        data.data.forEach((doc: any) => {
+                            if (doc.items && Array.isArray(doc.items)) {
+                                doc.items.forEach((item: any, idx: number) => {
+                                    logs.push({
+                                        id: `${doc._id}_${idx}`,
+                                        ...doc,
+                                        items: undefined,
+                                        itemId: item.itemId,
+                                        itemName: item.itemName,
+                                        quantity: item.quantityChange,
+                                        previousQuantity: item.previousQuantity,
+                                        newQuantity: item.newQuantity
+                                    } as InventoryLog);
+                                });
+                            } else {
+                                logs.push({ id: doc._id, ...doc } as InventoryLog);
+                            }
+                        });
+
+                        if (activeBranchId && activeBranchId !== 'all') {
+                            logs = logs.filter(d => d.branchId === activeBranchId);
+                        }
+                        setHistory(logs);
+                    }
+                } catch (e) {
+                    console.error("Local history error:", e);
+                } finally {
+                    setLoading(false);
+                }
+            };
+            fetchLocalHistory();
+            return;
+        }
+
+        // CLOUD MODE
         setLoading(true);
         const startOfDay = new Date(selectedDate);
         startOfDay.setHours(0, 0, 0, 0);
@@ -95,7 +148,7 @@ export default function InventoryHistoryModal({ isOpen, onClose, activeBranchId,
         });
 
         return () => unsubscribe();
-    }, [isOpen, activeBranchId, selectedDate, queryLimit]);
+    }, [isOpen, activeBranchId, selectedDate, queryLimit, isLocalFirst, isServerOnline, localServerIp]);
 
     const filteredHistory = history.filter(log => {
         const matchesType = filterType === 'all' || log.type === filterType;

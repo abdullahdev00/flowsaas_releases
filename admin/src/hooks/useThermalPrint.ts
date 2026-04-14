@@ -39,7 +39,7 @@ export const useThermalPrint = () => {
 
 
         // 🚀 Strategy 1: Local Relay API (Dynamic N-Printers)
-        if (features.directPrinting) {
+        if (features.directPrinting && isRelayEnabled) {
             let terminalPrinters = [];
             try {
                 const stored = localStorage.getItem('pos_terminal_printers');

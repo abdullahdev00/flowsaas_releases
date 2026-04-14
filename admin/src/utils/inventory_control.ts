@@ -10,6 +10,7 @@ import {
     addDoc
 } from 'firebase/firestore';
 import { useNotificationStore } from '../store/useNotificationStore';
+import { useLocalServerStore } from '../store/useLocalServerStore';
 
 export interface InventoryLogItem {
     itemId: string;
@@ -40,6 +41,12 @@ export interface InventoryLog {
 
 export async function logInventoryTransaction(transaction: Omit<InventoryLog, 'id' | 'timestamp'>) {
     try {
+        const { isLocalFirst } = useLocalServerStore.getState();
+        if (isLocalFirst) {
+            // Local history is handled within the service, but we could add a generic logger if needed
+            return;
+        }
+
         const historyRef = collection(db, 'inventory_history');
         await addDoc(historyRef, {
             ...transaction,
@@ -60,6 +67,36 @@ export async function logInventoryTransaction(transaction: Omit<InventoryLog, 'i
  * This is designed to be called when an order is first processed in the kitchen or marked ready.
  */
 export async function processOrderInventory(order: any) {
+    const { isLocalFirst, localServerIp, isServerOnline } = useLocalServerStore.getState();
+
+    if (isLocalFirst && isServerOnline) {
+        try {
+            const res = await fetch(`http://${localServerIp}:3001/api/inventory/process-order`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ order })
+            });
+
+            if (!res.ok) throw new Error('Local Inventory Process Failed');
+            const data = await res.json();
+            
+            if (data.success && !data.alreadyProcessed) {
+                useNotificationStore.getState().addNotification({
+                    id: `inv_deduct_${order.id}`,
+                    title: 'Local Inventory Deducted',
+                    message: `Successfully updated local stock for Order #${order.orderNumber}.`,
+                    type: 'success'
+                });
+            }
+            return { success: true };
+        } catch (error: any) {
+            console.error('Local Inventory Error:', error);
+            // Don't throw, maybe fallback to cloud if possible? 
+            // Better to fail and notify since we are in Local-First mode.
+        }
+    }
+
+    // CLOUD FALLBACK / PRIMARY
     try {
         if (!order || !order.id || !order.items) return;
 
@@ -354,6 +391,34 @@ export async function processOrderInventory(order: any) {
  * Reverts inventory deductions for an order (e.g., on cancellation).
  */
 export async function revertOrderInventory(order: any) {
+    const { isLocalFirst, localServerIp, isServerOnline } = useLocalServerStore.getState();
+
+    if (isLocalFirst && isServerOnline) {
+        try {
+            const res = await fetch(`http://${localServerIp}:3001/api/inventory/revert-order`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ order })
+            });
+
+            if (!res.ok) throw new Error('Local Inventory Revert Failed');
+            const data = await res.json();
+            
+            if (data.success && !data.alreadyReverted) {
+                useNotificationStore.getState().addNotification({
+                    id: `inv_revert_${order.id}`,
+                    title: 'Local Inventory Reverted',
+                    message: `Stock returned for Order #${order.orderNumber}.`,
+                    type: 'warning'
+                });
+            }
+            return { success: true };
+        } catch (error: any) {
+            console.error('Local Inventory Revert Error:', error);
+        }
+    }
+
+    // CLOUD FALLBACK
     try {
         if (!order || !order.id || !order.items) return;
 

@@ -26,6 +26,7 @@ const db = {
     inventory: createDB('inventory'),
     staff: createDB('staff'),
     sync_queue: createDB('sync_queue'),
+    inventory_history: createDB('inventory_history'),
     settings: createDB('settings')
 };
 
@@ -38,7 +39,10 @@ async function initIndexes() {
         await db.orders.createIndex({ index: { fields: ['orderNumber'] } });
         await db.orders.createIndex({ index: { fields: ['createdAt'] } });
         await db.inventory.createIndex({ index: { fields: ['category'] } });
+        await db.inventory.createIndex({ index: { fields: ['type'] } });
         await db.sync_queue.createIndex({ index: { fields: ['synced'] } });
+        await db.orders.createIndex({ index: { fields: ['syncedToCloud', 'status', 'branchId'] } });
+        await db.inventory_history.createIndex({ index: { fields: ['timestamp'] } });
         
         console.log('✅ PouchDB Indexes Initialized');
     } catch (err) {

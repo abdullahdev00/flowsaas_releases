@@ -3,6 +3,7 @@ const router = express.Router();
 const OrderService = require('./services/orderService.cjs');
 const InventoryService = require('./services/inventoryService.cjs');
 const CounterService = require('./services/counterService.cjs');
+const db = require('./db.cjs');
 
 /**
  * 🛒 ORDERS API
@@ -131,6 +132,125 @@ router.get('/inventory', async (req, res) => {
     }
 });
 
+// POST: Adjust stock manually (Local)
+router.post('/inventory/adjust', async (req, res) => {
+    try {
+        const { itemId, delta, type, notes, userId, userName, branchId, businessDate } = req.body;
+        
+        // 1. Get current item
+        const doc = await db.inventory.get(itemId);
+        const prevQty = doc.quantity || 0;
+        const newQty = prevQty + delta;
+        
+        // 2. Prepare update
+        const timestamp = new Date().toISOString();
+        const updatedDoc = {
+            ...doc,
+            quantity: newQty,
+            stockIn: type === 'add' ? (doc.stockIn || 0) + Math.abs(delta) : doc.stockIn,
+            stockOut: type === 'deduct' ? (doc.stockOut || 0) + Math.abs(delta) : doc.stockOut,
+            updatedAt: timestamp
+        };
+        
+        await db.inventory.put(updatedDoc);
+        
+        // 3. Create Log
+        const historyLog = {
+            _id: `manual_${timestamp}_${itemId}`,
+            type: type === 'add' ? 'add' : 'deduct',
+            itemId,
+            itemName: doc.name,
+            quantity: delta,
+            previousQuantity: prevQty,
+            newQuantity: newQty,
+            timestamp,
+            branchId,
+            userId,
+            userName,
+            notes,
+            businessDate
+        };
+        await db.inventory_history.put(historyLog);
+        
+        // 4. Sync Queue
+        const OrderService = require('./orderService.cjs');
+        await OrderService.addToSyncQueue(historyLog._id, 'inventory_history');
+        
+        res.json({ success: true, newQuantity: newQty });
+    } catch (err) {
+        res.status(500).json({ success: false, error: err.message });
+    }
+});
+
+// GET: Fetch Local Inventory History
+router.get('/inventory/history', async (req, res) => {
+    try {
+        const { date, limit = 50 } = req.query;
+        
+        // Use allDocs or find depending on if date is provided
+        // find() can be flaky on empty DBs with sort
+        let docs = [];
+        const selector = { timestamp: { $exists: true } };
+        
+        if (date) {
+            selector.timestamp = {
+                $gte: `${date}T00:00:00.000Z`,
+                $lte: `${date}T23:59:59.999Z`
+            };
+        }
+
+        try {
+            const result = await db.inventory_history.find({
+                selector,
+                sort: [{ timestamp: 'desc' }],
+                limit: limit === 'all' ? undefined : parseInt(limit) || 50
+            });
+            docs = result.docs;
+        } catch (findErr) {
+            console.warn("PouchDB Find failed for history, trying allDocs fallback:", findErr.message);
+            // Fallback to allDocs and manual sort if find() fails (common on unindexed/empty DBs)
+            const result = await db.inventory_history.allDocs({ include_docs: true });
+            docs = result.rows
+                .map(r => r.doc)
+                .sort((a, b) => (b.timestamp || '').localeCompare(a.timestamp || ''));
+                
+            if (date) {
+                docs = docs.filter(d => d.timestamp && d.timestamp.startsWith(date));
+            }
+            if (limit !== 'all') {
+                docs = docs.slice(0, parseInt(limit) || 50);
+            }
+        }
+
+        res.json({ success: true, data: docs });
+    } catch (err) {
+        console.error("Critical Inventory History Error:", err);
+        res.status(500).json({ success: false, error: err.message });
+    }
+});
+
+// POST: Deduct stock based on order (Local)
+router.post('/inventory/process-order', async (req, res) => {
+    try {
+        const { order } = req.body;
+        const result = await InventoryService.processOrderInLocal(order);
+        res.json(result);
+    } catch (err) {
+        res.status(500).json({ success: false, error: err.message });
+    }
+});
+
+// POST: Revert stock based on order (Local)
+router.post('/inventory/revert-order', async (req, res) => {
+    try {
+        const { order } = req.body;
+        const result = await InventoryService.revertOrderInLocal(order);
+        res.json(result);
+    } catch (err) {
+        res.status(500).json({ success: false, error: err.message });
+    }
+});
+
 // POST: Sync Menu from Firebase
 router.post('/sync/menu', async (req, res) => {
     try {
@@ -160,6 +280,17 @@ router.get('/sync/queue', async (req, res) => {
         const { limit, branchId } = req.query;
         const result = await OrderService.getUnsyncedQueue(limit ? parseInt(limit) : 100, branchId);
         res.json({ success: true, queue: result });
+    } catch (err) {
+        res.status(500).json({ success: false, error: err.message });
+    }
+});
+
+// POST: Sync Inventory Items from Firebase
+router.post('/sync/inventory', async (req, res) => {
+    try {
+        const { items } = req.body;
+        await InventoryService.bulkSyncMenu(items.map(i => ({ ...i, type: 'inventory' })));
+        res.json({ success: true, message: 'Inventory synced successfully' });
     } catch (err) {
         res.status(500).json({ success: false, error: err.message });
     }

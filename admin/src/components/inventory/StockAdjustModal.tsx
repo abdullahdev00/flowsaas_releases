@@ -5,6 +5,7 @@ import { X, ArrowUpRight, ArrowDownLeft } from 'lucide-react';
 import { logInventoryTransaction } from '../../utils/inventory_control';
 import { useAuth } from '../../context/AuthContext';
 import { useConfig } from '../../context/ConfigContext';
+import { useLocalServerStore } from '../../store/useLocalServerStore';
 
 interface StockAdjustModalProps {
     isOpen: boolean;
@@ -32,6 +33,8 @@ export default function StockAdjustModal({ isOpen, onClose, item, activeBranchId
         }
     }, [isOpen]);
 
+    const { isLocalFirst, localServerIp, isServerOnline } = useLocalServerStore();
+
     if (!isOpen || !item) return null;
 
     const handleSubmit = async (e: React.FormEvent) => {
@@ -43,6 +46,27 @@ export default function StockAdjustModal({ isOpen, onClose, item, activeBranchId
         try {
             const delta = type === 'add' ? adjustedQuantity : -adjustedQuantity;
             const newQuantity = (item.quantity || 0) + delta;
+
+            if (isLocalFirst && isServerOnline) {
+                const res = await fetch(`http://${localServerIp}:3001/api/inventory/adjust`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        itemId: item.id,
+                        delta,
+                        type,
+                        notes,
+                        userId: userName || 'Admin',
+                        userName: userName || 'Admin',
+                        branchId: activeBranchId || 'all',
+                        businessDate: settings?.businessDate || new Date().toISOString().split('T')[0]
+                    })
+                });
+
+                if (!res.ok) throw new Error('Local adjustment failed');
+                onClose();
+                return;
+            }
             
             const batch = writeBatch(db);
             const itemRef = doc(db, 'inventory', item.id);

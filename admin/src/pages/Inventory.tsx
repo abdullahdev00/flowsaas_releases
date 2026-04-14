@@ -9,7 +9,9 @@ import {
     doc,
     query,
     orderBy,
-    Timestamp
+    Timestamp,
+    getDocs,
+    where
 } from 'firebase/firestore';
 import { useSearch } from '../context/SearchContext';
 import { useAuth } from '../context/AuthContext';
@@ -20,6 +22,8 @@ import { logInventoryTransaction, type InventoryLog } from '../utils/inventory_c
 import InventoryHistoryModal from '../components/inventory/InventoryHistoryModal';
 import StockAdjustModal from '../components/inventory/StockAdjustModal';
 import { useConfig } from '../context/ConfigContext';
+import { useLocalServerStore } from '../store/useLocalServerStore';
+import { HardDrive, Cloud, RefreshCcw } from 'lucide-react';
 
 interface InventoryItem {
     id: string;
@@ -110,7 +114,58 @@ export default function Inventory() {
         branchOverrides: {} as Record<string, any>, // Store per-branch full config
     });
 
+    const { isLocalFirst, localServerIp, isServerOnline } = useLocalServerStore();
+    const [pendingSyncCount, setPendingSyncCount] = useState(0);
+
     useEffect(() => {
+        if (isLocalFirst && isServerOnline) {
+            const fetchLocalInventory = async () => {
+                try {
+                    const res = await fetch(`http://${localServerIp}:3001/api/inventory`);
+                    const data = await res.json();
+                    if (data.success) {
+                        const allData = data.data as InventoryItem[];
+                        const filtered = activeBranchId && activeBranchId !== 'all'
+                            ? allData.filter((item: any) =>
+                                item.branchId === activeBranchId ||
+                                (item.branchIds && Array.isArray(item.branchIds) && (item.branchIds.includes(activeBranchId) || item.branchIds.includes('all')))
+                            )
+                            : allData;
+                        setItems(filtered);
+                        localStorage.setItem('inventory_cache', JSON.stringify(filtered));
+                    }
+                } catch (err) {
+                    console.error("Local fetch error:", err);
+                } finally {
+                    setLoading(false);
+                }
+            };
+
+            const fetchSyncQueue = async () => {
+                try {
+                    // Fetch full queue to get count
+                    const res = await fetch(`http://${localServerIp}:3001/api/sync/queue`);
+                    const result = await res.json();
+                    if (result.success) {
+                        // Filter for inventory history logs specifically if needed, 
+                        // or just show total pending local-to-cloud items
+                        const count = result.data.filter((q: any) => q.entityType === 'inventory_history').length;
+                        setPendingSyncCount(count);
+                    }
+                } catch(e) {}
+            };
+
+            fetchLocalInventory();
+            fetchSyncQueue();
+            const invInterval = setInterval(fetchLocalInventory, 5000); 
+            const syncInterval = setInterval(fetchSyncQueue, 3000);
+            return () => {
+                clearInterval(invInterval);
+                clearInterval(syncInterval);
+            };
+        }
+
+        // CLOUD MODE
         syncMenu('inventory-page', activeBranchId);
 
         const q = query(collection(db, 'inventory'), orderBy('name', 'asc'));
@@ -139,11 +194,12 @@ export default function Inventory() {
             unsubscribe();
             unsyncMenu('inventory-page');
         };
-    }, [activeBranchId, syncMenu, unsyncMenu]);
+    }, [activeBranchId, syncMenu, unsyncMenu, isLocalFirst, isServerOnline, localServerIp]);
 
     const filteredItems = useMemo(() => {
         return items.filter(item => {
-            const matchesSearch = item.name.toLowerCase().includes(searchQuery.toLowerCase());
+            const name = item?.name || '';
+            const matchesSearch = name.toLowerCase().includes(searchQuery.toLowerCase());
             if (!matchesSearch) return false;
 
             if (statusFilter === 'All') return true;
@@ -382,7 +438,59 @@ export default function Inventory() {
             {/* Header */}
             <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 mb-2">
                 <div className="space-y-0.5">
-                    <h1 className="text-xl md:text-2xl font-black text-text-main uppercase tracking-tight leading-none">Inventory Control</h1>
+                    <div className="flex items-center gap-2">
+                        <h1 className="text-xl md:text-2xl font-black text-text-main uppercase tracking-tight leading-none">Inventory Control</h1>
+                        <div className={`flex items-center gap-1.5 px-3 py-1 rounded-full text-[8px] font-black uppercase tracking-widest border ${isLocalFirst ? 'bg-blue-500/10 text-blue-400 border-blue-500/20' : 'bg-orange-500/10 text-orange-400 border-orange-500/20'}`}>
+                            {isLocalFirst ? <HardDrive className="w-3 h-3" /> : <Cloud className="w-3 h-3" />}
+                            {isLocalFirst ? 'Local Mode' : 'Cloud Mode'}
+                        </div>
+                        {isLocalFirst && (
+                            <div className={`flex items-center gap-1.5 px-3 py-1 rounded-full text-[8px] font-black uppercase tracking-widest border transition-all ${pendingSyncCount > 0 ? 'bg-orange-500/10 text-orange-400 border-orange-500/20' : 'bg-green-500/10 text-green-400 border-green-500/20'}`}>
+                                <RefreshCcw className={`w-3 h-3 ${pendingSyncCount > 0 ? 'animate-spin' : ''}`} />
+                                {pendingSyncCount > 0 ? `Syncing (${pendingSyncCount})` : 'Synced'}
+                            </div>
+                        )}
+                        {isLocalFirst && (
+                            <button
+                                onClick={async () => {
+                                    // Use state from local store, but activeBranchId is already in scope from useAuth()
+                                    const { localServerIp } = useLocalServerStore.getState();
+                                    const LOCAL_API = `http://${localServerIp}:3001/api`;
+                                    
+                                    try {
+                                        // 1. Get current inventory from Firestore
+                                        const q = activeBranchId === 'all' 
+                                            ? query(collection(db, 'inventory'))
+                                            : query(collection(db, 'inventory'), where('branchId', 'in', [activeBranchId, 'global', 'all']));
+                                        
+                                        const snap = await getDocs(q);
+                                        const items = snap.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+                                        
+                                        if (items.length > 0) {
+                                            const res = await fetch(`${LOCAL_API}/sync/inventory`, {
+                                                method: 'POST',
+                                                headers: { 'Content-Type': 'application/json' },
+                                                body: JSON.stringify({ items })
+                                            });
+                                            if (res.ok) {
+                                                alert("✅ Cloud Data Swiped to Local Successfully!");
+                                                window.location.reload(); 
+                                            }
+                                        } else {
+                                            alert("⚠️ No items matches this branch in Cloud.");
+                                        }
+                                    } catch (err) {
+                                        alert("❌ Sync Failed: " + (err as any).message);
+                                    }
+                                }}
+                                className="flex items-center gap-1.5 px-3 py-1 rounded-full text-[8px] font-black uppercase tracking-widest border bg-purple-500/10 text-purple-400 border-purple-500/20 hover:bg-purple-500/20 transition-all cursor-pointer"
+                                title="Force Refresh Local Data from Cloud"
+                            >
+                                <RefreshCcw className="w-3 h-3" />
+                                Force Sync
+                            </button>
+                        )}
+                    </div>
                     <p className="text-text-muted text-[10px] md:text-xs font-bold uppercase tracking-widest opacity-60">Resource & Stock Management</p>
                 </div>
                 <div className="flex flex-col sm:flex-row items-center gap-4 w-full md:w-auto">
@@ -514,7 +622,7 @@ export default function Inventory() {
                                                     <button
                                                         onClick={() => {
                                                             // Auto-detect siblings for batch editing
-                                                            const siblings = items.filter(it => it.name.trim().toLowerCase() === item.name.trim().toLowerCase());
+                                                            const siblings = items.filter(it => (it.name || '').trim().toLowerCase() === (item.name || '').trim().toLowerCase());
                                                             const allBranchIds = siblings.map(s => s.branchId);
                                                             const overrides: any = {};
                                                             siblings.forEach(s => {
@@ -614,7 +722,7 @@ export default function Inventory() {
                                             <button
                                                 onClick={() => {
                                                     // Auto-detect siblings for batch editing (Mobile)
-                                                    const siblings = items.filter(it => it.name.trim().toLowerCase() === item.name.trim().toLowerCase());
+                                                    const siblings = items.filter(it => (it.name || '').trim().toLowerCase() === (item.name || '').trim().toLowerCase());
                                                     const allBranchIds = siblings.map(s => s.branchId);
                                                     const overrides: any = {};
                                                     siblings.forEach(s => {

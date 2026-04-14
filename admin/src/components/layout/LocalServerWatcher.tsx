@@ -5,6 +5,7 @@ import { db } from '../../firebase';
 import {
     doc,
     setDoc,
+    increment,
     serverTimestamp,
     Timestamp,
     onSnapshot,
@@ -133,6 +134,40 @@ export default function LocalServerWatcher() {
         return () => {};
     }, [localServerIp, setLocalServerIp, autoDiscover, activeBranchId]);
 
+    // 1.5 🧊 Real-time Inventory Sync (Cloud -> Local)
+    useEffect(() => {
+        const { deviceRole } = useLocalServerStore.getState();
+        if (deviceRole !== 'server' || !activeBranchId || status === 'offline' || !autoSync) return;
+
+        const q = activeBranchId === 'all'
+            ? query(collection(db, 'inventory'))
+            : query(
+                collection(db, 'inventory'),
+                where('branchId', 'in', [activeBranchId, 'global', 'all'])
+            );
+
+        let hasInitialSynced = false;
+        
+        const unsub = onSnapshot(q, async (snap) => {
+            const items = snap.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+            if (items.length === 0) return;
+
+            try {
+                // Determine if this is a heavy initial sync or a small update
+                const isInitial = !hasInitialSynced;
+                
+                await fetch(`${LOCAL_API}/sync/inventory`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ items, isInitial })
+                });
+                hasInitialSynced = true;
+            } catch (_err) { }
+        });
+
+        return () => unsub();
+    }, [deviceRole, status, LOCAL_API, autoSync, activeBranchId]);
+
     // 2. 🔌 Server Health Connection Check
     useEffect(() => {
         // If there's no IP, we can't check
@@ -156,8 +191,9 @@ export default function LocalServerWatcher() {
                 clearTimeout(timeoutId);
                 
                 if (res.ok) {
-                    setStatus(prev => prev === 'checking' ? 'synced' : prev);
                     setServerOnline(true);
+                    // Always move to synced if we were offline or checking or error
+                    setStatus(prev => (prev === 'offline' || prev === 'checking' || prev === 'error') ? 'synced' : prev);
                 } else {
                     setServerOnline(false);
                 }
@@ -237,7 +273,13 @@ export default function LocalServerWatcher() {
 
                 for (const item of data.queue) {
                     try {
-                        const orderRef = doc(db, 'orders', item.entityId);
+                        let targetRef;
+                        if (item.entityType === 'inventory_history') {
+                            targetRef = doc(db, 'inventory_history', item.entityId);
+                        } else {
+                            targetRef = doc(db, 'orders', item.entityId);
+                        }
+
                         const { _id, _rev, ...firestoreData } = item.data;
                         
                         const convertToTimestamp = (val: any) => {
@@ -268,7 +310,7 @@ export default function LocalServerWatcher() {
 
                         // 🔥 CONVERT ALL DATE FIELDS TO FIRESTORE TIMESTAMPS
                         // This fixes visibility in queries and ensures consistent appearance in Firebase console
-                        const dateFields = ['createdAt', 'sessionStartDate', 'updatedAt', 'lastSyncAt', 'lastResetAt'];
+                        const dateFields = ['createdAt', 'sessionStartDate', 'updatedAt', 'lastSyncAt', 'lastResetAt', 'timestamp'];
                         dateFields.forEach(field => {
                             if (firestoreData[field]) {
                                 firestoreData[field] = convertToTimestamp(firestoreData[field]);
@@ -281,10 +323,36 @@ export default function LocalServerWatcher() {
                         }
 
                         // 1. Add to Firestore Batch
-                        batch.set(orderRef, { ...firestoreData, updatedAt: serverTimestamp() }, { merge: true });
+                        batch.set(targetRef, { ...firestoreData, updatedAt: serverTimestamp() }, { merge: true });
                         
-                        // 2. Track maximum counter in this batch
-                        if (firestoreData.orderNumber) {
+                        // 2. If it's an inventory history log, also update the actual inventory item stock levels
+                        if (item.entityType === 'inventory_history') {
+                            const logs = firestoreData.items && Array.isArray(firestoreData.items) ? firestoreData.items : [firestoreData];
+                            
+                            logs.forEach((log: any) => {
+                                if (log.itemId && log.quantityChange !== undefined) {
+                                    const itemRef = doc(db, 'inventory', log.itemId);
+                                    batch.update(itemRef, {
+                                        quantity: increment(log.quantityChange),
+                                        stockOut: log.type === 'order_deduct' || log.type === 'deduct' ? increment(Math.abs(log.quantityChange)) : increment(0),
+                                        stockIn: log.type === 'add' ? increment(Math.abs(log.quantityChange)) : increment(0),
+                                        updatedAt: serverTimestamp()
+                                    });
+                                } else if (log.itemId && log.quantity !== undefined) {
+                                    // Manual adjustment log
+                                    const itemRef = doc(db, 'inventory', log.itemId);
+                                    batch.update(itemRef, {
+                                        quantity: increment(log.quantity),
+                                        stockOut: log.type === 'deduct' ? increment(Math.abs(log.quantity)) : increment(0),
+                                        stockIn: log.type === 'add' ? increment(Math.abs(log.quantity)) : increment(0),
+                                        updatedAt: serverTimestamp()
+                                    });
+                                }
+                            });
+                        }
+
+                        // 3. Track maximum counter in this batch
+                        if (item.entityType !== 'inventory_history' && firestoreData.orderNumber) {
                             const numericCounter = parseInt(String(firestoreData.orderNumber).replace(/\D/g, ''), 10);
                             if (!isNaN(numericCounter) && numericCounter > maxOrderNumber) {
                                 maxOrderNumber = numericCounter;
