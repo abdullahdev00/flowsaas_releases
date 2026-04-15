@@ -1404,7 +1404,7 @@ export default function OrderTaker() {
         }
 
         // Shop Status Check: Block non-superadmins if shop is closed
-        if (!settings?.isOpen && !skipShopCheck) {
+        if (!globalSettings?.isOpen && !skipShopCheck) {
             if (role === 'superadmin') {
                 setShowClosedShopConfirm(true);
                 return;
