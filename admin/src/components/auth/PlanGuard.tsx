@@ -1,12 +1,17 @@
 import React, { useState } from 'react';
 import { usePlan } from '../../context/PlanContext';
 import { useAuth } from '../../context/AuthContext';
+import { useConfig } from '../../context/ConfigContext';
 import { ShieldAlert, LogOut, Phone, RefreshCw } from 'lucide-react';
 import { auth } from '../../firebase';
 
 export default function PlanGuard({ children }: { children: React.ReactNode }) {
-    const { isExpired, loading, plan, refreshPlan } = usePlan();
+    const { isExpired, loading: planLoading, plan, refreshPlan } = usePlan();
+    const { loading: authLoading, role } = useAuth();
+    const { loading: configLoading } = useConfig();
     const [isRetrying, setIsRetrying] = useState(false);
+
+    const isGlobalLoading = planLoading || authLoading || configLoading;
 
     const handleRetry = async () => {
         setIsRetrying(true);
@@ -15,14 +20,76 @@ export default function PlanGuard({ children }: { children: React.ReactNode }) {
         setTimeout(() => setIsRetrying(false), 1000);
     };
 
-    const { role } = useAuth();
+    const [showTimeoutOptions, setShowTimeoutOptions] = useState(false);
 
-    if (loading) {
+    React.useEffect(() => {
+        let timer: any;
+        if (isGlobalLoading) {
+            timer = setTimeout(() => {
+                setShowTimeoutOptions(true);
+            }, 4000);
+        } else {
+            setShowTimeoutOptions(false);
+        }
+        return () => clearTimeout(timer);
+    }, [isGlobalLoading]);
+
+    if (isGlobalLoading) {
         return (
-            <div className="min-h-screen bg-dark w-full flex items-center justify-center">
-                <div className="flex flex-col items-center gap-4">
-                    <div className="size-16 border-4 border-primary/30 border-t-primary rounded-full animate-spin"></div>
-                    <p className="text-primary font-bold tracking-widest uppercase text-xs animate-pulse">Establishing Security Link...</p>
+            <div className="min-h-screen bg-dark w-full flex items-center justify-center p-6">
+                <div className="flex flex-col items-center gap-6 max-w-sm text-center">
+                    <div className="relative">
+                        <div className="size-20 border-4 border-primary/20 border-t-primary rounded-full animate-spin"></div>
+                        {showTimeoutOptions && <ShieldAlert className="absolute inset-0 m-auto text-primary animate-pulse" size={32} />}
+                    </div>
+                    
+                    <div className="space-y-2">
+                        <p className="text-primary font-black tracking-[0.3em] uppercase text-[10px] animate-pulse">Establishing Security Link...</p>
+                        <div className="space-y-2 animate-in fade-in slide-in-from-bottom-2">
+                            {showTimeoutOptions && (
+                                <p className="text-text-muted text-xs font-medium">
+                                    Synchronization is taking longer than usual.
+                                </p>
+                            )}
+                            <div className="flex flex-wrap justify-center gap-2">
+                                <span className={`text-[9px] px-2 py-0.5 rounded-full border uppercase font-bold transition-colors ${authLoading ? 'bg-surface-light border-border-subtle text-text-muted' : 'bg-green-500/10 border-green-500/20 text-green-500'}`}>
+                                    Auth: {authLoading ? 'Syncing' : 'Handshake OK'}
+                                </span>
+                                <span className={`text-[9px] px-2 py-0.5 rounded-full border uppercase font-bold transition-colors ${planLoading ? 'bg-surface-light border-border-subtle text-text-muted' : 'bg-green-500/10 border-green-500/20 text-green-500'}`}>
+                                    Plan: {planLoading ? 'Syncing' : 'Active'}
+                                </span>
+                                <span className={`text-[9px] px-2 py-0.5 rounded-full border uppercase font-bold transition-colors ${configLoading ? 'bg-surface-light border-border-subtle text-text-muted' : 'bg-green-500/10 border-green-500/20 text-green-500'}`}>
+                                    Config: {configLoading ? 'Syncing' : 'Ready'}
+                                </span>
+                            </div>
+
+                            {showTimeoutOptions && (
+                                <div className="mt-4 p-3 bg-red-500/5 border border-red-500/10 rounded-lg text-left overflow-hidden">
+                                    <p className="text-[8px] text-text-muted uppercase font-black tracking-widest mb-1 opacity-50">System Diagnostic</p>
+                                    <p className="text-[9px] text-text-muted truncate">Project: <span className="text-primary">{(auth.app.options as any).projectId}</span></p>
+                                    <p className="text-[9px] text-text-muted truncate">Account: <span className="text-primary truncate">{auth.currentUser?.email || 'Unauthorized'}</span></p>
+                                </div>
+                            )}
+                        </div>
+                    </div>
+
+                    {showTimeoutOptions && (
+                        <div className="flex flex-col gap-3 w-full mt-4 animate-in zoom-in-95 duration-300">
+                            <button
+                                onClick={refreshPlan}
+                                className="w-full bg-surface-light hover:bg-surface-lighter text-text-main font-bold uppercase text-[10px] tracking-widest py-4 rounded-xl border border-border-subtle transition-all active:scale-95 flex items-center justify-center gap-2"
+                            >
+                                <RefreshCw size={14} />
+                                Force Retry Sync
+                            </button>
+                            <button
+                                onClick={() => auth.signOut()}
+                                className="w-full bg-red-500/10 hover:bg-red-500 text-red-500 hover:text-white font-bold uppercase text-[10px] tracking-widest py-4 rounded-xl transition-all active:scale-95"
+                            >
+                                Logout & Fix Credentials
+                            </button>
+                        </div>
+                    )}
                 </div>
             </div>
         );
@@ -57,7 +124,7 @@ export default function PlanGuard({ children }: { children: React.ReactNode }) {
                             <div className="p-6 rounded-3xl bg-dark/40 border border-border-subtle flex flex-col items-center gap-2">
                                 <Phone size={24} className="text-primary" />
                                 <p className="text-[10px] uppercase font-black tracking-[0.2em] text-text-muted">Renew Access</p>
-                                <p className="text-sm font-black text-white">0305 4288892</p>
+                                <p className="text-sm font-black text-white">{plan?.devNumber || 'Number Not Available'}</p>
                             </div>
                             <div className="p-6 rounded-3xl bg-dark/40 border border-border-subtle flex flex-col items-center gap-2">
                                 <ShieldAlert size={24} className="text-red-500" />

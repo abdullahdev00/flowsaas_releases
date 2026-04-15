@@ -151,23 +151,51 @@ export function ConfigProvider({ children }: { children: React.ReactNode }) {
             }
         });
 
+        let safetyTimeout: any = setTimeout(async () => {
+            const nextLoadingState = await new Promise<boolean>((resolve) => {
+                setLoading(prev => {
+                    resolve(prev);
+                    return prev;
+                });
+            });
+
+            if (nextLoadingState) {
+                try {
+                    const { getDoc } = await import('firebase/firestore');
+                    const snap = await getDoc(doc(db, 'settings', 'receipt'));
+                    if (snap.exists()) {
+                        setReceiptSettings(snap.data());
+                    }
+                } catch (e) {
+                    // Ignore error
+                }
+                setLoading(false);
+            }
+        }, 5000);
+
         // Listen to receipt settings
         const unsubReceipt = onSnapshot(doc(db, 'settings', 'receipt'), (doc) => {
+            if (safetyTimeout) clearTimeout(safetyTimeout);
             if (doc.exists()) {
                 setReceiptSettings(doc.data());
             }
             setLoading(false);
-        }, (_error) => {
-            useNotificationStore.getState().addNotification({
-                title: 'Configuration Error',
-                message: 'Failed to load receipt settings. Please check your connection.',
-                type: 'error',
-                persistent: true
-            });
+        }, (_error: any) => {
+            if (safetyTimeout) clearTimeout(safetyTimeout);
+            // Silence permission errors when logged out
+            if (_error.code !== 'permission-denied') {
+                useNotificationStore.getState().addNotification({
+                    title: 'Configuration Error',
+                    message: 'Failed to load receipt settings. Please check your connection.',
+                    type: 'error',
+                    persistent: true
+                });
+            }
             setLoading(false);
         });
 
         return () => {
+            if (safetyTimeout) clearTimeout(safetyTimeout);
             unsubConfig();
             unsubSettings();
             unsubReceipt();

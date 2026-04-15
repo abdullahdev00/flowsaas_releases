@@ -16,6 +16,7 @@ export interface PlanDetails {
     allowedPermissions?: string[];
     updatedAt?: Date | Timestamp | any;
     updatedBy?: string;
+    devNumber?: string;
 }
 
 interface PlanContextType {
@@ -50,11 +51,34 @@ export function PlanProvider({ children }: { children: React.ReactNode }) {
         }
 
         let timeoutId: any = null;
+        let safetyTimeout: any = null;
         setLoading(true);
         retryCount.current = 0; // Reset retry count on user change or manual refresh
 
+        // Safety Timeout: If loading takes more than 6 seconds, force it to false
+        safetyTimeout = setTimeout(async () => {
+            if (loading) {                
+                try {
+                    const { getDocFromServer } = await import('firebase/firestore');
+                    const snap = await getDocFromServer(doc(db, 'settings', 'plan'));
+                    if (snap.exists()) {
+                        setPlan(snap.data() as PlanDetails);
+                        setLoading(false);
+                    } else {
+                        setLoading(false);
+                        setIsExpired(true);
+                    }
+                } catch (e) {
+                    console.error("Plan recovery failed:", e);
+                    setLoading(false);
+                    setIsExpired(true);
+                }
+            }
+        }, 6000);
+
         const unsub = onSnapshot(doc(db, 'settings', 'plan'), (docSnapshot) => {
             if (docSnapshot.exists()) {
+                if (safetyTimeout) clearTimeout(safetyTimeout);
                 const data = docSnapshot.data() as PlanDetails;
                 setPlan(data);
                 if (timeoutId) clearTimeout(timeoutId);
@@ -68,13 +92,11 @@ export function PlanProvider({ children }: { children: React.ReactNode }) {
                         const isPastDate = expiryDate.getTime() <= now.getTime();
                         const isManualExpired = data.status === 'expired';
 
-                        // Only expire if we are SURE it's past date or manual
                         if (isPastDate || isManualExpired) {
                             setIsExpired(true);
                         } else {
                             setIsExpired(false);
                             const timeUntilExpiry = expiryDate.getTime() - now.getTime();
-                            // Refresh when it actually expires
                             if (timeUntilExpiry > 0 && timeUntilExpiry < 2147483647) {
                                 timeoutId = setTimeout(() => setIsExpired(true), timeUntilExpiry);
                             }
@@ -86,34 +108,23 @@ export function PlanProvider({ children }: { children: React.ReactNode }) {
                 setLoading(false);
                 retryCount.current = 0;
             } else {
-                // If doc doesn't exist, we wait because Firebase might be syncing
-                if (retryCount.current < 5) { // Increased retries
+                if (retryCount.current < 2) {
                     retryCount.current++;
-                    setTimeout(() => setRefreshTrigger(p => p + 1), 2000);
                 } else {
-                    // Only after 5 failed attempts (10+ seconds) we show expired
-                    setPlan(null);
-                    setIsExpired(true);
-                    setLoading(false);
+                    // Don't kill loading immediately, let safetyTimeout handle the fallback
                 }
             }
         }, (error) => {
-            // Silence permission errors when logged out
-            if (error.code !== 'permission-denied') {
-                console.error("Plan check sync error:", error);
-            }
-
-            if (retryCount.current < 5) {
-                retryCount.current++;
-                setTimeout(() => setRefreshTrigger(p => p + 1), 2000);
-            } else {
-                setLoading(false);
-            }
+            console.error("Plan sync error:", error);
+            if (safetyTimeout) clearTimeout(safetyTimeout);
+            setLoading(false);
+            setIsExpired(true);
         });
 
         return () => {
             unsub();
             if (timeoutId) clearTimeout(timeoutId);
+            if (safetyTimeout) clearTimeout(safetyTimeout);
         };
     }, [refreshTrigger, user?.uid]);
 

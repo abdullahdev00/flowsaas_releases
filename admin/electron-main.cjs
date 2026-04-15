@@ -2,7 +2,6 @@ const { app, BrowserWindow, ipcMain } = require('electron');
 const path = require('path');
 const express = require('express');
 const cors = require('cors');
-const bodyParser = require('body-parser');
 const escpos = require('escpos');
 const USB = require('escpos-usb');
 const Network = require('escpos-network');
@@ -184,8 +183,8 @@ let KITCHEN_PRINTER_IP = process.env.KITCHEN_IP || '192.168.1.100';
  * This allows the UI to speak to hardware via local API calls.
  */
 expressApp.use(cors());
-expressApp.use(bodyParser.json({ limit: '50mb' }));
-expressApp.use(bodyParser.urlencoded({ limit: '50mb', extended: true }));
+expressApp.use(express.json({ limit: '50mb' }));
+expressApp.use(express.urlencoded({ limit: '50mb', extended: true }));
 
 // Mount the Offline NoSQL Datastore REST API Interface
 const localApi = require('./local-server/api.cjs');

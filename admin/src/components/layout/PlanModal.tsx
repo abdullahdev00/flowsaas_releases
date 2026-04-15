@@ -49,72 +49,72 @@ export default function PlanModal({ isOpen, onClose }: PlanModalProps) {
                             <div className={`size-14 rounded-2xl ${isExpired ? 'bg-red-500/10 text-red-500' : 'bg-primary/10 text-primary'} border border-current/20 flex items-center justify-center shadow-inner`}>
                                 <ShieldCheck size={32} strokeWidth={2.5} />
                             </div>
-                            <div>
-                                <h2 className="text-2xl font-black text-text-main tracking-tighter uppercase">Plan Intelligence</h2>
-                                <p className="text-[10px] text-text-muted font-bold uppercase tracking-widest">Enterprise Class Security</p>
+                             <div>
+                                <h2 className="text-xl md:text-2xl font-black text-text-main tracking-tighter uppercase">Plan</h2>
+                                <p className="text-[8px] md:text-[10px] text-text-muted font-bold uppercase tracking-widest">Enterprise Class Security</p>
                             </div>
                         </div>
                         <div className="flex items-center gap-2">
                             <button
                                 onClick={refreshPlan}
                                 disabled={loading}
-                                className={`p-2 rounded-xl border border-border-subtle text-text-muted hover:text-text-main transition-all cursor-pointer bg-dark/20 ${loading ? 'animate-spin opacity-50' : ''}`}
+                                className={`p-1.5 md:p-2 rounded-xl border border-border-subtle text-text-muted hover:text-text-main transition-all cursor-pointer bg-dark/20 ${loading ? 'animate-spin opacity-50' : ''}`}
                                 title="Sync with Cloud"
                             >
-                                <RefreshCw size={20} />
+                                <RefreshCw size={18} className="md:w-5 md:h-5" />
                             </button>
                             <button
                                 onClick={onClose}
-                                className="p-2 rounded-xl border border-border-subtle text-text-muted hover:text-text-main transition-all cursor-pointer bg-dark/20"
+                                className="p-1.5 md:p-2 rounded-xl border border-border-subtle text-text-muted hover:text-text-main transition-all cursor-pointer bg-dark/20"
                             >
-                                <X size={20} />
+                                <X size={18} className="md:w-5 md:h-5" />
                             </button>
                         </div>
                     </div>
 
                     {!plan ? (
-                        <div className="p-10 text-center opacity-30 grayscale italic">
+                        <div className="p-10 text-center opacity-30 grayscale italic text-xs">
                             No Subscription Active
                         </div>
                     ) : (
-                        <div className="space-y-6">
+                        <div className="space-y-4 md:space-y-6">
                             {/* Main Plan Card */}
-                            <div className="p-6 rounded-3xl bg-dark/40 border border-border-subtle relative overflow-hidden group">
-                                <div className="absolute top-0 right-0 p-4 flex flex-col items-end gap-2">
-                                    <span className={`px-2.5 py-1 rounded-lg text-[9px] font-black uppercase tracking-[0.1em] ${isExpired ? 'bg-red-500 text-white' : 'bg-primary text-black'}`}>
+                            <div className="p-5 md:p-6 rounded-3xl bg-dark/40 border border-border-subtle relative overflow-hidden group">
+                                <div className="absolute top-0 right-0 p-4 flex flex-col items-end gap-2 text-right">
+                                    <span className={`px-2 md:px-2.5 py-0.5 md:py-1 rounded-lg text-[8px] md:text-[9px] font-black uppercase tracking-[0.1em] ${isExpired ? 'bg-red-500 text-white' : 'bg-primary text-black'}`}>
                                         {isExpired ? 'Terminated' : 'Active'}
                                     </span>
                                     {timeRemaining && (
-                                        <span className="px-2 py-0.5 rounded-md bg-yellow-500/10 text-yellow-500 border border-yellow-500/20 text-[8px] font-black uppercase tracking-widest animate-pulse">
+                                        <span className="px-1.5 py-0.5 rounded-md bg-yellow-500/10 text-yellow-500 border border-yellow-500/20 text-[7px] md:text-[8px] font-black uppercase tracking-widest animate-pulse">
                                             {timeRemaining}
                                         </span>
                                     )}
                                 </div>
-                                <p className="text-[9px] font-black text-text-muted uppercase tracking-[0.2em] mb-1">Active Architecture</p>
-                                <h3 className="text-3xl font-black text-text-main uppercase tracking-tight mb-2 group-hover:text-primary transition-colors">{plan.name}</h3>
-                                <p className="text-xs text-text-muted leading-relaxed">Your current deployment is optimized for efficiency and scale. Managed by Techdine.</p>
+                                <p className="text-[8px] md:text-[9px] font-black text-text-muted uppercase tracking-[0.2em] mb-1">Active Architecture</p>
+                                <h3 className="text-xl md:text-3xl font-black text-text-main uppercase tracking-tight mb-2 group-hover:text-primary transition-colors">{plan.name}</h3>
+                                <p className="text-[10px] md:text-xs text-text-muted leading-relaxed max-w-[80%] md:max-w-full">Your current deployment is optimized for efficiency and scale.</p>
                             </div>
 
                             {/* Details Grid */}
-                            <div className="grid grid-cols-2 gap-4">
-                                <div className="p-5 rounded-2xl bg-surface-light border border-border-subtle">
-                                    <div className="flex items-center gap-2 mb-3 text-primary/70">
-                                        <Calendar size={14} />
-                                        <span className="text-[9px] font-black uppercase tracking-widest">Commenced</span>
+                            <div className="grid grid-cols-2 gap-3 md:gap-4">
+                                <div className="p-4 md:p-5 rounded-2xl bg-surface-light border border-border-subtle">
+                                    <div className="flex items-center gap-2 mb-2 md:mb-3 text-primary/70">
+                                        <Calendar size={12} className="md:w-3.5 md:h-3.5" />
+                                        <span className="text-[8px] md:text-[9px] font-black uppercase tracking-widest">Commenced</span>
                                     </div>
-                                    <p className="text-sm font-black text-text-main font-mono">
+                                    <p className="text-xs md:text-sm font-black text-text-main font-mono">
                                         {plan.startDate?.toDate().toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}
                                     </p>
                                 </div>
-                                <div className="p-5 rounded-2xl bg-surface-light border border-border-subtle">
-                                    <div className="flex items-center gap-2 mb-3 text-primary/70">
-                                        <Clock size={14} />
-                                        <span className="text-[9px] font-black uppercase tracking-widest text-red-400">Expiration</span>
+                                <div className="p-4 md:p-5 rounded-2xl bg-surface-light border border-border-subtle">
+                                    <div className="flex items-center gap-2 mb-2 md:mb-3 text-primary/70">
+                                        <Clock size={12} className="md:w-3.5 md:h-3.5" />
+                                        <span className="text-[8px] md:text-[9px] font-black uppercase tracking-widest text-red-400">Expiration</span>
                                     </div>
-                                    <p className="text-sm font-black text-text-main font-mono">
+                                    <p className="text-xs md:text-sm font-black text-text-main font-mono">
                                         {plan.isLifetime ? (
                                             <span className="flex items-center gap-1.5 text-secondary">
-                                                <Infinity size={16} strokeWidth={3} />
+                                                <Infinity size={14} className="md:w-4 md:h-4" strokeWidth={3} />
                                                 LIFETIME
                                             </span>
                                         ) : (
@@ -125,20 +125,20 @@ export default function PlanModal({ isOpen, onClose }: PlanModalProps) {
                             </div>
 
                             {isExpired && (
-                                <div className="p-5 rounded-2xl bg-red-500/10 border border-red-500/20 flex gap-4 items-center">
-                                    <AlertCircle className="text-red-500 shrink-0" size={24} />
-                                    <p className="text-[10px] text-text-main font-bold uppercase leading-relaxed tracking-wide">
-                                        Access Terminated. Please contact administrative support to renew your security clearance.
+                                <div className="p-4 md:p-5 rounded-2xl bg-red-500/10 border border-red-500/20 flex gap-3 md:gap-4 items-center">
+                                    <AlertCircle className="text-red-500 shrink-0 md:w-6 md:h-6" size={20} />
+                                    <p className="text-[9px] md:text-[10px] text-text-main font-bold uppercase leading-relaxed tracking-wide">
+                                        Access Terminated. Please contact administrative support.
                                     </p>
                                 </div>
                             )}
 
-                            <div className="pt-4 flex flex-col items-center gap-3">
+                            <div className="pt-2 md:pt-4 flex flex-col items-center gap-2 md:gap-3">
                                 <div className="flex items-center gap-2 px-3 py-1 rounded-lg bg-surface-lighter border border-border-subtle">
                                     <Cpu size={10} className="text-primary" />
-                                    <span className="text-[9px] font-black text-text-main uppercase tracking-[0.2em]">Build v{packageJson.version}</span>
+                                    <span className="text-[8px] md:text-[9px] font-black text-text-main uppercase tracking-[0.2em]">Build v{packageJson.version}</span>
                                 </div>
-                                <p className="text-[10px] text-text-muted uppercase font-black tracking-widest opacity-50">Support: 0305 4288892</p>
+                                <p className="text-[10px] md:text-xs text-text-main uppercase font-black tracking-widest">Support: {plan?.devNumber || 'Number Not Available'}</p>
                                 <div className="flex items-center gap-1">
                                     <div className="size-1 rounded-full bg-primary/40"></div>
                                     <div className="size-1 rounded-full bg-primary"></div>

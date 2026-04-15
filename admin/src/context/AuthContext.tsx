@@ -2,7 +2,7 @@ import React, { createContext, useContext, useEffect, useState } from 'react';
 import { onAuthStateChanged, type User } from 'firebase/auth';
 import { auth, db } from '../firebase';
 import { doc, onSnapshot } from 'firebase/firestore';
-import { useNotificationStore } from '../store/useNotificationStore';
+
 
 interface AuthContextType {
     user: User | null;
@@ -102,15 +102,58 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     useEffect(() => {
         let authUnsubscribe: () => void;
         let docUnsubscribe: () => void;
+        let safetyTimeout: any;
 
         authUnsubscribe = onAuthStateChanged(auth, async (currentUser) => {
+            // Clear any existing subscriptions or timeouts
+            if (docUnsubscribe) docUnsubscribe();
+            if (safetyTimeout) clearTimeout(safetyTimeout);
+
             setLoading(true);
             setUser(currentUser);
 
             if (currentUser && currentUser.email) {
                 // Listen to the admin document for real-time updates (like walletBalance)
                 const docRef = doc(db, 'admins', currentUser.email.toLowerCase());
+                
+                // Safety Timeout: If loading takes more than 6 seconds, force it to false
+                // Proactively check claims AND try getDoc while waiting for doc, as a fallback
+                safetyTimeout = setTimeout(async () => {
+                    const nextLoadingState = await new Promise<boolean>((resolve) => {
+                        setLoading(prev => {
+                            resolve(prev);
+                            return prev;
+                        });
+                    });
+
+                    if (nextLoadingState) {
+                        try {
+                            // 1. Try a one-time getDoc to bypass potential snapshot hang
+                            const { getDoc } = await import('firebase/firestore');
+                            const docSnap = await getDoc(docRef);
+                            if (docSnap.exists()) {
+                                const data = docSnap.data();
+                                setIsAdmin(true);
+                                setRole(data.role || 'staff');
+                                setName(data.displayName || data.name || currentUser.displayName || 'Admin');
+                            } else {
+                                // 2. Try claims fallback
+                                const token = await currentUser.getIdTokenResult(true);
+                                if (token.claims.admin) {
+                                    setIsAdmin(true);
+                                    setRole('superadmin');
+                                    setName(currentUser.displayName || 'Admin');
+                                }
+                            }
+                        } catch (e) {
+                            // Ignore error
+                        }
+                        setLoading(false);
+                    }
+                }, 6000);
+
                 docUnsubscribe = onSnapshot(docRef, (docSnap) => {
+                    if (safetyTimeout) clearTimeout(safetyTimeout);
                     if (docSnap.exists()) {
                         const data = docSnap.data();
 
@@ -137,7 +180,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
                         if (!isDeepEqual(branchAccess, nextBranchAccess)) setBranchAccess(nextBranchAccess);
 
                         // If the currently selected branch is no longer in the user's access list, reset it.
-                        // Superadmins can access 'all' or any specific branch.
                         if (nextRole === 'superadmin') {
                             if (!activeBranchId && nextBranchAccess.length > 0) {
                                 setActiveBranchId('all');
@@ -191,8 +233,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
                         const nextIsDev = (data.isDeveloper || data.isdeveloper) || false;
                         if (isDeveloper !== nextIsDev) setIsDeveloper(nextIsDev);
                     } else {
-                        // Handle case where user is authenticated but no doc exists (fallback to claims)
-                        currentUser.getIdTokenResult().then(token => {
+                        // Fallback to claims if document doesn't exist
+                        currentUser.getIdTokenResult(true).then(token => {
                             if (token.claims.admin) {
                                 setIsAdmin(true);
                                 setRole('superadmin');
@@ -236,17 +278,28 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
                                 setAllowedStatusUpdates([]);
                                 setAllowedQuantityReductionStatuses([]);
                             }
+                        }).catch(() => {
+                            setIsAdmin(false);
+                        }).finally(() => {
+                            setLoading(false);
+                            if (safetyTimeout) clearTimeout(safetyTimeout);
                         });
                     }
                     setLoading(false);
+                    if (safetyTimeout) clearTimeout(safetyTimeout);
                 }, (_error) => {
-                    useNotificationStore.getState().addNotification({
-                        title: 'Authentication Error',
-                        message: 'Failed to listen to authorization updates. Please check your connection.',
-                        type: 'error',
-                        persistent: true
+                    console.error("Auth snapshot error:", _error);
+                    
+                    // Fallback to claims on snapshot error too
+                    currentUser.getIdTokenResult(true).then(token => {
+                        if (token.claims.admin) {
+                            setIsAdmin(true);
+                            setRole('superadmin');
+                        }
+                    }).finally(() => {
+                        setLoading(false);
+                        if (safetyTimeout) clearTimeout(safetyTimeout);
                     });
-                    setLoading(false);
                 });
             } else {
                 setIsAdmin(false);
@@ -268,12 +321,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
                 setAllowedQuantityReductionStatuses([]);
                 setIsDeveloper(false);
                 setLoading(false);
+                if (safetyTimeout) clearTimeout(safetyTimeout);
             }
         });
 
         return () => {
             if (authUnsubscribe) authUnsubscribe();
             if (docUnsubscribe) docUnsubscribe();
+            if (safetyTimeout) clearTimeout(safetyTimeout);
         };
     }, []);
 
