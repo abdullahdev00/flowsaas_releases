@@ -28,69 +28,90 @@ export default function InventoryHistoryModal({ isOpen, onClose, activeBranchId,
     const [loading, setLoading] = useState(true);
     const [filterType, setFilterType] = useState<string>('all');
     const [searchTerm, setSearchTerm] = useState(initialSearch);
+    // Improved Date Initialization
     const [selectedDate, setSelectedDate] = useState(() => {
-        return new Date().toLocaleDateString('en-CA');
+        const currentActiveBranchId = activeBranchId;
+        const branch = useMenuStore.getState().branches.find(b => b.id === currentActiveBranchId);
+        return branch?.businessDate || new Date().toLocaleDateString('en-CA');
     });
-    const [draftDate, setDraftDate] = useState(() => {
-        return new Date().toLocaleDateString('en-CA');
-    });
+    const [draftDate, setDraftDate] = useState(selectedDate);
     const [queryLimit, setQueryLimit] = useState<number | 'all'>(20);
     
     const { isLocalFirst, localServerIp, isServerOnline } = useLocalServerStore();
     
+    // Separated state update for branch changes
     useEffect(() => {
         if (!isOpen) return;
-
-        // Auto-set date to business date of current branch if available
         const branch = branches.find(b => b.id === activeBranchId);
-        if (branch?.businessDate) {
+        if (branch?.businessDate && branch.businessDate !== selectedDate) {
             setSelectedDate(branch.businessDate);
             setDraftDate(branch.businessDate);
         }
+    }, [activeBranchId, isOpen, branches]);
+
+    useEffect(() => {
+        if (!isOpen) return;
+
+        let intervalId: any;
+
+        const fetchLocalHistory = async () => {
+            if (!isLocalFirst || !isServerOnline) return;
+            
+            try {
+                // Optimized: Pass branchId to backend
+                const res = await fetch(`http://${localServerIp}:3001/api/inventory/history?date=${selectedDate}&limit=${queryLimit}&branchId=${activeBranchId}`);
+                const data = await res.json();
+                if (data.success) {
+                    let logs: InventoryLog[] = [];
+                    data.data.forEach((doc: any) => {
+                        if (doc.items && Array.isArray(doc.items)) {
+                            doc.items.forEach((item: any, idx: number) => {
+                                logs.push({
+                                    id: `${doc._id}_${idx}`,
+                                    ...doc,
+                                    items: undefined,
+                                    itemId: item.itemId,
+                                    itemName: item.itemName,
+                                    quantity: item.quantityChange,
+                                    previousQuantity: item.previousQuantity,
+                                    newQuantity: item.newQuantity
+                                } as InventoryLog);
+                            });
+                        } else {
+                            logs.push({ id: doc._id, ...doc } as InventoryLog);
+                        }
+                    });
+
+                    // Still keep frontend filter as safety net for 'all' / 'global'
+                    if (activeBranchId && activeBranchId !== 'all') {
+                        logs = logs.filter(d => 
+                            d.branchId === activeBranchId || 
+                            d.branchId === 'global' || 
+                            d.branchId === 'all' || 
+                            !d.branchId
+                        );
+                    }
+                    setHistory(logs);
+                }
+            } catch (e) {
+                console.error("Local history error:", e);
+            } finally {
+                setLoading(false);
+            }
+        };
 
         if (isLocalFirst && isServerOnline) {
             setLoading(true);
-            const fetchLocalHistory = async () => {
-                try {
-                    const res = await fetch(`http://${localServerIp}:3001/api/inventory/history?date=${selectedDate}&limit=${queryLimit}`);
-                    const data = await res.json();
-                    if (data.success) {
-                        let logs: InventoryLog[] = [];
-                        data.data.forEach((doc: any) => {
-                            if (doc.items && Array.isArray(doc.items)) {
-                                doc.items.forEach((item: any, idx: number) => {
-                                    logs.push({
-                                        id: `${doc._id}_${idx}`,
-                                        ...doc,
-                                        items: undefined,
-                                        itemId: item.itemId,
-                                        itemName: item.itemName,
-                                        quantity: item.quantityChange,
-                                        previousQuantity: item.previousQuantity,
-                                        newQuantity: item.newQuantity
-                                    } as InventoryLog);
-                                });
-                            } else {
-                                logs.push({ id: doc._id, ...doc } as InventoryLog);
-                            }
-                        });
-
-                        if (activeBranchId && activeBranchId !== 'all') {
-                            logs = logs.filter(d => d.branchId === activeBranchId);
-                        }
-                        setHistory(logs);
-                    }
-                } catch (e) {
-                    console.error("Local history error:", e);
-                } finally {
-                    setLoading(false);
-                }
-            };
             fetchLocalHistory();
-            return;
+            intervalId = setInterval(fetchLocalHistory, 5000); // 5s Refresh
+            return () => clearInterval(intervalId);
         }
 
-        // CLOUD MODE
+        // Only proceed to Cloud Mode if NOT in Local First mode.
+        // If we are in local first mode but server is offline, we should just stay loading/empty
+        // rather than fetching potentially conflicting cloud data.
+        if (isLocalFirst) return;
+
         setLoading(true);
         const startOfDay = new Date(selectedDate);
         startOfDay.setHours(0, 0, 0, 0);
@@ -120,7 +141,7 @@ export default function InventoryHistoryModal({ isOpen, onClose, activeBranchId,
                         data.push({
                             id: `${doc.id}_${idx}`,
                             ...docData,
-                            items: undefined, // ensure we don't infinitely recurse if checked
+                            items: undefined,
                             itemId: item.itemId,
                             itemName: item.itemName,
                             quantity: item.quantityChange,
@@ -137,7 +158,12 @@ export default function InventoryHistoryModal({ isOpen, onClose, activeBranchId,
             });
 
             if (activeBranchId && activeBranchId !== 'all') {
-                data = data.filter(d => d.branchId === activeBranchId);
+                data = data.filter(d => 
+                    d.branchId === activeBranchId || 
+                    d.branchId === 'global' || 
+                    d.branchId === 'all' || 
+                    !d.branchId
+                );
             }
 
             setHistory(data);

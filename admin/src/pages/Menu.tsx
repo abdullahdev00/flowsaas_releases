@@ -71,6 +71,7 @@ export default function Menu() {
     } = useMenuStore();
 
     const [isAnalyticsMode, setIsAnalyticsMode] = useState(false);
+    const [layout, setLayout] = useState<'grid' | 'table'>('grid');
     const loading = storeLoading;
     const [selectedCategory, setSelectedCategory] = useState('all');
     const [isModalOpen, setIsModalOpen] = useState(false);
@@ -209,6 +210,8 @@ export default function Menu() {
                 {...stats}
                 isAnalyticsMode={isAnalyticsMode}
                 onAnalyticsToggle={setIsAnalyticsMode}
+                layout={layout}
+                onLayoutChange={setLayout}
             />
 
             {isAnalyticsMode ? (
@@ -251,7 +254,7 @@ export default function Menu() {
                             </div>
                         </div>
                     ) : (
-                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4 gap-3 md:gap-6 pb-10">
+                        <div className={layout === 'table' ? "space-y-3 pb-10" : "grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4 gap-3 md:gap-6 pb-10"}>
                             {filteredItems.map((item) => {
                                 const categoryLabel = categories.find(c => c.id === item.category)?.label || 'Uncategorized';
                                 return (
@@ -263,6 +266,7 @@ export default function Menu() {
                                         onDelete={handleDelete}
                                         onEdit={handleEdit}
                                         onToggle={handleToggleAvailability}
+                                        isTable={layout === 'table'}
                                         onViewStock={(it) => {
                                             setSelectedStockItem(it);
                                             setIsStockModalOpen(true);

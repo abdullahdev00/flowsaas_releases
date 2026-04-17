@@ -59,7 +59,6 @@ export default function MenuPreview() {
                         price={item.price}
                         description={item.description}
                         image={item.imageUrl}
-                        badge={item.tags?.includes('Bestseller') ? "Bestseller" : undefined}
                         isAvailable={item.isAvailable}
                         variants={item.variants}
                         onAdd={(variant) => addItem(item, 1, variant)}

@@ -5,7 +5,6 @@ import { db } from '../../firebase';
 import {
     doc,
     setDoc,
-    increment,
     serverTimestamp,
     Timestamp,
     onSnapshot,
@@ -273,44 +272,29 @@ export default function LocalServerWatcher() {
 
                 for (const item of data.queue) {
                     try {
-                        let targetRef;
-                        if (item.entityType === 'inventory_history') {
-                            targetRef = doc(db, 'inventory_history', item.entityId);
-                        } else {
-                            targetRef = doc(db, 'orders', item.entityId);
-                        }
+                        const entityType = item.entityType || 'orders';
+                        
+                        // Determine Target Collection
+                        let collectionName = 'orders';
+                        if (entityType === 'inventory') collectionName = 'inventory';
+                        if (entityType === 'inventory_history') collectionName = 'inventory_history';
 
+                        const targetRef = doc(db, collectionName, item.entityId);
                         const { _id, _rev, ...firestoreData } = item.data;
                         
                         const convertToTimestamp = (val: any) => {
                             if (!val) return val;
-                            
-                            // Case 1: ISO String
                             if (typeof val === 'string') {
-                                try {
-                                    return Timestamp.fromDate(new Date(val));
-                                } catch (_e) {
-                                    console.warn("[LocalServerWatcher] Failed to parse date string:", val);
-                                    return val;
-                                }
+                                try { return Timestamp.fromDate(new Date(val)); } catch (_e) { return val; }
                             }
-                            
-                            // Case 2: Serialized Firestore Timestamp (seconds/nanoseconds object)
                             if (typeof val === 'object' && 'seconds' in val && 'nanoseconds' in val) {
-                                try {
-                                    return new Timestamp(val.seconds, val.nanoseconds);
-                                } catch (_e) {
-                                    console.error("[LocalServerWatcher] Failed to reconstruct Timestamp:", val);
-                                    return val;
-                                }
+                                try { return new Timestamp(val.seconds, val.nanoseconds); } catch (_e) { return val; }
                             }
-                            
                             return val;
                         };
 
                         // 🔥 CONVERT ALL DATE FIELDS TO FIRESTORE TIMESTAMPS
-                        // This fixes visibility in queries and ensures consistent appearance in Firebase console
-                        const dateFields = ['createdAt', 'sessionStartDate', 'updatedAt', 'lastSyncAt', 'lastResetAt', 'timestamp'];
+                        const dateFields = ['createdAt', 'sessionStartDate', 'updatedAt', 'lastSyncAt', 'lastResetAt', 'timestamp', 'date'];
                         dateFields.forEach(field => {
                             if (firestoreData[field]) {
                                 firestoreData[field] = convertToTimestamp(firestoreData[field]);
@@ -325,34 +309,8 @@ export default function LocalServerWatcher() {
                         // 1. Add to Firestore Batch
                         batch.set(targetRef, { ...firestoreData, updatedAt: serverTimestamp() }, { merge: true });
                         
-                        // 2. If it's an inventory history log, also update the actual inventory item stock levels
-                        if (item.entityType === 'inventory_history') {
-                            const logs = firestoreData.items && Array.isArray(firestoreData.items) ? firestoreData.items : [firestoreData];
-                            
-                            logs.forEach((log: any) => {
-                                if (log.itemId && log.quantityChange !== undefined) {
-                                    const itemRef = doc(db, 'inventory', log.itemId);
-                                    batch.update(itemRef, {
-                                        quantity: increment(log.quantityChange),
-                                        stockOut: log.type === 'order_deduct' || log.type === 'deduct' ? increment(Math.abs(log.quantityChange)) : increment(0),
-                                        stockIn: log.type === 'add' ? increment(Math.abs(log.quantityChange)) : increment(0),
-                                        updatedAt: serverTimestamp()
-                                    });
-                                } else if (log.itemId && log.quantity !== undefined) {
-                                    // Manual adjustment log
-                                    const itemRef = doc(db, 'inventory', log.itemId);
-                                    batch.update(itemRef, {
-                                        quantity: increment(log.quantity),
-                                        stockOut: log.type === 'deduct' ? increment(Math.abs(log.quantity)) : increment(0),
-                                        stockIn: log.type === 'add' ? increment(Math.abs(log.quantity)) : increment(0),
-                                        updatedAt: serverTimestamp()
-                                    });
-                                }
-                            });
-                        }
-
-                        // 3. Track maximum counter in this batch
-                        if (item.entityType !== 'inventory_history' && firestoreData.orderNumber) {
+                        // 2. Track maximum counter for orders (to prevent sequence gaps)
+                        if (entityType === 'orders' && firestoreData.orderNumber) {
                             const numericCounter = parseInt(String(firestoreData.orderNumber).replace(/\D/g, ''), 10);
                             if (!isNaN(numericCounter) && numericCounter > maxOrderNumber) {
                                 maxOrderNumber = numericCounter;
@@ -422,8 +380,6 @@ export default function LocalServerWatcher() {
     useEffect(() => {
         if (deviceRole !== 'server' || !activeBranchId || activeBranchId === 'all' || status === 'offline' || !autoSync) return;
 
-
-
         // Pull orders from the last 2 days to catch up with any gaps
         const twoDaysAgo = new Date();
         twoDaysAgo.setDate(twoDaysAgo.getDate() - 2);
@@ -451,21 +407,12 @@ export default function LocalServerWatcher() {
             if (ordersToSync.length > 0) {
                 try {
                     // Batch push to local server for efficiency
-                    const res = await fetch(`${LOCAL_API}/orders/cloud-sync-batch`, {
+                    await fetch(`${LOCAL_API}/orders/cloud-sync-batch`, {
                         method: 'POST',
                         headers: { 'Content-Type': 'application/json' },
                         body: JSON.stringify({ orders: ordersToSync })
                     });
-
-                    if (res.ok) {
-                        const result = await res.json();
-                        if (result.success) {
-
-                        }
-                     }
-                } catch (_err) {
-                    // Internal fallback, no notification to keep it quiet during retry
-                }
+                } catch (_err) { }
             }
          }, (_err: Error) => {
             useNotificationStore.getState().addNotification({
@@ -473,6 +420,41 @@ export default function LocalServerWatcher() {
                 message: 'Lost connection to cloud order stream.',
                 type: 'error'
             });
+        });
+
+        return () => unsub();
+    }, [deviceRole, status, LOCAL_API, autoSync, activeBranchId]);
+
+    // 5b. 📦 Cloud -> Local Inventory Sync
+    useEffect(() => {
+        if (deviceRole !== 'server' || !activeBranchId || status === 'offline' || !autoSync) return;
+
+        // Inventory usually doesn't need date filtering as much as orders, but we listen for changes
+        // filtered by branch to save bandwidth
+        const invQuery = activeBranchId === 'all'
+            ? query(collection(db, 'inventory'))
+            : query(collection(db, 'inventory'), where('branchId', 'in', [activeBranchId, 'global', 'all', '']));
+
+        const unsub = onSnapshot(invQuery, async (snapshot) => {
+            const changes = snapshot.docChanges();
+            if (changes.length === 0) return;
+
+            const itemsToSync = [];
+            for (const change of changes) {
+                if (change.type === 'added' || change.type === 'modified') {
+                    itemsToSync.push({ id: change.doc.id, ...change.doc.data() });
+                }
+            }
+
+            if (itemsToSync.length > 0) {
+                try {
+                    await fetch(`${LOCAL_API}/sync/inventory`, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ items: itemsToSync })
+                    });
+                } catch (_err) { }
+            }
         });
 
         return () => unsub();

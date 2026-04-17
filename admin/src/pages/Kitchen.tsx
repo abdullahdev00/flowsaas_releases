@@ -368,40 +368,26 @@ export default function Kitchen() {
             const targetItem = { ...newItems[itemIdx] };
             const newState = !targetItem.isReady;
             
-            targetItem.isReady = newState;
-            targetItem.readyQuantity = newState ? targetItem.quantity : 0;
-            targetItem.readyAt = newState ? new Date() : null;
-            targetItem.readyBy = newState ? { uid: staffInfo.uid, name: staffInfo.name } : null;
+            const markRecursively = (item: any, isReadyNow: boolean) => {
+                const updated = {
+                    ...item,
+                    isReady: isReadyNow,
+                    readyQuantity: isReadyNow ? (item.quantity || 1) : 0,
+                    readyAt: isReadyNow ? new Date() : null,
+                    readyBy: isReadyNow ? { uid: staffInfo.uid, name: staffInfo.name } : null
+                };
+                
+                const nestedProps = ['subItems', 'items', 'selectedSelections'];
+                nestedProps.forEach(prop => {
+                    if (updated[prop] && Array.isArray(updated[prop])) {
+                        updated[prop] = updated[prop].map((nested: any) => markRecursively(nested, isReadyNow));
+                    }
+                });
+                
+                return updated;
+            };
 
-            if (targetItem.subItems && Array.isArray(targetItem.subItems)) {
-                targetItem.subItems = targetItem.subItems.map((si: any) => ({
-                    ...si,
-                    isReady: newState,
-                    readyQuantity: newState ? (si.quantity || 1) : 0,
-                    readyAt: newState ? new Date() : null,
-                    readyBy: newState ? { uid: staffInfo.uid, name: staffInfo.name } : null
-                }));
-            }
-            if (targetItem.items && Array.isArray(targetItem.items)) {
-                targetItem.items = targetItem.items.map((si: any) => ({
-                    ...si,
-                    isReady: newState,
-                    readyQuantity: newState ? (si.quantity || 1) : 0,
-                    readyAt: newState ? new Date() : null,
-                    readyBy: newState ? { uid: staffInfo.uid, name: staffInfo.name } : null
-                }));
-            }
-            if (targetItem.selectedSelections && Array.isArray(targetItem.selectedSelections)) {
-                targetItem.selectedSelections = targetItem.selectedSelections.map((si: any) => ({
-                    ...si,
-                    isReady: newState,
-                    readyQuantity: newState ? (si.quantity || 1) : 0,
-                    readyAt: newState ? new Date() : null,
-                    readyBy: newState ? { uid: staffInfo.uid, name: staffInfo.name } : null
-                }));
-            }
-            
-            newItems[itemIdx] = targetItem;
+            newItems[itemIdx] = markRecursively(targetItem, newState);
             const allReady = newItems.every((item: any) => item.isReady);
             const finalStatus = (allReady && order.riderId) ? 'out_for_delivery' : (allReady ? 'ready' : (order.status === 'pending' ? 'cooking' : order.status));
             if (allReady) setGhostOrders(prev => [...prev, { ...order, status: finalStatus, items: newItems } as KitchenOrder]);

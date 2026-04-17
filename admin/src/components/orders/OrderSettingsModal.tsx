@@ -73,19 +73,28 @@ export default function OrderSettingsModal({ isOpen, onClose }: OrderSettingsMod
                 // Prepare Firestore updates in RAM
                 for (const item of data.queue) {
                     try {
-                        const orderRef = doc(db, 'orders', item.entityId);
                         const { _id, _rev, ...firestoreData } = item.data;
+                        const entityType = item.entityType || 'orders'; // Default to orders for backward compatibility
+                        
+                        // Determine target collection
+                        let collectionName = 'orders';
+                        if (entityType === 'inventory') collectionName = 'inventory';
+                        if (entityType === 'inventory_history') collectionName = 'inventory_history';
+
+                        const docRef = doc(db, collectionName, item.entityId);
                         
                         // Add to Firestore Atomic Batch
-                        batch.set(orderRef, { ...firestoreData, updatedAt: serverTimestamp() }, { merge: true });
+                        batch.set(docRef, { ...firestoreData, updatedAt: serverTimestamp() }, { merge: true });
                         
-                        // Extract numeric portion of order number for counter sync
-                        if (firestoreData.orderNumber) {
+                        // Entity-specific logic
+                        if (entityType === 'orders' && firestoreData.orderNumber) {
+                            // Extract numeric portion of order number for counter sync
                             const numericCounter = parseInt(String(firestoreData.orderNumber).replace(/\D/g, ''), 10);
                             if (!isNaN(numericCounter) && numericCounter > maxBatchOrderNumber) {
                                 maxBatchOrderNumber = numericCounter;
                             }
                         }
+                        
                         syncIds.push(item._id);
                     } catch (err) { console.error('Batch Item Error:', err); }
                 }

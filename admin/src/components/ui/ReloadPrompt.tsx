@@ -7,22 +7,41 @@ export default function ReloadPrompt() {
         needRefresh: [needRefresh, setNeedRefresh],
         updateServiceWorker,
     } = useRegisterSW({
-        onRegistered(r: ServiceWorkerRegistration | undefined) {
-            // Check for updates every 10 minutes (600,000 ms)
-            if (r) {
-                const interval = setInterval(() => {
-                    r.update().catch(err => console.error('SW manual update failed', err));
-                }, 10 * 60 * 1000);
-                return () => clearInterval(interval);
-            }
-        },
-        onRegisterError(_error: any) {
+        onRegisterError(error) {
+            console.error('SW registration error:', error);
         },
     });
 
     useEffect(() => {
-        // Initial manual check on component mount if needed
+        let intervalId: any;
+
+        if ('serviceWorker' in navigator) {
+            navigator.serviceWorker.ready.then(registration => {
+                intervalId = setInterval(() => {
+                    registration.update().catch(err => console.error('SW manual update failed', err));
+                }, 10 * 60 * 1000);
+            });
+        }
+
+        return () => {
+            if (intervalId) clearInterval(intervalId);
+        };
     }, []);
+
+    const handleRefresh = async () => {
+        console.log('User requested app refresh for new version...');
+        try {
+            await updateServiceWorker(true);
+            // Fallback: If page doesn't reload automatically within 2 seconds, force it
+            setTimeout(() => {
+                console.log('Automatic reload timed out, forcing reload...');
+                window.location.reload();
+            }, 2000);
+        } catch (err) {
+            console.error('Failed to update service worker, forcing reload...', err);
+            window.location.reload();
+        }
+    };
 
     const close = () => {
         setNeedRefresh(false);
@@ -55,7 +74,7 @@ export default function ReloadPrompt() {
 
                     <div className="pt-3 flex gap-2">
                         <button
-                            onClick={() => updateServiceWorker(true)}
+                            onClick={handleRefresh}
                             className="px-5 py-2.5 bg-primary text-black text-[10px] font-black uppercase tracking-widest rounded-xl hover:scale-105 active:scale-95 transition-all shadow-lg shadow-primary/20 cursor-pointer"
                         >
                             Refresh Now

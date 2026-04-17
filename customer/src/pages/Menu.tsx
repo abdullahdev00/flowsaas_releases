@@ -20,7 +20,7 @@ import { db } from '../lib/firebase';
 export default function Menu() {
     const { features } = useConfig();
     const menuGridMode = features?.menuGridMode || false;
-    const [layout, setLayout] = useState<'list' | 'grid'>(menuGridMode ? 'grid' : 'list');
+    const [layout, setLayout] = useState<'list' | 'grid' | 'table'>(menuGridMode ? 'grid' : 'list');
 
     // Sync layout with config if it changes
     useEffect(() => {
@@ -211,6 +211,7 @@ export default function Menu() {
 
     const showEmptyState = !isLoading && !hasProductsInActive && !hasDealsInActive;
     const isGrid = layout === 'grid';
+    const isTable = layout === 'table';
 
     return (
         <div className="w-full bg-dark">
@@ -231,9 +232,17 @@ export default function Menu() {
 
                 {/* Deals Section */}
                 {filteredDeals.length > 0 && (searchTerm || activeCategory === 'all' || activeCategory === 'deals') && (
-                    <div className="mb-24 animate-in fade-in slide-in-from-bottom-8 duration-700">
-                        <SectionHeader title="Master Deals" />
-                        <div className={`grid gap-4 md:gap-8 ${isGrid ? 'grid-cols-2 lg:grid-cols-3 xl:grid-cols-4' : 'grid-cols-1 md:grid-cols-2 lg:grid-cols-3'}`}>
+                        <div className="mb-24 animate-in fade-in slide-in-from-bottom-8 duration-700">
+                            <SectionHeader title="Master Deals" />
+                            {isTable && (
+                                <div className="grid grid-cols-[3rem_1fr_4rem_5rem] md:grid-cols-[4rem_1fr_6rem_8rem] gap-4 px-4 py-3 mb-2 bg-surface/40 rounded-xl border border-white/5 text-[7px] md:text-[9px] font-black text-muted uppercase tracking-[0.25em] italic opacity-60">
+                                    <span className="flex items-center justify-center">Visual</span>
+                                    <span>Signature Deal</span>
+                                    <span className="text-right">Investment</span>
+                                    <span className="text-center">Action</span>
+                                </div>
+                            )}
+                            <div className={`grid ${isTable ? 'gap-2' : 'gap-4 md:gap-8'} ${isGrid ? 'grid-cols-2 lg:grid-cols-3 xl:grid-cols-4' : (isTable ? 'grid-cols-1' : 'grid-cols-1 md:grid-cols-2 lg:grid-cols-3')}`}>
                             {filteredDeals.map((deal) => (
                                 <DealCard key={deal.id} deal={deal} variant={layout} />
                             ))}
@@ -264,7 +273,15 @@ export default function Menu() {
                     return (
                         <div key={category.id} className="mb-24 animate-in fade-in slide-in-from-bottom-8 duration-700">
                             <SectionHeader title={category.label} />
-                            <div className={`grid gap-4 md:gap-8 ${isGrid ? 'grid-cols-2 lg:grid-cols-3 xl:grid-cols-4' : 'grid-cols-1 md:grid-cols-2 lg:grid-cols-3'}`}>
+                            {isTable && (
+                                <div className="grid grid-cols-[3rem_1fr_4rem_5rem] md:grid-cols-[4rem_1fr_6rem_8rem] gap-4 px-4 py-3 mb-2 bg-surface/40 rounded-xl border border-white/5 text-[7px] md:text-[9px] font-black text-muted uppercase tracking-[0.25em] italic opacity-60">
+                                    <span className="flex items-center justify-center">Visual</span>
+                                    <span>Dish Name</span>
+                                    <span className="text-right">Price</span>
+                                    <span className="text-center">Action</span>
+                                </div>
+                            )}
+                            <div className={`grid ${isTable ? 'gap-2' : 'gap-4 md:gap-8'} ${isGrid ? 'grid-cols-2 lg:grid-cols-3 xl:grid-cols-4' : (isTable ? 'grid-cols-1' : 'grid-cols-1 md:grid-cols-2 lg:grid-cols-3')}`}>
                                 {categoryProducts.map((item) => (
                                     <MenuItemCard
                                         key={item.id}
@@ -273,7 +290,6 @@ export default function Menu() {
                                         price={item.price}
                                         description={item.description}
                                         image={item.imageUrl}
-                                        badge={item.tags && item.tags.length > 0 ? item.tags[0] : undefined}
                                         isAvailable={item.isAvailable}
                                         variants={item.variants}
                                         variant={layout}

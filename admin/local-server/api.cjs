@@ -132,6 +132,36 @@ router.get('/inventory', async (req, res) => {
     }
 });
 
+// POST: Create a new Inventory Item (Local)
+router.post('/inventory', async (req, res) => {
+    try {
+        const result = await InventoryService.saveInventoryItem(req.body);
+        res.json(result);
+    } catch (err) {
+        res.status(500).json({ success: false, error: err.message });
+    }
+});
+
+// PUT: Update an existing Inventory Item (Local)
+router.put('/inventory/:id', async (req, res) => {
+    try {
+        const result = await InventoryService.updateInventoryItem(req.params.id, req.body);
+        res.json(result);
+    } catch (err) {
+        res.status(500).json({ success: false, error: err.message });
+    }
+});
+
+// DELETE: Remove an Inventory Item (Local)
+router.delete('/inventory/:id', async (req, res) => {
+    try {
+        const result = await InventoryService.deleteInventoryItem(req.params.id);
+        res.json(result);
+    } catch (err) {
+        res.status(500).json({ success: false, error: err.message });
+    }
+});
+
 // POST: Adjust stock manually (Local)
 router.post('/inventory/adjust', async (req, res) => {
     try {
@@ -157,7 +187,8 @@ router.post('/inventory/adjust', async (req, res) => {
         // 3. Create Log
         const historyLog = {
             _id: `manual_${timestamp}_${itemId}`,
-            type: type === 'add' ? 'add' : 'deduct',
+            type: type, // Use the provided type (could be add, deduct, correction, or expiry_cleanup)
+
             itemId,
             itemName: doc.name,
             quantity: delta,
@@ -182,52 +213,7 @@ router.post('/inventory/adjust', async (req, res) => {
     }
 });
 
-// GET: Fetch Local Inventory History
-router.get('/inventory/history', async (req, res) => {
-    try {
-        const { date, limit = 50 } = req.query;
-        
-        // Use allDocs or find depending on if date is provided
-        // find() can be flaky on empty DBs with sort
-        let docs = [];
-        const selector = { timestamp: { $exists: true } };
-        
-        if (date) {
-            selector.timestamp = {
-                $gte: `${date}T00:00:00.000Z`,
-                $lte: `${date}T23:59:59.999Z`
-            };
-        }
 
-        try {
-            const result = await db.inventory_history.find({
-                selector,
-                sort: [{ timestamp: 'desc' }],
-                limit: limit === 'all' ? undefined : parseInt(limit) || 50
-            });
-            docs = result.docs;
-        } catch (findErr) {
-            console.warn("PouchDB Find failed for history, trying allDocs fallback:", findErr.message);
-            // Fallback to allDocs and manual sort if find() fails (common on unindexed/empty DBs)
-            const result = await db.inventory_history.allDocs({ include_docs: true });
-            docs = result.rows
-                .map(r => r.doc)
-                .sort((a, b) => (b.timestamp || '').localeCompare(a.timestamp || ''));
-                
-            if (date) {
-                docs = docs.filter(d => d.timestamp && d.timestamp.startsWith(date));
-            }
-            if (limit !== 'all') {
-                docs = docs.slice(0, parseInt(limit) || 50);
-            }
-        }
-
-        res.json({ success: true, data: docs });
-    } catch (err) {
-        console.error("Critical Inventory History Error:", err);
-        res.status(500).json({ success: false, error: err.message });
-    }
-});
 
 // POST: Deduct stock based on order (Local)
 router.post('/inventory/process-order', async (req, res) => {
@@ -270,6 +256,17 @@ router.post('/sync/menu', async (req, res) => {
     }
 });
 
+// GET: Fetch inventory history
+router.get('/inventory/history', async (req, res) => {
+    try {
+        const { date, limit, branchId } = req.query;
+        const result = await InventoryService.getInventoryHistory(date, limit, branchId);
+        res.json({ success: true, data: result });
+    } catch (err) {
+        res.status(500).json({ success: false, error: err.message });
+    }
+});
+
 /**
  * 🔄 SYNC STATUS & QUEUE API
  */
@@ -289,8 +286,19 @@ router.get('/sync/queue', async (req, res) => {
 router.post('/sync/inventory', async (req, res) => {
     try {
         const { items } = req.body;
-        await InventoryService.bulkSyncMenu(items.map(i => ({ ...i, type: 'inventory' })));
+        await InventoryService.bulkSyncMenu(items);
         res.json({ success: true, message: 'Inventory synced successfully' });
+    } catch (err) {
+        res.status(500).json({ success: false, error: err.message });
+    }
+});
+
+// POST: Sync Inventory History from Firebase
+router.post('/sync/history', async (req, res) => {
+    try {
+        const { logs } = req.body;
+        await InventoryService.bulkSyncHistory(logs);
+        res.json({ success: true, message: 'History synced successfully' });
     } catch (err) {
         res.status(500).json({ success: false, error: err.message });
     }

@@ -1,4 +1,5 @@
-import { Trash2, Edit2, BarChart3 } from 'lucide-react';
+import { Trash2, Edit2, BarChart3, ChevronDown, TrendingUp } from 'lucide-react';
+import { useState } from 'react';
 
 interface MenuItemCardProps {
     item: any;
@@ -7,11 +8,15 @@ interface MenuItemCardProps {
     onDelete: (id: string) => void;
     onEdit: (item: any) => void;
     onToggle: (id: string, isAvailable: boolean) => void;
-    onViewStock: (item: any) => void; // New prop
+    onViewStock: (item: any) => void;
+    isTable?: boolean;
 }
 
-export default function MenuItemCard({ item, categoryLabel, inventory, onDelete, onEdit, onToggle, onViewStock }: MenuItemCardProps) {
-    const { title, price, description, imageUrl, isAvailable, inventoryConfig, variants } = item;
+export default function MenuItemCard({ item, categoryLabel, inventory, onDelete, onEdit, onToggle, onViewStock, isTable }: MenuItemCardProps) {
+    const [isExpanded, setIsExpanded] = useState(false);
+    const { title, price, description, imageUrl, isAvailable, inventoryConfig, variants, costPrice } = item;
+
+    const priceColor = 'text-primary';
 
     const getStockDisplay = (config: any) => {
         if (!config || config.mode === 'none') {
@@ -40,6 +45,194 @@ export default function MenuItemCard({ item, categoryLabel, inventory, onDelete,
     };
 
     const mainStock = getStockDisplay(inventoryConfig);
+
+    const profit = price - (costPrice || 0);
+
+    if (isTable) {
+        return (
+            <div className={`group bg-surface rounded-2xl border border-border-subtle hover:border-primary/20 transition-all shadow-sm overflow-hidden ${!isAvailable ? 'opacity-70' : ''}`}>
+                <div className="p-3 md:px-5 md:py-4">
+                    <div className="hidden md:grid md:grid-cols-[3.5rem_2fr_1fr_1.2fr_0.8fr_0.8fr_12rem] lg:grid-cols-[3.5rem_1.5fr_1.5fr_1fr_1.2fr_0.8fr_0.8fr_12rem] items-center gap-6">
+                        {/* Desktop View: Full Details */}
+                        <div className="size-12 rounded-xl overflow-hidden shrink-0 bg-surface-lighter shadow-inner group-hover:scale-110 transition-transform duration-500">
+                            <img 
+                                src={imageUrl || 'https://placehold.co/100x100/121212/D4AF37?text=No'} 
+                                alt={title} 
+                                className="w-full h-full object-cover"
+                            />
+                        </div>
+
+                        <div className="min-w-0">
+                            <h3 className="text-[13px] font-black text-text-main truncate uppercase tracking-tight">{title}</h3>
+                            <div className="flex items-center gap-2 mt-0.5">
+                                <span className="text-[9px] font-black text-text-muted uppercase tracking-[0.15em] leading-none shrink-0">
+                                    {categoryLabel}
+                                </span>
+                                {variants && variants.length > 0 && (
+                                    <span className="text-[8px] font-black bg-primary/10 text-primary px-1.5 py-0.5 rounded uppercase leading-none">
+                                        {variants.length} Variants
+                                    </span>
+                                )}
+                            </div>
+                        </div>
+
+                        <div className="min-w-0 hidden lg:block">
+                            <span className="text-[8px] font-black text-text-muted uppercase tracking-widest mb-0.5 block">Description</span>
+                            <p className="text-[10px] text-text-muted line-clamp-1 font-medium">{description || 'No description'}</p>
+                        </div>
+
+                        <div className={`flex flex-col ${mainStock.color}`}>
+                            <span className="text-[8px] font-black text-text-muted uppercase tracking-widest mb-0.5">Stock Status</span>
+                            <div className="flex items-center gap-1.5 text-[10px] font-black uppercase">
+                                <div className={`size-1.5 rounded-full ${mainStock.isLimited ? (mainStock.qty && mainStock.qty > 0 ? 'bg-orange-500' : 'bg-red-500') : 'bg-green-500'}`} />
+                                {mainStock.label}
+                            </div>
+                        </div>
+
+                        <div className="flex flex-col">
+                            <span className="text-[8px] font-black text-text-muted uppercase tracking-widest mb-0.5">Selling Price</span>
+                            <div className="flex items-center gap-2">
+                                <span className={`text-[12px] font-black ${priceColor}`}>{price}</span>
+                                {costPrice > 0 && (
+                                    <span className="text-[9px] text-text-muted line-through opacity-40">{costPrice}</span>
+                                )}
+                            </div>
+                        </div>
+
+                        <div className="flex flex-col">
+                            <span className="text-[8px] font-black text-text-muted uppercase tracking-widest mb-0.5">Profit Est.</span>
+                            <div className={`flex items-center gap-1 text-[11px] font-black ${profit >= 0 ? 'text-green-500' : 'text-red-500'}`}>
+                                <TrendingUp size={10} className={profit < 0 ? 'rotate-180' : ''} />
+                                {profit.toFixed(0)}
+                            </div>
+                        </div>
+
+                        <div className="flex flex-col">
+                            <span className="text-[8px] font-black text-text-muted uppercase tracking-widest mb-0.5">Availability</span>
+                            <label className="flex items-center gap-1.5 cursor-pointer">
+                                <input
+                                    type="checkbox"
+                                    className="sr-only peer"
+                                    checked={isAvailable}
+                                    onChange={() => onToggle(item.id, isAvailable)}
+                                />
+                                <div className="relative w-8 h-4 bg-border-subtle rounded-full peer peer-checked:bg-primary/20 after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:size-3 after:bg-text-muted after:rounded-full after:transition-all peer-checked:after:translate-x-4 peer-checked:after:bg-primary"></div>
+                            </label>
+                        </div>
+
+                        <div className="flex items-center justify-end gap-1.5">
+                            <button
+                                onClick={() => onViewStock(item)}
+                                className="size-9 rounded-xl bg-surface-lighter flex items-center justify-center text-text-muted hover:text-primary transition-all cursor-pointer border border-transparent hover:border-primary/20"
+                                title="Insights"
+                            >
+                                <BarChart3 size={14} />
+                            </button>
+                            <button
+                                onClick={() => onEdit(item)}
+                                className="px-3 h-9 rounded-xl bg-surface-lighter flex items-center gap-2 text-text-muted hover:text-white transition-all cursor-pointer border border-transparent hover:border-white/10"
+                            >
+                                <Edit2 size={12} />
+                                <span className="text-[9px] font-black uppercase tracking-widest">Edit</span>
+                            </button>
+                            <button
+                                onClick={() => onDelete(item.id)}
+                                className="size-9 rounded-xl bg-surface-lighter flex items-center justify-center text-text-muted hover:text-red-500 transition-all cursor-pointer border border-transparent hover:border-red-500/20"
+                            >
+                                <Trash2 size={14} />
+                            </button>
+                        </div>
+                    </div>
+
+                    {/* Mobile View: Row with Expand */}
+                    <div className="md:hidden flex items-center justify-between gap-3">
+                        <div className="flex items-center gap-3 min-w-0 flex-1">
+                            <div className="size-12 rounded-xl overflow-hidden shrink-0 bg-surface-lighter shadow-sm border border-white/5">
+                                <img src={imageUrl} alt="" className="w-full h-full object-cover" />
+                            </div>
+                            <div className="min-w-0 flex-1">
+                                <h3 className="text-[13px] font-black text-text-main leading-tight uppercase tracking-tight break-words">{title}</h3>
+                                <div className="flex items-center gap-2 mt-0.5">
+                                    <span className={`text-[12px] font-black ${priceColor}`}>{price}</span>
+                                    <div className={`flex items-center gap-1 text-[9px] font-black ${mainStock.color} uppercase tracking-tighter`}>
+                                        <div className={`size-1 rounded-full ${mainStock.isLimited ? (mainStock.qty && mainStock.qty > 0 ? 'bg-orange-500' : 'bg-red-500') : 'bg-green-500'}`} />
+                                        {mainStock.label}
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div className="flex items-center gap-1.5 shrink-0">
+                             <label className="flex items-center cursor-pointer">
+                                <input
+                                    type="checkbox"
+                                    className="sr-only peer"
+                                    checked={isAvailable}
+                                    onChange={() => onToggle(item.id, isAvailable)}
+                                />
+                                <div className="relative w-7 h-3.5 bg-border-subtle rounded-full peer peer-checked:bg-primary/20 after:content-[''] after:absolute after:top-[1.5px] after:left-[1.5px] after:size-2.5 after:bg-text-muted after:rounded-full after:transition-all peer-checked:after:translate-x-3.5 peer-checked:after:bg-primary"></div>
+                            </label>
+                            
+                            <button
+                                onClick={() => setIsExpanded(!isExpanded)}
+                                className={`size-8 rounded-lg bg-surface-lighter flex items-center justify-center text-primary transition-all ${isExpanded ? 'rotate-180 bg-primary/10' : ''}`}
+                            >
+                                <ChevronDown size={14} />
+                            </button>
+                        </div>
+                    </div>
+
+                    {/* Mobile Expanded Details */}
+                    {isExpanded && (
+                        <div className="md:hidden mt-3 pt-3 border-t border-white/5 animate-in slide-in-from-top-2 duration-300">
+                             <div className="grid grid-cols-2 lg:grid-cols-3 gap-4 mb-4">
+                                <div className="space-y-1">
+                                    <span className="text-[8px] font-black text-text-muted uppercase tracking-widest">Category</span>
+                                    <p className="text-[10px] font-black text-text-main uppercase">{categoryLabel}</p>
+                                </div>
+                                <div className="space-y-1">
+                                    <span className="text-[8px] font-black text-text-muted uppercase tracking-widest">Profit Est.</span>
+                                    <div className={`flex items-center gap-1 text-[10px] font-black ${profit >= 0 ? 'text-green-500' : 'text-red-500'}`}>
+                                        <TrendingUp size={10} className={profit < 0 ? 'rotate-180' : ''} />
+                                        {profit.toFixed(0)}
+                                    </div>
+                                </div>
+                                {description && (
+                                    <div className="space-y-1 col-span-2">
+                                        <span className="text-[8px] font-black text-text-muted uppercase tracking-widest">Description</span>
+                                        <p className="text-[10px] font-medium text-text-muted leading-relaxed line-clamp-3">{description}</p>
+                                    </div>
+                                )}
+                            </div>
+
+                            <div className="flex items-center gap-2">
+                                <button
+                                    onClick={() => onViewStock(item)}
+                                    className="flex-1 h-10 rounded-xl bg-surface-lighter flex items-center justify-center gap-2 text-text-muted text-[9px] font-black uppercase tracking-widest border border-white/5"
+                                >
+                                    <BarChart3 size={14} />
+                                    Stats
+                                </button>
+                                <button
+                                    onClick={() => onEdit(item)}
+                                    className="flex-[1.5] h-10 rounded-xl bg-primary text-black flex items-center justify-center gap-2 text-[10px] font-black uppercase tracking-widest shadow-lg shadow-primary/20"
+                                >
+                                    <Edit2 size={14} />
+                                    Edit Item
+                                </button>
+                                <button
+                                    onClick={() => onDelete(item.id)}
+                                    className="size-10 rounded-xl bg-red-500/10 text-red-500 flex items-center justify-center border border-red-500/20"
+                                >
+                                    <Trash2 size={16} />
+                                </button>
+                            </div>
+                        </div>
+                    )}
+                </div>
+            </div>
+        );
+    }
 
     return (
         <div className={`group relative bg-surface rounded-[2rem] border border-border-subtle overflow-hidden transition-all duration-300 hover:border-primary/20 shadow-sm hover:shadow-[0_20px_40px_-15px_rgba(0,0,0,0.1)] dark:hover:shadow-[0_20px_40px_rgba(0,0,0,0.4)] flex flex-col ${!isAvailable ? 'opacity-70 hover:opacity-100' : ''}`}>

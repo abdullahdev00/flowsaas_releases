@@ -66,20 +66,32 @@ export default function OrderReceipts({ order, settings, receiptSettings, printT
 
     // Resolve Settings (Enhanced Logic)
     const activeOrderType = order.deliveryMethod === 'kiosk' ? 'kiosk' : (order.deliveryMethod || 'default');
-    const typeSettings = (receiptSettings?.types && receiptSettings.types[activeOrderType]) || (receiptSettings?.types && receiptSettings.types.default) || {};
+    const typeSettings = (receiptSettings?.types && receiptSettings.types[activeOrderType]) || 
+                        (receiptSettings?.types && receiptSettings.types.default) || 
+                        {};
+
+    // Helper to resolve flag with proper fallback hierarchy
+    const getFlag = (key: string, defaultValue: boolean = true) => {
+        // 1. Check type-specific settings
+        if (typeSettings[key] !== undefined) return typeSettings[key];
+        // 2. Check root-level settings (used in preview/effectiveSettings)
+        if (receiptSettings?.[key] !== undefined) return receiptSettings[key];
+        // 3. Fallback to default
+        return defaultValue;
+    };
 
     const s = {
-        showRestaurantInfo: typeSettings.showRestaurantInfo ?? receiptSettings?.showRestaurantInfo ?? true,
-        showOrderNumber: typeSettings.showOrderNumber ?? receiptSettings?.showOrderNumber ?? true,
-        showOrderInfo: typeSettings.showOrderInfo ?? receiptSettings?.showOrderInfo ?? true,
-        showCustomerDetails: typeSettings.showCustomerDetails ?? receiptSettings?.showCustomerDetails ?? true,
-        showItems: typeSettings.showItems ?? receiptSettings?.showItems ?? true,
-        showTotals: typeSettings.showTotals ?? receiptSettings?.showTotals ?? true,
-        showFooter: typeSettings.showFooter ?? receiptSettings?.showFooter ?? true,
-        showQRCode: typeSettings.showQRCode ?? receiptSettings?.showQRCode ?? true,
-        showCashierName: typeSettings.showCashierName ?? receiptSettings?.showCashierName ?? true,
-        showRiderName: typeSettings.showRiderName ?? receiptSettings?.showRiderName ?? true,
-        footerMessage: typeSettings.footerMessage || receiptSettings?.common?.footerMessage || receiptSettings?.footerMessage || 'Thank you! Visit again.',
+        showRestaurantInfo: getFlag('showRestaurantInfo'),
+        showOrderNumber: getFlag('showOrderNumber'),
+        showOrderInfo: getFlag('showOrderInfo'),
+        showCustomerDetails: getFlag('showCustomerDetails'),
+        showItems: getFlag('showItems'),
+        showTotals: getFlag('showTotals'),
+        showFooter: getFlag('showFooter'),
+        showQRCode: getFlag('showQRCode'),
+        showCashierName: getFlag('showCashierName'),
+        showRiderName: getFlag('showRiderName'),
+        footerMessage: typeSettings.footerMessage || receiptSettings?.showFooterMessage || receiptSettings?.footerMessage || receiptSettings?.common?.footerMessage || 'Thank you! Visit again.',
         design: typeSettings?.receiptDesign || receiptSettings?.receiptDesign || 'classic'
     };
 
@@ -132,6 +144,7 @@ export default function OrderReceipts({ order, settings, receiptSettings, printT
                         <div className="modern-receipt bg-white text-black font-sans px-2 pt-0">
 
                             {/* 1. Restaurant Branding - Controlled by showRestaurantInfo */}
+                            {s.showRestaurantInfo && (
                                 <div className="text-center mb-2 pb-2 border-b border-black">
                                     <h1 style={getTypoStyle('modern', 'restaurantName')} className="tracking-tight leading-tight m-0">{restaurantInfo.restaurantName}</h1>
                                     {(restaurantInfo.branchName || restaurantInfo.address) && (
@@ -141,6 +154,7 @@ export default function OrderReceipts({ order, settings, receiptSettings, printT
                                     )}
                                     {displayPhone && <p style={getTypoStyle('modern', 'addressInfo')} className="m-0">{displayPhone}</p>}
                                 </div>
+                            )}
 
                             {/* 2. Order Number (Tight Spacing) */}
                             {s.showOrderNumber && (

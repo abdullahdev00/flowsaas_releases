@@ -191,7 +191,7 @@ export default function OrderTaker() {
         assignStaffPickup: false,
         assignStaffDelivery: false,
         visibleStaffRoles: ['waiter', 'rider', 'cashier', 'admin', 'superadmin'],
-        itemCardDesign: 'modern' as 'classic' | 'modern' | 'compact',
+        itemCardDesign: 'modern' as 'classic' | 'modern' | 'compact' | 'text',
         gridColumns: 4 as number,
         showCartImages: true,
         showWallet: !!canAssignStaff,
@@ -1478,7 +1478,10 @@ export default function OrderTaker() {
                 const tryLocalServer = async () => {
                     if (isServerOnline && localServerIp) {
                         try {
-                            const res = await fetch(`http://${localServerIp}:3001/api/orders/next-number?branchId=${branchIdForLocal}`);
+                            const res = await Promise.race([
+                                fetch(`http://${localServerIp}:3001/api/orders/next-number?branchId=${branchIdForLocal}`),
+                                new Promise<Response>((_, reject) => setTimeout(() => reject(new Error('TIMEOUT')), 4000))
+                            ]);
                             if (res.ok) {
                                 const data = await res.json();
                                 if (data.success) return String(data.orderNumber);
@@ -1521,19 +1524,22 @@ export default function OrderTaker() {
                     
                     const counterRef = doc(db, counterPath[0], counterPath[1]);
                     
-                    return await runTransaction(db, async (t) => {
-                        const snap = await t.get(counterRef);
-                        let n = 1; 
-                        if (snap.exists()) {
-                            n = (snap.data().lastOrderNumber || 0) + 1;
-                        }
-                        t.set(counterRef, { 
-                            lastOrderNumber: n,
-                            lastResetAt: snap.exists() ? snap.data().lastResetAt : serverTimestamp(),
-                            updatedAt: serverTimestamp() 
-                        }, { merge: true });
-                        return n.toString();
-                    });
+                    return await Promise.race([
+                        runTransaction(db, async (t) => {
+                            const snap = await t.get(counterRef);
+                            let n = 1; 
+                            if (snap.exists()) {
+                                n = (snap.data().lastOrderNumber || 0) + 1;
+                            }
+                            t.set(counterRef, { 
+                                lastOrderNumber: n,
+                                lastResetAt: snap.exists() ? snap.data().lastResetAt : serverTimestamp(),
+                                updatedAt: serverTimestamp() 
+                            }, { merge: true });
+                            return n.toString();
+                        }),
+                        new Promise<string>((_, reject) => setTimeout(() => reject(new Error('TIMEOUT')), 6000))
+                    ]);
                 } catch (_err) {
                     addNotification({ title: 'Cloud Sync Issue', message: 'Cloud counter failed. Falling back to local server for order numbering.', type: 'warning' });
                     const localNum = await tryLocalServer();
@@ -1670,7 +1676,7 @@ export default function OrderTaker() {
                 const localOrderData = {
                     ...baseOrderData,
                     orderNumber: confirmedNumber,
-                    status: editingOrderId && originalOrder ? (tempStatus || originalOrder.status) : (settings?.orderVerification?.staff ? 'verifying' : 'pending'),
+                    status: editingOrderId && originalOrder ? (tempStatus || originalOrder.status) : (settings?.defaultOrderStatus || (settings?.orderVerification?.staff ? 'verifying' : 'pending')),
                     source: 'local_pos',
                     processedBy: staff,
                     isProvisional: String(confirmedNumber).includes('-'),
@@ -1694,7 +1700,7 @@ export default function OrderTaker() {
                         ]
                         : [{
                             action: 'order_placed',
-                            value: 'pending',
+                            value: settings?.defaultOrderStatus || (settings?.orderVerification?.staff ? 'verifying' : 'pending'),
                             at: new Date().toISOString(),
                             user: { uid: staff.uid, name: staff.name, email: user?.email || '', role: role || 'staff' }
                         }]
@@ -1725,11 +1731,14 @@ export default function OrderTaker() {
 
                 if (isServerOnline && localServerIp) {
                     try {
-                        const response = await fetch(`http://${localServerIp}:3001/api/orders`, {
-                            method: 'POST',
-                            headers: { 'Content-Type': 'application/json' },
-                            body: JSON.stringify(localOrderData)
-                        });
+                        const response = await Promise.race([
+                            fetch(`http://${localServerIp}:3001/api/orders`, {
+                                method: 'POST',
+                                headers: { 'Content-Type': 'application/json' },
+                                body: JSON.stringify(localOrderData)
+                            }),
+                            new Promise<Response>((_, reject) => setTimeout(() => reject(new Error('TIMEOUT')), 5000))
+                        ]);
 
                         if (response.ok) {
                             addNotification({
@@ -1927,7 +1936,7 @@ export default function OrderTaker() {
 
                     // SMART STATUS LOGIC: 
                     // If editing and items haven't changed, keep the previous status.
-                    let targetStatus = settings?.orderVerification?.staff ? 'verifying' : 'pending';
+                    let targetStatus = settings?.defaultOrderStatus || (settings?.orderVerification?.staff ? 'verifying' : 'pending');
 
                     if (editingOrderId && originalOrder) {
                         targetStatus = tempStatus || originalOrder.status;
@@ -1938,7 +1947,7 @@ export default function OrderTaker() {
                             const itemsChanged = itemsStructure(baseOrderData.items) !== itemsStructure(originalOrder.items || []);
                             
                             if (itemsChanged) {
-                                targetStatus = settings?.orderVerification?.staff ? 'verifying' : 'pending';
+                                targetStatus = settings?.defaultOrderStatus || (settings?.orderVerification?.staff ? 'verifying' : 'pending');
                             }
                         }
                     }

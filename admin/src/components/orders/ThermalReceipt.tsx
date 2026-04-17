@@ -36,20 +36,28 @@ export const generateThermalReceiptData = async (
     const orderType = order.deliveryMethod === 'kiosk' ? 'kiosk' : (order.deliveryMethod || 'default');
     const typeSettings = receiptSettings?.types?.[orderType] || receiptSettings?.types?.default || {};
 
+    // Helper to resolve flag with proper fallback hierarchy
+    const getFlag = (key: string, defaultValue: boolean = true) => {
+        if (typeSettings[key] !== undefined) return typeSettings[key];
+        if (receiptSettings?.[key] !== undefined) return receiptSettings[key];
+        return defaultValue;
+    };
+
     const design = typeSettings?.receiptDesign || receiptSettings?.receiptDesign || 'classic';
 
-    // Backward compatibility or fallback to global flags if types not found
-    const showRestaurantInfo = typeSettings.showRestaurantInfo ?? receiptSettings?.showRestaurantInfo ?? true;
-    const showOrderNumber = typeSettings.showOrderNumber ?? receiptSettings?.showOrderNumber ?? true;
-    const showOrderInfo = typeSettings.showOrderInfo ?? receiptSettings?.showOrderInfo ?? true;
-    const showCustomerDetails = typeSettings.showCustomerDetails ?? receiptSettings?.showCustomerDetails ?? true;
-    const showItems = typeSettings.showItems ?? receiptSettings?.showItems ?? true;
-    const showTotals = typeSettings.showTotals ?? receiptSettings?.showTotals ?? true;
-    const showFooter = typeSettings.showFooter ?? receiptSettings?.showFooter ?? true;
-    const showQRCode = typeSettings.showQRCode ?? receiptSettings?.showQRCode ?? true;
-    const showCashierName = typeSettings.showCashierName ?? receiptSettings?.showCashierName ?? true;
-    const showRiderName = typeSettings.showRiderName ?? receiptSettings?.showRiderName ?? true;
-    const footerMessage = typeSettings.footerMessage || receiptSettings?.common?.footerMessage || receiptSettings?.footerMessage || 'Thank you! Visit again.';
+    // Resolved flags
+    const showRestaurantInfo = getFlag('showRestaurantInfo');
+    const showOrderNumber = getFlag('showOrderNumber');
+    const showOrderInfo = getFlag('showOrderInfo');
+    const showCustomerDetails = getFlag('showCustomerDetails');
+    const showItems = getFlag('showItems');
+    const showTotals = getFlag('showTotals');
+    const showFooter = getFlag('showFooter');
+    const showQRCode = getFlag('showQRCode');
+    const showCashierName = getFlag('showCashierName');
+    const showRiderName = getFlag('showRiderName');
+    
+    const footerMessage = typeSettings.footerMessage || receiptSettings?.showFooterMessage || receiptSettings?.footerMessage || receiptSettings?.common?.footerMessage || 'Thank you! Visit again.';
     const printerWidth = 46; // Hardcoded to 80mm (Approx 46-48 characters)
 
     // Receipt generation logic

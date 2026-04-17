@@ -1,4 +1,4 @@
-import { LayoutGrid, List as ListIcon, Search, X } from 'lucide-react';
+import { LayoutGrid, List as ListIcon, Search, X, Table as TableIcon } from 'lucide-react';
 import { useState, useRef, useEffect } from 'react';
 import type { Category } from '../../../types/menu';
 
@@ -9,8 +9,8 @@ interface MenuFiltersProps {
     hasDeals?: boolean;
     searchTerm: string;
     onSearchChange: (term: string) => void;
-    layout: 'list' | 'grid';
-    onLayoutChange: (layout: 'list' | 'grid') => void;
+    layout: 'list' | 'grid' | 'table';
+    onLayoutChange: (layout: 'list' | 'grid' | 'table') => void;
     showLayoutToggle?: boolean;
 }
 
@@ -103,28 +103,61 @@ export default function MenuFilters({
                         </div>
                     )}
 
-                    {/* Action Group: Search Toggle (Desktop) + Layout Toggle */}
-                    <div className="flex items-center ml-1 md:ml-2 border-l border-white/5 pl-1 md:pl-2 shrink-0 gap-1">
-                        {!isSearchMode && (
-                            <button
-                                onClick={() => setIsSearchMode(true)}
-                                className="hidden md:flex size-10 items-center justify-center rounded-xl bg-white/[0.02] text-muted hover:text-primary hover:bg-white/5 transition-all cursor-pointer border border-transparent hover:border-white/5"
-                                title="Search Menu"
-                            >
-                                <Search size={16} />
-                            </button>
-                        )}
-
-                        {showLayoutToggle && (
-                            <button
-                                onClick={() => onLayoutChange(layout === 'grid' ? 'list' : 'grid')}
-                                className="size-10 rounded-xl flex items-center justify-center text-muted hover:text-primary hover:bg-white/[0.02] transition-all cursor-pointer border border-transparent hover:border-white/10"
-                                title={layout === 'grid' ? "Switch to List View" : "Switch to Grid View"}
-                            >
-                                {layout === 'grid' ? <ListIcon size={18} /> : <LayoutGrid size={18} />}
-                            </button>
-                        )}
-                    </div>
+                        {/* Action Group: Search Toggle (Desktop) + Layout Toggle */}
+                        <div className="flex items-center ml-1 md:ml-4 border-l border-white/5 pl-1 md:pl-4 shrink-0 gap-2">
+                            {!isSearchMode && (
+                                <button
+                                    onClick={() => setIsSearchMode(true)}
+                                    className="hidden md:flex size-10 items-center justify-center rounded-xl bg-white/[0.02] text-muted hover:text-primary hover:bg-white/5 transition-all cursor-pointer border border-transparent hover:border-white/5"
+                                    title="Search Menu"
+                                >
+                                    <Search size={16} />
+                                </button>
+                            )}
+    
+                            {showLayoutToggle && (
+                                <div className="flex items-center bg-black/40 backdrop-blur-md border border-white/10 rounded-2xl p-1 gap-1">
+                                    <button
+                                        onClick={() => onLayoutChange('grid')}
+                                        className={`flex items-center justify-center lg:justify-start gap-2 px-3 h-9 rounded-xl transition-all duration-300 cursor-pointer min-w-[36px] lg:min-w-[70px] ${
+                                            layout === 'grid' 
+                                            ? 'bg-primary text-black shadow-[0_0_20px_rgba(var(--primary-rgb),0.2)] scale-105' 
+                                            : 'text-muted hover:text-white hover:bg-white/5'
+                                        }`}
+                                        title="Grid View"
+                                    >
+                                        <LayoutGrid size={16} />
+                                        <span className="text-[9px] font-black uppercase tracking-tighter hidden lg:block">Grid</span>
+                                    </button>
+    
+                                    <button
+                                        onClick={() => onLayoutChange('list')}
+                                        className={`flex items-center justify-center lg:justify-start gap-2 px-3 h-9 rounded-xl transition-all duration-300 cursor-pointer min-w-[36px] lg:min-w-[70px] ${
+                                            layout === 'list' 
+                                            ? 'bg-primary text-black shadow-[0_0_20px_rgba(var(--primary-rgb),0.2)] scale-105' 
+                                            : 'text-muted hover:text-white hover:bg-white/5'
+                                        }`}
+                                        title="Row View"
+                                    >
+                                        <ListIcon size={16} />
+                                        <span className="text-[9px] font-black uppercase tracking-tighter hidden lg:block">Rows</span>
+                                    </button>
+    
+                                    <button
+                                        onClick={() => onLayoutChange('table')}
+                                        className={`flex items-center justify-center lg:justify-start gap-2 px-3 h-9 rounded-xl transition-all duration-300 cursor-pointer min-w-[36px] lg:min-w-[70px] ${
+                                            layout === 'table' 
+                                            ? 'bg-primary text-black shadow-[0_0_20px_rgba(var(--primary-rgb),0.2)] scale-105' 
+                                            : 'text-muted hover:text-white hover:bg-white/5'
+                                        }`}
+                                        title="Table View"
+                                    >
+                                        <TableIcon size={16} />
+                                        <span className="text-[9px] font-black uppercase tracking-tighter hidden lg:block">Table</span>
+                                    </button>
+                                </div>
+                            )}
+                        </div>
                 </div>
             </div>
 

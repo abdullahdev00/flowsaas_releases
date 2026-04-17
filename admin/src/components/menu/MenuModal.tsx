@@ -219,6 +219,17 @@ export default function MenuModal({ onClose, editingItem, categories, menuItems 
             };
 
             const dataToSave = { ...formData };
+            
+            // Handle global visibility first to satisfy validation
+            if (formData.showOnAllBranches) {
+                dataToSave.branchIds = ['all'];
+            }
+
+            // Fallback to active branch if none selected and not global
+            if (dataToSave.branchIds.length === 0 && activeBranchId && activeBranchId !== 'all') {
+                dataToSave.branchIds = [activeBranchId];
+            }
+
             delete (dataToSave as any).showOnAllBranches;
 
             if (dataToSave.branchIds.length === 0) {
@@ -232,10 +243,6 @@ export default function MenuModal({ onClose, editingItem, categories, menuItems 
                 dataToSave.flavors = dataToSave.flavors || [];
                 dataToSave.price = 0;
                 dataToSave.costPrice = 0;
-            }
-
-            if (formData.showOnAllBranches) {
-                dataToSave.branchIds = ['all'];
             }
 
             // Explicitly filter branchOverrides to match current selection

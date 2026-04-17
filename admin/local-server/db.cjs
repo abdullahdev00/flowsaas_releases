@@ -43,6 +43,10 @@ async function initIndexes() {
         await db.sync_queue.createIndex({ index: { fields: ['synced'] } });
         await db.orders.createIndex({ index: { fields: ['syncedToCloud', 'status', 'branchId'] } });
         await db.inventory_history.createIndex({ index: { fields: ['timestamp'] } });
+        await db.inventory_history.createIndex({ index: { fields: ['itemId'] } });
+        await db.inventory_history.createIndex({ index: { fields: ['branchId'] } });
+        await db.inventory_history.createIndex({ index: { fields: ['businessDate'] } });
+        await db.inventory.createIndex({ index: { fields: ['branchId'] } });
         
         console.log('✅ PouchDB Indexes Initialized');
     } catch (err) {

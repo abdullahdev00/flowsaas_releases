@@ -7,9 +7,11 @@ interface MenuStatsProps {
     soldOut: number;
     isAnalyticsMode?: boolean;
     onAnalyticsToggle?: (val: boolean) => void;
+    layout?: 'grid' | 'table';
+    onLayoutChange?: (layout: 'grid' | 'table') => void;
 }
 
-export default function MenuStats({ total, categories, soldOut, isAnalyticsMode, onAnalyticsToggle }: MenuStatsProps) {
+export default function MenuStats({ total, categories, soldOut, isAnalyticsMode, onAnalyticsToggle, layout, onLayoutChange }: MenuStatsProps) {
     return (
         <div className="flex flex-col gap-6">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -18,23 +20,46 @@ export default function MenuStats({ total, categories, soldOut, isAnalyticsMode,
                     <p className="text-text-muted text-[10px] md:text-sm">Organize and manage your restaurant's culinary offerings.</p>
                 </div>
 
-                {onAnalyticsToggle && (
-                    <div className="flex items-center gap-3 bg-surface-light/50 p-2 sm:p-3 rounded-2xl border border-border-subtle hover:border-primary/30 transition-all">
-                        <div className="flex flex-col items-end">
-                            <span className="text-[10px] sm:text-[11px] font-black text-text-main uppercase tracking-wider">Analytics Mode</span>
-                            <span className="text-[8px] font-bold text-text-muted uppercase tracking-widest">{isAnalyticsMode ? 'Enabled' : 'Disabled'}</span>
+                <div className="flex items-center gap-2">
+                    {onLayoutChange && (
+                        <div className="flex items-center bg-surface-light/50 p-1 rounded-2xl border border-border-subtle">
+                            <button
+                                onClick={() => onLayoutChange('grid')}
+                                className={`flex items-center gap-2 px-3 py-1.5 rounded-xl transition-all duration-300 cursor-pointer ${layout === 'grid' ? 'bg-primary text-black shadow-lg shadow-primary/20 scale-105' : 'text-text-muted hover:text-text-main hover:bg-white/5'}`}
+                                title="Grid View"
+                            >
+                                <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="3" width="7" height="7"></rect><rect x="14" y="3" width="7" height="7"></rect><rect x="14" y="14" width="7" height="7"></rect><rect x="3" y="14" width="7" height="7"></rect></svg>
+                                <span className="text-[10px] font-black uppercase tracking-widest hidden lg:block">Grid</span>
+                            </button>
+                            <button
+                                onClick={() => onLayoutChange('table')}
+                                className={`flex items-center gap-2 px-3 py-1.5 rounded-xl transition-all duration-300 cursor-pointer ${layout === 'table' ? 'bg-primary text-black shadow-lg shadow-primary/20 scale-105' : 'text-text-muted hover:text-text-main hover:bg-white/5'}`}
+                                title="Table View"
+                            >
+                                <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><line x1="3" y1="6" x2="21" y2="6"></line><line x1="3" y1="12" x2="21" y2="12"></line><line x1="3" y1="18" x2="21" y2="18"></line></svg>
+                                <span className="text-[10px] font-black uppercase tracking-widest hidden lg:block">Table</span>
+                            </button>
                         </div>
-                        <label className="relative inline-flex items-center cursor-pointer">
-                            <input
-                                type="checkbox"
-                                className="sr-only peer"
-                                checked={isAnalyticsMode}
-                                onChange={(e) => onAnalyticsToggle(e.target.checked)}
-                            />
-                            <div className="w-11 h-6 bg-border-subtle peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full rtl:peer-checked:after:-translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:start-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-primary shadow-sm"></div>
-                        </label>
-                    </div>
-                )}
+                    )}
+
+                    {onAnalyticsToggle && (
+                        <div className="flex items-center gap-3 bg-surface-light/50 p-2 sm:p-3 rounded-2xl border border-border-subtle hover:border-primary/30 transition-all">
+                            <div className="flex flex-col items-end">
+                                <span className="text-[10px] sm:text-[11px] font-black text-text-main uppercase tracking-wider">Analytics Mode</span>
+                                <span className="text-[8px] font-bold text-text-muted uppercase tracking-widest">{isAnalyticsMode ? 'Enabled' : 'Disabled'}</span>
+                            </div>
+                            <label className="relative inline-flex items-center cursor-pointer">
+                                <input
+                                    type="checkbox"
+                                    className="sr-only peer"
+                                    checked={isAnalyticsMode}
+                                    onChange={(e) => onAnalyticsToggle(e.target.checked)}
+                                />
+                                <div className="w-11 h-6 bg-border-subtle peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full rtl:peer-checked:after:-translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:start-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-primary shadow-sm"></div>
+                            </label>
+                        </div>
+                    )}
+                </div>
             </div>
             <div className="grid grid-cols-3 gap-2 md:gap-4 w-full">
                 <SummaryCard count={total.toString()} label="Total" icon={<Utensils className="w-4 h-4 md:w-5 md:h-5" />} />

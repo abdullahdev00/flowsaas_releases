@@ -1,4 +1,4 @@
-import { X, LayoutGrid, Monitor, CheckCircle2, Circle, Wallet, Utensils, ShoppingBag, Bike, Eye, EyeOff, DollarSign, CreditCard, BookOpen, Users, List } from 'lucide-react';
+import { X, LayoutGrid, Monitor, CheckCircle2, Circle, Wallet, Utensils, ShoppingBag, Bike, Eye, EyeOff, DollarSign, CreditCard, BookOpen, Users, List, Type } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import type { FC } from 'react';
 
@@ -19,7 +19,7 @@ interface StationSettingsModalProps {
         assignStaffPickup: boolean;
         assignStaffDelivery: boolean;
         visibleStaffRoles: string[];
-        itemCardDesign?: 'classic' | 'modern' | 'compact';
+        itemCardDesign?: 'classic' | 'modern' | 'compact' | 'text';
         gridColumns?: number;
         showCartImages?: boolean;
         showWallet?: boolean;
@@ -150,6 +150,13 @@ const StationSettingsModal: FC<StationSettingsModalProps> = ({ isOpen, onClose, 
                             >
                                 <List size={20} />
                                 <span className="text-[9px] font-black uppercase tracking-wider text-center">Compact Grid<br />(List Mode)</span>
+                            </button>
+                            <button
+                                onClick={() => onSave({ ...config, itemCardDesign: 'text' })}
+                                className={`flex flex-col items-center gap-2 p-3 rounded-2xl border transition-all cursor-pointer ${config.itemCardDesign === 'text' ? 'bg-primary/20 border-primary text-primary' : 'bg-surface-light border-border-subtle text-text-muted hover:border-primary/30'}`}
+                            >
+                                <Type size={20} />
+                                <span className="text-[9px] font-black uppercase tracking-wider text-center">Only Text<br />(Super Compact)</span>
                             </button>
                         </div>
 

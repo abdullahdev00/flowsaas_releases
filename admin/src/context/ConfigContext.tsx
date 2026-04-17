@@ -50,6 +50,7 @@ interface ConfigContextType {
         businessDate?: string;
         maintenancePin?: string;
         isOpen?: boolean;
+        defaultOrderStatus?: string;
         taxConfig?: {
             authority: 'FBR' | 'PRA' | 'NONE';
             posId: string;

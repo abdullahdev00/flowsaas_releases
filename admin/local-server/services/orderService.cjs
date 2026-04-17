@@ -239,9 +239,11 @@ const OrderService = {
             // 2. Fetch actual entity data in bulk
             const orderItems = queueItems.docs.filter(i => i.entityType === 'order');
             const inventoryItems = queueItems.docs.filter(i => i.entityType === 'inventory');
+            const historyItems = queueItems.docs.filter(i => i.entityType === 'inventory_history');
 
             let ordersData = [];
             let inventoryData = [];
+            let historyData = [];
 
             if (orderItems.length > 0) {
                 const res = await db.orders.allDocs({
@@ -259,12 +261,26 @@ const OrderService = {
                 inventoryData = res.rows.filter(r => r.doc).map(r => r.doc);
             }
 
+            if (historyItems.length > 0) {
+                const res = await db.inventory_history.allDocs({
+                    keys: historyItems.map(i => i.entityId),
+                    include_docs: true
+                });
+                historyData = res.rows.filter(r => r.doc).map(r => r.doc);
+            }
+
             // 3. Re-assemble queue objects with their data and filter if branchId
             const assembled = queueItems.docs.map(item => {
-                const dataSet = item.entityType === 'order' ? ordersData : inventoryData;
+                let dataSet;
+                if (item.entityType === 'order') dataSet = ordersData;
+                else if (item.entityType === 'inventory') dataSet = inventoryData;
+                else if (item.entityType === 'inventory_history') dataSet = historyData;
+                else return null;
+
                 const doc = dataSet.find(d => d._id === item.entityId);
                 return doc ? { ...item, data: doc } : null;
             }).filter(r => r !== null);
+
             
             // 4. Branch Filtering
             const finalResult = branchId && branchId !== 'all' 
@@ -322,10 +338,27 @@ const OrderService = {
                 }));
             }
 
+            // Mark inventory items as synced
+            const inventoryIds = validItems.filter(i => i.entityType === 'inventory').map(i => i.entityId);
+            let inventoryUpdates = [];
+            if (inventoryIds.length > 0) {
+                const invRes = await db.inventory.allDocs({
+                    keys: inventoryIds,
+                    include_docs: true
+                });
+                inventoryUpdates = invRes.rows.filter(r => r.doc).map(r => ({
+                    ...r.doc,
+                    syncedToCloud: true,
+                    syncedAt
+                }));
+            }
+
             // 4. Fire bulk docs updates (extremely fast)
             const promises = [];
             if (syncUpdates.length > 0) promises.push(db.sync_queue.bulkDocs(syncUpdates));
             if (orderUpdates.length > 0) promises.push(db.orders.bulkDocs(orderUpdates));
+            if (inventoryUpdates.length > 0) promises.push(db.inventory.bulkDocs(inventoryUpdates));
+
 
             await Promise.all(promises);
             return { success: true, count: validItems.length };

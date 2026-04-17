@@ -11,7 +11,7 @@ interface ProductMenuProps {
     filteredItems: MenuItem[];
     addToCart: (item: MenuItem) => void;
     hideCategories?: boolean;
-    itemCardDesign?: 'classic' | 'modern' | 'compact';
+    itemCardDesign?: 'classic' | 'modern' | 'compact' | 'text';
     gridColumns?: number;
     hasCustomizableItems?: boolean;
 }

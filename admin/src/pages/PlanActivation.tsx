@@ -34,7 +34,7 @@ const AVAILABLE_PERMISSIONS = [
     'health',
     'inventory',
     'kitchen',
-    'menu',
+    'menu-management',
     'order-taker',
     'orders',
     'receipt-settings',
@@ -62,7 +62,9 @@ export default function PlanActivation() {
         expiryDate: format(new Date(), "yyyy-MM-dd'T'HH:mm"),
         startDate: format(new Date(), "yyyy-MM-dd'T'HH:mm"),
         status: 'active' as 'active' | 'expired' | 'warning',
-        allowedPermissions: [] as string[]
+        allowedPermissions: [] as string[],
+        maxBranches: 1,
+        devNumber: '+92 000 0000000'
     });
 
     useEffect(() => {
@@ -74,7 +76,9 @@ export default function PlanActivation() {
                 expiryDate: plan.expiryDate ? format(plan.expiryDate.toDate(), "yyyy-MM-dd'T'HH:mm") : format(new Date(), "yyyy-MM-dd'T'HH:mm"),
                 startDate: plan.startDate ? format(plan.startDate.toDate(), "yyyy-MM-dd'T'HH:mm") : format(new Date(), "yyyy-MM-dd'T'HH:mm"),
                 status: plan.status || 'active',
-                allowedPermissions: plan.allowedPermissions || []
+                allowedPermissions: plan.allowedPermissions || [],
+                maxBranches: plan.maxBranches || 1,
+                devNumber: plan.devNumber || '+92 000 0000000'
             });
         }
     }, [plan]);
@@ -85,7 +89,7 @@ export default function PlanActivation() {
                 <div className="size-16 rounded-2xl bg-red-500/10 border border-red-500/20 flex items-center justify-center text-red-500 mb-6 shadow-lg shadow-red-500/5">
                     <Lock size={32} strokeWidth={1.5} />
                 </div>
-                <h2 className="text-xl font-bold text-white uppercase tracking-tight mb-2">Access Restricted</h2>
+                <h2 className="text-xl font-bold text-text-main uppercase tracking-tight mb-2">Access Restricted</h2>
                 <p className="text-text-muted text-xs max-w-xs font-medium">
                     This terminal is only accessible by verified system developers with superadmin clearance.
                 </p>
@@ -130,6 +134,14 @@ export default function PlanActivation() {
         }));
     };
 
+    const selectAllPermissions = () => {
+        setFormData(prev => ({ ...prev, allowedPermissions: [...AVAILABLE_PERMISSIONS] }));
+    };
+
+    const deselectAllPermissions = () => {
+        setFormData(prev => ({ ...prev, allowedPermissions: [] }));
+    };
+
     return (
         <div className="max-w-7xl mx-auto p-4 md:p-6 lg:p-8 animate-in fade-in duration-500 shadow-2xl">
             {/* Minimal Header */}
@@ -140,15 +152,15 @@ export default function PlanActivation() {
                     </div>
                     <div>
                         <div className="flex flex-wrap items-center gap-2">
-                            <h1 className="text-base font-black text-white tracking-tight uppercase leading-none">Developer Terminal</h1>
-                            <span className="px-1.5 py-0.5 rounded bg-white/5 border border-white/10 text-[9px] font-black text-text-muted uppercase tracking-tighter">v4.0.2</span>
+                            <h1 className="text-base font-black text-text-main tracking-tight uppercase leading-none">Developer Terminal</h1>
+                            <span className="px-1.5 py-0.5 rounded bg-text-main/5 border border-text-main/10 text-[9px] font-black text-text-muted uppercase tracking-tighter">v4.0.2</span>
                         </div>
                         <p className="text-[10px] text-text-muted font-bold mt-1 uppercase tracking-tight opacity-60">System Configuration & Feature Management</p>
                     </div>
                 </div>
                 
                 <div className="flex items-center gap-2">
-                    <div className="hidden sm:flex items-center gap-2 px-2 py-1 rounded bg-white/[0.02] border border-white/5">
+                    <div className="hidden sm:flex items-center gap-2 px-2 py-1 rounded bg-text-main/[0.02] border border-text-main/5">
                         <Activity size={10} className="text-green-500 animate-pulse" />
                         <span className="text-[9px] font-black text-text-muted uppercase tracking-tighter">Live Sync</span>
                     </div>
@@ -183,9 +195,9 @@ export default function PlanActivation() {
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                         {/* Plan Architecture Card */}
                         <div className="bg-surface border border-border-subtle rounded-2xl p-5 space-y-5 shadow-sm">
-                            <div className="flex items-center gap-3 pb-3 border-b border-white/5">
+                            <div className="flex items-center gap-3 pb-3 border-b border-text-main/5">
                                 <Settings2 size={16} className="text-primary" />
-                                <h3 className="text-xs font-bold text-white uppercase tracking-wider">Core Architecture</h3>
+                                <h3 className="text-xs font-bold text-text-main uppercase tracking-wider">Core Architecture</h3>
                             </div>
                             
                             <div className="space-y-4">
@@ -196,7 +208,7 @@ export default function PlanActivation() {
                                         required
                                         value={formData.planId}
                                         onChange={e => setFormData({ ...formData, planId: e.target.value })}
-                                        className="w-full h-11 px-4 bg-surface-light border border-border-subtle rounded-lg text-xs font-medium text-white focus:border-primary/50 outline-none transition-all placeholder:text-text-muted/20"
+                                        className="w-full h-11 px-4 bg-surface-light border border-border-subtle rounded-lg text-xs font-medium text-text-main focus:border-primary/50 outline-none transition-all placeholder:text-text-muted/20"
                                         placeholder="e.g., enterprise-platinum"
                                     />
                                 </div>
@@ -207,8 +219,31 @@ export default function PlanActivation() {
                                         required
                                         value={formData.name}
                                         onChange={e => setFormData({ ...formData, name: e.target.value })}
-                                        className="w-full h-11 px-4 bg-surface-light border border-border-subtle rounded-lg text-xs font-medium text-white focus:border-primary/50 outline-none transition-all placeholder:text-text-muted/20"
+                                        className="w-full h-11 px-4 bg-surface-light border border-border-subtle rounded-lg text-xs font-medium text-text-main focus:border-primary/50 outline-none transition-all placeholder:text-text-muted/20"
                                         placeholder="e.g., Annual Pro"
+                                    />
+                                </div>
+                                <div className="space-y-1.5">
+                                    <label className="text-[10px] font-bold uppercase text-text-muted ml-1 tracking-widest">Max Allowed Branches</label>
+                                    <input
+                                        type="number"
+                                        min={1}
+                                        required
+                                        value={formData.maxBranches}
+                                        onChange={e => setFormData({ ...formData, maxBranches: parseInt(e.target.value) || 1 })}
+                                        className="w-full h-11 px-4 bg-surface-light border border-border-subtle rounded-lg text-xs font-medium text-text-main focus:border-primary/50 outline-none transition-all placeholder:text-text-muted/20"
+                                        placeholder="No. of branches"
+                                    />
+                                </div>
+                                <div className="space-y-1.5">
+                                    <label className="text-[10px] font-bold uppercase text-text-muted ml-1 tracking-widest text-primary/70">Support Contact (WA)</label>
+                                    <input
+                                        type="text"
+                                        required
+                                        value={formData.devNumber}
+                                        onChange={e => setFormData({ ...formData, devNumber: e.target.value })}
+                                        className="w-full h-11 px-4 bg-surface-light border border-border-subtle rounded-lg text-xs font-medium text-text-main focus:border-primary/50 outline-none transition-all placeholder:text-text-muted/20"
+                                        placeholder="e.g., +92 300 1234567"
                                     />
                                 </div>
                             </div>
@@ -216,9 +251,9 @@ export default function PlanActivation() {
 
                         {/* Lifecycle Card */}
                         <div className="bg-surface border border-border-subtle rounded-2xl p-5 space-y-5 shadow-sm">
-                            <div className="flex items-center gap-3 pb-3 border-b border-white/5">
+                            <div className="flex items-center gap-3 pb-3 border-b border-text-main/5">
                                 <Calendar size={16} className="text-secondary" />
-                                <h3 className="text-xs font-bold text-white uppercase tracking-wider">Plan Lifecycle</h3>
+                                <h3 className="text-xs font-bold text-text-main uppercase tracking-wider">Plan Lifecycle</h3>
                             </div>
 
                             <div className="space-y-4">
@@ -229,7 +264,7 @@ export default function PlanActivation() {
                                         required
                                         value={formData.startDate}
                                         onChange={e => setFormData({ ...formData, startDate: e.target.value })}
-                                        className="w-full h-11 px-4 bg-surface-light border border-border-subtle rounded-lg text-xs font-medium text-white focus:border-primary/50 outline-none transition-all"
+                                        className="w-full h-11 px-4 bg-surface-light border border-border-subtle rounded-lg text-xs font-medium text-text-main focus:border-primary/50 outline-none transition-all"
                                     />
                                 </div>
                                 <div className="space-y-1.5">
@@ -240,7 +275,7 @@ export default function PlanActivation() {
                                         disabled={formData.isLifetime}
                                         value={formData.expiryDate}
                                         onChange={e => setFormData({ ...formData, expiryDate: e.target.value })}
-                                        className={`w-full h-11 px-4 border rounded-lg text-xs font-medium transition-all ${formData.isLifetime ? 'bg-white/5 border-white/5 text-text-muted/30 cursor-not-allowed' : 'bg-surface-light border-border-subtle text-white focus:border-red-500/50'}`}
+                                        className={`w-full h-11 px-4 border rounded-lg text-xs font-medium transition-all ${formData.isLifetime ? 'bg-text-main/5 border-text-main/5 text-text-muted/30 cursor-not-allowed' : 'bg-surface-light border-border-subtle text-text-main focus:border-red-500/50'}`}
                                     />
                                 </div>
                             </div>
@@ -252,7 +287,7 @@ export default function PlanActivation() {
                         <button
                             type="button"
                             onClick={() => setFormData({ ...formData, isLifetime: !formData.isLifetime })}
-                            className={`flex items-center justify-between px-5 py-4 rounded-xl border transition-all cursor-pointer active:scale-98 ${formData.isLifetime ? 'bg-secondary/10 border-secondary/30 text-secondary' : 'bg-surface border-border-subtle text-text-muted hover:border-white/20'}`}
+                            className={`flex items-center justify-between px-5 py-4 rounded-xl border transition-all cursor-pointer active:scale-98 ${formData.isLifetime ? 'bg-secondary/10 border-secondary/30 text-secondary' : 'bg-surface border-border-subtle text-text-muted hover:border-text-main/20'}`}
                         >
                             <div className="flex items-center gap-3">
                                 <Infinity size={18} />
@@ -272,9 +307,9 @@ export default function PlanActivation() {
                                     <select
                                         value={formData.status}
                                         onChange={e => setFormData({ ...formData, status: e.target.value as any })}
-                                        className="bg-transparent text-[10px] font-bold uppercase tracking-tighter text-white outline-none cursor-pointer mt-1"
+                                        className="bg-transparent text-[10px] font-bold uppercase tracking-tighter text-text-main outline-none cursor-pointer mt-1"
                                     >
-                                        <option value="active" className="bg-surface">Operational</option>
+                                        <option value="active" className="bg-surface text-text-main">Operational</option>
                                         <option value="warning" className="bg-surface text-yellow-500 underline">Grace Period</option>
                                         <option value="expired" className="bg-surface text-red-500">Suspended</option>
                                     </select>
@@ -299,16 +334,35 @@ export default function PlanActivation() {
 
                 {/* Right: Permission Matrix */}
                 <div className="lg:col-span-4 flex flex-col h-full bg-surface border border-border-subtle rounded-2xl overflow-hidden shadow-xl">
-                    <div className="p-5 border-b border-white/5 flex items-center justify-between bg-white/[0.02]">
-                        <div className="flex items-center gap-2">
-                            <Key size={14} className="text-primary/70" />
-                            <h3 className="text-xs font-bold text-white uppercase tracking-widest">Feature Locks</h3>
+                    <div className="p-5 border-b border-text-main/5 bg-text-main/[0.02] space-y-4">
+                        <div className="flex items-center justify-between">
+                            <div className="flex items-center gap-2">
+                                <Key size={14} className="text-primary/70" />
+                                <h3 className="text-xs font-bold text-text-main uppercase tracking-widest">Feature Locks</h3>
+                            </div>
+                            <span className="text-[9px] font-black text-text-muted bg-text-main/5 px-2 py-0.5 rounded uppercase tracking-tighter">
+                                {formData.allowedPermissions.length}/{AVAILABLE_PERMISSIONS.length}
+                            </span>
                         </div>
-                        <span className="text-[9px] font-black text-text-muted bg-white/5 px-2 py-0.5 rounded uppercase tracking-tighter">
-                            {formData.allowedPermissions.length}/{AVAILABLE_PERMISSIONS.length}
-                        </span>
+                        
+                        <div className="flex items-center gap-2">
+                            <button
+                                type="button"
+                                onClick={selectAllPermissions}
+                                className="flex-1 py-2 px-3 rounded-lg bg-primary/10 border border-primary/20 text-primary text-[10px] font-black uppercase tracking-tighter hover:bg-primary/20 transition-all cursor-pointer active:scale-95"
+                            >
+                                Select All
+                            </button>
+                            <button
+                                type="button"
+                                onClick={deselectAllPermissions}
+                                className="flex-1 py-2 px-3 rounded-lg bg-text-main/5 border border-text-main/10 text-text-muted text-[10px] font-black uppercase tracking-tighter hover:bg-text-main/10 transition-all cursor-pointer active:scale-95"
+                            >
+                                Deselect All
+                            </button>
+                        </div>
                     </div>
-                    <div className="flex-1 overflow-y-auto p-4 space-y-2 max-h-[520px] scrollbar-thin scrollbar-thumb-white/10">
+                    <div className="flex-1 overflow-y-auto p-4 space-y-2 max-h-[520px] scrollbar-thin scrollbar-thumb-text-main/10">
                         {AVAILABLE_PERMISSIONS.map(perm => {
                             const isSelected = formData.allowedPermissions.includes(perm);
                             return (
@@ -316,17 +370,17 @@ export default function PlanActivation() {
                                     key={perm}
                                     type="button"
                                     onClick={() => togglePermission(perm)}
-                                    className={`w-full group flex items-center justify-between p-3 rounded-lg border transition-all duration-200 cursor-pointer ${isSelected ? 'bg-primary/5 border-primary/20 text-primary shadow-[inset_0_0_20px_rgba(var(--primary),0.02)]' : 'bg-transparent border-transparent text-text-muted hover:bg-white/[0.02] hover:border-white/10'}`}
+                                    className={`w-full group flex items-center justify-between p-3 rounded-lg border transition-all duration-200 cursor-pointer ${isSelected ? 'bg-primary/5 border-primary/20 text-primary shadow-[inset_0_0_20px_rgba(var(--primary),0.02)]' : 'bg-transparent border-transparent text-text-muted hover:bg-text-main/[0.02] hover:border-text-main/10'}`}
                                 >
                                     <span className="text-[10px] font-bold uppercase tracking-tight">{perm.replace('-', ' ')}</span>
-                                    <div className={`size-4 rounded border transition-all flex items-center justify-center ${isSelected ? 'bg-primary border-primary text-black' : 'border-white/10 group-hover:border-white/30'}`}>
+                                    <div className={`size-4 rounded border transition-all flex items-center justify-center ${isSelected ? 'bg-primary border-primary text-black' : 'border-text-main/10 group-hover:border-text-main/30'}`}>
                                         {isSelected && <CheckCircle2 size={10} strokeWidth={4} />}
                                     </div>
                                 </button>
                             );
                         })}
                     </div>
-                    <div className="p-4 bg-white/[0.02] border-t border-white/5">
+                    <div className="p-4 bg-text-main/[0.02] border-t border-text-main/5">
                         <p className="text-[9px] text-text-muted font-medium text-center italic tracking-tight leading-relaxed opacity-40">
                             * Changes apply to all active branches immediately.
                         </p>

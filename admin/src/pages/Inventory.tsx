@@ -11,7 +11,8 @@ import {
     orderBy,
     Timestamp,
     getDocs,
-    where
+    where,
+    limit
 } from 'firebase/firestore';
 import { useSearch } from '../context/SearchContext';
 import { useAuth } from '../context/AuthContext';
@@ -39,6 +40,7 @@ interface InventoryItem {
     updatedAt: Timestamp;
     branchId: string;
     branchIds?: string[];
+    createdAt?: Timestamp | string | any;
 }
 
 export default function Inventory() {
@@ -118,8 +120,12 @@ export default function Inventory() {
     const [pendingSyncCount, setPendingSyncCount] = useState(0);
 
     useEffect(() => {
-        if (isLocalFirst && isServerOnline) {
+        // Prevent clearing items immediately to avoid flickers
+        
+        if (isLocalFirst) {
             const fetchLocalInventory = async () => {
+                if (!isServerOnline) return; // Wait for server to be ready
+                
                 try {
                     const res = await fetch(`http://${localServerIp}:3001/api/inventory`);
                     const data = await res.json();
@@ -127,29 +133,33 @@ export default function Inventory() {
                         const allData = data.data as InventoryItem[];
                         const filtered = activeBranchId && activeBranchId !== 'all'
                             ? allData.filter((item: any) =>
-                                item.branchId === activeBranchId ||
+                                item.branchId === activeBranchId || 
+                                item.branchId === 'all' || 
+                                item.branchId === 'global' ||
                                 (item.branchIds && Array.isArray(item.branchIds) && (item.branchIds.includes(activeBranchId) || item.branchIds.includes('all')))
                             )
                             : allData;
+                        
+                        // Only update if we actually got data or if it's explicitly empty from server
                         setItems(filtered);
                         localStorage.setItem('inventory_cache', JSON.stringify(filtered));
+                        setLoading(false);
                     }
                 } catch (err) {
                     console.error("Local fetch error:", err);
-                } finally {
-                    setLoading(false);
                 }
             };
 
             const fetchSyncQueue = async () => {
+                if (!isServerOnline) return;
                 try {
-                    // Fetch full queue to get count
                     const res = await fetch(`http://${localServerIp}:3001/api/sync/queue`);
                     const result = await res.json();
-                    if (result.success) {
-                        // Filter for inventory history logs specifically if needed, 
-                        // or just show total pending local-to-cloud items
-                        const count = result.data.filter((q: any) => q.entityType === 'inventory_history').length;
+                    if (result.success && result.queue) {
+                        const count = result.queue.filter((q: any) => 
+                            q.entityType === 'inventory_history' || 
+                            q.entityType === 'inventory'
+                        ).length;
                         setPendingSyncCount(count);
                     }
                 } catch(e) {}
@@ -157,15 +167,19 @@ export default function Inventory() {
 
             fetchLocalInventory();
             fetchSyncQueue();
+            
             const invInterval = setInterval(fetchLocalInventory, 5000); 
             const syncInterval = setInterval(fetchSyncQueue, 3000);
+            
             return () => {
                 clearInterval(invInterval);
                 clearInterval(syncInterval);
             };
         }
 
-        // CLOUD MODE
+        // CLOUD MODE - Only if NOT isLocalFirst
+        if (isLocalFirst) return; // Explicitly stop if local first mode is active (even if offline)
+        setLoading(true);
         syncMenu('inventory-page', activeBranchId);
 
         const q = query(collection(db, 'inventory'), orderBy('name', 'asc'));
@@ -177,7 +191,9 @@ export default function Inventory() {
 
             const filtered = activeBranchId && activeBranchId !== 'all'
                 ? allData.filter((item: any) =>
-                    item.branchId === activeBranchId ||
+                    item.branchId === activeBranchId || 
+                    item.branchId === 'all' || 
+                    item.branchId === 'global' ||
                     (item.branchIds && Array.isArray(item.branchIds) && (item.branchIds.includes(activeBranchId) || item.branchIds.includes('all')))
                 )
                 : allData;
@@ -194,7 +210,7 @@ export default function Inventory() {
             unsubscribe();
             unsyncMenu('inventory-page');
         };
-    }, [activeBranchId, syncMenu, unsyncMenu, isLocalFirst, isServerOnline, localServerIp]);
+    }, [activeBranchId, isLocalFirst, isServerOnline, localServerIp]);
 
     const filteredItems = useMemo(() => {
         return items.filter(item => {
@@ -213,190 +229,178 @@ export default function Inventory() {
         e.preventDefault();
         setIsSaving(true);
         try {
-            if (editingItem) {
-                const batch = writeBatch(db);
+            const safeDate = (d: string) => {
+                if (!d) return null;
+                const date = new Date(d);
+                return isNaN(date.getTime()) ? null : Timestamp.fromDate(date);
+            };
 
-                const baseData: any = { ...formData };
-                delete baseData.showOnAllBranches;
-                delete baseData.branchOverrides;
+            const baseData: any = { ...formData };
+            delete baseData.showOnAllBranches;
+            delete baseData.branchOverrides;
 
-                const safeDate = (d: string) => {
-                    if (!d) return null;
-                    const date = new Date(d);
-                    return isNaN(date.getTime()) ? null : Timestamp.fromDate(date);
-                };
+            // Prepare primary data
+            const primaryData: any = {
+                ...baseData,
+                minStock: Number(formData.minStock),
+                alertDays: Number(formData.alertDays),
+                unitCost: Number(formData.unitCost),
+                expiryDate: (isLocalFirst && isServerOnline) ? formData.expiryDate : safeDate(formData.expiryDate),
+                updatedAt: (isLocalFirst && isServerOnline) ? new Date().toISOString() : Timestamp.now(),
+                branchIds: formData.showOnAllBranches ? ['all'] : formData.branchIds,
+                branchId: formData.showOnAllBranches ? 'all' : (formData.branchIds[0] || (editingItem ? editingItem.branchId : activeBranchId))
+            };
 
-                // 1. Prepare Primary Update
-                const primaryData: any = {
-                    ...baseData,
-                    minStock: Number(formData.minStock),
-                    alertDays: Number(formData.alertDays),
-                    unitCost: Number(formData.unitCost),
-                    expiryDate: safeDate(formData.expiryDate),
-                    updatedAt: Timestamp.now(),
-                    branchIds: formData.showOnAllBranches ? ['all'] : formData.branchIds,
-                    branchId: formData.showOnAllBranches ? 'all' : (formData.branchIds[0] || editingItem.branchId)
-                };
+            if (isLocalFirst && isServerOnline) {
+                const LOCAL_API = `http://${localServerIp}:3001/api/inventory`;
+                const method = editingItem ? 'PUT' : 'POST';
+                const url = editingItem ? `${LOCAL_API}/${editingItem.id}` : LOCAL_API;
 
-                const historyRef = collection(db, 'inventory_history');
+                const res = await fetch(url, {
+                    method,
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        ...primaryData,
+                        createdAt: editingItem ? editingItem.createdAt : new Date().toISOString(),
+                        stockIn: editingItem ? editingItem.stockIn : Number(formData.quantity),
+                        stockOut: editingItem ? editingItem.stockOut : 0,
+                        quantity: Number(formData.quantity),
+                        id: editingItem ? editingItem.id : undefined 
+                    })
+                });
 
-                batch.update(doc(db, 'inventory', editingItem.id), primaryData);
+                if (!res.ok) throw new Error('Local save failed');
+            } else {
+                // CLOUD MODE
+                if (editingItem) {
+                    const batch = writeBatch(db);
+                    
+                    // Cloud timestamp
+                    primaryData.updatedAt = Timestamp.now();
+                    primaryData.expiryDate = safeDate(formData.expiryDate);
 
-                // 2. BULK UPDATE: If user wants to propagate changes to other branches
-                // Or if they provided specific overrides during edit
-                if (!formData.showOnAllBranches && formData.branchIds.length > 1) {
-                    formData.branchIds.forEach(bId => {
-                        if (bId === editingItem.branchId) return; // Already handled
+                    batch.update(doc(db, 'inventory', editingItem.id), primaryData);
 
-                        // Look for an existing sibling document for this branch (using old name in case of rename)
-                        const sibling = items.find(it => it.name === editingItem.name && it.branchId === bId);
-                        const override = formData.branchOverrides[bId] || {};
+                    // BULK PROPAGATION (Cloud only usually)
+                    if (!formData.showOnAllBranches && formData.branchIds.length > 1) {
+                        formData.branchIds.forEach(bId => {
+                            if (bId === editingItem.branchId) return;
+                            const sibling = items.find(it => it.name === editingItem.name && it.branchId === bId);
+                            const override = formData.branchOverrides[bId] || {};
+                            const bData: any = {
+                                ...formData,
+                                quantity: sibling ? sibling.quantity : 0,
+                                minStock: override.minStock !== undefined ? Number(override.minStock) : Number(formData.minStock),
+                                unitCost: override.unitCost !== undefined ? Number(override.unitCost) : Number(formData.unitCost),
+                                alertDays: override.alertDays !== undefined ? Number(override.alertDays) : Number(formData.alertDays),
+                                expiryDate: safeDate(override.expiryDate || formData.expiryDate),
+                                updatedAt: Timestamp.now(),
+                                branchId: bId,
+                                branchIds: [bId]
+                            };
+                            delete bData.showOnAllBranches;
+                            delete bData.branchOverrides;
 
-                        const bData: any = {
-                            ...formData,
-                            // Quantity is maintained from sibling instead of override since quantity edits are disabled during edit mode
-                            quantity: sibling ? sibling.quantity : 0,
-                            minStock: override.minStock !== undefined ? Number(override.minStock) : Number(formData.minStock),
-                            unitCost: override.unitCost !== undefined ? Number(override.unitCost) : Number(formData.unitCost),
-                            alertDays: override.alertDays !== undefined ? Number(override.alertDays) : Number(formData.alertDays),
-                            expiryDate: safeDate(override.expiryDate || formData.expiryDate),
-                            updatedAt: Timestamp.now(),
-                            branchId: bId,
-                            branchIds: [bId]
-                        };
-                        delete bData.showOnAllBranches;
-                        delete bData.branchOverrides;
-
-                        if (sibling) {
-                            batch.update(doc(db, 'inventory', sibling.id), bData);
-                        } else {
-                            // Create new sibling if it doesn't exist but branch is selected
+                            if (sibling) {
+                                batch.update(doc(db, 'inventory', sibling.id), bData);
+                            } else {
+                                const newRef = doc(collection(db, 'inventory'));
+                                bData.createdAt = Timestamp.now();
+                                bData.stockIn = 0;
+                                bData.stockOut = 0;
+                                batch.set(newRef, bData);
+                                
+                                const newSiblingLog: InventoryLog = {
+                                    itemId: newRef.id,
+                                    itemName: bData.name,
+                                    type: 'add',
+                                    quantity: 0,
+                                    previousQuantity: 0,
+                                    newQuantity: 0,
+                                    timestamp: new Date(),
+                                    branchId: bId,
+                                    userId: user?.uid,
+                                    userName: userName || user?.displayName || user?.email?.split('@')[0],
+                                    notes: 'New asset established via bulk propagation',
+                                    businessDate: settings?.businessDate || new Date().toISOString().split('T')[0]
+                                };
+                                batch.set(doc(collection(db, 'inventory_history')), newSiblingLog);
+                            }
+                        });
+                    }
+                    await batch.commit();
+                } else {
+                    // NEW ITEM CLOUD
+                    if (!formData.showOnAllBranches && formData.branchIds.length > 1) {
+                        const batch = writeBatch(db);
+                        formData.branchIds.forEach(bId => {
+                            const override = formData.branchOverrides[bId] || {};
+                            const bQty = override.quantity !== undefined ? override.quantity : Number(formData.quantity);
                             const newRef = doc(collection(db, 'inventory'));
-                            bData.createdAt = Timestamp.now();
-                            bData.stockIn = 0;
-                            bData.stockOut = 0;
-                            batch.set(newRef, bData);
+                            batch.set(newRef, {
+                                ...primaryData,
+                                quantity: Number(bQty),
+                                minStock: override.minStock !== undefined ? Number(override.minStock) : Number(formData.minStock),
+                                unitCost: override.unitCost !== undefined ? Number(override.unitCost) : Number(formData.unitCost),
+                                alertDays: override.alertDays !== undefined ? Number(override.alertDays) : Number(formData.alertDays),
+                                expiryDate: safeDate(override.expiryDate || formData.expiryDate),
+                                updatedAt: Timestamp.now(),
+                                createdAt: Timestamp.now(),
+                                branchId: bId,
+                                branchIds: [bId],
+                                stockIn: Number(bQty),
+                                stockOut: 0
+                            });
 
-                            // Log new sibling creation
-                            const newSiblingLog: InventoryLog = {
+                            const log: InventoryLog = {
                                 itemId: newRef.id,
-                                itemName: bData.name,
+                                itemName: formData.name,
                                 type: 'add',
-                                quantity: 0,
+                                quantity: Number(bQty),
                                 previousQuantity: 0,
-                                newQuantity: 0,
+                                newQuantity: Number(bQty),
                                 timestamp: new Date(),
                                 branchId: bId,
                                 userId: user?.uid,
                                 userName: userName || user?.displayName || user?.email?.split('@')[0],
-                                notes: 'New asset established via bulk propagation',
+                                notes: 'Initial stock registration (Bulk)',
                                 businessDate: settings?.businessDate || new Date().toISOString().split('T')[0]
                             };
-                            batch.set(doc(historyRef), newSiblingLog);
-                        }
-                    });
-                }
-
-                await batch.commit();
-            } else {
-                // NEW ITEM MODE
-                if (!formData.showOnAllBranches && formData.branchIds.length > 1) {
-                    const batch = writeBatch(db);
-                    const baseData: any = { ...formData };
-                    delete baseData.showOnAllBranches;
-                    delete baseData.branchOverrides;
-
-                    formData.branchIds.forEach(bId => {
-                        const override = formData.branchOverrides[bId] || {};
-                        const bQty = override.quantity !== undefined ? override.quantity : Number(formData.quantity);
-                        const bMinStock = override.minStock !== undefined ? override.minStock : Number(formData.minStock);
-                        const bUnitCost = override.unitCost !== undefined ? override.unitCost : Number(formData.unitCost);
-                        const bAlertDays = override.alertDays !== undefined ? override.alertDays : Number(formData.alertDays);
-                        const bExpiryDate = override.expiryDate !== undefined ? override.expiryDate : formData.expiryDate;
-
-                        const safeDate = (d: any) => {
-                            if (!d) return null;
-                            const date = new Date(d);
-                            return isNaN(date.getTime()) ? null : Timestamp.fromDate(date);
-                        };
-
-                        const newRef = doc(collection(db, 'inventory'));
-                        batch.set(newRef, {
-                            ...baseData,
-                            quantity: Number(bQty),
-                            minStock: Number(bMinStock),
-                            unitCost: Number(bUnitCost),
-                            alertDays: Number(bAlertDays),
-                            expiryDate: safeDate(bExpiryDate),
-                            updatedAt: Timestamp.now(),
-                            createdAt: Timestamp.now(),
-                            branchId: bId,
-                            branchIds: [bId],
-                            stockIn: Number(bQty),
-                            stockOut: 0
+                            batch.set(doc(collection(db, 'inventory_history')), log);
                         });
-
-                        // Log history for each branch item
-                        const historyRef = collection(db, 'inventory_history');
-                        const siblingLog: InventoryLog = {
-                            itemId: newRef.id,
-                            itemName: baseData.name,
+                        await batch.commit();
+                    } else {
+                        const data: any = {
+                            ...primaryData,
+                            quantity: Number(formData.quantity),
+                            createdAt: Timestamp.now(),
+                            updatedAt: Timestamp.now(),
+                            stockIn: Number(formData.quantity),
+                            stockOut: 0
+                        };
+                        const newDoc = await addDoc(collection(db, 'inventory'), data);
+                        await logInventoryTransaction({
+                            itemId: newDoc.id,
+                            itemName: formData.name,
                             type: 'add',
-                            quantity: Number(bQty),
+                            quantity: Number(formData.quantity),
                             previousQuantity: 0,
-                            newQuantity: Number(bQty),
-                            timestamp: new Date(),
-                            branchId: bId,
+                            newQuantity: Number(formData.quantity),
+                            branchId: data.branchId,
                             userId: user?.uid,
                             userName: userName || user?.displayName || user?.email?.split('@')[0],
-                            notes: 'Initial stock registration (Bulk)',
+                            notes: 'Initial stock registration',
                             businessDate: settings?.businessDate || new Date().toISOString().split('T')[0]
-                        };
-                        batch.set(doc(historyRef), siblingLog);
-                    });
-                    await batch.commit();
-                } else {
-                    const baseData: any = { ...formData };
-                    delete baseData.showOnAllBranches;
-                    delete baseData.branchOverrides;
-
-                    const data: any = {
-                        ...baseData,
-                        quantity: Number(formData.quantity),
-                        minStock: Number(formData.minStock),
-                        alertDays: Number(formData.alertDays),
-                        unitCost: Number(formData.unitCost),
-                        expiryDate: (formData.expiryDate) ? Timestamp.fromDate(new Date(formData.expiryDate)) : null,
-                        updatedAt: Timestamp.now(),
-                        createdAt: Timestamp.now(),
-                        branchIds: formData.showOnAllBranches ? ['all'] : formData.branchIds,
-                        branchId: formData.showOnAllBranches ? 'all' : (formData.branchIds[0] || activeBranchId),
-                        stockIn: Number(formData.quantity),
-                        stockOut: 0
-                    };
-                    const newDoc = await addDoc(collection(db, 'inventory'), data);
-
-                    // Log history
-                    await logInventoryTransaction({
-                        itemId: newDoc.id,
-                        itemName: formData.name,
-                        type: 'add',
-                        quantity: Number(formData.quantity),
-                        previousQuantity: 0,
-                        newQuantity: Number(formData.quantity),
-                        branchId: data.branchId,
-                        userId: user?.uid,
-                        userName: userName || user?.displayName || user?.email?.split('@')[0],
-                        notes: 'Initial stock registration',
-                        businessDate: settings?.businessDate || new Date().toISOString().split('T')[0]
-                    });
+                        });
+                    }
                 }
             }
+
             setIsModalOpen(false);
             resetForm();
         } catch (error) {
             console.error("Error saving item:", error);
-            alert("Failed to save item");
+            alert("Failed to save item. Check connection.");
         } finally {
             setIsSaving(false);
         }
@@ -406,7 +410,14 @@ export default function Inventory() {
         if (!confirmAction.itemId) return;
         setIsDeleting(true);
         try {
-            await deleteDoc(doc(db, 'inventory', confirmAction.itemId));
+            if (isLocalFirst && isServerOnline) {
+                const res = await fetch(`http://${localServerIp}:3001/api/inventory/${confirmAction.itemId}`, {
+                    method: 'DELETE'
+                });
+                if (!res.ok) throw new Error('Local delete failed');
+            } else {
+                await deleteDoc(doc(db, 'inventory', confirmAction.itemId));
+            }
             setConfirmAction({ isOpen: false, itemId: '' });
         } catch (error) {
             console.error("Error deleting item:", error);
@@ -436,69 +447,96 @@ export default function Inventory() {
     return (
         <div className="flex flex-col gap-6 md:gap-8 pb-10 animate-in fade-in slide-in-from-bottom-4 duration-700">
             {/* Header */}
-            <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 mb-2">
-                <div className="space-y-0.5">
-                    <div className="flex items-center gap-2">
-                        <h1 className="text-xl md:text-2xl font-black text-text-main uppercase tracking-tight leading-none">Inventory Control</h1>
-                        <div className={`flex items-center gap-1.5 px-3 py-1 rounded-full text-[8px] font-black uppercase tracking-widest border ${isLocalFirst ? 'bg-blue-500/10 text-blue-400 border-blue-500/20' : 'bg-orange-500/10 text-orange-400 border-orange-500/20'}`}>
-                            {isLocalFirst ? <HardDrive className="w-3 h-3" /> : <Cloud className="w-3 h-3" />}
-                            {isLocalFirst ? 'Local Mode' : 'Cloud Mode'}
+            <div className="flex flex-col xl:flex-row justify-between items-start xl:items-center gap-4 mb-2">
+                <div className="space-y-1.5 w-full xl:w-auto">
+                    <div className="flex flex-wrap items-center gap-2">
+                        <h1 className="text-xl md:text-2xl font-black text-text-main uppercase tracking-tight leading-none mr-1">Inventory Control</h1>
+                        <div className={`flex items-center gap-1.5 px-3 py-1 shrink-0 rounded-full text-[8px] font-black uppercase tracking-widest border ${isLocalFirst ? 'bg-blue-500/10 text-blue-400 border-blue-500/20' : 'bg-orange-500/10 text-orange-400 border-orange-500/20'}`}>
+                            {isLocalFirst ? <HardDrive className="w-3 h-3 shrink-0" /> : <Cloud className="w-3 h-3 shrink-0" />}
+                            {isLocalFirst ? 'Local' : 'Cloud'}
                         </div>
                         {isLocalFirst && (
-                            <div className={`flex items-center gap-1.5 px-3 py-1 rounded-full text-[8px] font-black uppercase tracking-widest border transition-all ${pendingSyncCount > 0 ? 'bg-orange-500/10 text-orange-400 border-orange-500/20' : 'bg-green-500/10 text-green-400 border-green-500/20'}`}>
-                                <RefreshCcw className={`w-3 h-3 ${pendingSyncCount > 0 ? 'animate-spin' : ''}`} />
+                            <div className={`flex items-center gap-1.5 px-3 py-1 shrink-0 rounded-full text-[8px] font-black uppercase tracking-widest border transition-all ${pendingSyncCount > 0 ? 'bg-orange-500/10 text-orange-400 border-orange-500/20' : 'bg-green-500/10 text-green-400 border-green-500/20'}`}>
+                                <RefreshCcw className={`w-3 h-3 shrink-0 ${pendingSyncCount > 0 ? 'animate-spin' : ''}`} />
                                 {pendingSyncCount > 0 ? `Syncing (${pendingSyncCount})` : 'Synced'}
                             </div>
                         )}
                         {isLocalFirst && (
                             <button
                                 onClick={async () => {
-                                    // Use state from local store, but activeBranchId is already in scope from useAuth()
                                     const { localServerIp } = useLocalServerStore.getState();
                                     const LOCAL_API = `http://${localServerIp}:3001/api`;
                                     
                                     try {
-                                        // 1. Get current inventory from Firestore
+                                        // 1. Sync Inventory Items
                                         const q = activeBranchId === 'all' 
                                             ? query(collection(db, 'inventory'))
-                                            : query(collection(db, 'inventory'), where('branchId', 'in', [activeBranchId, 'global', 'all']));
+                                            : query(collection(db, 'inventory'), 
+                                                where('branchId', 'in', [activeBranchId, 'global', 'all', ''])
+                                              );
                                         
                                         const snap = await getDocs(q);
                                         const items = snap.docs.map(doc => ({ id: doc.id, ...doc.data() }));
                                         
                                         if (items.length > 0) {
-                                            const res = await fetch(`${LOCAL_API}/sync/inventory`, {
+                                            await fetch(`${LOCAL_API}/sync/inventory`, {
                                                 method: 'POST',
                                                 headers: { 'Content-Type': 'application/json' },
                                                 body: JSON.stringify({ items })
                                             });
-                                            if (res.ok) {
-                                                alert("✅ Cloud Data Swiped to Local Successfully!");
-                                                window.location.reload(); 
-                                            }
-                                        } else {
-                                            alert("⚠️ No items matches this branch in Cloud.");
                                         }
+
+                                        // 2. Sync Recent Inventory History (Last 200 logs)
+                                        const hq = activeBranchId === 'all'
+                                            ? query(collection(db, 'inventory_history'), orderBy('timestamp', 'desc'), limit(200))
+                                            : query(collection(db, 'inventory_history'), 
+                                                where('branchId', 'in', [activeBranchId, 'global', 'all', '']),
+                                                orderBy('timestamp', 'desc'),
+                                                limit(200)
+                                              );
+                                        
+                                        const hSnap = await getDocs(hq);
+                                        const logs = hSnap.docs.map(doc => {
+                                            const data = doc.data();
+                                            return {
+                                                id: doc.id,
+                                                ...data,
+                                                // Convert Firestore timestamp to ISO string for PouchDB
+                                                timestamp: data.timestamp instanceof Timestamp ? data.timestamp.toDate().toISOString() : data.timestamp
+                                            };
+                                        });
+
+                                        if (logs.length > 0) {
+                                            await fetch(`${LOCAL_API}/sync/history`, {
+                                                method: 'POST',
+                                                headers: { 'Content-Type': 'application/json' },
+                                                body: JSON.stringify({ logs })
+                                            });
+                                        }
+                                        
+                                        alert("✅ Cloud Data Swiped to Local Successfully!");
+                                        window.location.reload(); 
                                     } catch (err) {
+                                        console.error("Force Sync Error:", err);
                                         alert("❌ Sync Failed: " + (err as any).message);
                                     }
                                 }}
-                                className="flex items-center gap-1.5 px-3 py-1 rounded-full text-[8px] font-black uppercase tracking-widest border bg-purple-500/10 text-purple-400 border-purple-500/20 hover:bg-purple-500/20 transition-all cursor-pointer"
+                                className="flex items-center gap-1.5 px-3 py-1 shrink-0 rounded-full text-[8px] font-black uppercase tracking-widest border bg-purple-500/10 text-purple-400 border-purple-500/20 hover:bg-purple-500/20 transition-all cursor-pointer"
                                 title="Force Refresh Local Data from Cloud"
                             >
-                                <RefreshCcw className="w-3 h-3" />
+                                <RefreshCcw className="w-3 h-3 shrink-0" />
                                 Force Sync
                             </button>
                         )}
                     </div>
                     <p className="text-text-muted text-[10px] md:text-xs font-bold uppercase tracking-widest opacity-60">Resource & Stock Management</p>
                 </div>
-                <div className="flex flex-col sm:flex-row items-center gap-4 w-full md:w-auto">
-                    <div className="relative w-full sm:w-48">
+                <div className="flex flex-row flex-wrap sm:flex-nowrap items-center gap-3 w-full xl:w-auto">
+                    <div className="relative w-full sm:w-36 md:w-44 shrink-0">
                         <select
                             value={statusFilter}
                             onChange={(e) => setStatusFilter(e.target.value)}
-                            className="appearance-none w-full bg-dark/40 border border-border-subtle text-text-main text-[10px] font-black uppercase tracking-[0.2em] rounded-full pl-6 pr-10 py-4 focus:ring-1 focus:ring-primary/50 outline-none cursor-pointer transition-all shadow-xl"
+                            className="appearance-none w-full bg-dark/40 border border-border-subtle text-text-main text-[10px] font-black uppercase tracking-[0.2em] rounded-full pl-5 pr-8 py-3.5 focus:ring-1 focus:ring-primary/50 outline-none cursor-pointer transition-all shadow-xl"
                         >
                             {['All', 'Normal', 'Low Stock', 'Expiring Soon', 'Expired', 'Out of Stock'].map(status => (
                                 <option key={status} value={status} className="bg-surface">{status}</option>
@@ -512,18 +550,18 @@ export default function Inventory() {
                             setHistorySearchTerm('');
                             setIsHistoryOpen(true);
                         }}
-                        className="px-6 py-4 bg-surface-light border border-border-subtle text-text-main rounded-full text-xs font-black uppercase tracking-widest hover:border-primary/50 transition-all shadow-xl cursor-pointer flex items-center gap-2 w-full sm:w-auto justify-center"
+                        className="px-5 py-3.5 bg-surface-light border border-border-subtle text-text-main rounded-full text-[10px] md:text-xs font-black uppercase tracking-widest hover:border-primary/50 transition-all shadow-xl cursor-pointer flex items-center gap-2 w-full sm:w-auto justify-center shrink-0"
                     >
                         <History className="w-5 h-5" />
-                        Inventory History
+                        History
                     </button>
 
                     <button
                         onClick={() => { resetForm(); setIsModalOpen(true); }}
-                        className="px-6 py-4 bg-primary text-black rounded-full text-xs font-black uppercase tracking-widest hover:scale-[1.02] active:scale-[0.98] transition-all shadow-xl shadow-primary/10 cursor-pointer flex items-center gap-2 w-full sm:w-auto justify-center"
+                        className="px-5 py-3.5 bg-primary text-black rounded-full text-[10px] md:text-xs font-black uppercase tracking-widest hover:scale-[1.02] active:scale-[0.98] transition-all shadow-xl shadow-primary/10 cursor-pointer flex items-center gap-2 w-full sm:w-auto justify-center shrink-0"
                     >
                         <PlusSquare className="w-5 h-5" />
-                        Register New Asset
+                        Add Asset
                     </button>
                 </div>
             </div>
@@ -623,7 +661,7 @@ export default function Inventory() {
                                                         onClick={() => {
                                                             // Auto-detect siblings for batch editing
                                                             const siblings = items.filter(it => (it.name || '').trim().toLowerCase() === (item.name || '').trim().toLowerCase());
-                                                            const allBranchIds = siblings.map(s => s.branchId);
+                                                            const allBranchIds = Array.from(new Set(siblings.map(s => s.branchId).filter(Boolean)));
                                                             const overrides: any = {};
                                                             siblings.forEach(s => {
                                                                 overrides[s.branchId] = {
@@ -723,7 +761,7 @@ export default function Inventory() {
                                                 onClick={() => {
                                                     // Auto-detect siblings for batch editing (Mobile)
                                                     const siblings = items.filter(it => (it.name || '').trim().toLowerCase() === (item.name || '').trim().toLowerCase());
-                                                    const allBranchIds = siblings.map(s => s.branchId);
+                                                    const allBranchIds = Array.from(new Set(siblings.map(s => s.branchId)));
                                                     const overrides: any = {};
                                                     siblings.forEach(s => {
                                                         overrides[s.branchId] = {
@@ -961,37 +999,42 @@ export default function Inventory() {
                                                 Select Active Branches
                                             </label>
                                             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                                                {(isSuperAdmin ? branches : branches.filter(b => branchAccess.includes(b.id))).filter(b => b.isActive).map(branch => {
-                                                    const isSelected = formData.branchIds.includes(branch.id);
-                                                    return (
-                                                        <button
-                                                            key={branch.id}
-                                                            type="button"
-                                                            onClick={() => {
-                                                                setFormData(prev => ({
-                                                                    ...prev,
-                                                                    branchIds: isSelected
-                                                                        ? prev.branchIds.filter(id => id !== branch.id)
-                                                                        : [...prev.branchIds, branch.id]
-                                                                }));
-                                                            }}
-                                                            className={`flex items-center justify-between p-3 rounded-xl border transition-all text-left ${isSelected
-                                                                ? 'bg-primary/10 border-primary text-text-main'
-                                                                : 'bg-surface-light/50 border-border-subtle text-text-muted hover:border-border-subtle hover:bg-surface-light'
-                                                                }`}
-                                                        >
-                                                            <div className="flex flex-col">
-                                                                <span className="text-[10px] font-black uppercase tracking-tight">{branch.name}</span>
-                                                                <span className="text-[7px] font-bold uppercase opacity-50 tracking-widest">{branch.location || 'Retail Hub'}</span>
-                                                            </div>
-                                                            {isSelected ? (
-                                                                <CheckCircle2 className="w-4 h-4 text-primary" />
-                                                            ) : (
-                                                                <div className="size-4 rounded-full border border-border-subtle" />
-                                                            )}
-                                                        </button>
-                                                    );
-                                                })}
+                                                {(() => {
+                                                    const uniqueBranches = Array.from(new Map(branches.map(b => [b.id, b])).values());
+                                                    return (isSuperAdmin ? uniqueBranches : uniqueBranches.filter(b => branchAccess.includes(b.id)))
+                                                        .filter(b => b.isActive)
+                                                        .map((branch, idx) => {
+                                                            const isSelected = formData.branchIds.includes(branch.id);
+                                                            return (
+                                                                <button
+                                                                    key={`${branch.id}_${idx}`}
+                                                                    type="button"
+                                                                    onClick={() => {
+                                                                        setFormData(prev => ({
+                                                                            ...prev,
+                                                                            branchIds: isSelected
+                                                                                ? prev.branchIds.filter(id => id !== branch.id)
+                                                                                : [...prev.branchIds, branch.id]
+                                                                        }));
+                                                                    }}
+                                                                    className={`flex items-center justify-between p-3 rounded-xl border transition-all text-left ${isSelected
+                                                                        ? 'bg-primary/10 border-primary text-text-main'
+                                                                        : 'bg-surface-light/50 border-border-subtle text-text-muted hover:border-border-subtle hover:bg-surface-light'
+                                                                        }`}
+                                                                >
+                                                                    <div className="flex flex-col">
+                                                                        <span className="text-[10px] font-black uppercase tracking-tight">{branch.name}</span>
+                                                                        <span className="text-[7px] font-bold uppercase opacity-50 tracking-widest">{branch.location || 'Retail Hub'}</span>
+                                                                    </div>
+                                                                    {isSelected ? (
+                                                                        <CheckCircle2 className="w-4 h-4 text-primary" />
+                                                                    ) : (
+                                                                        <div className="size-4 rounded-full border border-border-subtle" />
+                                                                    )}
+                                                                </button>
+                                                            );
+                                                        });
+                                                })()}
                                             </div>
                                             {formData.branchIds.length === 0 && (
                                                 <p className="text-[8px] text-red-500 font-bold uppercase tracking-widest ml-1 animate-pulse">
@@ -1007,7 +1050,7 @@ export default function Inventory() {
                                                         <h4 className="text-[10px] font-black uppercase tracking-widest text-text-main">Branch Specific Operations</h4>
                                                     </div>
 
-                                                    {formData.branchIds.map(bId => {
+                                                    {Array.from(new Set(formData.branchIds)).filter(Boolean).map(bId => {
                                                         const b = branches.find(branch => branch.id === bId);
                                                         const override = formData.branchOverrides[bId] || {};
 

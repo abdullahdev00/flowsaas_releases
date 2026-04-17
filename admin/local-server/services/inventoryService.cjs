@@ -10,44 +10,78 @@ const InventoryService = {
      */
     async bulkSyncMenu(items) {
         try {
-            console.log(`📦 Bulk Syncing ${items.length} items to PouchDB...`);
+            console.log(`📦 Smart Syncing ${items.length} items to PouchDB...`);
             
-            const typesToSync = [...new Set(items.map(i => i.type).filter(Boolean))];
             const incomingIds = items.map(i => i.id).filter(Boolean);
             
-            // 1. Identification: Find items that either:
-            // - Have the same type OR
-            // - Have an ID that matches an incoming item (to prevent conflicts if type was previously missing)
+            // 1. Fetch existing items to check sync status and get _revs
             const findResult = await db.inventory.find({
-                selector: {
-                    $or: [
-                        { type: { $in: typesToSync } },
-                        { _id: { $in: incomingIds } }
-                    ]
-                }
+                selector: { _id: { $in: incomingIds } }
             });
+            const existingMap = new Map(findResult.docs.map(d => [d._id, d]));
             
-            const deleteDocs = findResult.docs.map(doc => ({
-                _id: doc._id,
-                _rev: doc._rev,
-                _deleted: true
-            }));
-            
-            if (deleteDocs.length > 0) {
-                await db.inventory.bulkDocs(deleteDocs);
+            // 2. Prepare final docs list
+            const finalDocs = items.map(item => {
+                const existing = existingMap.get(item.id);
+                
+                // If local item is unsynced, PRESERVE it (do not overwrite with cloud data)
+                if (existing && existing.syncedToCloud === false) {
+                    return null; 
+                }
+
+                // Prepare the doc for PouchDB
+                return {
+                    ...item,
+                    _id: item.id,
+                    _rev: existing?._rev, 
+                    syncedToCloud: true,
+                    // If it's a menu item, preserve its type. Otherwise, detect inventory intent.
+                    type: item.type || (item.unit || item.quantity !== undefined || item.minStock !== undefined ? 'inventory' : undefined)
+                };
+            }).filter(Boolean);
+
+            if (finalDocs.length > 0) {
+                const result = await db.inventory.bulkDocs(finalDocs);
+                console.log(`✅ Inventory Sync: Updated ${finalDocs.length} items. Total incoming: ${items.length}`);
+                return result;
             }
+            
+            return { success: true, message: 'No updates needed' };
+        } catch (err) {
+            console.error('Inventory Smart Sync Error:', err);
+            throw err;
+        }
+    },
 
-            // 2. Insert new items
-            const newDocs = items.map(item => ({
-                _id: item.id || `item_${Math.random().toString(36).substr(2, 9)}`,
-                ...item
+    /**
+     * Bulk Sync History from Firebase
+     * Incremental sync for history logs
+     */
+    async bulkSyncHistory(logs) {
+        try {
+            console.log(`📜 Syncing ${logs.length} history logs to PouchDB...`);
+            
+            const docs = logs.map(log => ({
+                ...log,
+                _id: log.id,
+                syncedToCloud: true 
             }));
 
-            const result = await db.inventory.bulkDocs(newDocs);
-            console.log('✅ Menu Sync Complete');
+            const ids = docs.map(d => d._id);
+            const existing = await db.inventory_history.find({
+                selector: { _id: { $in: ids } }
+            });
+            const revMap = new Map(existing.docs.map(d => [d._id, d._rev]));
+            
+            const finalDocs = docs.map(d => ({
+                ...d,
+                _rev: revMap.get(d._id)
+            }));
+
+            const result = await db.inventory_history.bulkDocs(finalDocs);
             return result;
         } catch (err) {
-            console.error('Inventory Sync Error:', err);
+            console.error('Inventory History bulk sync error:', err);
             throw err;
         }
     },
@@ -58,12 +92,101 @@ const InventoryService = {
     async getInventory() {
         try {
             const result = await db.inventory.allDocs({ include_docs: true });
-            // Manually filter by type to avoid complex query/index dependency during transition
-            return result.rows
+            const inventory = result.rows
                 .map(row => row.doc)
-                .filter(doc => doc.type === 'inventory');
+                .filter(doc => {
+                    if (!doc.name) return false;
+                    
+                    const isInventory = doc.type === 'inventory';
+                    const isTrackedProduct = (doc.type === 'product' && doc.inventoryConfig);
+                    const hasInventoryFields = (doc.unit || doc.minStock !== undefined || doc.quantity !== undefined);
+                    const isRestrictedType = ['category', 'deal'].includes(doc.type);
+
+                    return isInventory || isTrackedProduct || (hasInventoryFields && !isRestrictedType);
+                });
+            
+            if (inventory.length === 0 && result.rows.length > 0) {
+                console.warn(`⚠️ getInventory: Filtered out ALL ${result.rows.length} documents. Check type/fields.`);
+            }
+            
+            return inventory;
         } catch (err) {
             console.error('Fetch Inventory Error:', err);
+            throw err;
+        }
+    },
+
+    /**
+     * Save/Create a new Inventory Item
+     */
+    async saveInventoryItem(itemData) {
+        try {
+            const timestamp = new Date().toISOString();
+            const id = itemData.id || `item_${Math.random().toString(36).substr(2, 9)}`;
+            const doc = {
+                _id: id,
+                ...itemData,
+                id: id, // Ensure ID is consistent
+                updatedAt: timestamp,
+                type: itemData.type || 'inventory'
+            };
+            
+            const result = await db.inventory.put(doc);
+            
+            // Add to sync queue
+            const OrderService = require('./orderService.cjs');
+            await OrderService.addToSyncQueue(id, 'inventory');
+            
+            return { success: true, id, rev: result.rev };
+        } catch (err) {
+            console.error('Save Inventory Item Error:', err);
+            throw err;
+        }
+    },
+
+    /**
+     * Update an existing Inventory Item
+     */
+    async updateInventoryItem(id, itemData) {
+        try {
+            const current = await db.inventory.get(id);
+            const timestamp = new Date().toISOString();
+            
+            const updated = {
+                ...current,
+                ...itemData,
+                _id: id,
+                updatedAt: timestamp
+            };
+            
+            const result = await db.inventory.put(updated);
+            
+            // Add to sync queue
+            const OrderService = require('./orderService.cjs');
+            await OrderService.addToSyncQueue(id, 'inventory');
+            
+            return { success: true, id, rev: result.rev };
+        } catch (err) {
+            console.error('Update Inventory Item Error:', err);
+            throw err;
+        }
+    },
+
+    /**
+     * Delete an Inventory Item
+     */
+    async deleteInventoryItem(id) {
+        try {
+            const current = await db.inventory.get(id);
+            const result = await db.inventory.remove(current);
+            
+            // For deletion, we might need a special sync queue entry or just let it be
+            // In a simple system, we just mark as deleted in sync queue if supported
+            // Or handle it during cloud reconcile.
+            
+            return { success: true, id };
+        } catch (err) {
+            console.error('Delete Inventory Item Error:', err);
             throw err;
         }
     },
@@ -124,14 +247,9 @@ const InventoryService = {
 
                     if (config.mode === 'stock' || config.mode === 'ready') {
                         let targetDocId = productId;
-                        let isProductUpdate = true;
+                        if (config.mode === 'ready' && config.readyItemId) targetDocId = config.readyItemId;
 
-                        if (config.mode === 'ready' && config.readyItemId) {
-                            targetDocId = config.readyItemId;
-                            isProductUpdate = false;
-                        }
-
-                        // Get or initialize update object
+                        console.log(`[InventoryDebug] Direct deduction: ${targetDocId} (-${delta})`);
                         if (!inventoryUpdates.has(targetDocId)) {
                             const doc = await db.inventory.get(targetDocId).catch(() => null);
                             if (doc) inventoryUpdates.set(targetDocId, { doc, qtyChange: 0, stockOutChange: 0 });
@@ -143,15 +261,25 @@ const InventoryService = {
                             update.stockOutChange += delta;
                         }
                     } else if (config.mode === 'recipe' && config.recipe) {
+                        console.log(`[InventoryDebug] Recipe deduction for ${productId} (Variant: ${variantId}) x ${delta}`);
+                        
+                        // Group identical ingredients to prevent double-processing of duplicates in config
+                        const groupedRecipe = new Map();
                         for (const ing of config.recipe) {
-                            const ingId = ing.ingredientId;
+                            const currentQty = groupedRecipe.get(ing.ingredientId) || 0;
+                            groupedRecipe.set(ing.ingredientId, currentQty + Number(ing.quantity));
+                        }
+
+                        for (const [ingId, totalQty] of groupedRecipe.entries()) {
+                            const deduction = totalQty * delta;
+                            console.log(`[InventoryDebug]   -> Ingredient: ${ingId} (-${deduction}) [Aggregated]`);
+                            
                             if (!inventoryUpdates.has(ingId)) {
                                 const doc = await db.inventory.get(ingId).catch(() => null);
                                 if (doc) inventoryUpdates.set(ingId, { doc, qtyChange: 0, stockOutChange: 0 });
                             }
                             const update = inventoryUpdates.get(ingId);
                             if (update) {
-                                const deduction = Number(ing.quantity) * delta;
                                 update.qtyChange -= deduction;
                                 update.stockOutChange += deduction;
                             }
@@ -168,11 +296,13 @@ const InventoryService = {
                 if (delta <= 0) continue;
 
                 // Main Item
+                console.log(`[InventoryDebug] Processing main item: ${item.name || item.id} (Quantity: ${delta})`);
                 await applyDeduction(item.id, item.variantId || item.selectedVariant?.id, delta);
 
-                // Sub Items (Bundles)
+                // Sub Items (Bundles / Add-ons)
                 if (item.subItems && Array.isArray(item.subItems)) {
                     for (const si of item.subItems) {
+                        console.log(`[InventoryDebug] Processing sub-item: ${si.name || si.id} (Quantity: ${si.quantity || 1}) for main item: ${item.name || item.id}`);
                         await applyDeduction(si.id, si.variantId || si.selectedVariant?.id, (si.quantity || 1) * delta);
                     }
                 }
@@ -214,12 +344,14 @@ const InventoryService = {
                     type: 'order_deduct',
                     items: logItems,
                     timestamp,
+                    businessDate: order.businessDate || null,
                     branchId: order.branchId || 'global',
                     orderId: order.id,
                     orderNumber: order.orderNumber,
                     notes: `Local Order #${order.orderNumber} deduction`
                 };
                 await db.inventory_history.put(historyLog);
+                console.log(`[InventoryHistory] Created order log: ${historyLog._id} for businessDate: ${historyLog.businessDate}`);
 
                 // Update Sync Queue for the history log
                 const OrderService = require('./orderService.cjs');
@@ -289,15 +421,20 @@ const InventoryService = {
                             update.stockOutChange -= delta;
                         }
                     } else if (config.mode === 'recipe' && config.recipe) {
+                        const groupedRecipe = new Map();
                         for (const ing of config.recipe) {
-                            const ingId = ing.ingredientId;
+                            const currentQty = groupedRecipe.get(ing.ingredientId) || 0;
+                            groupedRecipe.set(ing.ingredientId, currentQty + Number(ing.quantity));
+                        }
+
+                        for (const [ingId, totalQty] of groupedRecipe.entries()) {
                             if (!inventoryUpdates.has(ingId)) {
                                 const doc = await db.inventory.get(ingId).catch(() => null);
                                 if (doc) inventoryUpdates.set(ingId, { doc, qtyChange: 0, stockOutChange: 0 });
                             }
                             const update = inventoryUpdates.get(ingId);
                             if (update) {
-                                const revertVal = Number(ing.quantity) * delta;
+                                const revertVal = totalQty * delta;
                                 update.qtyChange += revertVal;
                                 update.stockOutChange -= revertVal;
                             }
@@ -347,12 +484,14 @@ const InventoryService = {
                     type: 'correction',
                     items: logItems,
                     timestamp,
+                    businessDate: order.businessDate || null,
                     branchId: order.branchId || 'global',
                     orderId: order.id,
                     orderNumber: order.orderNumber,
                     notes: `Order #${order.orderNumber} REVERTED locally`
                 };
                 await db.inventory_history.put(historyLog);
+                console.log(`[InventoryHistory] Created revert log: ${historyLog._id} for businessDate: ${historyLog.businessDate}`);
                 const OrderService = require('./orderService.cjs');
                 await OrderService.addToSyncQueue(historyLog._id, 'inventory_history');
             }
@@ -365,6 +504,95 @@ const InventoryService = {
             return { success: true, count: logItems.length };
         } catch (err) {
             console.error('Local Inventory Revert Error:', err);
+            throw err;
+        }
+    },
+    
+    /**
+     * Get Local Inventory History
+     * Optimized fetch-and-filter strategy for PouchDB stability.
+     */
+    async getInventoryHistory(date, limitCount, branchId) {
+        try {
+            console.log(`[InventoryHistory] Fetching history: date=${date}, limit=${limitCount}, branchId=${branchId}`);
+            
+            let docs = [];
+            
+            // Phase 1: Selective Fetching
+            if (date) {
+                // Try businessDate index first
+                try {
+                    const result = await db.inventory_history.find({
+                        selector: { businessDate: date },
+                        limit: 1000
+                    });
+                    docs = result.docs;
+                } catch (e) { console.warn("[InventoryHistory] businessDate index failed", e.message); }
+
+                // If no docs, try timestamp range
+                if (docs.length === 0) {
+                    try {
+                        const result = await db.inventory_history.find({
+                            selector: {
+                                timestamp: {
+                                    $gte: `${date}T00:00:00.000Z`,
+                                    $lte: `${date}T23:59:59.999Z`
+                                }
+                            },
+                            limit: 1000
+                        });
+                        docs = result.docs;
+                    } catch (e) { console.warn("[InventoryHistory] timestamp range failed", e.message); }
+                }
+            } else {
+                // Fetch latest
+                try {
+                    const result = await db.inventory_history.find({
+                        selector: { timestamp: { $exists: true } },
+                        sort: [{ timestamp: 'desc' }],
+                        limit: 500
+                    });
+                    docs = result.docs;
+                } catch (e) { console.warn("[InventoryHistory] latest fetch failed", e.message); }
+            }
+
+            // Phase 2: Emergency Fallback
+            if (docs.length === 0) {
+                console.log("[InventoryHistory] Running allDocs fallback...");
+                const all = await db.inventory_history.allDocs({ 
+                    include_docs: true, 
+                    limit: 500, 
+                    descending: true 
+                });
+                docs = all.rows.map(r => r.doc).filter(d => d.timestamp);
+            }
+
+            // Phase 3: Reliable Manual Filtering
+            let filtered = docs.filter(d => {
+                // Date match (businessDate OR timestamp prefix)
+                const dateMatches = !date || (d.businessDate === date || (d.timestamp && d.timestamp.startsWith(date)));
+                
+                // Branch match (target OR global OR null)
+                const branchMatches = !branchId || branchId === 'all' || 
+                                     d.branchId === branchId || 
+                                     d.branchId === 'global' || 
+                                     d.branchId === 'all' || 
+                                     !d.branchId;
+                
+                return dateMatches && branchMatches;
+            });
+
+            // Phase 4: Sorting & Trimming
+            filtered.sort((a, b) => (b.timestamp || '').localeCompare(a.timestamp || ''));
+            
+            if (limitCount && limitCount !== 'all') {
+                filtered = filtered.slice(0, parseInt(limitCount));
+            }
+
+            console.log(`[InventoryHistory] Returning ${filtered.length} records`);
+            return filtered;
+        } catch (err) {
+            console.error('Fetch Inventory History Critical Error:', err);
             throw err;
         }
     }

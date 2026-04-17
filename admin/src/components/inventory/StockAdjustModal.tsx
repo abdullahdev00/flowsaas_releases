@@ -47,6 +47,12 @@ export default function StockAdjustModal({ isOpen, onClose, item, activeBranchId
             const delta = type === 'add' ? adjustedQuantity : -adjustedQuantity;
             const newQuantity = (item.quantity || 0) + delta;
 
+            // Prepare Log Type
+            let transactionType = type as any;
+            if (tag !== 'standard') {
+                transactionType = tag;
+            }
+
             if (isLocalFirst && isServerOnline) {
                 const res = await fetch(`http://${localServerIp}:3001/api/inventory/adjust`, {
                     method: 'POST',
@@ -54,8 +60,8 @@ export default function StockAdjustModal({ isOpen, onClose, item, activeBranchId
                     body: JSON.stringify({
                         itemId: item.id,
                         delta,
-                        type,
-                        notes,
+                        type: transactionType,
+                        notes: notes || (tag === 'expiry_cleanup' ? 'Expiry Cleanup' : tag === 'correction' ? 'Stock Correction' : 'Manual Stock Adjustment'),
                         userId: userName || 'Admin',
                         userName: userName || 'Admin',
                         branchId: activeBranchId || 'all',
@@ -81,13 +87,7 @@ export default function StockAdjustModal({ isOpen, onClose, item, activeBranchId
 
             await batch.commit();
 
-            // Prepare Log Type
-            let transactionType = type as any;
-            if (tag !== 'standard') {
-                transactionType = tag;
-            }
-
-            // Log Transaction
+            // Log Transaction (Reusing existing transactionType)
             await logInventoryTransaction({
                 itemId: item.id,
                 itemName: item.name,

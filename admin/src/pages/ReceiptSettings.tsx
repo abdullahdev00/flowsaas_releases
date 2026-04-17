@@ -274,7 +274,8 @@ export default function ReceiptSettings() {
     };
 
     const effectiveSettings = {
-        ...localSettings.types[activeTab],
+        ...localSettings, // Pass full structure
+        ...localSettings.types[activeTab], // Flatten current tab flags at root
         printWidth: '80mm' as const,
         receiptDesign: localSettings.receiptDesign,
         footerMessage: localSettings.types[activeTab].footerMessage || localSettings.common.footerMessage,

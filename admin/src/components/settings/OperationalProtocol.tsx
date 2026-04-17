@@ -1,5 +1,5 @@
 import React from 'react';
-import { ShieldCheck, UtensilsCrossed, UserCheck } from 'lucide-react';
+import { ShieldCheck, UtensilsCrossed, UserCheck, LayoutGrid } from 'lucide-react';
 
 interface OperationalProtocolProps {
     settings: any;
@@ -126,6 +126,33 @@ const OperationalProtocol: React.FC<OperationalProtocolProps> = ({ settings, set
                         <p className="text-[9px] text-primary/60 font-black uppercase tracking-widest text-center leading-relaxed">
                             Note: If enabled, all staff-placed orders will require approval in the Order Log before hitting the kitchen.
                         </p>
+                    </div>
+
+                    {/* Default Status Selection */}
+                    <div className="space-y-3 pt-4 border-t border-border-subtle/50">
+                        <div className="flex flex-col gap-2">
+                            <span className="text-[10px] font-black text-text-muted uppercase tracking-widest block">Default New Order Status</span>
+                            <div className="relative group/status">
+                                <select
+                                    value={settings.defaultOrderStatus || 'pending'}
+                                    onChange={(e) => setSettings({ ...settings, defaultOrderStatus: e.target.value })}
+                                    className="w-full bg-surface-lighter border border-border-subtle text-text-main text-[10px] font-black uppercase tracking-widest rounded-xl py-3 px-4 outline-none focus:border-primary/50 focus:ring-4 focus:ring-primary/10 transition-all cursor-pointer appearance-none"
+                                >
+                                    <option value="pending">Pending</option>
+                                    <option value="verifying">Verifying</option>
+                                    <option value="cooking">Cooking</option>
+                                    <option value="ready">Ready</option>
+                                    <option value="out_for_delivery">Out for Delivery</option>
+                                    <option value="on_hold">On Hold</option>
+                                    <option value="waiting_payment">Waiting Payment</option>
+                                    <option value="completed">Completed</option>
+                                </select>
+                                <div className="absolute right-4 top-1/2 -translate-y-1/2 pointer-events-none text-text-muted group-hover/status:text-primary transition-colors">
+                                    <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><path d="m6 9 6 6 6-6"/></svg>
+                                </div>
+                            </div>
+                            <p className="text-[8px] text-text-muted font-medium italic">Initial status assigned to orders from the Order Taker page.</p>
+                        </div>
                     </div>
                 </div>
             </div>

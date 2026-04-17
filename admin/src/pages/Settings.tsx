@@ -109,6 +109,7 @@ interface RestaurantSettings {
         counter: boolean;
         staff: boolean;
     };
+    defaultOrderStatus: string;
     promoAttemptsLimit: number;
 
     // VIP Protocol
@@ -179,6 +180,7 @@ const INITIAL_SETTINGS: RestaurantSettings = {
         counter: true,
         staff: false
     },
+    defaultOrderStatus: 'pending',
     promoAttemptsLimit: 5,
     vipThresholdSpend: 5000,
     vipThresholdOrders: 10,
@@ -307,9 +309,19 @@ function BranchCounterCard({ branch, isActive, onReset, isSelectedView }: { bran
             isActive || isSelectedView ? 'bg-primary/5 border-primary/30 shadow-lg shadow-primary/5' : 'bg-surface-light border-border-subtle'
         }`}>
             <div className="flex items-center justify-between">
-                <span className="text-[10px] font-black text-text-muted uppercase tracking-widest truncate max-w-[120px]">
-                    {branch.name}
-                </span>
+                <div className="flex flex-col gap-0.5">
+                    <span className="text-[10px] font-black text-text-main uppercase tracking-widest truncate max-w-[120px]">
+                        {branch.name}
+                    </span>
+                    {branch.businessDate && (
+                        <div className="flex items-center gap-1 opacity-60">
+                            <Calendar size={8} className="text-primary" />
+                            <span className="text-[8px] font-bold text-text-muted uppercase tracking-tighter">
+                                {branch.businessDate}
+                            </span>
+                        </div>
+                    )}
+                </div>
                 <div className="flex items-center gap-2">
                     {isServerOnline && (
                         <button
@@ -581,29 +593,37 @@ export default function Settings() {
         setIsResetting(true);
         try {
             const targetBranchId = branchId || activeBranchId;
-            const isGlobal = !targetBranchId || targetBranchId === 'all';
+            const isAllBranches = targetBranchId === 'all';
             
-            // 1. Reset Firebase Counter
-            const counterPath = isGlobal 
-                ? ['settings', 'counters'] 
-                : ['branch_counters', targetBranchId!];
-            
-            const counterRef = doc(db, counterPath[0], counterPath[1]);
+            // 1. Determine targets
+            const targetIds = isAllBranches 
+                ? ['all', ...branches.map(b => b.id)]
+                : [targetBranchId || 'all'];
 
             const nowIso = new Date().toISOString();
-            await setDoc(counterRef, { 
-                lastOrderNumber: 0, 
-                lastResetAt: serverTimestamp(),
-                localSessionStartDate: nowIso,
-                updatedAt: serverTimestamp()
-            }, { merge: true });
 
-            if (isGlobal || targetBranchId === activeBranchId) {
-                setCurrentCounter(0);
+            // 2. Reset Firebase Counters
+            for (const id of targetIds) {
+                const isGlobal = id === 'all';
+                const counterPath = isGlobal 
+                    ? ['settings', 'counters'] 
+                    : ['branch_counters', id];
+                
+                const counterRef = doc(db, counterPath[0], counterPath[1]);
+                await setDoc(counterRef, { 
+                    lastOrderNumber: 0, 
+                    lastResetAt: serverTimestamp(),
+                    localSessionStartDate: nowIso,
+                    updatedAt: serverTimestamp()
+                }, { merge: true });
+
+                if (id === activeBranchId || (isAllBranches && id === 'all')) {
+                    setCurrentCounter(0);
+                }
             }
 
-            // 2. Reset Local Server Counter (if online and matches branch)
-            // We only reset local server if it's the one we are currently connected to
+            // 3. Reset Local Server Counter (if online and matches or in global mode)
+            // We only reset the current connected local server
             const { localServerIp, isServerOnline } = useLocalServerStore.getState();
             if (isServerOnline && localServerIp) {
                 try {
@@ -617,12 +637,14 @@ export default function Settings() {
                 }
             }
 
-            // 3. Reset LocalStorage fallback counters
-            const localKey = `pos_local_counter_${targetBranchId || 'default'}`;
-            localStorage.setItem(localKey, '0');
-            if (isGlobal) localStorage.setItem('pos_local_counter', '0');
+            // 4. Reset LocalStorage fallback counters
+            for (const id of targetIds) {
+                const localKey = `pos_local_counter_${id || 'default'}`;
+                localStorage.setItem(localKey, '0');
+                if (id === 'all') localStorage.setItem('pos_local_counter', '0');
+            }
 
-            setMessage(`${branchName || 'Order sequence'} has been reset successfully!`);
+            setMessage(`${isAllBranches ? 'All branches counters' : (branchName || 'Order sequence')} have been reset successfully!`);
             setTimeout(() => setMessage(''), 3000);
             setShowCounterResetConfirm(false);
         } catch (err: any) {
@@ -813,7 +835,8 @@ export default function Settings() {
 
         setIsResetting(true);
         const activeDate = settings.businessDate; // The current session date we are reporting on
-        setMessage(`Generating report for ${activeDate} and switching session to ${targetNextDate}...`);
+        const isAllBranches = activeBranchId === 'all';
+        setMessage(`Generating reports for ${activeDate} and switching session to ${targetNextDate}...`);
 
         try {
             // 1. Generate Report for the ACTIVE date first (Closing the day)
@@ -824,7 +847,16 @@ export default function Settings() {
             const end = new Date(activeDate);
             end.setHours(23, 59, 59, 999);
 
-            await recalculateAnalyticsForRange(start, end, activeDate, true, activeBranchId || 'all');
+            // Determine report targets
+            const targetBranchIds = isAllBranches 
+                ? ['all', ...branches.map(b => b.id)]
+                : [activeBranchId || 'all'];
+
+            for (const id of targetBranchIds) {
+                const bName = id === 'all' ? 'Global' : branches.find(b => b.id === id)?.name || id;
+                setMessage(`Generating report for ${bName} (${activeDate})...`);
+                await recalculateAnalyticsForRange(start, end, activeDate, true, id);
+            }
 
             // 2. Now Update system to the Target (Next) date
             const updatedSettings = {
@@ -834,8 +866,25 @@ export default function Settings() {
             };
             setSettings(updatedSettings);
 
-            // 3. Save to Firestore (Branch Specific or Global)
-            if (activeBranchId && activeBranchId !== 'all') {
+            // 3. Save to Firestore
+            if (isAllBranches) {
+                // Update Global
+                await setDoc(doc(db, 'settings', 'restaurant'), {
+                    businessDate: targetNextDate,
+                    updatedAt: serverTimestamp()
+                }, { merge: true });
+
+                // Update All Branches
+                for (const b of branches) {
+                    await setDoc(doc(db, 'branches', b.id), { 
+                        businessDate: targetNextDate,
+                        updatedAt: serverTimestamp()
+                    }, { merge: true });
+                }
+                
+                // Update local branches list
+                setBranches(prev => prev.map(b => ({ ...b, businessDate: targetNextDate })));
+            } else if (activeBranchId) {
                 const branchRef = doc(db, 'branches', activeBranchId);
                 await setDoc(branchRef, { 
                     businessDate: targetNextDate,
@@ -850,8 +899,32 @@ export default function Settings() {
                     updatedAt: serverTimestamp()
                 }, { merge: true });
             }
+            
+            // 4. Reset Counters (Linked to Day End)
+            // As per operational protocol, switching the business date usually implies a counter reset
+            setMessage(`Resetting counters for ${isAllBranches ? 'All Branches' : (activeBranchName || 'Global')}...`);
+            const nowIso = new Date().toISOString();
+            for (const id of targetBranchIds) {
+                const isGlobal = id === 'all';
+                const counterPath = isGlobal 
+                    ? ['settings', 'counters'] 
+                    : ['branch_counters', id];
+                
+                const counterRef = doc(db, counterPath[0], counterPath[1]);
+                await setDoc(counterRef, { 
+                    lastOrderNumber: 0, 
+                    lastResetAt: serverTimestamp(),
+                    localSessionStartDate: nowIso,
+                    updatedAt: serverTimestamp()
+                }, { merge: true });
 
-            // 4. Sync local storage
+                // Update local fallback
+                localStorage.setItem(`pos_local_counter_${id || 'default'}`, '0');
+                if (id === 'all') localStorage.setItem('pos_local_counter', '0');
+            }
+            setCurrentCounter(0);
+
+            // 5. Sync local storage for settings
             localStorage.setItem(SETTINGS_LS_KEY, JSON.stringify(updatedSettings));
 
             setMessage(`✅ Day ${activeDate} Closed. Next Session: ${targetNextDate}.`);
@@ -879,7 +952,16 @@ export default function Settings() {
             const end = new Date(activeDate);
             end.setHours(23, 59, 59, 999);
 
-            await recalculateAnalyticsForRange(start, end, activeDate, true, activeBranchId || 'all');
+            const isAllBranches = activeBranchId === 'all';
+            const targetBranchIds = isAllBranches 
+                ? ['all', ...branches.map(b => b.id)]
+                : [activeBranchId || 'all'];
+
+            for (const id of targetBranchIds) {
+                const bName = id === 'all' ? 'Global' : branches.find(b => b.id === id)?.name || id;
+                setMessage(`Updating shift report for ${bName} (${activeDate})...`);
+                await recalculateAnalyticsForRange(start, end, activeDate, true, id);
+            }
 
             setMessage(`✅ Success: Report for ${activeDate} has been updated.`);
             setTimeout(() => setMessage(''), 5000);
@@ -1911,7 +1993,15 @@ export default function Settings() {
                             {/* Special Global Entry */}
                             <div className="p-4 bg-surface-light rounded-2xl border border-border-subtle flex flex-col gap-3">
                                 <div className="flex items-center justify-between">
-                                    <span className="text-[10px] font-black text-text-muted uppercase tracking-widest">Global Sequence</span>
+                                    <div className="flex flex-col gap-0.5">
+                                        <span className="text-[10px] font-black text-text-main uppercase tracking-widest">Global Sequence</span>
+                                        <div className="flex items-center gap-1 opacity-60">
+                                            <Calendar size={8} className="text-primary" />
+                                            <span className="text-[8px] font-bold text-text-muted uppercase tracking-tighter">
+                                                {settings.businessDate}
+                                            </span>
+                                        </div>
+                                    </div>
                                     <div className="size-2 rounded-full bg-primary animate-pulse shadow-[0_0_10px_rgba(var(--color-primary),0.5)]"></div>
                                 </div>
                                 <div className="flex items-end justify-between">
@@ -2016,7 +2106,7 @@ export default function Settings() {
                     onGenerateOnly={handleGenerateReportOnly}
                     currentDate={settings.businessDate}
                     branchId={activeBranchId && activeBranchId !== 'all' ? activeBranchId : undefined}
-                    branchName={selectedBranch ? selectedBranch.name : 'Global'}
+                    branchName={activeBranchId === 'all' ? 'All Branches' : (selectedBranch ? selectedBranch.name : 'Global')}
                 />
             </div>
 
@@ -2207,7 +2297,7 @@ export default function Settings() {
                 onConfirm={() => handleResetCounterFor()}
                 isLoading={isResetting}
                 currentCount={currentCounter}
-                branchName={selectedBranch?.name || 'Global'}
+                branchName={activeBranchId === 'all' ? 'All Branches' : (selectedBranch?.name || 'Global')}
             />
         </div>
     );

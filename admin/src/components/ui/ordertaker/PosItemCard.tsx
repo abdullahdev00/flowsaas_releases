@@ -7,7 +7,7 @@ interface PosItemCardProps {
     item: MenuItem;
     addToCart: (item: MenuItem) => void;
     viewMode: 'grid' | 'list';
-    cardDesign?: 'classic' | 'modern' | 'compact';
+    cardDesign?: 'classic' | 'modern' | 'compact' | 'text';
 }
 
 const isUrdu = (text: string) => {
@@ -80,7 +80,7 @@ const PosItemCard: FC<PosItemCardProps> = memo(({ item, addToCart, viewMode, car
         <button
             onClick={handleClick}
             disabled={item.isAvailable === false}
-            className={`group relative bg-surface-light rounded-lg lg:rounded-2xl border border-border-subtle overflow-hidden transition-all text-left w-full cursor-pointer flex flex-col ${cardDesign === 'compact' ? 'h-auto min-h-[50px] lg:min-h-[64px]' : 'aspect-[4/3.3]'} ${item.isAvailable === false ? 'opacity-40 grayscale pointer-events-none' : 'hover:border-primary/50 hover:shadow-xl hover:shadow-primary/5'}`}
+            className={`group relative bg-surface-light rounded-lg lg:rounded-2xl border border-border-subtle overflow-hidden transition-all text-left w-full cursor-pointer flex flex-col ${cardDesign === 'compact' || cardDesign === 'text' ? 'h-auto min-h-[50px] lg:min-h-[64px]' : 'aspect-[4/3.3]'} ${item.isAvailable === false ? 'opacity-40 grayscale pointer-events-none' : 'hover:border-primary/50 hover:shadow-xl hover:shadow-primary/5'}`}
         >
             {cardDesign === 'compact' ? (
                 <div className="flex items-center gap-2 p-1.5 h-full w-full">
@@ -104,6 +104,23 @@ const PosItemCard: FC<PosItemCardProps> = memo(({ item, addToCart, viewMode, car
                                 <span className="text-[7px] lg:text-[8px] text-primary uppercase tracking-widest italic">Customizable</span>
                             ) : item.variants && item.variants.length > 0 ? (
                                 <span className="text-[7px] lg:text-[8px] text-text-muted uppercase tracking-widest italic">Options</span>
+                            ) : (
+                                `${item.price.toFixed(0)}`
+                            )}
+                        </p>
+                    </div>
+                </div>
+            ) : cardDesign === 'text' ? (
+                <div className="flex flex-col justify-center px-2 py-1.5 h-full w-full">
+                    <div className={`w-full ${isUrduTitle ? 'text-right' : 'text-left'}`} dir={isUrduTitle ? 'rtl' : 'ltr'}>
+                        <h4 className={`text-text-main font-black line-clamp-2 uppercase tracking-tight ${isUrduTitle ? 'text-xs lg:text-sm leading-relaxed' : 'text-[9px] lg:text-[11px] leading-tight'}`}>
+                            {item.title}
+                        </h4>
+                        <p className="text-text-main/80 font-black text-[8.5px] lg:text-[10px] mt-0.5">
+                            {item.isCustomizable ? (
+                                <span className="text-[7.5px] lg:text-[9px] text-primary uppercase tracking-widest italic">Customizable</span>
+                            ) : item.variants && item.variants.length > 0 ? (
+                                <span className="text-[7.5px] lg:text-[9px] text-text-muted uppercase tracking-widest italic">Options</span>
                             ) : (
                                 `${item.price.toFixed(0)}`
                             )}
