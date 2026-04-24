@@ -1,3 +1,4 @@
+import { useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { fetchProducts } from '../lib/api/products';
 import { useBranchStore } from '../store/useBranchStore';
@@ -15,29 +16,31 @@ export const useMenu = () => {
     });
 
     // Apply branch overrides reactively
-    const processedData = queryResult.data?.map(item => {
-        if (!branchId || !item.branchOverrides?.[branchId]) {
-            return item;
-        }
+    const processedData = useMemo(() => {
+        return queryResult.data?.map(item => {
+            if (!branchId || !item.branchOverrides?.[branchId]) {
+                return item;
+            }
 
-        const overrides = item.branchOverrides[branchId];
-        return {
-            ...item,
-            price: overrides.price ?? item.price,
-            costPrice: overrides.costPrice ?? item.costPrice,
-            isAvailable: overrides.isAvailable ?? item.isAvailable,
-            variants: item.variants?.map(variant => {
-                const vOverrides = variant.branchOverrides?.[branchId];
-                if (!vOverrides) return variant;
-                return {
-                    ...variant,
-                    price: vOverrides.price ?? variant.price,
-                    costPrice: vOverrides.costPrice ?? variant.costPrice,
-                    isAvailable: vOverrides.isAvailable ?? variant.isAvailable
-                };
-            })
-        };
-    });
+            const overrides = item.branchOverrides[branchId];
+            return {
+                ...item,
+                price: overrides.price ?? item.price,
+                costPrice: overrides.costPrice ?? item.costPrice,
+                isAvailable: overrides.isAvailable ?? item.isAvailable,
+                variants: item.variants?.map(variant => {
+                    const vOverrides = variant.branchOverrides?.[branchId];
+                    if (!vOverrides) return variant;
+                    return {
+                        ...variant,
+                        price: vOverrides.price ?? variant.price,
+                        costPrice: vOverrides.costPrice ?? variant.costPrice,
+                        isAvailable: vOverrides.isAvailable ?? variant.isAvailable
+                    };
+                })
+            };
+        });
+    }, [queryResult.data, branchId]);
 
     return {
         ...queryResult,

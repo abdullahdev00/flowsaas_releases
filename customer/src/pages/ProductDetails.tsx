@@ -69,14 +69,20 @@ export default function ProductDetails() {
             // Find in products
             const foundProduct = products.find(p => p.title.toLowerCase().replace(/\s+/g, '-') === productSlug);
             if (foundProduct) {
-                setActiveItem({ ...foundProduct, isDeal: false });
+                setActiveItem(prev => {
+                    if (prev && prev.id === foundProduct.id && prev.isDeal === false) return prev;
+                    return { ...foundProduct, isDeal: false };
+                });
                 return;
             }
 
             // Find in deals
             const foundDeal = deals.find(d => d.title.toLowerCase().replace(/\s+/g, '-') === productSlug);
             if (foundDeal) {
-                setActiveItem({ ...foundDeal, isDeal: true, isAvailable: foundDeal.isActive });
+                setActiveItem(prev => {
+                    if (prev && prev.id === foundDeal.id && prev.isDeal === true) return prev;
+                    return { ...foundDeal, isDeal: true, isAvailable: foundDeal.isActive };
+                });
                 return;
             }
 

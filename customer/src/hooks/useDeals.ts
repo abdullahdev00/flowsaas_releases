@@ -1,3 +1,4 @@
+import { useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { fetchActiveDeals } from '../lib/api/deals';
 import { useBranchStore } from '../store/useBranchStore';
@@ -13,18 +14,20 @@ export const useDeals = () => {
     });
 
     // Apply branch overrides reactively
-    const processedData = queryResult.data?.map(deal => {
-        if (!branchId || !deal.branchOverrides?.[branchId]) {
-            return deal;
-        }
+    const processedData = useMemo(() => {
+        return queryResult.data?.map(deal => {
+            if (!branchId || !deal.branchOverrides?.[branchId]) {
+                return deal;
+            }
 
-        const overrides = deal.branchOverrides[branchId];
-        return {
-            ...deal,
-            price: overrides.price ?? deal.price,
-            isAvailable: overrides.isAvailable ?? deal.isActive // Note: deals use isActive in some places, isAvailable in others.
-        };
-    });
+            const overrides = deal.branchOverrides[branchId];
+            return {
+                ...deal,
+                price: overrides.price ?? deal.price,
+                isAvailable: overrides.isAvailable ?? deal.isActive // Note: deals use isActive in some places, isAvailable in others.
+            };
+        });
+    }, [queryResult.data, branchId]);
 
     return {
         ...queryResult,

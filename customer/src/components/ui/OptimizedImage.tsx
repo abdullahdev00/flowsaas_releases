@@ -27,13 +27,13 @@ export default function OptimizedImage({ src, alt, className, ...props }: Optimi
             )}
 
             <img
-                src={hasError ? '/placeholder-food.png' : (cachedUrl || src)}
+                src={!src || hasError ? '/placeholder-food.png' : (cachedUrl || src)}
                 alt={alt}
                 className={`w-full h-full object-cover transition-opacity duration-700 ease-in-out ${isLoaded ? 'opacity-100' : 'opacity-0'
                     }`}
                 onLoad={() => {
                     setIsLoaded(true);
-                    loadedImages.add(src);
+                    if (src) loadedImages.add(src);
                 }}
                 onError={() => {
                     setIsLoaded(true); // Stop loading state

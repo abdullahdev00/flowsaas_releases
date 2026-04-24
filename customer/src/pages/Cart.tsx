@@ -14,7 +14,7 @@ export default function Cart() {
 
             <div className="w-full max-w-[1400px] mx-auto px-4 md:px-10 lg:px-40 py-12 md:py-16 relative z-10">
                 <div className="flex flex-col gap-2">
-                    <h1 className="text-4xl md:text-5xl lg:text-6xl font-black text-main leading-tight">
+                    <h1 className="text-2xl md:text-3xl lg:text-4xl font-black text-main leading-tight">
                         Your <span className="text-transparent bg-clip-text bg-gradient-to-r from-primary via-primary-light to-primary">Selection</span>
                     </h1>
                     {tableNumber && (
@@ -28,7 +28,7 @@ export default function Cart() {
                         </div>
                     )}
                 </div>
-                <p className="text-muted mt-4 text-lg">Review your chosen dishes before proceeding to secure checkout.</p>
+                <p className="text-muted mt-2 text-sm max-w-sm">Review your chosen dishes before proceeding to secure checkout.</p>
             </div>
 
             <div className="w-full max-w-[1400px] mx-auto px-4 md:px-10 lg:px-40 pb-24 relative z-10">
