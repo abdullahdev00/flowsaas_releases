@@ -54,7 +54,8 @@ export default function Checkout() {
         phoneNumber: '',
         whatsappNumber: '',
         address: '',
-        deliveryInstructions: ''
+        deliveryInstructions: '',
+        coordinates: null as { lat: number, lng: number } | null
     });
 
     const hasBaseInfo = !!(profile?.displayName && profile?.phoneNumber && profile?.whatsappNumber);
@@ -384,6 +385,7 @@ export default function Checkout() {
                     whatsappNumber: orderData.whatsappNumber || "",
                 },
                 shippingAddress: isCounterOrder ? 'Self-Service Kiosk' : (deliveryMethod === 'dine_in' ? `Table ${tableNumber || '?'}` : (finalAddress || "")).toString(),
+                coordinates: formData.coordinates || null,
                 kitchenInstructions: useCartStore.getState().kitchenInstructions || "",
                 deliveryInstructions: formData.deliveryInstructions || "",
                 instructions: formData.deliveryInstructions || "",

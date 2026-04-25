@@ -1,5 +1,5 @@
 import React, { useState, memo } from 'react';
-import { Clock, User, MapPin, Truck, CheckCircle2, ChevronDown, UserCheck } from 'lucide-react';
+import { Clock, User, MapPin, Truck, CheckCircle2, ChevronDown, UserCheck, Navigation } from 'lucide-react';
 
 import ConfirmationModal from '../ui/ConfirmationModal';
 import { DispatchOrderDetailsModal } from './DispatchOrderDetailsModal';
@@ -28,6 +28,7 @@ interface DispatchOrder {
     timeline?: any[];
     uid?: string;
     paymentMethod?: 'cash' | 'card' | 'ledger';
+    coordinates?: { lat: number; lng: number } | null;
 }
 
 interface DispatchOrderCardProps {
@@ -245,9 +246,38 @@ export const DispatchOrderCard = memo(({
                 {(order.deliveryMethod === 'delivery') && (order.shippingAddress || order.contactInfo?.address) && (
                     <div className="flex items-start gap-3 mt-3 p-3 bg-surface border border-border-subtle rounded-xl">
                         <MapPin className="size-4 text-primary mt-0.5" />
-                        <span className="text-[10px] text-text-muted font-medium leading-relaxed italic line-clamp-2">
+                        <span className="text-[10px] text-text-muted font-medium leading-relaxed italic line-clamp-2 flex-1">
                             {order.shippingAddress || order.contactInfo?.address}
                         </span>
+                        {order.coordinates && (
+                            <button
+                                onClick={(e) => {
+                                    e.stopPropagation();
+                                    window.open(`https://www.google.com/maps/dir/?api=1&destination=${order.coordinates!.lat},${order.coordinates!.lng}`, '_blank');
+                                }}
+                                className="flex items-center gap-1.5 px-3 py-1.5 bg-blue-500/10 hover:bg-blue-500/20 text-blue-500 border border-blue-500/20 rounded-lg transition-all text-[9px] font-black uppercase tracking-wider whitespace-nowrap cursor-pointer shrink-0"
+                                title="Open in Google Maps"
+                            >
+                                <Navigation className="size-3" />
+                                Directions
+                            </button>
+                        )}
+                    </div>
+                )}
+                {(order.deliveryMethod === 'delivery') && order.coordinates && !(order.shippingAddress || order.contactInfo?.address) && (
+                    <div className="flex items-center gap-3 mt-3 p-3 bg-blue-500/5 border border-blue-500/20 rounded-xl">
+                        <Navigation className="size-4 text-blue-500" />
+                        <span className="text-[10px] text-blue-500 font-bold uppercase tracking-wider flex-1">GPS Location Available</span>
+                        <button
+                            onClick={(e) => {
+                                e.stopPropagation();
+                                window.open(`https://www.google.com/maps/dir/?api=1&destination=${order.coordinates!.lat},${order.coordinates!.lng}`, '_blank');
+                            }}
+                            className="flex items-center gap-1.5 px-3 py-1.5 bg-blue-500 hover:bg-blue-600 text-white rounded-lg transition-all text-[9px] font-black uppercase tracking-wider whitespace-nowrap cursor-pointer"
+                        >
+                            <Navigation className="size-3" />
+                            Get Directions
+                        </button>
                     </div>
                 )}
             </div>

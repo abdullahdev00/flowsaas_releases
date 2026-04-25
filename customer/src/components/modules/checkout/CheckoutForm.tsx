@@ -1,9 +1,10 @@
-import { useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import { useUserProfileStore } from '../../../store/useUserProfileStore';
 import { useCartStore } from '../../../store/useCartStore';
 import { useSettingsStore } from '../../../store/useSettingsStore';
 import type { DeliveryMethod } from '../../../pages/Checkout';
-import { Truck, Banknote, Armchair, Clock, ArrowLeft, MessageCircle, MapPin, CheckCircle, MapPinPlus, BookOpen, CreditCard } from 'lucide-react';
+import { Truck, Banknote, Armchair, Clock, ArrowLeft, MessageCircle, MapPin, CheckCircle, MapPinPlus, BookOpen, CreditCard, Navigation, Map } from 'lucide-react';
+import LocationPickerModal from './LocationPickerModal';
 
 interface CheckoutFormProps {
     deliveryMethod: DeliveryMethod;
@@ -32,6 +33,32 @@ export default function CheckoutForm({
     const tableNumber = useCartStore(state => state.tableNumber);
     const isCounterOrder = useCartStore(state => state.isCounterOrder);
     const { settings } = useSettingsStore();
+    const [isLocating, setIsLocating] = useState(false);
+    const [isMapOpen, setIsMapOpen] = useState(false);
+
+    const handleGetLocation = () => {
+        if (!navigator.geolocation) {
+            alert("Geolocation is not supported by your browser");
+            return;
+        }
+        setIsLocating(true);
+        navigator.geolocation.getCurrentPosition(
+            (position) => {
+                const { latitude, longitude } = position.coords;
+                setFormData((prev: any) => ({
+                    ...prev,
+                    coordinates: { lat: latitude, lng: longitude }
+                }));
+                setIsLocating(false);
+            },
+            (error) => {
+                console.error("Error getting location", error);
+                alert("Unable to retrieve your location. Please check your browser permissions.");
+                setIsLocating(false);
+            },
+            { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }
+        );
+    };
 
     const handleInputChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
         const { name, value } = e.target;
@@ -300,20 +327,54 @@ export default function CheckoutForm({
                             </label>
 
                             {deliveryMethod === 'delivery' && (
-                                <label className="flex flex-col gap-2 md:col-span-2 group">
+                                <div className="flex flex-col gap-2 md:col-span-2 group">
                                     <span className="text-xs font-semibold text-primary uppercase tracking-wider pl-1 font-sans">Delivery Address</span>
-                                    <div className="relative">
+                                    <div className="relative flex items-center">
                                         <MapPin className="absolute left-4 top-3 text-primary/70" />
                                         <input
                                             name="address"
                                             value={formData.address}
                                             onChange={handleInputChange}
-                                            className="w-full rounded-xl border-none bg-darker h-12 pl-12 pr-4 text-base focus:ring-1 focus:ring-primary outline-none transition-all text-main placeholder:text-muted hover:bg-dark"
+                                            className="w-full rounded-xl border-none bg-darker h-12 pl-12 pr-14 text-base focus:ring-1 focus:ring-primary outline-none transition-all text-main placeholder:text-muted hover:bg-dark"
                                             placeholder="Enter your street address, suite etc."
                                             type="text"
                                         />
+                                        <button
+                                            type="button"
+                                            onClick={handleGetLocation}
+                                            disabled={isLocating}
+                                            title="Use Current Location"
+                                            className={`absolute right-2 p-1.5 rounded-lg transition-all cursor-pointer ${formData.coordinates ? 'bg-green-500/20 text-green-500' : 'bg-primary/10 text-primary hover:bg-primary/20'} ${isLocating ? 'animate-pulse opacity-50 cursor-not-allowed' : ''}`}
+                                        >
+                                            <Navigation size={20} className={isLocating ? 'animate-spin' : ''} />
+                                        </button>
                                     </div>
-                                </label>
+                                    {/* Pick on Map + GPS status row */}
+                                    <div className="flex items-center justify-between">
+                                        <button
+                                            type="button"
+                                            onClick={() => setIsMapOpen(true)}
+                                            className="flex items-center gap-1.5 text-[11px] font-bold text-primary hover:text-primary/80 transition-colors cursor-pointer ml-1"
+                                        >
+                                            <Map size={14} />
+                                            Pick on Map
+                                        </button>
+                                        {formData.coordinates && (
+                                            <span className="text-[10px] text-green-500 font-bold tracking-wider uppercase">✓ GPS Attached</span>
+                                        )}
+                                    </div>
+                                    <LocationPickerModal
+                                        isOpen={isMapOpen}
+                                        onClose={() => setIsMapOpen(false)}
+                                        initialCoords={formData.coordinates}
+                                        onConfirm={(coords) => {
+                                            setFormData((prev: any) => ({
+                                                ...prev,
+                                                coordinates: coords
+                                            }));
+                                        }}
+                                    />
+                                </div>
                             )}
                         </div>
                     </div>
@@ -381,6 +442,46 @@ export default function CheckoutForm({
                                         </button>
                                     )}
                                 </div>
+
+                                {/* GPS Location Attachment */}
+                                <div className="flex items-center gap-2 mt-1 p-2.5 rounded-xl bg-darker border border-dark/5">
+                                    <MapPin size={14} className="text-primary shrink-0" />
+                                    <span className="text-[10px] text-muted font-medium flex-1 truncate">
+                                        {formData.coordinates ? `📍 ${formData.coordinates.lat.toFixed(4)}, ${formData.coordinates.lng.toFixed(4)}` : 'Attach location for rider'}
+                                    </span>
+                                    <button
+                                        type="button"
+                                        onClick={handleGetLocation}
+                                        disabled={isLocating}
+                                        className={`flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[9px] font-bold uppercase tracking-wider transition-all cursor-pointer shrink-0 ${
+                                            formData.coordinates
+                                                ? 'bg-green-500/15 text-green-500 border border-green-500/20'
+                                                : 'bg-primary/10 text-primary hover:bg-primary/20 border border-primary/20'
+                                        } ${isLocating ? 'animate-pulse opacity-50 cursor-not-allowed' : ''}`}
+                                    >
+                                        <Navigation size={10} className={isLocating ? 'animate-spin' : ''} />
+                                        {formData.coordinates ? '✓' : 'GPS'}
+                                    </button>
+                                    <button
+                                        type="button"
+                                        onClick={() => setIsMapOpen(true)}
+                                        className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[9px] font-bold uppercase tracking-wider bg-primary/10 text-primary hover:bg-primary/20 border border-primary/20 transition-all cursor-pointer shrink-0"
+                                    >
+                                        <Map size={10} />
+                                        Map
+                                    </button>
+                                </div>
+                                <LocationPickerModal
+                                    isOpen={isMapOpen}
+                                    onClose={() => setIsMapOpen(false)}
+                                    initialCoords={formData.coordinates}
+                                    onConfirm={(coords) => {
+                                        setFormData((prev: any) => ({
+                                            ...prev,
+                                            coordinates: coords
+                                        }));
+                                    }}
+                                />
                             </div>
                         )}
                     </div>

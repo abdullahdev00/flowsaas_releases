@@ -1,5 +1,5 @@
 import React from 'react';
-import { ShieldCheck, UtensilsCrossed, UserCheck, LayoutGrid } from 'lucide-react';
+import { ShieldCheck, UtensilsCrossed, UserCheck } from 'lucide-react';
 
 interface OperationalProtocolProps {
     settings: any;
