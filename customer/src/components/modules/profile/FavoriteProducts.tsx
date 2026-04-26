@@ -15,20 +15,13 @@ export default function FavoriteProducts() {
 
     return (
         <div className="mb-10">
-            <div className="flex justify-between items-end mb-6 border-b border-dark/10 pb-4">
-                <div>
-                    <h3 className="text-xl font-bold text-main flex items-center gap-2">
-                        <Heart className="text-primary fill-current" />
-                        Favorite Products
-                    </h3>
-                    <p className="text-sm text-muted mt-1">Quickly reorder your favorite dishes.</p>
-                </div>
-                {products.length > 0 && (
-                    <Link to="/menu" className="text-primary text-sm font-bold hover:text-primary-light transition-colors flex items-center gap-1 cursor-pointer">
+            {products.length > 0 && (
+                <div className="flex justify-end mb-3">
+                    <Link to="/menu" className="flex items-center gap-1.5 text-[10px] sm:text-xs font-bold text-primary hover:text-primary/80 transition-colors cursor-pointer uppercase tracking-wider">
                         View All
                     </Link>
-                )}
-            </div>
+                </div>
+            )}
 
             {/* Empty State */}
             {products.length === 0 ? (

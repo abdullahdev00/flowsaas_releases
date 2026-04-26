@@ -73,6 +73,7 @@ interface RestaurantSettings {
     // Delivery Settings
     freeDeliveryMinOrder: number;
     minimumOrderAmount: number;
+    requireLocationGPS: boolean;
 
     // Global Operating Hours
     isOpen: boolean;
@@ -150,6 +151,7 @@ const INITIAL_SETTINGS: RestaurantSettings = {
     packagingCharges: 0,
     freeDeliveryMinOrder: 2000,
     minimumOrderAmount: 500,
+    requireLocationGPS: false,
     isOpen: true,
     orderCutoffMinutes: 30,
     operatingDays: {
@@ -690,6 +692,7 @@ export default function Settings() {
                     packagingCharges: selectedBranch.packagingCharges,
                     freeDeliveryMinOrder: selectedBranch.freeDeliveryMinOrder,
                     minimumOrderAmount: selectedBranch.minimumOrderAmount,
+                    requireLocationGPS: selectedBranch.requireLocationGPS,
                     orderCutoffMinutes: selectedBranch.orderCutoffMinutes,
                     operatingDays: selectedBranch.operatingDays,
                     orderMethods: selectedBranch.orderMethods,
@@ -1557,6 +1560,27 @@ export default function Settings() {
                                 }}
                                 className="w-full bg-surface-light border border-border-subtle rounded-2xl p-4 text-text-main focus:border-primary outline-none transition-all font-bold text-sm"
                             />
+                        </div>
+                        <div className="space-y-2 col-span-2">
+                            <div className="flex items-center justify-between p-4 bg-surface-light border border-border-subtle rounded-2xl">
+                                <div className="space-y-1">
+                                    <span className="text-[10px] font-black text-text-main uppercase tracking-widest block">Require GPS Location</span>
+                                    <p className="text-[9px] text-text-muted font-medium">Make it mandatory for customers to provide their map location for delivery.</p>
+                                </div>
+                                <label className="relative inline-flex items-center cursor-pointer">
+                                    <input
+                                        type="checkbox"
+                                        checked={selectedBranch ? (selectedBranch.requireLocationGPS ?? settings.requireLocationGPS ?? false) : (settings.requireLocationGPS ?? false)}
+                                        onChange={(e) => {
+                                            const val = e.target.checked;
+                                            if (selectedBranch) setSelectedBranch({ ...selectedBranch, requireLocationGPS: val });
+                                            else setSettings({ ...settings, requireLocationGPS: val });
+                                        }}
+                                        className="sr-only peer"
+                                    />
+                                    <div className="w-11 h-6 bg-gray-400 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-primary"></div>
+                                </label>
+                            </div>
                         </div>
                     </div>
                 </div>

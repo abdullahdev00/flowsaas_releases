@@ -722,17 +722,17 @@ export default function Header({ onMenuClick, onOpenShortcuts }: HeaderProps) {
                     <div className="relative">
                         <button
                             onClick={() => setIsBranchSwitcherOpen(true)}
-                            className="flex items-center gap-2 px-2.5 py-2.5 md:px-3 md:py-2 bg-primary/10 border border-primary/20 rounded-xl hover:bg-primary/20 transition-all cursor-pointer group"
+                            className="flex items-center gap-2 px-2 md:px-3 py-1.5 md:py-2 bg-primary/10 border border-primary/20 rounded-xl hover:bg-primary/20 transition-all cursor-pointer group"
                             title="Switch Branch"
                         >
-                            <Building2 size={18} className="text-primary md:w-4 md:h-4" />
-                            <div className="hidden md:flex flex-col items-start min-w-[120px]">
-                                <span className="text-[8px] font-black text-primary uppercase tracking-widest opacity-70">Current Branch</span>
-                                <span className="text-[10px] font-bold text-text-main truncate max-w-[150px]">
+                            <Building2 size={18} className="text-primary md:w-4 md:h-4 pointer-events-none" />
+                            <div className="flex flex-col items-start min-w-[80px] md:min-w-[120px] pointer-events-none">
+                                <span className="hidden md:block text-[8px] font-black text-primary uppercase tracking-widest opacity-70 pointer-events-none">Current Branch</span>
+                                <span className="text-[10px] font-bold text-text-main truncate max-w-[100px] md:max-w-[150px] pointer-events-none">
                                     {activeBranchId === 'all' ? 'All Branches' : (activeBranch?.name || 'Select Branch')}
                                 </span>
                             </div>
-                            <ChevronDown size={14} className={`text-text-muted transition-transform duration-300 ${isBranchSwitcherOpen ? 'rotate-180' : ''} hidden md:block`} />
+                            <ChevronDown size={14} className={`text-text-muted transition-transform duration-300 ${isBranchSwitcherOpen ? 'rotate-180' : ''} pointer-events-none`} />
                         </button>
 
                         <BranchSelectorModal

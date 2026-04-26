@@ -120,16 +120,17 @@ export default function Navbar() {
                         <div className="flex flex-col sm:flex-row items-center gap-2">
                             {/* Branch Indicator */}
                             <button
+                                type="button"
                                 onClick={() => !tableNumber && setIsBranchModalOpen(true)}
-                                className={`flex items-center gap-1.5 px-2 md:px-3 py-1.5 rounded-full border transition-all group/branch max-w-[120px] md:max-w-[200px] ${showSolidNav ? 'bg-dark/5 border-dark/5 hover:border-primary/30' : 'bg-white/10 border-white/5 hover:border-white/20'
+                                className={`flex items-center gap-1.5 px-3 md:px-4 py-2 rounded-full border transition-all group/branch max-w-[150px] md:max-w-[250px] select-none ${showSolidNav ? 'bg-dark/5 border-dark/5 hover:border-primary/30' : 'bg-white/10 border-white/5 hover:border-white/20'
                                     } ${!tableNumber ? 'cursor-pointer hover:border-primary/50' : 'cursor-default opacity-90'}`}
                                 title={tableNumber ? "Branch locked for this table" : "Switch Branch"}
                             >
-                                <MapPin size={12} className="text-primary shrink-0" />
-                                <span className={`text-[10px] font-bold uppercase tracking-tighter truncate ${showSolidNav ? 'text-muted' : 'text-white/80'}`}>
+                                <MapPin size={14} className="text-primary shrink-0 pointer-events-none" />
+                                <span className={`text-[11px] font-bold uppercase tracking-tight truncate pointer-events-none ${showSolidNav ? 'text-muted' : 'text-white/80'}`}>
                                     {selectedBranch?.name || new URLSearchParams(location.search).get('branch')?.replace('%20', ' ') || 'Select Branch'}
                                 </span>
-                                {!tableNumber && <ChevronDown size={10} className="text-muted group-hover/branch:text-primary transition-colors shrink-0" />}
+                                {!tableNumber && <ChevronDown size={12} className="text-muted group-hover/branch:text-primary transition-colors shrink-0 pointer-events-none" />}
                             </button>
 
                             {tableNumber && (

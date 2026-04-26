@@ -4,7 +4,7 @@ import { doc, setDoc } from 'firebase/firestore';
 import { auth, db } from '../../../lib/firebase';
 import { useAuthStore } from '../../../store/useAuthStore';
 import { useUserProfileStore } from '../../../store/useUserProfileStore';
-import { IdCard, User, Lock, Phone, Copy, MessageCircle, Check, Save } from 'lucide-react';
+import { User, Lock, Phone, Copy, MessageCircle, Check, Save } from 'lucide-react';
 import ConfirmationModal from '../../ui/ConfirmationModal';
 import { collection, query, where, getDocs, serverTimestamp, limit } from 'firebase/firestore';
 
@@ -184,14 +184,7 @@ export default function PersonalInfo() {
     return (
         <div className="relative">
             <form onSubmit={handleSave} className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-10">
-                <div className="lg:col-span-2 flex flex-col sm:flex-row items-center justify-center sm:justify-between border-b border-dark/10 pb-4 mb-4 gap-2 text-center sm:text-left">
-                    <h3 className="text-xl font-bold text-main flex items-center gap-2">
-                        <IdCard className="text-primary" />
-                        Personal Information
-                    </h3>
-                </div>
-
-                <div className="flex flex-col gap-2 lg:col-span-2">
+                 <div className="flex flex-col gap-2 lg:col-span-2">
                     <label className="text-muted text-sm font-medium ml-1">Full Name</label>
                     <div className="relative group">
                         <input

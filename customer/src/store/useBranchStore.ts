@@ -10,6 +10,8 @@ export interface Branch {
     phone: string;
     googleMapUrl?: string;
     isActive: boolean;
+    showInCustomerApp?: boolean;
+    requireLocationGPS?: boolean;
 }
 
 interface BranchStore {
@@ -63,10 +65,12 @@ export const useBranchStore = create<BranchStore>()(
             syncBranches: () => {
                 const q = query(collection(db, 'branches'), where('isActive', '==', true));
                 const unsub = onSnapshot(q, (snap) => {
-                    const branches = snap.docs.map(doc => ({
-                        id: doc.id,
-                        ...doc.data()
-                    } as Branch));
+                    const branches = snap.docs
+                        .map(doc => ({
+                            id: doc.id,
+                            ...doc.data()
+                        } as Branch))
+                        .filter(b => b.showInCustomerApp !== false);
                     set({ branches, loading: false });
 
                         // Enhanced resolution for pending branch or URL params
@@ -74,6 +78,16 @@ export const useBranchStore = create<BranchStore>()(
                         const params = new URLSearchParams(window.location.search);
                         const bid = params.get('bid') || current.pendingBranchId;
                         const bname = params.get('branch')?.trim() || current.pendingBranchName;
+
+                        // Check if currently selected branch still exists and update it
+                        if (current.selectedBranch) {
+                            const updatedBranch = branches.find(b => b.id === current.selectedBranch?.id);
+                            if (!updatedBranch) {
+                                set({ selectedBranch: null, isBranchLocked: false });
+                            } else {
+                                set({ selectedBranch: updatedBranch });
+                            }
+                        }
 
                         if (bid || bname) {
                             const match = branches.find(b => 
@@ -88,6 +102,11 @@ export const useBranchStore = create<BranchStore>()(
                                     pendingBranchName: null
                                 });
                             }
+                        }
+
+                        // Auto-select if there is exactly ONE branch available and none is selected
+                        if (branches.length === 1 && !get().selectedBranch) {
+                            set({ selectedBranch: branches[0] });
                         }
                 }, (error) => {
                     console.error("Error syncing branches:", error);

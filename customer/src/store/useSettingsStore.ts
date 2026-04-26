@@ -23,6 +23,7 @@ export interface Settings {
     packagingCharges: number;
     freeDeliveryMinOrder: number;
     minimumOrderAmount: number;
+    requireLocationGPS?: boolean;
     isOpen: boolean;
     orderCutoffMinutes: number;
     operatingDays: Record<string, OperatingHours>;

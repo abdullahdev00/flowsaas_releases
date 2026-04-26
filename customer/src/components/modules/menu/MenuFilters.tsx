@@ -26,7 +26,9 @@ export default function MenuFilters({
     showLayoutToggle = true
 }: MenuFiltersProps) {
     const [isSearchMode, setIsSearchMode] = useState(false);
+    const [isLayoutDropdownOpen, setIsLayoutDropdownOpen] = useState(false);
     const inputRef = useRef<HTMLInputElement>(null);
+    const dropdownRef = useRef<HTMLDivElement>(null);
 
     // Auto-focus input when search mode activates
     useEffect(() => {
@@ -34,6 +36,17 @@ export default function MenuFilters({
             inputRef.current.focus();
         }
     }, [isSearchMode]);
+
+    // Handle click outside for dropdown
+    useEffect(() => {
+        const handleClickOutside = (event: MouseEvent) => {
+            if (dropdownRef.current && !dropdownRef.current.contains(event.target as Node)) {
+                setIsLayoutDropdownOpen(false);
+            }
+        };
+        document.addEventListener('mousedown', handleClickOutside);
+        return () => document.removeEventListener('mousedown', handleClickOutside);
+    }, []);
 
     // Update search mode state if searchTerm is cleared from outside (like Reset button)
     useEffect(() => {
@@ -56,9 +69,9 @@ export default function MenuFilters({
 
     return (
         <div className="sticky top-28 z-40 mb-16 -mx-4 md:mx-0 transition-all duration-500">
-            <div className="bg-surface/80 backdrop-blur-2xl border-y md:border border-white/5 shadow-[0_25px_50px_-12px_rgba(0,0,0,0.5)] py-2 px-2 md:px-3 md:rounded-[1.5rem] relative overflow-hidden group">
+            <div className="bg-surface/80 backdrop-blur-2xl border-y md:border border-white/5 shadow-[0_25px_50px_-12px_rgba(0,0,0,0.5)] py-2 px-2 md:px-3 md:rounded-[1.5rem] relative group">
                 {/* Animated Background Glow */}
-                <div className="absolute -inset-1 bg-gradient-to-r from-primary/0 via-primary/5 (A0F) to-primary/0 opacity-0 group-hover:opacity-100 transition-opacity duration-1000 pointer-events-none"></div>
+                <div className="absolute inset-0 bg-gradient-to-r from-primary/0 via-primary/5 (A0F) to-primary/0 opacity-0 group-hover:opacity-100 transition-opacity duration-1000 pointer-events-none md:rounded-[1.5rem]"></div>
 
                 <div className="flex items-center relative z-10 w-full min-h-[44px]">
                     {isSearchMode ? (
@@ -116,45 +129,37 @@ export default function MenuFilters({
                             )}
     
                             {showLayoutToggle && (
-                                <div className="flex items-center bg-black/40 backdrop-blur-md border border-white/10 rounded-2xl p-1 gap-1">
+                                <div className="relative" ref={dropdownRef}>
                                     <button
-                                        onClick={() => onLayoutChange('grid')}
-                                        className={`flex items-center justify-center lg:justify-start gap-2 px-3 h-9 rounded-xl transition-all duration-300 cursor-pointer min-w-[36px] lg:min-w-[70px] ${
-                                            layout === 'grid' 
-                                            ? 'bg-primary text-black shadow-[0_0_20px_rgba(var(--primary-rgb),0.2)] scale-105' 
-                                            : 'text-muted hover:text-white hover:bg-white/5'
-                                        }`}
-                                        title="Grid View"
+                                        onClick={() => setIsLayoutDropdownOpen(!isLayoutDropdownOpen)}
+                                        className="flex items-center justify-center gap-2 px-3 h-9 rounded-xl bg-black/40 backdrop-blur-md border border-white/10 text-white hover:text-primary transition-all cursor-pointer min-w-[36px]"
+                                        title="Change View Layout"
                                     >
-                                        <LayoutGrid size={16} />
-                                        <span className="text-[9px] font-black uppercase tracking-tighter hidden lg:block">Grid</span>
+                                        {layout === 'grid' ? <LayoutGrid size={16} /> : layout === 'list' ? <ListIcon size={16} /> : <TableIcon size={16} />}
                                     </button>
-    
-                                    <button
-                                        onClick={() => onLayoutChange('list')}
-                                        className={`flex items-center justify-center lg:justify-start gap-2 px-3 h-9 rounded-xl transition-all duration-300 cursor-pointer min-w-[36px] lg:min-w-[70px] ${
-                                            layout === 'list' 
-                                            ? 'bg-primary text-black shadow-[0_0_20px_rgba(var(--primary-rgb),0.2)] scale-105' 
-                                            : 'text-muted hover:text-white hover:bg-white/5'
-                                        }`}
-                                        title="Row View"
-                                    >
-                                        <ListIcon size={16} />
-                                        <span className="text-[9px] font-black uppercase tracking-tighter hidden lg:block">Rows</span>
-                                    </button>
-    
-                                    <button
-                                        onClick={() => onLayoutChange('table')}
-                                        className={`flex items-center justify-center lg:justify-start gap-2 px-3 h-9 rounded-xl transition-all duration-300 cursor-pointer min-w-[36px] lg:min-w-[70px] ${
-                                            layout === 'table' 
-                                            ? 'bg-primary text-black shadow-[0_0_20px_rgba(var(--primary-rgb),0.2)] scale-105' 
-                                            : 'text-muted hover:text-white hover:bg-white/5'
-                                        }`}
-                                        title="Table View"
-                                    >
-                                        <TableIcon size={16} />
-                                        <span className="text-[9px] font-black uppercase tracking-tighter hidden lg:block">Table</span>
-                                    </button>
+
+                                    {isLayoutDropdownOpen && (
+                                        <div className="absolute right-0 top-full mt-2 w-32 bg-black/90 backdrop-blur-xl border border-white/10 rounded-2xl p-1.5 flex flex-col gap-1 shadow-2xl z-50 animate-in fade-in zoom-in-95 duration-200">
+                                            <button
+                                                onClick={() => { onLayoutChange('grid'); setIsLayoutDropdownOpen(false); }}
+                                                className={`flex items-center gap-3 px-3 py-2.5 rounded-xl transition-all cursor-pointer text-xs font-black uppercase tracking-widest ${layout === 'grid' ? 'bg-primary text-black shadow-[0_0_20px_rgba(var(--primary-rgb),0.2)]' : 'text-muted hover:text-white hover:bg-white/5'}`}
+                                            >
+                                                <LayoutGrid size={14} className={layout === 'grid' ? 'text-black' : 'text-primary'} /> Grid
+                                            </button>
+                                            <button
+                                                onClick={() => { onLayoutChange('list'); setIsLayoutDropdownOpen(false); }}
+                                                className={`flex items-center gap-3 px-3 py-2.5 rounded-xl transition-all cursor-pointer text-xs font-black uppercase tracking-widest ${layout === 'list' ? 'bg-primary text-black shadow-[0_0_20px_rgba(var(--primary-rgb),0.2)]' : 'text-muted hover:text-white hover:bg-white/5'}`}
+                                            >
+                                                <ListIcon size={14} className={layout === 'list' ? 'text-black' : 'text-primary'} /> Rows
+                                            </button>
+                                            <button
+                                                onClick={() => { onLayoutChange('table'); setIsLayoutDropdownOpen(false); }}
+                                                className={`flex items-center gap-3 px-3 py-2.5 rounded-xl transition-all cursor-pointer text-xs font-black uppercase tracking-widest ${layout === 'table' ? 'bg-primary text-black shadow-[0_0_20px_rgba(var(--primary-rgb),0.2)]' : 'text-muted hover:text-white hover:bg-white/5'}`}
+                                            >
+                                                <TableIcon size={14} className={layout === 'table' ? 'text-black' : 'text-primary'} /> Table
+                                            </button>
+                                        </div>
+                                    )}
                                 </div>
                             )}
                         </div>

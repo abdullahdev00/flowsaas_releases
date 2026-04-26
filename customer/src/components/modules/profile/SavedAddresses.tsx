@@ -117,100 +117,92 @@ export default function SavedAddresses() {
                 isLoading={actionLoading}
             />
 
-            <div className="flex justify-between items-end mb-6 border-b border-dark/10 pb-4">
-                <div>
-                    <h3 className="text-xl font-bold text-main flex items-center gap-2">
-                        <MapPin className="text-primary" />
-                        Saved Addresses
-                    </h3>
-                    <p className="text-sm text-muted mt-1">Manage delivery locations (Max 2).</p>
-                </div>
-                {addresses.length < 2 && !isAdding && (
+            {/* Add Button */}
+            {addresses.length > 0 && addresses.length < 2 && !isAdding && (
+                <div className="flex justify-end mb-3">
                     <button
                         onClick={() => setIsAdding(true)}
-                        className="text-primary text-sm font-bold hover:text-primary-light transition-colors flex items-center gap-1 cursor-pointer"
+                        className="flex items-center gap-1.5 text-[10px] sm:text-xs font-bold text-primary hover:text-primary/80 transition-colors cursor-pointer uppercase tracking-wider"
                     >
-                        <Plus size={18} /> Add New
+                        <Plus size={14} /> Add New
                     </button>
-                )}
-            </div>
+                </div>
+            )}
 
             {/* Empty State */}
             {!isAdding && addresses.length === 0 && (
-                <div className="bg-darker/50 border border-dashed border-dark/10 rounded-[2.5rem] p-12 flex flex-col items-center justify-center text-center">
-                    <div className="size-20 rounded-full bg-dark/5 flex items-center justify-center mb-6">
-                        <MapPinOff className="size-10 text-muted/30" />
+                <div className="bg-darker/30 border border-dashed border-dark/15 rounded-2xl p-6 sm:p-8 flex flex-col items-center justify-center text-center">
+                    <div className="size-14 rounded-full bg-dark/5 flex items-center justify-center mb-4">
+                        <MapPinOff className="size-7 text-muted/30" />
                     </div>
-                    <h4 className="text-main font-bold text-xl mb-3">No Addresses Saved</h4>
-                    <p className="text-muted text-base max-w-xs mb-8">Add a delivery address to checkout faster and get your food delivered to your door.</p>
+                    <h4 className="text-main font-bold text-sm sm:text-base mb-1">No Addresses Saved</h4>
+                    <p className="text-muted text-xs sm:text-sm max-w-xs mb-5">Add a delivery address to checkout faster.</p>
                     <button
                         onClick={() => setIsAdding(true)}
-                        className="bg-primary text-white px-10 py-4 rounded-full font-black uppercase tracking-widest text-xs hover:bg-primary-light transition-all shadow-xl shadow-primary/20 cursor-pointer"
+                        className="bg-primary text-white px-6 py-2.5 rounded-xl font-bold uppercase tracking-widest text-[10px] hover:bg-primary/90 transition-all shadow-lg shadow-primary/20 cursor-pointer"
                     >
                         Add Address
                     </button>
                 </div>
             )}
 
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            {/* Address Cards */}
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                 {!isAdding && addresses.map((addr) => (
-                    <div key={addr.id} className="bg-surface border border-dark/10 rounded-[2rem] p-6 relative group transition-all hover:border-primary/40 hover:bg-primary/[0.02] shadow-sm">
-                        <div className="absolute top-6 right-6 flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
-                            <button
-                                onClick={() => handleStartEdit(addr)}
-                                className="text-muted hover:text-primary p-2 rounded-full hover:bg-primary/10 transition-colors cursor-pointer"
-                                title="Edit Address"
-                            >
-                                <Edit size={20} />
-                            </button>
-                            <button
-                                onClick={() => confirmDelete(addr)}
-                                className="text-muted hover:text-danger p-2 rounded-full hover:bg-danger/10 transition-colors cursor-pointer"
-                                title="Delete Address"
-                            >
-                                <Trash2 size={20} />
-                            </button>
-                        </div>
-                        <div className="flex items-center gap-3 mb-4">
-                            <div className="p-2.5 rounded-xl bg-primary/10 text-primary">
-                                {addr.label === 'Home' ? <Home size={20} className="fill-current" /> : addr.label === 'Office' ? <Briefcase size={20} className="fill-current" /> : <MapPin size={20} className="fill-current" />}
+                    <div key={addr.id} className="bg-surface border border-dark/10 rounded-xl p-3.5 sm:p-4 relative group transition-all hover:border-primary/30 shadow-sm">
+                        <div className="flex items-start gap-3">
+                            <div className="p-2 rounded-lg bg-primary/10 text-primary shrink-0">
+                                {addr.label === 'Home' ? <Home size={16} /> : addr.label === 'Office' ? <Briefcase size={16} /> : <MapPin size={16} />}
                             </div>
-                            <span className="font-bold text-main text-lg">{addr.label}</span>
+                            <div className="flex-1 min-w-0">
+                                <span className="font-bold text-main text-sm">{addr.label}</span>
+                                <p className="text-muted text-xs sm:text-sm leading-relaxed mt-0.5 line-clamp-2">
+                                    {addr.address}
+                                </p>
+                            </div>
+                            <div className="flex items-center gap-0.5 shrink-0">
+                                <button
+                                    onClick={() => handleStartEdit(addr)}
+                                    className="text-muted hover:text-primary p-1.5 rounded-lg hover:bg-primary/10 transition-colors cursor-pointer"
+                                    title="Edit"
+                                >
+                                    <Edit size={14} />
+                                </button>
+                                <button
+                                    onClick={() => confirmDelete(addr)}
+                                    className="text-muted hover:text-danger p-1.5 rounded-lg hover:bg-danger/10 transition-colors cursor-pointer"
+                                    title="Delete"
+                                >
+                                    <Trash2 size={14} />
+                                </button>
+                            </div>
                         </div>
-                        <p className="text-muted text-sm leading-relaxed pr-12">
-                            {addr.address}
-                        </p>
                     </div>
                 ))}
             </div>
 
             {/* Add/Edit Address Form */}
             {isAdding && (
-                <div className="mt-4 bg-surface border border-primary/20 rounded-[2.5rem] p-8 md:p-10 animate-in fade-in slide-in-from-top-4 shadow-2xl relative overflow-hidden">
-                    <div className="absolute top-0 right-0 p-8 opacity-5 pointer-events-none">
-                        <Edit className="size-24 text-primary" />
-                    </div>
-
-                    <h4 className="text-2xl font-black text-main mb-8 flex items-center gap-3">
-                        {editingAddress ? <Edit className="text-primary" /> : <MapPinPlus className="text-primary" />}
+                <div className="mt-3 bg-surface border border-primary/20 rounded-2xl p-5 sm:p-6 animate-in fade-in slide-in-from-top-4 shadow-lg relative overflow-hidden">
+                    <h4 className="text-base sm:text-lg font-bold text-main mb-5 flex items-center gap-2">
+                        {editingAddress ? <Edit size={18} className="text-primary" /> : <MapPinPlus size={18} className="text-primary" />}
                         {editingAddress ? 'Edit Address' : 'Add New Address'}
                     </h4>
 
-                    <form onSubmit={handleSubmit} className="flex flex-col gap-8 relative z-10">
-                        <div className="space-y-4">
-                            <label className="text-main font-black uppercase italic tracking-widest text-xs ml-1 flex items-center gap-2">
-                                <span className="size-1.5 rounded-full bg-primary animate-pulse"></span>
-                                Select Label
+                    <form onSubmit={handleSubmit} className="flex flex-col gap-5 relative z-10">
+                        <div className="space-y-2.5">
+                            <label className="text-main font-bold uppercase tracking-widest text-[10px] ml-0.5">
+                                Label
                             </label>
-                            <div className="flex flex-wrap gap-3">
+                            <div className="flex flex-wrap gap-2">
                                 {['Home', 'Office', 'Other'].map(l => (
                                     <button
                                         key={l}
                                         type="button"
                                         onClick={() => setNewLabel(l)}
-                                        className={`px-8 py-3 rounded-full text-xs font-black uppercase tracking-widest border transition-all cursor-pointer ${newLabel === l
-                                            ? 'bg-primary text-white border-primary shadow-lg shadow-primary/20 scale-105'
-                                            : 'bg-darker text-muted border-dark/10 hover:border-primary/40'
+                                        className={`px-4 sm:px-5 py-2 rounded-lg text-[10px] font-bold uppercase tracking-wider border transition-all cursor-pointer ${newLabel === l
+                                            ? 'bg-primary text-white border-primary shadow-md shadow-primary/20'
+                                            : 'bg-darker text-muted border-dark/10 hover:border-primary/30'
                                             }`}
                                     >
                                         {l}
@@ -219,39 +211,38 @@ export default function SavedAddresses() {
                             </div>
                         </div>
 
-                        <div className="space-y-4">
-                            <label className="text-main font-black uppercase italic tracking-widest text-xs ml-1 flex items-center gap-2">
-                                <span className="size-1.5 rounded-full bg-primary animate-pulse"></span>
+                        <div className="space-y-2.5">
+                            <label className="text-main font-bold uppercase tracking-widest text-[10px] ml-0.5">
                                 Full Delivery Address
                             </label>
                             <textarea
                                 value={newAddress}
                                 onChange={(e) => setNewAddress(e.target.value)}
-                                className="w-full bg-darker border border-dark/10 rounded-2xl p-5 text-main text-base focus:outline-none focus:ring-2 focus:ring-primary/50 focus:border-primary transition-all min-h-[120px] placeholder:text-muted/50"
+                                className="w-full bg-darker border border-dark/10 rounded-xl p-3.5 text-main text-sm focus:outline-none focus:ring-2 focus:ring-primary/50 focus:border-primary transition-all min-h-[90px] placeholder:text-muted/50"
                                 placeholder="e.g. House No. 123, Street 45, Gulberg, Lahore"
                                 required
                             />
                         </div>
 
-                        <div className="flex flex-col sm:flex-row justify-end gap-4 mt-4">
+                        <div className="flex justify-end gap-3 mt-1">
                             <button
                                 type="button"
                                 onClick={handleCancelForm}
-                                className="order-2 sm:order-1 px-8 py-4 text-muted text-xs font-black uppercase tracking-widest hover:text-main transition-colors cursor-pointer"
+                                className="px-5 py-2.5 text-muted text-[10px] font-bold uppercase tracking-widest hover:text-main transition-colors cursor-pointer rounded-xl border border-dark/10 hover:border-dark/20"
                             >
                                 Cancel
                             </button>
                             <button
                                 type="submit"
                                 disabled={actionLoading}
-                                className="order-1 sm:order-2 px-10 py-4 bg-primary text-white text-xs font-black uppercase tracking-widest rounded-full hover:bg-primary-light transition-all disabled:opacity-50 shadow-xl shadow-primary/20 cursor-pointer flex items-center justify-center gap-3"
+                                className="px-6 py-2.5 bg-primary text-white text-[10px] font-bold uppercase tracking-widest rounded-xl hover:bg-primary/90 transition-all disabled:opacity-50 shadow-lg shadow-primary/20 cursor-pointer flex items-center gap-2"
                             >
                                 {actionLoading ? (
-                                    <span className="size-4 border-2 border-white/30 border-t-white rounded-full animate-spin"></span>
+                                    <span className="size-3.5 border-2 border-white/30 border-t-white rounded-full animate-spin"></span>
                                 ) : (
-                                    <Save size={18} />
+                                    <Save size={14} />
                                 )}
-                                {actionLoading ? 'Saving...' : editingAddress ? 'Update Address' : 'Save Address'}
+                                {actionLoading ? 'Saving...' : editingAddress ? 'Update' : 'Save'}
                             </button>
                         </div>
                     </form>

@@ -1,4 +1,5 @@
 import { useNavigate } from 'react-router-dom';
+import { useState, useEffect } from 'react';
 import { useCartStore } from '../../../store/useCartStore';
 import { useSettingsStore } from '../../../store/useSettingsStore';
 import OptimizedImage from '../../ui/OptimizedImage';
@@ -16,6 +17,22 @@ export default function CheckoutSummary({ deliveryMethod, paymentMethod, onPlace
     const navigate = useNavigate();
     const { items, getTotalPrice, updateQuantity, getDiscountAmount, appliedCoupon } = useCartStore();
     const { settings } = useSettingsStore();
+    
+    const [loadingStage, setLoadingStage] = useState(0);
+    const loadingTexts = ["Validating...", "Preparing...", "Confirming..."];
+
+    useEffect(() => {
+        let interval: ReturnType<typeof setInterval>;
+        if (isProcessing) {
+            setLoadingStage(0);
+            interval = setInterval(() => {
+                setLoadingStage(prev => (prev < 2 ? prev + 1 : prev));
+            }, 1200);
+        } else {
+            setLoadingStage(0);
+        }
+        return () => clearInterval(interval);
+    }, [isProcessing]);
 
     const subtotal = getTotalPrice();
     const discount = getDiscountAmount();
@@ -206,7 +223,7 @@ export default function CheckoutSummary({ deliveryMethod, paymentMethod, onPlace
                 {isProcessing ? (
                     <>
                         <div className="size-5 border-2 border-white/30 border-t-white rounded-full animate-spin"></div>
-                        <span className="uppercase tracking-widest font-bold">Processing...</span>
+                        <span className="uppercase tracking-widest font-bold min-w-[120px] text-left">{loadingTexts[loadingStage]}</span>
                     </>
                 ) : (
                     <>

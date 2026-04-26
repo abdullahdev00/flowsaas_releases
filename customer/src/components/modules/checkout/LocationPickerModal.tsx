@@ -72,20 +72,21 @@ export default function LocationPickerModal({
             const map = L.map(mapContainerRef.current, {
                 zoomControl: false,
                 attributionControl: false,
+                maxZoom: 18,
             }).setView(center, initialCoords ? 15 : 6);
 
             const streetLayer = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-                maxZoom: 19,
+                maxZoom: 18,
             }).addTo(map);
 
             const satelliteLayer = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
-                maxZoom: 19,
+                maxZoom: 18,
             });
 
             streetLayerRef.current = streetLayer;
             satelliteLayerRef.current = satelliteLayer;
 
-            L.control.zoom({ position: 'topright' }).addTo(map);
+            L.control.zoom({ position: 'bottomright' }).addTo(map);
 
             // Place initial marker if coords exist
             if (initialCoords) {
@@ -197,7 +198,7 @@ export default function LocationPickerModal({
             <div className="absolute inset-0 bg-black/70 backdrop-blur-sm" onClick={onClose} />
 
             {/* Modal */}
-            <div className="relative w-full sm:max-w-lg bg-surface sm:rounded-2xl rounded-t-2xl border border-dark/10 shadow-2xl overflow-hidden flex flex-col max-h-[88vh] sm:max-h-[90vh] animate-in zoom-in-95 duration-300">
+            <div className="relative w-full sm:max-w-lg bg-surface sm:rounded-2xl rounded-t-2xl border border-dark/10 shadow-2xl overflow-hidden flex flex-col h-[85vh] sm:h-[80vh] max-h-[900px] animate-in zoom-in-95 duration-300">
                 {/* Header */}
                 <div className="flex items-center justify-between px-4 py-3 border-b border-dark/10">
                     <div className="flex items-center gap-2.5">
@@ -218,7 +219,7 @@ export default function LocationPickerModal({
                 </div>
 
                 {/* Map Container */}
-                <div className="relative flex-1 min-h-[55vh] sm:min-h-[400px]">
+                <div className="relative flex-1 min-h-0">
                     <div ref={mapContainerRef} className="absolute inset-0 z-0" />
 
                     {/* Top Controls */}

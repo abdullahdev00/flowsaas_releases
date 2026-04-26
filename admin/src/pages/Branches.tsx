@@ -36,6 +36,7 @@ interface Branch {
     ipAddress?: string;
     isActive: boolean;
     isOpen?: boolean;
+    showInCustomerApp?: boolean;
     googleMapUrl?: string;
     createdAt?: any;
     updatedAt?: any;
@@ -80,7 +81,8 @@ export default function Branches() {
         ipAddress: '',
         googleMapUrl: '',
         isActive: true,
-        isOpen: true
+        isOpen: true,
+        showInCustomerApp: true
     });
 
     useEffect(() => {
@@ -108,7 +110,8 @@ export default function Branches() {
                 ipAddress: branch.ipAddress || '',
                 googleMapUrl: branch.googleMapUrl || '',
                 isActive: branch.isActive,
-                isOpen: branch.isOpen ?? true
+                isOpen: branch.isOpen ?? true,
+                showInCustomerApp: branch.showInCustomerApp ?? true
             });
         } else {
             setEditingBranch(null);
@@ -120,7 +123,8 @@ export default function Branches() {
                 ipAddress: '',
                 googleMapUrl: '',
                 isActive: true,
-                isOpen: true
+                isOpen: true,
+                showInCustomerApp: true
             });
         }
         setIsModalOpen(true);
@@ -289,6 +293,15 @@ export default function Branches() {
                                         >
                                             {branch.isActive ? 'Active' : 'Deactive'}
                                         </button>
+                                        <div
+                                            className={`px-3 py-1 rounded-full text-[10px] font-black uppercase border ${(branch.showInCustomerApp ?? true)
+                                                ? 'bg-purple-500/10 text-purple-500 border-purple-500/20'
+                                                : 'bg-dark/50 text-text-muted border-border-subtle'
+                                                }`}
+                                            title={(branch.showInCustomerApp ?? true) ? "Visible in Customer App" : "Hidden from Customer App"}
+                                        >
+                                            {(branch.showInCustomerApp ?? true) ? 'Visible' : 'Hidden'}
+                                        </div>
                                     </div>
                                 </div>
 
@@ -434,28 +447,41 @@ export default function Branches() {
                                     />
                                 </div>
 
-                                <div className="flex items-center gap-4 pt-2">
+                                <div className="flex flex-col gap-4 pt-2">
+                                    <div className="flex items-center gap-4">
+                                        <button
+                                            type="button"
+                                            onClick={() => setFormData({ ...formData, isOpen: !formData.isOpen })}
+                                            className={`flex-1 flex items-center justify-center gap-2 py-4 rounded-2xl border transition-all cursor-pointer font-black uppercase tracking-widest text-xs ${(formData.isOpen ?? true)
+                                                ? 'bg-blue-500/10 text-blue-500 border-blue-500/20 hover:bg-blue-500/20'
+                                                : 'bg-dark/50 text-text-muted border-border-subtle hover:bg-surface-lighter'
+                                                }`}
+                                        >
+                                            {(formData.isOpen ?? true) ? <CheckCircle2 size={18} /> : <XCircle size={18} />}
+                                            {(formData.isOpen ?? true) ? 'Shop Open' : 'Shop Closed'}
+                                        </button>
+                                        <button
+                                            type="button"
+                                            onClick={() => setFormData({ ...formData, isActive: !formData.isActive })}
+                                            className={`flex-1 flex items-center justify-center gap-2 py-4 rounded-2xl border transition-all cursor-pointer font-black uppercase tracking-widest text-xs ${formData.isActive
+                                                ? 'bg-green-500/10 text-green-500 border-green-500/20 hover:bg-green-500/20'
+                                                : 'bg-red-500/10 text-red-500 border-red-500/20 hover:bg-red-500/20'
+                                                }`}
+                                        >
+                                            {formData.isActive ? <CheckCircle2 size={18} /> : <XCircle size={18} />}
+                                            {formData.isActive ? 'Active Mode' : 'Deactive Mode'}
+                                        </button>
+                                    </div>
                                     <button
                                         type="button"
-                                        onClick={() => setFormData({ ...formData, isOpen: !formData.isOpen })}
-                                        className={`flex-1 flex items-center justify-center gap-2 py-4 rounded-2xl border transition-all cursor-pointer font-black uppercase tracking-widest text-xs ${(formData.isOpen ?? true)
-                                            ? 'bg-blue-500/10 text-blue-500 border-blue-500/20 hover:bg-blue-500/20'
+                                        onClick={() => setFormData({ ...formData, showInCustomerApp: !formData.showInCustomerApp })}
+                                        className={`w-full flex items-center justify-center gap-2 py-4 rounded-2xl border transition-all cursor-pointer font-black uppercase tracking-widest text-xs ${(formData.showInCustomerApp ?? true)
+                                            ? 'bg-purple-500/10 text-purple-500 border-purple-500/20 hover:bg-purple-500/20'
                                             : 'bg-dark/50 text-text-muted border-border-subtle hover:bg-surface-lighter'
                                             }`}
                                     >
-                                        {(formData.isOpen ?? true) ? <CheckCircle2 size={18} /> : <XCircle size={18} />}
-                                        {(formData.isOpen ?? true) ? 'Shop Open' : 'Shop Closed'}
-                                    </button>
-                                    <button
-                                        type="button"
-                                        onClick={() => setFormData({ ...formData, isActive: !formData.isActive })}
-                                        className={`flex-1 flex items-center justify-center gap-2 py-4 rounded-2xl border transition-all cursor-pointer font-black uppercase tracking-widest text-xs ${formData.isActive
-                                            ? 'bg-green-500/10 text-green-500 border-green-500/20 hover:bg-green-500/20'
-                                            : 'bg-red-500/10 text-red-500 border-red-500/20 hover:bg-red-500/20'
-                                            }`}
-                                    >
-                                        {formData.isActive ? <CheckCircle2 size={18} /> : <XCircle size={18} />}
-                                        {formData.isActive ? 'Active Mode' : 'Deactive Mode'}
+                                        {(formData.showInCustomerApp ?? true) ? <CheckCircle2 size={18} /> : <XCircle size={18} />}
+                                        {(formData.showInCustomerApp ?? true) ? 'Visible in Customer App' : 'Hidden from Customer App'}
                                     </button>
                                 </div>
                             </div>

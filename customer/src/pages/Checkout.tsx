@@ -190,6 +190,12 @@ export default function Checkout() {
             return;
         }
 
+        const isGpsRequired = selectedBranch?.requireLocationGPS ?? settings?.requireLocationGPS ?? false;
+        if (deliveryMethod === 'delivery' && isGpsRequired && (!formData.coordinates || !formData.coordinates.lat || !formData.coordinates.lng)) {
+            setAlertModal({ isOpen: true, title: 'Location Required', message: "Please select your exact location on the map for delivery.", type: 'warning' });
+            return;
+        }
+
         setIsProcessing(true);
 
         // Uniqueness Check
@@ -288,7 +294,7 @@ export default function Checkout() {
                             });
                         } catch (err) {
                             console.error("Order number generation failed:", err);
-                            return { orderNum: Math.floor(100 + Math.random() * 899).toString(), sessionStartDate: null };
+                            throw new Error("ORDER_NUMBER_FAILED");
                         }
                     })()
                 ]);
@@ -460,6 +466,8 @@ export default function Checkout() {
                 await auth.signOut();
                 setAlertModal({ isOpen: true, title: 'Security Protocol', message: "Your account has been suspended.", type: 'danger' });
                 setTimeout(() => window.location.href = '/', 2000);
+            } else if (error.message === "ORDER_NUMBER_FAILED") {
+                setAlertModal({ isOpen: true, title: 'Connection Error', message: "Internet connection is slow. Could not generate order number. Please try again.", type: 'danger' });
             } else {
                 setAlertModal({ isOpen: true, title: 'Error', message: "Failed to place order. Please try again.", type: 'danger' });
             }
@@ -489,11 +497,11 @@ export default function Checkout() {
             <div className="flex flex-col max-w-[1200px] flex-1 gap-12">
                 <div className="flex flex-col gap-6">
                     <div className="flex flex-wrap justify-between items-end gap-6 px-0 md:px-4">
-                        <div className="flex flex-col gap-2">
-                            <h1 className="text-white text-4xl md:text-5xl font-bold leading-tight pb-1 bg-gradient-to-r from-primary via-primary-light to-primary bg-clip-text text-transparent animate-gradient bg-[length:200%_auto]">
+                        <div className="flex flex-col gap-1">
+                            <h1 className="text-2xl sm:text-3xl font-bold leading-tight bg-gradient-to-r from-primary via-primary-light to-primary bg-clip-text text-transparent animate-gradient bg-[length:200%_auto]">
                                 Checkout
                             </h1>
-                            <p className="text-muted text-base font-light tracking-wide">Finish your order to get your culinary experience started.</p>
+                            <p className="text-muted text-xs font-light tracking-wide">Finish your order to get started.</p>
                         </div>
 
                         <ProgressBar />

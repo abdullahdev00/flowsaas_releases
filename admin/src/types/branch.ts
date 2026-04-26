@@ -7,6 +7,7 @@ export interface Branch {
     ipAddress?: string;
     isActive: boolean;
     isOpen?: boolean;
+    showInCustomerApp?: boolean;
     googleMapUrl?: string;
     createdAt?: any;
     updatedAt?: any;
@@ -20,6 +21,7 @@ export interface Branch {
     packagingCharges?: number;
     freeDeliveryMinOrder?: number;
     minimumOrderAmount?: number;
+    requireLocationGPS?: boolean;
     
     // Branch-specific Schedule
     orderCutoffMinutes?: number;
