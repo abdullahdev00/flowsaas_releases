@@ -404,7 +404,8 @@ export default function Checkout() {
                 updatedAt: serverTimestamp(),
                 businessDate: settings?.businessDate || new Date().toISOString().split('T')[0],
                 branchId: selectedBranch?.id || pendingBranchId || 'all',
-                branchName: selectedBranch?.name || pendingBranchName || 'Main Branch'
+                branchName: selectedBranch?.name || pendingBranchName || 'Main Branch',
+                source: 'website'
             };
 
             // 4. TRIGGER SUCCESS UI IMMEDIATELY 

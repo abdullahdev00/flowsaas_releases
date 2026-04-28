@@ -31,6 +31,7 @@ interface AuthContextType {
     stationId: string | null;
     allowedStatusUpdates: string[];
     allowedQuantityReductionStatuses: string[];
+    websiteOrdersOnly: boolean;
     isDeveloper: boolean;
 }
 
@@ -61,6 +62,7 @@ const AuthContext = createContext<AuthContextType>({
     stationId: null,
     allowedStatusUpdates: [],
     allowedQuantityReductionStatuses: [],
+    websiteOrdersOnly: false,
     isDeveloper: false
 });
 
@@ -92,6 +94,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const [stationId, setStationId] = useState<string | null>(null);
     const [allowedStatusUpdates, setAllowedStatusUpdates] = useState<string[]>([]);
     const [allowedQuantityReductionStatuses, setAllowedQuantityReductionStatuses] = useState<string[]>([]);
+    const [websiteOrdersOnly, setWebsiteOrdersOnly] = useState(false);
     const [isDeveloper, setIsDeveloper] = useState(false);
 
     const setActiveBranchId = (id: string) => {
@@ -230,6 +233,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
                         const nextAllowedReduction = data.allowedQuantityReductionStatuses || [];
                         if (!isDeepEqual(allowedQuantityReductionStatuses, nextAllowedReduction)) setAllowedQuantityReductionStatuses(nextAllowedReduction);
 
+                        const nextWebsiteOrdersOnly = data.websiteOrdersOnly || false;
+                        if (websiteOrdersOnly !== nextWebsiteOrdersOnly) setWebsiteOrdersOnly(nextWebsiteOrdersOnly);
+
                         const nextIsDev = (data.isDeveloper || data.isdeveloper) || false;
                         if (isDeveloper !== nextIsDev) setIsDeveloper(nextIsDev);
                     } else {
@@ -255,6 +261,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
                                 setStaffRoleAccess([]);
                                 setAllowedStatusUpdates(['pending', 'cooking', 'ready', 'out_for_delivery', 'completed', 'cancelled']);
                                 setAllowedQuantityReductionStatuses(['pending', 'cooking', 'ready', 'out_for_delivery', 'completed', 'cancelled']);
+                                setWebsiteOrdersOnly(false);
                                 setIsDeveloper(false);
                             } else {
                                 setIsAdmin(false);
@@ -277,6 +284,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
                                 setStationId(null);
                                 setAllowedStatusUpdates([]);
                                 setAllowedQuantityReductionStatuses([]);
+                                setWebsiteOrdersOnly(false);
                             }
                         }).catch(() => {
                             setIsAdmin(false);
@@ -319,6 +327,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
                 setCanAddDiscount(false);
                 setAllowedStatusUpdates([]);
                 setAllowedQuantityReductionStatuses([]);
+                setWebsiteOrdersOnly(false);
                 setIsDeveloper(false);
                 setLoading(false);
                 if (safetyTimeout) clearTimeout(safetyTimeout);
@@ -337,7 +346,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
             user, isAdmin, role, permissions, categoryAccess, deliveryMethodAccess, financeAccountAccess, branchAccess,
             activeBranchId, setActiveBranchId, loading, name, walletBalance, shiftStart, shiftEnd, canAssignStaff,
             canEditOrder, canUpdateOrderStatus, canAddDiscount, canDeleteOrder, staffRoleAccess, defaultFinanceAccount, requireOnlineVerification, stationId, allowedStatusUpdates,
-            allowedQuantityReductionStatuses, isDeveloper
+            allowedQuantityReductionStatuses, websiteOrdersOnly, isDeveloper
         }}>
             {children}
         </AuthContext.Provider>

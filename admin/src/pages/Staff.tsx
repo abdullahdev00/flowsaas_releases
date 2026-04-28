@@ -377,6 +377,7 @@ export default function StaffManagement() {
                 defaultFinanceAccount: formData.defaultFinanceAccount || null,
                 requireOnlineVerification: formData.requireOnlineVerification ?? true,
                 branchAccess: formData.branchAccess || [],
+                websiteOrdersOnly: formData.websiteOrdersOnly || false,
                 updatedAt: serverTimestamp(),
                 createdAt: editingStaff?.createdAt || serverTimestamp()
             };
@@ -392,6 +393,7 @@ export default function StaffManagement() {
                 staffData.staffRoleAccess = ['superadmin', 'admin', 'manager', 'general_manager', 'cashier', 'waiter', 'chef', 'rider'];
                 staffData.financeAccountAccess = financeAccounts.map(a => a.id);
                 staffData.branchAccess = branches.map(b => b.id);
+                staffData.websiteOrdersOnly = false;
                 // Note: defaultFinanceAccount and requireOnlineVerification are kept from formData if any
             }
 

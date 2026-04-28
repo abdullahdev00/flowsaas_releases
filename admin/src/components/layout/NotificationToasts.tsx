@@ -38,9 +38,33 @@ export default function NotificationToasts() {
                                         {format(toast.timestamp, 'HH:mm')}
                                     </span>
                                 </div>
-                                <p className="text-[8px] text-text-muted font-bold leading-tight line-clamp-2 opacity-80">
+                                <p className="text-[8px] text-text-muted font-bold leading-tight line-clamp-2 opacity-80 mb-2">
                                     {toast.message}
                                 </p>
+
+                                {/* Action Buttons */}
+                                {toast.actions && toast.actions.length > 0 && (
+                                    <div className="flex flex-wrap gap-1 mt-1">
+                                        {toast.actions.map((action, idx) => (
+                                            <button
+                                                key={idx}
+                                                onClick={(e) => {
+                                                    e.stopPropagation();
+                                                    window.dispatchEvent(new CustomEvent('notification-action', {
+                                                        detail: {
+                                                            type: action.type,
+                                                            payload: action.payload,
+                                                            notificationId: toast.id
+                                                        }
+                                                    }));
+                                                }}
+                                                className="px-2 py-1 bg-primary/20 text-primary border border-primary/20 rounded-md text-[8px] font-black uppercase tracking-widest hover:bg-primary/30 transition-all cursor-pointer"
+                                            >
+                                                {action.label}
+                                            </button>
+                                        ))}
+                                    </div>
+                                )}
                             </div>
 
                             {/* Dismiss Buttons - Slimmer */}
@@ -65,16 +89,18 @@ export default function NotificationToasts() {
                         </div>
 
                         {/* Progress Bar (Auto-dismiss timer) */}
-                        <div className="h-1 w-full bg-surface-lighter overflow-hidden">
-                            <div
-                                className={`h-full animate-progress-shrink origin-left ${toast.type === 'error' ? 'bg-red-500' :
-                                    toast.type === 'warning' ? 'bg-yellow-500' :
-                                        toast.type === 'success' ? 'bg-green-500' :
-                                            'bg-primary'
-                                    }`}
-                                style={{ animationDuration: '6000ms' }}
-                            />
-                        </div>
+                        {!toast.persistent && (
+                            <div className="h-1 w-full bg-surface-lighter overflow-hidden">
+                                <div
+                                    className={`h-full animate-progress-shrink origin-left ${toast.type === 'error' ? 'bg-red-500' :
+                                        toast.type === 'warning' ? 'bg-yellow-500' :
+                                            toast.type === 'success' ? 'bg-green-500' :
+                                                'bg-primary'
+                                        }`}
+                                    style={{ animationDuration: '6000ms' }}
+                                />
+                            </div>
+                        )}
                     </div>
                 </div>
             ))}

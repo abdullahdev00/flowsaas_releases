@@ -217,7 +217,7 @@ export default function Orders() {
 
     const [printerStatus, setPrinterStatus] = useState(isPrinterActive());
     const [isOnline, setIsOnline] = useState(navigator.onLine);
-    const { user, name, role, permissions, categoryAccess, deliveryMethodAccess, canAddDiscount, activeBranchId, canDeleteOrder } = useAuth();
+    const { user, name, role, permissions, categoryAccess, deliveryMethodAccess, canAddDiscount, activeBranchId, canDeleteOrder, websiteOrdersOnly } = useAuth();
     const { settings, features, receiptSettings, branding } = useConfig();
 
     const handleViewDetails = useCallback((order: any) => setSelectedOrder(order), []);
@@ -526,6 +526,11 @@ export default function Orders() {
             const src = order._source || 'cloud';
             if (sourceFilter === 'cloud' && src === 'local') return false;
             if (sourceFilter === 'local' && src === 'cloud') return false;
+
+            // Platform Restriction: Website Orders Only
+            if (role !== 'superadmin' && websiteOrdersOnly) {
+                if (order.source !== 'website') return false;
+            }
 
             const methodKey = order.deliveryMethod?.toLowerCase() || '';
             const filterMethod = selectedMethod === 'Dine In' ? 'dine_in' : selectedMethod.toLowerCase();

@@ -35,6 +35,7 @@ import { PrintSettingsModal } from '../components/ordertaker/PrintSettingsModal'
 import AssignStaffModal from '../components/ordertaker/AssignStaffModal';
 import StationSettingsModal from '../components/ordertaker/StationSettingsModal';
 import { ChargeAdjustmentModal } from '../components/ordertaker/ChargeAdjustmentModal';
+import { WebsiteOrderAlertModal } from '../components/ordertaker/WebsiteOrderAlertModal';
 import OrderReceipts from '../components/orders/OrderReceipts';
 import { useThermalPrint } from '../hooks/useThermalPrint';
 import { useConfig } from '../context/ConfigContext';
@@ -78,6 +79,7 @@ export default function OrderTaker() {
     const [isCustomerLoading, setIsCustomerLoading] = useState(false);
     const [searchCache, setSearchCache] = useState<Record<string, Customer[]>>({});
     const addNotification = useNotificationStore(state => state.addNotification);
+    const removeNotification = useNotificationStore(state => state.removeNotification);
     const [selectedCategory, setSelectedCategory] = useState('all');
 
     const [cart, setCart] = useState<CartItem[]>([]);
@@ -201,6 +203,8 @@ export default function OrderTaker() {
         onlinePaymentAllowed: !!(permissions?.includes('online_payment') || permissions?.includes('order-taker') || role === 'superadmin' || role === 'admin' || role === 'manager'),
         stationId: stationId || 'S1'
     });
+    // Website Order Notification Management
+    // Using simple status checks instead of local ack for better sync across devices
 
     // Auto-sync active order types with staff permissions by default
     useEffect(() => {
@@ -469,8 +473,11 @@ export default function OrderTaker() {
             // Branch Check (Critical for Modal consistency)
             const matchesBranch = !activeBranchId || activeBranchId === 'all' || o.branchId === activeBranchId;
             
+            const isWebsiteStaff = permissions?.includes('website_orders_only');
+            if (isWebsiteStaff && o.source !== 'website' && o.source !== 'qr') return false;
+
             const matchesType = allowedTypes.includes(o.deliveryMethod || 'dine_in');
-            
+
             return matchesStatus && matchesType && matchesBranch;
         }).sort((a: any, b: any) => {
             // Prioritize provisional (offline) orders at the top
@@ -501,6 +508,22 @@ export default function OrderTaker() {
             return (isUnpaid || hasRiderDebt) && isAssigned;
         });
     }, [allOrders]);
+
+    // Website Orders: Pending orders from the website or QR for authorized staff
+    const pendingWebsiteOrders = useMemo(() => {
+        const allowedRoles = ['superadmin', 'admin', 'manager', 'general_manager', 'cashier'];
+        const isAuthorizedRole = allowedRoles.includes(role || '');
+        const hasSpecificPermission = permissions?.includes('website_orders_only');
+        
+        if (!isAuthorizedRole && !hasSpecificPermission) return [];
+
+        return allOrders.filter(o => 
+            (o.source === 'website' || o.source === 'qr') && 
+            o.status === 'verifying' &&
+            (!activeBranchId || activeBranchId === 'all' || o.branchId === activeBranchId)
+        );
+    }, [allOrders, permissions, activeBranchId, role]);
+
 
     // Waiter-Pilot: Count of orders ready to be served by current user
     const readyOrdersCount = useMemo(() => {
@@ -856,6 +879,99 @@ export default function OrderTaker() {
             prevOrdersRef.current[order.id] = { ...order };
         });
     }, [activeOrders, addNotification]);
+
+
+    // ⚡ Notification Action Listener
+    useEffect(() => {
+        const handleAction = async (e: any) => {
+            const { type, payload, notificationId } = e.detail;
+            const order = allOrders.find(o => o.id === payload.orderId);
+            
+            if (!order) {
+                console.warn('Action target order not found in current sync:', payload.orderId);
+                return;
+            }
+
+            if (type === 'print_order') {
+                handleManualPrint(order, 'all');
+                // Optional: Auto-dismiss on print? Usually good to keep it open until accepted.
+            } else if (type === 'accept_order') {
+                try {
+                    const orderRef = doc(db, 'orders', order.id);
+                    await updateDoc(orderRef, {
+                        status: 'pending',
+                        updatedAt: serverTimestamp(),
+                        timeline: arrayUnion({
+                            action: 'status_change',
+                            value: 'pending',
+                            at: new Date().toISOString(),
+                            user: { 
+                                uid: user?.uid, 
+                                name: name || user?.displayName || user?.email?.split('@')[0],
+                                email: user?.email || '',
+                                role: role || 'staff'
+                            },
+                            note: 'Accepted via Website Notification Action'
+                        })
+                    });
+                    
+                    addNotification({
+                        title: 'Success',
+                        message: `Order #${order.orderNumber} has been accepted.`,
+                        type: 'success'
+                    });
+
+                    // Dismiss the original notification
+                    if (notificationId) {
+                        removeNotification(notificationId);
+                    }
+                } catch (error) {
+                    console.error('Failed to accept order:', error);
+                    addNotification({
+                        title: 'Error',
+                        message: 'Failed to update order status. Please try manually.',
+                        type: 'error'
+                    });
+                }
+            } else if (type === 'cancel_order') {
+                try {
+                    const orderRef = doc(db, 'orders', order.id);
+                    await updateDoc(orderRef, {
+                        status: 'cancelled',
+                        updatedAt: serverTimestamp(),
+                        timeline: arrayUnion({
+                            action: 'status_change',
+                            value: 'cancelled',
+                            at: new Date().toISOString(),
+                            user: { 
+                                uid: user?.uid, 
+                                name: name || user?.displayName || user?.email?.split('@')[0],
+                                email: user?.email || '',
+                                role: role || 'staff'
+                            },
+                            note: 'Cancelled via Website Notification Action'
+                        })
+                    });
+                    
+                    addNotification({
+                        title: 'Cancelled',
+                        message: `Order #${order.orderNumber} has been cancelled.`,
+                        type: 'info'
+                    });
+                } catch (error) {
+                    console.error('Failed to cancel order:', error);
+                    addNotification({
+                        title: 'Error',
+                        message: 'Failed to cancel order. Please try manually.',
+                        type: 'error'
+                    });
+                }
+            }
+        };
+
+        window.addEventListener('notification-action', handleAction);
+        return () => window.removeEventListener('notification-action', handleAction);
+    }, [allOrders, handleManualPrint, user, name, role, addNotification]);
 
 
 
@@ -2462,6 +2578,7 @@ export default function OrderTaker() {
                 {/* Products Side */}
                 <div className={`flex-1 lg:flex-none flex flex-col gap-2 lg:gap-6 overflow-hidden px-2 lg:px-0 min-w-0 ${activeTab === 'cart' ? 'hidden lg:flex' : 'flex'} relative`}>
                     
+
                     {!stationConfig.hideHeader ? (
                         <PosHeader
                             orderType={orderType}
@@ -2829,6 +2946,12 @@ export default function OrderTaker() {
                     initialSelections={configuringDeal.selections}
                 />
             )}
+            <WebsiteOrderAlertModal
+                pendingOrders={pendingWebsiteOrders}
+                onAccept={(id) => window.dispatchEvent(new CustomEvent('notification-action', { detail: { type: 'accept_order', payload: { orderId: id } } }))}
+                onCancel={(id) => window.dispatchEvent(new CustomEvent('notification-action', { detail: { type: 'cancel_order', payload: { orderId: id } } }))}
+                onPrint={(id) => window.dispatchEvent(new CustomEvent('notification-action', { detail: { type: 'print_order', payload: { orderId: id } } }))}
+            />
         </>
     );
 }

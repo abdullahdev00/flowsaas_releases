@@ -2,6 +2,13 @@ import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
 
 export type NotificationType = 'info' | 'success' | 'warning' | 'error';
+export type NotificationActionType = 'print_order' | 'accept_order' | 'view_order';
+
+export interface NotificationAction {
+    type: NotificationActionType;
+    label: string;
+    payload?: any;
+}
 
 export interface Notification {
     id: string;
@@ -11,6 +18,7 @@ export interface Notification {
     timestamp: Date;
     isRead: boolean;
     persistent?: boolean;
+    actions?: NotificationAction[];
 }
 
 export interface NotificationSettings {
@@ -70,6 +78,7 @@ export const useNotificationStore = create<NotificationStore>()(
                     message: n.message,
                     type: n.type,
                     persistent: n.persistent,
+                    actions: n.actions,
                     id,
                     timestamp: new Date(),
                     isRead: false,
@@ -100,7 +109,8 @@ export const useNotificationStore = create<NotificationStore>()(
                 }
 
                 // Auto-remove toast after 6 seconds
-                if (shouldShowToast && !isToastActive) {
+                // Auto-remove toast after 6 seconds (unless persistent)
+                if (shouldShowToast && !isToastActive && !n.persistent) {
                     setTimeout(() => {
                         get().dismissToast(id);
                     }, 6000);

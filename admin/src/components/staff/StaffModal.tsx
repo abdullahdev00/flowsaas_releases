@@ -69,6 +69,7 @@ export default function StaffModal({ isOpen, onClose, editingStaff, categories, 
         defaultFinanceAccount: '',
         requireOnlineVerification: editingStaff?.requireOnlineVerification ?? true,
         branchAccess: [] as string[],
+        websiteOrdersOnly: false,
         stationId: '',
         allowedStatusUpdates: [] as string[],
         allowedQuantityReductionStatuses: [] as string[]
@@ -107,6 +108,7 @@ export default function StaffModal({ isOpen, onClose, editingStaff, categories, 
                 defaultFinanceAccount: editingStaff.defaultFinanceAccount || '',
                 requireOnlineVerification: editingStaff.requireOnlineVerification ?? true,
                 branchAccess: editingStaff.branchAccess || [],
+                websiteOrdersOnly: editingStaff.websiteOrdersOnly || false,
                 stationId: editingStaff.stationId || '',
                 allowedStatusUpdates: editingStaff.allowedStatusUpdates || [],
                 allowedQuantityReductionStatuses: editingStaff.allowedQuantityReductionStatuses || []
@@ -144,6 +146,7 @@ export default function StaffModal({ isOpen, onClose, editingStaff, categories, 
                 defaultFinanceAccount: '',
                 requireOnlineVerification: true,
                 branchAccess: [],
+                websiteOrdersOnly: false,
                 stationId: '',
                 allowedStatusUpdates: [],
                 allowedQuantityReductionStatuses: []
@@ -999,6 +1002,26 @@ export default function StaffModal({ isOpen, onClose, editingStaff, categories, 
                                             className={`w-9 h-5 rounded-full p-1 transition-all duration-300 cursor-pointer ${formData.canAddDiscount ? 'bg-primary' : 'bg-dark/60'}`}
                                         >
                                             <div className={`size-3 rounded-full bg-black transition-all duration-300 transform ${formData.canAddDiscount ? 'translate-x-4' : 'translate-x-0'}`} />
+                                        </button>
+                                    </div>
+                                </div>
+
+                                {/* Website Orders Only Row */}
+                                <div className={`flex flex-col p-4 rounded-2xl border transition-all ${formData.websiteOrdersOnly ? 'bg-primary/5 border-primary/40 shadow-lg shadow-primary/5' : 'bg-surface-light border-border-subtle hover:border-primary/40'}`}>
+                                    <div className="flex items-center gap-4">
+                                        <div className={`size-10 rounded-xl flex items-center justify-center transition-all ${formData.websiteOrdersOnly ? 'bg-primary text-black' : 'bg-dark/40 text-primary'}`}>
+                                            <Monitor className="size-5" />
+                                        </div>
+                                        <div className="flex-1 text-left">
+                                            <p className={`text-[10px] font-black uppercase tracking-widest ${formData.websiteOrdersOnly ? 'text-primary' : 'text-text-main'}`}>Website Orders Only</p>
+                                            <p className="text-[9px] text-text-muted opacity-60">Restrict this staff to view only website/online orders</p>
+                                        </div>
+                                        <button
+                                            type="button"
+                                            onClick={() => setFormData({ ...formData, websiteOrdersOnly: !formData.websiteOrdersOnly })}
+                                            className={`w-9 h-5 rounded-full p-1 transition-all duration-300 cursor-pointer ${formData.websiteOrdersOnly ? 'bg-primary' : 'bg-dark/60'}`}
+                                        >
+                                            <div className={`size-3 rounded-full bg-black transition-all duration-300 transform ${formData.websiteOrdersOnly ? 'translate-x-4' : 'translate-x-0'}`} />
                                         </button>
                                     </div>
                                 </div>
