@@ -19,6 +19,7 @@ import {
 import { encryptString } from '../../utils/encryption';
 import { useAuth } from '../../context/AuthContext';
 import { useNotificationStore } from '../../store/useNotificationStore';
+import { BrowserDataService } from '../../services/browserDb';
 
 
 declare global {
@@ -41,7 +42,7 @@ const isElectron = !!window.isElectron;
 export default function LocalServerWatcher() {
     const { products, categories, deals, isSynced } = useMenuStore();
     const { 
-        localServerIp, setLocalServerIp, setServerOnline, autoSync, autoDiscover, 
+        localServerIp, setLocalServerIp, isServerOnline, setServerOnline, autoSync, autoDiscover, 
         setBroadcastedIp, setLastBroadcastTime, setDetectedInterface, setDetectedIps,
         deviceRole, isLocalFirst
     } = useLocalServerStore();
@@ -425,6 +426,71 @@ export default function LocalServerWatcher() {
         return () => unsub();
     }, [deviceRole, status, LOCAL_API, autoSync, activeBranchId]);
 
+    // 5c. 🖥️ Browser -> Cloud/Local Sync (Fallback Recovery)
+    // Periodically checks for orders stuck in Browser Storage and pushes them to Firestore/Local Server
+    useEffect(() => {
+        const processBrowserSync = async () => {
+            if (!autoSync || !navigator.onLine) return;
+
+            try {
+                const unsynced = await BrowserDataService.getUnsyncedOrders();
+                if (!unsynced.length) return;
+
+                for (const orderDoc of unsynced) {
+                    const order = orderDoc as any;
+                    
+                    // 1. Try to push to Firestore first if online
+                    try {
+                        const { _id, _rev, syncedToLocalServer, syncedToCloud, storedAt, ...orderData } = order;
+                        const orderRef = doc(db, 'orders', orderData.id);
+                        
+                        // Convert string dates back to timestamps for Firestore
+                        const firestoreData = { ...orderData };
+                        const dateFields = ['createdAt', 'sessionStartDate', 'updatedAt', 'timestamp', 'date'];
+                        dateFields.forEach(f => {
+                            if (firestoreData[f] && typeof firestoreData[f] === 'string') {
+                                firestoreData[f] = Timestamp.fromDate(new Date(firestoreData[f]));
+                            }
+                        });
+
+                        await setDoc(orderRef, { 
+                            ...firestoreData, 
+                            updatedAt: serverTimestamp(),
+                            syncSource: 'browser_fallback'
+                        }, { merge: true });
+
+                        await BrowserDataService.markAsSyncedToCloud(order.id);
+                    } catch (err) {
+                        console.error("Browser-to-Cloud sync failed for order:", order.id, err);
+                    }
+
+                    // 2. Also try to push to Local Server if it's back up
+                    if (isServerOnline && localServerIp) {
+                        try {
+                            const { _id, _rev, ...cleanData } = order;
+                            const res = await fetch(`${LOCAL_API}/orders`, {
+                                method: 'POST',
+                                headers: { 'Content-Type': 'application/json' },
+                                body: JSON.stringify(cleanData)
+                            });
+                            if (res.ok) {
+                                await BrowserDataService.markAsSyncedToLocal(order.id);
+                            }
+                        } catch (err) {
+                            console.error("Browser-to-Local sync failed for order:", order.id, err);
+                        }
+                    }
+                }
+            } catch (err) {
+                console.error("Error in processBrowserSync:", err);
+            }
+        };
+
+        const interval = setInterval(processBrowserSync, 10000); // Check every 10s
+        processBrowserSync();
+        return () => clearInterval(interval);
+    }, [autoSync, isServerOnline, localServerIp, LOCAL_API]);
+
     // 5b. 📦 Cloud -> Local Inventory Sync
     useEffect(() => {
         if (deviceRole !== 'server' || !activeBranchId || status === 'offline' || !autoSync) return;
@@ -557,7 +623,7 @@ export default function LocalServerWatcher() {
         return () => unsub();
     }, [deviceRole, status, LOCAL_API, autoSync, activeBranchId]);
 
-    // Only hide if we are in pure cloud mode (not local-first) and not in electron
+    // 7. Render a small indicator/toggle for Force Local Mode
     if (!isElectron && !isLocalFirst && !isDev) return null;
 
     return null;

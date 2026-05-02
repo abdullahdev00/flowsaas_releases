@@ -201,6 +201,14 @@ export default function OrderReceipts({ order, settings, receiptSettings, printT
                                         <span style={getTypoStyle('modern', 'orderInfo')}>Receipt No.:</span>
                                         <span style={getTypoStyle('modern', 'orderInfo')} className="tracking-tight">{orderNumber ? orderNumber.toString().split('-').pop()?.padStart(3, '0') : '000'}</span>
                                     </div>
+                                    {String(orderNumber).includes('-') && (
+                                        <div className="flex justify-between">
+                                            <span style={getTypoStyle('modern', 'orderInfo')}>Local Counter:</span>
+                                            <span style={getTypoStyle('modern', 'orderInfo')} className="tracking-tight font-black uppercase">
+                                                {String(orderNumber).split('-')[0]}
+                                            </span>
+                                        </div>
+                                    )}
                                     {(s.showCashierName) && (
                                         <div className="flex justify-between border-t border-dashed border-black mt-1 pt-1">
                                             <span style={getTypoStyle('modern', 'orderInfo')}>Cashier:</span>
@@ -388,6 +396,14 @@ export default function OrderReceipts({ order, settings, receiptSettings, printT
                                                 {deliveryMethod === 'dine_in' && order.tableNumber ? ` (${order.tableNumber})` : ''}
                                             </span>
                                         </div>
+                                        {String(orderNumber).includes('-') && (
+                                            <div className="flex justify-between gap-2 py-1 border-t border-dashed border-black">
+                                                <span style={getTypoStyle('classic', 'orderInfo')} className="shrink-0">Local Counter:</span>
+                                                <span style={getTypoStyle('classic', 'orderInfo')} className="text-right font-black uppercase">
+                                                    {String(orderNumber).split('-')[0]}
+                                                </span>
+                                            </div>
+                                        )}
                                         {s.showCashierName && (
                                             <div className="flex justify-between gap-2 py-1 border-t border-dashed border-black">
                                                 <span style={getTypoStyle('classic', 'orderInfo')} className="shrink-0">Cashier:</span>

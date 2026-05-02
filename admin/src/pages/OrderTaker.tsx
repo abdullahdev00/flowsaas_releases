@@ -1621,8 +1621,9 @@ export default function OrderTaker() {
                 if (isLocalFirst) {
                     const localNum = await tryLocalServer();
                     if (localNum) return localNum;
-                    // If local server fails while in local first mode:
-                    if (!navigator.onLine) return tryLocalStorage();
+                    
+                    // Fallback to browser storage directly, avoiding cloud entirely in local mode
+                    return tryLocalStorage();
                 }
 
                 // Scenario 2: Cloud Mode but Offline -> Prefer Local Server, then LocalStorage
@@ -1665,9 +1666,16 @@ export default function OrderTaker() {
                 }
             };
 
-            const orderRef = editingOrderId ? doc(db, 'orders', editingOrderId) : doc(collection(db, 'orders'));
-            const finalId = orderRef.id;
+            // Generate finalId and confirmedNumber without hitting Cloud if Force Local is active
             const confirmedNumber = editingOrderId ? originalOrder?.orderNumber : await getFinalNumber();
+            const finalId = editingOrderId 
+                ? editingOrderId 
+                : (false 
+                    ? `local_${Date.now()}_${Math.random().toString(36).substr(2, 9)}` 
+                    : doc(collection(db, 'orders')).id);
+            
+            const cloudTimestamp = serverTimestamp();
+            const finalTimestamp = cloudTimestamp;
 
             const baseOrderData = {
                 id: finalId,
@@ -1744,12 +1752,12 @@ export default function OrderTaker() {
                     }
                     return globalTs || localTs || null;
                 })(),
-                createdAt: editingOrderId ? originalOrder?.createdAt : serverTimestamp(),
+                createdAt: editingOrderId ? originalOrder?.createdAt : finalTimestamp,
                 paymentMethod: isPartial ? 'split' : paymentMethod,
                 paymentSplits: isPartial ? partialAmounts : null,
                 deliveryMethod: orderType,
                 tableNumber: orderType === 'dine_in' ? tableNumber : null,
-                updatedAt: serverTimestamp(),
+                updatedAt: finalTimestamp,
                 orderNumber: confirmedNumber,
                 isProvisional: String(confirmedNumber).includes('-'),
                 offlineRef: String(confirmedNumber).includes('-') ? confirmedNumber : null,
@@ -1843,41 +1851,12 @@ export default function OrderTaker() {
                     }
                 };
 
-                let savedLocally = false;
-
-                if (isServerOnline && localServerIp) {
-                    try {
-                        const response = await Promise.race([
-                            fetch(`http://${localServerIp}:3001/api/orders`, {
-                                method: 'POST',
-                                headers: { 'Content-Type': 'application/json' },
-                                body: JSON.stringify(localOrderData)
-                            }),
-                            new Promise<Response>((_, reject) => setTimeout(() => reject(new Error('TIMEOUT')), 5000))
-                        ]);
-
-                        if (response.ok) {
-                            addNotification({
-                                title: "Order Placed (Local)",
-                                message: `Order #${confirmedNumber} saved on server.`,
-                                type: 'success'
-                            });
-                            savedLocally = true;
-                        } else {
-                            throw new Error("Server response not OK");
-                        }
-                    } catch (_err) {
-                        addNotification({ title: 'Server Unreachable', message: 'Local server is down. Saving order to browser storage...', type: 'warning' });
-                        savedLocally = await tryBrowserFallback();
-                    }
-                } else {
-                    // IP not provided or explicitly offline
-                    addNotification({ title: 'Server Offline', message: 'Local server IP missing or offline. Saving to browser storage...', type: 'warning' });
-                    savedLocally = await tryBrowserFallback();
-                }
-
-                if (savedLocally) {
-                    // UI Reset & Clean-up
+                // --- OPTIMISTIC LOCAL SAVING ---
+                // We always save to local browser storage first for instant feedback
+                const savedInBrowser = await tryBrowserFallback();
+                
+                if (savedInBrowser) {
+                    // UI Reset & Clean-up happens IMMEDIATELY
                     setCart([]); setOrderSuccess(true); setTimeout(() => setOrderSuccess(false), 2000);
                     setEditingOrderId(null); setOriginalOrder(null); setTableNumber('');
                     setTempStatus(null);
@@ -1890,17 +1869,21 @@ export default function OrderTaker() {
                     setPartialAmounts({ cash: 0, card: 0, ledger: 0 });
                     setOrderType(stationConfig.defaultOrderType);
                     clearManualAdjustments();
-                    return; 
+                    setDeductInfo(null);
+
+                    
+                    // Otherwise, we continue to background sync to Cloud/Server
+                    addNotification({
+                        title: "Order Processed",
+                        message: `Order #${confirmedNumber} saved locally. Syncing to cloud in background...`,
+                        type: 'info'
+                    });
+                } else {
+                    // If even local storage fails, we have a major problem
+                    throw new Error("Critical: Browser storage failed.");
                 }
-                
-                // If we reach here, local saving failed completely, fall through to Cloud
-                addNotification({
-                    title: "Local Sync Unavailable",
-                    message: "Could not save locally. Attempting cloud backup...",
-                    type: 'error'
-                });
             }
-            // --- END LOCAL FIRST LOGIC ---
+            // --- END OPTIMISTIC LOCAL SAVING ---
 
             // 🏁 6. FINALIZE BALANCES (Atomic/Sync before Reset)
             const oldUid = originalOrder?.uid;
@@ -2048,6 +2031,7 @@ export default function OrderTaker() {
             // Save to DB in background
             const saveToDb = async () => {
                 try {
+                    const orderRef = doc(db, 'orders', finalId);
                     const orderSnapshot = orderRef;
 
                     // SMART STATUS LOGIC: 
@@ -2367,17 +2351,21 @@ export default function OrderTaker() {
                         type: 'success'
                     });
 
-                    // 🛰️ DUAL-SYNC: Push to Local Server in background if online (even in Cloud Mode)
+                    // Mark as synced in local browser storage
+                    await BrowserDataService.markAsSyncedToCloud(finalId);
+
+                    // 🛰️ DUAL-SYNC: Push to Local Server in background if online
                     if (isServerOnline && localServerIp) {
                         fetch(`http://${localServerIp}:3001/api/orders/cloud-sync`, {
                             method: 'POST',
                             headers: { 'Content-Type': 'application/json' },
                             body: JSON.stringify({ ...finalOrderData, id: finalId, createdAt: baseOrderData.createdAt })
-                        }).catch(() => addNotification({ title: 'Local Sync Delayed', message: 'Could not push order to local server. It will be synced later.', type: 'warning' }));
+                        }).then(() => BrowserDataService.markAsSyncedToLocal(finalId))
+                          .catch(() => console.warn('Local Server sync delayed.'));
                     }
                 } catch (e) {
                     // Background save failed
-                    addNotification({ title: `Sync Failed: #${confirmedNumber}`, message: `Check your internet.`, type: 'error', persistent: true });
+                    addNotification({ title: `Sync Pending: #${confirmedNumber}`, message: `Saved locally. Will sync to cloud when online.`, type: 'warning' });
                 }
             };
             saveToDb();

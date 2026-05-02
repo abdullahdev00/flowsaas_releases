@@ -33,6 +33,7 @@ interface StationSettingsModalProps {
 
 const StationSettingsModal: FC<StationSettingsModalProps> = ({ isOpen, onClose, config, onSave, deliveryMethodAccess }) => {
     const { canAssignStaff, role, stationId: profileStationId } = useAuth();
+
     if (!isOpen) return null;
 
     const isSuperAdmin = role === 'superadmin';
@@ -109,6 +110,8 @@ const StationSettingsModal: FC<StationSettingsModalProps> = ({ isOpen, onClose, 
                                 ))}
                         </div>
                     </div>
+
+
 
                     <div className="space-y-3">
                         <p className="text-[10px] font-black text-text-muted uppercase tracking-[0.2em] mb-4">UI Layout</p>

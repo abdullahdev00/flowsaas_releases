@@ -48,9 +48,11 @@ import {
     Building2,
     Store,
     Globe,
-    Check,
     Database,
-    Cloud
+    Cloud,
+    Wifi,
+    Signal,
+    Monitor
 } from 'lucide-react';
 import { useNotificationStore } from '../../store/useNotificationStore';
 import { useMenuStore } from '../../store/useMenuStore';
@@ -69,16 +71,17 @@ export default function Header({ onMenuClick, onOpenShortcuts }: HeaderProps) {
     const { searchQuery, setSearchQuery } = useSearch();
     const { name, role, user, permissions, walletBalance, shiftStart, shiftEnd, activeBranchId, setActiveBranchId, branchAccess } = useAuth();
     const { branches, sync: syncMenu } = useMenuStore();
-    const { 
-        isLocalFirst, setLocalFirst, 
-        isServerOnline: isLocalServerOnline, 
-        localServerIp, setLocalServerIp, 
-        autoSync, setAutoSync, 
-        autoDiscover, setAutoDiscover,
-        broadcastedIp, setBroadcastedIp,
+    const {
+        isLocalFirst, setLocalFirst,
+        isServerOnline: isLocalServerOnline,
+        localServerIp, setLocalServerIp,
+        autoSync, setAutoSync,
+        setAutoDiscover,
+        setBroadcastedIp,
         setLastBroadcastTime,
         detectedIps: storeDetectedIps
     } = useLocalServerStore();
+
     const [isIpConfigOpen, setIsIpConfigOpen] = useState(false);
     const [tempIp, setTempIp] = useState(localServerIp);
     const [isSyncingIp, setIsSyncingIp] = useState(false);
@@ -87,7 +90,7 @@ export default function Header({ onMenuClick, onOpenShortcuts }: HeaderProps) {
     // Update tempIp when localServerIp changes (auto-discovery)
     useEffect(() => {
         setTempIp(localServerIp);
-        
+
         // Safety: If we are on web and somehow set to localhost, force Remote Node
         if (!isElectron && localServerIp === 'localhost') {
             setAutoDiscover(true);
@@ -373,12 +376,12 @@ export default function Header({ onMenuClick, onOpenShortcuts }: HeaderProps) {
                 const expiryDate = plan.expiryDate.toDate();
                 const now = new Date();
                 const msRemaining = expiryDate.getTime() - now.getTime();
-                
+
                 if (msRemaining <= 0) return;
 
                 const daysRemaining = msRemaining / (1000 * 60 * 60 * 24);
                 const hoursRemaining = msRemaining / (1000 * 60 * 60);
-                
+
                 const expiryKey = expiryDate.getTime().toString();
                 const storageKey = `plan_reminder_meta`;
                 const storedData = JSON.parse(localStorage.getItem(storageKey) || '{}');
@@ -397,12 +400,12 @@ export default function Header({ onMenuClick, onOpenShortcuts }: HeaderProps) {
                 if (daysRemaining <= 2 && daysRemaining > 1 && !storedData.shown2d) {
                     shouldTrigger = true;
                     storedData.shown2d = true;
-                } 
+                }
                 // Stage 2: 1 Day Left
                 else if (daysRemaining <= 1 && hoursRemaining > 12 && !storedData.shown1d) {
                     shouldTrigger = true;
                     storedData.shown1d = true;
-                } 
+                }
                 // Stage 3: < 12 Hours Left (Hourly Reminders)
                 else if (hoursRemaining <= 12) {
                     const lastHourlyShow = storedData.lastHourlyShow || 0;
@@ -476,7 +479,7 @@ export default function Header({ onMenuClick, onOpenShortcuts }: HeaderProps) {
         setCloudCounter(null);
         setLocalCounter(null);
         setIsLoadingCounters(false);
-        
+
         setPendingLocalFirst(val);
         setShouldSyncOnSwitch(true); // Default to sync
         setIsModeSyncModalOpen(true);
@@ -544,7 +547,7 @@ export default function Header({ onMenuClick, onOpenShortcuts }: HeaderProps) {
                         }
                     }
                 }
-                
+
                 addNotification({
                     title: "Sync Completed",
                     message: `Mode switched and counters aligned successfully.`,
@@ -561,7 +564,7 @@ export default function Header({ onMenuClick, onOpenShortcuts }: HeaderProps) {
                 setIsSyncInProgress(false);
             }
         }
-        
+
         setLocalFirst(pendingLocalFirst);
         setIsModeSyncModalOpen(false);
     };
@@ -669,7 +672,7 @@ export default function Header({ onMenuClick, onOpenShortcuts }: HeaderProps) {
                                                         <span>Ultra-Fast Mode</span>
                                                     </div>
                                                     <div className={`w-8 h-4 rounded-full relative transition-colors ${isUltraFast ? 'bg-yellow-500' : 'bg-dark/40'}`}>
-                                                        <div className={`absolute top-0.5 size-3 bg-white rounded-full transition-all ${isUltraFast ? 'right-0.5' : 'left-0.5'}`}></div>
+                                                        <div className={`absolute top-0.5 size-3 bg-white rounded-full transition-all ${isUltraFast ? 'left-[1.25rem]' : 'left-0.5'}`}></div>
                                                     </div>
                                                 </button>
                                             )}
@@ -686,7 +689,7 @@ export default function Header({ onMenuClick, onOpenShortcuts }: HeaderProps) {
                                                     <span>Floating Button</span>
                                                 </div>
                                                 <div className={`w-8 h-4 rounded-full relative transition-colors ${showFAB ? 'bg-primary' : 'bg-dark/40'}`}>
-                                                    <div className={`absolute top-0.5 size-3 bg-white rounded-full transition-all ${showFAB ? 'right-0.5' : 'left-0.5'}`}></div>
+                                                    <div className={`absolute top-0.5 size-3 bg-white rounded-full transition-all ${showFAB ? 'left-[1.25rem]' : 'left-0.5'}`}></div>
                                                 </div>
                                             </button>
                                         </div>
@@ -722,17 +725,17 @@ export default function Header({ onMenuClick, onOpenShortcuts }: HeaderProps) {
                     <div className="relative">
                         <button
                             onClick={() => setIsBranchSwitcherOpen(true)}
-                            className="flex items-center gap-2 px-2 md:px-3 py-1.5 md:py-2 bg-primary/10 border border-primary/20 rounded-xl hover:bg-primary/20 transition-all cursor-pointer group"
+                            className="flex items-center gap-0 md:gap-2 p-1.5 md:px-3 md:py-2 bg-primary/10 border border-primary/20 rounded-xl hover:bg-primary/20 transition-all cursor-pointer group"
                             title="Switch Branch"
                         >
                             <Building2 size={18} className="text-primary md:w-4 md:h-4 pointer-events-none" />
-                            <div className="flex flex-col items-start min-w-[80px] md:min-w-[120px] pointer-events-none">
+                            <div className="hidden md:flex flex-col items-start md:min-w-[120px] pointer-events-none">
                                 <span className="hidden md:block text-[8px] font-black text-primary uppercase tracking-widest opacity-70 pointer-events-none">Current Branch</span>
                                 <span className="text-[10px] font-bold text-text-main truncate max-w-[100px] md:max-w-[150px] pointer-events-none">
                                     {activeBranchId === 'all' ? 'All Branches' : (activeBranch?.name || 'Select Branch')}
                                 </span>
                             </div>
-                            <ChevronDown size={14} className={`text-text-muted transition-transform duration-300 ${isBranchSwitcherOpen ? 'rotate-180' : ''} pointer-events-none`} />
+                            <ChevronDown size={14} className={`hidden md:block text-text-muted transition-transform duration-300 ${isBranchSwitcherOpen ? 'rotate-180' : ''} pointer-events-none`} />
                         </button>
 
                         <BranchSelectorModal
@@ -779,17 +782,17 @@ export default function Header({ onMenuClick, onOpenShortcuts }: HeaderProps) {
                     >
                         {theme === 'light' ? <Moon size={20} /> : <Sun size={20} />}
                     </button>
-                        <button
-                            onClick={() => setIsIpConfigOpen(true)}
-                            className={`p-1.5 md:p-2.5 rounded-xl border transition-all cursor-pointer shadow-sm flex items-center gap-2 group ${isLocalFirst ? 'bg-primary/20 border-primary text-primary' : 'bg-surface-light border-border-subtle text-text-muted hover:text-primary hover:bg-surface-lighter'}`}
-                            title="Configure Data Mode & Server"
-                        >
-                            {isLocalFirst ? <Database size={20} className={isLocalServerOnline ? 'animate-pulse' : ''} /> : <Cloud size={20} />}
-                            <div className="hidden lg:flex flex-col items-start leading-none text-left">
-                                <span className="text-[8px] font-black uppercase tracking-tight">Data Mode</span>
-                                <span className="text-[10px] font-bold uppercase">{isLocalFirst ? 'Local' : 'Cloud'}</span>
-                            </div>
-                        </button>
+                    <button
+                        onClick={() => setIsIpConfigOpen(true)}
+                        className={`p-1.5 md:p-2.5 rounded-xl border transition-all cursor-pointer shadow-sm flex items-center gap-2 group ${isLocalFirst ? 'bg-primary/20 border-primary text-primary' : 'bg-surface-light border-border-subtle text-text-muted hover:text-primary hover:bg-surface-lighter'}`}
+                        title="Configure Data Mode & Server"
+                    >
+                        {isLocalFirst ? <Database size={20} className={isLocalServerOnline ? 'animate-pulse' : ''} /> : <Cloud size={20} />}
+                        <div className="hidden lg:flex flex-col items-start leading-none text-left">
+                            <span className="text-[8px] font-black uppercase tracking-tight">Data Mode</span>
+                            <span className="text-[10px] font-bold uppercase">{isLocalFirst ? 'Local' : 'Cloud'}</span>
+                        </div>
+                    </button>
 
 
                     {/* Notifications Bell (Desktop) */}
@@ -936,9 +939,9 @@ export default function Header({ onMenuClick, onOpenShortcuts }: HeaderProps) {
                                                     className="cursor-pointer transition-transform active:scale-90"
                                                 >
                                                     {notificationSettings[item.key as keyof typeof notificationSettings] ? (
-                                                        <ToggleRight className="text-primary" size={28} />
+                                                        <ToggleRight className="text-primary" size={20} />
                                                     ) : (
-                                                        <ToggleLeft className="text-text-muted opacity-40" size={28} />
+                                                        <ToggleLeft className="text-text-muted opacity-40" size={20} />
                                                     )}
                                                 </button>
                                             </div>
@@ -1253,7 +1256,7 @@ export default function Header({ onMenuClick, onOpenShortcuts }: HeaderProps) {
                     <>
                         {isIpConfigOpen && (
                             <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-black/60 backdrop-blur-md animate-in fade-in duration-300">
-                                <div className="w-full max-w-sm bg-surface border border-border-subtle rounded-[2.5rem] shadow-[0_32px_128px_-32px_rgba(0,0,0,0.4)] overflow-hidden animate-in zoom-in-95 duration-300 flex flex-col">
+                                <div className="w-full max-w-md bg-surface border border-border-subtle rounded-[2.5rem] shadow-[0_32px_128px_-32px_rgba(0,0,0,0.4)] overflow-hidden animate-in zoom-in-95 duration-300 flex flex-col">
                                     {/* Glass Header */}
                                     <div className="px-6 py-5 border-b border-border-subtle flex items-center justify-between bg-surface-lighter/50">
                                         <div className="flex items-center gap-3">
@@ -1270,7 +1273,7 @@ export default function Header({ onMenuClick, onOpenShortcuts }: HeaderProps) {
                                                 </div>
                                             </div>
                                         </div>
-                                        <button 
+                                        <button
                                             onClick={() => setIsIpConfigOpen(false)}
                                             className="p-2 hover:bg-surface-light rounded-full transition-colors text-text-muted hover:text-text-main"
                                         >
@@ -1278,198 +1281,229 @@ export default function Header({ onMenuClick, onOpenShortcuts }: HeaderProps) {
                                         </button>
                                     </div>
 
-                                    <div className="p-6 space-y-6 flex-1">
-                                        {/* Primary Toggle Section */}
+                                    <div className="p-6 space-y-6 flex-1 overflow-y-auto no-scrollbar">
+                                        {/* Primary Path Toggle */}
                                         <div className="space-y-4">
-                                            <div className="flex items-center justify-between px-2">
-                                                <span className="text-[10px] font-black uppercase tracking-widest text-text-main">Network Path</span>
-                                                <button 
-                                                    onClick={() => handleModeToggle(!isLocalFirst)}
-                                                    className={`relative w-12 h-6 rounded-full transition-all duration-500 p-1 ${isLocalFirst ? 'bg-primary' : 'bg-surface-lighter border border-border-subtle'}`}
-                                                >
-                                                    <div className={`size-4 rounded-full transition-all duration-500 shadow-sm ${isLocalFirst ? 'translate-x-6 bg-black' : 'translate-x-0 bg-text-muted'}`} />
-                                                </button>
-                                            </div>
-
-                                            <div className={`flex items-center gap-2 transition-all duration-500 ${!isLocalFirst && 'opacity-30 grayscale pointer-events-none'}`}>
-                                                <button 
-                                                    disabled={!isElectron}
-                                                    onClick={() => { setTempIp('localhost'); setAutoDiscover(false); }}
-                                                    className={`flex-1 flex items-center justify-center gap-2 py-3 px-3 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all ${!isElectron ? 'opacity-30 cursor-not-allowed grayscale' : ''} ${tempIp === 'localhost' ? 'bg-primary/10 text-primary border border-primary/30 shadow-sm' : 'bg-surface text-text-muted hover:text-text-main border border-border-subtle hover:bg-surface-light border-dashed hover:border-solid hover:border-text-muted/30'}`}
-                                                >
-                                                    <Store size={14} className={tempIp === 'localhost' ? 'text-primary' : 'text-text-muted'} />
-                                                    Main Server
-                                                </button>
-                                                <button 
-                                                    onClick={() => { if (tempIp === 'localhost') setTempIp(''); setAutoDiscover(true); }}
-                                                    className={`flex-1 flex items-center justify-center gap-2 py-3 px-3 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all ${tempIp !== 'localhost' ? 'bg-primary/10 text-primary border border-primary/30 shadow-sm' : 'bg-surface text-text-muted hover:text-text-main border border-border-subtle hover:bg-surface-light border-dashed hover:border-solid hover:border-text-muted/30'}`}
-                                                >
-                                                    <Globe size={14} className={tempIp !== 'localhost' ? 'text-primary' : 'text-text-muted'} />
-                                                    Remote Node
-                                                </button>
-                                            </div>
-                                        </div>
-
-                                        {/* IP & Discovery Section */}
-                                        <div className={`space-y-3 transition-all duration-500 ${!isLocalFirst ? 'opacity-25 pointer-events-none' : ''}`}>
-                                            <div className="px-2 flex items-center justify-between">
-                                                <span className="text-[10px] font-black uppercase tracking-widest text-text-main">Target Connection</span>
-                                                {tempIp !== 'localhost' && (
-                                                    <button 
-                                                        onClick={() => setAutoDiscover(!autoDiscover)}
-                                                        className={`flex items-center gap-1.5 px-2 py-1.5 rounded-lg text-[9px] font-black uppercase tracking-widest transition-all border ${autoDiscover ? 'bg-primary/10 border-primary/30 text-primary' : 'bg-surface-lighter border-border-subtle text-text-muted hover:text-text-main'}`}
-                                                    >
-                                                        {autoDiscover ? <Zap size={10} className="animate-pulse" /> : <Settings2 size={10} />}
-                                                        {autoDiscover ? 'Auto-Locate' : 'Manual IP'}
-                                                    </button>
-                                                )}
-                                            </div>
-
-                                            <div className="relative group">
-                                                <input
-                                                    type="text"
-                                                    disabled={autoDiscover && tempIp !== 'localhost'}
-                                                    value={autoDiscover && tempIp !== 'localhost' && localServerIp && localServerIp !== 'localhost' ? localServerIp : tempIp}
-                                                    onChange={(e) => setTempIp(e.target.value)}
-                                                    placeholder={autoDiscover && tempIp !== 'localhost' ? "Scanning..." : "Enter IP Address"}
-                                                    className={`w-full bg-surface border border-border-subtle rounded-xl px-4 py-3 text-sm font-mono font-bold text-center tracking-widest transition-all focus:ring-1 focus:ring-primary focus:border-primary text-text-main outline-none ${autoDiscover && tempIp !== 'localhost' ? 'opacity-60 cursor-not-allowed selection:bg-transparent' : 'group-hover:border-text-muted/30'}`}
-                                                />
-                                            </div>
-
-                                            <div className="flex items-center justify-between px-2 pt-2">
-                                                <span className="text-[10px] font-black uppercase tracking-widest text-text-main">Live Sync</span>
-                                                <button 
-                                                    onClick={() => setAutoSync(!autoSync)}
-                                                    className={`relative w-8 h-4 rounded-full transition-all p-0.5 ${autoSync ? 'bg-primary' : 'bg-surface-lighter border border-border-subtle'}`}
-                                                >
-                                                    <div className={`size-3 rounded-full transition-all ${autoSync ? 'translate-x-4 bg-black' : 'translate-x-0 bg-text-muted'}`} />
-                                                </button>
-                                            </div>
-                                        </div>
-
-                                        {/* Main POS Tools */}
-                                        {isElectron && window.electronAPI?.isMainHost() && isLocalFirst && storeDetectedIps.length > 0 && (
-                                            <div className="pt-2 animate-in fade-in duration-500">
-                                                <div className="space-y-1.5 max-h-[140px] overflow-y-auto pr-1 custom-scrollbar">
-                                                    {storeDetectedIps.map((iface, idx) => (
-                                                        <button
-                                                            key={idx}
-                                                            disabled={isSyncingIp}
-                                                            onClick={async () => {
-                                                                try {
-                                                                    setIsSyncingIp(true);
-                                                                    const encryptedIp = encryptString(iface.address);
-                                                                    const allEncryptedIps = storeDetectedIps.map(i => encryptString(i.address));
-                                                                    
-                                                                    await setDoc(doc(db, 'settings', 'ip'), {
-                                                                        mainIp: encryptedIp,
-                                                                        allIps: allEncryptedIps,
-                                                                        updatedAt: serverTimestamp(),
-                                                                        hostName: 'main-pos',
-                                                                        status: 'online'
-                                                                    }, { merge: true });
-                                                                    
-                                                                    setBroadcastedIp(iface.address);
-                                                                    setLastBroadcastTime(new Date().toLocaleTimeString());
-                                                                } catch (err) {
-                                                                    console.error(err);
-                                                                } finally {
-                                                                    setIsSyncingIp(false);
-                                                                }
-                                                            }}
-                                                            className={`w-full flex items-center justify-between p-3 rounded-xl border transition-all ${broadcastedIp === iface.address ? 'bg-primary/10 border-primary text-primary shadow-sm' : 'bg-surface border-border-subtle text-text-main hover:bg-surface-light hover:border-text-muted/40'}`}
-                                                        >
-                                                            <div className="flex items-center gap-3">
-                                                                <Globe size={14} className={broadcastedIp === iface.address ? 'text-primary' : 'text-text-muted'} />
-                                                                <span className="text-xs font-mono font-bold tracking-wider">{iface.address}</span>
-                                                            </div>
-                                                            {broadcastedIp === iface.address && <Check size={16} className="text-primary" />}
-                                                        </button>
-                                                    ))}
-
-                                                    {/* Manual Broadcast IP Option */}
-                                                    <div className="flex items-center gap-2 pt-2 border-t border-border-subtle/50">
-                                                        <div className="flex-1 bg-surface-lighter border border-border-subtle rounded-xl flex items-center overflow-hidden focus-within:ring-1 focus-within:ring-primary focus-within:border-primary transition-all">
-                                                            <div className="pl-3 py-2 text-text-muted">
-                                                                <Globe size={13} />
-                                                            </div>
-                                                            <input
-                                                                type="text"
-                                                                value={customBroadcastIp}
-                                                                onChange={(e) => setCustomBroadcastIp(e.target.value)}
-                                                                placeholder="Enter Manual IP..."
-                                                                className="w-full bg-transparent px-3 py-2.5 text-xs font-mono font-bold tracking-wider outline-none text-text-main placeholder:text-text-muted/50 placeholder:font-sans placeholder:tracking-normal"
-                                                            />
+                                            {/* Primary Protocol Toggle */}
+                                            <div
+                                                onClick={() => handleModeToggle(!isLocalFirst)}
+                                                className="group relative overflow-hidden p-5 rounded-[2.5rem] border border-border-subtle bg-surface-lighter/50 hover:bg-surface-lighter transition-all duration-500 cursor-pointer"
+                                            >
+                                                <div className="flex items-center justify-between relative z-10">
+                                                    <div className="flex items-center gap-4">
+                                                        <div className={`size-12 rounded-2xl flex items-center justify-center transition-all duration-500 ${isLocalFirst ? 'bg-primary text-black shadow-lg shadow-primary/30' : 'bg-surface text-text-muted'}`}>
+                                                            {isLocalFirst ? <Database size={24} /> : <Cloud size={24} />}
                                                         </div>
-                                                        <button
-                                                            disabled={isSyncingIp || !customBroadcastIp.trim()}
-                                                            onClick={async () => {
-                                                                try {
-                                                                    setIsSyncingIp(true);
-                                                                    const ip = customBroadcastIp.trim();
-                                                                    const encryptedIp = encryptString(ip);
-                                                                    const allEncryptedIps = [...storeDetectedIps.map(i => encryptString(i.address)), encryptedIp];
-                                                                    
-                                                                    await setDoc(doc(db, 'settings', 'ip'), {
-                                                                        mainIp: encryptedIp,
-                                                                        allIps: allEncryptedIps,
-                                                                        updatedAt: serverTimestamp(),
-                                                                        hostName: 'main-pos',
-                                                                        status: 'online'
-                                                                    }, { merge: true });
-                                                                    
-                                                                    setBroadcastedIp(ip);
-                                                                    setLastBroadcastTime(new Date().toLocaleTimeString());
-                                                                    setCustomBroadcastIp('');
-                                                                    addNotification({ 
-                                                                        title: "Bridge Active", 
-                                                                        message: `Manual IP synced: ${ip}`, 
-                                                                        type: 'success' 
-                                                                    });
-                                                                } catch (err) {
-                                                                    console.error(err);
-                                                                } finally {
-                                                                    setIsSyncingIp(false);
-                                                                }
-                                                            }}
-                                                            className="p-2.5 rounded-xl bg-primary/10 text-primary hover:bg-primary/20 transition-all disabled:opacity-30 disabled:cursor-not-allowed border border-primary/20 active:scale-95 flex items-center justify-center shrink-0"
-                                                            title="Push Manual IP"
-                                                        >
-                                                            <Cloud size={14} className="fill-primary/20" />
-                                                        </button>
+                                                        <div>
+                                                            <h4 className={`text-sm font-black uppercase tracking-tight ${isLocalFirst ? 'text-primary' : 'text-text-main'}`}>
+                                                                {isLocalFirst ? 'Local First' : 'Cloud Direct'}
+                                                            </h4>
+                                                            <p className="text-[10px] text-text-muted font-bold uppercase tracking-wider">Active Protocol</p>
+                                                        </div>
+                                                    </div>
+
+                                                    <div className={`relative w-9 h-4.5 rounded-full transition-all duration-300 ${isLocalFirst ? 'bg-primary' : 'bg-surface-lighter border border-border-subtle'}`}>
+                                                        <div className={`absolute top-0.5 transition-all duration-300 size-3.5 rounded-full shadow-lg ${isLocalFirst ? 'left-[1.15rem] bg-black' : 'left-0.5 bg-text-muted/50'}`} />
                                                     </div>
                                                 </div>
                                             </div>
-                                        )}
+
+                                            {/* Local Server Configuration */}
+                                            <div className={`space-y-4 transition-all duration-500 ${!isLocalFirst ? 'opacity-30 grayscale pointer-events-none scale-95 origin-top' : 'opacity-100 scale-100'}`}>
+                                                <div className="bg-surface-light p-1.5 rounded-[2rem] border border-border-subtle flex gap-1">
+                                                    <button
+                                                        disabled={!isElectron}
+                                                        onClick={() => { setTempIp('localhost'); setAutoDiscover(false); }}
+                                                        className={`flex-1 flex items-center justify-center gap-2 py-2 rounded-xl text-[9px] font-black uppercase tracking-widest transition-all ${!isElectron ? 'opacity-30 cursor-not-allowed' : ''} ${tempIp === 'localhost' ? 'bg-primary text-black shadow-lg shadow-primary/20' : 'text-text-muted hover:text-text-main'}`}
+                                                    >
+                                                        Main Host
+                                                    </button>
+                                                    <button
+                                                        onClick={() => { if (tempIp === 'localhost') setTempIp(''); setAutoDiscover(true); }}
+                                                        className={`flex-1 flex items-center justify-center gap-2 py-2 rounded-xl text-[9px] font-black uppercase tracking-widest transition-all ${tempIp !== 'localhost' ? 'bg-primary text-black shadow-lg shadow-primary/20' : 'text-text-muted hover:text-text-main'}`}
+                                                    >
+                                                        Node Client
+                                                    </button>
+                                                </div>
+
+                                                <div className="space-y-3 p-4 rounded-[2rem] border border-border-subtle bg-surface-lighter/30">
+                                                    <div className="flex items-center justify-between p-3 rounded-2xl border border-border-subtle bg-surface">
+                                                        <div className="flex items-center gap-3">
+                                                            <div className={`size-9 rounded-xl flex items-center justify-center ${autoSync ? 'bg-primary text-black' : 'bg-surface-lighter text-text-muted'}`}>
+                                                                <Signal size={16} />
+                                                            </div>
+                                                            <div>
+                                                                <h4 className="text-[11px] font-black uppercase tracking-tight text-text-main">Auto Sync</h4>
+                                                                <p className="text-[8px] text-text-muted font-bold uppercase">Live Updates</p>
+                                                            </div>
+                                                        </div>
+                                                        <button
+                                                            onClick={() => setAutoSync(!autoSync)}
+                                                            className={`relative w-9 h-4.5 rounded-full transition-all duration-300 ${autoSync ? 'bg-primary' : 'bg-surface-lighter border border-border-subtle'}`}
+                                                        >
+                                                            <div className={`absolute top-0.5 transition-all duration-300 size-3.5 rounded-full ${autoSync ? 'left-[1.15rem] bg-black' : 'left-0.5 bg-text-muted/50'}`} />
+                                                        </button>
+                                                    </div>
+
+                                                    <div className="grid grid-cols-1 gap-2">
+                                                        <div className="p-3 bg-surface rounded-2xl border border-border-subtle flex flex-col gap-1">
+                                                            <div className="flex items-center gap-1.5 opacity-50">
+                                                                <Monitor size={10} className="text-text-muted" />
+                                                                <span className="text-[8px] font-black text-text-muted uppercase tracking-widest">Target IP Address</span>
+                                                            </div>
+                                                            <div className="flex items-center gap-2">
+                                                                <input
+                                                                    type="text"
+                                                                    value={tempIp}
+                                                                    onChange={(e) => setTempIp(e.target.value)}
+                                                                    className="bg-transparent border-none outline-none text-xs font-mono font-black text-text-main flex-1 p-0"
+                                                                    placeholder="localhost"
+                                                                />
+                                                                <button
+                                                                    onClick={() => {
+                                                                        setLocalServerIp(tempIp);
+                                                                        setIsIpConfigOpen(false);
+                                                                    }}
+                                                                    className="px-3 py-1.5 bg-primary/10 text-primary hover:bg-primary hover:text-black text-[9px] font-black uppercase rounded-lg transition-all"
+                                                                >
+                                                                    Link
+                                                                </button>
+                                                            </div>
+                                                        </div>
+                                                    </div>
+                                                </div>
+
+                                                {/* Broadcast Tools (Only for Main Host) */}
+                                                {isElectron && window.electronAPI?.isMainHost() && tempIp === 'localhost' && storeDetectedIps.length > 0 && (
+                                                    <div className="space-y-3 pt-2">
+                                                        <div className="px-2">
+                                                            <span className="text-[9px] font-black text-text-muted uppercase tracking-widest">Broadcast Control</span>
+                                                        </div>
+                                                        <div className="space-y-2 max-h-[120px] overflow-y-auto no-scrollbar">
+                                                            {storeDetectedIps.map((iface, idx) => (
+                                                                <button
+                                                                    key={idx}
+                                                                    disabled={isSyncingIp}
+                                                                    onClick={async () => {
+                                                                        try {
+                                                                            setIsSyncingIp(true);
+                                                                            const encryptedIp = encryptString(iface.address);
+                                                                            const allEncryptedIps = storeDetectedIps.map(i => encryptString(i.address));
+
+                                                                            await setDoc(doc(db, 'settings', 'ip'), {
+                                                                                mainIp: encryptedIp,
+                                                                                allIps: allEncryptedIps,
+                                                                                updatedAt: serverTimestamp(),
+                                                                                hostName: 'main-pos',
+                                                                                status: 'online'
+                                                                            }, { merge: true });
+
+                                                                            setBroadcastedIp(iface.address);
+                                                                            setLastBroadcastTime(new Date().toLocaleTimeString());
+                                                                            setIsIpConfigOpen(false);
+                                                                        } catch (err) {
+                                                                            console.error("Broadcast fail:", err);
+                                                                        } finally {
+                                                                            setIsSyncingIp(false);
+                                                                        }
+                                                                    }}
+                                                                    className="w-full flex items-center justify-between p-3 rounded-2xl bg-surface border border-border-subtle hover:border-primary transition-all group"
+                                                                >
+                                                                    <div className="flex items-center gap-3">
+                                                                        <div className="size-8 rounded-lg bg-primary/10 text-primary flex items-center justify-center">
+                                                                            <Wifi size={14} />
+                                                                        </div>
+                                                                        <div className="text-left">
+                                                                            <p className="text-[10px] font-black text-text-main uppercase">{iface.name}</p>
+                                                                            <p className="text-[9px] font-mono font-bold text-text-muted">{iface.address}</p>
+                                                                        </div>
+                                                                    </div>
+                                                                    <div className="opacity-0 group-hover:opacity-100 transition-opacity">
+                                                                        <Zap size={14} className="text-primary" />
+                                                                    </div>
+                                                                </button>
+                                                            ))}
+                                                        </div>
+
+                                                        {/* Manual Broadcast IP Option */}
+                                                        <div className="flex items-center gap-2 pt-2 border-t border-border-subtle/50">
+                                                            <div className="flex-1 bg-surface-lighter border border-border-subtle rounded-xl flex items-center overflow-hidden focus-within:ring-1 focus-within:ring-primary focus-within:border-primary transition-all">
+                                                                <div className="pl-3 py-2 text-text-muted">
+                                                                    <Globe size={13} />
+                                                                </div>
+                                                                <input
+                                                                    type="text"
+                                                                    value={customBroadcastIp}
+                                                                    onChange={(e) => setCustomBroadcastIp(e.target.value)}
+                                                                    placeholder="Enter Manual IP..."
+                                                                    className="w-full bg-transparent px-3 py-2.5 text-xs font-mono font-bold tracking-wider outline-none text-text-main placeholder:text-text-muted/50 placeholder:font-sans placeholder:tracking-normal"
+                                                                />
+                                                            </div>
+                                                            <button
+                                                                disabled={isSyncingIp || !customBroadcastIp.trim()}
+                                                                onClick={async () => {
+                                                                    try {
+                                                                        setIsSyncingIp(true);
+                                                                        const ip = customBroadcastIp.trim();
+                                                                        const encryptedIp = encryptString(ip);
+                                                                        const allEncryptedIps = [...storeDetectedIps.map(i => encryptString(i.address)), encryptedIp];
+
+                                                                        await setDoc(doc(db, 'settings', 'ip'), {
+                                                                            mainIp: encryptedIp,
+                                                                            allIps: allEncryptedIps,
+                                                                            updatedAt: serverTimestamp(),
+                                                                            hostName: 'main-pos',
+                                                                            status: 'online'
+                                                                        }, { merge: true });
+
+                                                                        setBroadcastedIp(ip);
+                                                                        setLastBroadcastTime(new Date().toLocaleTimeString());
+                                                                        setCustomBroadcastIp('');
+                                                                        addNotification({
+                                                                            title: "Bridge Active",
+                                                                            message: `Manual IP synced: ${ip}`,
+                                                                            type: 'success'
+                                                                        });
+                                                                    } catch (err) {
+                                                                        console.error(err);
+                                                                    } finally {
+                                                                        setIsSyncingIp(false);
+                                                                    }
+                                                                }}
+                                                                className="p-2.5 rounded-xl bg-primary/10 text-primary hover:bg-primary/20 transition-all disabled:opacity-30 disabled:cursor-not-allowed border border-primary/20 active:scale-95 flex items-center justify-center shrink-0"
+                                                                title="Push Manual IP"
+                                                            >
+                                                                <Cloud size={14} className="fill-primary/20" />
+                                                            </button>
+                                                        </div>
+                                                    </div>
+                                                )}
+                                            </div>
+                                        </div>
                                     </div>
 
-                                    {/* Action Footbar */}
+                                    {/* Action Footer */}
                                     <div className="p-6 bg-surface-lighter/50 border-t border-border-subtle flex gap-3">
                                         <button
                                             onClick={() => setIsIpConfigOpen(false)}
-                                            className="flex-1 py-3.5 rounded-2xl bg-surface-light border border-border-subtle text-text-muted text-[10px] font-black uppercase tracking-widest hover:bg-surface-lighter hover:text-text-main transition-all"
+                                            className="flex-1 py-3.5 rounded-2xl bg-surface-light border border-border-subtle text-[10px] font-black uppercase tracking-widest text-text-muted hover:text-text-main transition-all"
                                         >
-                                            Dismiss
+                                            Discard
                                         </button>
                                         <button
                                             onClick={() => {
-                                                const finalIp = (autoDiscover && tempIp !== 'localhost' && localServerIp) ? localServerIp : tempIp;
-                                                setLocalServerIp(finalIp);
+                                                setLocalServerIp(tempIp);
                                                 setIsIpConfigOpen(false);
-                                                addNotification({
-                                                    title: "System Configured",
-                                                    message: `Network established at ${finalIp}`,
-                                                    type: 'info'
-                                                });
                                             }}
-                                            className="flex-[1.5] py-3.5 rounded-2xl bg-primary text-black text-[10px] font-black uppercase tracking-widest shadow-xl shadow-primary/20 hover:scale-[1.02] active:scale-98 transition-all"
+                                            className="flex-[1.5] py-3.5 rounded-2xl bg-primary text-black text-[10px] font-black uppercase tracking-widest hover:scale-105 active:scale-95 transition-all shadow-lg shadow-primary/20"
                                         >
-                                            Execute Link
+                                            Establish Link
                                         </button>
                                     </div>
                                 </div>
                             </div>
                         )}
+
 
                         {/* QR Scanner Global Modal */}
                         <QRScannerModal
@@ -1495,8 +1529,8 @@ export default function Header({ onMenuClick, onOpenShortcuts }: HeaderProps) {
                             onClose={() => !isSyncInProgress && setIsModeSyncModalOpen(false)}
                             onConfirm={executeModeSwitch}
                             title={pendingLocalFirst ? "Switch to Local Mode" : "Switch to Cloud Mode"}
-                            message={pendingLocalFirst 
-                                ? "Kya aap Firebase se is branch ka data local server ke sath sync karna chahte hain?" 
+                            message={pendingLocalFirst
+                                ? "Kya aap Firebase se is branch ka data local server ke sath sync karna chahte hain?"
                                 : "Internet connect ho gaya hai. Kya aap local counter ko Firebase pe sync (update) karna chahte hain?"
                             }
                             confirmText={isSyncInProgress ? "Syncing..." : "Switch"}
@@ -1547,7 +1581,7 @@ export default function Header({ onMenuClick, onOpenShortcuts }: HeaderProps) {
                                         </div>
                                         <span className="text-[10px] text-text-muted font-medium">Automatic number alignment between Cloud & Local</span>
                                     </div>
-                                    <button 
+                                    <button
                                         onClick={() => setShouldSyncOnSwitch(!shouldSyncOnSwitch)}
                                         disabled={isSyncInProgress}
                                         className={`relative w-12 h-6 rounded-full transition-all duration-500 p-1 cursor-pointer ${shouldSyncOnSwitch ? 'bg-primary shadow-lg shadow-primary/20' : 'bg-surface-dark border border-border-subtle'}`}

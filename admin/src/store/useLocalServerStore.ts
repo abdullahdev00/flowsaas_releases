@@ -11,6 +11,8 @@ interface LocalServerState {
     autoSync: boolean;
     autoDiscover: boolean;
     deviceRole: 'server' | 'client';
+    isForceLocal: boolean;
+    setForceLocal: (enabled: boolean) => void;
     setLocalFirst: (enabled: boolean) => void;
     setLocalServerIp: (ip: string) => void;
     setServerOnline: (online: boolean) => void;
@@ -25,6 +27,7 @@ interface LocalServerState {
 
 export const useLocalServerStore = create<LocalServerState>((set, get) => ({
     isLocalFirst: localStorage.getItem('local_first_mode') === 'true',
+    isForceLocal: localStorage.getItem('local_force_mode') === 'true',
     localServerIp: localStorage.getItem('local_server_ip') || 'localhost',
     broadcastedIp: localStorage.getItem('local_broadcasted_ip') || '',
     lastBroadcastTime: localStorage.getItem('local_last_broadcast_time') || null,
@@ -39,6 +42,12 @@ export const useLocalServerStore = create<LocalServerState>((set, get) => ({
         if (get().isLocalFirst === enabled) return;
         localStorage.setItem('local_first_mode', String(enabled));
         set({ isLocalFirst: enabled });
+    },
+
+    setForceLocal: (enabled) => {
+        if (get().isForceLocal === enabled) return;
+        localStorage.setItem('local_force_mode', String(enabled));
+        set({ isForceLocal: enabled });
     },
     
     setLocalServerIp: (ip) => {

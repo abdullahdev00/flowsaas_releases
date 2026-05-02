@@ -1,5 +1,4 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
-import { useLocation } from 'react-router-dom';
 import { WifiOff, RefreshCw } from 'lucide-react';
 
 export default function OfflineOverlay() {
@@ -7,7 +6,6 @@ export default function OfflineOverlay() {
     const [isChecking, setIsChecking] = useState(false);
     const failureCount = useRef(0);
     const lastCheckTime = useRef(0);
-    const { pathname } = useLocation();
 
     const checkConnection = useCallback(async () => {
         if (Date.now() - lastCheckTime.current < 5000) return;
@@ -48,10 +46,7 @@ export default function OfflineOverlay() {
         return () => clearInterval(heartbeat);
     }, [checkConnection]);
 
-    const excludedRoutes = ['/order-taker', '/orders', '/kitchen', '/dispatch'];
-    const isExcluded = excludedRoutes.some(route => pathname.startsWith(route));
-
-    if (!isOffline || isExcluded) return null;
+    if (!isOffline) return null;
 
     return (
         <div className="fixed bottom-8 left-1/2 -translate-x-1/2 z-[45] animate-in slide-in-from-bottom-5 duration-500">
@@ -61,19 +56,25 @@ export default function OfflineOverlay() {
                 </div>
                 <div>
                     <h4 className="text-[10px] font-black uppercase tracking-widest">No Connection</h4>
-                    <p className="text-[9px] font-bold opacity-80 uppercase tracking-tight">Syncing Paused • Local mode active</p>
+                    <p className="text-[9px] font-bold opacity-80 uppercase tracking-tight">Syncing Paused</p>
                 </div>
                 <button
                     onClick={async () => {
                         setIsChecking(true);
                         failureCount.current = 0;
+                        // Minimum animation time for visual feedback
+                        const startTime = Date.now();
                         await checkConnection();
+                        const elapsed = Date.now() - startTime;
+                        if (elapsed < 800) {
+                            await new Promise(resolve => setTimeout(resolve, 800 - elapsed));
+                        }
                         setIsChecking(false);
                     }}
                     disabled={isChecking}
-                    className="ml-2 p-2 hover:bg-white/10 rounded-xl transition-all disabled:opacity-50"
+                    className="ml-2 p-2 hover:bg-white/10 rounded-xl transition-all disabled:opacity-50 active:scale-95"
                 >
-                    <RefreshCw size={18} className={isChecking ? 'animate-spin' : ''} />
+                    <RefreshCw size={18} className={`transition-transform duration-500 ${isChecking ? 'animate-spin' : 'group-hover:rotate-180'}`} />
                 </button>
             </div>
         </div>
