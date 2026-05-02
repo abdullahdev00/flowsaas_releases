@@ -160,7 +160,8 @@ export default function OrderReceipts({ order, settings, receiptSettings, printT
                             {s.showOrderNumber && (
                                 <div className="mt-0 mb-1 py-0 flex items-center justify-center">
                                     <span style={getTypoStyle('modern', 'orderNumber')} className="leading-none tracking-tighter">
-                                        #{orderNumber ? orderNumber.toString().padStart(3, '0') : '000'}
+                                        #{orderNumber ? orderNumber.toString().split('-').pop() : '000'}
+                                        {String(orderNumber).includes('-') && <span style={{ fontSize: '0.5em' }}>.</span>}
                                     </span>
                                 </div>
                             )}
@@ -361,7 +362,10 @@ export default function OrderReceipts({ order, settings, receiptSettings, printT
 
                                 {s.showOrderNumber && (
                                     <div className="border-t-2 border-b-2 border-black my-2 py-1 flex items-center justify-center">
-                                        <span style={getTypoStyle('classic', 'orderNumber')} className="leading-none">#{orderNumber ? orderNumber.toString().split('-').pop()?.padStart(3, '0') : '000'}</span>
+                                        <span style={getTypoStyle('classic', 'orderNumber')} className="leading-none">
+                                            #{orderNumber ? orderNumber.toString().split('-').pop() : '000'}
+                                            {String(orderNumber).includes('-') && <span style={{ fontSize: '0.5em' }}>.</span>}
+                                        </span>
                                     </div>
                                 )}
 
