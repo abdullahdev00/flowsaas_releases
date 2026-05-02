@@ -34,7 +34,7 @@ const AVAILABLE_PERMISSIONS = [
     'health',
     'inventory',
     'kitchen',
-    'menu-management',
+    'menu-managment',
     'order-taker',
     'orders',
     'receipt-settings',

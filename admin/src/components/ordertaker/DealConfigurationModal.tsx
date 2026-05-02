@@ -11,6 +11,7 @@ interface DealConfigurationModalProps {
     products: MenuItem[];
     cart?: any[];
     initialSelections?: any[];
+    selectedPartner?: any | null;
 }
 
 export default function DealConfigurationModal({
@@ -20,7 +21,8 @@ export default function DealConfigurationModal({
     deal,
     products,
     cart = [],
-    initialSelections = []
+    initialSelections = [],
+    selectedPartner
 }: DealConfigurationModalProps) {
     const [variantModalItem, setVariantModalItem] = useState<MenuItem | null>(null);
 
@@ -69,7 +71,9 @@ export default function DealConfigurationModal({
             itemIndex: currentStep.originalIndex,
             productId: product.id,
             productTitle: product.title,
-            price: variant ? variant.price : product.price,
+            price: variant 
+                ? (selectedPartner && variant.platformPrices && variant.platformPrices[selectedPartner.name] ? Number(variant.platformPrices[selectedPartner.name]) : variant.price)
+                : (selectedPartner && product.platformPrices && product.platformPrices[selectedPartner.name] ? Number(product.platformPrices[selectedPartner.name]) : product.price),
             costPrice: variant ? (variant.costPrice || 0) : (product.costPrice || 0),
             variantLabel: variant?.label,
             variantId: variant?.id,
@@ -295,6 +299,7 @@ export default function DealConfigurationModal({
                         setVariantModalItem(null);
                     }}
                     cart={cart}
+                    selectedPartner={selectedPartner}
                 />
             )}
         </div>

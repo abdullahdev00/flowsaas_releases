@@ -76,4 +76,5 @@ export interface Branch {
     isLocalFirst?: boolean;
     autoDiscover?: boolean;
     businessDate?: string;
+    deliveryPartners?: string[];
 }

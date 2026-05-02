@@ -365,7 +365,7 @@ export default function LocalServerWatcher() {
                     title: 'Cloud Uplink Error',
                     message: 'Offline orders could not be pushed to Cloud.',
                     type: 'error',
-                    persistent: true
+                    persistent: false
                 });
             }
         };

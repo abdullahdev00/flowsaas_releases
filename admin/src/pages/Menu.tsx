@@ -25,6 +25,7 @@ interface MenuItem {
     title: string;
     description: string;
     price: number;
+    platformPrices?: Record<string, number>;
     imageUrl: string;
     category: string;
     isAvailable: boolean;
@@ -38,6 +39,7 @@ interface MenuItem {
         id: string;
         label: string;
         price: number;
+        platformPrices?: Record<string, number>;
         isAvailable: boolean;
         inventoryConfig?: {
             mode: 'none' | 'stock' | 'recipe' | 'ready';

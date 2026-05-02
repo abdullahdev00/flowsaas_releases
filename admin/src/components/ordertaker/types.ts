@@ -13,6 +13,7 @@ export interface Variant {
         costPrice?: number;
         isAvailable?: boolean;
     }>;
+    platformPrices?: Record<string, number | string>;
 }
 
 export interface Flavor {
@@ -60,6 +61,7 @@ export interface MenuItem {
         costPrice?: number;
         isAvailable?: boolean;
     }>;
+    platformPrices?: Record<string, number | string>;
     order?: number;
 }
 
@@ -87,10 +89,18 @@ export interface Table {
     isActive: boolean;
 }
 
+export interface DeliveryPartner {
+    id: string;
+    name: string;
+    isActive: boolean;
+}
+
 export interface SubItem {
     id: string;
     title: string;
     price: number;
+    basePrice?: number;
+    platformPrices?: Record<string, number | string>;
     costPrice: number;
     category?: string;
 }
@@ -112,6 +122,7 @@ export interface CartItem extends MenuItem {
     servedAt?: any;
     servedBy?: any;
     subItems?: SubItem[];
+    basePrice?: number;
     // Dynamic Deal Selections
     selectedSelections?: {
         itemIndex: number;

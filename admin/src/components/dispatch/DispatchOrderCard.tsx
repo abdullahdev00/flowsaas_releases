@@ -4,6 +4,8 @@ import { Clock, User, MapPin, Truck, CheckCircle2, ChevronDown, UserCheck, Navig
 import ConfirmationModal from '../ui/ConfirmationModal';
 import { DispatchOrderDetailsModal } from './DispatchOrderDetailsModal';
 import { useAuth } from '../../context/AuthContext';
+import { PartnerBadge } from '../orders/PartnerBadge';
+
 import { useKeyboardShortcuts } from '../../hooks/useKeyboardShortcuts';
 
 interface DispatchOrder {
@@ -176,7 +178,13 @@ export const DispatchOrderCard = memo(({
                         {!isMyOrder && order.riderId && order.status === 'ready' && (
                             <span className="bg-blue-500/10 text-blue-500 border border-blue-500/20 text-[8px] font-black px-2 py-0.5 rounded ml-1 tracking-tighter uppercase whitespace-nowrap">Claimed by {order.riderName?.split(' ')[0]}</span>
                         )}
+                        {(order as any).deliveryPartnerName && (
+                            <div className="ml-1">
+                                <PartnerBadge partnerName={(order as any).deliveryPartnerName} />
+                            </div>
+                        )}
                     </div>
+
                     <div className="flex items-center gap-2">
                         {order.deliveryMethod === 'kiosk' ? (
                             <div className="bg-orange-500/20 text-orange-400 text-[9px] font-black uppercase px-2 py-0.5 rounded-full border border-orange-500/20">
@@ -229,9 +237,13 @@ export const DispatchOrderCard = memo(({
                         <User className="size-5" />
                     </div>
                     <div className="flex flex-col">
-                        <span className="text-xs font-black text-text-main uppercase tracking-wide">
+                        <span className="text-xs font-black text-text-main uppercase tracking-wide flex items-center gap-2">
                             {order.contactInfo?.fullName || 'Guest Customer'}
+                            {(order as any).deliveryPartnerName && (
+                                <PartnerBadge partnerName={(order as any).deliveryPartnerName} />
+                            )}
                         </span>
+
                         {(() => {
                             const phone = order.contactInfo?.phone || (order.contactInfo as any)?.phoneNumber;
                             if (!phone || phone === '0000000000' || phone === 'N/A') return null;

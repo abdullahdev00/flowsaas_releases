@@ -19,6 +19,8 @@ import {
     Server
 } from 'lucide-react';
 import { useMenuStore } from '../../store/useMenuStore';
+import { PartnerBadge } from './PartnerBadge';
+
 
 interface OrderListItemProps {
     order: any;
@@ -129,7 +131,11 @@ const OrderListItem = memo(({ order, onStatusChange, onViewDetails }: OrderListI
                     <span className={`size-1.5 rounded-full ${status === 'completed' ? 'bg-text-muted/40' : (styles.accent ? styles.accent.replace('bg-', 'bg-') : 'bg-red-500')}`}></span>
                     {status}
                 </span>
+                {order.deliveryPartnerName && (
+                    <PartnerBadge partnerName={order.deliveryPartnerName} className="ml-2" />
+                )}
             </div>
+
 
             {/* 1. Primary Identity with Tax Sync Badge */}
             <div className="hidden lg:flex lg:col-span-1 flex-col items-center gap-1">
@@ -173,7 +179,11 @@ const OrderListItem = memo(({ order, onStatusChange, onViewDetails }: OrderListI
                 <div className="flex items-center justify-between lg:justify-start gap-3">
                     <h4 className="text-text-main font-black text-base lg:text-[15px] tracking-tight group-hover:text-primary transition-colors leading-tight truncate">
                         {order.contactInfo?.fullName || 'Guest Customer'}
+                        {order.deliveryPartnerName && (
+                            <PartnerBadge partnerName={order.deliveryPartnerName} className="ml-2" />
+                        )}
                         {paymentMethod === 'ledger' && (
+
                             <span className="ml-2 inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-indigo-500/10 border border-indigo-500/20 text-indigo-400 text-[8px] font-black uppercase tracking-tighter">
                                 <BookOpen size={10} />
                                 Khata

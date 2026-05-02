@@ -1,5 +1,7 @@
 import { useState, memo } from 'react';
 import { Clock, X, Check, Flame, CheckCircle2 } from 'lucide-react';
+import { PartnerBadge } from '../orders/PartnerBadge';
+
 
 
 import type { KitchenOrder } from '../../pages/Kitchen';
@@ -99,7 +101,13 @@ export const KitchenOrderCard = memo(({
                                     : order.deliveryMethod.toUpperCase()}
                             </span>
                         </span>
+                        {(order as any).deliveryPartnerName && (
+                            <div className="ml-2">
+                                <PartnerBadge partnerName={(order as any).deliveryPartnerName} />
+                            </div>
+                        )}
                     </div>
+
                 </div>
 
                 <div className={`flex flex-col items-end ${isDelayed ? 'text-danger' :

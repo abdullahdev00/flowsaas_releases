@@ -35,7 +35,7 @@ interface DataPoint {
 
 interface RevenueLineChartProps {
     data: DataPoint[];
-    mode?: 'performance' | 'liquidity' | 'logistics' | 'segmentation' | 'settlement' | 'origination' | 'status' | 'source';
+    mode?: 'performance' | 'liquidity' | 'logistics' | 'segmentation' | 'settlement' | 'origination' | 'status' | 'source' | 'partner';
 }
 
 export default function RevenueLineChart({ data, mode = 'performance' }: RevenueLineChartProps) {
@@ -204,6 +204,14 @@ export default function RevenueLineChart({ data, mode = 'performance' }: Revenue
                             <Area name="Synced (Confirmed)" type="monotone" dataKey="srcBoth" stroke="#10b981" strokeWidth={3} fillOpacity={1} fill="url(#colorEmerald)" animationDuration={1000} />
                             <Area name="Cloud Original" type="monotone" dataKey="srcCloud" stroke="#3b82f6" strokeWidth={2} fillOpacity={1} fill="url(#colorBlue)" animationDuration={1500} />
                             <Area name="Offline Captured" type="monotone" dataKey="srcLocal" stroke="#f59e0b" strokeWidth={2} fillOpacity={1} fill="url(#colorOrange)" animationDuration={2000} />
+                        </>
+                    )}
+
+                    {mode === 'partner' && (
+                        <>
+                            <Area name="Direct Sales" type="monotone" dataKey="pRev_Direct" stroke="#10b981" strokeWidth={3} fillOpacity={1} fill="url(#colorEmerald)" animationDuration={1000} />
+                            <Area name="Foodpanda" type="monotone" dataKey="pRev_Foodpanda" stroke="#ec4899" strokeWidth={3} fillOpacity={1} fill="url(#colorPink)" animationDuration={1500} />
+                            <Area name="Others" type="monotone" dataKey="pRev_Others" stroke="#f59e0b" strokeWidth={2} fillOpacity={1} fill="url(#colorOrange)" animationDuration={2000} />
                         </>
                     )}
 

@@ -20,6 +20,8 @@ import {
     Server
 } from 'lucide-react';
 import { useMenuStore } from '../../store/useMenuStore';
+import { PartnerBadge } from './PartnerBadge';
+
 
 interface OrderCardMobileProps {
     order: any;
@@ -140,7 +142,11 @@ const OrderCardMobile = memo(({ order, onStatusChange, onViewDetails }: OrderCar
                             <span className="text-[8px] font-black uppercase tracking-wider text-amber-500">Split</span>
                         </div>
                     )}
+                    {order.deliveryPartnerName && (
+                        <PartnerBadge partnerName={order.deliveryPartnerName} />
+                    )}
                     {order.taxSyncStatus && (
+
                         <div
                             title={order.taxSyncStatus === 'failed' ? order.taxSyncError : ''}
                             className={`px-1.5 py-0.5 rounded-lg border flex items-center gap-1 shrink-0 ${order.taxSyncStatus === 'synced' ? 'bg-green-500/10 text-green-500 border-green-500/20' :
@@ -184,9 +190,13 @@ const OrderCardMobile = memo(({ order, onStatusChange, onViewDetails }: OrderCar
             {/* Body: Client & Total */}
             <div className="flex justify-between items-start gap-3">
                 <div className="min-w-0 flex-1">
-                    <h4 className="text-text-main font-black text-sm md:text-base tracking-tight truncate mb-0.5">
+                    <h4 className="text-text-main font-black text-sm md:text-base tracking-tight truncate mb-0.5 flex items-center gap-2">
                         {order.contactInfo?.fullName || 'Guest Customer'}
+                        {order.deliveryPartnerName && (
+                            <PartnerBadge partnerName={order.deliveryPartnerName} />
+                        )}
                     </h4>
+
                     <p className="text-text-muted text-[10px] font-medium leading-[1.2] line-clamp-2 italic opacity-80">
                         {itemsSummary}
                     </p>

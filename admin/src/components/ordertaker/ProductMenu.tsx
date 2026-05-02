@@ -14,6 +14,7 @@ interface ProductMenuProps {
     itemCardDesign?: 'classic' | 'modern' | 'compact' | 'text';
     gridColumns?: number;
     hasCustomizableItems?: boolean;
+    selectedPartner?: any | null;
 }
 
 const ProductMenu: FC<ProductMenuProps> = memo(({
@@ -25,7 +26,8 @@ const ProductMenu: FC<ProductMenuProps> = memo(({
     hideCategories,
     itemCardDesign = 'modern',
     gridColumns = 4,
-    hasCustomizableItems = false
+    hasCustomizableItems = false,
+    selectedPartner
 }) => {
     const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
     const scrollRef = useRef<HTMLDivElement>(null);
@@ -186,6 +188,7 @@ const ProductMenu: FC<ProductMenuProps> = memo(({
                             addToCart={addToCart}
                             viewMode={viewMode}
                             cardDesign={itemCardDesign}
+                            selectedPartner={selectedPartner}
                         />
                     ))}
                 </div>

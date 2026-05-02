@@ -8,6 +8,7 @@ interface PosItemCardProps {
     addToCart: (item: MenuItem) => void;
     viewMode: 'grid' | 'list';
     cardDesign?: 'classic' | 'modern' | 'compact' | 'text';
+    selectedPartner?: any | null;
 }
 
 const isUrdu = (text: string) => {
@@ -15,10 +16,16 @@ const isUrdu = (text: string) => {
     return urduPattern.test(text);
 };
 
-const PosItemCard: FC<PosItemCardProps> = memo(({ item, addToCart, viewMode, cardDesign = 'classic' }) => {
-    const [isAdded, setIsAdded] = useState(false);
-
+const PosItemCard: FC<PosItemCardProps> = memo(({ item, addToCart, viewMode, cardDesign = 'classic', selectedPartner }) => {
     const isUrduTitle = isUrdu(item.title);
+    const [isAdded, setIsAdded] = useState(false);
+    
+    const displayPrice = (() => {
+        if (selectedPartner && item.platformPrices && item.platformPrices[selectedPartner.name]) {
+            return Number(item.platformPrices[selectedPartner.name]);
+        }
+        return item.price;
+    })();
 
     const handleClick = () => {
         if (item.isAvailable === false) return;
@@ -55,7 +62,7 @@ const PosItemCard: FC<PosItemCardProps> = memo(({ item, addToCart, viewMode, car
                         {item.title}
                     </h4>
                     <p className="text-text-main/80 font-black text-[9px] lg:text-[11px] uppercase italic">
-                        {item.isCustomizable ? 'Customizable' : (item.variants && item.variants.length > 0 ? 'Options' : `${item.price.toFixed(0)}`)}
+                        {item.isCustomizable ? 'Customizable' : (item.variants && item.variants.length > 0 ? 'Options' : `${displayPrice.toFixed(0)}`)}
                     </p>
                 </div>
                 <div className={`size-8 rounded-lg flex items-center justify-center transition-all ${isAdded
@@ -105,7 +112,7 @@ const PosItemCard: FC<PosItemCardProps> = memo(({ item, addToCart, viewMode, car
                             ) : item.variants && item.variants.length > 0 ? (
                                 <span className="text-[7px] lg:text-[8px] text-text-muted uppercase tracking-widest italic">Options</span>
                             ) : (
-                                `${item.price.toFixed(0)}`
+                                `${displayPrice.toFixed(0)}`
                             )}
                         </p>
                     </div>
@@ -122,7 +129,7 @@ const PosItemCard: FC<PosItemCardProps> = memo(({ item, addToCart, viewMode, car
                             ) : item.variants && item.variants.length > 0 ? (
                                 <span className="text-[7.5px] lg:text-[9px] text-text-muted uppercase tracking-widest italic">Options</span>
                             ) : (
-                                `${item.price.toFixed(0)}`
+                                `${displayPrice.toFixed(0)}`
                             )}
                         </p>
                     </div>
@@ -150,7 +157,7 @@ const PosItemCard: FC<PosItemCardProps> = memo(({ item, addToCart, viewMode, car
                                     ) : item.variants && item.variants.length > 0 ? (
                                         <span className="opacity-80 italic">options</span>
                                     ) : (
-                                        `${item.price.toFixed(0)}`
+                                        `${displayPrice.toFixed(0)}`
                                     )}
                                 </p>
                             </div>
@@ -183,7 +190,7 @@ const PosItemCard: FC<PosItemCardProps> = memo(({ item, addToCart, viewMode, car
                                 ) : item.variants && item.variants.length > 0 ? (
                                     <span className="text-[7.5px] sm:text-[9px] lg:text-[10px] text-text-muted uppercase tracking-widest font-black italic">Options</span>
                                 ) : (
-                                    `${item.price.toFixed(0)}`
+                                    `${displayPrice.toFixed(0)}`
                                 )}
                             </p>
                         </div>

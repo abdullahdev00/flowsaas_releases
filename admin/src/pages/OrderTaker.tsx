@@ -113,6 +113,9 @@ export default function OrderTaker() {
     const [financeAccounts, setFinanceAccounts] = useState<FinanceAccount[]>([]);
     const [onlineAccountId, setOnlineAccountId] = useState<string>(defaultFinanceAccount || '');
 
+    const [deliveryPartners, setDeliveryPartners] = useState<any[]>([]);
+    const [selectedPartner, setSelectedPartner] = useState<any | null>(null);
+
     useEffect(() => {
         if (defaultFinanceAccount && !onlineAccountId) {
             setOnlineAccountId(defaultFinanceAccount);
@@ -199,6 +202,7 @@ export default function OrderTaker() {
         showWallet: !!canAssignStaff,
         showServeQueue: true,
         showOutOfStockItems: false,
+        showPartnerDropdown: true,
         showActiveOrdersPrint: true,
         onlinePaymentAllowed: !!(permissions?.includes('online_payment') || permissions?.includes('order-taker') || role === 'superadmin' || role === 'admin' || role === 'manager'),
         stationId: stationId || 'S1'
@@ -621,6 +625,26 @@ export default function OrderTaker() {
         return () => unsyncMenu('order-taker');
     }, [syncMenu, unsyncMenu, activeBranchId]);
 
+    // SYNC DELIVERY PARTNERS
+    useEffect(() => {
+        if (!activeBranchId || activeBranchId === 'all') {
+            setDeliveryPartners([]);
+            return;
+        }
+
+        const q = query(
+            collection(db, 'delivery_partners'),
+            where('scope', '==', activeBranchId)
+        );
+
+        const unsub = onSnapshot(q, (snap) => {
+            const partners = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+            setDeliveryPartners(partners);
+        });
+
+        return () => unsub();
+    }, [activeBranchId]);
+
     // Clear cart when branch changes to prevent cross-branch ordering or "All Branches" data contamination
     useEffect(() => {
         if (cart.length > 0) {
@@ -628,8 +652,37 @@ export default function OrderTaker() {
             setTableNumber('');
             setSelectedCustomer(null);
             setFormData({ fullName: '', phoneNumber: '', whatsappNumber: '', address: '' });
+            setSelectedPartner(null);
         }
     }, [activeBranchId]);
+
+    // RECALCULATE CART PRICES WHEN PARTNER CHANGES
+    useEffect(() => {
+        setCart(prev => prev.map(item => {
+            const updateItemPrice = (i: any) => {
+                const platformPrices = i.selectedVariant ? i.selectedVariant.platformPrices : i.platformPrices;
+                const partnerPrice = (selectedPartner && platformPrices) ? platformPrices[selectedPartner.name] : null;
+                
+                const newPrice = partnerPrice !== null && partnerPrice !== undefined ? Number(partnerPrice) : (i.basePrice || i.price);
+                
+                const updatedSubItems = i.subItems?.map((si: any) => {
+                    const sPlatformPrices = si.platformPrices;
+                    const sPartnerPrice = (selectedPartner && sPlatformPrices) ? sPlatformPrices[selectedPartner.name] : null;
+                    return {
+                        ...si,
+                        price: sPartnerPrice !== null && sPartnerPrice !== undefined ? Number(sPartnerPrice) : (si.basePrice || si.price)
+                    };
+                });
+
+                return {
+                    ...i,
+                    price: newPrice,
+                    subItems: updatedSubItems
+                };
+            };
+            return updateItemPrice(item);
+        }));
+    }, [selectedPartner]);
 
     useEffect(() => {
         const handleOnline = () => {
@@ -644,7 +697,7 @@ export default function OrderTaker() {
                 title: 'Working Offline',
                 message: 'Connection lost. Orders will be saved locally and sync later.',
                 type: 'warning',
-                persistent: true
+                persistent: false
             });
         };
         window.addEventListener('online', handleOnline);
@@ -856,7 +909,7 @@ export default function OrderTaker() {
                         title: `Order #${order.orderNumber || order.id.slice(-4)} ${isAuto ? 'Dispatched' : 'Ready'}`,
                         message: `Order for ${order.contactInfo?.fullName || 'Walk-in'} is ${isAuto ? 'ready & auto-dispatched!' : 'ready to serve!'}`,
                         type: 'success',
-                        persistent: true
+                        persistent: false
                     });
                 }
                 if (configRef.current.readyNotifications) playReadySound();
@@ -1133,8 +1186,18 @@ export default function OrderTaker() {
         if (!configuringDeal) return;
         
         const dealItem = configuringDeal.deal;
+
+        const getPrice = () => {
+            if (selectedPartner && dealItem.platformPrices && dealItem.platformPrices[selectedPartner.name]) {
+                return Number(dealItem.platformPrices[selectedPartner.name]);
+            }
+            return dealItem.price;
+        };
+
         const cartItem = {
             ...dealItem,
+            price: getPrice(),
+            basePrice: dealItem.price,
             quantity: 1,
             selectedSelections: selections,
             costPrice: dealItem.costPrice || 0
@@ -1151,7 +1214,7 @@ export default function OrderTaker() {
         });
 
         setConfiguringDeal(null);
-    }, [configuringDeal, getCartItemKey, addNotification]);
+    }, [configuringDeal, getCartItemKey, addNotification, selectedPartner]);
 
     const addToCart = useCallback((item: MenuItem, variant?: Variant, flavor?: Flavor, quantity: number = 1) => {
         // Enforce branch selection: Cannot add items if "All" branch is selected
@@ -1218,7 +1281,11 @@ export default function OrderTaker() {
                 const newSubItem = {
                     id: item.id,
                     title: item.title + (variant ? ` (${variant.label})` : '') + (flavor ? ` (${flavor.label})` : ''),
-                    price: variant ? variant.price : item.price,
+                    price: variant 
+                        ? (selectedPartner && variant.platformPrices && variant.platformPrices[selectedPartner.name] ? Number(variant.platformPrices[selectedPartner.name]) : variant.price)
+                        : (selectedPartner && item.platformPrices && item.platformPrices[selectedPartner.name] ? Number(item.platformPrices[selectedPartner.name]) : item.price),
+                    basePrice: variant ? variant.price : item.price,
+                    platformPrices: variant ? variant.platformPrices : item.platformPrices,
                     costPrice: variant ? (variant.costPrice || 0) : (item.costPrice || 0),
                     category: item.category
                 };
@@ -1235,9 +1302,18 @@ export default function OrderTaker() {
         const stock = config?.currentStock ?? 999;
 
         setCart(prev => {
+            const getPrice = () => {
+                const platformPrices = variant ? variant.platformPrices : item.platformPrices;
+                if (selectedPartner && platformPrices && platformPrices[selectedPartner.name]) {
+                    return Number(platformPrices[selectedPartner.name]);
+                }
+                return variant ? variant.price : item.price;
+            };
+
             const newItem = {
                 ...item,
-                price: variant ? variant.price : item.price,
+                price: getPrice(),
+                basePrice: variant ? variant.price : item.price,
                 selectedVariant: variant,
                 selectedFlavor: flavor,
                 quantity: quantity,
@@ -1268,16 +1344,9 @@ export default function OrderTaker() {
                 return prev.map(i => `${i.id}-${i.selectedVariant?.id || 'base'}-${i.selectedFlavor?.id || 'base'}` === key ? { ...i, quantity: i.quantity + quantity } : i);
             }
 
-            return [...prev, {
-                ...item,
-                price: variant ? variant.price : item.price,
-                selectedVariant: variant,
-                selectedFlavor: flavor,
-                quantity: quantity,
-                costPrice: variant ? (variant.costPrice || item.costPrice || 0) : (item.costPrice || 0)
-        } as CartItem];
+            return [...prev, newItem];
         });
-    }, [role, variantSelectionItem, customizingItem, configuringDeal, isDynamicDeal, getCartItemKey, addNotification]);
+    }, [role, variantSelectionItem, customizingItem, configuringDeal, isDynamicDeal, getCartItemKey, addNotification, selectedPartner, activeBranchId, stationConfig]);
 
 
     const updateQuantity = useCallback((key: string, delta: number) => {
@@ -1764,7 +1833,9 @@ export default function OrderTaker() {
                 branchId: activeBranchId,
                 businessDate: globalSettings?.businessDate || new Date().toISOString().split('T')[0],
                 isPrinted: !!printSettings.receipt[orderType as keyof typeof printSettings.receipt],
-                isKotPrinted: !!printSettings.kot[orderType as keyof typeof printSettings.kot]
+                isKotPrinted: !!printSettings.kot[orderType as keyof typeof printSettings.kot],
+                deliveryPartnerId: selectedPartner?.id || null,
+                deliveryPartnerName: selectedPartner?.name || null
             };
 
             // Staff Assignment (Automatic or Manual)
@@ -1842,11 +1913,11 @@ export default function OrderTaker() {
                             title: "Saved in Browser",
                             message: `Server unreachable. Order #${confirmedNumber} saved in browser storage.`,
                             type: 'warning',
-                            persistent: true
+                            persistent: false
                         });
                         return true;
                     } catch (fallbackErr) {
-                        addNotification({ title: 'Storage Failure', message: 'Critical: Could not save order to browser storage fallback.', type: 'error', persistent: true });
+                        addNotification({ title: 'Storage Failure', message: 'Critical: Could not save order to browser storage fallback.', type: 'error', persistent: false });
                         return false;
                     }
                 };
@@ -2372,7 +2443,7 @@ export default function OrderTaker() {
 
         } catch (_err) {
             setIsPlacing(false);
-            addNotification({ title: 'Order Failed', message: 'Order placement failed. Please check your connection.', type: 'error', persistent: true });
+            addNotification({ title: 'Order Failed', message: 'Order placement failed. Please check your connection.', type: 'error', persistent: false });
         }
     }, [cart, settings, role, orderType, stationConfig, tables, tableNumber, formData, subtotal, canAssignStaff, pendingStaffAssignment, assignToMe, deliveryMethodAccess, user, name, selectedCustomer, editingOrderId, originalOrder, db, tax, deliveryFee, packagingCharges, total, isPaid, paymentMethod, printSettings, handlePrint, addNotification, clearManualAdjustments, defaultFinanceAccount, requireOnlineVerification]);
     const handleUpdateOrderStatus = useCallback((newStatus: string) => {
@@ -2605,6 +2676,9 @@ export default function OrderTaker() {
                             customerActionStatus={customerActionStatus}
                             onShowWallet={() => setShowWalletModal(true)}
                             canAssignStaff={canAssignStaff}
+                            deliveryPartners={deliveryPartners}
+                            selectedPartner={selectedPartner}
+                            setSelectedPartner={setSelectedPartner}
                         />
                     ) : (
                         <button onClick={() => setShowStationSettings(true)} className="absolute top-2 right-2 z-50 size-10 bg-primary/20 backdrop-blur-md border border-primary/20 rounded-full flex items-center justify-center text-primary hover:bg-primary/30 transition-all cursor-pointer shadow-xl shadow-primary/10" title="Open Station Settings (Header Hidden)"><SettingsIcon size={20} className="animate-pulse" /></button>
@@ -2619,6 +2693,7 @@ export default function OrderTaker() {
                         gridColumns={stationConfig.gridColumns}
                         itemCardDesign={stationConfig.itemCardDesign || 'classic'}
                         hasCustomizableItems={hasCustomizableItems}
+                        selectedPartner={selectedPartner}
                     />
                 </div>
                 <div className={`flex-1 lg:flex-none w-full lg:w-auto bg-surface rounded-2xl lg:rounded-[2.5rem] border border-border-subtle flex flex-col overflow-hidden shadow-2xl relative ${activeTab === 'menu' ? 'hidden lg:flex' : 'flex'}`}>
@@ -2874,7 +2949,7 @@ export default function OrderTaker() {
             />
             <StationSettingsModal isOpen={showStationSettings} onClose={() => setShowStationSettings(false)} config={stationConfig} onSave={handleSaveStationConfig} deliveryMethodAccess={deliveryMethodAccess} />
             <ShortcutsHelpModal isOpen={showShortcutsHelp} onClose={() => setShowShortcutsHelp(false)} />
-            {variantSelectionItem && <VariantSelectionModal item={variantSelectionItem} onClose={() => setVariantSelectionItem(null)} onSelect={(v, f, q) => variantSelectionItem && addToCart(variantSelectionItem, v, f, q)} cart={cart} customizingItem={customizingItem} />}
+            {variantSelectionItem && <VariantSelectionModal item={variantSelectionItem} onClose={() => setVariantSelectionItem(null)} onSelect={(v, f, q) => variantSelectionItem && addToCart(variantSelectionItem, v, f, q)} cart={cart} customizingItem={customizingItem} selectedPartner={selectedPartner} />}
             {alertModal.isOpen && (
                 <div className="fixed inset-0 z-[1000] flex items-center justify-center p-4 bg-dark/95 backdrop-blur-xl animate-in fade-in duration-300">
                     <div className="w-full max-w-sm bg-surface border border-border-subtle rounded-3xl overflow-hidden shadow-2xl animate-in zoom-in-95 duration-300">
@@ -2932,6 +3007,7 @@ export default function OrderTaker() {
                     products={storeProducts}
                     cart={cart}
                     initialSelections={configuringDeal.selections}
+                    selectedPartner={selectedPartner}
                 />
             )}
             <WebsiteOrderAlertModal

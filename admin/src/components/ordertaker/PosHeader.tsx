@@ -22,7 +22,7 @@ import {
     AlertCircle,
     Wallet
 } from 'lucide-react';
-import type { OrderType, Table, Customer } from './types';
+import type { OrderType, Table, Customer, DeliveryPartner } from './types';
 
 interface PosHeaderProps {
     orderType: OrderType;
@@ -57,6 +57,7 @@ interface PosHeaderProps {
         requireTableForDineIn: boolean;
         showWallet?: boolean;
         showServeQueue?: boolean;
+        showPartnerDropdown?: boolean;
     };
     onOpenSettings: () => void;
     restaurantSettings: any;
@@ -70,6 +71,9 @@ interface PosHeaderProps {
     readyOrdersCount?: number;
     onShowWallet?: () => void;
     canAssignStaff?: boolean;
+    deliveryPartners: DeliveryPartner[];
+    selectedPartner: DeliveryPartner | null;
+    setSelectedPartner: (partner: DeliveryPartner | null) => void;
 }
 
 const PosHeader: FC<PosHeaderProps> = memo(({
@@ -109,6 +113,9 @@ const PosHeader: FC<PosHeaderProps> = memo(({
     readyOrdersCount = 0,
     onShowWallet,
     canAssignStaff = false,
+    deliveryPartners,
+    selectedPartner,
+    setSelectedPartner,
 }) => {
     const [focusedIndex, setFocusedIndex] = useState(-1);
     const [activeSpeechField, setActiveSpeechField] = useState<string | null>(null);
@@ -409,6 +416,36 @@ const PosHeader: FC<PosHeaderProps> = memo(({
                                                 className="bg-surface text-text-main"
                                             >
                                                 #{t.number}
+                                            </option>
+                                        ))}
+                                    </select>
+                                    <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 text-primary opacity-50 pointer-events-none w-4 h-4" />
+                                </div>
+                            </div>
+                        )}
+
+                        {deliveryPartners.length > 0 && stationConfig.showPartnerDropdown !== false && (
+                            <div className="flex items-center gap-2 px-1">
+                                <div className="relative flex-1 sm:flex-none">
+                                    <select
+                                        id="partner-select"
+                                        name="partner"
+                                        aria-label="Select Delivery Partner"
+                                        value={selectedPartner?.id || ''}
+                                        onChange={(e) => {
+                                            const partner = deliveryPartners.find(p => p.id === e.target.value);
+                                            setSelectedPartner(partner || null);
+                                        }}
+                                        className={`w-full sm:w-32 lg:w-40 bg-surface border rounded-xl py-2.5 lg:py-3.5 pl-4 pr-10 font-black focus:ring-1 focus:ring-primary/20 outline-none text-[12px] lg:text-sm cursor-pointer appearance-none transition-all shadow-xl ${selectedPartner ? 'border-primary text-primary' : 'border-border-subtle text-text-main'}`}
+                                    >
+                                        <option value="" className="bg-surface">DIRECT</option>
+                                        {deliveryPartners.filter(p => p.isActive !== false).map(p => (
+                                            <option
+                                                key={p.id}
+                                                value={p.id}
+                                                className="bg-surface text-text-main"
+                                            >
+                                                {p.name.toUpperCase()}
                                             </option>
                                         ))}
                                     </select>

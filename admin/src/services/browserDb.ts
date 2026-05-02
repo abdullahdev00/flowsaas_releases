@@ -35,7 +35,7 @@ export const BrowserDataService = {
         title: 'Browser Storage Error',
         message: 'Failed to save order to local browser storage.',
         type: 'error',
-        persistent: true
+        persistent: false
       });
       throw err;
     }

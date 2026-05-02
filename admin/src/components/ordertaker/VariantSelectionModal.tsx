@@ -1,3 +1,4 @@
+
 import { useState, type FC } from 'react';
 import { X, Check } from 'lucide-react';
 import type { MenuItem, Variant, Flavor } from './types';
@@ -8,9 +9,10 @@ interface VariantSelectionModalProps {
     onSelect: (variant?: Variant, flavor?: Flavor, quantity?: number) => void;
     cart: any[];
     customizingItem?: any | null;
+    selectedPartner?: any | null;
 }
 
-const VariantSelectionModal: FC<VariantSelectionModalProps> = ({ item, onClose, onSelect, cart, customizingItem }) => {
+const VariantSelectionModal: FC<VariantSelectionModalProps> = ({ item, onClose, onSelect, cart, customizingItem, selectedPartner }) => {
     const [selectedVariant, setSelectedVariant] = useState<Variant | undefined>(
         item.variants && item.variants.length > 0 ? item.variants.find(v => v.isAvailable) : undefined
     );
@@ -122,7 +124,11 @@ const VariantSelectionModal: FC<VariantSelectionModalProps> = ({ item, onClose, 
                                             )}
                                             <div className="flex flex-col items-start transition-transform group-active:scale-95">
                                                 <span className="font-black uppercase tracking-widest text-[11px] group-hover:text-text-main transition-colors">{v.label}</span>
-                                                <span className="font-mono font-bold text-[10px] mt-0.5">Rs. {v.price}</span>
+                                                <span className="font-mono font-bold text-[10px] mt-0.5">
+                                                    Rs. {selectedPartner && v.platformPrices && v.platformPrices[selectedPartner.name] 
+                                                        ? Number(v.platformPrices[selectedPartner.name]) 
+                                                        : v.price}
+                                                </span>
                                             </div>
                                             {selectedVariant?.id === v.id && (
                                                 <div className="size-6 rounded-full bg-primary flex items-center justify-center text-black shadow-lg shadow-primary/20">

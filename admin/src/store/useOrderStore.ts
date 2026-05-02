@@ -16,6 +16,8 @@ import {
     type QueryFilterConstraint
 } from 'firebase/firestore';
 import { useNotificationStore } from './useNotificationStore';
+import { BrowserDataService } from '../services/browserDb';
+
 
 interface OrderState {
     orders: any[];
@@ -145,14 +147,16 @@ export const useOrderStore = create<OrderState>((set, get) => ({
             return 0;
         };
 
-        const mergeOrders = (local: any[], cloud: any[]) => {
+        const mergeOrders = (local: any[], cloud: any[], browser: any[] = []) => {
             const map = new Map();
+            
             // 1. Add Cloud (Base)
             cloud.forEach(o => map.set(o.id, { ...o, _source: 'cloud' }));
-            // 2. Overlay Local (Priority)
+            
+            // 2. Overlay Local Server (Priority over cloud)
             local.forEach(o => {
                 if (!map.has(o.id)) {
-                    map.set(o.id, { ...o, _source: 'local' });
+                    map.set(o.id, { ...o, _source: 'local_server' });
                 } else {
                     const existing = map.get(o.id);
                     const tLocal = getOrderTime(o);
@@ -164,6 +168,16 @@ export const useOrderStore = create<OrderState>((set, get) => ({
                     }
                 }
             });
+
+            // 3. Overlay Browser Fallback (Highest priority for local visibility)
+            browser.forEach(o => {
+                // If it's already in the map (from local server or cloud), the browser version might be the most "provisional"
+                // but usually, browser orders are unique until synced.
+                if (!map.has(o.id) || o.isProvisional) {
+                    map.set(o.id, { ...o, _source: 'browser_fallback' });
+                }
+            });
+
             return Array.from(map.values()).sort((a, b) => {
                 const { sortType, sortDirection } = get();
                 
@@ -187,126 +201,111 @@ export const useOrderStore = create<OrderState>((set, get) => ({
             clearInterval(state._pollingInterval);
         }
 
-        // --- LOCAL FIRST SYNC logic (Hybrid Mode) ---
-        if (isLocalFirst && isServerOnline) {
-             
-             const fetchLocalOrders = async () => {
-                 try {
-                     const isCurrentSession = get().pulseHours === 0;
-                     let sinceTs = '';
+        // --- LOCAL DATA POLLING (Local Server + Browser Fallback) ---
+        // We always poll browser storage for unsynced fallback orders, regardless of mode.
+        // We poll Local Server only if isLocalFirst is active.
+        const pollLocalSources = async () => {
+            const state = get();
+            let serverOrders: any[] = [];
+            let browserOrders: any[] = [];
 
-                     if (isCurrentSession) {
-                         // 🔥 FETCH LOCAL COUNTER to get current reset timestamp (Local Source of Truth)
-                         try {
+            // A. Fetch from Local Server (Hybrid Mode Only)
+            if (isLocalFirst && isServerOnline) {
+                try {
+                    const isCurrentSession = state.pulseHours === 0;
+                    let sinceTs = '';
+
+                    if (isCurrentSession) {
+                        try {
                             const cRes = await fetch(`http://${localServerIp}:3001/api/orders/counter/current?branchId=${activeBranchId || 'all'}`);
                             if (cRes.ok) {
                                 const cData = await cRes.json();
                                 if (cData.success && cData.updatedAt) {
                                     sinceTs = cData.updatedAt;
-
-                                    // 🔥 SYNC STORE TIMESTAMP: Ensure cloud listener also knows about the new local session 
                                     const localDate = new Date(cData.updatedAt);
                                     const localTs = Timestamp.fromDate(localDate);
-                                    const currentTs = get().currentResetTimestamp;
+                                    const currentTs = state.currentResetTimestamp;
                                     const newNum = cData.orderNumber || 0;
                                     
-                                    // 🛡️ SECURITY: Only allow a 'Reset' if:
-                                    // 1. Counter is 0 (Fresh Session)
-                                    // 2. Counter has DECREASED (Manual Override)
-                                    // 3. We don't have a session yet
-                                    const isRealReset = newNum === 0 || (!currentTs) || (currentTs && newNum < (get().orders[0]?.orderNumber || 999999));
+                                    const isRealReset = newNum === 0 || (!currentTs) || (currentTs && newNum < (state.orders[0]?.orderNumber || 999999));
 
-                                    // If local is newer AND it's a real reset, update store
                                     if (isRealReset && (!currentTs || getTsMillis(localTs) > getTsMillis(currentTs) + 1000)) {
                                         set({ currentResetTimestamp: localTs });
-
-                                        // 🔥 FORCE RE-SYNC: Restart everything with updated session metadata
-                                        const lastParams = get()._lastSyncParams;
-                                        if (lastParams && get()._activePages.size > 0) {
-                                           const pageId = Array.from(get()._activePages)[0];
-                                           get().sync(pageId, lastParams);
+                                        if (state._activePages.size > 0) {
+                                            const pageId = Array.from(state._activePages)[0];
+                                            get().sync(pageId, state._lastSyncParams);
                                         }
                                     }
                                 }
                             }
-                         } catch (e) {
-                             useNotificationStore.getState().addNotification({
-                                 title: 'Sync Warning',
-                                 message: 'Local counter fetch failed. Using cloud timestamp fallback.',
-                                 type: 'warning'
-                             });
-                         }
+                        } catch (e) { }
 
-                         if (!sinceTs) {
+                        if (!sinceTs && state.currentResetTimestamp) {
                             const ts = state.currentResetTimestamp;
-                            if (ts) {
-                                sinceTs = typeof ts === 'string' ? ts : (typeof ts.toDate === 'function' ? ts.toDate().toISOString() : new Date(ts.seconds * 1000).toISOString());
-                            }
-                         }
-                     } else if (get().pulseHours > 0) {
+                            sinceTs = typeof ts === 'string' ? ts : (typeof ts.toDate === 'function' ? ts.toDate().toISOString() : new Date(ts.seconds * 1000).toISOString());
+                        }
+                    } else if (state.pulseHours > 0) {
                         const timeLimit = new Date();
-                        timeLimit.setHours(timeLimit.getHours() - (get().pulseHours as number));
+                        timeLimit.setHours(timeLimit.getHours() - (state.pulseHours as number));
                         sinceTs = timeLimit.toISOString();
-                     }
+                    }
 
-                     const url = `http://${localServerIp}:3001/api/orders?branchId=${activeBranchId || 'all'}&businessDate=${businessDate || ''}&since=${sinceTs}&limit=100`;
-                     const response = await fetch(url);
-                     if (!response.ok) throw new Error("Local API error");
-                     const result = await response.json();
-                     const newData = (result.data || []).map((o: any) => {
-                        // Normalize local dates to look like cloud dates (POJO format) for store consistency
-                        const normalize = (val: any) => {
-                            if (!val || typeof val !== 'string') return val;
-                            const d = new Date(val);
-                            if (isNaN(d.getTime())) return val;
-                            return { 
-                                seconds: Math.floor(d.getTime() / 1000), 
-                                nanoseconds: 0,
-                                toDate: () => d 
-                            };
-                        };
-
-                        return {
+                    const url = `http://${localServerIp}:3001/api/orders?branchId=${activeBranchId || 'all'}&businessDate=${businessDate || ''}&since=${sinceTs}&limit=100`;
+                    const response = await fetch(url);
+                    if (response.ok) {
+                        const result = await response.json();
+                        serverOrders = (result.data || []).map((o: any) => ({
                             ...o,
-                            createdAt: normalize(o.createdAt),
-                            updatedAt: normalize(o.updatedAt),
-                            sessionStartDate: normalize(o.sessionStartDate),
-                            _source: 'local'
-                        };
-                     });
-                     
-                     set(s => {
-                         // Strictly filter local orders by branch if requested
-                         const branchFilteredLocal = (activeBranchId && activeBranchId !== 'all')
-                            ? newData.filter((o: any) => o.branchId === activeBranchId)
-                            : newData;
+                            _source: 'local_server'
+                        }));
+                    }
+                } catch (err) {
+                    console.warn("Local server polling failed, falling back to browser storage only.");
+                }
+            }
 
-                         const merged = mergeOrders(branchFilteredLocal, s._cloudOrders);
-                         return { 
-                            _localOrders: newData, 
-                            orders: merged,
-                            loading: false, 
-                            isSynced: true, 
-                            error: null 
-                         };
-                     });
-                 } catch (err: any) {
-                     useNotificationStore.getState().addNotification({
-                         id: 'local-poll-fail',
-                         title: 'Local Sync Error',
-                         message: 'Failed to poll local orders. Check local server connection.',
-                         type: 'error',
-                         persistent: true
-                     });
-                 }
-             };
+            // B. Fetch from Browser Fallback Storage (PouchDB) - Always active for unsynced orders
+            try {
+                const unsynced = await BrowserDataService.getUnsyncedOrders();
+                browserOrders = unsynced.map((o: any) => ({
+                    ...o,
+                    _source: 'browser_fallback'
+                }));
+            } catch (err) {
+                console.error("Browser storage polling failed:", err);
+            }
 
-             fetchLocalOrders();
-             const interval = setInterval(fetchLocalOrders, 3000);
-             set({ _pollingInterval: interval, _currentPulseKey: pulseKey, loading: true });
-        } else {
-            set({ _pollingInterval: null, _localOrders: [] });
+            // C. Merge and Update Global State
+            set(s => {
+                // Strictly filter local orders by branch if requested
+                const filterByBranch = (list: any[]) => (activeBranchId && activeBranchId !== 'all')
+                    ? list.filter((o: any) => o.branchId === activeBranchId)
+                    : list;
+
+                const branchFilteredServer = filterByBranch(serverOrders);
+                const branchFilteredBrowser = filterByBranch(browserOrders);
+
+                const merged = mergeOrders(branchFilteredServer, s._cloudOrders, branchFilteredBrowser);
+                
+                return { 
+                    _localOrders: serverOrders, // Keep original server orders here for internal tracking
+                    orders: merged,
+                    loading: false, 
+                    isSynced: true, 
+                    error: null 
+                };
+            });
+        };
+
+        // Start or update polling
+        if (state._pollingInterval) {
+            clearInterval(state._pollingInterval);
         }
+        
+        // We poll every 3 seconds if we are in local mode OR if we just want to keep browser orders synced
+        const interval = setInterval(pollLocalSources, 3000);
+        pollLocalSources(); // Initial run
+        set({ _pollingInterval: interval, _currentPulseKey: pulseKey });
 
         // 1. Counter Listener (Branch-Aware Reset Detection)
         const counterPath = activeBranchId && activeBranchId !== 'all' 

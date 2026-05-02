@@ -27,7 +27,7 @@ export default function Analytics() {
         return `Last ${h} Hours`;
     });
     const [showFullPortfolio, setShowFullPortfolio] = useState(false);
-    const [chartView, setChartView] = useState<'performance' | 'liquidity' | 'logistics' | 'segmentation' | 'settlement' | 'origination' | 'status' | 'source'>('performance');
+    const [chartView, setChartView] = useState<'performance' | 'liquidity' | 'logistics' | 'segmentation' | 'settlement' | 'origination' | 'status' | 'source' | 'partner'>('performance');
     const [customRange, setCustomRange] = useState({
         start: new Date().toISOString().split('T')[0],
         end: new Date().toISOString().split('T')[0]
@@ -248,6 +248,60 @@ export default function Analytics() {
     }, [selectedTimeRange, isWithinPulseRange, appliedCustomRange, activeBranchId]);
 
 
+    const deliveryPartnerStats = useMemo(() => {
+        const partners: Record<string, { count: number, revenue: number, profit: number }> = {};
+        let totalRevenue = 0;
+
+        // 1. Raw Orders (Today)
+        effectiveOrders.forEach(o => {
+            const status = (o.status || '').toLowerCase();
+            const payStatus = (o.paymentStatus || '').toLowerCase();
+            const isAccounted = status === 'completed' || (['paid', 'partial_ledger', 'ledger'].includes(payStatus) && !['cancelled', 'rejected', 'returned'].includes(status));
+            if (!isAccounted) return;
+
+            const name = o.deliveryPartnerName || 'Direct';
+            if (!partners[name]) partners[name] = { count: 0, revenue: 0, profit: 0 };
+            
+            const total = o.total || 0;
+            const orderCost = o.items?.reduce((iSum: number, item: any) => {
+                const cp = item.selectedVariant?.costPrice || item.costPrice || 0;
+                return iSum + (cp * (item.quantity || 1));
+            }, 0) || 0;
+            const netAmount = total - ((o.tax || 0) + (o.deliveryFee || 0) + (o.packagingCharges || 0));
+            const profit = netAmount - orderCost;
+
+            partners[name].count++;
+            partners[name].revenue += total;
+            partners[name].profit += profit;
+            totalRevenue += total;
+        });
+
+        // 2. Snapshots (Historical)
+        snapshots.forEach(s => {
+            const pCounts = s.breakdowns?.partner_counts || {};
+            const pRevs = s.breakdowns?.partner_revenue || {};
+            const pProfits = s.breakdowns?.partner_profits || {};
+
+            Object.entries(pCounts).forEach(([name, count]) => {
+                if (!partners[name]) partners[name] = { count: 0, revenue: 0, profit: 0 };
+                partners[name].count += (Number(count) || 0);
+                partners[name].revenue += (Number(pRevs[name]) || 0);
+                partners[name].profit += (Number(pProfits[name]) || 0);
+                totalRevenue += (Number(pRevs[name]) || 0);
+            });
+        });
+
+        return Object.entries(partners)
+            .map(([name, data]) => ({
+                label: name,
+                count: data.count,
+                revenue: data.revenue,
+                profit: data.profit,
+                percent: totalRevenue > 0 ? (data.revenue / totalRevenue) * 100 : 0
+            }))
+            .sort((a, b) => b.revenue - a.revenue);
+    }, [effectiveOrders, snapshots]);
+
     const paymentStats = useMemo(() => {
         const distribution: Record<string, number> = { cash: 0, card: 0, ledger: 0 };
 
@@ -392,9 +446,10 @@ export default function Analytics() {
             avgValue: avgOrderValue.toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 0 }),
             discounts: totalDiscountCount.toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 0 }),
             paymentBreakdown: paymentStats,
-            deliveryBreakdown: deliveryMethodStats
+            deliveryBreakdown: deliveryMethodStats,
+            partnerBreakdown: deliveryPartnerStats
         };
-    }, [effectiveOrders, snapshots, paymentStats, deliveryMethodStats]);
+    }, [effectiveOrders, snapshots, paymentStats, deliveryMethodStats, deliveryPartnerStats]);
 
     const itemsSummary = useMemo(() => {
         const counts: Record<string, any> = {};
@@ -499,6 +554,7 @@ export default function Analytics() {
             rawCounts: counts // Expose for name lookup in UI
         };
     }, [effectiveOrders, snapshots, products, deals]);
+
 
     const categoryStats = useMemo(() => {
         const cats: Record<string, { revenue: number, profit: number }> = {};
@@ -651,6 +707,7 @@ export default function Analytics() {
                 let paidRev = 0, unpaidRev = 0, webOrdersCount = 0, staffOrdersCount = 0;
                 let completedCount = 0, cancelledCount = 0, rejectedCount = 0, disc = 0;
                 let srcCloud = 0, srcLocal = 0, srcBoth = 0;
+                let pRev_Direct = 0, pRev_Foodpanda = 0, pRev_Others = 0;
 
                 if (isPulseRange) {
                     const hourlyOrders = effectiveOrders.filter(o => {
@@ -705,6 +762,11 @@ export default function Analytics() {
                         if (isAccounted) {
                             if (payStatus === 'paid') paidRev += orderAmt;
                             else unpaidRev += orderAmt;
+
+                            const partner = o.deliveryPartnerName || 'Direct';
+                            if (partner === 'Direct') pRev_Direct += orderAmt;
+                            else if (partner.toLowerCase().includes('foodpanda')) pRev_Foodpanda += orderAmt;
+                            else pRev_Others += orderAmt;
                         }
 
                         // Count ALL orders for Staff/Web origination metrics (Attempted)
@@ -757,6 +819,9 @@ export default function Analytics() {
                     completedCount = hData.completedCount || 0;
                     cancelledCount = hData.cancelledCount || 0;
                     rejectedCount = hData.rejectedCount || 0;
+                    pRev_Direct = hData.pRev_Direct || 0;
+                    pRev_Foodpanda = hData.pRev_Foodpanda || 0;
+                    pRev_Others = hData.pRev_Others || 0;
 
                     // Source from Snapshot Hourly Breakdown
                     const hSrc = hData.source || {};
@@ -789,6 +854,9 @@ export default function Analytics() {
                     srcCloud,
                     srcLocal,
                     srcBoth,
+                    pRev_Direct: Math.round(pRev_Direct),
+                    pRev_Foodpanda: Math.round(pRev_Foodpanda),
+                    pRev_Others: Math.round(pRev_Others),
                     isActive: i === 0
                 });
             }
@@ -839,6 +907,9 @@ export default function Analytics() {
                 let srcCloud = 0;
                 let srcLocal = 0;
                 let srcBoth = 0;
+                let pRev_Direct = 0;
+                let pRev_Foodpanda = 0;
+                let pRev_Others = 0;
 
                 if (i === 0) {
                     effectiveOrders.forEach(o => {
@@ -860,6 +931,13 @@ export default function Analytics() {
                         if (!['cancelled', 'rejected', 'returned'].includes((o.status || '').toLowerCase())) {
                             if (['paid', 'partial_ledger', 'ledger'].includes((o.paymentStatus || '').toLowerCase())) paidRev += orderAmt;
                             else unpaidRev += orderAmt;
+                        }
+
+                        const partner = o.deliveryPartnerName || 'Direct';
+                        if (isAccounted) {
+                            if (partner === 'Direct') pRev_Direct += orderAmt;
+                            else if (partner.toLowerCase().includes('foodpanda')) pRev_Foodpanda += orderAmt;
+                            else pRev_Others += orderAmt;
                         }
 
                         if (isAccounted) {
@@ -963,6 +1041,14 @@ export default function Analytics() {
                         srcCloud = Number(snapSource.cloud) || 0;
                         srcLocal = Number(snapSource.local) || 0;
                         srcBoth = Number(snapSource.both) || 0;
+
+                        const snapPartnerRev = snap.breakdowns?.partner_revenue || {};
+                        pRev_Direct = snapPartnerRev.Direct || 0;
+                        pRev_Foodpanda = snapPartnerRev.Foodpanda || snapPartnerRev.foodpanda || 0;
+                        pRev_Others = Object.entries(snapPartnerRev).reduce((sum, [p, v]) => {
+                            if (p === 'Direct' || p.toLowerCase().includes('foodpanda')) return sum;
+                            return sum + (Number(v) || 0);
+                        }, 0);
                     }
                 }
 
@@ -993,6 +1079,9 @@ export default function Analytics() {
                     srcCloud,
                     srcLocal,
                     srcBoth,
+                    pRev_Direct: Math.round(pRev_Direct),
+                    pRev_Foodpanda: Math.round(pRev_Foodpanda),
+                    pRev_Others: Math.round(pRev_Others),
                     isActive: i === 0
                 });
             }
@@ -1086,6 +1175,11 @@ export default function Analytics() {
                 { label: 'Cloud Synced', value: (t.srcCloud + t.srcBoth).toLocaleString(), color: 'text-emerald-500' },
                 { label: 'Local (Offline)', value: t.srcLocal.toLocaleString(), color: 'text-orange-500' },
                 { label: 'Sync Integrity', value: `${t.orders > 0 ? (((t.srcCloud + t.srcBoth) / t.orders) * 100).toFixed(1) : 0}%`, color: 'text-primary' }
+            ];
+            case 'partner': return [
+                { label: 'Partner Revenue', value: (deliveryPartnerStats.reduce((sum, p) => p.label !== 'Direct' ? sum + p.revenue : sum, 0)).toLocaleString(), color: 'text-orange-500' },
+                { label: 'Direct Revenue', value: (deliveryPartnerStats.find(p => p.label === 'Direct')?.revenue || 0).toLocaleString(), color: 'text-emerald-500' },
+                { label: 'Partner %', value: `${t.revenue > 0 ? ((deliveryPartnerStats.reduce((sum, p) => p.label !== 'Direct' ? sum + p.revenue : sum, 0) / t.revenue) * 100).toFixed(1) : 0}%`, color: 'text-primary' }
             ];
             default: return [
                 { label: 'Total Volume', value: t.revenue.toLocaleString(), color: 'text-text-main' },
@@ -1255,6 +1349,7 @@ export default function Analytics() {
                                 <option value="origination">Origination (Web vs Staff)</option>
                                 <option value="status">Status (Progress Analysis)</option>
                                 <option value="source">Source Integrity (Local vs Cloud)</option>
+                                <option value="partner">Partner Contribution (Revenue)</option>
                             </select>
                             <div className="relative">
                                 <button
@@ -1322,6 +1417,12 @@ export default function Analytics() {
                                                     <LegendItem color="bg-emerald-500" label="Synced (Confirmed)" />
                                                     <LegendItem color="bg-blue-500" label="Cloud Original" />
                                                     <LegendItem color="bg-orange-500" label="Offline Captured" />
+                                                </div>
+                                            )}
+                                            {chartView === 'partner' && (
+                                                <div className="space-y-4">
+                                                    <LegendItem color="bg-emerald-500" label="Direct Sales" />
+                                                    <LegendItem color="bg-orange-500" label="Partner Sales" />
                                                 </div>
                                             )}
                                         </div>
@@ -1421,6 +1522,92 @@ export default function Analytics() {
                                 <div className="h-full py-20 flex flex-col items-center justify-center opacity-40">
                                     <Boxes className="text-text-muted mb-4 opacity-20" size={64} />
                                     <p className="text-[10px] font-black uppercase tracking-[0.3em] text-text-muted">No Bundle Data</p>
+                                </div>
+                            )}
+                        </div>
+                    </div>
+                </div>
+
+                {/* Partner Insights Section */}
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+                    <div className="bg-surface border border-border-subtle rounded-[1.8rem] md:rounded-[2.2rem] p-4 md:p-8 flex flex-col shadow-2xl relative overflow-hidden">
+                        <div className="absolute top-0 left-0 size-64 bg-orange-500/5 blur-[100px] -ml-32 -mt-32"></div>
+                        <div className="flex items-center justify-between mb-8 relative z-10">
+                            <div>
+                                <h3 className="text-lg md:text-xl font-black text-text-main uppercase tracking-tight">Partner Insights</h3>
+                                <p className="text-[9px] md:text-xs text-text-muted font-bold uppercase tracking-widest mt-1">Delivery partner performance breakdown</p>
+                            </div>
+                            <div className="size-12 rounded-2xl bg-orange-500/10 border border-orange-500/20 flex items-center justify-center text-orange-500">
+                                <Package2 size={24} />
+                            </div>
+                        </div>
+
+                        <div className="flex-1 flex flex-col gap-8 relative z-10">
+                            {deliveryPartnerStats.length > 0 ? deliveryPartnerStats.map((partner) => (
+                                <div key={partner.label} className="group/partner">
+                                    <div className="flex justify-between items-end mb-3">
+                                        <div className="flex flex-col">
+                                            <span className="text-[10px] font-black text-text-main uppercase tracking-[0.2em]">{partner.label}</span>
+                                            <span className="text-[8px] font-bold text-text-muted/60 uppercase tracking-widest">{partner.count} Orders</span>
+                                        </div>
+                                        <div className="flex flex-col items-end">
+                                            <span className="text-xs font-black text-text-main tracking-tighter">{partner.revenue.toLocaleString()}</span>
+                                            <span className={`text-[8px] font-black tracking-widest ${partner.percent > 0 ? 'text-primary' : 'text-text-muted'}`}>{partner.percent.toFixed(1)}% Yield</span>
+                                        </div>
+                                    </div>
+                                    <div className="w-full h-2.5 bg-dark/40 border border-border-subtle rounded-full overflow-hidden p-[2px]">
+                                        <div
+                                            className={`h-full rounded-full transition-all duration-1000 ease-out ${partner.label === 'Direct' ? 'bg-emerald-500' : 'bg-orange-500'} shadow-[0_0_15px_rgba(249,115,22,0.2)]`}
+                                            style={{ width: `${partner.percent}%` }}
+                                        >
+                                            <div className="w-full h-full bg-gradient-to-r from-transparent to-white/10"></div>
+                                        </div>
+                                    </div>
+                                </div>
+                            )) : (
+                                <div className="flex flex-col items-center justify-center py-10 opacity-30">
+                                    <Package2 size={48} className="text-text-muted mb-4" />
+                                    <p className="text-[10px] font-black uppercase tracking-widest">No Partner Data Detected</p>
+                                </div>
+                            )}
+                        </div>
+                    </div>
+
+                    <div className="bg-surface border border-border-subtle rounded-[1.8rem] md:rounded-[2.2rem] p-4 md:p-8 flex flex-col shadow-2xl relative overflow-hidden">
+                        <div className="absolute bottom-0 right-0 size-64 bg-green-500/5 blur-[100px] -mr-32 -mb-32"></div>
+                        <div className="flex items-center justify-between mb-8 relative z-10">
+                            <div>
+                                <h3 className="text-lg md:text-xl font-black text-text-main uppercase tracking-tight">Yield Efficiency</h3>
+                                <p className="text-[9px] md:text-xs text-text-muted font-bold uppercase tracking-widest mt-1">Net profit contribution by source</p>
+                            </div>
+                            <div className="size-12 rounded-2xl bg-green-500/10 border border-green-500/20 flex items-center justify-center text-green-500">
+                                <TrendingUp size={24} />
+                            </div>
+                        </div>
+
+                        <div className="flex-1 flex flex-col justify-center gap-6 relative z-10">
+                            {deliveryPartnerStats.length > 0 ? deliveryPartnerStats.slice(0, 4).map((partner) => (
+                                <div key={partner.label} className="p-4 rounded-2xl bg-dark/20 border border-border-subtle/50 flex items-center justify-between hover:border-primary/20 transition-all">
+                                    <div className="flex items-center gap-4">
+                                        <div className={`size-10 rounded-xl flex items-center justify-center ${partner.label === 'Direct' ? 'bg-emerald-500/10 text-emerald-500' : 'bg-orange-500/10 text-orange-500'}`}>
+                                            <ShoppingCart size={18} />
+                                        </div>
+                                        <div>
+                                            <p className="text-[10px] font-black text-text-main uppercase tracking-widest">{partner.label}</p>
+                                            <p className="text-[8px] font-bold text-text-muted/60 uppercase tracking-widest">Net Profit: {partner.profit.toLocaleString()}</p>
+                                        </div>
+                                    </div>
+                                    <div className="text-right">
+                                        <p className={`text-sm font-black tracking-tight ${partner.profit >= 0 ? 'text-green-500' : 'text-red-500'}`}>
+                                            {partner.revenue > 0 ? ((partner.profit / partner.revenue) * 100).toFixed(1) : 0}%
+                                        </p>
+                                        <p className="text-[7px] font-black text-text-muted/40 uppercase tracking-widest">Margin</p>
+                                    </div>
+                                </div>
+                            )) : (
+                                <div className="text-center py-10 opacity-30 grayscale">
+                                    <TrendingUp size={48} className="text-text-muted mx-auto mb-4" />
+                                    <p className="text-[10px] font-black uppercase tracking-widest">Efficiency metrics unavailable</p>
                                 </div>
                             )}
                         </div>

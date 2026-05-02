@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef, type FormEvent } from 'react';
 import { db, dynamicEnv } from '../../firebase';
-import { collection, addDoc, updateDoc, doc, serverTimestamp, query, getDocs, orderBy } from 'firebase/firestore';
+import { collection, addDoc, updateDoc, doc, serverTimestamp, query, getDocs, orderBy, onSnapshot, where } from 'firebase/firestore';
 import { X, Image, List, Plus, CheckCircle2, XCircle, Trash2, ShieldCheck, Zap, ScrollText, Link } from 'lucide-react';
 import { uploadToFirebase } from '../../utils/firebaseStorage';
 import { useAuth } from '../../context/AuthContext';
@@ -20,6 +20,7 @@ interface Variant {
     };
     branchOverrides?: Record<string, { price?: number, costPrice?: number, isAvailable?: boolean }>;
     showOverrides?: boolean;
+    platformPrices?: Record<string, number>;
 }
 
 interface Flavor {
@@ -38,6 +39,17 @@ interface MenuModalProps {
 export default function MenuModal({ onClose, editingItem, categories, menuItems }: MenuModalProps) {
     const { activeBranchId, role, branchAccess } = useAuth();
     const isSuperAdmin = role === 'superadmin';
+
+    // Fetch delivery partners from Firestore collection (scoped to active branch)
+    const [deliveryPartners, setDeliveryPartners] = useState<{ id: string; name: string }[]>([]);
+    useEffect(() => {
+        const scopeKey = activeBranchId || 'global';
+        const q = query(collection(db, 'delivery_partners'), where('scope', '==', scopeKey));
+        const unsub = onSnapshot(q, (snap) => {
+            setDeliveryPartners(snap.docs.map(d => ({ id: d.id, name: (d.data() as any).name || '' })));
+        });
+        return () => unsub();
+    }, [activeBranchId]);
     const [loading, setLoading] = useState(false);
 
     const [formData, setFormData] = useState({
@@ -64,7 +76,8 @@ export default function MenuModal({ onClose, editingItem, categories, menuItems 
             : true,
         isCustomizable: editingItem?.isCustomizable || false,
         maxItems: editingItem?.maxItems || 0,
-        branchOverrides: (editingItem?.branchOverrides || {}) as Record<string, { price?: number, costPrice?: number, isAvailable?: boolean }>
+        branchOverrides: (editingItem?.branchOverrides || {}) as Record<string, { price?: number, costPrice?: number, isAvailable?: boolean }>,
+        platformPrices: (editingItem?.platformPrices || {}) as Record<string, number>
     });
     const { branches: allBranches } = useMenuStore();
     const branches = isSuperAdmin ? allBranches : allBranches.filter(b => branchAccess.includes(b.id));
@@ -452,6 +465,46 @@ export default function MenuModal({ onClose, editingItem, categories, menuItems 
                                         />
                                     </div>
                                 </>
+                            )}
+                            
+                            {/* Platform Pricing Overrides */}
+                            {deliveryPartners.length > 0 && !formData.isCustomizable && (
+                                <div className="col-span-1 sm:col-span-2 space-y-4 bg-surface-lighter/50 p-5 rounded-3xl border border-border-subtle group/overrides animate-in fade-in slide-in-from-top-4 duration-500">
+                                    <div className="flex items-center justify-between">
+                                        <div className="flex flex-col gap-1">
+                                            <h4 className="text-[10px] font-black text-text-main uppercase tracking-widest leading-none flex items-center gap-2">
+                                                <Zap className="size-3.5 text-primary" />
+                                                Platform Prices (e.g. Foodpanda)
+                                            </h4>
+                                            <p className="text-[8px] text-text-muted font-bold uppercase tracking-widest italic opacity-60 ml-5">Items will use base price unless overridden below</p>
+                                        </div>
+                                    </div>
+                                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pl-5 border-l-2 border-border-subtle/50 group-hover/overrides:border-primary/30 transition-colors">
+                                        {deliveryPartners.map(partner => (
+                                            <div key={partner.id} className="flex items-center gap-2">
+                                                <div className="flex-1 space-y-1">
+                                                    <label className="text-[9px] font-bold text-text-muted uppercase tracking-wider pl-1">{partner.name} Price</label>
+                                                    <input
+                                                        type="number"
+                                                        className="w-full bg-surface border border-border-subtle rounded-lg py-2 px-3 text-text-main text-xs focus:ring-1 focus:ring-primary outline-none placeholder:text-text-muted/30 font-mono"
+                                                        placeholder={`Base: ${formData.price}`}
+                                                        value={formData.platformPrices?.[partner.name] ?? ''}
+                                                        onChange={e => {
+                                                            const val = e.target.value;
+                                                            setFormData(prev => ({
+                                                                ...prev,
+                                                                platformPrices: {
+                                                                    ...(prev.platformPrices || {}),
+                                                                    [partner.name]: val === '' ? undefined : parseFloat(val)
+                                                                } as Record<string, number>
+                                                            }));
+                                                        }}
+                                                    />
+                                                </div>
+                                            </div>
+                                        ))}
+                                    </div>
+                                </div>
                             )}
 
                             {/* Branch Pricing Overrides */}
@@ -990,12 +1043,12 @@ export default function MenuModal({ onClose, editingItem, categories, menuItems 
                                                 </div>
                                             </div>
 
-                                            {/* Variant Branch Overrides Panel */}
+                                            {/* Variant Branch & Platform Overrides Panel */}
                                             {v.showOverrides && (
                                                 <div className="p-4 bg-primary/5 border-t border-primary/10 space-y-3 animate-in slide-in-from-top-2 duration-200">
                                                     <div className="flex items-center gap-2 mb-1">
                                                         <Zap className="size-3 text-primary" />
-                                                        <span className="text-[9px] font-black text-text-main uppercase tracking-widest">Location Pricing for {v.label || 'this variant'}</span>
+                                                        <span className="text-[9px] font-black text-text-main uppercase tracking-widest">Location & Platform Pricing for {v.label || 'this variant'}</span>
                                                     </div>
                                                     <div className="grid grid-cols-1 gap-2">
                                                         {branches.filter(b => formData.showOnAllBranches || formData.branchIds.includes(b.id)).map(branch => {
@@ -1035,6 +1088,34 @@ export default function MenuModal({ onClose, editingItem, categories, menuItems 
                                                             );
                                                         })}
                                                     </div>
+                                                    
+                                                    {deliveryPartners.length > 0 && (
+                                                        <>
+                                                            <div className="w-full h-px bg-border-subtle/50 my-2" />
+                                                            <div className="grid grid-cols-1 gap-2">
+                                                                {deliveryPartners.map(partner => (
+                                                                    <div key={partner.id} className="flex items-center gap-3 p-2 bg-surface rounded-xl border border-border-subtle">
+                                                                        <span className="text-[9px] font-bold text-text-main uppercase tracking-tighter flex-1 truncate">{partner.name}</span>
+                                                                        <div className="flex items-center gap-2">
+                                                                            <div className="relative">
+                                                                                <input
+                                                                                    type="number"
+                                                                                    placeholder={`Base: ${v.price}`}
+                                                                                    className="w-20 bg-surface-lighter border border-border-subtle rounded-lg py-1 px-2 text-[10px] font-mono outline-none focus:border-primary"
+                                                                                    value={v.platformPrices?.[partner.name] ?? ''}
+                                                                                    onChange={e => {
+                                                                                        const val = e.target.value;
+                                                                                        const newPlatformPrices = { ...(v.platformPrices || {}), [partner.name]: val === '' ? undefined : parseFloat(val) } as Record<string, number>;
+                                                                                        updateVariant(v.id, 'platformPrices', newPlatformPrices);
+                                                                                    }}
+                                                                                />
+                                                                            </div>
+                                                                        </div>
+                                                                    </div>
+                                                                ))}
+                                                            </div>
+                                                        </>
+                                                    )}
                                                 </div>
                                             )}
 

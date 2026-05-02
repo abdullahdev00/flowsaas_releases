@@ -156,6 +156,9 @@ export const recalculateAnalyticsForRange = async (startTime: Date, endTime: Dat
                 method: {},
                 method_revenue: {},
                 source: { cloud: 0, local: 0, both: 0 }, // Breakdown of data sources
+                partner_counts: {},
+                partner_revenue: {},
+                partner_profits: {},
                 hourly: {} 
             },
             insights: {
@@ -179,6 +182,7 @@ export const recalculateAnalyticsForRange = async (startTime: Date, endTime: Dat
             const payMethod = (o.paymentMethod || 'cash').toLowerCase();
             const delMethod = (o.deliveryMethod || 'pickup').toLowerCase();
             const source = (o.source || '').toLowerCase();
+            const partner = o.deliveryPartnerName || 'Direct';
             const createdAt = o.createdAt instanceof Timestamp ? o.createdAt.toDate() : new Date((o.createdAt?.seconds || 0) * 1000);
             const hour = createdAt.getHours();
 
@@ -199,7 +203,8 @@ export const recalculateAnalyticsForRange = async (startTime: Date, endTime: Dat
                     paidRev: 0, unpaidRev: 0,
                     webOrders: 0, staffOrders: 0,
                     completedCount: 0, cancelledCount: 0, rejectedCount: 0,
-                    discount: 0
+                    discount: 0,
+                    pRev_Direct: 0, pRev_Foodpanda: 0, pRev_Others: 0
                 };
             }
             const hr = data.breakdowns.hourly[hour];
@@ -220,6 +225,9 @@ export const recalculateAnalyticsForRange = async (startTime: Date, endTime: Dat
             // Data Source Tracking
             const oSource = o._source || 'cloud';
             data.breakdowns.source[oSource] = (data.breakdowns.source[oSource] || 0) + 1;
+
+            // Partner Tracking (Attempted)
+            data.breakdowns.partner_counts[partner] = (data.breakdowns.partner_counts[partner] || 0) + 1;
 
             // Logistics Tracking (Hourly & Daily) - Count for ALL attempted orders
             data.breakdowns.method[delMethod] = (data.breakdowns.method[delMethod] || 0) + 1;
@@ -287,6 +295,12 @@ export const recalculateAnalyticsForRange = async (startTime: Date, endTime: Dat
                     hr.takeawayRev += total;
                 }
 
+                // Partner Revenue (Daily & Hourly) - Financial only
+                data.breakdowns.partner_revenue[partner] = (data.breakdowns.partner_revenue[partner] || 0) + total;
+                if (partner === 'Direct') hr.pRev_Direct += total;
+                else if (partner.toLowerCase().includes('foodpanda')) hr.pRev_Foodpanda += total;
+                else hr.pRev_Others += total;
+
                 // Calculate Costs and Profits ONLY for Financial Accounted Orders
                 let totalOrderCost = 0;
                 o.items?.forEach((item: any) => {
@@ -319,6 +333,9 @@ export const recalculateAnalyticsForRange = async (startTime: Date, endTime: Dat
                 const orderProfit = (netAmount - totalOrderCost);
                 data.totals.cost += totalOrderCost;
                 data.totals.profit += orderProfit;
+
+                // Partner Profit (Daily) - Financial only
+                data.breakdowns.partner_profits[partner] = (data.breakdowns.partner_profits[partner] || 0) + orderProfit;
 
                 // Add to hourly profit
                 hr.profit += orderProfit;

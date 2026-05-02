@@ -34,7 +34,8 @@ import {
     Database,
     Monitor,
     Loader2,
-    Cloud
+    Cloud,
+    Store
 } from 'lucide-react';
 import KitchenSections from '../components/settings/KitchenSections';
 import ResetCounterModal from '../components/settings/ResetCounterModal';
@@ -1423,6 +1424,33 @@ export default function Settings() {
                                 </div>
                             </div>
                         </div>
+
+                        {/* Marketplace Toggle */}
+                        <div className="p-6 bg-surface-light rounded-2xl border border-border-subtle group hover:border-primary/30 transition-all flex flex-col justify-between">
+                            <div className="space-y-4">
+                                <div className="flex items-center justify-between">
+                                    <div className="space-y-1">
+                                        <div className="flex items-center gap-2">
+                                            <Store size={14} className="text-primary" />
+                                            <span className="text-[10px] font-black text-text-main uppercase tracking-widest block">Marketplace</span>
+                                        </div>
+                                        <p className="text-[9px] text-text-muted font-medium">Enable Delivery Partners (Foodpanda, etc.) configuration and tracking.</p>
+                                    </div>
+                                    <label className="relative inline-flex items-center cursor-pointer">
+                                        <input
+                                            type="checkbox"
+                                            checked={features.marketplace ?? false}
+                                            onChange={(e) => setFeatures({ ...features, marketplace: e.target.checked })}
+                                            className="sr-only peer"
+                                        />
+                                        <div className="w-11 h-6 bg-gray-400 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-primary"></div>
+                                    </label>
+                                </div>
+                            </div>
+                            <div className="mt-4 p-3 bg-primary/5 rounded-xl border border-primary/10 border-dashed">
+                                <p className="text-[8px] text-primary/60 font-black uppercase tracking-widest text-center">Manage external platform integrations</p>
+                            </div>
+                        </div>
                     </div>
                 </div>
             )}
@@ -1606,10 +1634,11 @@ export default function Settings() {
                                     type="checkbox"
                                     checked={(selectedBranch ? selectedBranch.orderMethods?.delivery : settings.orderMethods?.delivery) ?? true}
                                     onChange={(e) => {
-                                        if (selectedBranch) {
+                                        const sb = selectedBranch;
+                                        if (sb) {
                                             setSelectedBranch({
-                                                ...selectedBranch,
-                                                orderMethods: { ...(selectedBranch.orderMethods || settings.orderMethods), delivery: e.target.checked }
+                                                ...sb,
+                                                orderMethods: { ...(sb.orderMethods || settings.orderMethods), delivery: e.target.checked }
                                             });
                                         } else {
                                             setSettings({
@@ -1632,10 +1661,11 @@ export default function Settings() {
                                 value={(selectedBranch ? selectedBranch.paymentTiming?.delivery : settings.paymentTiming?.delivery) ?? 'after'}
                                 onChange={(e) => {
                                     const val = e.target.value as 'before' | 'after';
-                                    if (selectedBranch) {
+                                    const sb = selectedBranch;
+                                    if (sb) {
                                         setSelectedBranch({
-                                            ...selectedBranch,
-                                            paymentTiming: { ...(selectedBranch.paymentTiming || settings.paymentTiming), delivery: val }
+                                            ...sb,
+                                            paymentTiming: { ...(sb.paymentTiming || settings.paymentTiming), delivery: val }
                                         });
                                     } else {
                                         setSettings({
@@ -1661,10 +1691,11 @@ export default function Settings() {
                                     type="checkbox"
                                     checked={(selectedBranch ? selectedBranch.orderMethods?.pickup : settings.orderMethods?.pickup) ?? true}
                                     onChange={(e) => {
-                                        if (selectedBranch) {
+                                        const sb = selectedBranch;
+                                        if (sb) {
                                             setSelectedBranch({
-                                                ...selectedBranch,
-                                                orderMethods: { ...(selectedBranch.orderMethods || settings.orderMethods), pickup: e.target.checked }
+                                                ...sb,
+                                                orderMethods: { ...(sb.orderMethods || settings.orderMethods), pickup: e.target.checked }
                                             });
                                         } else {
                                             setSettings({
@@ -1687,10 +1718,11 @@ export default function Settings() {
                                 value={(selectedBranch ? selectedBranch.paymentTiming?.pickup : settings.paymentTiming?.pickup) ?? 'after'}
                                 onChange={(e) => {
                                     const val = e.target.value as 'before' | 'after';
-                                    if (selectedBranch) {
+                                    const sb = selectedBranch;
+                                    if (sb) {
                                         setSelectedBranch({
-                                            ...selectedBranch,
-                                            paymentTiming: { ...(selectedBranch.paymentTiming || settings.paymentTiming), pickup: val }
+                                            ...sb,
+                                            paymentTiming: { ...(sb.paymentTiming || settings.paymentTiming), pickup: val }
                                         });
                                     } else {
                                         setSettings({
@@ -1706,8 +1738,14 @@ export default function Settings() {
                             </select>
                         </div>
                     </div>
+                </div>
+            </div>
 
-                    {/* Cloud Order Sync & Maintenance */}
+
+            <div className="h-8" />
+
+
+            {/* Cloud Order Sync & Maintenance */}
                 <div className="bg-surface border border-border-subtle rounded-[1.5rem] md:rounded-[2.5rem] p-5 md:p-8 shadow-2xl relative overflow-hidden flex flex-col h-full">
                     <div className="absolute top-0 right-0 p-4 opacity-5 pointer-events-none group-hover:opacity-10 transition-opacity">
                         <Cloud className="size-32" />
@@ -1781,7 +1819,15 @@ export default function Settings() {
                     </div>
                 </div>
 
-                {/* Mode Management Card */}
+            {/* Mode Management */}
+            <div className="bg-surface border border-border-subtle rounded-[1.5rem] md:rounded-[2.5rem] p-5 md:p-8 shadow-2xl">
+                <div className="flex items-center gap-3 mb-6 pb-4 border-b border-border-subtle">
+                    <Monitor className="text-primary size-6" />
+                    <h2 className="text-lg md:text-xl font-black text-text-main uppercase tracking-tight">Order Mode Management</h2>
+                </div>
+                
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                    {/* Mode Management Card */}
                     <div className="p-4 bg-surface-light rounded-2xl border border-border-subtle space-y-4">
                         <div className="flex items-center justify-between">
                             <span className="text-sm font-black text-text-main uppercase tracking-wide">Dine-in (Table)</span>
@@ -1790,10 +1836,11 @@ export default function Settings() {
                                     type="checkbox"
                                     checked={(selectedBranch ? selectedBranch.orderMethods?.dineIn : settings.orderMethods?.dineIn) ?? true}
                                     onChange={(e) => {
-                                        if (selectedBranch) {
+                                        const sb = selectedBranch;
+                                        if (sb) {
                                             setSelectedBranch({
-                                                ...selectedBranch,
-                                                orderMethods: { ...(selectedBranch.orderMethods || settings.orderMethods), dineIn: e.target.checked }
+                                                ...sb,
+                                                orderMethods: { ...(sb.orderMethods || settings.orderMethods), dineIn: e.target.checked }
                                             });
                                         } else {
                                             setSettings({
@@ -1816,10 +1863,11 @@ export default function Settings() {
                                 value={(selectedBranch ? selectedBranch.paymentTiming?.dineIn : settings.paymentTiming?.dineIn) ?? 'after'}
                                 onChange={(e) => {
                                     const val = e.target.value as 'before' | 'after';
-                                    if (selectedBranch) {
+                                    const sb = selectedBranch;
+                                    if (sb) {
                                         setSelectedBranch({
-                                            ...selectedBranch,
-                                            paymentTiming: { ...(selectedBranch.paymentTiming || settings.paymentTiming), dineIn: val }
+                                            ...sb,
+                                            paymentTiming: { ...(sb.paymentTiming || settings.paymentTiming), dineIn: val }
                                         });
                                     } else {
                                         setSettings({
@@ -1845,10 +1893,11 @@ export default function Settings() {
                                     type="checkbox"
                                     checked={(selectedBranch ? selectedBranch.orderMethods?.counter : settings.orderMethods?.counter) ?? true}
                                     onChange={(e) => {
-                                        if (selectedBranch) {
+                                        const sb = selectedBranch;
+                                        if (sb) {
                                             setSelectedBranch({
-                                                ...selectedBranch,
-                                                orderMethods: { ...(selectedBranch.orderMethods || settings.orderMethods), counter: e.target.checked }
+                                                ...sb,
+                                                orderMethods: { ...(sb.orderMethods || settings.orderMethods), counter: e.target.checked }
                                             });
                                         } else {
                                             setSettings({
@@ -2129,8 +2178,8 @@ export default function Settings() {
                     onConfirm={updateBusinessDateAndReport}
                     onGenerateOnly={handleGenerateReportOnly}
                     currentDate={settings.businessDate}
-                    branchId={activeBranchId && activeBranchId !== 'all' ? activeBranchId : undefined}
-                    branchName={activeBranchId === 'all' ? 'All Branches' : (selectedBranch ? selectedBranch.name : 'Global')}
+                    branchId={(activeBranchId && activeBranchId !== 'all') ? activeBranchId : undefined}
+                    branchName={activeBranchId === 'all' ? 'All Branches' : (selectedBranch?.name || 'Global')}
                 />
             </div>
 
@@ -2155,7 +2204,7 @@ export default function Settings() {
             
             {!selectedBranch && role === 'superadmin' && (
                 <div className="bg-surface border border-border-subtle rounded-[1.5rem] md:rounded-[2.5rem] p-5 md:p-8 shadow-2xl">
-                    <MaintenanceProtocol role={role} maintenancePin={maintenancePin} setMaintenancePin={setMaintenancePin} />
+                    <MaintenanceProtocol role={role} maintenancePin={maintenancePin || ''} setMaintenancePin={setMaintenancePin} />
                 </div>
             )}
 

@@ -1,5 +1,6 @@
 import { Link, useLocation } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
+import { useConfig } from '../../context/ConfigContext';
 import { usePWAStore } from '../../store/usePWAStore';
 import {
     LayoutDashboard, ScrollText, ChefHat, Truck, MonitorSmartphone, Armchair,
@@ -20,6 +21,7 @@ export default function Sidebar({ isCollapsed, setIsCollapsed, isMobileOpen, set
     const location = useLocation();
 
     const { role, permissions, isDeveloper } = useAuth();
+    const { features } = useConfig();
     const { deferredPrompt, isInstallable, clearPrompt } = usePWAStore();
 
     const handleInstallClick = async () => {
@@ -50,9 +52,10 @@ export default function Sidebar({ isCollapsed, setIsCollapsed, isMobileOpen, set
         { id: 'finance', label: 'Finance Center', path: '/finance', icon: <Landmark size={24} /> },
         { id: 'display-settings', label: 'TV Display', path: '/display-settings', icon: <Tv size={24} /> },
         { id: 'tax-management', label: 'Tax Compliance', path: '/tax-management', icon: <ShieldCheck size={24} /> },
-        { id: 'settings', label: 'Settings', path: '/settings', icon: <Settings size={24} /> },
-        { id: 'receipt-settings', label: 'Receipt Settings', path: '/receipt-settings', icon: <Receipt size={24} /> },
-        { id: 'branches', label: 'Branches', path: '/branches', icon: <Building2 size={24} /> },
+         { id: 'settings', label: 'Settings', path: '/settings', icon: <Settings size={24} /> },
+         { id: 'delivery-partners', label: 'Delivery Partners', path: '/delivery-partners', icon: <Truck size={24} />, feature: 'marketplace', permission: 'settings' },
+         { id: 'receipt-settings', label: 'Receipt Settings', path: '/receipt-settings', icon: <Receipt size={24} /> },
+         { id: 'branches', label: 'Branches', path: '/branches', icon: <Building2 size={24} /> },
         { id: 'health', label: 'DB Health', path: '/health', icon: <Database size={24} /> },
         { id: 'plan-activation', label: 'Plan Activation', path: '/plan-activation', icon: <Terminal size={24} />, developerOnly: true },
     ];
@@ -60,9 +63,16 @@ export default function Sidebar({ isCollapsed, setIsCollapsed, isMobileOpen, set
 
     const filteredNavItems = navItems.filter(item => {
         const isSuperAdmin = role?.toLowerCase() === 'superadmin';
+        
+        // Check Feature Toggle First
+        if ((item as any).feature && !features[(item as any).feature as keyof typeof features]) {
+            return false;
+        }
+
         if ((item as any).developerOnly) return isDeveloper && isSuperAdmin;
         if (isSuperAdmin) return true;
-        return permissions.includes(item.id);
+        const requiredPermission = (item as any).permission || item.id;
+        return permissions.includes(requiredPermission);
     });
 
     const isExpanded = !isCollapsed || isMobileOpen;

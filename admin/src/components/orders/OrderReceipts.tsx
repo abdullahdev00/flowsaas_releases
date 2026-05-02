@@ -166,6 +166,9 @@ export default function OrderReceipts({ order, settings, receiptSettings, printT
                                 </div>
                             )}
 
+
+
+
                             {/* 3. Order Metadata (Fully Black) */}
                             {s.showOrderInfo && (
                                 <div className="space-y-1 mt-0 mb-3 border-y border-black py-2">
@@ -195,9 +198,15 @@ export default function OrderReceipts({ order, settings, receiptSettings, printT
                                         <span style={getTypoStyle('modern', 'orderInfo')}>Type:</span>
                                         <span style={getTypoStyle('modern', 'orderInfo')} className="tracking-tight">
                                             {deliveryMethod?.replace('_', ' ')}
-                                            {deliveryMethod === 'dine_in' && order.tableNumber ? ` (T${order.tableNumber})` : ''}
+                                        {deliveryMethod === 'dine_in' && order.tableNumber ? ` (T${order.tableNumber})` : ''}
                                         </span>
                                     </div>
+                                    {order.deliveryPartnerName && (
+                                        <div className="flex justify-between border-t border-dashed border-black mt-1 pt-1">
+                                            <span style={getTypoStyle('modern', 'orderInfo')}>Order Source:</span>
+                                            <span style={getTypoStyle('modern', 'orderInfo')} className="tracking-tight font-black uppercase">{order.deliveryPartnerName}</span>
+                                        </div>
+                                    )}
                                     <div className="flex justify-between">
                                         <span style={getTypoStyle('modern', 'orderInfo')}>Receipt No.:</span>
                                         <span style={getTypoStyle('modern', 'orderInfo')} className="tracking-tight">{orderNumber ? orderNumber.toString().split('-').pop()?.padStart(3, '0') : '000'}</span>
@@ -369,6 +378,9 @@ export default function OrderReceipts({ order, settings, receiptSettings, printT
                                     </div>
                                 )}
 
+
+
+
                                 {s.showOrderInfo && (
                                     <div className="mb-3 space-y-1">
                                         <div className="flex justify-between gap-2">
@@ -400,6 +412,12 @@ export default function OrderReceipts({ order, settings, receiptSettings, printT
                                                 {deliveryMethod === 'dine_in' && order.tableNumber ? ` (${order.tableNumber})` : ''}
                                             </span>
                                         </div>
+                                        {order.deliveryPartnerName && (
+                                            <div className="flex justify-between gap-2 py-1 border-t border-dashed border-black">
+                                                <span style={getTypoStyle('classic', 'orderInfo')} className="shrink-0">Order Source:</span>
+                                                <span style={getTypoStyle('classic', 'orderInfo')} className="text-right font-black uppercase">{order.deliveryPartnerName}</span>
+                                            </div>
+                                        )}
                                         {String(orderNumber).includes('-') && (
                                             <div className="flex justify-between gap-2 py-1 border-t border-dashed border-black">
                                                 <span style={getTypoStyle('classic', 'orderInfo')} className="shrink-0">Local Counter:</span>
@@ -589,10 +607,20 @@ export default function OrderReceipts({ order, settings, receiptSettings, printT
                         <span style={getTypoStyle('kot', 'orderNumber')} className="tracking-tighter">#{orderNumber ? orderNumber.toString().split('-').pop()?.padStart(3, '0') : id.slice(-6).toUpperCase()}</span>
                     </div>
 
+
+
+
                     <div className="flex justify-between items-center mb-2 px-1 text-black">
                         <span style={getTypoStyle('kot', 'meta')}>DATE: {formattedDate}</span>
                         {order.tableNumber && <span style={getTypoStyle('kot', 'meta')}>TABLE: {order.tableNumber}</span>}
                     </div>
+
+                    {order.deliveryPartnerName && (
+                        <div className="flex justify-between items-center mb-2 px-1 text-black border-y border-dashed border-black py-1">
+                            <span style={getTypoStyle('kot', 'meta')}>SOURCE:</span>
+                            <span style={getTypoStyle('kot', 'meta')} className="font-black uppercase tracking-widest">{order.deliveryPartnerName}</span>
+                        </div>
+                    )}
 
                     <div className="mb-2">
                         <table className="w-full text-left border-collapse">

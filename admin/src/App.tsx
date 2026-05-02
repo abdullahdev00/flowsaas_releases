@@ -32,6 +32,7 @@ import DatabaseHealth from './pages/DatabaseHealth';
 import ResetPassword from './pages/ResetPassword';
 import FinanceHub from './pages/FinanceHub';
 import TaxManagement from './pages/TaxManagement';
+import DeliveryPartners from './pages/DeliveryPartners';
 import PlanActivation from './pages/PlanActivation';
 import NotFound from './pages/NotFound';
 import { useAuth } from './context/AuthContext';
@@ -219,6 +220,7 @@ function App() {
                               <Route path="/settings" element={<RouteGuard permission="settings"><Settings /></RouteGuard>} />
                               <Route path="/tax-management" element={<RouteGuard permission="tax-management"><TaxManagement /></RouteGuard>} />
                                <Route path="/branches" element={<RouteGuard permission="branches"><Branches /></RouteGuard>} />
+                               <Route path="/delivery-partners" element={<RouteGuard permission="settings" feature="marketplace"><DeliveryPartners /></RouteGuard>} />
                                <Route path="/receipt-settings" element={<RouteGuard permission="receipt-settings"><ReceiptSettings /></RouteGuard>} />
                               <Route path="/display-settings" element={<RouteGuard permission="display-settings"><DisplaySettings /></RouteGuard>} />
                                <Route path="/health" element={<RouteGuard permission="health"><DatabaseHealth /></RouteGuard>} />
