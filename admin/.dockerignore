@@ -1,0 +1,7 @@
+node_modules
+dist
+dist-electron
+dev-dist
+.git
+.firebase
+.DS_Store
