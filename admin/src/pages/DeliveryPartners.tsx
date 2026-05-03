@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect } from 'react';
 import { db } from '../firebase';
 import { useAuth } from '../context/AuthContext';
 import { useSearch } from '../context/SearchContext';
@@ -6,19 +6,17 @@ import { useSearch } from '../context/SearchContext';
 import { addDoc, updateDoc, doc, deleteDoc, serverTimestamp, collection, onSnapshot, query, where, Timestamp } from 'firebase/firestore';
 import { useNotificationStore } from '../store/useNotificationStore';
 import {
-    Store,
     Plus,
     Trash2,
     Loader2,
     Truck,
-    Info,
     Package,
     Pencil,
     Check,
-    X,
     Clock
 } from 'lucide-react';
 import ConfirmationModal from '../components/ui/ConfirmationModal';
+import DeliveryPartnerFormModal from '../components/delivery-partners/DeliveryPartnerFormModal';
 
 // ─── Cache Helpers ────────────────────────────────────────────
 const getCacheKey = (branchId: string) => `dp_cache_${branchId}`;
@@ -75,14 +73,14 @@ export default function DeliveryPartners() {
     const [loading, setLoading] = useState(true);
     const [saving, setSaving] = useState(false);
     const [partners, setPartners] = useState<DeliveryPartner[]>([]);
-    const [newPartner, setNewPartner] = useState('');
+    const [isAddModalOpen, setIsAddModalOpen] = useState(false);
     const [deleteTarget, setDeleteTarget] = useState<DeliveryPartner | null>(null);
+    const [toggleTarget, setToggleTarget] = useState<DeliveryPartner | null>(null);
 
 
     // Edit state
     const [editingId, setEditingId] = useState<string | null>(null);
     const [editValue, setEditValue] = useState('');
-    const editInputRef = useRef<HTMLInputElement>(null);
 
     // The scope is directly from the header's active branch
     const scopeKey = activeBranchId || 'global';
@@ -145,17 +143,11 @@ export default function DeliveryPartners() {
         return () => unsub();
     }, [scopeKey]);
 
-    // Auto-focus edit input
-    useEffect(() => {
-        if (editingId && editInputRef.current) {
-            editInputRef.current.focus();
-            editInputRef.current.select();
-        }
-    }, [editingId]);
+    // Auto-focus edit input removed, handled by modal
 
     // ─── Handlers ────────────────────────────────────────────
-    const handleAddPartner = async () => {
-        const val = newPartner.trim();
+    const handleAddPartner = async (val: string) => {
+        val = val.trim();
         if (!val) return;
 
         if (partners.some(p => p.name.toLowerCase() === val.toLowerCase())) {
@@ -176,8 +168,7 @@ export default function DeliveryPartners() {
                 createdAt: serverTimestamp(),
                 updatedAt: serverTimestamp()
             });
-
-            setNewPartner('');
+            setIsAddModalOpen(false);
             useNotificationStore.getState().addNotification({
                 type: 'success',
                 title: 'Partner Added',
@@ -204,17 +195,18 @@ export default function DeliveryPartners() {
         setEditValue('');
     };
 
-    const handleToggleActive = async (partner: DeliveryPartner) => {
+    const handleToggleActive = async () => {
+        if (!toggleTarget) return;
         setSaving(true);
         try {
-            await updateDoc(doc(db, 'delivery_partners', partner.id), {
-                isActive: !partner.isActive,
+            await updateDoc(doc(db, 'delivery_partners', toggleTarget.id), {
+                isActive: !toggleTarget.isActive,
                 updatedAt: serverTimestamp()
             });
             useNotificationStore.getState().addNotification({
                 type: 'success',
                 title: 'Status Updated',
-                message: `"${partner.name}" is now ${!partner.isActive ? 'Active' : 'Inactive'}.`
+                message: `"${toggleTarget.name}" is now ${!toggleTarget.isActive ? 'Active' : 'Inactive'}.`
             });
         } catch (err: any) {
             useNotificationStore.getState().addNotification({
@@ -224,17 +216,18 @@ export default function DeliveryPartners() {
             });
         } finally {
             setSaving(false);
+            setToggleTarget(null);
         }
     };
 
-    const handleEditSave = async (partnerId: string) => {
-        const val = editValue.trim();
-        if (!val) {
+    const handleEditSave = async (val: string) => {
+        val = val.trim();
+        if (!val || !editingId) {
             cancelEditing();
             return;
         }
 
-        if (partners.some(p => p.id !== partnerId && p.name.toLowerCase() === val.toLowerCase())) {
+        if (partners.some(p => p.id !== editingId && p.name.toLowerCase() === val.toLowerCase())) {
             useNotificationStore.getState().addNotification({
                 type: 'warning',
                 title: 'Duplicate Name',
@@ -245,7 +238,7 @@ export default function DeliveryPartners() {
 
         setSaving(true);
         try {
-            await updateDoc(doc(db, 'delivery_partners', partnerId), {
+            await updateDoc(doc(db, 'delivery_partners', editingId), {
                 name: val,
                 updatedAt: serverTimestamp()
             });
@@ -300,111 +293,53 @@ export default function DeliveryPartners() {
     return (
         <div className="flex flex-col gap-6 md:gap-8 animate-in fade-in slide-in-from-bottom-4 duration-700 pb-20 md:pb-0">
             {/* Header */}
-            <div>
-                <h1 className="text-2xl md:text-3xl font-black text-text-main tracking-tight uppercase">Delivery Partners</h1>
-                <p className="text-text-muted text-xs md:text-sm mt-1">Manage marketplace integrations for the selected branch</p>
-            </div>
-
-            {/* Active Scope Badge */}
-            <div className="flex items-center gap-2 px-1">
-                <div className="size-2 rounded-full bg-primary animate-pulse" />
-                <span className="text-[10px] font-black text-text-muted uppercase tracking-[0.2em]">
-                    Scope: <span className="text-primary">{scopeKey === 'global' ? 'Global' : scopeKey}</span>
-                </span>
-                <span className="text-[10px] font-black text-text-muted/50 uppercase tracking-widest ml-auto">
-                    {searchQuery.trim() ? `${filteredPartners.length} of ${partners.length}` : partners.length} Partner{partners.length !== 1 ? 's' : ''}
-                </span>
-            </div>
-
-            {/* Main Card */}
-            <div className="bg-surface border border-border-subtle rounded-[1.5rem] md:rounded-[2.5rem] p-5 md:p-8 shadow-2xl overflow-hidden relative group">
-                {/* Decorative BG */}
-                <div className="absolute -top-10 -right-10 opacity-[0.03] pointer-events-none group-hover:opacity-[0.06] transition-opacity duration-700">
-                    <Truck className="size-64" />
+            <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
+                <div>
+                    <h1 className="text-xl md:text-3xl font-black text-text-main tracking-tighter uppercase leading-none">
+                        Delivery Partners
+                    </h1>
+                    <p className="text-text-muted text-xs md:text-sm italic font-black uppercase tracking-widest opacity-40 mt-1">
+                        Marketplace Integrations
+                    </p>
                 </div>
+                <button
+                    onClick={() => setIsAddModalOpen(true)}
+                    className="w-full md:w-auto px-6 py-3 bg-primary text-black rounded-full font-black uppercase tracking-widest hover:scale-105 active:scale-95 transition-all shadow-lg shadow-primary/20 flex items-center justify-center gap-2 cursor-pointer text-xs md:text-sm shrink-0"
+                >
+                    <Plus size={18} />
+                    Add Partner
+                </button>
+            </div>
 
-                <div className="relative z-10 space-y-8">
-                    {/* Add New Partner */}
-                    <div className="space-y-3">
-                        <div className="flex items-center gap-2 mb-1">
-                            <Plus size={14} className="text-primary" />
-                            <label className="text-[10px] font-black text-text-muted uppercase tracking-[0.2em]">Add New Partner</label>
-                        </div>
-                        <div className="flex flex-col sm:flex-row gap-3">
-                            <input
-                                type="text"
-                                value={newPartner}
-                                onChange={(e) => setNewPartner(e.target.value)}
-                                onKeyDown={(e) => e.key === 'Enter' && handleAddPartner()}
-                                placeholder="e.g. Foodpanda, Bykea, Local Rider..."
-                                className="flex-1 bg-surface-light border border-border-subtle rounded-2xl px-5 py-4 text-text-main text-sm focus:border-primary outline-none transition-all font-bold placeholder:text-text-muted/40"
-                            />
-                            <button
-                                onClick={handleAddPartner}
-                                disabled={!newPartner.trim() || saving}
-                                className="bg-primary text-black px-6 py-4 sm:px-8 rounded-2xl hover:scale-105 transition-all active:scale-95 flex items-center justify-center gap-2 cursor-pointer shadow-lg shadow-primary/20 disabled:opacity-30 disabled:hover:scale-100"
+            {/* Partners Grid */}
+            <div className="mt-2">
+                {filteredPartners.length > 0 ? (
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 md:gap-5">
+                        {filteredPartners.map((partner, index) => (
+                            <div
+                                key={partner.id}
+                                className="p-5 md:p-6 bg-surface border border-border-subtle rounded-3xl group/item hover:border-primary/40 hover:shadow-xl hover:shadow-primary/5 transition-all animate-in fade-in slide-in-from-bottom-2 duration-500"
+                                style={{ animationDelay: `${index * 50}ms` }}
                             >
-                                {saving && !editingId ? (
-                                    <Loader2 className="size-5 animate-spin" />
-                                ) : (
-                                    <Plus className="size-5" />
-                                )}
-                                <span className="text-[10px] font-black uppercase tracking-widest sm:hidden">{saving && !editingId ? 'Adding...' : 'Add Partner'}</span>
-                            </button>
-                        </div>
-                    </div>
-
-                    {/* Divider */}
-                    <div className="border-t border-border-subtle" />
-
-                    {/* Partners Grid */}
-                    <div>
-                        <div className="flex items-center gap-2 mb-5">
-                            <Store size={14} className="text-primary" />
-                            <span className="text-[10px] font-black text-text-muted uppercase tracking-[0.2em]">Active Partners</span>
-                        </div>
-
-                        {filteredPartners.length > 0 ? (
-                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 md:gap-4">
-                                {filteredPartners.map((partner, index) => (
-                                    <div
-                                        key={partner.id}
-                                        className="p-4 md:p-5 bg-surface-light border border-border-subtle rounded-2xl group/item hover:border-primary/40 transition-all animate-in fade-in slide-in-from-bottom-2 duration-500"
-                                        style={{ animationDelay: `${index * 50}ms` }}
-                                    >
                                         <div className="flex items-center justify-between">
                                             <div className="flex items-center gap-3 min-w-0 flex-1">
                                                 <div className="size-10 rounded-xl bg-primary/10 border border-primary/20 flex items-center justify-center shrink-0">
                                                     <Package size={16} className="text-primary" />
                                                 </div>
 
-                                                {editingId === partner.id ? (
-                                                    <input
-                                                        ref={editInputRef}
-                                                        type="text"
-                                                        value={editValue}
-                                                        onChange={(e) => setEditValue(e.target.value)}
-                                                        onKeyDown={(e) => {
-                                                            if (e.key === 'Enter') handleEditSave(partner.id);
-                                                            if (e.key === 'Escape') cancelEditing();
-                                                        }}
-                                                        className="flex-1 min-w-0 bg-surface border border-primary rounded-lg px-3 py-1.5 text-xs md:text-sm font-black text-text-main outline-none uppercase tracking-wider"
-                                                    />
-                                                ) : (
-                                                    <div className="flex flex-col min-w-0">
-                                                        <span className={`text-xs md:text-sm font-black uppercase tracking-wider truncate ${!partner.isActive ? 'text-text-muted line-through opacity-50' : 'text-text-main'}`}>
-                                                            {partner.name}
-                                                        </span>
-                                                        {!partner.isActive && (
-                                                            <span className="text-[8px] font-black text-red-500 uppercase tracking-tighter">Inactive</span>
-                                                        )}
-                                                    </div>
-                                                )}
+                                                <div className="flex flex-col min-w-0">
+                                                    <span className={`text-xs md:text-sm font-black uppercase tracking-wider truncate ${!partner.isActive ? 'text-text-muted line-through opacity-50' : 'text-text-main'}`}>
+                                                        {partner.name}
+                                                    </span>
+                                                    {!partner.isActive && (
+                                                        <span className="text-[8px] font-black text-red-500 uppercase tracking-tighter">Inactive</span>
+                                                    )}
+                                                </div>
                                             </div>
 
                                             <div className="flex items-center gap-1 shrink-0 ml-2">
                                                 <button
-                                                    onClick={() => handleToggleActive(partner)}
+                                                    onClick={() => setToggleTarget(partner)}
                                                     disabled={saving}
                                                     className={`p-2 rounded-xl transition-all cursor-pointer ${partner.isActive ? 'text-green-500 hover:bg-green-500/10' : 'text-text-muted hover:bg-surface'}`}
                                                     title={partner.isActive ? "Deactivate" : "Activate"}
@@ -412,42 +347,20 @@ export default function DeliveryPartners() {
                                                     <Check className={`size-3.5 ${!partner.isActive && 'opacity-20'}`} />
                                                 </button>
 
-                                                {editingId === partner.id ? (
-                                                    <>
-                                                        <button
-                                                            onClick={() => handleEditSave(partner.id)}
-                                                            disabled={saving}
-                                                            className="text-green-500 hover:bg-green-500/10 p-2 rounded-xl transition-all cursor-pointer"
-                                                            title="Save"
-                                                        >
-                                                            <Check className="size-4" />
-                                                        </button>
-                                                        <button
-                                                            onClick={cancelEditing}
-                                                            className="text-text-muted hover:bg-surface p-2 rounded-xl transition-all cursor-pointer"
-                                                            title="Cancel"
-                                                        >
-                                                            <X className="size-4" />
-                                                        </button>
-                                                    </>
-                                                ) : (
-                                                    <>
-                                                        <button
-                                                            onClick={() => startEditing(partner)}
-                                                            className="text-text-muted hover:text-primary transition-all p-2 cursor-pointer rounded-xl hover:bg-primary/10 opacity-0 group-hover/item:opacity-100"
-                                                            title={`Edit ${partner.name}`}
-                                                        >
-                                                            <Pencil className="size-3.5" />
-                                                        </button>
-                                                        <button
-                                                            onClick={() => setDeleteTarget(partner)}
-                                                            className="text-text-muted hover:text-red-500 transition-all p-2 cursor-pointer rounded-xl hover:bg-red-500/10 opacity-0 group-hover/item:opacity-100"
-                                                            title={`Remove ${partner.name}`}
-                                                        >
-                                                            <Trash2 className="size-3.5" />
-                                                        </button>
-                                                    </>
-                                                )}
+                                                <button
+                                                    onClick={() => startEditing(partner)}
+                                                    className="text-text-muted hover:text-primary transition-all p-2 cursor-pointer rounded-xl hover:bg-primary/10"
+                                                    title={`Edit ${partner.name}`}
+                                                >
+                                                    <Pencil className="size-3.5" />
+                                                </button>
+                                                <button
+                                                    onClick={() => setDeleteTarget(partner)}
+                                                    className="text-text-muted hover:text-red-500 transition-all p-2 cursor-pointer rounded-xl hover:bg-red-500/10"
+                                                    title={`Remove ${partner.name}`}
+                                                >
+                                                    <Trash2 className="size-3.5" />
+                                                </button>
                                             </div>
                                         </div>
 
@@ -469,39 +382,27 @@ export default function DeliveryPartners() {
                                             )}
                                         </div>
                                     </div>
-                                ))}
-                            </div>
-                        ) : (
-                            <div className="py-12 md:py-16 text-center bg-surface-light/50 rounded-2xl md:rounded-3xl border border-dashed border-border-subtle">
-                                <div className="size-16 md:size-20 bg-surface border border-border-subtle rounded-2xl flex items-center justify-center mx-auto mb-5 shadow-xl">
-                                    <Truck className="size-8 md:size-10 text-text-muted/20" />
-                                </div>
-                                <h3 className="text-base md:text-lg font-black text-text-main uppercase tracking-tight mb-2">
-                                    {searchQuery.trim() ? 'No Matches Found' : 'No Partners Added'}
-                                </h3>
-                                <p className="text-[10px] font-bold text-text-muted uppercase tracking-[0.15em] max-w-xs mx-auto leading-relaxed px-4">
-                                    {searchQuery.trim()
-                                        ? `No partners match "${searchQuery}". Try a different search.`
-                                        : 'Add your first delivery partner for this branch.'}
-                                </p>
-                            </div>
+                        ))}
+                    </div>
+                ) : (
+                    <div className="py-20 md:py-32 text-center animate-in fade-in duration-500">
+                        <div className="size-24 bg-surface border border-border-subtle rounded-full flex items-center justify-center mx-auto mb-6 shadow-sm">
+                            <Truck className="size-10 text-text-muted/30" />
+                        </div>
+                        <h3 className="text-xl font-black text-text-main uppercase tracking-tight mb-2">
+                            {searchQuery.trim() ? 'No Matches Found' : 'No Delivery Partners'}
+                        </h3>
+                        {!searchQuery.trim() && (
+                            <button
+                                onClick={() => setIsAddModalOpen(true)}
+                                className="mt-6 px-6 py-3 bg-primary text-black rounded-full font-black uppercase tracking-widest hover:scale-105 active:scale-95 transition-all flex items-center gap-2 mx-auto cursor-pointer text-xs"
+                            >
+                                <Plus size={16} />
+                                Add Partner
+                            </button>
                         )}
                     </div>
-                </div>
-            </div>
-
-            {/* Info Note */}
-            <div className="bg-primary/5 border border-primary/10 rounded-2xl md:rounded-3xl p-5 md:p-6 flex gap-4 items-start">
-                <div className="p-2.5 bg-primary/10 rounded-xl text-primary shrink-0">
-                    <Info size={18} />
-                </div>
-                <div className="min-w-0">
-                    <h4 className="text-xs font-black text-text-main uppercase tracking-widest mb-1.5">How It Works</h4>
-                    <p className="text-[11px] md:text-xs text-text-muted font-medium leading-relaxed">
-                        Partners shown here belong to the branch selected in the <strong className="text-primary">header</strong>.
-                        Switch branches from the header dropdown to manage partners for a different location.
-                    </p>
-                </div>
+                )}
             </div>
 
             {/* Delete Confirmation Modal */}
@@ -515,6 +416,37 @@ export default function DeliveryPartners() {
                 cancelText="Cancel"
                 variant="danger"
                 isLoading={saving}
+            />
+
+            {/* Toggle Active Confirmation Modal */}
+            <ConfirmationModal
+                isOpen={!!toggleTarget}
+                onClose={() => setToggleTarget(null)}
+                onConfirm={handleToggleActive}
+                title={toggleTarget?.isActive ? "Deactivate Partner" : "Activate Partner"}
+                message={`Are you sure you want to ${toggleTarget?.isActive ? 'deactivate' : 'activate'} "${toggleTarget?.name}"?`}
+                confirmText={toggleTarget?.isActive ? "Deactivate" : "Activate"}
+                cancelText="Cancel"
+                variant={toggleTarget?.isActive ? "danger" : "primary"}
+                isLoading={saving}
+            />
+
+            {/* Add/Edit Modals */}
+            <DeliveryPartnerFormModal
+                isOpen={isAddModalOpen}
+                onClose={() => setIsAddModalOpen(false)}
+                onSubmit={handleAddPartner}
+                isEditing={false}
+                saving={saving}
+            />
+
+            <DeliveryPartnerFormModal
+                isOpen={!!editingId}
+                onClose={cancelEditing}
+                onSubmit={handleEditSave}
+                initialValue={editValue}
+                isEditing={true}
+                saving={saving}
             />
         </div>
     );
