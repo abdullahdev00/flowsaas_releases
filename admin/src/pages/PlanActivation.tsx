@@ -42,7 +42,8 @@ const AVAILABLE_PERMISSIONS = [
     'staff',
     'suppliers',
     'tables',
-    'tax-management'
+    'tax-management',
+    'delivery-partners'
 ];
 
 export default function PlanActivation() {
