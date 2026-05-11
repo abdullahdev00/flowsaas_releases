@@ -4,6 +4,8 @@ import { collection, addDoc, updateDoc, doc, Timestamp } from 'firebase/firestor
 import { X, Contact2, Building2, User, Phone, Tag, Wallet, Globe, Store } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useMenuStore } from '../../store/useMenuStore';
+import { useLocalServerStore } from '../../store/useLocalServerStore';
+import axios from 'axios';
 
 interface SupplierFormModalProps {
     onClose: () => void;
@@ -97,6 +99,8 @@ export default function SupplierFormModal({ onClose, onSuccess, editingSupplier 
 
     const categories = ['General', 'Meat', 'Vegetables', 'Beverages', 'Grocery', 'Packaging', 'Utility', 'Maintenance', 'Other'];
 
+    const { isMongoLocalEnabled, localServerUrl } = useLocalServerStore();
+
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
         setIsSubmitting(true);
@@ -107,7 +111,7 @@ export default function SupplierFormModal({ onClose, onSuccess, editingSupplier 
                 contactPerson: formData.contactPerson,
                 phone: formData.phone,
                 category: formData.category,
-                updatedAt: Timestamp.now()
+                updatedAt: isMongoLocalEnabled ? new Date().toISOString() : Timestamp.now()
             };
 
             if (formData.showOnAllBranches) {
@@ -124,20 +128,32 @@ export default function SupplierFormModal({ onClose, onSuccess, editingSupplier 
                 return;
             }
 
-            if (editingSupplier) {
-                await updateDoc(doc(db, 'suppliers', editingSupplier.id), dataToSave);
+            if (isMongoLocalEnabled) {
+                if (editingSupplier) {
+                    await axios.put(`${localServerUrl}/api/suppliers/${editingSupplier.id}`, dataToSave);
+                } else {
+                    await axios.post(`${localServerUrl}/api/suppliers`, {
+                        ...dataToSave,
+                        currentBalance: Number(formData.initialBalance),
+                        createdAt: new Date().toISOString()
+                    });
+                }
             } else {
-                await addDoc(collection(db, 'suppliers'), {
-                    ...dataToSave,
-                    currentBalance: Number(formData.initialBalance),
-                    createdAt: Timestamp.now()
-                });
+                if (editingSupplier) {
+                    await updateDoc(doc(db, 'suppliers', editingSupplier.id), dataToSave);
+                } else {
+                    await addDoc(collection(db, 'suppliers'), {
+                        ...dataToSave,
+                        currentBalance: Number(formData.initialBalance),
+                        createdAt: Timestamp.now()
+                    });
+                }
             }
             onSuccess();
             onClose();
         } catch (error) {
             console.error("Error saving supplier:", error);
-            alert("Failed to save supplier");
+            alert(`Failed to save supplier: ${error instanceof Error ? error.message : 'Unknown error'}`);
         } finally {
             setIsSubmitting(false);
         }

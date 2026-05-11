@@ -2,6 +2,7 @@
 import { useState, useEffect } from 'react';
 import { collection, query, where, orderBy, limit, startAfter, getDocs, getCountFromServer, doc, updateDoc } from 'firebase/firestore';
 import { db } from '../../firebase';
+import { useLocalServerStore } from '../../store/useLocalServerStore';
 import { X, Mail, Phone, MessageSquare, Calendar, MapPin, ShoppingBag, History, Crown, BookOpen } from 'lucide-react';
 
 interface CustomerDetailsModalProps {
@@ -18,6 +19,21 @@ export default function CustomerDetailsModal({ customer, onClose }: CustomerDeta
     const [hasMore, setHasMore] = useState(false);
     const [totalCount, setTotalCount] = useState<number | null>(null);
     const [isFallbackMode, setIsFallbackMode] = useState(false);
+    const { isMongoLocalEnabled, mongoIp } = useLocalServerStore();
+
+    const getTargetIp = () => {
+        if (!mongoIp) return '127.0.0.1';
+        const host = window.location.hostname;
+        const isLocal = host === 'localhost' || host === '127.0.0.1' || host === '::1';
+        return isLocal ? '127.0.0.1' : mongoIp;
+    };
+
+    const normalizeMongoOrders = (orders: any[]) => {
+        return orders.map((o: any) => ({
+            ...o,
+            createdAt: o.createdAt ? { seconds: Math.floor(new Date(o.createdAt).getTime() / 1000) } : null
+        }));
+    };
 
     useEffect(() => {
         if (!customer?.id) return;
@@ -25,6 +41,19 @@ export default function CustomerDetailsModal({ customer, onClose }: CustomerDeta
         const fetchInitialData = async () => {
             setLoading(true);
             try {
+                if (isMongoLocalEnabled) {
+                    const ip = getTargetIp();
+                    const res = await fetch(`http://${ip}:3001/api/orders?uid=${customer.id}&limit=${PAGE_SIZE}`);
+                    if (!res.ok) throw new Error('Local fetch failed');
+                    const { data } = await res.json();
+                    
+                    const normalized = normalizeMongoOrders(data);
+                    setUserOrders(normalized);
+                    setTotalCount(customer.totalOrders || normalized.length);
+                    setHasMore(data.length === PAGE_SIZE);
+                    return;
+                }
+
                 // 1. Fetch Total Count
                 const countQuery = query(collection(db, 'orders'), where('uid', '==', customer.id));
                 const countSnap = await getCountFromServer(countQuery);
@@ -86,10 +115,24 @@ export default function CustomerDetailsModal({ customer, onClose }: CustomerDeta
     }, [customer?.id, customer.totalOrders]);
 
     const loadMore = async () => {
-        if (!lastDoc || !hasMore || loading) return;
+        if (loading || !hasMore) return;
+        if (!isMongoLocalEnabled && !lastDoc) return;
 
         setLoading(true);
         try {
+            if (isMongoLocalEnabled) {
+                const ip = getTargetIp();
+                const skip = userOrders.length;
+                const res = await fetch(`http://${ip}:3001/api/orders?uid=${customer.id}&limit=${PAGE_SIZE}&skip=${skip}`);
+                if (!res.ok) throw new Error('Local load more failed');
+                const { data } = await res.json();
+                
+                const normalized = normalizeMongoOrders(data);
+                setUserOrders(prev => [...prev, ...normalized]);
+                setHasMore(data.length === PAGE_SIZE);
+                return;
+            }
+
             let q;
             if (isFallbackMode) {
                 // In fallback mode, we don't use orderBy to avoid index requirement

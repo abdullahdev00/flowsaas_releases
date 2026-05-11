@@ -33,7 +33,7 @@ export default function StockAdjustModal({ isOpen, onClose, item, activeBranchId
         }
     }, [isOpen]);
 
-    const { isLocalFirst, localServerIp, isServerOnline } = useLocalServerStore();
+    const { isLocalFirst, localServerIp, isServerOnline, isMongoLocalEnabled, mongoIp } = useLocalServerStore();
 
     if (!isOpen || !item) return null;
 
@@ -53,27 +53,69 @@ export default function StockAdjustModal({ isOpen, onClose, item, activeBranchId
                 transactionType = tag;
             }
 
-            if (isLocalFirst && isServerOnline) {
-                const res = await fetch(`http://${localServerIp}:3001/api/inventory/adjust`, {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                        itemId: item.id,
-                        delta,
-                        type: transactionType,
-                        notes: notes || (tag === 'expiry_cleanup' ? 'Expiry Cleanup' : tag === 'correction' ? 'Stock Correction' : 'Manual Stock Adjustment'),
-                        userId: userName || 'Admin',
-                        userName: userName || 'Admin',
-                        branchId: activeBranchId || 'all',
-                        businessDate: settings?.businessDate || new Date().toISOString().split('T')[0]
-                    })
-                });
+            const adjustPayload = {
+                itemId: item.id,
+                delta,
+                type: transactionType,
+                notes: notes || (tag === 'expiry_cleanup' ? 'Expiry Cleanup' : tag === 'correction' ? 'Stock Correction' : 'Manual Stock Adjustment'),
+                userId: userName || 'Admin',
+                userName: userName || 'Admin',
+                branchId: activeBranchId || 'all',
+                businessDate: settings?.businessDate || new Date().toISOString().split('T')[0]
+            };
 
-                if (!res.ok) throw new Error('Local adjustment failed');
-                onClose();
-                return;
+            // --- MONGO MODE: Direct local server, no Firebase fallback ---
+            if (isMongoLocalEnabled) {
+                const actualMongoIp = mongoIp || '127.0.0.1';
+                const browserHost = window.location.hostname;
+                const isLocalBrowser = browserHost === 'localhost' || browserHost === '127.0.0.1' || browserHost === '::1';
+                const targetIp = isLocalBrowser ? '127.0.0.1' : ((actualMongoIp === 'localhost' || actualMongoIp === '127.0.0.1') ? '127.0.0.1' : actualMongoIp);
+
+                const controller = new AbortController();
+                const timeoutId = setTimeout(() => controller.abort(), 5000);
+
+                try {
+                    const res = await fetch(`http://${targetIp}:3001/api/inventory/adjust`, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(adjustPayload),
+                        signal: controller.signal
+                    });
+                    clearTimeout(timeoutId);
+
+                    if (!res.ok) {
+                        const errData = await res.json().catch(() => ({}));
+                        throw new Error(errData.error || `Server returned ${res.status}`);
+                    }
+
+                    onClose();
+                    return; // Exit here on success, no Firebase fallback
+                } catch (mongoErr: any) {
+                    clearTimeout(timeoutId);
+                    console.error('[StockAdjust] Mongo mode failed:', mongoErr);
+                    throw new Error(`Mongo server update failed: ${mongoErr.message}. Check connection to ${targetIp}.`);
+                }
+            }
+
+            // --- LOCAL-FIRST MODE: Try local, fallback to Firebase ---
+            if (isLocalFirst && isServerOnline && localServerIp) {
+                try {
+                    const res = await fetch(`http://${localServerIp}:3001/api/inventory/adjust`, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(adjustPayload)
+                    });
+
+                    if (res.ok) {
+                        onClose();
+                        return;
+                    }
+                } catch (localErr) {
+                    console.warn('[StockAdjust] Local-first failed, falling back to Firebase...', localErr);
+                }
             }
             
+            // --- FIREBASE MODE (default / fallback) ---
             const batch = writeBatch(db);
             const itemRef = doc(db, 'inventory', item.id);
             
@@ -87,7 +129,7 @@ export default function StockAdjustModal({ isOpen, onClose, item, activeBranchId
 
             await batch.commit();
 
-            // Log Transaction (Reusing existing transactionType)
+            // Log Transaction
             await logInventoryTransaction({
                 itemId: item.id,
                 itemName: item.name,
@@ -98,14 +140,14 @@ export default function StockAdjustModal({ isOpen, onClose, item, activeBranchId
                 branchId: activeBranchId || 'all',
                 userId: userName || 'Admin',
                 userName: userName || 'Admin',
-                notes: notes || (tag === 'expiry_cleanup' ? 'Expiry Cleanup' : tag === 'correction' ? 'Stock Correction' : 'Manual Stock Adjustment'),
-                businessDate: settings?.businessDate || new Date().toISOString().split('T')[0]
+                notes: adjustPayload.notes,
+                businessDate: adjustPayload.businessDate
             });
 
             onClose();
         } catch (error) {
             console.error('Error adjusting stock:', error);
-            alert('Failed to update stock. Please try again.');
+            alert(`Failed to update stock: ${error instanceof Error ? error.message : 'Unknown error'}`);
         } finally {
             setIsSaving(false);
         }

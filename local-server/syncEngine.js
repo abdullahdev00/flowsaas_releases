@@ -1,0 +1,423 @@
+const admin = require('firebase-admin');
+const Order = require('./models/Order');
+const Inventory = require('./models/Inventory');
+const InventoryHistory = require('./models/InventoryHistory');
+const DeletionLog = require('./models/DeletionLog');
+const Product = require('./models/Product');
+const Category = require('./models/Category');
+const Deal = require('./models/Deal');
+const Table = require('./models/Table');
+const Expense = require('./models/Expense');
+const Supplier = require('./models/Supplier');
+const SupplierTransaction = require('./models/SupplierTransaction');
+const Admin = require('./models/Admin');
+const StaffAttendance = require('./models/StaffAttendance');
+const FinanceAccount = require('./models/FinanceAccount');
+const FinanceTransaction = require('./models/FinanceTransaction');
+const Shift = require('./models/Shift');
+const fs = require('fs');
+const path = require('path');
+
+const isPkg = typeof process.pkg !== 'undefined';
+const rootDir = isPkg ? path.dirname(process.execPath) : __dirname;
+
+const serviceAccountPath = path.join(rootDir, 'serviceAccountKey.json');
+let syncEnabled = false;
+
+// Check if Service Account Key exists
+if (fs.existsSync(serviceAccountPath)) {
+  try {
+    const serviceAccount = JSON.parse(fs.readFileSync(serviceAccountPath, 'utf8'));
+    admin.initializeApp({
+      credential: admin.credential.cert(serviceAccount)
+    });
+    syncEnabled = true;
+    console.log('☁️ Firebase Admin Initialized (Sync Enabled)');
+  } catch (err) {
+    console.error('❌ Failed to initialize Firebase Admin:', err.message);
+  }
+} else {
+  console.warn('⚠️ serviceAccountKey.json not found at:', serviceAccountPath);
+  console.info('💡 Local MongoDB will still work. Put the key file when ready to sync.');
+}
+
+const db = syncEnabled ? admin.firestore() : null;
+
+const syncOrdersToCloud = async () => {
+  if (!syncEnabled) return;
+
+  try {
+    const unsyncedOrders = await Order.find({ isSynced: false }).limit(10);
+    if (unsyncedOrders.length === 0) return;
+
+    for (const order of unsyncedOrders) {
+      const orderData = order.toObject();
+      const id = orderData.id;
+      
+      // Remove MongoDB specific fields before sending to Firestore
+      delete orderData._id;
+      delete orderData.__v;
+      delete orderData.isSynced;
+      
+      // Use set with merge to either create or update
+      await db.collection('orders').doc(id).set({
+        ...orderData,
+        syncedAt: admin.firestore.FieldValue.serverTimestamp()
+      }, { merge: true });
+
+      order.isSynced = true;
+      await order.save();
+      console.log(`✅ Synced Order: ${order.orderNumber || id}`);
+    }
+  } catch (error) {
+    console.error('❌ Order Sync Error:', error.message);
+  }
+};
+
+const syncInventoryToCloud = async () => {
+  if (!syncEnabled) return;
+
+  try {
+    const unsyncedItems = await Inventory.find({ isSynced: false }).limit(10);
+    for (const item of unsyncedItems) {
+      const itemData = item.toObject();
+      const id = itemData.id;
+      
+      delete itemData._id;
+      delete itemData.__v;
+      delete itemData.isSynced;
+
+      await db.collection('inventory').doc(id).set({
+        ...itemData,
+        syncedAt: admin.firestore.FieldValue.serverTimestamp()
+      }, { merge: true });
+
+      item.isSynced = true;
+      await item.save();
+      console.log(`✅ Synced Inventory: ${item.name}`);
+    }
+  } catch (error) {
+    console.error('❌ Inventory Sync Error:', error.message);
+  }
+};
+
+const syncHistoryToCloud = async () => {
+  if (!syncEnabled) return;
+
+  try {
+    const unsyncedLogs = await InventoryHistory.find({ isSynced: false }).limit(10);
+    for (const log of unsyncedLogs) {
+      const logData = log.toObject();
+      const id = logData.id;
+      
+      delete logData._id;
+      delete logData.__v;
+      delete logData.isSynced;
+
+      await db.collection('inventory_history').doc(id).set({
+        ...logData,
+        syncedAt: admin.firestore.FieldValue.serverTimestamp()
+      }, { merge: true });
+
+      log.isSynced = true;
+      await log.save();
+      console.log(`✅ Synced History Log: ${id}`);
+    }
+  } catch (error) {
+    console.error('❌ History Sync Error:', error.message);
+  }
+};
+
+const syncProductsToCloud = async () => {
+  if (!syncEnabled) return;
+
+  try {
+    const unsyncedProducts = await Product.find({ isSynced: false }).limit(10);
+    for (const product of unsyncedProducts) {
+      const productData = product.toObject();
+      const id = productData.id;
+      
+      delete productData._id;
+      delete productData.__v;
+      delete productData.isSynced;
+
+      // Ensure 'title' is present for Firebase if it was stored as 'name'
+      if (productData.name && !productData.title) {
+        productData.title = productData.name;
+      }
+
+      await db.collection('products').doc(id).set({
+        ...productData,
+        syncedAt: admin.firestore.FieldValue.serverTimestamp()
+      }, { merge: true });
+
+      product.isSynced = true;
+      await product.save();
+      console.log(`✅ Synced Product: ${productData.title || id}`);
+    }
+  } catch (error) {
+    console.error('❌ Product Sync Error:', error.message);
+  }
+};
+
+const syncCategoriesToCloud = async () => {
+  if (!syncEnabled) return;
+
+  try {
+    const unsyncedCategories = await Category.find({ isSynced: false }).limit(10);
+    for (const category of unsyncedCategories) {
+      const categoryData = category.toObject();
+      const id = categoryData.id;
+      
+      delete categoryData._id;
+      delete categoryData.__v;
+      delete categoryData.isSynced;
+
+      await db.collection('categories').doc(id).set({
+        ...categoryData,
+        syncedAt: admin.firestore.FieldValue.serverTimestamp()
+      }, { merge: true });
+
+      category.isSynced = true;
+      await category.save();
+      console.log(`✅ Synced Category: ${categoryData.label || id}`);
+    }
+  } catch (error) {
+    console.error('❌ Category Sync Error:', error.message);
+  }
+};
+
+const syncDealsToCloud = async () => {
+  if (!syncEnabled) return;
+
+  try {
+    const unsyncedDeals = await Deal.find({ isSynced: false }).limit(10);
+    for (const deal of unsyncedDeals) {
+      const dealData = deal.toObject();
+      const id = dealData.id;
+      
+      delete dealData._id;
+      delete dealData.__v;
+      delete dealData.isSynced;
+
+      await db.collection('deals').doc(id).set({
+        ...dealData,
+        syncedAt: admin.firestore.FieldValue.serverTimestamp()
+      }, { merge: true });
+
+      deal.isSynced = true;
+      await deal.save();
+      console.log(`✅ Synced Deal: ${dealData.name || id}`);
+    }
+  } catch (error) {
+    console.error('❌ Deal Sync Error:', error.message);
+  }
+};
+
+const syncTablesToCloud = async () => {
+  if (!syncEnabled) return;
+
+  try {
+    const unsyncedTables = await Table.find({ isSynced: false }).limit(10);
+    for (const table of unsyncedTables) {
+      const tableData = table.toObject();
+      const id = tableData.id;
+      
+      delete tableData._id;
+      delete tableData.__v;
+      delete tableData.isSynced;
+
+      await db.collection('tables').doc(id).set({
+        ...tableData,
+        syncedAt: admin.firestore.FieldValue.serverTimestamp()
+      }, { merge: true });
+
+      table.isSynced = true;
+      await table.save();
+      console.log(`✅ Synced Table: ${tableData.number || id}`);
+    }
+  } catch (error) {
+    console.error('❌ Table Sync Error:', error.message);
+  }
+};
+
+const syncExpensesToCloud = async () => {
+  if (!syncEnabled) return;
+  try {
+    const unsynced = await Expense.find({ isSynced: false }).limit(10);
+    for (const item of unsynced) {
+      const data = item.toObject();
+      const id = data.id;
+      delete data._id; delete data.__v; delete data.isSynced;
+      await db.collection('expenses').doc(id).set({ ...data, syncedAt: admin.firestore.FieldValue.serverTimestamp() }, { merge: true });
+      item.isSynced = true;
+      await item.save();
+      console.log(`✅ Synced Expense: ${data.title}`);
+    }
+  } catch (error) { console.error('❌ Expense Sync Error:', error.message); }
+};
+
+const syncSuppliersToCloud = async () => {
+  if (!syncEnabled) return;
+  try {
+    const unsynced = await Supplier.find({ isSynced: false }).limit(10);
+    for (const item of unsynced) {
+      const data = item.toObject();
+      const id = data.id;
+      delete data._id; delete data.__v; delete data.isSynced;
+      await db.collection('suppliers').doc(id).set({ ...data, syncedAt: admin.firestore.FieldValue.serverTimestamp() }, { merge: true });
+      item.isSynced = true;
+      await item.save();
+      console.log(`✅ Synced Supplier: ${data.name}`);
+    }
+  } catch (error) { console.error('❌ Supplier Sync Error:', error.message); }
+};
+
+const syncSupplierTransactionsToCloud = async () => {
+  if (!syncEnabled) return;
+  try {
+    const unsynced = await SupplierTransaction.find({ isSynced: false }).limit(10);
+    for (const item of unsynced) {
+      const data = item.toObject();
+      const id = data.id;
+      delete data._id; delete data.__v; delete data.isSynced;
+      await db.collection('supplier_transactions').doc(id).set({ ...data, syncedAt: admin.firestore.FieldValue.serverTimestamp() }, { merge: true });
+      item.isSynced = true;
+      await item.save();
+      console.log(`✅ Synced Supplier Transaction: ${id}`);
+    }
+  } catch (error) { console.error('❌ Supplier Transaction Sync Error:', error.message); }
+};
+
+const syncStaffToCloud = async () => {
+  if (!syncEnabled) return;
+  try {
+    const unsynced = await Admin.find({ isSynced: false }).limit(10);
+    for (const item of unsynced) {
+      const data = item.toObject();
+      const id = data.id;
+      delete data._id; delete data.__v; delete data.isSynced;
+      await db.collection('admins').doc(id).set({ ...data, syncedAt: admin.firestore.FieldValue.serverTimestamp() }, { merge: true });
+      item.isSynced = true;
+      await item.save();
+      console.log(`✅ Synced Staff/Admin: ${data.displayName || data.name || id}`);
+    }
+  } catch (error) { console.error('❌ Staff Sync Error:', error.message); }
+};
+
+const syncAttendanceToCloud = async () => {
+  if (!syncEnabled) return;
+  try {
+    const unsynced = await StaffAttendance.find({ isSynced: false }).limit(10);
+    for (const item of unsynced) {
+      const data = item.toObject();
+      const id = data.id;
+      delete data._id; delete data.__v; delete data.isSynced;
+      await db.collection('staff_attendance').doc(id).set({ ...data, syncedAt: admin.firestore.FieldValue.serverTimestamp() }, { merge: true });
+      item.isSynced = true;
+      await item.save();
+      console.log(`✅ Synced Attendance: ${id}`);
+    }
+  } catch (error) { console.error('❌ Attendance Sync Error:', error.message); }
+};
+
+const syncFinanceAccountsToCloud = async () => {
+  if (!syncEnabled) return;
+  try {
+    const unsynced = await FinanceAccount.find({ isSynced: false }).limit(10);
+    for (const item of unsynced) {
+      const data = item.toObject();
+      const id = data.id;
+      delete data._id; delete data.__v; delete data.isSynced;
+      await db.collection('finance_accounts').doc(id).set({ ...data, syncedAt: admin.firestore.FieldValue.serverTimestamp() }, { merge: true });
+      item.isSynced = true;
+      await item.save();
+      console.log(`✅ Synced Finance Account: ${data.name}`);
+    }
+  } catch (error) { console.error('❌ Finance Account Sync Error:', error.message); }
+};
+
+const syncFinanceTransactionsToCloud = async () => {
+  if (!syncEnabled) return;
+  try {
+    const unsynced = await FinanceTransaction.find({ isSynced: false }).limit(10);
+    for (const item of unsynced) {
+      const data = item.toObject();
+      const id = data.id;
+      delete data._id; delete data.__v; delete data.isSynced;
+      await db.collection('finance_transactions').doc(id).set({ ...data, syncedAt: admin.firestore.FieldValue.serverTimestamp() }, { merge: true });
+      item.isSynced = true;
+      await item.save();
+      console.log(`✅ Synced Finance Transaction: ${id}`);
+    }
+  } catch (error) { console.error('❌ Finance Transaction Sync Error:', error.message); }
+};
+
+const syncShiftsToCloud = async () => {
+  if (!syncEnabled) return;
+  try {
+    const unsynced = await Shift.find({ isSynced: false }).limit(10);
+    for (const item of unsynced) {
+      const data = item.toObject();
+      const id = data.id;
+      delete data._id; delete data.__v; delete data.isSynced;
+      await db.collection('shifts').doc(id).set({ ...data, syncedAt: admin.firestore.FieldValue.serverTimestamp() }, { merge: true });
+      item.isSynced = true;
+      await item.save();
+      console.log(`✅ Synced Shift: ${data.name}`);
+    }
+  } catch (error) { console.error('❌ Shift Sync Error:', error.message); }
+};
+
+const processDeletions = async () => {
+  if (!syncEnabled) return;
+
+  try {
+    const pendingDeletions = await DeletionLog.find({ isSynced: false }).limit(20);
+    if (pendingDeletions.length === 0) return;
+
+    for (const log of pendingDeletions) {
+      console.log(`🗑️ Syncing deletion for ${log.collectionName}/${log.itemId}...`);
+      
+      try {
+        await db.collection(log.collectionName).doc(log.itemId).delete();
+        log.isSynced = true;
+        await log.save();
+        console.log(`✅ Deleted from Cloud: ${log.collectionName}/${log.itemId}`);
+      } catch (error) {
+        if (error.code === 5 || error.message.includes('NOT_FOUND')) {
+          log.isSynced = true;
+          await log.save();
+        } else {
+          throw error;
+        }
+      }
+    }
+  } catch (error) {
+    console.error('❌ Deletion Sync Error:', error.message);
+  }
+};
+
+const startSyncEngine = () => {
+  console.log('⚡ Sync Engine Monitor Started...');
+  setInterval(async () => {
+    await syncOrdersToCloud();
+    await syncInventoryToCloud();
+    await syncHistoryToCloud();
+    await syncProductsToCloud();
+    await syncCategoriesToCloud();
+    await syncDealsToCloud();
+    await syncTablesToCloud();
+    await syncExpensesToCloud();
+    await syncSuppliersToCloud();
+    await syncSupplierTransactionsToCloud();
+    await syncStaffToCloud();
+    await syncAttendanceToCloud();
+    await syncFinanceAccountsToCloud();
+    await syncFinanceTransactionsToCloud();
+    await syncShiftsToCloud();
+    await processDeletions();
+  }, 10000); // 10 seconds interval
+};
+
+module.exports = { startSyncEngine };

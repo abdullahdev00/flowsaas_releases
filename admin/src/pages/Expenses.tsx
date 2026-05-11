@@ -16,6 +16,8 @@ import { useAuth } from '../context/AuthContext';
 import ConfirmationModal from '../components/ui/ConfirmationModal';
 import { Clock, Filter, PlusCircle, Wallet, Package, TrendingDown, Edit2, Trash2, X, Users, Building2 } from 'lucide-react';
 import { useMenuStore } from '../store/useMenuStore';
+import { useLocalServerStore } from '../store/useLocalServerStore';
+import axios from 'axios';
 
 interface Expense {
     id: string;
@@ -62,6 +64,7 @@ interface Staff {
 
 export default function Expenses() {
     const { activeBranchId: currentActiveBranchId } = useAuth();
+    const { isMongoLocalEnabled, localServerUrl } = useLocalServerStore();
     const { branches } = useMenuStore();
     const [expenses, setExpenses] = useState<Expense[]>(() => {
         const cached = localStorage.getItem('expenses_cache');
@@ -84,6 +87,8 @@ export default function Expenses() {
         if (!timestamp) return null;
         if (typeof timestamp.toDate === 'function') return timestamp.toDate();
         if (timestamp.seconds !== undefined) return new Date(timestamp.seconds * 1000);
+        if (typeof timestamp === 'string') return new Date(timestamp);
+        if (timestamp instanceof Date) return timestamp;
         return new Date(timestamp);
     };
 
@@ -119,91 +124,175 @@ export default function Expenses() {
     });
 
     useEffect(() => {
-        let q = query(collection(db, 'expenses'), orderBy('date', 'desc'));
-        let invQ = query(collection(db, 'inventory'));
-        let supQ = query(collection(db, 'suppliers'));
-        let staffQ = query(collection(db, 'admins'));
+        if (isMongoLocalEnabled) {
+            const fetchLocalData = async () => {
+                try {
+                    setLoading(true);
+                    
+                    const params = new URLSearchParams();
+                    if (currentActiveBranchId && currentActiveBranchId !== 'all') {
+                        params.append('branchId', currentActiveBranchId);
+                    }
 
-        if (currentActiveBranchId && currentActiveBranchId !== 'all') {
-            q = query(q, where('branchId', '==', currentActiveBranchId));
-            invQ = query(invQ, where('branchId', '==', currentActiveBranchId));
-            supQ = query(supQ, where('branchId', '==', currentActiveBranchId));
-            staffQ = query(staffQ, where('branchAccess', 'array-contains', currentActiveBranchId));
-        }
+                    // Fetch Expenses
+                    const expRes = await axios.get(`${localServerUrl}/api/expenses`, { params });
+                    if (expRes.status === 200 && expRes.data.success) {
+                        const data = expRes.data.data.map((exp: any) => ({
+                            ...exp,
+                            id: exp.id || exp._id
+                        }));
+                        setExpenses(data);
+                        localStorage.setItem('expenses_cache', JSON.stringify(data));
+                    }
 
-        const unsubscribe = onSnapshot(q, (snapshot) => {
-            const expenseData = snapshot.docs.map(doc => ({
-                id: doc.id,
-                ...doc.data()
-            })) as Expense[];
-            setExpenses(expenseData);
-            localStorage.setItem('expenses_cache', JSON.stringify(expenseData));
-            setLoading(false);
-        });
+                    // Fetch Inventory
+                    const invRes = await axios.get(`${localServerUrl}/api/inventory`, { params });
+                    if (invRes.status === 200 && invRes.data.success && Array.isArray(invRes.data.data)) {
+                        setInventoryItems(invRes.data.data.map((item: any) => ({
+                            ...item,
+                            id: item.id || item._id
+                        })));
+                    }
 
-        const invUnsubscribe = onSnapshot(query(collection(db, 'inventory')), (snapshot) => {
-            const allData = snapshot.docs.map(doc => ({
-                id: doc.id,
-                ...doc.data()
-            }));
+                    // Fetch Suppliers
+                    const supRes = await axios.get(`${localServerUrl}/api/suppliers`, { params });
+                    if (supRes.status === 200 && supRes.data.success && Array.isArray(supRes.data.data)) {
+                        setSuppliers(supRes.data.data.map((sup: any) => ({
+                            ...sup,
+                            id: sup.id || sup._id
+                        })));
+                    }
 
-            const filteredAndMapped = (currentActiveBranchId && currentActiveBranchId !== 'all'
-                ? allData.filter((item: any) =>
-                    item.branchId === currentActiveBranchId ||
-                    (item.branchIds && Array.isArray(item.branchIds) && (item.branchIds.includes(currentActiveBranchId) || item.branchIds.includes('all')))
-                )
-                : allData).map((item: any) => ({
-                    id: item.id,
-                    name: item.name,
-                    quantity: item.quantity,
-                    unit: item.unit,
-                    unitCost: item.unitCost,
-                    branchId: item.branchId,
-                    branchIds: item.branchIds
-                })) as InventoryItem[];
+                    // Fetch Staff (Admins)
+                    const staffRes = await axios.get(`${localServerUrl}/api/admins`, { params });
+                    if (staffRes.status === 200 && staffRes.data.success && Array.isArray(staffRes.data.data)) {
+                        const allAdmins = staffRes.data.data;
+                        const filteredStaff = allAdmins.filter((data: any) => 
+                            (data.displayName || data.name) && 
+                            data.isDeveloper !== true && 
+                            String(data.isDeveloper).toLowerCase() !== 'true' &&
+                            data.isdeveloper !== true &&
+                            String(data.isdeveloper).toLowerCase() !== 'true'
+                        ).map((data: any) => ({
+                            id: data.id || data._id,
+                            displayName: data.displayName || data.name,
+                            salary: data.salary,
+                            role: data.role,
+                            branchAccess: data.branchAccess
+                        })) as Staff[];
+                        setStaffList(filteredStaff);
+                    }
+                } catch (err) {
+                    console.error("Local fetch error:", err);
+                } finally {
+                    setLoading(false);
+                }
+            };
 
-            setInventoryItems(filteredAndMapped);
-        });
+            fetchLocalData();
+            const interval = setInterval(fetchLocalData, 10000); // Polling for updates
+            return () => clearInterval(interval);
+        } else {
+            let q = query(collection(db, 'expenses'), orderBy('date', 'desc'));
+            
 
-        const supUnsubscribe = onSnapshot(supQ, (snapshot) => {
-            const data = snapshot.docs.map(doc => ({
-                id: doc.id,
-                name: doc.data().name,
-                branchId: doc.data().branchId
-            })) as Supplier[];
-            setSuppliers(data);
-        });
+            if (currentActiveBranchId && currentActiveBranchId !== 'all') {
+                q = query(q, where('branchId', '==', currentActiveBranchId));
+                // We'll filter inventory, suppliers, and staff in-memory for more complex 'all' logic
+            }
 
-        const staffUnsubscribe = onSnapshot(staffQ, (snapshot) => {
-            const data = snapshot.docs
-                .map(doc => ({
+            const unsubscribe = onSnapshot(q, (snapshot) => {
+                const expenseData = snapshot.docs.map(doc => ({
                     id: doc.id,
                     ...doc.data()
-                }))
-                .filter((data: any) => 
-                    (data.displayName || data.name) && 
-                    data.isDeveloper !== true && 
-                    String(data.isDeveloper).toLowerCase() !== 'true' &&
-                    data.isdeveloper !== true &&
-                    String(data.isdeveloper).toLowerCase() !== 'true'
-                )
-                .map((data: any) => ({
-                    id: data.id,
-                    displayName: data.displayName || data.name,
-                    salary: data.salary,
-                    role: data.role,
-                    branchAccess: data.branchAccess
-                })) as Staff[];
-            setStaffList(data);
-        });
+                })) as Expense[];
+                setExpenses(expenseData);
+                localStorage.setItem('expenses_cache', JSON.stringify(expenseData));
+                setLoading(false);
+            });
 
-        return () => {
-            unsubscribe();
-            invUnsubscribe();
-            supUnsubscribe();
-            staffUnsubscribe();
-        };
-    }, []);
+            const invUnsubscribe = onSnapshot(query(collection(db, 'inventory')), (snapshot) => {
+                const allData = snapshot.docs.map(doc => ({
+                    id: doc.id,
+                    ...doc.data()
+                }));
+
+                const filteredAndMapped = (currentActiveBranchId && currentActiveBranchId !== 'all'
+                    ? allData.filter((item: any) =>
+                        item.branchId === currentActiveBranchId ||
+                        item.branchId === 'all' ||
+                        (item.branchIds && Array.isArray(item.branchIds) && (item.branchIds.includes(currentActiveBranchId) || item.branchIds.includes('all')))
+                    )
+                    : allData).map((item: any) => ({
+                        id: item.id,
+                        name: item.name,
+                        quantity: item.quantity,
+                        unit: item.unit,
+                        unitCost: item.unitCost,
+                        branchId: item.branchId,
+                        branchIds: item.branchIds
+                    })) as InventoryItem[];
+
+                setInventoryItems(filteredAndMapped);
+            });
+
+            const supUnsubscribe = onSnapshot(query(collection(db, 'suppliers')), (snapshot) => {
+                const allData = snapshot.docs.map(doc => ({
+                    id: doc.id,
+                    ...doc.data()
+                })) as any[];
+
+                const filtered = (currentActiveBranchId && currentActiveBranchId !== 'all'
+                    ? allData.filter((s: any) =>
+                        s.branchId === currentActiveBranchId || 
+                        s.branchId === 'all' ||
+                        (s.branchIds && Array.isArray(s.branchIds) && (s.branchIds.includes(currentActiveBranchId) || s.branchIds.includes('all')))
+                    )
+                    : allData).map(s => ({
+                        id: s.id,
+                        name: s.name,
+                        branchId: s.branchId
+                    })) as Supplier[];
+                setSuppliers(filtered);
+            });
+
+            const staffUnsubscribe = onSnapshot(query(collection(db, 'admins')), (snapshot) => {
+                const allData = snapshot.docs.map(doc => ({
+                    id: doc.id,
+                    ...doc.data()
+                })) as any[];
+
+                const data = allData
+                    .filter((data: any) => 
+                        (data.displayName || data.name) && 
+                        data.isDeveloper !== true && 
+                        String(data.isDeveloper).toLowerCase() !== 'true' &&
+                        data.isdeveloper !== true &&
+                        String(data.isdeveloper).toLowerCase() !== 'true'
+                    )
+                    .filter((data: any) => {
+                        if (!currentActiveBranchId || currentActiveBranchId === 'all') return true;
+                        return data.branchAccess && Array.isArray(data.branchAccess) && 
+                               (data.branchAccess.includes(currentActiveBranchId) || data.branchAccess.includes('all'));
+                    })
+                    .map((data: any) => ({
+                        id: data.id,
+                        displayName: data.displayName || data.name,
+                        salary: data.salary,
+                        role: data.role,
+                        branchAccess: data.branchAccess
+                    })) as Staff[];
+                setStaffList(data);
+            });
+
+            return () => {
+                unsubscribe();
+                invUnsubscribe();
+                supUnsubscribe();
+                staffUnsubscribe();
+            };
+        }
+    }, [currentActiveBranchId, isMongoLocalEnabled, localServerUrl]);
 
     const filteredExpenses = useMemo(() => {
         return expenses.filter(expense => {
@@ -240,16 +329,19 @@ export default function Expenses() {
         e.preventDefault();
         setIsSaving(true);
 
+        const timestamp = isMongoLocalEnabled ? new Date().toISOString() : Timestamp.now();
+        const expenseDate = isMongoLocalEnabled ? new Date(formData.date).toISOString() : Timestamp.fromDate(new Date(formData.date));
+
         const data: any = {
             title: formData.title,
             amount: Number(formData.amount),
             category: formData.category,
-            date: Timestamp.fromDate(new Date(formData.date)),
+            date: expenseDate,
             description: formData.description,
             paymentMethod: formData.paymentMethod,
             reference: formData.reference,
             branchId: formData.branchId || '',
-            updatedAt: Timestamp.now()
+            updatedAt: timestamp
         };
 
         if (formData.linkedInventoryId) {
@@ -260,10 +352,85 @@ export default function Expenses() {
 
         if (formData.linkedSupplierId) {
             data.linkedSupplierId = formData.linkedSupplierId;
+            data.supplierTransactionType = formData.supplierTransactionType;
+            data.paidAmount = formData.paidAmount;
         }
 
         if (formData.linkedStaffId) {
             data.linkedStaffId = formData.linkedStaffId;
+        }
+
+        if (isMongoLocalEnabled) {
+            // Optimistic Update
+            const optimisticId = editingExpense ? editingExpense.id : `temp-${Date.now()}`;
+            const optimisticExpense = { ...data, id: optimisticId };
+            
+            const previousExpenses = [...expenses];
+            const previousInventory = [...inventoryItems];
+            const previousSuppliers = [...suppliers];
+
+            if (editingExpense) {
+                setExpenses(prev => prev.map(exp => exp.id === editingExpense.id ? optimisticExpense : exp));
+            } else {
+                setExpenses(prev => [optimisticExpense, ...prev]);
+            }
+            
+            setIsModalOpen(false);
+
+            try {
+                // 1. Save Expense
+                const url = editingExpense 
+                    ? `${localServerUrl}/api/expenses/${editingExpense.id}`
+                    : `${localServerUrl}/api/expenses`;
+                
+                const res = editingExpense 
+                    ? await axios.put(url, data)
+                    : await axios.post(url, data);
+
+                if (res.status !== 200 && res.status !== 201) throw new Error('Failed to save to local server');
+                
+                const savedExpense = res.data.data;
+                const finalId = savedExpense.id || savedExpense._id;
+
+                // Replace temp ID with real ID
+                setExpenses(prev => prev.map(exp => exp.id === optimisticId ? { ...savedExpense, id: finalId } : exp));
+                
+                // Refetch inventory and suppliers to get updated balances from server
+                const params = new URLSearchParams();
+                if (currentActiveBranchId && currentActiveBranchId !== 'all') {
+                    params.append('branchId', currentActiveBranchId);
+                }
+                
+                const [invRes, supRes] = await Promise.all([
+                    axios.get(`${localServerUrl}/api/inventory`, { params }),
+                    axios.get(`${localServerUrl}/api/suppliers`, { params })
+                ]);
+
+                if (invRes.data.success) {
+                    setInventoryItems(invRes.data.data.map((item: any) => ({
+                        ...item,
+                        id: item.id || item._id
+                    })));
+                }
+                if (supRes.data.success) {
+                    setSuppliers(supRes.data.data.map((sup: any) => ({
+                        ...sup,
+                        id: sup.id || sup._id
+                    })));
+                }
+
+                resetForm();
+            } catch (err) {
+                console.error("Local save error:", err);
+                setExpenses(previousExpenses); // Rollback
+                setInventoryItems(previousInventory);
+                setSuppliers(previousSuppliers);
+                alert("Failed to save to local server. Rolling back...");
+                setIsModalOpen(true);
+            } finally {
+                setIsSaving(false);
+            }
+            return;
         }
 
         try {
@@ -358,6 +525,27 @@ export default function Expenses() {
 
     const handleDelete = async () => {
         if (!confirmAction.expenseId) return;
+        
+        if (isMongoLocalEnabled) {
+            const deletedId = confirmAction.expenseId;
+            // Optimistic Remove
+            const previousExpenses = [...expenses];
+            setExpenses(prev => prev.filter(exp => exp.id !== deletedId));
+            setConfirmAction({ isOpen: false, expenseId: '' });
+
+            try {
+                const res = await axios.delete(`${localServerUrl}/api/expenses/${deletedId}`);
+                if (res.status !== 200 && res.status !== 204) throw new Error('Failed to delete from local server');
+            } catch (err) {
+                console.error("Local delete error:", err);
+                alert("Failed to delete from local server. Rolling back...");
+                setExpenses(previousExpenses);
+            } finally {
+                setIsDeleting(false);
+            }
+            return;
+        }
+
         setIsDeleting(true);
         try {
             await deleteDoc(doc(db, 'expenses', confirmAction.expenseId));

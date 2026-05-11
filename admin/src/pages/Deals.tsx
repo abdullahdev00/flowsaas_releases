@@ -13,6 +13,7 @@ import DealModal from '../components/deals/DealModal';
 import ConfirmationModal from '../components/ui/ConfirmationModal';
 import { useMenuStore } from '../store/useMenuStore';
 import { useAuth } from '../context/AuthContext';
+import { useLocalServerStore } from '../store/useLocalServerStore';
 
 interface DealItem {
     id: string;
@@ -52,6 +53,7 @@ export default function Deals() {
     } = useMenuStore();
 
     const { activeBranchId } = useAuth();
+    const { isMongoLocalEnabled, mongoIp } = useLocalServerStore();
     const loading = storeLoading;
     const [isModalOpen, setIsModalOpen] = useState(false);
     const [editingDeal, setEditingDeal] = useState<DealItem | null>(null);
@@ -122,13 +124,61 @@ export default function Deals() {
     const processConfirm = async () => {
         setIsActionLoading(true);
         try {
-            if (confirmModal.type === 'delete') {
-                await deleteDoc(doc(db, 'deals', confirmModal.dealId));
-            } else {
-                await updateDoc(doc(db, 'deals', confirmModal.dealId), {
-                    isActive: !confirmModal.currentStatus
-                });
+            const dealId = confirmModal.dealId;
+            let success = false;
+
+            if (isMongoLocalEnabled && mongoIp) {
+                try {
+                    const method = confirmModal.type === 'delete' ? 'DELETE' : 'PUT';
+                    const url = confirmModal.type === 'delete' 
+                        ? `http://${mongoIp}:3001/api/deals/${dealId}`
+                        : `http://${mongoIp}:3001/api/deals/${dealId}`;
+                    
+                    const body = confirmModal.type === 'toggle' 
+                        ? JSON.stringify({ isActive: !confirmModal.currentStatus })
+                        : undefined;
+
+                    const controller = new AbortController();
+                    const timeoutId = setTimeout(() => controller.abort(), 3000);
+
+                    const response = await fetch(url, {
+                        method,
+                        headers: { 'Content-Type': 'application/json' },
+                        body,
+                        signal: controller.signal
+                    });
+                    clearTimeout(timeoutId);
+
+                    if (response.ok) {
+                        // Optimistic Update
+                        if (confirmModal.type === 'delete') {
+                            useMenuStore.setState(state => ({
+                                deals: state.deals.filter(d => d.id !== dealId)
+                            }));
+                        } else {
+                            useMenuStore.setState(state => ({
+                                deals: state.deals.map(d => 
+                                    d.id === dealId ? { ...d, isActive: !confirmModal.currentStatus } : d
+                                )
+                            }));
+                        }
+                        success = true;
+                    }
+                } catch (e) {
+                    console.warn("Mongo Mode failed, falling back to Firebase:", e);
+                }
             }
+
+            if (!success) {
+                if (confirmModal.type === 'delete') {
+                    await deleteDoc(doc(db, 'deals', dealId));
+                } else {
+                    await updateDoc(doc(db, 'deals', dealId), {
+                        isActive: !confirmModal.currentStatus
+                    });
+                }
+            }
+
             setConfirmModal(prev => ({ ...prev, isOpen: false }));
         } catch (err) {
             console.error("Action error:", err);

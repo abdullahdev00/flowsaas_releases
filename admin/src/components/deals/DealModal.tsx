@@ -6,6 +6,7 @@ import { uploadToFirebase } from '../../utils/firebaseStorage';
 import { useAuth } from '../../context/AuthContext';
 import { useMenuStore } from '../../store/useMenuStore';
 import VariantSelectionModal from '../ordertaker/VariantSelectionModal';
+import { useLocalServerStore } from '../../store/useLocalServerStore';
 
 interface DealModalProps {
     onClose: () => void;
@@ -40,11 +41,12 @@ interface Product {
 export default function DealModal({ onClose, editingDeal }: DealModalProps) {
     const { activeBranchId } = useAuth();
     const [loading, setLoading] = useState(false);
-    const { 
-        products: storeProducts, 
-        loading: storeLoading, 
-        sync: syncMenu 
+    const {
+        products: storeProducts,
+        loading: storeLoading,
+        sync: syncMenu
     } = useMenuStore();
+    const { isMongoLocalEnabled, mongoIp } = useLocalServerStore();
 
     const products = storeProducts;
     const productsLoading = storeLoading;
@@ -157,7 +159,7 @@ export default function DealModal({ onClose, editingDeal }: DealModalProps) {
             costPrice: 0,
             isFree: false
         }];
-        
+
         setFormData({
             ...formData,
             items: newItems
@@ -166,9 +168,9 @@ export default function DealModal({ onClose, editingDeal }: DealModalProps) {
 
     const handleToggleDynamicFlavor = (index: number) => {
         const newItems = [...formData.items];
-        newItems[index] = { 
-            ...newItems[index], 
-            isFlavorDynamic: !newItems[index].isFlavorDynamic 
+        newItems[index] = {
+            ...newItems[index],
+            isFlavorDynamic: !newItems[index].isFlavorDynamic
         };
         setFormData({ ...formData, items: newItems });
     };
@@ -189,7 +191,7 @@ export default function DealModal({ onClose, editingDeal }: DealModalProps) {
             handleRemoveItemByIndex(index);
             return;
         }
-        const newItems = formData.items.map((item: any, i: number) => 
+        const newItems = formData.items.map((item: any, i: number) =>
             i === index ? { ...item, quantity } : item
         );
         const totals = calculateTotals(newItems);
@@ -202,7 +204,7 @@ export default function DealModal({ onClose, editingDeal }: DealModalProps) {
     };
 
     const handleToggleFreeByIndex = (index: number) => {
-        const newItems = formData.items.map((item: any, i: number) => 
+        const newItems = formData.items.map((item: any, i: number) =>
             i === index ? { ...item, isFree: !item.isFree } : item
         );
         const totals = calculateTotals(newItems);
@@ -252,7 +254,7 @@ export default function DealModal({ onClose, editingDeal }: DealModalProps) {
             const cleanData = (data: any): any => {
                 if (data === null || data === undefined) return undefined;
                 if (typeof data !== 'object' || data instanceof Date) return (typeof data === 'number' && isNaN(data)) ? undefined : data;
-                
+
                 if (Array.isArray(data)) {
                     return data.map(v => cleanData(v)).filter(v => v !== undefined);
                 }
@@ -295,13 +297,60 @@ export default function DealModal({ onClose, editingDeal }: DealModalProps) {
                 updatedAt: serverTimestamp(),
             };
 
-            if (editingDeal) {
-                await updateDoc(doc(db, 'deals', editingDeal.id), dealData);
-            } else {
-                await addDoc(collection(db, 'deals'), {
-                    ...dealData,
-                    createdAt: serverTimestamp()
-                });
+            let success = false;
+            
+            if (isMongoLocalEnabled && mongoIp) {
+                try {
+                    const finalDealData = {
+                        ...dealData,
+                        id: editingDeal?.id || `deal_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`,
+                        updatedAt: new Date().toISOString(),
+                        createdAt: editingDeal?.createdAt || new Date().toISOString()
+                    };
+
+                    const controller = new AbortController();
+                    const timeoutId = setTimeout(() => controller.abort(), 3000);
+
+                    const response = await fetch(`http://${mongoIp}:3001/api/deals`, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(finalDealData),
+                        signal: controller.signal
+                    });
+                    clearTimeout(timeoutId);
+
+                    if (response.ok) {
+                        const result = await response.json();
+                        const savedDeal = result.data;
+
+                        // Optimistic Update
+                        useMenuStore.setState(state => {
+                            if (editingDeal) {
+                                return {
+                                    deals: state.deals.map(d => d.id === editingDeal.id ? savedDeal : d)
+                                };
+                            } else {
+                                return {
+                                    deals: [...state.deals, savedDeal]
+                                };
+                            }
+                        });
+                        success = true;
+                    }
+                } catch (e) {
+                    console.warn("Mongo Mode failed, falling back to Firebase:", e);
+                }
+            }
+
+            if (!success) {
+                if (editingDeal) {
+                    await updateDoc(doc(db, 'deals', editingDeal.id), dealData);
+                } else {
+                    await addDoc(collection(db, 'deals'), {
+                        ...dealData,
+                        createdAt: serverTimestamp()
+                    });
+                }
             }
 
             onClose();
@@ -423,13 +472,13 @@ export default function DealModal({ onClose, editingDeal }: DealModalProps) {
                                         {activeCategory === 'dynamic_choices' ? categories.length : filteredProducts.length} Items
                                     </span>
                                 </div>
-                                    <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 xl:grid-cols-6 gap-2">
-                                        {productsLoading ? (
-                                            [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(i => (
-                                                <div key={i} className="aspect-square bg-surface-light border border-border-subtle rounded-2xl animate-pulse"></div>
-                                            ))
-                                        ) : activeCategory !== 'dynamic_choices' ? (
-                                            filteredProducts.map(product => {
+                                <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 xl:grid-cols-6 gap-2">
+                                    {productsLoading ? (
+                                        [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(i => (
+                                            <div key={i} className="aspect-square bg-surface-light border border-border-subtle rounded-2xl animate-pulse"></div>
+                                        ))
+                                    ) : activeCategory !== 'dynamic_choices' ? (
+                                        filteredProducts.map(product => {
                                             const itemsInCategory = formData.items.filter((i: any) => i.productId === product.id);
                                             const itemCount = itemsInCategory.reduce((sum: number, i: any) => sum + i.quantity, 0);
                                             const hasOptions = (product.variants && product.variants.length > 0) || (product.flavors && product.flavors.length > 0);
@@ -493,7 +542,7 @@ export default function DealModal({ onClose, editingDeal }: DealModalProps) {
                                             );
                                         })
                                     )}
-                                    </div>
+                                </div>
                             </div>
 
                             {/* Included Items List */}
@@ -529,27 +578,27 @@ export default function DealModal({ onClose, editingDeal }: DealModalProps) {
                                                             )}
                                                             {item.selectionType === 'category' ? (
                                                                 <div className="flex gap-2">
-                                                                    <input 
-                                                                        type="text" 
-                                                                        placeholder="Variant (e.g. Small)" 
+                                                                    <input
+                                                                        type="text"
+                                                                        placeholder="Variant (e.g. Small)"
                                                                         className="w-28 bg-surface-lighter border border-border-subtle rounded-md px-2 py-1 text-[9px] font-bold text-text-main focus:ring-1 focus:ring-primary outline-none uppercase placeholder:normal-case"
-                                                                        value={item.variantLabel || ''} 
+                                                                        value={item.variantLabel || ''}
                                                                         onChange={e => {
                                                                             const newItems = [...formData.items];
                                                                             newItems[index].variantLabel = e.target.value;
                                                                             setFormData({ ...formData, items: newItems });
-                                                                        }} 
+                                                                        }}
                                                                     />
-                                                                    <input 
-                                                                        type="text" 
-                                                                        placeholder="Flavor (e.g. Classic)" 
+                                                                    <input
+                                                                        type="text"
+                                                                        placeholder="Flavor (e.g. Classic)"
                                                                         className="w-28 bg-surface-lighter border border-border-subtle rounded-md px-2 py-1 text-[9px] font-bold text-text-main focus:ring-1 focus:ring-primary outline-none uppercase placeholder:normal-case"
-                                                                        value={item.flavorLabel || ''} 
+                                                                        value={item.flavorLabel || ''}
                                                                         onChange={e => {
                                                                             const newItems = [...formData.items];
                                                                             newItems[index].flavorLabel = e.target.value;
                                                                             setFormData({ ...formData, items: newItems });
-                                                                        }} 
+                                                                        }}
                                                                     />
                                                                 </div>
                                                             ) : (
@@ -752,11 +801,10 @@ export default function DealModal({ onClose, editingDeal }: DealModalProps) {
                                                                 overrides[branch.id] = { ...current, isAvailable: current.isAvailable === false };
                                                                 setFormData({ ...formData, branchOverrides: overrides });
                                                             }}
-                                                            className={`px-2 py-0.5 rounded-full text-[7px] font-black uppercase transition-all ${
-                                                                formData.branchOverrides[branch.id]?.isAvailable !== false
+                                                            className={`px-2 py-0.5 rounded-full text-[7px] font-black uppercase transition-all ${formData.branchOverrides[branch.id]?.isAvailable !== false
                                                                     ? 'bg-green-500/10 text-green-500 border border-green-500/20'
                                                                     : 'bg-danger/10 text-danger border border-danger/20'
-                                                            }`}
+                                                                }`}
                                                         >
                                                             {formData.branchOverrides[branch.id]?.isAvailable !== false ? 'Active' : 'Hidden'}
                                                         </button>

@@ -41,9 +41,23 @@ export interface InventoryLog {
 
 export async function logInventoryTransaction(transaction: Omit<InventoryLog, 'id' | 'timestamp'>) {
     try {
-        const { isLocalFirst } = useLocalServerStore.getState();
-        if (isLocalFirst) {
-            // Local history is handled within the service, but we could add a generic logger if needed
+        const { isLocalFirst, isMongoLocalEnabled, mongoIp, localServerIp, isMongoOnline, isServerOnline } = useLocalServerStore.getState();
+        const isAnyLocalMode = isLocalFirst || isMongoLocalEnabled;
+        const activeIp = isMongoLocalEnabled ? mongoIp : localServerIp;
+        const isAnyOnline = isMongoLocalEnabled ? isMongoOnline : isServerOnline;
+
+        if (isAnyLocalMode && isAnyOnline) {
+            // Push history log to local MongoDB server
+            const res = await fetch(`http://${activeIp}:3001/api/inventory/history`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    ...transaction,
+                    timestamp: new Date().toISOString(),
+                    id: `hist_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`
+                })
+            });
+            if (!res.ok) throw new Error('Local history log failed');
             return;
         }
 
@@ -67,11 +81,17 @@ export async function logInventoryTransaction(transaction: Omit<InventoryLog, 'i
  * This is designed to be called when an order is first processed in the kitchen or marked ready.
  */
 export async function processOrderInventory(order: any) {
-    const { isLocalFirst, localServerIp, isServerOnline } = useLocalServerStore.getState();
+    const { localServerIp, isServerOnline, isMongoLocalEnabled, mongoIp, isMongoOnline } = useLocalServerStore.getState();
+    const activeIp = isMongoLocalEnabled ? mongoIp : localServerIp;
+    const isAnyOnline = isMongoLocalEnabled ? isMongoOnline : isServerOnline;
 
-    if (isLocalFirst && isServerOnline) {
+    const isLocalOrder = order?._source === 'mongo_local' || order?._source === 'local_server';
+
+
+    // LOCAL ROUTING: If it's a local order, we MUST update the local server
+    if (isLocalOrder && isAnyOnline) {
         try {
-            const res = await fetch(`http://${localServerIp}:3001/api/inventory/process-order`, {
+            const res = await fetch(`http://${activeIp}:3001/api/inventory/process-order`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ order })
@@ -91,12 +111,16 @@ export async function processOrderInventory(order: any) {
             return { success: true };
         } catch (error: any) {
             console.error('Local Inventory Error:', error);
-            // Don't throw, maybe fallback to cloud if possible? 
-            // Better to fail and notify since we are in Local-First mode.
+            // If local processing fails for a local order, we have a problem.
+            // But we shouldn't silently fallback to cloud for a local order's items
+            // unless those items are also synced in cloud.
         }
     }
 
-    // CLOUD FALLBACK / PRIMARY
+    // CLOUD ROUTING: Only process in cloud if it's a cloud order or if we are in a fallback scenario
+    if (isLocalOrder) return { success: false, error: 'Local server offline for local order inventory' };
+
+    // CLOUD PRIMARY
     try {
         if (!order || !order.id || !order.items) return;
 
@@ -391,11 +415,16 @@ export async function processOrderInventory(order: any) {
  * Reverts inventory deductions for an order (e.g., on cancellation).
  */
 export async function revertOrderInventory(order: any) {
-    const { isLocalFirst, localServerIp, isServerOnline } = useLocalServerStore.getState();
+    const { localServerIp, isServerOnline, isMongoLocalEnabled, mongoIp, isMongoOnline } = useLocalServerStore.getState();
+    const activeIp = isMongoLocalEnabled ? mongoIp : localServerIp;
+    const isAnyOnline = isMongoLocalEnabled ? isMongoOnline : isServerOnline;
 
-    if (isLocalFirst && isServerOnline) {
+    const isLocalOrder = order?._source === 'mongo_local' || order?._source === 'local_server';
+
+
+    if (isLocalOrder && isAnyOnline) {
         try {
-            const res = await fetch(`http://${localServerIp}:3001/api/inventory/revert-order`, {
+            const res = await fetch(`http://${activeIp}:3001/api/inventory/revert-order`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ order })
@@ -417,6 +446,8 @@ export async function revertOrderInventory(order: any) {
             console.error('Local Inventory Revert Error:', error);
         }
     }
+
+    if (isLocalOrder) return { success: false, error: 'Local server offline for local order inventory revert' };
 
     // CLOUD FALLBACK
     try {

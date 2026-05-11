@@ -90,7 +90,7 @@ const getNextStatus = (currentStatus: string, deliveryMethod: string, paymentMet
 };
 
 const OrderListItem = memo(({ order, onStatusChange, onViewDetails }: OrderListItemProps) => {
-    const { id, items, deliveryMethod, status, total, createdAt, source, processedBy, paymentMethod, branchId } = order;
+    const { id, items, deliveryMethod, status, total, createdAt, source, _source, processedBy, paymentMethod, branchId } = order;
     const branches = useMenuStore(state => state.branches);
     const branchName = branchId === 'all' ? 'Global' : (branches.find(b => b.id === branchId)?.name || branchId || 'Main');
 
@@ -164,7 +164,7 @@ const OrderListItem = memo(({ order, onStatusChange, onViewDetails }: OrderListI
                                     <Cloud size={8} />
                                 </div>
                             )}
-                            {(order._source === 'local' || order._source === 'both') && (
+                            {(order._source === 'local' || order._source === 'both' || order._source === 'mongo_local') && (
                                 <div title="Local Server" className="p-0.5 rounded bg-amber-500/10 text-amber-500 border border-amber-500/20">
                                     <Server size={8} />
                                 </div>
@@ -222,10 +222,10 @@ const OrderListItem = memo(({ order, onStatusChange, onViewDetails }: OrderListI
                     </div>
                     <div className="flex flex-col">
                         <span className="text-[7px] lg:text-[9px] text-text-muted font-black uppercase tracking-[0.2em] leading-none mb-1">
-                            {source === 'order-taker-pos' ? 'Staff Order' : 'Web Protocol'}
+                            {(source === 'order-taker-pos' || _source === 'mongo_local' || _source === 'local_server') ? 'Staff Order' : 'Web Protocol'}
                         </span>
                         <span className="text-[10px] lg:text-xs text-text-muted font-black uppercase tracking-widest leading-none">
-                            {processedBy?.name || (deliveryMethod === 'dine_in' ? 'Ground Ops' : deliveryMethod)}
+                            {processedBy?.name || (deliveryMethod === 'dine_in' ? 'Ground Ops' : (source === 'order-taker-pos' ? 'Staff' : deliveryMethod))}
                         </span>
                     </div>
                 </div>

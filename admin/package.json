@@ -15,6 +15,7 @@
     "package:win": "pnpm build && electron-builder --win"
   },
   "dependencies": {
+    "axios": "^1.16.0",
     "buffer": "^6.0.3",
     "cors": "^2.8.6",
     "crypto-js": "^4.2.0",

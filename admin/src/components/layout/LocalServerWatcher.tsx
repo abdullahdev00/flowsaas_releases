@@ -40,9 +40,11 @@ const isElectron = !!window.isElectron;
  * Also handles IP Discovery and Synchronization state.
  */
 export default function LocalServerWatcher() {
-    const { products, categories, deals, isSynced } = useMenuStore();
+    const { products, categories, deals, tables, isSynced } = useMenuStore();
     const { 
-        localServerIp, setLocalServerIp, isServerOnline, setServerOnline, autoSync, autoDiscover, 
+        localServerIp, setLocalServerIp, isServerOnline, setServerOnline, 
+        mongoIp, setMongoOnline, isMongoLocalEnabled, isLocalServerEnabled,
+        autoSync, autoDiscover, 
         setBroadcastedIp, setLastBroadcastTime, setDetectedInterface, setDetectedIps,
         deviceRole, isLocalFirst
     } = useLocalServerStore();
@@ -137,18 +139,22 @@ export default function LocalServerWatcher() {
     // 1.5 🧊 Real-time Inventory Sync (Cloud -> Local)
     useEffect(() => {
         const { deviceRole } = useLocalServerStore.getState();
+        // Allow sync if status is checking OR synced (don't block during initial check)
         if (deviceRole !== 'server' || !activeBranchId || status === 'offline' || !autoSync) return;
 
         const q = activeBranchId === 'all'
             ? query(collection(db, 'inventory'))
             : query(
                 collection(db, 'inventory'),
-                where('branchId', 'in', [activeBranchId, 'global', 'all'])
+                where('branchId', 'in', [activeBranchId, 'global', 'all', ''])
             );
 
         let hasInitialSynced = false;
         
         const unsub = onSnapshot(q, async (snap) => {
+            const changes = snap.docChanges();
+            if (changes.length === 0 && hasInitialSynced) return;
+
             const items = snap.docs.map(doc => ({ id: doc.id, ...doc.data() }));
             if (items.length === 0) return;
 
@@ -162,7 +168,9 @@ export default function LocalServerWatcher() {
                     body: JSON.stringify({ items, isInitial })
                 });
                 hasInitialSynced = true;
-            } catch (_err) { }
+            } catch (_err) { 
+                console.error("Local inventory sync failed:", _err);
+            }
         });
 
         return () => unsub();
@@ -170,44 +178,62 @@ export default function LocalServerWatcher() {
 
     // 2. 🔌 Server Health Connection Check
     useEffect(() => {
-        // If there's no IP, we can't check
-        if (!localServerIp || localServerIp === 'localhost' || localServerIp === '127.0.0.1') {
-            if (isElectron) {
-                // Main host is always "online" if it's the server
-                setServerOnline(true);
-            } else {
-                setServerOnline(false);
-            }
+        if (!localServerIp || (!isLocalServerEnabled && !isMongoLocalEnabled)) {
+            setServerOnline(false);
+            setMongoOnline(false);
             return;
         }
 
         const checkServer = async () => {
             try {
-                // Short timeout for health check
                 const controller = new AbortController();
-                const timeoutId = setTimeout(() => controller.abort(), 2000);
+                const timeoutId = setTimeout(() => controller.abort(), 3000);
 
-                const res = await fetch(`http://${localServerIp}:3001/status`, { signal: controller.signal });
+                const activeIp = isMongoLocalEnabled ? mongoIp : localServerIp;
+                const targetIp = (activeIp === 'localhost' || activeIp === '127.0.0.1')
+                    ? 'localhost'
+                    : activeIp;
+
+                const res = await fetch(`http://${targetIp}:3001/status`, { signal: controller.signal });
                 clearTimeout(timeoutId);
                 
                 if (res.ok) {
+                    const data = await res.json();
+                    // Server is online, but check if MongoDB is connected too
+                    const mongoConnected = data.mongo === 'connected';
                     setServerOnline(true);
-                    // Always move to synced if we were offline or checking or error
-                    setStatus(prev => (prev === 'offline' || prev === 'checking' || prev === 'error') ? 'synced' : prev);
+                    setMongoOnline(mongoConnected);
+                    
+                    if (mongoConnected) {
+                        setStatus('synced');
+                    } else {
+                        setStatus('error');
+                        console.warn('⚠️ Local server is online but MongoDB is disconnected (state:', data.mongoState, ')');
+                    }
                 } else {
                     setServerOnline(false);
+                    setMongoOnline(false);
+                    setStatus('offline');
                 }
             } catch (_err) {
-                // If we were checking and it failed, or synced/syncing and it failed, set to offline
                 setStatus('offline');
                 setServerOnline(false);
+                setMongoOnline(false);
             }
         };
 
         checkServer();
-        const interval = setInterval(checkServer, 10000); // Check every 10s
+        const interval = setInterval(checkServer, 8000); // Check every 8s
         return () => clearInterval(interval);
-    }, [localServerIp, setServerOnline]);
+    }, [localServerIp, isLocalServerEnabled, isMongoLocalEnabled, setServerOnline, setMongoOnline]);
+    
+    // 2.1 MongoDB Status is already handled in the main checkServer pulse above.
+    // It updates setMongoOnline based on the server response.
+    useEffect(() => {
+        if (!isServerOnline) {
+            setMongoOnline(false);
+        }
+    }, [isServerOnline, setMongoOnline]);
 
     // 3. 🔄 Auto-Sync Logic (Firebase -> Local PouchDB)
     useEffect(() => {
@@ -218,8 +244,8 @@ export default function LocalServerWatcher() {
         // Stop if auto-sync is OFF or server is unavailable
         if (!autoSync || !isSynced || status === 'offline' || status === 'checking') return;
 
-        const currentHash = `${products.length}-${categories.length}-${deals.length}`;
-        if (currentHash === '0-0-0' || lastSyncHash.current === currentHash) return;
+        const currentHash = `${products.length}-${categories.length}-${deals.length}-${tables.length}`;
+        if (currentHash === '0-0-0-0' || lastSyncHash.current === currentHash) return;
 
         const syncToLocal = async () => {
             setStatus('syncing');
@@ -227,7 +253,7 @@ export default function LocalServerWatcher() {
                 const response = await fetch(`${LOCAL_API}/sync/menu`, {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ products, categories, deals })
+                    body: JSON.stringify({ products, categories, deals, tables })
                 });
 
                 if (response.ok) {
@@ -249,7 +275,7 @@ export default function LocalServerWatcher() {
 
         syncToLocal();
 
-    }, [products, categories, deals, isSynced, status, LOCAL_API, autoSync]);
+    }, [products, categories, deals, tables, isSynced, status, LOCAL_API, autoSync]);
     
     // 🔄 EFFECT: Monitor Sync Queue and push Local Orders to Firestore
     useEffect(() => {
@@ -491,40 +517,7 @@ export default function LocalServerWatcher() {
         return () => clearInterval(interval);
     }, [autoSync, isServerOnline, localServerIp, LOCAL_API]);
 
-    // 5b. 📦 Cloud -> Local Inventory Sync
-    useEffect(() => {
-        if (deviceRole !== 'server' || !activeBranchId || status === 'offline' || !autoSync) return;
 
-        // Inventory usually doesn't need date filtering as much as orders, but we listen for changes
-        // filtered by branch to save bandwidth
-        const invQuery = activeBranchId === 'all'
-            ? query(collection(db, 'inventory'))
-            : query(collection(db, 'inventory'), where('branchId', 'in', [activeBranchId, 'global', 'all', '']));
-
-        const unsub = onSnapshot(invQuery, async (snapshot) => {
-            const changes = snapshot.docChanges();
-            if (changes.length === 0) return;
-
-            const itemsToSync = [];
-            for (const change of changes) {
-                if (change.type === 'added' || change.type === 'modified') {
-                    itemsToSync.push({ id: change.doc.id, ...change.doc.data() });
-                }
-            }
-
-            if (itemsToSync.length > 0) {
-                try {
-                    await fetch(`${LOCAL_API}/sync/inventory`, {
-                        method: 'POST',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({ items: itemsToSync })
-                    });
-                } catch (_err) { }
-            }
-        });
-
-        return () => unsub();
-    }, [deviceRole, status, LOCAL_API, autoSync, activeBranchId]);
 
     // 6. 🕒 Cloud -> Local Counter Sync
     useEffect(() => {

@@ -2,6 +2,9 @@ import { useState, useEffect } from 'react';
 import { doc, updateDoc } from 'firebase/firestore';
 import { db } from '../../firebase';
 import { Link, Info } from 'lucide-react';
+import { useLocalServerStore } from '../../store/useLocalServerStore';
+import { useMenuStore } from '../../store/useMenuStore';
+import axios from 'axios';
 
 interface UrlEditModalProps {
     isOpen: boolean;
@@ -24,7 +27,26 @@ export default function UrlEditModal({ isOpen, tableId, url, onClose }: UrlEditM
 
     const handleUpdateUrl = async () => {
         setIsSaving(true);
+        const { isMongoLocalEnabled, mongoIp } = useLocalServerStore.getState();
+
         try {
+            if (isMongoLocalEnabled) {
+                try {
+                    await axios.put(`http://${mongoIp}:3001/api/tables/${tableId}`, { qrUrl: localUrl });
+                    
+                    // Optimistic UI Update
+                    const { tables } = useMenuStore.getState();
+                    useMenuStore.setState({
+                        tables: tables.map(t => t.id === tableId ? { ...t, qrUrl: localUrl } : t)
+                    });
+                    
+                    onClose();
+                    return;
+                } catch (err) {
+                    console.warn("Local server table URL update failed, falling back to Firebase", err);
+                }
+            }
+
             await updateDoc(doc(db, 'tables', tableId), { qrUrl: localUrl });
             onClose();
         } catch (err) {

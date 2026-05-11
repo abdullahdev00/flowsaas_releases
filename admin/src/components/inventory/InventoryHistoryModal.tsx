@@ -37,7 +37,10 @@ export default function InventoryHistoryModal({ isOpen, onClose, activeBranchId,
     const [draftDate, setDraftDate] = useState(selectedDate);
     const [queryLimit, setQueryLimit] = useState<number | 'all'>(20);
     
-    const { isLocalFirst, localServerIp, isServerOnline } = useLocalServerStore();
+    const { isLocalFirst, localServerIp, isServerOnline, isMongoLocalEnabled, mongoIp, isMongoOnline } = useLocalServerStore();
+    const isAnyLocalMode = isLocalFirst || isMongoLocalEnabled;
+    const activeIp = isMongoLocalEnabled ? mongoIp : localServerIp;
+    const isAnyOnline = isMongoLocalEnabled ? isMongoOnline : isServerOnline;
     
     // Separated state update for branch changes
     useEffect(() => {
@@ -55,11 +58,11 @@ export default function InventoryHistoryModal({ isOpen, onClose, activeBranchId,
         let intervalId: any;
 
         const fetchLocalHistory = async () => {
-            if (!isLocalFirst || !isServerOnline) return;
+            if (!isAnyLocalMode || !isAnyOnline) return;
             
             try {
                 // Optimized: Pass branchId to backend
-                const res = await fetch(`http://${localServerIp}:3001/api/inventory/history?date=${selectedDate}&limit=${queryLimit}&branchId=${activeBranchId}`);
+                const res = await fetch(`http://${activeIp}:3001/api/inventory/history?date=${selectedDate}&limit=${queryLimit}&branchId=${activeBranchId}`);
                 const data = await res.json();
                 if (data.success) {
                     let logs: InventoryLog[] = [];
@@ -100,7 +103,7 @@ export default function InventoryHistoryModal({ isOpen, onClose, activeBranchId,
             }
         };
 
-        if (isLocalFirst && isServerOnline) {
+        if (isAnyLocalMode && isAnyOnline) {
             setLoading(true);
             fetchLocalHistory();
             intervalId = setInterval(fetchLocalHistory, 5000); // 5s Refresh
@@ -110,7 +113,7 @@ export default function InventoryHistoryModal({ isOpen, onClose, activeBranchId,
         // Only proceed to Cloud Mode if NOT in Local First mode.
         // If we are in local first mode but server is offline, we should just stay loading/empty
         // rather than fetching potentially conflicting cloud data.
-        if (isLocalFirst) return;
+        if (isAnyLocalMode) return;
 
         setLoading(true);
         const startOfDay = new Date(selectedDate);
@@ -174,7 +177,7 @@ export default function InventoryHistoryModal({ isOpen, onClose, activeBranchId,
         });
 
         return () => unsubscribe();
-    }, [isOpen, activeBranchId, selectedDate, queryLimit, isLocalFirst, isServerOnline, localServerIp]);
+    }, [isOpen, activeBranchId, selectedDate, queryLimit, isLocalFirst, isServerOnline, localServerIp, isMongoLocalEnabled, mongoIp, isMongoOnline]);
 
     const filteredHistory = history.filter(log => {
         const matchesType = filterType === 'all' || log.type === filterType;

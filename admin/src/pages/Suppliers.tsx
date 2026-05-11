@@ -12,6 +12,9 @@ import SupplierLedgerModal from '../components/suppliers/SupplierLedgerModal';
 import SupplierTransactionModal from '../components/suppliers/SupplierTransactionModal';
 import ConfirmationModal from '../components/ui/ConfirmationModal';
 
+import { useLocalServerStore } from '../store/useLocalServerStore';
+import axios from 'axios';
+
 interface Supplier {
     id: string;
     name: string;
@@ -49,7 +52,32 @@ export default function Suppliers() {
         supplier: null
     });
 
+    const { isMongoLocalEnabled, localServerUrl } = useLocalServerStore();
+
+    const fetchLocalSuppliers = async () => {
+        if (!isMongoLocalEnabled) return;
+        try {
+            const res = await axios.get(`${localServerUrl}/api/suppliers?branchId=${activeBranchId}`);
+            if (res.data.success && Array.isArray(res.data.data)) {
+                setSuppliers(res.data.data.map((s: any) => ({
+                    ...s,
+                    id: s.id || s._id
+                })));
+            }
+        } catch (err) {
+            console.error("Local suppliers fetch error:", err);
+        } finally {
+            setLoading(false);
+        }
+    };
+
     useEffect(() => {
+        if (isMongoLocalEnabled) {
+            fetchLocalSuppliers();
+            const interval = setInterval(fetchLocalSuppliers, 5000);
+            return () => clearInterval(interval);
+        }
+
         const q = query(collection(db, 'suppliers'), orderBy('updatedAt', 'desc'));
         const unsubscribe = onSnapshot(q, (snapshot) => {
             const allData = snapshot.docs.map(doc => ({
@@ -59,7 +87,8 @@ export default function Suppliers() {
 
             const filtered = activeBranchId && activeBranchId !== 'all'
                 ? allData.filter((s: any) =>
-                    s.branchId === activeBranchId ||
+                    s.branchId === activeBranchId || 
+                    s.branchId === 'all' ||
                     (s.branchIds && Array.isArray(s.branchIds) && (s.branchIds.includes(activeBranchId) || s.branchIds.includes('all')))
                 )
                 : allData;
@@ -68,7 +97,7 @@ export default function Suppliers() {
             setLoading(false);
         });
         return () => unsubscribe();
-    }, [activeBranchId]);
+    }, [activeBranchId, isMongoLocalEnabled, localServerUrl]);
 
     const handleEditSupplier = (supplier: Supplier) => {
         setEditingSupplier(supplier);
@@ -83,6 +112,26 @@ export default function Suppliers() {
     const confirmDeleteSupplier = async () => {
         if (!confirmDelete.id) return;
         setIsDeleting(true);
+
+        if (isMongoLocalEnabled) {
+            const previousSuppliers = [...suppliers];
+            setSuppliers(prev => prev.filter(s => s.id !== confirmDelete.id));
+            setConfirmDelete({ isOpen: false, id: '' });
+
+            try {
+                // Delete supplier and its transactions (Backend handles related deletions)
+                const res = await axios.delete(`${localServerUrl}/api/suppliers/${confirmDelete.id}`);
+                if (res.status !== 200) throw new Error("Local delete failed");
+            } catch (err) {
+                console.error("Local delete error:", err);
+                setSuppliers(previousSuppliers); // Rollback
+                alert("Failed to delete from local server. Rolling back...");
+            } finally {
+                setIsDeleting(false);
+            }
+            return;
+        }
+
         try {
             const batch = writeBatch(db);
             const supplierId = confirmDelete.id;
@@ -92,28 +141,22 @@ export default function Suppliers() {
             batch.delete(supplierRef);
 
             // 2. Find and Delete All Related Transactions
-            // Note: If there are > 500 transactions, this batch will fail.
-            // For a small scale app, this is fine. For scale, use a Cloud Function.
             const txQuery = query(collection(db, 'supplier_transactions'), where('supplierId', '==', supplierId));
             const txDocs = await getDocs(txQuery);
 
             const storagePromises: Promise<any>[] = [];
             txDocs.forEach((docSnap: any) => {
                 const data = docSnap.data();
-                // 🗑️ Collect storage cleanup promises
                 if (data.attachmentUrl) {
                     const deleteFn = async () => {
                         try {
                             const attachmentRef = ref(storage, data.attachmentUrl);
                             await deleteObject(attachmentRef);
                         } catch (e) {
-                            // Manual fallback extraction
                             try {
                                 const path = decodeURIComponent(data.attachmentUrl).split('/o/')[1]?.split('?')[0];
                                 if (path) await deleteObject(ref(storage, path));
-                            } catch (e2) {
-                                // Manual fallback extraction failed silently
-                            }
+                            } catch (e2) {}
                         }
                     };
                     storagePromises.push(deleteFn());
@@ -121,7 +164,6 @@ export default function Suppliers() {
                 batch.delete(docSnap.ref);
             });
 
-            // Wait for all storage deletions (even if some fail)
             if (storagePromises.length > 0) {
                 await Promise.all(storagePromises);
             }
@@ -194,6 +236,7 @@ export default function Suppliers() {
                 <SupplierLedgerModal
                     supplier={selectedSupplier}
                     onClose={() => setSelectedSupplier(null)}
+                    onRefresh={fetchLocalSuppliers}
                 />
             )}
 
@@ -202,6 +245,7 @@ export default function Suppliers() {
                 <SupplierTransactionModal
                     isOpen={transactionModal.isOpen}
                     onClose={() => setTransactionModal((prev: any) => ({ ...prev, isOpen: false }))}
+                    onSuccess={fetchLocalSuppliers}
                     type={transactionModal.type}
                     supplier={transactionModal.supplier}
                 />

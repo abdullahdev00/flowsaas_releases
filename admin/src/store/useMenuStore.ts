@@ -4,13 +4,13 @@ import { monitor } from '../utils/firestore_monitor';
 import {
     collection,
     query,
-    where,
     onSnapshot,
     orderBy,
     doc,
     type Unsubscribe
 } from 'firebase/firestore';
 import { useNotificationStore } from './useNotificationStore';
+import { useLocalServerStore } from './useLocalServerStore';
 
 interface MenuState {
     products: any[];
@@ -29,6 +29,8 @@ interface MenuState {
     _unsubs: Unsubscribe[];
     _activePages: Set<string>;
     _killTimeout: any | null;
+    _pollingInterval: any | null;
+    _currentPulseKey: string | null;
 
     // Actions
     sync: (pageId: string, branchId?: string | null) => void;
@@ -51,6 +53,8 @@ export const useMenuStore = create<MenuState>((set, get) => ({
     _unsubs: [],
     _activePages: new Set(),
     _killTimeout: null,
+    _pollingInterval: null,
+    _currentPulseKey: null,
 
     sync: (pageId, branchId = null) => {
         const state = get();
@@ -89,13 +93,74 @@ export const useMenuStore = create<MenuState>((set, get) => ({
             set({ _killTimeout: null });
         }
 
-        if (get().isSynced) {
+        if (get().isSynced && state._currentPulseKey === `${branchId}-${useLocalServerStore.getState().isLocalFirst}`) {
             return;
         }
 
         const currentActiveBranchId = branchId;
-        set({ activeBranchId: currentActiveBranchId });
+        set({ activeBranchId: currentActiveBranchId, _currentPulseKey: `${branchId}-${useLocalServerStore.getState().isLocalFirst}` });
 
+        // --- LOCAL DATA POLLING ---
+        const pollLocalMenu = async () => {
+            const { isLocalFirst, localServerIp, isServerOnline, isMongoLocalEnabled, isMongoOnline, mongoIp } = useLocalServerStore.getState();
+            
+            if ((isLocalFirst && isServerOnline) || (isMongoLocalEnabled && isMongoOnline)) {
+                try {
+                    const targetIp = (isMongoLocalEnabled && isMongoOnline) ? (mongoIp || localServerIp) : localServerIp;
+                    
+                    // Fetch all in parallel
+                    const [pRes, cRes, dRes, tRes, iRes] = await Promise.all([
+                        fetch(`http://${targetIp}:3001/api/products`),
+                        fetch(`http://${targetIp}:3001/api/categories`),
+                        fetch(`http://${targetIp}:3001/api/deals`),
+                        fetch(`http://${targetIp}:3001/api/tables`),
+                        fetch(`http://${targetIp}:3001/api/inventory`)
+                    ]);
+
+                    const [pData, cData, dData, tData, iData] = await Promise.all([
+                        pRes.ok ? pRes.json() : { data: [] },
+                        cRes.ok ? cRes.json() : { data: [] },
+                        dRes.ok ? dRes.json() : { data: [] },
+                        tRes.ok ? tRes.json() : { data: [] },
+                        iRes.ok ? iRes.json() : { data: [] }
+                    ]);
+
+                    set(() => {
+                        const filterByBranch = (list: any[]) => (currentActiveBranchId && currentActiveBranchId !== 'all')
+                            ? list.filter((item: any) => 
+                                item.branchId === currentActiveBranchId || 
+                                item.branchId === 'all' ||
+                                (item.branchIds && Array.isArray(item.branchIds) && (item.branchIds.includes(currentActiveBranchId) || item.branchIds.includes('all')))
+                              )
+                            : list;
+
+                        // For Menu items, we strictly replace if in local mode to ensure price/availability consistency
+                        return {
+                            products: filterByBranch(pData.data || []),
+                            categories: filterByBranch(cData.data || []),
+                            deals: filterByBranch(dData.data || []),
+                            tables: (tData.data || []).filter((t: any) => 
+                                currentActiveBranchId === 'all' || 
+                                t.branchId === currentActiveBranchId || 
+                                t.branchId === 'all' ||
+                                (t.branchIds && Array.isArray(t.branchIds) && (t.branchIds.includes(currentActiveBranchId) || t.branchIds.includes('all')))
+                            ),
+                            inventory: filterByBranch(iData.data || []),
+                            loading: false,
+                            isSynced: true
+                        };
+                    });
+                } catch (err) {
+                    console.warn("[MenuStore] Local polling failed:", err);
+                }
+            }
+        };
+
+        // Start Polling
+        if (state._pollingInterval) clearInterval(state._pollingInterval);
+        const interval = setInterval(pollLocalMenu, 10000); // 10 seconds for menu (less frequent than orders)
+        set({ _pollingInterval: interval });
+        pollLocalMenu();
 
         let qProducts = query(collection(db, 'products'), orderBy('category', 'asc'));
         let qCategories = query(collection(db, 'categories'), orderBy('order', 'asc'));
@@ -103,11 +168,8 @@ export const useMenuStore = create<MenuState>((set, get) => ({
         let qTables = query(collection(db, 'tables'), orderBy('number', 'asc'));
         let qInventory = query(collection(db, 'inventory'));
 
-        // Remove query-level filtering for products, categories, and deals to support backward compatibility with single branchId strings
-        // Filters will be applied in memory below
-        if (currentActiveBranchId && currentActiveBranchId !== 'all') {
-            qTables = query(qTables, where('branchId', '==', currentActiveBranchId));
-        }
+        // Remove query-level filtering for products, categories, deals and tables to support backward compatibility
+        // Filters will be applied in memory below to support 'all' fallback
         const unsubs: Unsubscribe[] = [];
 
         // Products Listener
@@ -116,6 +178,7 @@ export const useMenuStore = create<MenuState>((set, get) => ({
             const filtered = currentActiveBranchId && currentActiveBranchId !== 'all'
                 ? allItems.filter((item: any) =>
                     item.branchId === currentActiveBranchId ||
+                    item.branchId === 'all' ||
                     (item.branchIds && Array.isArray(item.branchIds) && (item.branchIds.includes(currentActiveBranchId) || item.branchIds.includes('all')))
                 ).map((item: any) => {
                     const overrides = item.branchOverrides?.[currentActiveBranchId];
@@ -161,6 +224,7 @@ export const useMenuStore = create<MenuState>((set, get) => ({
             const filtered = currentActiveBranchId && currentActiveBranchId !== 'all'
                 ? allDeals.filter((deal: any) =>
                     deal.branchId === currentActiveBranchId ||
+                    deal.branchId === 'all' ||
                     (deal.branchIds && Array.isArray(deal.branchIds) && (deal.branchIds.includes(currentActiveBranchId) || deal.branchIds.includes('all')))
                 ).map((deal: any) => {
                     const overrides = deal.branchOverrides?.[currentActiveBranchId];
@@ -186,6 +250,7 @@ export const useMenuStore = create<MenuState>((set, get) => ({
             const filtered = currentActiveBranchId && currentActiveBranchId !== 'all'
                 ? allCats.filter((cat: any) =>
                     cat.branchId === currentActiveBranchId ||
+                    cat.branchId === 'all' ||
                     (cat.branchIds && Array.isArray(cat.branchIds) && (cat.branchIds.includes(currentActiveBranchId) || cat.branchIds.includes('all')))
                 )
                 : allCats;
@@ -196,8 +261,17 @@ export const useMenuStore = create<MenuState>((set, get) => ({
 
         // Tables Listener
         unsubs.push(onSnapshot(qTables, (snap) => {
+            const allTables = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+            const filtered = currentActiveBranchId && currentActiveBranchId !== 'all'
+                ? allTables.filter((table: any) =>
+                    table.branchId === currentActiveBranchId ||
+                    table.branchId === 'all' ||
+                    (table.branchIds && Array.isArray(table.branchIds) && (table.branchIds.includes(currentActiveBranchId) || table.branchIds.includes('all')))
+                )
+                : allTables;
+
             monitor.log('menu-store', snap.metadata.fromCache ? 'cache_hit' : 'read', snap.docChanges().length || snap.docs.length, 'tables');
-            set({ tables: snap.docs.map(d => ({ id: d.id, ...d.data() })) });
+            set({ tables: filtered });
         }));
 
         // Inventory Listener
@@ -206,6 +280,7 @@ export const useMenuStore = create<MenuState>((set, get) => ({
             const filtered = currentActiveBranchId && currentActiveBranchId !== 'all'
                 ? allItems.filter((item: any) =>
                     item.branchId === currentActiveBranchId ||
+                    item.branchId === 'all' ||
                     (item.branchIds && Array.isArray(item.branchIds) && (item.branchIds.includes(currentActiveBranchId) || item.branchIds.includes('all')))
                 )
                 : allItems;
@@ -242,6 +317,13 @@ export const useMenuStore = create<MenuState>((set, get) => ({
         const newPages = new Set(state._activePages);
         newPages.delete(pageId);
         set({ _activePages: newPages });
+
+        if (newPages.size === 0) {
+            if (state._pollingInterval) {
+                clearInterval(state._pollingInterval);
+                set({ _pollingInterval: null });
+            }
+        }
 
         // Kill listeners only after a long grace period (10 minutes for menu items as they don't change often)
         if (newPages.size === 0 && state._unsubs.length > 0) {

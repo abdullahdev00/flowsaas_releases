@@ -61,7 +61,7 @@ import DealConfigurationModal from '../components/ordertaker/DealConfigurationMo
 export default function OrderTaker() {
     const { searchQuery } = useSearch();
     const { user, deliveryMethodAccess, categoryAccess, permissions, role, name, canAssignStaff, canEditOrder, canUpdateOrderStatus, canAddDiscount, staffRoleAccess, financeAccountAccess, defaultFinanceAccount, requireOnlineVerification, activeBranchId, stationId, allowedStatusUpdates, allowedQuantityReductionStatuses } = useAuth();
-    const { settings: globalSettings, receiptSettings } = useConfig();
+    const { features, settings: globalSettings, receiptSettings } = useConfig();
     const {
         products: storeProducts,
         deals: storeDeals,
@@ -72,8 +72,46 @@ export default function OrderTaker() {
         unsync: unsyncMenu
     } = useMenuStore();
 
-    const { isLocalFirst, localServerIp, isServerOnline } = useLocalServerStore();
+    const { isLocalFirst: storeIsLocalFirst, localServerIp, isServerOnline, isLocalServerEnabled: storeIsLocalServerEnabled, isMongoLocalEnabled: storeIsMongoLocalEnabled, mongoIp } = useLocalServerStore();
+    
+    // Force disable local features if the global feature flag is off
+    const isLocalFirst = features.localServer && storeIsLocalFirst;
+    const isLocalServerEnabled = features.localServer && storeIsLocalServerEnabled;
+    const isMongoLocalEnabled = features.localServer && storeIsMongoLocalEnabled;
 
+    const updateLocalStaffWallet = useCallback(async (staffEmail: string, increment: number, type: string, orderId: string, orderNumber: string, note: string) => {
+        if (!isMongoLocalEnabled || !mongoIp || increment === 0) return;
+        
+        try {
+            const targetIp = (mongoIp === 'localhost' || mongoIp === '127.0.0.1') ? '127.0.0.1' : mongoIp;
+            const baseUrl = `http://${targetIp}:3001`;
+            
+            // 1. Update Balance
+            await fetch(`${baseUrl}/api/admins/${staffEmail}`, {
+                method: 'PATCH',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ walletBalanceIncrement: increment })
+            });
+
+            // 2. Log Transaction
+            await fetch(`${baseUrl}/api/wallet_logs`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    staffId: staffEmail,
+                    type,
+                    amount: increment,
+                    orderId,
+                    orderNumber,
+                    timestamp: new Date().toISOString(),
+                    note,
+                    performedBy: { uid: user?.uid || 'unknown', name: name || user?.displayName || user?.email?.split('@')[0] }
+                })
+            });
+        } catch (err) {
+            console.error('Local wallet update failed:', err);
+        }
+    }, [isMongoLocalEnabled, mongoIp, user, name]);
 
     const [allCustomers, setAllCustomers] = useState<Customer[]>([]);
     const [isCustomerLoading, setIsCustomerLoading] = useState(false);
@@ -299,7 +337,8 @@ export default function OrderTaker() {
             } else {
                 setAssignToMe(false);
             }
-        setPendingStaffAssignment(null);
+        } else {
+            setPendingStaffAssignment(null);
             setAssignToMe(stationConfig.defaultAssignToMe);
         }
 
@@ -632,18 +671,34 @@ export default function OrderTaker() {
             return;
         }
 
-        const q = query(
-            collection(db, 'delivery_partners'),
-            where('scope', '==', activeBranchId)
-        );
+        if (isMongoLocalEnabled && mongoIp) {
+            const fetchLocalPartners = async () => {
+                try {
+                    const targetIp = (mongoIp === 'localhost' || mongoIp === '127.0.0.1') ? '127.0.0.1' : mongoIp;
+                    const response = await fetch(`http://${targetIp}:3001/api/delivery-partners?scope=${activeBranchId}`);
+                    const data = await response.json();
+                    if (data.success) {
+                        setDeliveryPartners(data.data);
+                    }
+                } catch (err) {
+                    console.error('Local partners fetch failed:', err);
+                }
+            };
+            fetchLocalPartners();
+        } else {
+            const q = query(
+                collection(db, 'delivery_partners'),
+                where('scope', '==', activeBranchId)
+            );
 
-        const unsub = onSnapshot(q, (snap) => {
-            const partners = snap.docs.map(d => ({ id: d.id, ...d.data() }));
-            setDeliveryPartners(partners);
-        });
+            const unsub = onSnapshot(q, (snap) => {
+                const partners = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+                setDeliveryPartners(partners);
+            });
 
-        return () => unsub();
-    }, [activeBranchId]);
+            return () => unsub();
+        }
+    }, [activeBranchId, isMongoLocalEnabled, mongoIp]);
 
     // Clear cart when branch changes to prevent cross-branch ordering or "All Branches" data contamination
     useEffect(() => {
@@ -814,9 +869,16 @@ export default function OrderTaker() {
                 // Admin gets the cash
                 const adminSnap = await getDoc(adminRef);
                 if (adminSnap.exists()) {
-                    await updateDoc(adminRef, {
-                        walletBalance: increment(amount)
-                    });
+                    if (!isMongoLocalEnabled) {
+                        await updateDoc(adminRef, {
+                            walletBalance: increment(amount)
+                        });
+                    }
+                    
+                    // LOCAL SYNC
+                    if (isMongoLocalEnabled) {
+                        updateLocalStaffWallet(targetAdminEmail, amount, 'order_collection', orderId, order.orderNumber || orderId, 'Payment settled at Order Taker');
+                    }
                 } else {
                     console.warn(`Admin document for ${targetAdminEmail} not found. Skipping wallet balance update.`);
                 }
@@ -826,9 +888,16 @@ export default function OrderTaker() {
                     const riderRef = doc(db, 'admins', order.riderId.toLowerCase());
                     const riderSnap = await getDoc(riderRef);
                     if (riderSnap.exists()) {
-                        await updateDoc(riderRef, {
-                            walletBalance: increment(-amount)
-                        });
+                        if (!isMongoLocalEnabled) {
+                            await updateDoc(riderRef, {
+                                walletBalance: increment(-amount)
+                            });
+                        }
+                        
+                        // LOCAL SYNC
+                        if (isMongoLocalEnabled) {
+                            updateLocalStaffWallet(order.riderId.toLowerCase(), -amount, 'reversal', orderId, order.orderNumber || orderId, 'Payment settled by Order Taker (Rider Debt Cleared)');
+                        }
                     } else {
                         console.warn(`Rider document for ${order.riderId} not found. Skipping wallet balance adjustment.`);
                     }
@@ -1132,40 +1201,64 @@ export default function OrderTaker() {
         setIsCustomerLoading(true);
         try {
             let res: Customer[] = [];
-            const isNum = /^\+?[\d\s-]+$/.test(q);
-            if (isNum) {
-                let c = q.replace(/[\s-+]/g, ''); if (c.startsWith('92')) c = c.slice(2); if (c.startsWith('0')) c = c.slice(1);
-                const searchValues = ['0' + c, '+92' + c, '92' + c, c];
 
-                const [phoneSnap, whatsappSnap] = await Promise.all([
-                    getDocs(query(collection(db, 'users'), where('phoneNumber', 'in', searchValues), limit(5))),
-                    getDocs(query(collection(db, 'users'), where('whatsappNumber', 'in', searchValues), limit(5)))
-                ]);
-
-                const resultsMap = new Map();
-                phoneSnap.docs.forEach(d => resultsMap.set(d.id, { id: d.id, ...d.data() }));
-                whatsappSnap.docs.forEach(d => resultsMap.set(d.id, { id: d.id, ...d.data() }));
-                res = Array.from(resultsMap.values()) as Customer[];
-            } else {
-                if (q.length < 1) return;
-                const queryLower = q.toLowerCase();
-                const snap = await getDocs(query(collection(db, 'users'), where('searchKeywords', 'array-contains', queryLower), limit(10)));
-                res = snap.docs.map(d => ({ id: d.id, ...d.data() } as Customer));
-
-                if (res.length === 0) {
-                    const cap = q.charAt(0).toUpperCase() + q.slice(1).toLowerCase();
-                    const snapPrefix = await getDocs(query(collection(db, 'users'), where('displayName', '>=', cap), where('displayName', '<=', cap + '\uf8ff'), limit(5)));
-                    res = snapPrefix.docs.map(d => ({ id: d.id, ...d.data() } as Customer));
+            // 2a. MONGODB LOCAL SEARCH
+            if (isMongoLocalEnabled && mongoIp) {
+                try {
+                    const targetIp = (mongoIp === 'localhost' || mongoIp === '127.0.0.1') ? '127.0.0.1' : mongoIp;
+                    const response = await fetch(`http://${targetIp}:3001/api/customers?search=${encodeURIComponent(q)}&limit=10`);
+                    const data = await response.json();
+                    if (data.success && data.data) {
+                        res = data.data.map((c: any) => ({
+                            ...c,
+                            id: c.id || c._id
+                        }));
+                    }
+                } catch (mongoErr) {
+                    console.error('Mongo customer search failed:', mongoErr);
                 }
             }
+
+            // 2b. FIREBASE SEARCH (Fallback or Primary if not Mongo)
+            if (res.length === 0) {
+                const isNum = /^\+?[\d\s-]+$/.test(q);
+                if (isNum) {
+                    let c = q.replace(/[\s-+]/g, ''); if (c.startsWith('92')) c = c.slice(2); if (c.startsWith('0')) c = c.slice(1);
+                    const searchValues = ['0' + c, '+92' + c, '92' + c, c];
+
+                    const [phoneSnap, whatsappSnap] = await Promise.all([
+                        getDocs(query(collection(db, 'users'), where('phoneNumber', 'in', searchValues), limit(5))),
+                        getDocs(query(collection(db, 'users'), where('whatsappNumber', 'in', searchValues), limit(5)))
+                    ]);
+
+                    const resultsMap = new Map();
+                    phoneSnap.docs.forEach(d => resultsMap.set(d.id, { id: d.id, ...d.data() }));
+                    whatsappSnap.docs.forEach(d => resultsMap.set(d.id, { id: d.id, ...d.data() }));
+                    res = Array.from(resultsMap.values()) as Customer[];
+                } else {
+                    if (q.length < 1) return;
+                    const queryLower = q.toLowerCase();
+                    const snap = await getDocs(query(collection(db, 'users'), where('searchKeywords', 'array-contains', queryLower), limit(10)));
+                    res = snap.docs.map(d => ({ id: d.id, ...d.data() } as Customer));
+
+                    if (res.length === 0) {
+                        const cap = q.charAt(0).toUpperCase() + q.slice(1).toLowerCase();
+                        const snapPrefix = await getDocs(query(collection(db, 'users'), where('displayName', '>=', cap), where('displayName', '<=', cap + '\uf8ff'), limit(5)));
+                        res = snapPrefix.docs.map(d => ({ id: d.id, ...d.data() } as Customer));
+                    }
+                }
+            }
+
             setAllCustomers(res);
             setSearchCache(p => ({ ...p, [q]: res }));
             setShowCustomerSearch(true);
+        } catch (error) {
+            console.error('Customer search error:', error);
             addNotification({ title: 'Search Failed', message: 'Failed to search customers. Please check your connection.', type: 'error' });
         } finally {
             setIsCustomerLoading(false);
         }
-    }, [searchCache]);
+    }, [searchCache, addNotification, isMongoLocalEnabled, mongoIp]);
 
     const getCartItemKey = useCallback((i: any) => {
         const base = `${i.id}-${i.selectedVariant?.id || 'base'}-${i.selectedFlavor?.id || 'base'}`;
@@ -1659,12 +1752,31 @@ export default function OrderTaker() {
                 const sId = stationConfig?.stationId || 'POS';
                 const branchIdForLocal = (activeBranchId && activeBranchId !== 'all') ? activeBranchId : 'default';
 
-                // Helper to try fetching from PouchDB Local Server
+                // Helper to try fetching from Local Servers (Mongoose or PouchDB)
                 const tryLocalServer = async () => {
-                    if (isServerOnline && localServerIp) {
+                    // Try Mongoose Mode (Port 3001)
+                    if (isMongoLocalEnabled && mongoIp) {
                         try {
+                            const targetIp = (mongoIp === 'localhost' || mongoIp === '127.0.0.1') ? '127.0.0.1' : mongoIp;
                             const res = await Promise.race([
-                                fetch(`http://${localServerIp}:3001/api/orders/next-number?branchId=${branchIdForLocal}`),
+                                fetch(`http://${targetIp}:3001/api/orders/next-number?branchId=${branchIdForLocal}`),
+                                new Promise<Response>((_, reject) => setTimeout(() => reject(new Error('TIMEOUT')), 4000))
+                            ]);
+                            if (res.ok) {
+                                const data = await res.json();
+                                if (data.success) return String(data.orderNumber);
+                            }
+                        } catch (_err) {
+                            console.warn('Mongoose counter fetch failed:', _err);
+                        }
+                    }
+
+                    // Try Electron/PouchDB Mode (Port 3001)
+                    if (isLocalServerEnabled && localServerIp) {
+                        try {
+                            const targetIp = (localServerIp === 'localhost' || localServerIp === '127.0.0.1') ? '127.0.0.1' : localServerIp;
+                            const res = await Promise.race([
+                                fetch(`http://${targetIp}:3001/api/orders/next-number?branchId=${branchIdForLocal}`),
                                 new Promise<Response>((_, reject) => setTimeout(() => reject(new Error('TIMEOUT')), 4000))
                             ]);
                             if (res.ok) {
@@ -1686,8 +1798,8 @@ export default function OrderTaker() {
                     return `${sId}-${nextVal}`;
                 };
 
-                // Scenario 1: Local First Mode -> Local Server is primary
-                if (isLocalFirst) {
+                // Scenario 1: Local First or Mongo Local Mode -> Local Server is primary
+                if (isLocalFirst || isMongoLocalEnabled) {
                     const localNum = await tryLocalServer();
                     if (localNum) return localNum;
                     
@@ -1781,8 +1893,8 @@ export default function OrderTaker() {
                         selectedFlavor: i.selectedFlavor || null,
                         isReady: finalIsReady,
                         readyQuantity: alreadyReady,
-                        inventoryDeducted: i.inventoryDeducted || false,
-                        deductedQuantity: i.deductedQuantity || oldQty,
+                        inventoryDeducted: (editingOrderId && originalOrder?.inventoryProcessed) ? (i.inventoryDeducted || false) : false,
+                        deductedQuantity: (editingOrderId && originalOrder?.inventoryProcessed) ? (i.deductedQuantity ?? oldQty) : 0,
                         isServed: finalIsServed,
                         servedQuantity: alreadyServed,
                         subItems: i.subItems ? JSON.parse(JSON.stringify(i.subItems)) : null,
@@ -1801,7 +1913,7 @@ export default function OrderTaker() {
                     amount: manualAdjustments.discountAmount,
                     type: manualAdjustments.discountType
                 },
-                paymentStatus: isPaid ? 'paid' : (paymentMethod === 'ledger' ? 'ledger' : (isPartial && partialAmounts.ledger > 0 ? 'partial_ledger' : 'unpaid')),
+                paymentStatus: (tempStatus && ['cancelled', 'refunded', 'void'].includes(tempStatus)) ? 'unpaid' : (isPaid ? 'paid' : (paymentMethod === 'ledger' ? 'ledger' : (isPartial && partialAmounts.ledger > 0 ? 'partial_ledger' : 'unpaid'))),
                 paymentTiming: originalOrder?.paymentTiming || 'after',
                 sessionStartDate: (function() {
                     const globalTs = currentResetTimestamp;
@@ -1835,7 +1947,8 @@ export default function OrderTaker() {
                 isPrinted: !!printSettings.receipt[orderType as keyof typeof printSettings.receipt],
                 isKotPrinted: !!printSettings.kot[orderType as keyof typeof printSettings.kot],
                 deliveryPartnerId: selectedPartner?.id || null,
-                deliveryPartnerName: selectedPartner?.name || null
+                deliveryPartnerName: selectedPartner?.name || null,
+                status: tempStatus || originalOrder?.status || 'pending'
             };
 
             // Staff Assignment (Automatic or Manual)
@@ -1865,14 +1978,16 @@ export default function OrderTaker() {
                 handlePrint(printObj, sR && sK ? 'all' : sR ? 'customer' : 'kot');
             }
 
-            // --- LOCAL FIRST LOGIC INTERCEPTION ---
-            if (isLocalFirst) {
-                // Prepare common local data structure used by both server and browser fallback
+            // --- LOCAL FIRST / MONGO HYBRID LOGIC INTERCEPTION ---
+            if (isLocalFirst || isMongoLocalEnabled) {
+                // Prepare common local data structure
                 const localOrderData = {
                     ...baseOrderData,
+                    businessId: globalSettings?.businessId || activeBranchId,
                     orderNumber: confirmedNumber,
-                    status: editingOrderId && originalOrder ? (tempStatus || originalOrder.status) : (settings?.defaultOrderStatus || (settings?.orderVerification?.staff ? 'verifying' : 'pending')),
-                    source: 'local_pos',
+                    status: editingOrderId && originalOrder ? (tempStatus || originalOrder.status) : (globalSettings?.defaultOrderStatus || (globalSettings?.orderVerification?.staff ? 'verifying' : 'pending')),
+                    source: 'order-taker-pos',
+                    _source: 'mongo_local',
                     processedBy: staff,
                     isProvisional: String(confirmedNumber).includes('-'),
                     sessionStartDate: baseOrderData.sessionStartDate 
@@ -1895,10 +2010,57 @@ export default function OrderTaker() {
                         ]
                         : [{
                             action: 'order_placed',
-                            value: settings?.defaultOrderStatus || (settings?.orderVerification?.staff ? 'verifying' : 'pending'),
+                            value: globalSettings?.defaultOrderStatus || (globalSettings?.orderVerification?.staff ? 'verifying' : 'pending'),
                             at: new Date().toISOString(),
                             user: { uid: staff.uid, name: staff.name, email: user?.email || '', role: role || 'staff' }
                         }]
+                };
+
+
+
+                const tryServerSave = async () => {
+                    // --- Try MongoDB mode first (independent protocol) ---
+                    if (isMongoLocalEnabled && mongoIp) {
+                        try {
+                            const targetIp = (mongoIp === 'localhost' || mongoIp === '127.0.0.1') ? '127.0.0.1' : mongoIp;
+                            console.log(`[Mongo Mode] Attempting save to: http://${targetIp}:3001/api/orders`);
+                            const res = await Promise.race([
+                                fetch(`http://${targetIp}:3001/api/orders`, {
+                                    method: 'POST',
+                                    headers: { 'Content-Type': 'application/json' },
+                                    body: JSON.stringify(localOrderData)
+                                }),
+                                new Promise<Response>((_, reject) => setTimeout(() => reject(new Error('TIMEOUT')), 5000))
+                            ]);
+                            if (res.ok) {
+                                console.log('[Mongo Mode] Save Successful');
+                                return 'mongo';
+                            }
+                            const errData = await res.json().catch(() => ({}));
+                            console.error('[Mongo Mode] Server Error:', errData);
+                        } catch (e) {
+                            console.error('[Mongo Mode] Fetch Failed:', e);
+                        }
+                    }
+
+                    // --- Fallback to Electron/Local Server mode ---
+                    if ((isLocalFirst || isLocalServerEnabled) && isServerOnline && localServerIp) {
+                        try {
+                            const res = await Promise.race([
+                                fetch(`http://${localServerIp}:3001/api/orders`, {
+                                    method: 'POST',
+                                    headers: { 'Content-Type': 'application/json' },
+                                    body: JSON.stringify(localOrderData)
+                                }),
+                                new Promise<Response>((_, reject) => setTimeout(() => reject(new Error('TIMEOUT')), 5000))
+                            ]);
+                            if (res.ok) return 'local';
+                        } catch (e) {
+                            console.error('[Local Server] Save Failed:', e);
+                        }
+                    }
+
+                    return null;
                 };
 
                 const tryBrowserFallback = async () => {
@@ -1909,25 +2071,54 @@ export default function OrderTaker() {
                             storedAt: new Date().toISOString()
                         };
                         await BrowserDataService.saveOrder(browserOrderData);
-                        addNotification({
-                            title: "Saved in Browser",
-                            message: `Server unreachable. Order #${confirmedNumber} saved in browser storage.`,
-                            type: 'warning',
-                            persistent: false
-                        });
                         return true;
                     } catch (fallbackErr) {
-                        addNotification({ title: 'Storage Failure', message: 'Critical: Could not save order to browser storage fallback.', type: 'error', persistent: false });
                         return false;
                     }
                 };
 
                 // --- OPTIMISTIC LOCAL SAVING ---
-                // We always save to local browser storage first for instant feedback
-                const savedInBrowser = await tryBrowserFallback();
+                const serverSaveResult = await tryServerSave();
+                let saved: boolean = !!serverSaveResult;
+                let usedFallback = false;
+                // Track which IP was used for inventory processing
+                const rawIp = serverSaveResult === 'mongo' ? mongoIp : (serverSaveResult === 'local' ? localServerIp : null);
+                const savedViaIp = (rawIp === 'localhost' || rawIp === '127.0.0.1') ? '127.0.0.1' : rawIp;
+
+                if (!saved) {
+                    saved = await tryBrowserFallback();
+                    usedFallback = true;
+                }
                 
-                if (savedInBrowser) {
-                    // UI Reset & Clean-up happens IMMEDIATELY
+                if (saved) {
+                    // --- NEW: Process Inventory locally (Background/Non-blocking) ---
+                    if (savedViaIp && !usedFallback) {
+                        const runInventoryProcess = async () => {
+                            try {
+                                const invPort = serverSaveResult === 'mongo' ? 3001 : 3001;
+                                
+                                // 1. If editing, revert old order items first
+                                if (editingOrderId && originalOrder) {
+                                    await fetch(`http://${savedViaIp}:${invPort}/api/inventory/revert-order`, {
+                                        method: 'POST',
+                                        headers: { 'Content-Type': 'application/json' },
+                                        body: JSON.stringify({ order: originalOrder })
+                                    });
+                                }
+
+                                // 2. Process new order items (Server checks if terminal status)
+                                await fetch(`http://${savedViaIp}:${invPort}/api/inventory/process-order`, {
+                                    method: 'POST',
+                                    headers: { 'Content-Type': 'application/json' },
+                                    body: JSON.stringify({ order: localOrderData })
+                                });
+                            } catch (invErr) {
+                                console.error(`[${serverSaveResult}] Inventory Sync Failed:`, invErr);
+                            }
+                        };
+                        runInventoryProcess(); // Execute without await
+                    }
+                    // UI Reset & Clean-up
                     setCart([]); setOrderSuccess(true); setTimeout(() => setOrderSuccess(false), 2000);
                     setEditingOrderId(null); setOriginalOrder(null); setTableNumber('');
                     setTempStatus(null);
@@ -1942,16 +2133,17 @@ export default function OrderTaker() {
                     clearManualAdjustments();
                     setDeductInfo(null);
 
-                    
-                    // Otherwise, we continue to background sync to Cloud/Server
                     addNotification({
-                        title: "Order Processed",
-                        message: `Order #${confirmedNumber} saved locally. Syncing to cloud in background...`,
-                        type: 'info'
+                        title: usedFallback ? "Saved in Browser" : (isMongoLocalEnabled && !isLocalFirst ? "Mongo Hybrid: Processed" : "Order Processed"),
+                        message: usedFallback 
+                            ? `Server unreachable. Order #${confirmedNumber} saved in browser storage.` 
+                            : (isMongoLocalEnabled && !isLocalFirst 
+                                ? `Order #${confirmedNumber} processed via local MongoDB (Hybrid Mode).`
+                                : `Order #${confirmedNumber} saved to local server.`),
+                        type: usedFallback ? 'warning' : 'success'
                     });
                 } else {
-                    // If even local storage fails, we have a major problem
-                    throw new Error("Critical: Browser storage failed.");
+                    throw new Error("Critical: Local storage failed.");
                 }
             }
             // --- END OPTIMISTIC LOCAL SAVING ---
@@ -1960,9 +2152,10 @@ export default function OrderTaker() {
             const oldUid = originalOrder?.uid;
             const newUid = baseOrderData.uid;
 
-            // Definition of Ledger Liability: Method is ledger AND Status is NOT paid
-            const wasLedgerLiability = originalOrder?.paymentMethod === 'ledger' && originalOrder?.paymentStatus !== 'paid';
-            const isNowLedgerLiability = baseOrderData.paymentMethod === 'ledger' && baseOrderData.paymentStatus !== 'paid';
+            // Definition of Ledger Liability: Method is ledger AND Status is NOT paid AND Status is NOT terminal
+            const TERMINAL_STATUSES = ['cancelled', 'refunded', 'void'];
+            const wasLedgerLiability = originalOrder?.paymentMethod === 'ledger' && originalOrder?.paymentStatus !== 'paid' && !TERMINAL_STATUSES.includes(originalOrder?.status || '');
+            const isNowLedgerLiability = baseOrderData.paymentMethod === 'ledger' && baseOrderData.paymentStatus !== 'paid' && !TERMINAL_STATUSES.includes(baseOrderData.status);
 
             if (oldUid === newUid) {
                 // Case 1: Same Customer
@@ -2021,23 +2214,30 @@ export default function OrderTaker() {
                 const newWalletAmount = isNowCashPaid ? baseOrderData.total : (isNowCashSplits ? partialAmounts.cash : 0);
                 const walletDiff = Number(newWalletAmount) - Number(oldWalletAmount);
 
-                if (walletDiff !== 0) {
+                if (walletDiff !== 0 && !deductInfo?.shouldDeduct && !deductInfo?.isRestore) {
                     const targetEmail = user.email.toLowerCase();
-                    updateDoc(doc(db, 'admins', targetEmail), {
-                        walletBalance: increment(walletDiff)
-                    }).catch(() => addNotification({ title: 'Wallet Sync Failed', message: 'Failed to update staff wallet balance.', type: 'error' }));
+                    if (!isMongoLocalEnabled) {
+                        updateDoc(doc(db, 'admins', targetEmail), {
+                            walletBalance: increment(walletDiff)
+                        }).catch(() => addNotification({ title: 'Wallet Sync Failed', message: 'Failed to update staff wallet balance.', type: 'error' }));
 
-                    // LOG WALLET UPDATE
-                    addDoc(collection(db, 'wallet_logs'), {
-                        staffId: targetEmail,
-                        type: walletDiff > 0 ? 'order_collection' : 'reversal',
-                        amount: walletDiff,
-                        orderId: finalId,
-                        orderNumber: confirmedNumber,
-                        timestamp: serverTimestamp(),
-                        note: walletDiff > 0 ? `Payment received for order #${confirmedNumber}` : `Reversal of order #${confirmedNumber}`,
-                        performedBy: { uid: staff.uid, name: staff.name }
-                    }).catch(() => addNotification({ title: 'Log Error', message: 'Failed to create wallet transaction log.', type: 'warning' }));
+                        // LOG WALLET UPDATE
+                        addDoc(collection(db, 'wallet_logs'), {
+                            staffId: targetEmail,
+                            type: walletDiff > 0 ? 'order_collection' : 'reversal',
+                            amount: walletDiff,
+                            orderId: finalId,
+                            orderNumber: confirmedNumber,
+                            timestamp: serverTimestamp(),
+                            note: walletDiff > 0 ? `Payment received for order #${confirmedNumber}` : `Reversal of order #${confirmedNumber}`,
+                            performedBy: { uid: staff.uid, name: staff.name }
+                        }).catch(() => addNotification({ title: 'Log Error', message: 'Failed to create wallet transaction log.', type: 'warning' }));
+                    }
+
+                    // LOCAL SYNC
+                    if (isMongoLocalEnabled) {
+                        updateLocalStaffWallet(targetEmail, walletDiff, walletDiff > 0 ? 'order_collection' : 'reversal', finalId, confirmedNumber, walletDiff > 0 ? `Payment received for order #${confirmedNumber}` : `Reversal of order #${confirmedNumber}`);
+                    }
                 }
             }
 
@@ -2050,22 +2250,29 @@ export default function OrderTaker() {
 
                 try {
                     // Update original payer's wallet balance
-                    const staffRef = doc(db, 'admins', targetEmail);
-                    updateDoc(staffRef, {
-                        walletBalance: increment(isRestore ? amount : -amount)
-                    }).catch(() => addNotification({ title: 'Transaction Failed', message: 'Failed to update staff wallet during reversal.', type: 'error' }));
+                    if (!isMongoLocalEnabled) {
+                        const staffRef = doc(db, 'admins', targetEmail);
+                        updateDoc(staffRef, {
+                            walletBalance: increment(isRestore ? amount : -amount)
+                        }).catch(() => addNotification({ title: 'Transaction Failed', message: 'Failed to update staff wallet during reversal.', type: 'error' }));
 
-                    // Log the transaction
-                    addDoc(collection(db, 'wallet_logs'), {
-                        staffId: targetEmail,
-                        type: isRestore ? 'order_collection' : 'reversal',
-                        amount: isRestore ? amount : -amount,
-                        orderId: finalId,
-                        orderNumber: confirmedNumber,
-                        timestamp: serverTimestamp(),
-                        note: isRestore ? `Refund added back for restored order #${confirmedNumber}` : `Deduction for ${tempStatus || 'updated'} order #${confirmedNumber}`,
-                        performedBy: { uid: staff.uid || 'unknown', name: staff.name || 'Admin' }
-                    }).catch(() => addNotification({ title: 'Log Error', message: 'Failed to create wallet transaction log.', type: 'warning' }));
+                        // Log the transaction
+                        addDoc(collection(db, 'wallet_logs'), {
+                            staffId: targetEmail,
+                            type: isRestore ? 'order_collection' : 'reversal',
+                            amount: isRestore ? amount : -amount,
+                            orderId: finalId,
+                            orderNumber: confirmedNumber,
+                            timestamp: serverTimestamp(),
+                            note: isRestore ? `Refund added back for restored order #${confirmedNumber}` : `Deduction for ${tempStatus || 'updated'} order #${confirmedNumber}`,
+                            performedBy: { uid: staff.uid || 'unknown', name: staff.name || 'Admin' }
+                        }).catch(() => addNotification({ title: 'Log Error', message: 'Failed to create wallet transaction log.', type: 'warning' }));
+                    }
+
+                    // LOCAL SYNC
+                    if (isMongoLocalEnabled) {
+                        updateLocalStaffWallet(targetEmail, isRestore ? amount : -amount, isRestore ? 'order_collection' : 'reversal', finalId, confirmedNumber, isRestore ? `Refund added back for restored order #${confirmedNumber}` : `Deduction for ${tempStatus || 'updated'} order #${confirmedNumber}`);
+                    }
 
                     walletTimelineEntry = {
                         action: 'wallet_action',
@@ -2101,6 +2308,7 @@ export default function OrderTaker() {
 
             // Save to DB in background
             const saveToDb = async () => {
+                if (isLocalFirst || isMongoLocalEnabled) return; // Node server handles sync in local/hybrid mode
                 try {
                     const orderRef = doc(db, 'orders', finalId);
                     const orderSnapshot = orderRef;
@@ -2516,6 +2724,7 @@ export default function OrderTaker() {
                     },
                     deductFromWallet: cashAmount > 0,
                     orderTotal: cashAmount,
+                    onlineAmount: 0, // No online reversal on restore usually
                     isRestore: true
                 });
             } else {

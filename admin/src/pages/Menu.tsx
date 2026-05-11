@@ -19,6 +19,8 @@ import ConfirmationModal from '../components/ui/ConfirmationModal';
 import StockDetailModal from '../components/menu/StockDetailModal';
 import MenuAnalyticsView from '../components/menu/MenuAnalyticsView';
 import { useMenuStore } from '../store/useMenuStore';
+import { useLocalServerStore } from '../store/useLocalServerStore';
+import axios from 'axios';
 
 interface MenuItem {
     id: string;
@@ -156,28 +158,94 @@ export default function Menu() {
 
     const processConfirm = async () => {
         setIsActionLoading(true);
+        const { isMongoLocalEnabled, mongoIp } = useLocalServerStore.getState();
+
         try {
-            if (confirmModal.type === 'delete') {
-                await deleteDoc(doc(db, 'products', confirmModal.itemId));
-            } else if (confirmModal.type === 'toggle') {
-                await updateDoc(doc(db, 'products', confirmModal.itemId), {
-                    isAvailable: !confirmModal.currentStatus
-                });
-            } else if (confirmModal.type === 'deleteCategory') {
-                const categoryId = confirmModal.itemId;
-                const batchSize = 100;
-                const affectedProducts = menuItems.filter(p => p.category === categoryId);
+            let savedLocally = false;
 
-                await deleteDoc(doc(db, 'categories', categoryId));
+            if (isMongoLocalEnabled && (confirmModal.type === 'delete' || confirmModal.type === 'toggle' || confirmModal.type === 'deleteCategory')) {
+                try {
+                    if (confirmModal.type === 'delete') {
+                        const resp = await axios.delete(`http://${mongoIp}:3001/api/products/${confirmModal.itemId}`, {
+                            timeout: 3000
+                        });
+                        if (resp.data.success) {
+                            savedLocally = true;
+                            // Optimistic UI Update: Remove item from store immediately
+                            const { products } = useMenuStore.getState();
+                            useMenuStore.setState({ 
+                                products: products.filter(p => p.id !== confirmModal.itemId) 
+                            });
+                        }
+                    } else if (confirmModal.type === 'toggle') {
+                        // For toggle, we use PUT as local server expects product data
+                        const resp = await axios.put(`http://${mongoIp}:3001/api/products/${confirmModal.itemId}`, {
+                            isAvailable: !confirmModal.currentStatus,
+                            updatedAt: new Date().toISOString()
+                        }, { timeout: 3000 });
+                        if (resp.data.success) {
+                            savedLocally = true;
+                            // Optimistic UI Update: Toggle status in store immediately
+                            const { products } = useMenuStore.getState();
+                            useMenuStore.setState({ 
+                                products: products.map(p => p.id === confirmModal.itemId ? { ...p, isAvailable: !confirmModal.currentStatus } : p) 
+                            });
+                        }
+                    } else if (confirmModal.type === 'deleteCategory') {
+                        const categoryId = confirmModal.itemId;
+                        const affectedProducts = menuItems.filter(p => p.category === categoryId);
 
-                for (let i = 0; i < affectedProducts.length; i += batchSize) {
-                    const chunk = affectedProducts.slice(i, i + batchSize);
-                    await Promise.all(chunk.map(p =>
-                        updateDoc(doc(db, 'products', p.id), { category: 'uncategorized' })
-                    ));
+                        // Delete category locally
+                        const resp = await axios.delete(`http://${mongoIp}:3001/api/categories/${categoryId}`, { timeout: 3000 });
+                        
+                        if (resp.data.success) {
+                            // Update affected products locally to 'uncategorized'
+                            await Promise.all(affectedProducts.map(p => 
+                                axios.put(`http://${mongoIp}:3001/api/products/${p.id}`, { 
+                                    category: 'uncategorized',
+                                    updatedAt: new Date().toISOString()
+                                }, { timeout: 3000 })
+                            ));
+                            savedLocally = true;
+                            
+                            // Optimistic UI Update: Update store immediately
+                            const { products, categories } = useMenuStore.getState();
+                            useMenuStore.setState({ 
+                                categories: categories.filter(c => c.id !== categoryId),
+                                products: products.map(p => p.category === categoryId ? { ...p, category: 'uncategorized' } : p)
+                            });
+
+                            if (selectedCategory === categoryId) setSelectedCategory('all');
+                        }
+                    }
+                } catch (err) {
+                    console.error("Local product action failed, falling back to Firebase:", err);
                 }
+            }
 
-                if (selectedCategory === categoryId) setSelectedCategory('all');
+            if (!savedLocally) {
+                if (confirmModal.type === 'delete') {
+                    await deleteDoc(doc(db, 'products', confirmModal.itemId));
+                } else if (confirmModal.type === 'toggle') {
+                    await updateDoc(doc(db, 'products', confirmModal.itemId), {
+                        isAvailable: !confirmModal.currentStatus
+                    });
+                } else if (confirmModal.type === 'deleteCategory') {
+                    const categoryId = confirmModal.itemId;
+                    const batchSize = 100;
+                    const affectedProducts = menuItems.filter(p => p.category === categoryId);
+
+                    await deleteDoc(doc(db, 'categories', categoryId));
+
+                    for (let i = 0; i < affectedProducts.length; i += batchSize) {
+                        const chunk = affectedProducts.slice(i, i + batchSize);
+                        await Promise.all(chunk.map(p =>
+                            updateDoc(doc(db, 'products', p.id), { category: 'uncategorized' })
+                        ));
+                    }
+
+                    if (selectedCategory === categoryId) setSelectedCategory('all');
+                }
             }
             setConfirmModal(prev => ({ ...prev, isOpen: false }));
         } catch (err) {

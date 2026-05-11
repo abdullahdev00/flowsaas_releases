@@ -3,8 +3,9 @@ import { db } from '../firebase';
 import { useAuth } from '../context/AuthContext';
 import { useSearch } from '../context/SearchContext';
 
-import { addDoc, updateDoc, doc, deleteDoc, serverTimestamp, collection, onSnapshot, query, where, Timestamp } from 'firebase/firestore';
+import { addDoc, updateDoc, doc, deleteDoc, serverTimestamp, collection, onSnapshot, query, where, Timestamp, getDocs } from 'firebase/firestore';
 import { useNotificationStore } from '../store/useNotificationStore';
+import { useLocalServerStore } from '../store/useLocalServerStore';
 import {
     Plus,
     Trash2,
@@ -84,6 +85,15 @@ export default function DeliveryPartners() {
 
     // The scope is directly from the header's active branch
     const scopeKey = activeBranchId || 'global';
+    const { isMongoLocalEnabled, mongoIp } = useLocalServerStore();
+
+    // Smart IP resolution for Mongo mode
+    const getTargetIp = () => {
+        if (!mongoIp) return '127.0.0.1';
+        const host = window.location.hostname;
+        const isLocal = host === 'localhost' || host === '127.0.0.1' || host === '::1';
+        return isLocal ? '127.0.0.1' : mongoIp;
+    };
 
     // Filter partners by header search bar
     const filteredPartners = searchQuery.trim()
@@ -93,6 +103,35 @@ export default function DeliveryPartners() {
     // ─── Load cache → then Firestore query for this branch only ──
     useEffect(() => {
         setLoading(true);
+
+        const fetchLocalPartners = async () => {
+            try {
+                const ip = getTargetIp();
+                const res = await fetch(`http://${ip}:3001/api/delivery-partners?scope=${scopeKey}`);
+                if (!res.ok) throw new Error('Local server offline');
+                const { data } = await res.json();
+                
+                // Normalize for UI
+                const normalized = data.map((p: any) => ({
+                    ...p,
+                    isActive: p.isActive !== false,
+                    createdAt: p.createdAt ? Timestamp.fromDate(new Date(p.createdAt)) : null,
+                    updatedAt: p.updatedAt ? Timestamp.fromDate(new Date(p.updatedAt)) : null
+                }));
+                
+                setPartners(normalized);
+                setLoading(false);
+                localStorage.setItem(getCacheKey(scopeKey), serializePartners(normalized));
+            } catch (err) {
+                console.error("Local fetch error:", err);
+                setLoading(false);
+            }
+        };
+
+        if (isMongoLocalEnabled) {
+            fetchLocalPartners();
+            return;
+        }
 
         // Load from cache immediately
         const cached = localStorage.getItem(getCacheKey(scopeKey));
@@ -141,7 +180,7 @@ export default function DeliveryPartners() {
         );
 
         return () => unsub();
-    }, [scopeKey]);
+    }, [scopeKey, isMongoLocalEnabled, mongoIp]);
 
     // Auto-focus edit input removed, handled by modal
 
@@ -161,13 +200,38 @@ export default function DeliveryPartners() {
 
         setSaving(true);
         try {
-            await addDoc(collection(db, 'delivery_partners'), {
-                name: val,
-                scope: scopeKey,
-                isActive: true,
-                createdAt: serverTimestamp(),
-                updatedAt: serverTimestamp()
-            });
+            if (isMongoLocalEnabled) {
+                const ip = getTargetIp();
+                const res = await fetch(`http://${ip}:3001/api/delivery-partners`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        name: val,
+                        scope: scopeKey,
+                        isActive: true
+                    })
+                });
+                if (!res.ok) throw new Error('Local server failed to save');
+                
+                // Refresh local list
+                const { data } = await res.json();
+                const newPartner = {
+                    ...data,
+                    isActive: true,
+                    createdAt: Timestamp.now(),
+                    updatedAt: Timestamp.now()
+                };
+                setPartners(prev => [...prev, newPartner]);
+            } else {
+                await addDoc(collection(db, 'delivery_partners'), {
+                    name: val,
+                    scope: scopeKey,
+                    isActive: true,
+                    createdAt: serverTimestamp(),
+                    updatedAt: serverTimestamp()
+                });
+            }
+
             setIsAddModalOpen(false);
             useNotificationStore.getState().addNotification({
                 type: 'success',
@@ -199,10 +263,27 @@ export default function DeliveryPartners() {
         if (!toggleTarget) return;
         setSaving(true);
         try {
-            await updateDoc(doc(db, 'delivery_partners', toggleTarget.id), {
-                isActive: !toggleTarget.isActive,
-                updatedAt: serverTimestamp()
-            });
+            if (isMongoLocalEnabled) {
+                const ip = getTargetIp();
+                const res = await fetch(`http://${ip}:3001/api/delivery-partners/${toggleTarget.id}`, {
+                    method: 'PATCH',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        isActive: !toggleTarget.isActive
+                    })
+                });
+                if (!res.ok) throw new Error('Local server failed to update');
+                
+                setPartners(prev => prev.map(p => 
+                    p.id === toggleTarget.id ? { ...p, isActive: !p.isActive, updatedAt: Timestamp.now() } : p
+                ));
+            } else {
+                await updateDoc(doc(db, 'delivery_partners', toggleTarget.id), {
+                    isActive: !toggleTarget.isActive,
+                    updatedAt: serverTimestamp()
+                });
+            }
+            
             useNotificationStore.getState().addNotification({
                 type: 'success',
                 title: 'Status Updated',
@@ -238,10 +319,26 @@ export default function DeliveryPartners() {
 
         setSaving(true);
         try {
-            await updateDoc(doc(db, 'delivery_partners', editingId), {
-                name: val,
-                updatedAt: serverTimestamp()
-            });
+            if (isMongoLocalEnabled) {
+                const ip = getTargetIp();
+                const res = await fetch(`http://${ip}:3001/api/delivery-partners/${editingId}`, {
+                    method: 'PATCH',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        name: val
+                    })
+                });
+                if (!res.ok) throw new Error('Local server failed to rename');
+                
+                setPartners(prev => prev.map(p => 
+                    p.id === editingId ? { ...p, name: val, updatedAt: Timestamp.now() } : p
+                ));
+            } else {
+                await updateDoc(doc(db, 'delivery_partners', editingId), {
+                    name: val,
+                    updatedAt: serverTimestamp()
+                });
+            }
 
             useNotificationStore.getState().addNotification({
                 type: 'success',
@@ -264,7 +361,18 @@ export default function DeliveryPartners() {
         if (!deleteTarget) return;
         setSaving(true);
         try {
-            await deleteDoc(doc(db, 'delivery_partners', deleteTarget.id));
+            if (isMongoLocalEnabled) {
+                const ip = getTargetIp();
+                const res = await fetch(`http://${ip}:3001/api/delivery-partners/${deleteTarget.id}`, {
+                    method: 'DELETE'
+                });
+                if (!res.ok) throw new Error('Local server failed to delete');
+                
+                setPartners(prev => prev.filter(p => p.id !== deleteTarget.id));
+            } else {
+                await deleteDoc(doc(db, 'delivery_partners', deleteTarget.id));
+            }
+
             useNotificationStore.getState().addNotification({
                 type: 'success',
                 title: 'Partner Removed',
@@ -302,13 +410,54 @@ export default function DeliveryPartners() {
                         Marketplace Integrations
                     </p>
                 </div>
-                <button
-                    onClick={() => setIsAddModalOpen(true)}
-                    className="w-full md:w-auto px-6 py-3 bg-primary text-black rounded-full font-black uppercase tracking-widest hover:scale-105 active:scale-95 transition-all shadow-lg shadow-primary/20 flex items-center justify-center gap-2 cursor-pointer text-xs md:text-sm shrink-0"
-                >
-                    <Plus size={18} />
-                    Add Partner
-                </button>
+                <div className="flex items-center gap-2 w-full md:w-auto">
+                    {isMongoLocalEnabled && (
+                        <button
+                            onClick={async () => {
+                                if (!window.confirm("Pull delivery partners from cloud to local?")) return;
+                                setSaving(true);
+                                try {
+                                    const q = query(collection(db, 'delivery_partners'));
+                                    const snap = await getDocs(q);
+                                    const cloudPartners = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+                                    
+                                    const ip = getTargetIp();
+                                    const res = await fetch(`http://${ip}:3001/api/sync/delivery-partners`, {
+                                        method: 'POST',
+                                        headers: { 'Content-Type': 'application/json' },
+                                        body: JSON.stringify({ partners: cloudPartners })
+                                    });
+                                    if (!res.ok) throw new Error('Sync failed');
+                                    
+                                    useNotificationStore.getState().addNotification({
+                                        type: 'success',
+                                        title: 'Sync Success',
+                                        message: 'Local database updated.'
+                                    });
+                                    window.location.reload();
+                                } catch (err: any) {
+                                    useNotificationStore.getState().addNotification({
+                                        type: 'error',
+                                        title: 'Sync Failed',
+                                        message: err.message
+                                    });
+                                } finally {
+                                    setSaving(false);
+                                }
+                            }}
+                            className="px-4 py-3 bg-surface-light border border-border-subtle rounded-full text-text-muted text-[10px] font-black uppercase tracking-widest hover:text-primary transition-all cursor-pointer"
+                        >
+                            Sync Local
+                        </button>
+                    )}
+                    <button
+                        onClick={() => setIsAddModalOpen(true)}
+                        className="flex-1 md:flex-none px-6 py-3 bg-primary text-black rounded-full font-black uppercase tracking-widest hover:scale-105 active:scale-95 transition-all shadow-lg shadow-primary/20 flex items-center justify-center gap-2 cursor-pointer text-xs md:text-sm shrink-0"
+                    >
+                        <Plus size={18} />
+                        Add Partner
+                    </button>
+                </div>
             </div>
 
             {/* Partners Grid */}

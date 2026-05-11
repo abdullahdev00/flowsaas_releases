@@ -5,6 +5,8 @@ import { X, Image, List, Plus, CheckCircle2, XCircle, Trash2, ShieldCheck, Zap, 
 import { uploadToFirebase } from '../../utils/firebaseStorage';
 import { useAuth } from '../../context/AuthContext';
 import { useMenuStore } from '../../store/useMenuStore';
+import { useLocalServerStore } from '../../store/useLocalServerStore';
+import axios from 'axios';
 
 interface Variant {
     id: string;
@@ -216,7 +218,7 @@ export default function MenuModal({ onClose, editingItem, categories, menuItems 
             const cleanData = (data: any): any => {
                 if (data === null || data === undefined) return undefined;
                 if (typeof data !== 'object' || data instanceof Date) return (typeof data === 'number' && isNaN(data)) ? undefined : data;
-                
+
                 if (Array.isArray(data)) {
                     return data.map(v => cleanData(v)).filter(v => v !== undefined);
                 }
@@ -232,7 +234,7 @@ export default function MenuModal({ onClose, editingItem, categories, menuItems 
             };
 
             const dataToSave = { ...formData };
-            
+
             // Handle global visibility first to satisfy validation
             if (formData.showOnAllBranches) {
                 dataToSave.branchIds = ['all'];
@@ -290,13 +292,56 @@ export default function MenuModal({ onClose, editingItem, categories, menuItems 
                 updatedAt: serverTimestamp(),
             };
 
-            if (editingItem) {
-                await updateDoc(doc(db, 'products', editingItem.id), itemData);
-            } else {
-                await addDoc(collection(db, 'products'), {
-                    ...itemData,
-                    createdAt: serverTimestamp(),
-                });
+            const { isMongoLocalEnabled, mongoIp } = useLocalServerStore.getState();
+            let savedLocally = false;
+
+            if (isMongoLocalEnabled) {
+                try {
+                    // For local server, we use standard Date instead of Firestore serverTimestamp
+                    const localData = {
+                        ...cleanData(dataToSave),
+                        id: editingItem?.id, // ID is critical for upsert in local mongo
+                        name: dataToSave.title, // Schema expects 'name'
+                        updatedAt: new Date().toISOString()
+                    };
+
+                    const response = await axios.post(`http://${mongoIp}:3001/api/products`, localData, {
+                        timeout: 3000 // Quick timeout to fallback fast if server is unreachable
+                    });
+
+                    if (response.data.success) {
+                        savedLocally = true;
+                        console.log("✅ Product saved to local MongoDB");
+
+                        // Optimistic UI Update: Update store immediately
+                        const { products } = useMenuStore.getState();
+                        const savedProduct = response.data.data;
+                        
+                        if (editingItem) {
+                            useMenuStore.setState({ 
+                                products: products.map(p => p.id === savedProduct.id ? { ...p, ...savedProduct } : p) 
+                            });
+                        } else {
+                            useMenuStore.setState({ 
+                                products: [...products, savedProduct].sort((a, b) => (a.order || 0) - (b.order || 0)) 
+                            });
+                        }
+                    }
+                } catch (err) {
+                    console.error("⚠️ Failed to save to local MongoDB, falling back to Firebase:", err);
+                }
+            }
+
+            if (!savedLocally) {
+                if (editingItem) {
+                    await updateDoc(doc(db, 'products', editingItem.id), itemData);
+                } else {
+                    await addDoc(collection(db, 'products'), {
+                        ...itemData,
+                        createdAt: serverTimestamp(),
+                    });
+                }
+                console.log("✅ Product saved to Firebase Firestore");
             }
 
             onClose();
@@ -428,160 +473,160 @@ export default function MenuModal({ onClose, editingItem, categories, menuItems 
                             </div>
 
                             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
-                            {!formData.isCustomizable && (
-                                <>
-                                    <div className="space-y-2">
-                                        <div className="flex justify-between items-center">
-                                            <label className="text-[10px] font-bold text-text-muted uppercase tracking-widest ml-1">Base Price</label>
-                                            {formData.price > 0 && formData.costPrice > 0 && (
-                                                <span className={`text-[8px] font-black uppercase ${(formData.price - formData.costPrice) >= 0 ? 'text-green-500' : 'text-red-500'} `}>
-                                                    Profit: {(formData.price - formData.costPrice).toFixed(0)}
-                                                </span>
-                                            )}
-                                        </div>
-                                        <input
-                                            required
-                                            type="number"
-                                            step="0.01"
-                                            className="w-full bg-surface-lighter border border-border-subtle rounded-xl py-2.5 sm:py-3 px-4 text-text-main text-sm focus:ring-1 focus:ring-primary outline-none placeholder:text-text-muted/50 font-mono"
-                                            value={formData.price || ''}
-                                            onChange={e => {
-                                                const val = e.target.value;
-                                                setFormData({ ...formData, price: val === '' ? 0 : parseFloat(val) });
-                                            }}
-                                        />
-                                    </div>
-                                    <div className="space-y-2">
-                                        <label className="text-[10px] font-bold text-text-muted uppercase tracking-widest ml-1">Cost Price</label>
-                                        <input
-                                            type="number"
-                                            step="0.01"
-                                            className="w-full bg-surface-lighter border border-border-subtle rounded-xl py-2.5 sm:py-3 px-4 text-text-main text-sm focus:ring-1 focus:ring-primary outline-none placeholder:text-text-muted/50 font-mono"
-                                            value={formData.costPrice || ''}
-                                            onChange={e => {
-                                                const val = e.target.value;
-                                                setFormData({ ...formData, costPrice: val === '' ? 0 : parseFloat(val) });
-                                            }}
-                                        />
-                                    </div>
-                                </>
-                            )}
-                            
-                            {/* Platform Pricing Overrides */}
-                            {deliveryPartners.length > 0 && !formData.isCustomizable && (
-                                <div className="col-span-1 sm:col-span-2 space-y-4 bg-surface-lighter/50 p-5 rounded-3xl border border-border-subtle group/overrides animate-in fade-in slide-in-from-top-4 duration-500">
-                                    <div className="flex items-center justify-between">
-                                        <div className="flex flex-col gap-1">
-                                            <h4 className="text-[10px] font-black text-text-main uppercase tracking-widest leading-none flex items-center gap-2">
-                                                <Zap className="size-3.5 text-primary" />
-                                                Platform Prices (e.g. Foodpanda)
-                                            </h4>
-                                            <p className="text-[8px] text-text-muted font-bold uppercase tracking-widest italic opacity-60 ml-5">Items will use base price unless overridden below</p>
-                                        </div>
-                                    </div>
-                                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pl-5 border-l-2 border-border-subtle/50 group-hover/overrides:border-primary/30 transition-colors">
-                                        {deliveryPartners.map(partner => (
-                                            <div key={partner.id} className="flex items-center gap-2">
-                                                <div className="flex-1 space-y-1">
-                                                    <label className="text-[9px] font-bold text-text-muted uppercase tracking-wider pl-1">{partner.name} Price</label>
-                                                    <input
-                                                        type="number"
-                                                        className="w-full bg-surface border border-border-subtle rounded-lg py-2 px-3 text-text-main text-xs focus:ring-1 focus:ring-primary outline-none placeholder:text-text-muted/30 font-mono"
-                                                        placeholder={`Base: ${formData.price}`}
-                                                        value={formData.platformPrices?.[partner.name] ?? ''}
-                                                        onChange={e => {
-                                                            const val = e.target.value;
-                                                            setFormData(prev => ({
-                                                                ...prev,
-                                                                platformPrices: {
-                                                                    ...(prev.platformPrices || {}),
-                                                                    [partner.name]: val === '' ? undefined : parseFloat(val)
-                                                                } as Record<string, number>
-                                                            }));
-                                                        }}
-                                                    />
-                                                </div>
+                                {!formData.isCustomizable && (
+                                    <>
+                                        <div className="space-y-2">
+                                            <div className="flex justify-between items-center">
+                                                <label className="text-[10px] font-bold text-text-muted uppercase tracking-widest ml-1">Base Price</label>
+                                                {formData.price > 0 && formData.costPrice > 0 && (
+                                                    <span className={`text-[8px] font-black uppercase ${(formData.price - formData.costPrice) >= 0 ? 'text-green-500' : 'text-red-500'} `}>
+                                                        Profit: {(formData.price - formData.costPrice).toFixed(0)}
+                                                    </span>
+                                                )}
                                             </div>
-                                        ))}
-                                    </div>
-                                </div>
-                            )}
-
-                            {/* Branch Pricing Overrides */}
-                            {((formData.branchIds.length > ((formData.branchIds.includes('all') || formData.showOnAllBranches) ? 0 : 1)) || formData.showOnAllBranches) && !formData.isCustomizable && (
-                                <div className="col-span-1 sm:col-span-2 space-y-4 bg-surface-lighter/50 p-5 rounded-3xl border border-border-subtle group/overrides animate-in fade-in slide-in-from-top-4 duration-500">
-                                    <div className="flex items-center justify-between">
-                                        <div className="flex flex-col gap-1">
-                                            <h4 className="text-[10px] font-black text-text-main uppercase tracking-widest leading-none flex items-center gap-2">
-                                                <Zap className="size-3.5 text-primary" />
-                                                Location Based Price Adjustments
-                                            </h4>
-                                            <p className="text-[8px] text-text-muted font-bold uppercase tracking-widest italic opacity-60 ml-5">Items will use fallback price unless overridden below</p>
+                                            <input
+                                                required
+                                                type="number"
+                                                step="0.01"
+                                                className="w-full bg-surface-lighter border border-border-subtle rounded-xl py-2.5 sm:py-3 px-4 text-text-main text-sm focus:ring-1 focus:ring-primary outline-none placeholder:text-text-muted/50 font-mono"
+                                                value={formData.price || ''}
+                                                onChange={e => {
+                                                    const val = e.target.value;
+                                                    setFormData({ ...formData, price: val === '' ? 0 : parseFloat(val) });
+                                                }}
+                                            />
                                         </div>
-                                    </div>
-                                    <div className="grid grid-cols-1 gap-2.5 max-h-52 overflow-y-auto pr-1 thin-scrollbar">
-                                        {branches.filter(b => formData.showOnAllBranches || formData.branchIds.includes(b.id)).map(branch => {
-                                            const override = formData.branchOverrides[branch.id] || {};
-                                            return (
-                                                <div key={branch.id} className="flex flex-col sm:flex-row sm:items-center gap-4 p-3.5 bg-surface rounded-2xl border border-border-subtle shadow-sm transition-all hover:border-primary/40 hover:shadow-md">
-                                                    <div className="flex-1 min-w-0">
-                                                        <div className="flex items-center gap-2">
-                                                            <div className="size-2 rounded-full bg-primary/20 flex items-center justify-center">
-                                                                <div className="size-1 rounded-full bg-primary" />
-                                                            </div>
-                                                            <span className="text-[10px] font-black text-text-main uppercase truncate block tracking-tighter">{branch.name}</span>
-                                                        </div>
-                                                    </div>
-                                                    <div className="flex items-center gap-4">
-                                                        <div className="flex flex-col gap-1.5">
-                                                            <label className="text-[7px] font-black text-primary uppercase tracking-widest ml-1">Override Price</label>
-                                                            <div className="relative group/input">
-                                                                <input
-                                                                    type="number"
-                                                                    className="w-28 bg-surface-lighter border border-border-subtle rounded-xl py-2 px-3 text-[11px] font-mono outline-none focus:border-primary focus:ring-1 focus:ring-primary/20 transition-all placeholder:text-text-muted/30"
-                                                                    placeholder={`Base: ${formData.price}`}
-                                                                    value={override.price ?? ''}
-                                                                    onChange={e => {
-                                                                        const val = e.target.value;
-                                                                        setFormData({
-                                                                            ...formData,
-                                                                            branchOverrides: {
-                                                                                ...formData.branchOverrides,
-                                                                                [branch.id]: { ...override, price: val === '' ? undefined : parseFloat(val) }
-                                                                            }
-                                                                        });
-                                                                    }}
-                                                                />
-                                                            </div>
-                                                        </div>
-                                                        <div className="flex flex-col gap-1.5">
-                                                            <label className="text-[7px] font-black text-text-muted uppercase tracking-widest ml-1">Override Cost</label>
-                                                            <div className="relative group/input">
-                                                                <input
-                                                                    type="number"
-                                                                    className="w-28 bg-surface-lighter border border-border-subtle rounded-xl py-2 px-3 text-[11px] font-mono outline-none focus:border-primary focus:ring-1 focus:ring-primary/20 transition-all placeholder:text-text-muted/30"
-                                                                    placeholder={`Base: ${formData.costPrice}`}
-                                                                    value={override.costPrice ?? ''}
-                                                                    onChange={e => {
-                                                                        const val = e.target.value;
-                                                                        setFormData({
-                                                                            ...formData,
-                                                                            branchOverrides: {
-                                                                                ...formData.branchOverrides,
-                                                                                [branch.id]: { ...override, costPrice: val === '' ? undefined : parseFloat(val) }
-                                                                            }
-                                                                        });
-                                                                    }}
-                                                                />
-                                                            </div>
-                                                        </div>
+                                        <div className="space-y-2">
+                                            <label className="text-[10px] font-bold text-text-muted uppercase tracking-widest ml-1">Cost Price</label>
+                                            <input
+                                                type="number"
+                                                step="0.01"
+                                                className="w-full bg-surface-lighter border border-border-subtle rounded-xl py-2.5 sm:py-3 px-4 text-text-main text-sm focus:ring-1 focus:ring-primary outline-none placeholder:text-text-muted/50 font-mono"
+                                                value={formData.costPrice || ''}
+                                                onChange={e => {
+                                                    const val = e.target.value;
+                                                    setFormData({ ...formData, costPrice: val === '' ? 0 : parseFloat(val) });
+                                                }}
+                                            />
+                                        </div>
+                                    </>
+                                )}
+
+                                {/* Platform Pricing Overrides */}
+                                {deliveryPartners.length > 0 && !formData.isCustomizable && (
+                                    <div className="col-span-1 sm:col-span-2 space-y-4 bg-surface-lighter/50 p-5 rounded-3xl border border-border-subtle group/overrides animate-in fade-in slide-in-from-top-4 duration-500">
+                                        <div className="flex items-center justify-between">
+                                            <div className="flex flex-col gap-1">
+                                                <h4 className="text-[10px] font-black text-text-main uppercase tracking-widest leading-none flex items-center gap-2">
+                                                    <Zap className="size-3.5 text-primary" />
+                                                    Platform Prices (e.g. Foodpanda)
+                                                </h4>
+                                                <p className="text-[8px] text-text-muted font-bold uppercase tracking-widest italic opacity-60 ml-5">Items will use base price unless overridden below</p>
+                                            </div>
+                                        </div>
+                                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pl-5 border-l-2 border-border-subtle/50 group-hover/overrides:border-primary/30 transition-colors">
+                                            {deliveryPartners.map(partner => (
+                                                <div key={partner.id} className="flex items-center gap-2">
+                                                    <div className="flex-1 space-y-1">
+                                                        <label className="text-[9px] font-bold text-text-muted uppercase tracking-wider pl-1">{partner.name} Price</label>
+                                                        <input
+                                                            type="number"
+                                                            className="w-full bg-surface border border-border-subtle rounded-lg py-2 px-3 text-text-main text-xs focus:ring-1 focus:ring-primary outline-none placeholder:text-text-muted/30 font-mono"
+                                                            placeholder={`Base: ${formData.price}`}
+                                                            value={formData.platformPrices?.[partner.name] ?? ''}
+                                                            onChange={e => {
+                                                                const val = e.target.value;
+                                                                setFormData(prev => ({
+                                                                    ...prev,
+                                                                    platformPrices: {
+                                                                        ...(prev.platformPrices || {}),
+                                                                        [partner.name]: val === '' ? undefined : parseFloat(val)
+                                                                    } as Record<string, number>
+                                                                }));
+                                                            }}
+                                                        />
                                                     </div>
                                                 </div>
-                                            );
-                                        })}
+                                            ))}
+                                        </div>
                                     </div>
-                                </div>
-                            )}
+                                )}
+
+                                {/* Branch Pricing Overrides */}
+                                {((formData.branchIds.length > ((formData.branchIds.includes('all') || formData.showOnAllBranches) ? 0 : 1)) || formData.showOnAllBranches) && !formData.isCustomizable && (
+                                    <div className="col-span-1 sm:col-span-2 space-y-4 bg-surface-lighter/50 p-5 rounded-3xl border border-border-subtle group/overrides animate-in fade-in slide-in-from-top-4 duration-500">
+                                        <div className="flex items-center justify-between">
+                                            <div className="flex flex-col gap-1">
+                                                <h4 className="text-[10px] font-black text-text-main uppercase tracking-widest leading-none flex items-center gap-2">
+                                                    <Zap className="size-3.5 text-primary" />
+                                                    Location Based Price Adjustments
+                                                </h4>
+                                                <p className="text-[8px] text-text-muted font-bold uppercase tracking-widest italic opacity-60 ml-5">Items will use fallback price unless overridden below</p>
+                                            </div>
+                                        </div>
+                                        <div className="grid grid-cols-1 gap-2.5 max-h-52 overflow-y-auto pr-1 thin-scrollbar">
+                                            {branches.filter(b => formData.showOnAllBranches || formData.branchIds.includes(b.id)).map(branch => {
+                                                const override = formData.branchOverrides[branch.id] || {};
+                                                return (
+                                                    <div key={branch.id} className="flex flex-col sm:flex-row sm:items-center gap-4 p-3.5 bg-surface rounded-2xl border border-border-subtle shadow-sm transition-all hover:border-primary/40 hover:shadow-md">
+                                                        <div className="flex-1 min-w-0">
+                                                            <div className="flex items-center gap-2">
+                                                                <div className="size-2 rounded-full bg-primary/20 flex items-center justify-center">
+                                                                    <div className="size-1 rounded-full bg-primary" />
+                                                                </div>
+                                                                <span className="text-[10px] font-black text-text-main uppercase truncate block tracking-tighter">{branch.name}</span>
+                                                            </div>
+                                                        </div>
+                                                        <div className="flex items-center gap-4">
+                                                            <div className="flex flex-col gap-1.5">
+                                                                <label className="text-[7px] font-black text-primary uppercase tracking-widest ml-1">Override Price</label>
+                                                                <div className="relative group/input">
+                                                                    <input
+                                                                        type="number"
+                                                                        className="w-28 bg-surface-lighter border border-border-subtle rounded-xl py-2 px-3 text-[11px] font-mono outline-none focus:border-primary focus:ring-1 focus:ring-primary/20 transition-all placeholder:text-text-muted/30"
+                                                                        placeholder={`Base: ${formData.price}`}
+                                                                        value={override.price ?? ''}
+                                                                        onChange={e => {
+                                                                            const val = e.target.value;
+                                                                            setFormData({
+                                                                                ...formData,
+                                                                                branchOverrides: {
+                                                                                    ...formData.branchOverrides,
+                                                                                    [branch.id]: { ...override, price: val === '' ? undefined : parseFloat(val) }
+                                                                                }
+                                                                            });
+                                                                        }}
+                                                                    />
+                                                                </div>
+                                                            </div>
+                                                            <div className="flex flex-col gap-1.5">
+                                                                <label className="text-[7px] font-black text-text-muted uppercase tracking-widest ml-1">Override Cost</label>
+                                                                <div className="relative group/input">
+                                                                    <input
+                                                                        type="number"
+                                                                        className="w-28 bg-surface-lighter border border-border-subtle rounded-xl py-2 px-3 text-[11px] font-mono outline-none focus:border-primary focus:ring-1 focus:ring-primary/20 transition-all placeholder:text-text-muted/30"
+                                                                        placeholder={`Base: ${formData.costPrice}`}
+                                                                        value={override.costPrice ?? ''}
+                                                                        onChange={e => {
+                                                                            const val = e.target.value;
+                                                                            setFormData({
+                                                                                ...formData,
+                                                                                branchOverrides: {
+                                                                                    ...formData.branchOverrides,
+                                                                                    [branch.id]: { ...override, costPrice: val === '' ? undefined : parseFloat(val) }
+                                                                                }
+                                                                            });
+                                                                        }}
+                                                                    />
+                                                                </div>
+                                                            </div>
+                                                        </div>
+                                                    </div>
+                                                );
+                                            })}
+                                        </div>
+                                    </div>
+                                )}
 
                                 <div className="space-y-2">
                                     <label className="text-[10px] font-bold text-text-muted uppercase tracking-widest ml-1">Category</label>
@@ -891,8 +936,8 @@ export default function MenuModal({ onClose, editingItem, categories, menuItems 
                                         checked={formData.isCustomizable}
                                         onChange={e => {
                                             const isChecked = e.target.checked;
-                                            setFormData({ 
-                                                ...formData, 
+                                            setFormData({
+                                                ...formData,
                                                 isCustomizable: isChecked,
                                                 price: isChecked ? 0 : formData.price,
                                                 costPrice: isChecked ? 0 : formData.costPrice,
@@ -1088,7 +1133,7 @@ export default function MenuModal({ onClose, editingItem, categories, menuItems 
                                                             );
                                                         })}
                                                     </div>
-                                                    
+
                                                     {deliveryPartners.length > 0 && (
                                                         <>
                                                             <div className="w-full h-px bg-border-subtle/50 my-2" />

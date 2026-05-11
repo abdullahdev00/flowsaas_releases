@@ -38,10 +38,12 @@ import { useAuth } from '../../context/AuthContext';
 import { useConfig } from '../../context/ConfigContext';
 import { generateCashTracePDF, generatePendingCashPDF } from '../../services/pdf/cashTraceReport';
 import ConfirmationModal from '../ui/ConfirmationModal';
+import { useLocalServerStore } from '../../store/useLocalServerStore';
 
 interface StaffCashReconciliationProps {
     staffList: Staff[];
     loading: boolean;
+    onRefresh?: () => void;
 }
 
 type TimeFilter = 'all' | 'today' | 'yesterday' | 'week';
@@ -51,9 +53,10 @@ let cachedSettlements: any[] | null = null;
 let cachedLastDoc: QueryDocumentSnapshot<DocumentData> | null = null;
 let cachedFilter: TimeFilter = 'all';
 
-export default function StaffCashReconciliation({ staffList, loading }: StaffCashReconciliationProps) {
+export default function StaffCashReconciliation({ staffList, loading, onRefresh }: StaffCashReconciliationProps) {
     const { user: currentUser, role: currentRole, name: currentName } = useAuth();
     const { branding } = useConfig();
+    const { isMongoLocalEnabled, localServerUrl } = useLocalServerStore();
     const [settlements, setSettlements] = useState<any[]>(cachedSettlements || []);
     const [isSettling, setIsSettling] = useState<string | null>(null);
     const [partialAmounts, setPartialAmounts] = useState<Record<string, string>>({});
@@ -88,6 +91,29 @@ export default function StaffCashReconciliation({ staffList, loading }: StaffCas
     useEffect(() => {
         // Only fetch if not cached or filter changed
         if (cachedSettlements && filter === cachedFilter) return;
+
+        if (isMongoLocalEnabled) {
+            const fetchLocalSettlements = async () => {
+                try {
+                    console.log("Fetching settlements from Local Mongo:", localServerUrl);
+                    const url = `${localServerUrl}/api/cash_settlements?filter=${filter}&limit=10`;
+                    const res = await fetch(url);
+                    const result = await res.json();
+                    if (result.success) {
+                        setSettlements(result.data || []);
+                        cachedSettlements = result.data || [];
+                        const last = result.data && result.data.length > 0 ? result.data[result.data.length - 1] : null;
+                        setLastDoc(last); // In local mode, lastDoc is the actual object/id
+                        cachedFilter = filter;
+                        setHasMore(result.data?.length === 10);
+                    }
+                } catch (err) {
+                    console.error("Local fetch error:", err);
+                }
+            };
+            fetchLocalSettlements();
+            return;
+        }
 
         let q = query(collection(db, 'cash_settlements'), orderBy('settledAt', 'desc'), limit(10));
 
@@ -130,16 +156,37 @@ export default function StaffCashReconciliation({ staffList, loading }: StaffCas
             setHasMore(snapshot.docs.length === 10);
         });
         return () => unsubscribe();
-    }, [filter]);
+    }, [filter, isMongoLocalEnabled]);
 
     const handleLoadMore = async () => {
         if (!lastDoc || isFetchingMore) return;
         setIsFetchingMore(true);
 
+        if (isMongoLocalEnabled) {
+            try {
+                const url = `${localServerUrl}/api/cash_settlements?filter=${filter}&limit=10&lastId=${lastDoc.id}`;
+                const res = await fetch(url);
+                const result = await res.json();
+                if (result.success) {
+                    const newList = [...settlements, ...(result.data || [])];
+                    setSettlements(newList);
+                    cachedSettlements = newList;
+                    const last = result.data && result.data.length > 0 ? result.data[result.data.length - 1] : null;
+                    setLastDoc(last);
+                    setHasMore(result.data?.length === 10);
+                }
+            } catch (error) {
+                console.error(error);
+            } finally {
+                setIsFetchingMore(false);
+            }
+            return;
+        }
+
         let q = query(
             collection(db, 'cash_settlements'),
             orderBy('settledAt', 'desc'),
-            startAfter(lastDoc),
+            startAfter(lastDoc as QueryDocumentSnapshot<DocumentData>),
             limit(10)
         );
 
@@ -201,7 +248,14 @@ export default function StaffCashReconciliation({ staffList, loading }: StaffCas
         if (!confirmModal.logId) return;
         setIsFetchingMore(true);
         try {
-            await deleteDoc(doc(db, 'cash_settlements', confirmModal.logId));
+            if (isMongoLocalEnabled) {
+                const res = await fetch(`${localServerUrl}/api/cash_settlements/${confirmModal.logId}`, {
+                    method: 'DELETE'
+                });
+                if (!res.ok) throw new Error("Delete failed");
+            } else {
+                await deleteDoc(doc(db, 'cash_settlements', confirmModal.logId));
+            }
             setSettlements(prev => prev.filter(s => s.id !== confirmModal.logId));
             setConfirmModal({ isOpen: false, staff: null, logId: null, amount: 0, type: 'settle' });
         } catch (error) {
@@ -224,11 +278,18 @@ export default function StaffCashReconciliation({ staffList, loading }: StaffCas
     const performClear = async () => {
         setIsClearingHistory(true);
         try {
-            const q = query(collection(db, 'cash_settlements'), limit(500));
-            const snapshot = await getDocs(q);
-            const batch = writeBatch(db);
-            snapshot.docs.forEach((doc) => batch.delete(doc.ref));
-            await batch.commit();
+            if (isMongoLocalEnabled) {
+                const res = await fetch(`${localServerUrl}/api/cash_settlements`, {
+                    method: 'DELETE'
+                });
+                if (!res.ok) throw new Error("Clear history failed");
+            } else {
+                const q = query(collection(db, 'cash_settlements'), limit(500));
+                const snapshot = await getDocs(q);
+                const batch = writeBatch(db);
+                snapshot.docs.forEach((doc) => batch.delete(doc.ref));
+                await batch.commit();
+            }
             setSettlements([]);
             cachedSettlements = [];
             setConfirmModal({ isOpen: false, staff: null, logId: null, amount: 0, type: 'settle' });
@@ -266,58 +327,88 @@ export default function StaffCashReconciliation({ staffList, loading }: StaffCas
         setConfirmModal(prev => ({ ...prev, isOpen: false }));
 
         try {
-            const settlementRef = await addDoc(collection(db, 'cash_settlements'), {
-                staffId: staff.id,
-                staffName: staff.displayName || staff.email || 'Unnamed Staff',
-                staffEmail: staff.email,
-                amount: amount,
-                settledAt: serverTimestamp(),
-                settledBy: {
-                    uid: currentUser?.uid,
-                    name: (currentName === 'Admin' && currentRole === 'superadmin') ? 'Super Admin' : (currentName || 'Admin')
-                },
-                status: 'completed'
-            });
+            if (isMongoLocalEnabled) {
+                const payload = {
+                    staffId: staff.id,
+                    staffName: staff.displayName || staff.email || 'Unnamed Staff',
+                    staffEmail: staff.email,
+                    amount: amount,
+                    settledAt: new Date(),
+                    settledBy: {
+                        uid: currentUser?.uid,
+                        email: currentUser?.email,
+                        name: (currentName === 'Admin' && currentRole === 'superadmin') ? 'Super Admin' : (currentName || 'Admin')
+                    },
+                    status: 'completed'
+                };
 
-            const staffRef = doc(db, 'admins', staff.id);
-            const currentBalance = staff.walletBalance || 0;
-            const finalDecrement = Math.min(amount, currentBalance); // Ensure we don't go below zero
+                console.log("Saving Settlement to Mongo:", payload);
 
-            await updateDoc(staffRef, {
-                walletBalance: increment(-finalDecrement),
-                lastSettledAt: serverTimestamp()
-            });
+                const res = await fetch(`${localServerUrl}/api/cash_settlements`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+                
+                const result = await res.json();
+                if (!result.success) throw new Error(result.error || "Settlement failed");
+                
+                // Locally update settlements list
+                setSettlements(prev => [result.data, ...prev].slice(0, 10));
 
-            // LOG STAFF WALLET UPDATE (DECREASE)
-            await addDoc(collection(db, 'wallet_logs'), {
-                staffId: staff.id,
-                type: 'settlement',
-                amount: -finalDecrement,
-                settlementId: settlementRef.id,
-                timestamp: serverTimestamp(),
-                note: `Handed over cash to ${currentName || 'Admin'}`,
-                performedBy: { uid: currentUser?.uid, name: currentName || 'Admin' }
-            });
+                // Trigger parent refresh to update balances immediately
+                if (onRefresh) onRefresh();
 
-            // ALSO: Increment Current Admin's wallet since they are receiving the cash
-            // EXCEPTION: Super Admin is the final destination, so their wallet doesn't increase when collecting from staff
-            if (currentUser?.email && currentRole !== 'superadmin') {
-                const adminEmail = currentUser.email.toLowerCase();
-                const adminRef = doc(db, 'admins', adminEmail);
-                await updateDoc(adminRef, {
-                    walletBalance: increment(finalDecrement)
+            } else {
+                const settlementRef = await addDoc(collection(db, 'cash_settlements'), {
+                    staffId: staff.id,
+                    staffName: staff.displayName || staff.email || 'Unnamed Staff',
+                    staffEmail: staff.email,
+                    amount: amount,
+                    settledAt: serverTimestamp(),
+                    settledBy: {
+                        uid: currentUser?.uid,
+                        name: (currentName === 'Admin' && currentRole === 'superadmin') ? 'Super Admin' : (currentName || 'Admin')
+                    },
+                    status: 'completed'
                 });
 
-                // LOG ADMIN WALLET UPDATE (INCREASE)
+                const staffRef = doc(db, 'admins', staff.id);
+                const currentBalance = staff.walletBalance || 0;
+                const finalDecrement = Math.min(amount, currentBalance);
+
+                await updateDoc(staffRef, {
+                    walletBalance: increment(-finalDecrement),
+                    lastSettledAt: serverTimestamp()
+                });
+
                 await addDoc(collection(db, 'wallet_logs'), {
-                    staffId: adminEmail,
-                    type: 'collection',
-                    amount: finalDecrement,
+                    staffId: staff.id,
+                    type: 'settlement',
+                    amount: -finalDecrement,
                     settlementId: settlementRef.id,
                     timestamp: serverTimestamp(),
-                    note: `Collected cash from ${staff.displayName || staff.email}`,
+                    note: `Handed over cash to ${currentName || 'Admin'}`,
                     performedBy: { uid: currentUser?.uid, name: currentName || 'Admin' }
                 });
+
+                if (currentUser?.email && currentRole !== 'superadmin') {
+                    const adminEmail = currentUser.email.toLowerCase();
+                    const adminRef = doc(db, 'admins', adminEmail);
+                    await updateDoc(adminRef, {
+                        walletBalance: increment(finalDecrement)
+                    });
+
+                    await addDoc(collection(db, 'wallet_logs'), {
+                        staffId: adminEmail,
+                        type: 'collection',
+                        amount: finalDecrement,
+                        settlementId: settlementRef.id,
+                        timestamp: serverTimestamp(),
+                        note: `Collected cash from ${staff.displayName || staff.email}`,
+                        performedBy: { uid: currentUser?.uid, name: currentName || 'Admin' }
+                    });
+                }
             }
 
             setPartialAmounts(prev => {
@@ -537,7 +628,10 @@ export default function StaffCashReconciliation({ staffList, loading }: StaffCas
                                     <div className="flex items-center justify-between text-[8px]">
                                         <div className="flex items-center gap-1.5 text-text-muted/60 font-bold uppercase tracking-widest">
                                             <Calendar size={10} />
-                                            {s.settledAt ? format(s.settledAt.toDate(), 'dd MMM • hh:mm a') : 'Now'}
+                                            {s.settledAt ? format(
+                                                s.settledAt.toDate ? s.settledAt.toDate() : new Date(s.settledAt), 
+                                                'dd MMM • hh:mm a'
+                                            ) : 'Now'}
                                         </div>
                                         <div className="text-primary/60 font-black uppercase tracking-[0.1em] flex items-center gap-1">
                                             <BadgeCheck size={10} /> {s.settledBy?.name || 'Admin'}

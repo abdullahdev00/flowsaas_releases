@@ -5,6 +5,8 @@ import { ref, deleteObject } from 'firebase/storage';
 import { X, TrendingUp, ArrowDownLeft, ArrowUpRight, Edit2, Trash2, Paperclip } from 'lucide-react';
 import ConfirmationModal from '../ui/ConfirmationModal';
 import SupplierTransactionModal from './SupplierTransactionModal';
+import { useLocalServerStore } from '../../store/useLocalServerStore';
+import axios from 'axios';
 
 interface Supplier {
     id: string;
@@ -28,9 +30,10 @@ interface Transaction {
 interface SupplierLedgerModalProps {
     supplier: Supplier;
     onClose: () => void;
+    onRefresh?: () => void;
 }
 
-export default function SupplierLedgerModal({ supplier, onClose }: SupplierLedgerModalProps) {
+export default function SupplierLedgerModal({ supplier, onClose, onRefresh }: SupplierLedgerModalProps) {
     const [transactions, setTransactions] = useState<Transaction[]>([]);
     const [loading, setLoading] = useState(true);
     const [currentBalance, setCurrentBalance] = useState(supplier.currentBalance);
@@ -50,7 +53,45 @@ export default function SupplierLedgerModal({ supplier, onClose }: SupplierLedge
     const [activeTxnType, setActiveTxnType] = useState<'BILL' | 'PAYMENT' | 'PAID' | 'PARTIAL' | null>(null);
     const [editingTxn, setEditingTxn] = useState<Transaction | null>(null);
 
+    const { isMongoLocalEnabled, localServerUrl } = useLocalServerStore();
+
+    const fetchLocalData = async (isInitial = false) => {
+        if (!isMongoLocalEnabled) return;
+        try {
+            if (isInitial) setLoading(true);
+            const [txRes, supplierRes] = await Promise.all([
+                axios.get(`${localServerUrl}/api/supplier_transactions?supplierId=${supplier.id}`),
+                axios.get(`${localServerUrl}/api/suppliers/${supplier.id}`)
+            ]);
+            
+            if (txRes.data.success) {
+                const formatted = txRes.data.data.map((tx: any) => ({
+                    ...tx,
+                    date: tx.date ? {
+                        toDate: () => new Date(tx.date),
+                        seconds: Math.floor(new Date(tx.date).getTime() / 1000)
+                    } : Timestamp.now()
+                }));
+                setTransactions(formatted.sort((a: any, b: any) => b.date.seconds - a.date.seconds));
+            }
+            if (supplierRes.data.success) {
+                setCurrentBalance(supplierRes.data.data.currentBalance);
+            }
+        } catch (err) {
+            console.error("Local Ledger Fetch Error:", err);
+        } finally {
+            if (isInitial) setLoading(false);
+            if (onRefresh) onRefresh();
+        }
+    };
+
     useEffect(() => {
+        if (isMongoLocalEnabled) {
+            fetchLocalData(true);
+            const interval = setInterval(() => fetchLocalData(false), 10000); // Poll every 10s as safety
+            return () => clearInterval(interval);
+        }
+
         const q = query(
             collection(db, 'supplier_transactions'),
             where('supplierId', '==', supplier.id)
@@ -96,23 +137,30 @@ export default function SupplierLedgerModal({ supplier, onClose }: SupplierLedge
 
         setIsDeletingTx(true);
         try {
-            await runTransaction(db, async (transaction) => {
-                const supplierRef = doc(db, 'suppliers', supplier.id);
-                const supplierDoc = await transaction.get(supplierRef);
-                if (!supplierDoc.exists()) throw new Error("Supplier not found");
+            if (isMongoLocalEnabled) {
+                await axios.delete(`${localServerUrl}/api/supplier_transactions/${tx.id}?adjustBalance=${adjustBalanceOnDelete}`);
+                // Refresh data manually for local server
+                await fetchLocalData(false);
+                if (onRefresh) onRefresh();
+            } else {
+                await runTransaction(db, async (transaction) => {
+                    const supplierRef = doc(db, 'suppliers', supplier.id);
+                    const supplierDoc = await transaction.get(supplierRef);
+                    if (!supplierDoc.exists()) throw new Error("Supplier not found");
 
-                const currentBal = supplierDoc.data().currentBalance || 0;
-                let newBalance = currentBal;
+                    const currentBal = supplierDoc.data().currentBalance || 0;
+                    let newBalance = currentBal;
 
-                if (adjustBalanceOnDelete) {
-                    // Reverse the effect of the transaction being deleted
-                    if (tx.type === 'BILL' || tx.type === 'PARTIAL') newBalance -= tx.amount;
-                    else if (tx.type === 'PAYMENT') newBalance += tx.amount;
-                }
+                    if (adjustBalanceOnDelete) {
+                        // Reverse the effect of the transaction being deleted
+                        if (tx.type === 'BILL' || tx.type === 'PARTIAL') newBalance -= tx.amount;
+                        else if (tx.type === 'PAYMENT') newBalance += tx.amount;
+                    }
 
-                transaction.update(supplierRef, { currentBalance: newBalance });
-                transaction.delete(doc(db, 'supplier_transactions', tx.id));
-            });
+                    transaction.update(supplierRef, { currentBalance: newBalance });
+                    transaction.delete(doc(db, 'supplier_transactions', tx.id));
+                });
+            }
 
             // 🗑️ Delete attachment from storage BEFORE closing modal but AFTER db transaction
             if (tx.attachmentUrl && tx.attachmentUrl.trim().length > 10) {
@@ -347,6 +395,7 @@ export default function SupplierLedgerModal({ supplier, onClose }: SupplierLedge
                         supplier={supplier}
                         type={activeTxnType}
                         onClose={handleCloseTxnModal}
+                        onSuccess={() => fetchLocalData(false)}
                         editingTransaction={editingTxn}
                     />
                 )}

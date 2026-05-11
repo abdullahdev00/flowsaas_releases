@@ -116,18 +116,22 @@ export default function Inventory() {
         branchOverrides: {} as Record<string, any>, // Store per-branch full config
     });
 
-    const { isLocalFirst, localServerIp, isServerOnline } = useLocalServerStore();
+    const { isLocalFirst, localServerIp, isServerOnline, isMongoLocalEnabled, mongoIp, isMongoOnline } = useLocalServerStore();
     const [pendingSyncCount, setPendingSyncCount] = useState(0);
 
     useEffect(() => {
         // Prevent clearing items immediately to avoid flickers
         
-        if (isLocalFirst) {
+        const isAnyLocalMode = isLocalFirst || isMongoLocalEnabled;
+        const activeIp = isMongoLocalEnabled ? mongoIp : localServerIp;
+        const isAnyOnline = isMongoLocalEnabled ? isMongoOnline : isServerOnline;
+
+        if (isAnyLocalMode) {
             const fetchLocalInventory = async () => {
-                if (!isServerOnline) return; // Wait for server to be ready
+                if (!isAnyOnline) return; 
                 
                 try {
-                    const res = await fetch(`http://${localServerIp}:3001/api/inventory`);
+                    const res = await fetch(`http://${activeIp}:3001/api/inventory`);
                     const data = await res.json();
                     if (data.success) {
                         const allData = data.data as InventoryItem[];
@@ -140,7 +144,6 @@ export default function Inventory() {
                             )
                             : allData;
                         
-                        // Only update if we actually got data or if it's explicitly empty from server
                         setItems(filtered);
                         localStorage.setItem('inventory_cache', JSON.stringify(filtered));
                         setLoading(false);
@@ -151,9 +154,9 @@ export default function Inventory() {
             };
 
             const fetchSyncQueue = async () => {
-                if (!isServerOnline) return;
+                if (!isAnyOnline) return;
                 try {
-                    const res = await fetch(`http://${localServerIp}:3001/api/sync/queue`);
+                    const res = await fetch(`http://${activeIp}:3001/api/sync/queue`);
                     const result = await res.json();
                     if (result.success && result.queue) {
                         const count = result.queue.filter((q: any) => 
@@ -177,8 +180,8 @@ export default function Inventory() {
             };
         }
 
-        // CLOUD MODE - Only if NOT isLocalFirst
-        if (isLocalFirst) return; // Explicitly stop if local first mode is active (even if offline)
+        // CLOUD MODE - Only if NOT in any local mode
+        if (isAnyLocalMode) return; 
         setLoading(true);
         syncMenu('inventory-page', activeBranchId);
 
@@ -210,7 +213,7 @@ export default function Inventory() {
             unsubscribe();
             unsyncMenu('inventory-page');
         };
-    }, [activeBranchId, isLocalFirst, isServerOnline, localServerIp]);
+    }, [activeBranchId, isLocalFirst, isMongoLocalEnabled, isServerOnline, isMongoOnline, localServerIp, mongoIp]);
 
     const filteredItems = useMemo(() => {
         return items.filter(item => {
@@ -239,20 +242,25 @@ export default function Inventory() {
             delete baseData.showOnAllBranches;
             delete baseData.branchOverrides;
 
+            // Determine local/mongo state
+            const isAnyLocalMode = isLocalFirst || isMongoLocalEnabled;
+            const activeIp = isMongoLocalEnabled ? mongoIp : localServerIp;
+            const isAnyOnline = isMongoLocalEnabled ? isMongoOnline : isServerOnline;
+
             // Prepare primary data
             const primaryData: any = {
                 ...baseData,
                 minStock: Number(formData.minStock),
                 alertDays: Number(formData.alertDays),
                 unitCost: Number(formData.unitCost),
-                expiryDate: (isLocalFirst && isServerOnline) ? formData.expiryDate : safeDate(formData.expiryDate),
-                updatedAt: (isLocalFirst && isServerOnline) ? new Date().toISOString() : Timestamp.now(),
+                expiryDate: (isAnyLocalMode && isAnyOnline) ? (formData.expiryDate ? new Date(formData.expiryDate).toISOString() : null) : safeDate(formData.expiryDate),
+                updatedAt: (isAnyLocalMode && isAnyOnline) ? new Date().toISOString() : Timestamp.now(),
                 branchIds: formData.showOnAllBranches ? ['all'] : formData.branchIds,
                 branchId: formData.showOnAllBranches ? 'all' : (formData.branchIds[0] || (editingItem ? editingItem.branchId : activeBranchId))
             };
 
-            if (isLocalFirst && isServerOnline) {
-                const LOCAL_API = `http://${localServerIp}:3001/api/inventory`;
+            if (isAnyLocalMode && isAnyOnline) {
+                const LOCAL_API = `http://${activeIp}:3001/api/inventory`;
                 const method = editingItem ? 'PUT' : 'POST';
                 const url = editingItem ? `${LOCAL_API}/${editingItem.id}` : LOCAL_API;
 
@@ -270,6 +278,27 @@ export default function Inventory() {
                 });
 
                 if (!res.ok) throw new Error('Local save failed');
+                
+                // Create history log for the new/updated item
+                const savedData = await res.json();
+                const savedItemId = savedData?.data?.id || editingItem?.id || `inv_${Date.now()}`;
+                
+                if (!editingItem) {
+                    // New item → log initial stock registration
+                    await logInventoryTransaction({
+                        itemId: savedItemId,
+                        itemName: formData.name,
+                        type: 'add',
+                        quantity: Number(formData.quantity),
+                        previousQuantity: 0,
+                        newQuantity: Number(formData.quantity),
+                        branchId: primaryData.branchId,
+                        userId: user?.uid,
+                        userName: userName || user?.displayName || user?.email?.split('@')[0],
+                        notes: 'Initial stock registration',
+                        businessDate: settings?.businessDate || new Date().toISOString().split('T')[0]
+                    });
+                }
             } else {
                 // CLOUD MODE
                 if (editingItem) {
@@ -410,8 +439,12 @@ export default function Inventory() {
         if (!confirmAction.itemId) return;
         setIsDeleting(true);
         try {
-            if (isLocalFirst && isServerOnline) {
-                const res = await fetch(`http://${localServerIp}:3001/api/inventory/${confirmAction.itemId}`, {
+            const isAnyLocalMode = isLocalFirst || isMongoLocalEnabled;
+            const activeIp = isMongoLocalEnabled ? mongoIp : localServerIp;
+            const isAnyOnline = isMongoLocalEnabled ? isMongoOnline : isServerOnline;
+
+            if (isAnyLocalMode && isAnyOnline) {
+                const res = await fetch(`http://${activeIp}:3001/api/inventory/${confirmAction.itemId}`, {
                     method: 'DELETE'
                 });
                 if (!res.ok) throw new Error('Local delete failed');
@@ -455,17 +488,18 @@ export default function Inventory() {
                             {isLocalFirst ? <HardDrive className="w-3 h-3 shrink-0" /> : <Cloud className="w-3 h-3 shrink-0" />}
                             {isLocalFirst ? 'Local' : 'Cloud'}
                         </div>
-                        {isLocalFirst && (
+                        {(isLocalFirst || isMongoLocalEnabled) && (
                             <div className={`flex items-center gap-1.5 px-3 py-1 shrink-0 rounded-full text-[8px] font-black uppercase tracking-widest border transition-all ${pendingSyncCount > 0 ? 'bg-orange-500/10 text-orange-400 border-orange-500/20' : 'bg-green-500/10 text-green-400 border-green-500/20'}`}>
                                 <RefreshCcw className={`w-3 h-3 shrink-0 ${pendingSyncCount > 0 ? 'animate-spin' : ''}`} />
                                 {pendingSyncCount > 0 ? `Syncing (${pendingSyncCount})` : 'Synced'}
                             </div>
                         )}
-                        {isLocalFirst && (
+                        {(isLocalFirst || isMongoLocalEnabled) && (
                             <button
                                 onClick={async () => {
-                                    const { localServerIp } = useLocalServerStore.getState();
-                                    const LOCAL_API = `http://${localServerIp}:3001/api`;
+                                    const { localServerIp, mongoIp, isMongoLocalEnabled } = useLocalServerStore.getState();
+                                    const activeIp = isMongoLocalEnabled ? mongoIp : localServerIp;
+                                    const LOCAL_API = `http://${activeIp}:3001/api`;
                                     
                                     try {
                                         // 1. Sync Inventory Items
@@ -476,7 +510,22 @@ export default function Inventory() {
                                               );
                                         
                                         const snap = await getDocs(q);
-                                        const items = snap.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+                                        const { Timestamp } = await import('firebase/firestore');
+                                        const items = snap.docs.map(doc => {
+                                            const data = doc.data();
+                                            const processData = (obj: any) => {
+                                                const newObj: any = { ...obj };
+                                                for (const key in newObj) {
+                                                    if (newObj[key] instanceof Timestamp) {
+                                                        newObj[key] = newObj[key].toDate().toISOString();
+                                                    } else if (newObj[key] && typeof newObj[key] === 'object' && newObj[key].seconds) {
+                                                         newObj[key] = new Date(newObj[key].seconds * 1000).toISOString();
+                                                    }
+                                                }
+                                                return newObj;
+                                            };
+                                            return { id: doc.id, ...processData(data) };
+                                        });
                                         
                                         if (items.length > 0) {
                                             await fetch(`${LOCAL_API}/sync/inventory`, {
@@ -511,6 +560,22 @@ export default function Inventory() {
                                                 method: 'POST',
                                                 headers: { 'Content-Type': 'application/json' },
                                                 body: JSON.stringify({ logs })
+                                            });
+                                        }
+
+                                        // 3. Sync Products (needed for recipes)
+                                        const pq = activeBranchId === 'all'
+                                            ? query(collection(db, 'products'))
+                                            : query(collection(db, 'products'), where('branchId', 'in', [activeBranchId, 'global', 'all', '']));
+                                        
+                                        const pSnap = await getDocs(pq);
+                                        const products = pSnap.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+
+                                        if (products.length > 0) {
+                                            await fetch(`${LOCAL_API}/sync/products`, {
+                                                method: 'POST',
+                                                headers: { 'Content-Type': 'application/json' },
+                                                body: JSON.stringify({ products })
                                             });
                                         }
                                         

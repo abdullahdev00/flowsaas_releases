@@ -25,7 +25,10 @@ export default function Dispatch() {
     const { searchQuery } = useSearch();
     const { user, role, permissions, categoryAccess, deliveryMethodAccess, name, canAssignStaff, staffRoleAccess, activeBranchId } = useAuth();
     const { settings } = useConfig();
-    const { isLocalFirst, localServerIp, isServerOnline } = useLocalServerStore();
+    const { isLocalFirst, localServerIp, isServerOnline, isMongoLocalEnabled, isMongoOnline, mongoIp } = useLocalServerStore();
+
+    // Unified local mode check
+    const isLocalMode = (isLocalFirst && isServerOnline && localServerIp) || (isMongoLocalEnabled && isMongoOnline);
 
     const allOrders = useOrderStore(state => state.orders);
     const sync = useOrderStore(state => state.sync);
@@ -263,15 +266,20 @@ export default function Dispatch() {
                 // Optimistic Update
                 useOrderStore.getState().updateLocalOrder(orderId, { ...updateData, timeline: [...(currentOrder.timeline || []), timelineEvent] });
 
-                if (isLocalFirst && isServerOnline && localServerIp) {
+                // --- HYBRID UPDATE LOGIC (Source-Aware Routing) ---
+                const orderSource = currentOrder._source;
+                const targetMongoIp = mongoIp || 'localhost';
+                const targetIp = (orderSource === 'mongo_local' || (isMongoLocalEnabled && isMongoOnline)) ? targetMongoIp : localServerIp;
+
+                if (isLocalMode || orderSource === 'mongo_local' || orderSource === 'local_server') {
                     try {
-                        await fetch(`http://${localServerIp}:3001/api/orders/${orderId}`, {
+                        await fetch(`http://${targetIp}:3001/api/orders/${orderId}`, {
                             method: 'PATCH',
                             headers: { 'Content-Type': 'application/json' },
                             body: JSON.stringify({ ...updateData, timeline: [...(currentOrder.timeline || []), timelineEvent] })
                         });
                     } catch (err) {
-                        console.error("[Dispatch] Local assign failed, falling back to Firebase...");
+                        console.error("[Dispatch] Hybrid assign failed, falling back to Firebase:", err);
                         await updateDoc(orderRef, { ...updateData, updatedAt: serverTimestamp(), pickedAt: serverTimestamp(), timeline: arrayUnion(timelineEvent) });
                     }
                 } else {
@@ -320,14 +328,20 @@ export default function Dispatch() {
             // Optimistic Update
             useOrderStore.getState().updateLocalOrder(orderId, { ...updateData, timeline: [...(currentOrder.timeline || []), timelineEvent] });
 
-            if (isLocalFirst && isServerOnline && localServerIp) {
+            // --- HYBRID UPDATE LOGIC (Source-Aware Routing) ---
+            const orderSource = currentOrder._source;
+            const targetMongoIp = mongoIp || 'localhost';
+            const targetIp = (orderSource === 'mongo_local' || (isMongoLocalEnabled && isMongoOnline)) ? targetMongoIp : localServerIp;
+
+            if (isLocalMode || orderSource === 'mongo_local' || orderSource === 'local_server') {
                 try {
-                    await fetch(`http://${localServerIp}:3001/api/orders/${orderId}`, {
+                    await fetch(`http://${targetIp}:3001/api/orders/${orderId}`, {
                         method: 'PATCH',
                         headers: { 'Content-Type': 'application/json' },
                         body: JSON.stringify({ ...updateData, timeline: [...(currentOrder.timeline || []), timelineEvent] })
                     });
                 } catch (err) {
+                    console.error("[Dispatch] Hybrid status update failed, falling back to Firebase:", err);
                     await updateDoc(orderRef, { ...updateData, updatedAt: serverTimestamp(), timeline: arrayUnion(timelineEvent) });
                 }
             } else {
@@ -359,19 +373,26 @@ export default function Dispatch() {
             // Optimistic Update
             useOrderStore.getState().updateLocalOrder(orderId, { ...updateData, timeline: [...(order.timeline || []), timelineEvent] });
 
-            if (isLocalFirst && isServerOnline && localServerIp) {
+            // --- HYBRID UPDATE LOGIC (Source-Aware Routing) ---
+            const orderSource = order._source;
+            const targetMongoIp = mongoIp || 'localhost';
+            const targetIp = (orderSource === 'mongo_local' || (isMongoLocalEnabled && isMongoOnline)) ? targetMongoIp : localServerIp;
+
+            if (isLocalMode || orderSource === 'mongo_local' || orderSource === 'local_server') {
                 try {
-                    await fetch(`http://${localServerIp}:3001/api/orders/${orderId}`, {
+                    await fetch(`http://${targetIp}:3001/api/orders/${orderId}`, {
                         method: 'PATCH',
                         headers: { 'Content-Type': 'application/json' },
                         body: JSON.stringify({ ...updateData, timeline: [...(order.timeline || []), timelineEvent] })
                     });
                 } catch (err) {
+                    console.error("[Dispatch] Hybrid payment update failed, falling back to Firebase:", err);
                     await updateDoc(doc(db, 'orders', orderId), { ...updateData, updatedAt: serverTimestamp(), timeline: arrayUnion(timelineEvent) });
                 }
             } else {
                 await updateDoc(doc(db, 'orders', orderId), { ...updateData, updatedAt: serverTimestamp(), timeline: arrayUnion(timelineEvent) });
             }
+
 
             // Wallet Balance Update (Best effort connection to Firebase)
             if (user?.email) {
@@ -439,14 +460,20 @@ export default function Dispatch() {
             // Optimistic Update
             useOrderStore.getState().updateLocalOrder(orderId, { ...updateData, timeline: [...(order.timeline || []), timelineEvent] });
 
-            if (isLocalFirst && isServerOnline && localServerIp) {
+            // --- HYBRID UPDATE LOGIC (Source-Aware Routing) ---
+            const orderSource = order._source;
+            const targetMongoIp = mongoIp || 'localhost';
+            const targetIp = (orderSource === 'mongo_local' || (isMongoLocalEnabled && isMongoOnline)) ? targetMongoIp : localServerIp;
+
+            if (isLocalMode || orderSource === 'mongo_local' || orderSource === 'local_server') {
                 try {
-                    await fetch(`http://${localServerIp}:3001/api/orders/${orderId}`, {
+                    await fetch(`http://${targetIp}:3001/api/orders/${orderId}`, {
                         method: 'PATCH',
                         headers: { 'Content-Type': 'application/json' },
                         body: JSON.stringify({ ...updateData, timeline: [...(order.timeline || []), timelineEvent] })
                     });
                 } catch (err) {
+                    console.error("[Dispatch] Hybrid toggle served failed, falling back to Firebase:", err);
                     await updateDoc(doc(db, 'orders', orderId), { ...updateData, updatedAt: serverTimestamp(), timeline: arrayUnion(timelineEvent) });
                 }
             } else {

@@ -42,7 +42,7 @@ export default function SupplierList({
         );
     }
 
-    const filtered = suppliers.filter(s =>
+    const filtered = (Array.isArray(suppliers) ? suppliers : []).filter(s =>
         s.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
         s.phone?.includes(searchQuery) ||
         s.category?.toLowerCase().includes(searchQuery.toLowerCase())

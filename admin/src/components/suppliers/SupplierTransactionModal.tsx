@@ -4,6 +4,8 @@ import { collection, runTransaction, doc, Timestamp } from 'firebase/firestore';
 import { ref, deleteObject } from 'firebase/storage';
 import { X, Calendar, Clock, Paperclip, FileText, Camera, Upload, Trash, ArrowDownLeft, ArrowUpRight, CheckCircle2 } from 'lucide-react';
 import { uploadToFirebase } from '../../utils/firebaseStorage';
+import { useLocalServerStore } from '../../store/useLocalServerStore';
+import axios from 'axios';
 
 interface Supplier {
     id: string;
@@ -26,6 +28,7 @@ interface SupplierTransactionModalProps {
     supplier: Supplier;
     type: 'BILL' | 'PAYMENT' | 'PAID' | 'PARTIAL';
     onClose: () => void;
+    onSuccess?: () => void;
     editingTransaction?: Transaction | null;
 }
 
@@ -33,6 +36,7 @@ export default function SupplierTransactionModal({
     supplier, 
     type, 
     onClose, 
+    onSuccess,
     editingTransaction 
 }: SupplierTransactionModalProps) {
     const [amount, setAmount] = useState(editingTransaction?.amount.toString() || '');
@@ -50,6 +54,8 @@ export default function SupplierTransactionModal({
     const [selectedFile, setSelectedFile] = useState<File | null>(null);
     const [isSubmitting, setIsSubmitting] = useState(false);
     const [isUploading, setIsUploading] = useState(false);
+
+    const { isMongoLocalEnabled, localServerUrl } = useLocalServerStore();
 
     // Check if firebase storage is configured (has a valid bucket name)
     const isStorageEnabled = !!storage.app.options.storageBucket && 
@@ -83,63 +89,81 @@ export default function SupplierTransactionModal({
                 setIsUploading(false);
             }
 
-            await runTransaction(db, async (transaction) => {
-                const supplierRef = doc(db, 'suppliers', supplier.id);
-                const supplierDoc = await transaction.get(supplierRef);
-                if (!supplierDoc.exists()) throw new Error("Supplier not found");
+            if (isMongoLocalEnabled) {
+                const txData: any = {
+                    id: editingTransaction?.id || `tx_${Date.now()}`,
+                    supplierId: supplier.id,
+                    type,
+                    amount: val,
+                    description: description || (type === 'BILL' ? 'New Bill' : type === 'PAYMENT' ? 'Payment' : 'Entry'),
+                    date: fullDate,
+                    attachmentUrl: attachmentUrl || '',
+                    fileName: fileName || '',
+                    attachmentType,
+                    lastUpdated: new Date()
+                };
 
-                const currentBal = supplierDoc.data().currentBalance || 0;
-                let newBalance = currentBal;
+                const res = await axios.post(`${localServerUrl}/api/supplier_transactions`, txData);
+                if (!res.data.success) throw new Error(res.data.error || "Failed to save to local server");
+            } else {
+                await runTransaction(db, async (transaction) => {
+                    const supplierRef = doc(db, 'suppliers', supplier.id);
+                    const supplierDoc = await transaction.get(supplierRef);
+                    if (!supplierDoc.exists()) throw new Error("Supplier not found");
 
-                if (editingTransaction) {
-                    // Reverse Old Effect
-                    if (editingTransaction.type === 'BILL' || editingTransaction.type === 'PARTIAL') newBalance -= editingTransaction.amount;
-                    else if (editingTransaction.type === 'PAYMENT') newBalance += editingTransaction.amount;
+                    const currentBal = supplierDoc.data().currentBalance || 0;
+                    let newBalance = currentBal;
 
-                    // Apply New Effect
-                    if (type === 'BILL' || type === 'PARTIAL') newBalance += val;
-                    else if (type === 'PAYMENT') newBalance -= val;
+                    if (editingTransaction) {
+                        // Reverse Old Effect
+                        if (editingTransaction.type === 'BILL' || editingTransaction.type === 'PARTIAL') newBalance -= editingTransaction.amount;
+                        else if (editingTransaction.type === 'PAYMENT') newBalance += editingTransaction.amount;
 
-                    const txRef = doc(db, 'supplier_transactions', editingTransaction.id);
-                    const updateData: any = {
-                        type,
-                        amount: val,
-                        description,
-                        date: timestamp,
-                        attachmentUrl,
-                        fileName
-                    };
-                    if (attachmentType) updateData.attachmentType = attachmentType;
-                    transaction.update(txRef, updateData);
-                } else {
-                    // Create Mode
-                    if (type === 'BILL' || type === 'PARTIAL') newBalance += val;
-                    else if (type === 'PAYMENT') newBalance -= val;
+                        // Apply New Effect
+                        if (type === 'BILL' || type === 'PARTIAL') newBalance += val;
+                        else if (type === 'PAYMENT') newBalance -= val;
 
-                    const newTxRef = doc(collection(db, 'supplier_transactions'));
-                    const txData: any = {
-                        supplierId: supplier.id,
-                        type,
-                        amount: val,
-                        description: description || (type === 'BILL' ? 'New Bill' : type === 'PAYMENT' ? 'Payment' : 'Entry'),
-                        date: timestamp,
-                        attachmentUrl: attachmentUrl || '',
-                        fileName: fileName || '',
-                        createdAt: Timestamp.now(),
-                        attachmentType
-                    };
+                        const txRef = doc(db, 'supplier_transactions', editingTransaction.id);
+                        const updateData: any = {
+                            type,
+                            amount: val,
+                            description,
+                            date: timestamp,
+                            attachmentUrl,
+                            fileName
+                        };
+                        if (attachmentType) updateData.attachmentType = attachmentType;
+                        transaction.update(txRef, updateData);
+                    } else {
+                        // Create Mode
+                        if (type === 'BILL' || type === 'PARTIAL') newBalance += val;
+                        else if (type === 'PAYMENT') newBalance -= val;
 
-                    // Robust Clean: Remove all undefined fields
-                    Object.keys(txData).forEach(key => txData[key] === undefined && delete txData[key]);
+                        const newTxRef = doc(collection(db, 'supplier_transactions'));
+                        const txData: any = {
+                            supplierId: supplier.id,
+                            type,
+                            amount: val,
+                            description: description || (type === 'BILL' ? 'New Bill' : type === 'PAYMENT' ? 'Payment' : 'Entry'),
+                            date: timestamp,
+                            attachmentUrl: attachmentUrl || '',
+                            fileName: fileName || '',
+                            createdAt: Timestamp.now(),
+                            attachmentType
+                        };
 
-                    transaction.set(newTxRef, txData);
-                }
+                        // Robust Clean: Remove all undefined fields
+                        Object.keys(txData).forEach(key => txData[key] === undefined && delete txData[key]);
 
-                transaction.update(supplierRef, {
-                    currentBalance: newBalance,
-                    updatedAt: Timestamp.now()
+                        transaction.set(newTxRef, txData);
+                    }
+
+                    transaction.update(supplierRef, {
+                        currentBalance: newBalance,
+                        updatedAt: Timestamp.now()
+                    });
                 });
-            });
+            }
 
             // 🗑️ Cleanup Old Attachment if replaced during Edit
             if (selectedFile && editingTransaction?.attachmentUrl) {
@@ -156,7 +180,7 @@ export default function SupplierTransactionModal({
                     }
                 }
             }
-
+            if (onSuccess) onSuccess();
             onClose();
         } catch (error) {
             console.error("Failed to save transaction:", error);

@@ -12,7 +12,16 @@ interface LocalServerState {
     autoDiscover: boolean;
     deviceRole: 'server' | 'client';
     isForceLocal: boolean;
+    isLocalServerEnabled: boolean;
+    isMongoLocalEnabled: boolean;
+    isMongoOnline: boolean;
+    mongoIp: string;
+    localServerUrl: string;
     setForceLocal: (enabled: boolean) => void;
+    setLocalServerEnabled: (enabled: boolean) => void;
+    setMongoLocalEnabled: (enabled: boolean) => void;
+    setMongoOnline: (online: boolean) => void;
+    setMongoIp: (ip: string) => void;
     setLocalFirst: (enabled: boolean) => void;
     setLocalServerIp: (ip: string) => void;
     setServerOnline: (online: boolean) => void;
@@ -28,6 +37,11 @@ interface LocalServerState {
 export const useLocalServerStore = create<LocalServerState>((set, get) => ({
     isLocalFirst: localStorage.getItem('local_first_mode') === 'true',
     isForceLocal: localStorage.getItem('local_force_mode') === 'true',
+    isLocalServerEnabled: localStorage.getItem('local_server_enabled') !== 'false',
+    isMongoLocalEnabled: localStorage.getItem('mongo_local_enabled') === 'true',
+    isMongoOnline: false,
+    mongoIp: localStorage.getItem('mongo_ip') || 'localhost',
+    localServerUrl: `http://${localStorage.getItem('mongo_ip') || 'localhost'}:3001`,
     localServerIp: localStorage.getItem('local_server_ip') || 'localhost',
     broadcastedIp: localStorage.getItem('local_broadcasted_ip') || '',
     lastBroadcastTime: localStorage.getItem('local_last_broadcast_time') || null,
@@ -48,6 +62,29 @@ export const useLocalServerStore = create<LocalServerState>((set, get) => ({
         if (get().isForceLocal === enabled) return;
         localStorage.setItem('local_force_mode', String(enabled));
         set({ isForceLocal: enabled });
+    },
+
+    setLocalServerEnabled: (enabled) => {
+        if (get().isLocalServerEnabled === enabled) return;
+        localStorage.setItem('local_server_enabled', String(enabled));
+        set({ isLocalServerEnabled: enabled });
+    },
+
+    setMongoLocalEnabled: (enabled) => {
+        if (get().isMongoLocalEnabled === enabled) return;
+        localStorage.setItem('mongo_local_enabled', String(enabled));
+        set({ isMongoLocalEnabled: enabled });
+    },
+    
+    setMongoOnline: (online) => {
+        if (get().isMongoOnline === online) return;
+        set({ isMongoOnline: online });
+    },
+    
+    setMongoIp: (ip) => {
+        if (get().mongoIp === ip) return;
+        localStorage.setItem('mongo_ip', ip);
+        set({ mongoIp: ip, localServerUrl: `http://${ip}:3001` });
     },
     
     setLocalServerIp: (ip) => {

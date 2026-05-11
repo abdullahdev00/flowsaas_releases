@@ -176,6 +176,13 @@ export default function Orders() {
     const isServerOnline = useLocalServerStore(state => state.isServerOnline);
     const localServerIp = useLocalServerStore(state => state.localServerIp);
     const detectedInterface = useLocalServerStore(state => state.detectedInterface);
+    const isMongoLocalEnabled = useLocalServerStore(state => state.isMongoLocalEnabled);
+    const isMongoOnline = useLocalServerStore(state => state.isMongoOnline);
+    const mongoIp = useLocalServerStore(state => state.mongoIp);
+
+    // Unified local mode check
+    const isLocalMode = (isLocalFirst && isServerOnline && localServerIp) || (isMongoLocalEnabled && isMongoOnline);
+    const effectiveIp = (isMongoLocalEnabled && isMongoOnline) ? (mongoIp || 'localhost') : localServerIp;
     const [selectedTimeRange, setSelectedTimeRange] = useState(() => {
         const stored = localStorage.getItem('global_pulse_hours') || '-1';
         if (stored === '-1') return 'Business Date';
@@ -744,10 +751,41 @@ export default function Orders() {
                 // Track cash handover to current staff
                 if (user?.email) {
                     try {
-                        const staffRef = doc(db, 'admins', user.email.toLowerCase());
-                        await updateDoc(staffRef, {
-                            walletBalance: increment(currentOrder.total || 0)
-                        });
+                        const staffId = user.email.toLowerCase();
+                        if (isLocalMode) {
+                            // Update local staff wallet balance
+                            await fetch(`http://${effectiveIp}:3001/api/admins/${staffId}`, {
+                                method: 'PATCH',
+                                headers: { 'Content-Type': 'application/json' },
+                                body: JSON.stringify({ 
+                                    walletBalanceIncrement: currentOrder.total || 0 
+                                })
+                            });
+
+                            // Log to local wallet_logs
+                            await fetch(`http://${effectiveIp}:3001/api/wallet_logs`, {
+                                method: 'POST',
+                                headers: { 'Content-Type': 'application/json' },
+                                body: JSON.stringify({
+                                    staffId: staffId,
+                                    type: 'order_collection',
+                                    amount: currentOrder.total || 0,
+                                    orderId: orderId,
+                                    orderNumber: currentOrder.orderNumber,
+                                    timestamp: new Date().toISOString(),
+                                    note: `Quick pay collection for order #${currentOrder.orderNumber}`,
+                                    performedBy: {
+                                        uid: user?.uid || 'unknown',
+                                        name: name || user?.displayName || user?.email || 'Admin'
+                                    }
+                                })
+                            });
+                        } else {
+                            const staffRef = doc(db, 'admins', staffId);
+                            await updateDoc(staffRef, {
+                                walletBalance: increment(currentOrder.total || 0)
+                            });
+                        }
                     } catch (wErr: any) {
                         addNotification({ title: 'Error', type: 'error', message: `[Wallet] Quick pay balance update failed: ${wErr.message}` });
                     }
@@ -761,26 +799,56 @@ export default function Orders() {
                 const isRestore = deductInfo.isRestore;
 
                 try {
-                    // Update original payer's wallet balance
-                    const staffRef = doc(db, 'admins', targetEmail);
-                    await updateDoc(staffRef, {
-                        walletBalance: increment(isRestore ? amount : -amount)
-                    });
+                    if (isLocalMode) {
+                        // Update local staff wallet balance
+                        await fetch(`http://${effectiveIp}:3001/api/admins/${targetEmail}`, {
+                            method: 'PATCH',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({ 
+                                walletBalanceIncrement: isRestore ? amount : -amount 
+                            })
+                        });
 
-                    // Log the transaction
-                    await addDoc(collection(db, 'wallet_logs'), {
-                        staffId: targetEmail,
-                        type: isRestore ? 'order_collection' : 'reversal',
-                        amount: isRestore ? amount : -amount,
-                        orderId: orderId,
-                        orderNumber: currentOrder.orderNumber,
-                        timestamp: serverTimestamp(),
-                        note: isRestore ? `Refund added back for restored order #${currentOrder.orderNumber}` : `Deduction for ${newStatus} order #${currentOrder.orderNumber}`,
-                        performedBy: {
-                            uid: user?.uid || 'unknown',
-                            name: name || user?.displayName || user?.email || 'Admin'
-                        }
-                    });
+                        // Log to local wallet_logs
+                        await fetch(`http://${effectiveIp}:3001/api/wallet_logs`, {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({
+                                staffId: targetEmail,
+                                type: isRestore ? 'order_collection' : 'reversal',
+                                amount: isRestore ? amount : -amount,
+                                orderId: orderId,
+                                orderNumber: currentOrder.orderNumber,
+                                timestamp: new Date().toISOString(),
+                                note: isRestore ? `Refund added back for restored order #${currentOrder.orderNumber}` : `Deduction for ${newStatus} order #${currentOrder.orderNumber}`,
+                                performedBy: {
+                                    uid: user?.uid || 'unknown',
+                                    name: name || user?.displayName || user?.email || 'Admin'
+                                }
+                            })
+                        });
+                    } else {
+                        // Update original payer's wallet balance
+                        const staffRef = doc(db, 'admins', targetEmail);
+                        await updateDoc(staffRef, {
+                            walletBalance: increment(isRestore ? amount : -amount)
+                        });
+
+                        // Log the transaction
+                        await addDoc(collection(db, 'wallet_logs'), {
+                            staffId: targetEmail,
+                            type: isRestore ? 'order_collection' : 'reversal',
+                            amount: isRestore ? amount : -amount,
+                            orderId: orderId,
+                            orderNumber: currentOrder.orderNumber,
+                            timestamp: serverTimestamp(),
+                            note: isRestore ? `Refund added back for restored order #${currentOrder.orderNumber}` : `Deduction for ${newStatus} order #${currentOrder.orderNumber}`,
+                            performedBy: {
+                                uid: user?.uid || 'unknown',
+                                name: name || user?.displayName || user?.email || 'Admin'
+                            }
+                        });
+                    }
 
                     // Add wallet action to timeline
                     timelineEntries.push({
@@ -794,8 +862,8 @@ export default function Orders() {
                         },
                         note: isRestore ? `Amount Rs. ${amount} added back to ${targetEmail}` : `Amount Rs. ${amount} deducted from ${targetEmail}`
                     });
-                } catch (deductErr: any) {
-                    addNotification({ title: 'Error', type: 'error', message: `[Wallet] Transaction failed: ${deductErr.message}` });
+                } catch (walletErr: any) {
+                    addNotification({ title: 'Error', type: 'error', message: `[Wallet] update failed: ${walletErr.message}` });
                 }
             }
 
@@ -885,14 +953,27 @@ export default function Orders() {
                 }
             }
 
-            // --- HYBRID UPDATE LOGIC ---
-            if (isLocalFirst && isServerOnline && localServerIp) {
+            // --- HYBRID UPDATE LOGIC (Electron + Mongo) ---
+            const orderSource = currentOrder._source || 'cloud';
+            const isActuallyLocal = orderSource === 'local_server' || orderSource === 'mongo_local' || orderSource === 'browser_fallback';
+            
+            // Route based on either current mode OR order's origin
+            if (isLocalMode || isActuallyLocal) {
                 try {
-                    // Update PouchDB via local API
                     const currentTimeline = currentOrder.timeline || [];
                     const updatedTimeline = [...currentTimeline, ...timelineEntries];
                     
-                    const response = await fetch(`http://${localServerIp}:3001/api/orders/${orderId}`, {
+                    // Priority: If order is Mongo, use Mongo IP. If Local Server, use Local IP.
+                    let targetIp = effectiveIp;
+                    if (orderSource === 'mongo_local' && mongoIp) targetIp = mongoIp;
+                    if (orderSource === 'local_server' && localServerIp) targetIp = localServerIp;
+
+                    // [Fix] Normalize localhost to 127.0.0.1 for Windows compatibility
+                    if (targetIp === 'localhost') targetIp = '127.0.0.1';
+
+                    console.log(`[OrderSync] Routing update to: ${targetIp} (Source: ${orderSource}) ID: ${orderId}`);
+                    
+                    const response = await fetch(`http://${targetIp}:3001/api/orders/${orderId}`, {
                         method: 'PATCH',
                         headers: { 'Content-Type': 'application/json' },
                         body: JSON.stringify({
@@ -902,15 +983,26 @@ export default function Orders() {
                         })
                     });
                     
-                    if (!response.ok) throw new Error("Local Patch Failed");
+                    if (!response.ok) {
+                        const errorText = await response.text();
+                        throw new Error(`Local Patch Failed (${response.status}): ${errorText}`);
+                    }
+                    
+                    console.log(`[OrderSync] Local update success for #${currentOrder.orderNumber}`);
                 } catch (err: any) {
-                    addNotification({ title: 'Warning', type: 'warning', message: `[Orders] Local update failed, attempting Firebase fallback... ${err.message}` });
+                    console.warn(`[OrderSync] Local update failed for #${currentOrder.orderNumber}:`, err);
+                    addNotification({ 
+                        title: 'Sync Warning', 
+                        type: 'warning', 
+                        message: `Local update failed for #${currentOrder.orderNumber}. Attempting Cloud fallback...` 
+                    });
+                    
+                    // Fallback to Firebase
                     updateData.timeline = arrayUnion(...timelineEntries);
                     await updateDoc(doc(db, 'orders', orderId), updateData);
                 }
             } else {
-                // Direct Firebase Update
-                // Stat tracking: If moved to completed, increment user's total spent
+                // Direct Firebase Update (Cloud Mode)
                 if (newStatus === 'completed' && currentOrder.status !== 'completed' && currentOrder.uid) {
                     try {
                         const userRef = doc(db, 'users', currentOrder.uid);
@@ -984,7 +1076,23 @@ export default function Orders() {
                 onConfirm: () => setFeedbackModal(prev => ({ ...prev, isOpen: false }))
             });
         }
-    }, [effectiveOrders, name, user, role, permissions, settings, features]);
+    }, [
+        effectiveOrders, 
+        name, 
+        user, 
+        role, 
+        permissions, 
+        settings, 
+        features, 
+        isLocalMode, 
+        effectiveIp, 
+        isMongoLocalEnabled, 
+        isMongoOnline, 
+        mongoIp, 
+        localServerIp, 
+        isLocalFirst, 
+        isServerOnline
+    ]);
 
     const handleStatusChangeClick = useCallback((orderId: string, newStatus: string) => {
         const statusesToConfirm = ['cancelled', 'refunded', 'void'];

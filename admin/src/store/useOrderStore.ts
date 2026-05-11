@@ -28,6 +28,7 @@ interface OrderState {
     // Internal state for hybrid merging
     _localOrders: any[];
     _cloudOrders: any[];
+    _browserOrders: any[];
 
     // Internal listener management
     _unsubscribe: Unsubscribe | null;
@@ -78,6 +79,7 @@ export const useOrderStore = create<OrderState>((set, get) => ({
     _pollingInterval: null,
     _localOrders: [],
     _cloudOrders: [],
+    _browserOrders: [],
     pulseHours: parseInt(localStorage.getItem('global_pulse_hours') || '-1'),
     sourceFilter: (localStorage.getItem('orders_source_filter') as 'all' | 'cloud' | 'local') || 'all',
     sortType: (localStorage.getItem('orders_sort_type') as 'time' | 'number') || 'time',
@@ -139,7 +141,7 @@ export const useOrderStore = create<OrderState>((set, get) => ({
         // Save for potential automated re-sync (on counter reset)
         set({ _lastSyncParams: params });
 
-        const { isLocalFirst, localServerIp, isServerOnline } = useLocalServerStore.getState();
+        const { isLocalFirst, isServerOnline } = useLocalServerStore.getState();
 
         const getOrderTime = (o: any) => {
             if (o.updatedAt) return getTsMillis(o.updatedAt);
@@ -156,7 +158,7 @@ export const useOrderStore = create<OrderState>((set, get) => ({
             // 2. Overlay Local Server (Priority over cloud)
             local.forEach(o => {
                 if (!map.has(o.id)) {
-                    map.set(o.id, { ...o, _source: 'local_server' });
+                    map.set(o.id, { ...o, _source: o._source || 'local_server' });
                 } else {
                     const existing = map.get(o.id);
                     const tLocal = getOrderTime(o);
@@ -164,7 +166,7 @@ export const useOrderStore = create<OrderState>((set, get) => ({
                     
                     // Prioritize local if it's provisional or newer
                     if (o.isProvisional || tLocal >= tCloud) {
-                        map.set(o.id, { ...o, _source: 'both' });
+                        map.set(o.id, { ...o, _source: o._source || 'both' });
                     }
                 }
             });
@@ -206,6 +208,8 @@ export const useOrderStore = create<OrderState>((set, get) => ({
         // We poll Local Server only if isLocalFirst is active.
         const pollLocalSources = async () => {
             const state = get();
+            const { isLocalFirst, localServerIp, isServerOnline, isMongoLocalEnabled, isMongoOnline, mongoIp } = useLocalServerStore.getState();
+            
             let serverOrders: any[] = [];
             let browserOrders: any[] = [];
 
@@ -251,16 +255,48 @@ export const useOrderStore = create<OrderState>((set, get) => ({
                     }
 
                     const url = `http://${localServerIp}:3001/api/orders?branchId=${activeBranchId || 'all'}&businessDate=${businessDate || ''}&since=${sinceTs}&limit=100`;
-                    const response = await fetch(url);
+                    const response = await Promise.race([
+                        fetch(url),
+                        new Promise<Response>((_, reject) => setTimeout(() => reject(new Error('TIMEOUT')), 5000))
+                    ]);
                     if (response.ok) {
                         const result = await response.json();
                         serverOrders = (result.data || []).map((o: any) => ({
                             ...o,
+                            id: o.id || o._id, // Normalize ID
                             _source: 'local_server'
                         }));
                     }
                 } catch (err) {
                     console.warn("Local server polling failed, falling back to browser storage only.");
+                }
+            }
+
+            // A2. Fetch from Mongoose Server (Port 3001)
+            if (isMongoLocalEnabled && isMongoOnline) {
+                try {
+                    const mIp = mongoIp || localServerIp;
+                    const url = `http://${mIp}:3001/api/orders?branchId=${activeBranchId || 'all'}&businessDate=${businessDate || ''}&limit=100`;
+                    console.log(`[Mongo Poll] Fetching from: ${url}`);
+                    const response = await Promise.race([
+                        fetch(url),
+                        new Promise<Response>((_, reject) => setTimeout(() => reject(new Error('TIMEOUT')), 5000))
+                    ]);
+                    if (response.ok) {
+                        const result = await response.json();
+                        console.log(`[Mongo Poll] Success, count: ${result.data?.length || 0}`);
+                        const mOrders = (result.data || []).map((o: any) => ({
+                            ...o,
+                            id: o.id || o._id, // Normalize ID for merging
+                            _source: 'mongo_local'
+                        }));
+                        // Append to serverOrders if both are enabled, or replace if only mongo
+                        serverOrders = [...serverOrders, ...mOrders];
+                    } else {
+                        console.warn(`[Mongo Poll] Server responded with error: ${response.status}`);
+                    }
+                } catch (err) {
+                    console.warn("Mongoose server polling failed:", err);
                 }
             }
 
@@ -288,7 +324,8 @@ export const useOrderStore = create<OrderState>((set, get) => ({
                 const merged = mergeOrders(branchFilteredServer, s._cloudOrders, branchFilteredBrowser);
                 
                 return { 
-                    _localOrders: serverOrders, // Keep original server orders here for internal tracking
+                    _localOrders: serverOrders, // Store raw server orders
+                    _browserOrders: browserOrders, // Store raw browser orders for persistent merging
                     orders: merged,
                     loading: false, 
                     isSynced: true, 
@@ -535,7 +572,7 @@ export const useOrderStore = create<OrderState>((set, get) => ({
             monitor.log(pageId, isFromCache ? 'cache_hit' : 'read', count, 'orders');
 
             set(s => {
-                const merged = mergeOrders(s._localOrders, ordersData);
+                const merged = mergeOrders(s._localOrders, ordersData, s._browserOrders || []);
                 return {
                     _cloudOrders: ordersData,
                     orders: merged,
@@ -599,7 +636,9 @@ useLocalServerStore.subscribe(
         // Only trigger if critical connection states actually changed
         const changed = state.isLocalFirst !== lastLocalState.isLocalFirst || 
                         state.localServerIp !== lastLocalState.localServerIp ||
-                        state.isServerOnline !== lastLocalState.isServerOnline;
+                        state.isServerOnline !== lastLocalState.isServerOnline ||
+                        state.isMongoLocalEnabled !== lastLocalState.isMongoLocalEnabled ||
+                        state.isMongoOnline !== lastLocalState.isMongoOnline;
         
         if (changed) {
             lastLocalState = { ...state };

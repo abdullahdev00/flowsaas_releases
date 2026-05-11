@@ -22,6 +22,7 @@ export interface Features {
     vipProtocol: boolean;
     orderCutoff: boolean;
     marketplace: boolean;
+    localServer: boolean;
 }
 
 interface ConfigContextType {
@@ -63,6 +64,11 @@ interface ConfigContextType {
             strn: string;
             autoSync?: boolean;
         };
+        businessId?: string;
+        orderVerification?: {
+            staff?: boolean;
+            customer?: boolean;
+        };
         deliveryPartners?: string[];
     } | null;
     receiptSettings: any;
@@ -90,6 +96,7 @@ const DEFAULT_FEATURES: Features = {
     vipProtocol: true,
     orderCutoff: true,
     marketplace: true,
+    localServer: true,
 };
 
 import { useAuth } from './AuthContext';

@@ -12,6 +12,7 @@ import {
 import { Plus, Edit2, Trash2, Clock } from 'lucide-react';
 import type { Shift } from './types';
 import ShiftModal from './ShiftModal';
+import { useLocalServerStore } from '../../store/useLocalServerStore';
 
 export default function ShiftManagement() {
     const [shifts, setShifts] = useState<Shift[]>([]);
@@ -20,22 +21,54 @@ export default function ShiftManagement() {
     const [editingShift, setEditingShift] = useState<Shift | null>(null);
     const [isSaving, setIsSaving] = useState(false);
 
+    const { isMongoLocalEnabled, localServerUrl } = useLocalServerStore();
+
     useEffect(() => {
-        const q = query(collection(db, 'shifts'), orderBy('startTime', 'asc'));
-        const unsubscribe = onSnapshot(q, (snapshot) => {
-            const list = snapshot.docs.map(doc => ({
-                id: doc.id,
-                ...doc.data()
-            })) as Shift[];
-            setShifts(list);
-            setLoading(false);
-        });
-        return () => unsubscribe();
-    }, []);
+        if (isMongoLocalEnabled) {
+            const fetchLocalShifts = async () => {
+                try {
+                    const res = await fetch(`${localServerUrl}/api/shifts`);
+                    if (res.ok) {
+                        const result = await res.json();
+                        const data = result.data || [];
+                        data.sort((a: any, b: any) => (a.startTime || '').localeCompare(b.startTime || ''));
+                        setShifts(data);
+                        setLoading(false);
+                    }
+                } catch (error) {
+                    console.error("Error fetching local shifts:", error);
+                }
+            };
+            fetchLocalShifts();
+            const interval = setInterval(fetchLocalShifts, 10000);
+            return () => clearInterval(interval);
+        } else {
+            const q = query(collection(db, 'shifts'), orderBy('startTime', 'asc'));
+            const unsubscribe = onSnapshot(q, (snapshot) => {
+                const list = snapshot.docs.map(doc => ({
+                    id: doc.id,
+                    ...doc.data()
+                })) as Shift[];
+                setShifts(list);
+                setLoading(false);
+            });
+            return () => unsubscribe();
+        }
+    }, [isMongoLocalEnabled, localServerUrl]);
 
     const handleDelete = async (id: string) => {
         if (confirm("Are you sure you want to delete this shift?")) {
-            await deleteDoc(doc(db, 'shifts', id));
+            try {
+                if (isMongoLocalEnabled) {
+                    await fetch(`${localServerUrl}/api/shifts/${id}`, { method: 'DELETE' });
+                    setShifts(shifts.filter(s => s.id !== id));
+                } else {
+                    await deleteDoc(doc(db, 'shifts', id));
+                }
+            } catch (error) {
+                console.error("Error deleting shift:", error);
+                alert("Failed to delete shift");
+            }
         }
     };
 
@@ -43,10 +76,29 @@ export default function ShiftManagement() {
         setIsSaving(true);
         try {
             const id = editingShift?.id || `shift_${Date.now()}`;
-            await setDoc(doc(db, 'shifts', id), {
-                ...shiftData,
-                id
-            });
+            const finalData = { ...shiftData, id };
+            
+            if (isMongoLocalEnabled) {
+                const method = editingShift ? 'PUT' : 'POST';
+                const url = editingShift ? `${localServerUrl}/api/shifts/${id}` : `${localServerUrl}/api/shifts`;
+                
+                const res = await fetch(url, {
+                    method,
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(finalData)
+                });
+                
+                if (!res.ok) throw new Error('Failed to save shift to local server');
+                
+                // Optimistic UI update for better feel
+                if (editingShift) {
+                    setShifts(shifts.map(s => s.id === id ? finalData : s));
+                } else {
+                    setShifts([...shifts, finalData].sort((a, b) => a.startTime.localeCompare(b.startTime)));
+                }
+            } else {
+                await setDoc(doc(db, 'shifts', id), finalData);
+            }
             setIsModalOpen(false);
             setEditingShift(null);
         } catch (error) {

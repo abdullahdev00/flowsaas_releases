@@ -112,8 +112,7 @@ export default function TableFormModal({ isOpen, onClose, onSubmit, editingTable
 
                     {/* Branch Selection */}
                     <div className="space-y-3 pt-2 border-t border-border-subtle">
-                        {isSuperAdmin && (
-                            <button
+                        <button
                                 type="button"
                                 onClick={() => setFormData(prev => ({
                                     ...prev,
@@ -132,7 +131,6 @@ export default function TableFormModal({ isOpen, onClose, onSubmit, editingTable
                                 </div>
                                 {formData.showOnAllBranches && <CheckCircle2 size={14} className="ml-auto" />}
                             </button>
-                        )}
 
                         {!formData.showOnAllBranches && (
                             <div className="space-y-2">

@@ -4,6 +4,8 @@ import { collection, addDoc, updateDoc, doc, serverTimestamp } from 'firebase/fi
 import { X, ArrowLeftRight } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useMenuStore } from '../../store/useMenuStore';
+import { useLocalServerStore } from '../../store/useLocalServerStore';
+import axios from 'axios';
 
 interface CategoryModalProps {
     onClose: () => void;
@@ -70,31 +72,89 @@ export default function CategoryModal({ onClose, editingCategory, categories }: 
 
     const executeSubmit = async (finalOrder: number, conflictData?: any) => {
         setLoading(true);
+        const { isMongoLocalEnabled, mongoIp } = useLocalServerStore.getState();
+
         try {
             const timestamp = serverTimestamp();
-
-            // If conflict exists, swap the other category first
-            if (conflictData) {
-                await updateDoc(doc(db, 'categories', conflictData.target.id), {
-                    order: conflictData.currentOrder,
-                    updatedAt: timestamp
-                });
-            }
+            let savedLocally = false;
 
             const categoryData = {
                 label: formData.label,
                 order: finalOrder,
-                updatedAt: timestamp,
                 branchIds: formData.showOnAllBranches ? ['all'] : formData.branchIds,
             };
 
-            if (editingCategory) {
-                await updateDoc(doc(db, 'categories', editingCategory.id), categoryData);
-            } else {
-                await addDoc(collection(db, 'categories'), {
+            if (isMongoLocalEnabled) {
+                try {
+                    // Handle conflict swap in local mongo first
+                    if (conflictData) {
+                        await axios.put(`http://${mongoIp}:3001/api/categories/${conflictData.target.id}`, {
+                            order: conflictData.currentOrder,
+                            updatedAt: new Date().toISOString()
+                        }, { timeout: 3000 });
+                    }
+
+                    const localCategoryData = {
+                        ...categoryData,
+                        id: editingCategory?.id, // ID is critical for upsert
+                        name: formData.label, // Schema expects 'name'
+                        updatedAt: new Date().toISOString()
+                    };
+
+                    const response = await axios.post(`http://${mongoIp}:3001/api/categories`, localCategoryData, {
+                        timeout: 3000
+                    });
+
+                    if (response.data.success) {
+                        savedLocally = true;
+                        
+                        // Optimistic UI Update: Update store immediately
+                        const { categories } = useMenuStore.getState();
+                        const updatedCategory = response.data.data;
+                        
+                        let newCategories;
+                        if (editingCategory) {
+                            newCategories = categories.map(c => c.id === updatedCategory.id ? { ...c, ...updatedCategory, label: updatedCategory.name } : c);
+                        } else {
+                            newCategories = [...categories, { ...updatedCategory, label: updatedCategory.name }].sort((a, b) => (a.order || 0) - (b.order || 0));
+                        }
+
+                        // Also handle conflict swap in local state if it happened
+                        if (conflictData) {
+                            newCategories = newCategories.map(c => 
+                                c.id === conflictData.target.id ? { ...c, order: conflictData.currentOrder } : c
+                            );
+                        }
+
+                        useMenuStore.setState({ categories: newCategories });
+                    }
+                } catch (err) {
+                    console.error("Local category save failed, falling back to Firebase:", err);
+                }
+            }
+
+            if (!savedLocally) {
+                // If conflict exists, swap the other category first
+                if (conflictData) {
+                    await updateDoc(doc(db, 'categories', conflictData.target.id), {
+                        order: conflictData.currentOrder,
+                        updatedAt: timestamp
+                    });
+                }
+
+                const firestoreData = {
                     ...categoryData,
-                    createdAt: timestamp
-                });
+                    updatedAt: timestamp
+                };
+
+                if (editingCategory) {
+                    await updateDoc(doc(db, 'categories', editingCategory.id), firestoreData);
+                } else {
+                    await addDoc(collection(db, 'categories'), {
+                        ...firestoreData,
+                        createdAt: timestamp
+                    });
+                }
             }
 
             onClose();

@@ -1,0 +1,6 @@
+2026-05-11 06:21:53 - Starting C:\Program Files\nodejs\node.exe  --harmony D:\hafizsons\local-server\node_modules\.pnpm\node-windows@1.0.0-beta.8\node_modules\node-windows\lib\wrapper.js --file D:\hafizsons\local-server\dist-setup\server.js --scriptoptions= --log "TechDineLocalServer wrapper" --grow 0.25 --wait 1 --maxrestarts 3 --abortonerror n --stopparentfirst undefined
+2026-05-11 06:21:53 - Started 18100
+2026-05-11 17:20:27 - Starting C:\Program Files\nodejs\node.exe  --harmony D:\hafizsons\local-server\node_modules\.pnpm\node-windows@1.0.0-beta.8\node_modules\node-windows\lib\wrapper.js --file D:\hafizsons\local-server\dist-setup\server.js --scriptoptions= --log "TechDineLocalServer wrapper" --grow 0.25 --wait 1 --maxrestarts 3 --abortonerror n --stopparentfirst undefined
+2026-05-11 17:20:27 - Started 36128
+2026-05-12 01:55:21 - Starting C:\Program Files\nodejs\node.exe  --harmony D:\hafizsons\local-server\node_modules\.pnpm\node-windows@1.0.0-beta.8\node_modules\node-windows\lib\wrapper.js --file D:\hafizsons\local-server\dist-setup\server.js --scriptoptions= --log "TechDineLocalServer wrapper" --grow 0.25 --wait 1 --maxrestarts 3 --abortonerror n --stopparentfirst undefined
+2026-05-12 01:55:21 - Started 34616

@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import RevenueLineChart from '../components/analytics/RevenueLineChart';
 import { useConfig } from '../context/ConfigContext';
+import { useLocalServerStore } from '../store/useLocalServerStore';
 
 
 export default function Analytics() {
@@ -51,6 +52,17 @@ export default function Analytics() {
         syncMenu('analytics-page', activeBranchId);
         return () => unsyncMenu('analytics-page');
     }, [syncMenu, unsyncMenu, activeBranchId]);
+
+    const { isMongoLocalEnabled, mongoIp, localServerIp, isMongoOnline } = useLocalServerStore();
+
+    // Smart IP resolution for Mongo mode
+    const getTargetIp = () => {
+        if (!mongoIp && !localServerIp) return '127.0.0.1';
+        const host = window.location.hostname;
+        const isLocal = host === 'localhost' || host === '127.0.0.1' || host === '::1';
+        const target = mongoIp || localServerIp;
+        return isLocal ? '127.0.0.1' : target;
+    };
 
     const isWithinPulseRange = useMemo(() => {
         return ['Business Date', 'Current Session', 'Last 24 Hours'].includes(selectedTimeRange);
@@ -157,23 +169,50 @@ export default function Analytics() {
             const startOfToday = new Date(now);
             startOfToday.setHours(0, 0, 0, 0);
 
-            const qConstraints = [
-                where('createdAt', '>=', Timestamp.fromDate(startOfToday)),
-                orderBy('createdAt', 'desc')
-            ];
-            if (activeBranchId && activeBranchId !== 'all') {
-                qConstraints.push(where('branchId', '==', activeBranchId));
+            if (isMongoLocalEnabled && isMongoOnline) {
+                const fetchLocalOrders = async () => {
+                    try {
+                        const ip = getTargetIp();
+                        // For Today's orders in Mongo, we use businessDate or since today ISO
+                        const since = startOfToday.toISOString();
+                        const url = `http://${ip}:3001/api/orders?branchId=${activeBranchId || 'all'}&since=${since}&limit=500`;
+                        const res = await fetch(url);
+                        if (res.ok) {
+                            const result = await res.json();
+                            const normalized = (result.data || []).map((o: any) => ({
+                                ...o,
+                                id: o.id || o._id,
+                                createdAt: o.createdAt ? Timestamp.fromMillis(new Date(o.createdAt).getTime()) : null,
+                                _source: 'mongo_local'
+                            }));
+                            setOrders(normalized);
+                            setLoading(false);
+                        }
+                    } catch (e) {
+                        console.error("Local order fetch failed in Analytics:", e);
+                    }
+                };
+                fetchLocalOrders();
+                // Polling for local orders if needed, but here a single fetch might suffice for historical view
+            } else {
+                const qConstraints = [
+                    where('createdAt', '>=', Timestamp.fromDate(startOfToday)),
+                    orderBy('createdAt', 'desc')
+                ];
+                if (activeBranchId && activeBranchId !== 'all') {
+                    qConstraints.push(where('branchId', '==', activeBranchId));
+                }
+
+                const qToday = query(
+                    collection(db, 'orders'),
+                    ...qConstraints
+                );
+
+                unsubscribeOrders = onSnapshot(qToday, (snapshot) => {
+                    setOrders(snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() })));
+                    setLoading(false);
+                });
             }
-
-            const qToday = query(
-                collection(db, 'orders'),
-                ...qConstraints
-            );
-
-            unsubscribeOrders = onSnapshot(qToday, (snapshot) => {
-                setOrders(snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() })));
-                setLoading(false);
-            });
         }
 
         // Fetch Snapshots for Historical Data
@@ -245,7 +284,7 @@ export default function Analytics() {
             unsubscribeOrders();
             unsubscribeSnapshots();
         };
-    }, [selectedTimeRange, isWithinPulseRange, appliedCustomRange, activeBranchId]);
+    }, [selectedTimeRange, isWithinPulseRange, appliedCustomRange, activeBranchId, isMongoLocalEnabled, isMongoOnline]);
 
 
     const deliveryPartnerStats = useMemo(() => {

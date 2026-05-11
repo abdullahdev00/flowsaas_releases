@@ -207,7 +207,7 @@ function App() {
                               <Route path="/dispatch" element={<RouteGuard permission="dispatch"><Dispatch /></RouteGuard>} />
                               <Route path="/menu-managment" element={<RouteGuard permission="menu-managment"><Menu /></RouteGuard>} />
                               <Route path="/customers" element={<RouteGuard permission="customers"><Customers /></RouteGuard>} />
-                              <Route path="/analytics" element={<RouteGuard permission="analytics"><Analytics /></RouteGuard>} />
+                              <Route path="/analytics" element={<RouteGuard permission="analytics" feature="advancedAnalytics"><Analytics /></RouteGuard>} />
                               <Route path="/deals" element={<RouteGuard permission="deals"><Deals /></RouteGuard>} />
                               <Route path="/coupons" element={<RouteGuard permission="coupons"><Coupons /></RouteGuard>} />
                               <Route path="/order-taker" element={<RouteGuard permission="order-taker"><OrderTaker /></RouteGuard>} />

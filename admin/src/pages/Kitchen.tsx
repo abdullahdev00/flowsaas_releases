@@ -66,6 +66,12 @@ export default function Kitchen() {
     const isLocalFirst = useLocalServerStore(state => state.isLocalFirst);
     const isServerOnline = useLocalServerStore(state => state.isServerOnline);
     const localServerIp = useLocalServerStore(state => state.localServerIp);
+    const isMongoLocalEnabled = useLocalServerStore(state => state.isMongoLocalEnabled);
+    const isMongoOnline = useLocalServerStore(state => state.isMongoOnline);
+    const mongoIp = useLocalServerStore(state => state.mongoIp);
+
+    // Unified local mode check
+    const isLocalMode = (isLocalFirst && isServerOnline && localServerIp) || (isMongoLocalEnabled && isMongoOnline);
 
     const [sections, setSections] = useState<any[]>([]);
     const [selectedSectionId, setSelectedSectionId] = useState<string | null>(() => {
@@ -315,14 +321,17 @@ export default function Kitchen() {
             if (isReadyNow) updateData.readyBy = staffInfo;
             if (newStatus === 'cooking') updateData.cookingBy = staffInfo;
 
-            // --- HYBRID UPDATE LOGIC ---
-            if (isLocalFirst && isServerOnline && localServerIp) {
+            // --- HYBRID UPDATE LOGIC (Source-Aware Routing) ---
+            const orderSource = currentOrder._source;
+            const targetMongoIp = mongoIp || 'localhost';
+            const targetIp = (orderSource === 'mongo_local' || (isMongoLocalEnabled && isMongoOnline)) ? targetMongoIp : localServerIp;
+
+            if (isLocalMode || orderSource === 'mongo_local' || orderSource === 'local_server') {
                 try {
-                    // Update PouchDB via local API
                     const currentTimeline = currentOrder.timeline || [];
                     const updatedTimeline = [...currentTimeline, timelineEvent];
                     
-                    const response = await fetch(`http://${localServerIp}:3001/api/orders/${orderId}`, {
+                    const response = await fetch(`http://${targetIp}:3001/api/orders/${orderId}`, {
                         method: 'PATCH',
                         headers: { 'Content-Type': 'application/json' },
                         body: JSON.stringify({
@@ -333,15 +342,14 @@ export default function Kitchen() {
                     
                     if (!response.ok) throw new Error("Local Patch Failed");
                 } catch (_err) {
+                    console.error("[Kitchen] Hybrid update failed, falling back to Firebase:", _err);
                     addNotification({ title: 'Sync Error', message: 'Local update failed, attempting Firebase fallback', type: 'warning' });
-                    // Direct Firebase Update (Fallback)
                     updateData.updatedAt = serverTimestamp();
                     updateData.timeline = arrayUnion(timelineEvent);
                     await updateDoc(doc(db, 'orders', orderId), updateData);
                 }
             } else {
-                // Direct Firebase Update
-                updateData.updatedAt = serverTimestamp(); // Use serverTimestamp for Cloud
+                updateData.updatedAt = serverTimestamp();
                 updateData.timeline = arrayUnion(timelineEvent);
                 await updateDoc(doc(db, 'orders', orderId), updateData);
             }
@@ -410,13 +418,17 @@ export default function Kitchen() {
             };
             if (allReady) updateData.readyBy = staffInfo;
 
-            // --- HYBRID UPDATE LOGIC ---
-            if (isLocalFirst && isServerOnline && localServerIp) {
+            // --- HYBRID UPDATE LOGIC (Source-Aware Routing) ---
+            const orderSource = order._source;
+            const targetMongoIp = mongoIp || 'localhost';
+            const targetIp = (orderSource === 'mongo_local' || (isMongoLocalEnabled && isMongoOnline)) ? targetMongoIp : localServerIp;
+
+            if (isLocalMode || orderSource === 'mongo_local' || orderSource === 'local_server') {
                 try {
                     const currentTimeline = order.timeline || [];
                     const updatedTimeline = [...currentTimeline, timelineEvent];
                     
-                    const response = await fetch(`http://${localServerIp}:3001/api/orders/${orderId}`, {
+                    const response = await fetch(`http://${targetIp}:3001/api/orders/${orderId}`, {
                         method: 'PATCH',
                         headers: { 'Content-Type': 'application/json' },
                         body: JSON.stringify({
@@ -427,6 +439,7 @@ export default function Kitchen() {
                     
                     if (!response.ok) throw new Error("Local Patch Failed");
                 } catch (_err) {
+                    console.error("[Kitchen] Hybrid toggle failed, falling back to Firebase:", _err);
                     addNotification({ title: 'Sync Error', message: 'Local item toggle failed, attempting Firebase fallback', type: 'warning' });
                     updateData.updatedAt = serverTimestamp();
                     updateData.timeline = arrayUnion(timelineEvent);
@@ -498,13 +511,17 @@ export default function Kitchen() {
             };
             if (allReady) updateData.readyBy = staffInfo;
 
-            // --- HYBRID UPDATE LOGIC ---
-            if (isLocalFirst && isServerOnline && localServerIp) {
+            // --- HYBRID UPDATE LOGIC (Source-Aware Routing) ---
+            const orderSource = orderData._source;
+            const targetMongoIp = mongoIp || 'localhost';
+            const targetIp = (orderSource === 'mongo_local' || (isMongoLocalEnabled && isMongoOnline)) ? targetMongoIp : localServerIp;
+
+            if (isLocalMode || orderSource === 'mongo_local' || orderSource === 'local_server') {
                 try {
                     const currentTimeline = orderData.timeline || [];
                     const updatedTimeline = [...currentTimeline, timelineEvent];
                     
-                    const response = await fetch(`http://${localServerIp}:3001/api/orders/${orderId}`, {
+                    const response = await fetch(`http://${targetIp}:3001/api/orders/${orderId}`, {
                         method: 'PATCH',
                         headers: { 'Content-Type': 'application/json' },
                         body: JSON.stringify({
@@ -515,6 +532,7 @@ export default function Kitchen() {
                     
                     if (!response.ok) throw new Error("Local Patch Failed");
                 } catch (_err) {
+                    console.error("[Kitchen] Hybrid finish failed, falling back to Firebase:", _err);
                     addNotification({ title: 'Sync Error', message: 'Local section finish failed, falling back to Firebase', type: 'warning' });
                     updateData.updatedAt = serverTimestamp();
                     updateData.timeline = arrayUnion(timelineEvent);

@@ -1,6 +1,7 @@
 import { useState, useCallback } from 'react';
 import { doc, updateDoc } from 'firebase/firestore';
 import { db } from '../../firebase';
+import { useLocalServerStore } from '../../store/useLocalServerStore';
 import { X, AlertCircle, Crown, UserCheck, UserX, Mic, Loader2, User, Mail, Phone, MessageSquare, BookOpen } from 'lucide-react';
 import { useSpeechToText } from '../../hooks/useSpeechToText';
 
@@ -25,6 +26,15 @@ export default function CustomerEditModal({ customer, onClose, onSuccess }: Cust
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const [activeSpeechField, setActiveSpeechField] = useState<string | null>(null);
+    const { isMongoLocalEnabled, mongoIp } = useLocalServerStore();
+
+    // Smart IP resolution
+    const getTargetIp = () => {
+        if (!mongoIp) return '127.0.0.1';
+        const host = window.location.hostname;
+        const isLocal = host === 'localhost' || host === '127.0.0.1' || host === '::1';
+        return isLocal ? '127.0.0.1' : mongoIp;
+    };
 
     const handleSpeechResult = useCallback((transcript: string, isFinal: boolean) => {
         if (!isFinal || !activeSpeechField) return;
@@ -32,7 +42,6 @@ export default function CustomerEditModal({ customer, onClose, onSuccess }: Cust
         if (activeSpeechField === 'displayName') {
             setFormData(prev => ({ ...prev, displayName: transcript }));
         } else if (activeSpeechField === 'email') {
-            // Clean email: remove spaces
             const cleanEmail = transcript.toLowerCase().replace(/\s/g, '');
             setFormData(prev => ({ ...prev, email: cleanEmail }));
         } else if (activeSpeechField === 'phoneNumber') {
@@ -59,9 +68,28 @@ export default function CustomerEditModal({ customer, onClose, onSuccess }: Cust
         setError(null);
 
         try {
-            const userRef = doc(db, 'users', customer.id);
             const searchKeywords = generateSearchKeywords(formData.displayName, formData.phoneNumber, formData.whatsappNumber);
 
+            // --- MONGO MODE ---
+            if (isMongoLocalEnabled) {
+                const ip = getTargetIp();
+                const res = await fetch(`http://${ip}:3001/api/customers/${customer.id}`, {
+                    method: 'PUT',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        ...formData,
+                        searchKeywords,
+                        updatedAt: new Date().toISOString()
+                    })
+                });
+                if (!res.ok) throw new Error('Failed to update customer on local server');
+                if (onSuccess) onSuccess({ ...formData, searchKeywords });
+                onClose();
+                return;
+            }
+
+            // --- FIREBASE MODE ---
+            const userRef = doc(db, 'users', customer.id);
             await updateDoc(userRef, {
                 ...formData,
                 searchKeywords,
@@ -87,9 +115,28 @@ export default function CustomerEditModal({ customer, onClose, onSuccess }: Cust
 
         setLoading(true);
         try {
+            const newBlockedState = !customer.isBlocked;
+
+            // --- MONGO MODE ---
+            if (isMongoLocalEnabled) {
+                const ip = getTargetIp();
+                const res = await fetch(`http://${ip}:3001/api/customers/${customer.id}`, {
+                    method: 'PATCH',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        isBlocked: newBlockedState,
+                        updatedAt: new Date().toISOString()
+                    })
+                });
+                if (!res.ok) throw new Error('Failed to update block status on local server');
+                onClose();
+                return;
+            }
+
+            // --- FIREBASE MODE ---
             const userRef = doc(db, 'users', customer.id);
             await updateDoc(userRef, {
-                isBlocked: !customer.isBlocked,
+                isBlocked: newBlockedState,
                 updatedAt: new Date()
             });
             onClose();

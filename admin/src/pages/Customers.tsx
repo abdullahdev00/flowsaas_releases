@@ -5,9 +5,11 @@ import { db } from '../firebase';
 import { useSearch } from '../context/SearchContext';
 import { useConfig } from '../context/ConfigContext';
 import { useAuth } from '../context/AuthContext';
+import { useLocalServerStore } from '../store/useLocalServerStore';
 import CustomerDetailsModal from '../components/customers/CustomerDetailsModal';
 import CustomerEditModal from '../components/customers/CustomerEditModal';
-import { Users, Crown, UserPlus, Wallet, UserX, Star, Eye, AtSign, Phone, Edit2, Trash2, Loader2, BookOpen, DollarSign, ChevronUp, ChevronDown, FileDown, FileText } from 'lucide-react';
+import CustomerAddModal from '../components/customers/CustomerAddModal';
+import { Users, Crown, UserPlus, Wallet, UserX, Star, Eye, AtSign, Phone, Edit2, Trash2, Loader2, BookOpen, DollarSign, ChevronUp, ChevronDown, FileDown, FileText, CloudDownload } from 'lucide-react';
 import LedgerSettlementModal from '../components/customers/LedgerSettlementModal';
 import { generateCustomerListPDF } from '../services/pdf/customerListReport';
 
@@ -38,6 +40,8 @@ export default function Customers() {
     const [isFetchingAll, setIsFetchingAll] = useState(false);
     const [showStats, setShowStats] = useState(true);
     const [searchCache, setSearchCache] = useState<Record<string, any[]>>({});
+    const [isAddingCustomer, setIsAddingCustomer] = useState(false);
+    const [isSyncing, setIsSyncing] = useState(false);
 
     const [pageSize, setPageSize] = useState(() => {
         return Number(localStorage.getItem('admin_customers_page_size')) || 20;
@@ -46,11 +50,41 @@ export default function Customers() {
     const { searchQuery } = useSearch();
     const { branding, settings: configSettings } = useConfig();
     const { activeBranchId } = useAuth();
+    const { isMongoLocalEnabled, mongoIp } = useLocalServerStore();
     const restaurantName = configSettings?.restaurantName || branding.restaurantName || "Our Restaurant";
+
+    // Smart IP resolution for Mongo mode
+    const getTargetIp = () => {
+        if (!mongoIp) return '127.0.0.1';
+        const host = window.location.hostname;
+        const isLocal = host === 'localhost' || host === '127.0.0.1' || host === '::1';
+        return isLocal ? '127.0.0.1' : mongoIp;
+    };
 
     const fetchInitialUsers = async (size = pageSize) => {
         setLoading(true);
         try {
+            // --- MONGO MODE ---
+            if (isMongoLocalEnabled) {
+                const ip = getTargetIp();
+                const res = await fetch(`http://${ip}:3001/api/customers?limit=${size}`);
+                if (!res.ok) throw new Error('Failed to fetch customers from local server');
+                const { data } = await res.json();
+                
+                // Normalize createdAt for consistency with Firebase format
+                const normalized = data.map((c: any) => ({
+                    ...c,
+                    createdAt: c.createdAt ? { seconds: Math.floor(new Date(c.createdAt).getTime() / 1000) } : null
+                }));
+                
+                setUsers(normalized);
+                setHasMore(data.length === size);
+                setLastDoc(null);
+                localStorage.setItem(CUSTOMERS_CACHE_KEY, JSON.stringify(normalized));
+                return;
+            }
+
+            // --- FIREBASE MODE ---
             const usersRef = collection(db, 'users');
             const usersQuery = query(usersRef, limit(size));
 
@@ -128,6 +162,24 @@ export default function Customers() {
 
             setIsSearching(true);
             try {
+                // --- MONGO MODE SEARCH ---
+                if (isMongoLocalEnabled) {
+                    const ip = getTargetIp();
+                    const res = await fetch(`http://${ip}:3001/api/customers?search=${encodeURIComponent(queryStr)}&limit=50`);
+                    if (!res.ok) throw new Error('Local search failed');
+                    const { data } = await res.json();
+                    const normalized = data.map((c: any) => ({
+                        ...c,
+                        createdAt: c.createdAt ? { seconds: Math.floor(new Date(c.createdAt).getTime() / 1000) } : null
+                    }));
+                    if (normalized.length > 0) {
+                        setUsers(normalized);
+                        setSearchCache(prev => ({ ...prev, [queryStr]: normalized }));
+                    }
+                    return;
+                }
+
+                // --- FIREBASE SEARCH ---
                 const isNumeric = /^\+?[\d\s-]+$/.test(queryStr);
                 let results: any[] = [];
 
@@ -157,7 +209,6 @@ export default function Customers() {
                 } else if (queryStr.length >= 2) {
                     const queryLower = queryStr.toLowerCase();
 
-                    // Smart Search: Check keywords (name segments, phone segments)
                     const qSmart = query(
                         collection(db, 'users'),
                         where('searchKeywords', 'array-contains', queryLower),
@@ -166,7 +217,6 @@ export default function Customers() {
                     const snapSmart = await getDocs(qSmart);
                     results = snapSmart.docs.map(doc => ({ id: doc.id, ...doc.data() }));
 
-                    // Fallback for non-indexed users
                     if (results.length === 0) {
                         const capitalized = queryStr.charAt(0).toUpperCase() + queryStr.slice(1).toLowerCase();
                         const qName = query(collection(db, 'users'), where('displayName', '>=', capitalized), where('displayName', '<=', capitalized + '\uf8ff'), limit(20));
@@ -189,9 +239,25 @@ export default function Customers() {
 
         const timer = setTimeout(executeSearch, 400);
         return () => clearTimeout(timer);
-    }, [searchQuery]);
+    }, [searchQuery, isMongoLocalEnabled, mongoIp]);
 
     const loadMore = async () => {
+        // In Mongo mode, "load more" just loads a bigger batch
+        if (isMongoLocalEnabled) {
+            const ip = getTargetIp();
+            const currentCount = users.length;
+            const res = await fetch(`http://${ip}:3001/api/customers?limit=${currentCount + pageSize}`);
+            if (!res.ok) return;
+            const { data } = await res.json();
+            const normalized = data.map((c: any) => ({
+                ...c,
+                createdAt: c.createdAt ? { seconds: Math.floor(new Date(c.createdAt).getTime() / 1000) } : null
+            }));
+            setUsers(normalized);
+            setHasMore(data.length === currentCount + pageSize);
+            return;
+        }
+
         if (!lastDoc || !hasMore) return;
 
         const nextQuery = query(
@@ -217,19 +283,32 @@ export default function Customers() {
         setConfirmLoadAll(false);
         setIsFetchingAll(true);
         try {
+            // --- MONGO MODE ---
+            if (isMongoLocalEnabled) {
+                const ip = getTargetIp();
+                const res = await fetch(`http://${ip}:3001/api/customers?limit=10000`);
+                if (!res.ok) throw new Error('Failed to load all customers from local server');
+                const { data } = await res.json();
+                const normalized = data.map((c: any) => ({
+                    ...c,
+                    createdAt: c.createdAt ? { seconds: Math.floor(new Date(c.createdAt).getTime() / 1000) } : null
+                }));
+                setUsers(normalized);
+                setHasMore(false);
+                setLastDoc(null);
+                localStorage.setItem(CUSTOMERS_CACHE_KEY, JSON.stringify(normalized.slice(0, 100)));
+                return;
+            }
+
+            // --- FIREBASE MODE ---
             const usersRef = collection(db, 'users');
             let q;
 
-            // Follow filter even in query for better performance
             if (activeTab === 'Ledger') {
-                // Fetch anyone with ledger enabled or balance
-                // Since Firestore lacks OR, we'll fetch those with balance > 0 as priority 
-                // but generally just fetching all is safer for 'Ledger' tab logic
                 q = query(usersRef, orderBy('createdAt', 'desc'));
             } else if (activeTab === 'Active Orders') {
                 q = query(usersRef, where('totalOrders', '>', 0), orderBy('totalOrders', 'desc'));
             } else if (activeTab === 'VIP Members') {
-                // VIP depends on settings so we load all to filter locally
                 q = query(usersRef, orderBy('createdAt', 'desc'));
             } else {
                 q = query(usersRef, orderBy('createdAt', 'desc'));
@@ -239,10 +318,9 @@ export default function Customers() {
             const allUsers = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
 
             setUsers(allUsers);
-            setHasMore(snapshot.docs.length >= 10000); // effectively false for small sets
+            setHasMore(snapshot.docs.length >= 10000);
             setLastDoc(null);
 
-            // Cache just the top 100 for startup speed
             localStorage.setItem(CUSTOMERS_CACHE_KEY, JSON.stringify(allUsers.slice(0, 100)));
         } catch (err) {
             console.error("Error loading all users:", err);
@@ -375,6 +453,36 @@ export default function Customers() {
         doc.save(`Customer_Directory_${new Date().toLocaleDateString().replace(/\//g, '-')}.pdf`);
     };
 
+    const handleSyncFromCloud = async () => {
+        if (!isMongoLocalEnabled) return;
+        if (!window.confirm("Are you sure you want to pull ALL customers from Firebase to the local MongoDB? This will overwrite local data for existing customers.")) return;
+        
+        setIsSyncing(true);
+        try {
+            const usersRef = collection(db, 'users');
+            const snapshot = await getDocs(query(usersRef));
+            const allUsers = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+            
+            const ip = getTargetIp();
+            const res = await fetch(`http://${ip}:3001/api/sync/customers`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ customers: allUsers })
+            });
+            
+            if (!res.ok) throw new Error('Sync failed');
+            const data = await res.json();
+            alert(`Successfully synced ${data.count} customers to MongoDB. (Upserted: ${data.upserted}, Modified: ${data.modified})`);
+            
+            fetchInitialUsers(pageSize);
+        } catch (err: any) {
+            console.error("Sync error:", err);
+            alert("Failed to sync: " + err.message);
+        } finally {
+            setIsSyncing(false);
+        }
+    };
+
     if (loading) {
         return (
             <div className="flex flex-col gap-8 w-full max-w-[1600px] mx-auto animate-pulse">
@@ -417,6 +525,23 @@ export default function Customers() {
                     >
                         <FileDown className="w-4 h-4 text-green-500" />
                         CSV
+                    </button>
+                    {isMongoLocalEnabled && (
+                        <button
+                            onClick={handleSyncFromCloud}
+                            disabled={isSyncing}
+                            className="flex-1 lg:flex-none flex items-center justify-center gap-2.5 px-5 py-2.5 rounded-xl bg-blue-500/10 border border-blue-500/20 text-blue-500 text-[10px] font-black uppercase tracking-widest hover:bg-blue-500/20 transition-all cursor-pointer shadow-lg disabled:opacity-50"
+                        >
+                            {isSyncing ? <Loader2 className="w-4 h-4 animate-spin" /> : <CloudDownload className="w-4 h-4" />}
+                            {isSyncing ? 'Syncing...' : 'Sync Local'}
+                        </button>
+                    )}
+                    <button
+                        onClick={() => setIsAddingCustomer(true)}
+                        className="flex-1 lg:flex-none flex items-center justify-center gap-2.5 px-5 py-2.5 rounded-xl bg-primary text-black text-[10px] font-black uppercase tracking-widest hover:scale-[1.02] active:scale-[0.98] transition-all cursor-pointer shadow-xl shadow-primary/20"
+                    >
+                        <UserPlus className="w-4 h-4" />
+                        Add Customer
                     </button>
                 </div>
             </div>
@@ -717,6 +842,17 @@ export default function Customers() {
                 />
             )}
 
+            {isAddingCustomer && (
+                <CustomerAddModal
+                    onClose={() => setIsAddingCustomer(false)}
+                    onSuccess={(newData) => {
+                        setUsers(prev => [newData, ...prev]);
+                        localStorage.setItem(CUSTOMERS_CACHE_KEY, JSON.stringify([newData, ...users]));
+                        setSearchCache({});
+                    }}
+                />
+            )}
+
             {settlingCustomer && (
                 <LedgerSettlementModal
                     key={settlingCustomer.id}
@@ -747,7 +883,16 @@ export default function Customers() {
                 onConfirm={async () => {
                     setIsDeleting(true);
                     try {
-                        await deleteDoc(doc(db, 'users', confirmDelete.id));
+                        // --- MONGO MODE ---
+                        if (isMongoLocalEnabled) {
+                            const ip = getTargetIp();
+                            const res = await fetch(`http://${ip}:3001/api/customers/${confirmDelete.id}`, { method: 'DELETE' });
+                            if (!res.ok) throw new Error('Failed to delete customer from local server');
+                            setUsers(prev => prev.filter(u => u.id !== confirmDelete.id));
+                        } else {
+                            // --- FIREBASE MODE ---
+                            await deleteDoc(doc(db, 'users', confirmDelete.id));
+                        }
                         setConfirmDelete({ isOpen: false, id: '', name: '' });
                     } catch (err) {
                         console.error("Error deleting customer:", err);

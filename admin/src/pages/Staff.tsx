@@ -21,6 +21,7 @@ import { useAuth } from '../context/AuthContext';
 import { useMenuStore } from '../store/useMenuStore';
 import { useSearch } from '../context/SearchContext';
 import { useNotificationStore } from '../store/useNotificationStore';
+import { useLocalServerStore } from '../store/useLocalServerStore';
 import {
     UserPlus,
     Lock,
@@ -51,6 +52,7 @@ const ALL_PAGE_IDS = [
 
 export default function StaffManagement() {
     const { role, user, name, activeBranchId } = useAuth();
+    const { isMongoLocalEnabled, localServerUrl } = useLocalServerStore();
     const { searchQuery } = useSearch();
     const addNotification = useNotificationStore((state) => state.addNotification);
 
@@ -85,113 +87,211 @@ export default function StaffManagement() {
 
     const { sync: syncMenu, unsync: unsyncMenu } = useMenuStore();
 
+    const fetchLocalData = async () => {
+        try {
+            // Fetch Admins
+            const adminsRes = await fetch(`${localServerUrl}/api/admins`);
+            if (adminsRes.ok) {
+                const result = await adminsRes.json();
+                const data = result.data || [];
+                const list = data.filter((data: any) => {
+                    const isDev = data.isDeveloper === true || 
+                                String(data.isDeveloper).toLowerCase() === 'true' ||
+                                data.isdeveloper === true ||
+                                String(data.isdeveloper).toLowerCase() === 'true';
+                    
+                    const isSelf = data.email && user?.email && 
+                                 data.email.toLowerCase().trim() === user.email.toLowerCase().trim();
+                    
+                    // Superadmins see everyone; others see non-developers + themselves
+                    if (role === 'superadmin') return true;
+                    return (!isDev || isSelf);
+                }) as Staff[];
+                list.sort((a, b) => (a.displayName || '').localeCompare(b.displayName || ''));
+                setStaffList(list);
+            }
+
+            // Fetch Categories
+            const catsRes = await fetch(`${localServerUrl}/api/categories`);
+            if (catsRes.ok) {
+                const result = await catsRes.json();
+                const list = result.data || [];
+                list.sort((a: any, b: any) => (a.order || 0) - (b.order || 0));
+                setCategories(list);
+            }
+
+            // Fetch Finance Accounts
+            const accountsRes = await fetch(`${localServerUrl}/api/finance_accounts`);
+            if (accountsRes.ok) {
+                const result = await accountsRes.json();
+                const list = result.data || [];
+                list.sort((a: any, b: any) => (a.name || '').localeCompare(b.name || ''));
+                setFinanceAccounts(list);
+            }
+
+            // Fetch Shifts
+            const shiftsRes = await fetch(`${localServerUrl}/api/shifts`);
+            if (shiftsRes.ok) {
+                const result = await shiftsRes.json();
+                const list = result.data || [];
+                list.sort((a: any, b: any) => (a.startTime || '').localeCompare(b.startTime || ''));
+                setShifts(list);
+            }
+
+            setLoading(false);
+        } catch (error) {
+            console.error('Error fetching local staff data:', error);
+        }
+    };
+
+    const fetchLocalAttendance = async () => {
+        try {
+            const dateStr = format(selectedDate, 'yyyy-MM-dd');
+            let url = `${localServerUrl}/api/staff_attendance?date=${dateStr}`;
+            if (activeBranchId && activeBranchId !== 'all') {
+                url += `&branchId=${activeBranchId}`;
+            }
+            
+            const res = await fetch(url);
+            if (res.ok) {
+                const result = await res.json();
+                const data = result.data || [];
+                const records: Record<string, AttendanceRecord> = {};
+                let stats = { present: 0, absent: 0, leave: 0, total: 0 };
+
+                data.forEach((data: AttendanceRecord) => {
+                    records[data.staffEmail] = data;
+                    if (data.status === 'present' || data.status === 'half-day') stats.present++;
+                    if (data.status === 'absent') stats.absent++;
+                    if (data.status === 'leave') stats.leave++;
+                });
+
+                setAttendanceRecords(records);
+                setAttendanceStats({ ...stats, total: data.length });
+            }
+        } catch (error) {
+            console.error('Error fetching local attendance:', error);
+        }
+    };
+
     // Fetch Data
     useEffect(() => {
-        syncMenu('staff-page', activeBranchId);
+        if (isMongoLocalEnabled) {
+            fetchLocalData();
+            const interval = setInterval(fetchLocalData, 1000);
+            return () => clearInterval(interval);
+        } else {
+            syncMenu('staff-page', activeBranchId);
 
-        const q = query(collection(db, 'admins'));
-        const unsubscribeAdmins = onSnapshot(q, (snapshot) => {
-            const list = snapshot.docs
-                .map(doc => ({
+            const q = query(collection(db, 'admins'));
+            const unsubscribeAdmins = onSnapshot(q, (snapshot) => {
+                const list = snapshot.docs
+                    .map(doc => ({
+                        id: doc.id,
+                        ...doc.data()
+                    }))
+                    .filter((data: any) => 
+                        (
+                            data.isDeveloper !== true && 
+                            String(data.isDeveloper).toLowerCase() !== 'true' &&
+                            data.isdeveloper !== true &&
+                            String(data.isdeveloper).toLowerCase() !== 'true'
+                        ) || (data.email && user?.email && data.email.toLowerCase() === user.email.toLowerCase())
+                    ) as Staff[];
+
+                list.sort((a, b) => (a.displayName || '').localeCompare(b.displayName || ''));
+                setStaffList(list);
+                setLoading(false);
+            });
+
+            const qCats = query(collection(db, 'categories'), orderBy('order', 'asc'));
+            const unsubscribeCats = onSnapshot(qCats, (snapshot) => {
+                const list = snapshot.docs.map(doc => ({
                     id: doc.id,
                     ...doc.data()
-                }))
-                .filter((data: any) => 
-                    data.isDeveloper !== true && 
-                    String(data.isDeveloper).toLowerCase() !== 'true' &&
-                    data.isdeveloper !== true &&
-                    String(data.isdeveloper).toLowerCase() !== 'true'
-                ) as Staff[];
+                }));
+                setCategories(list);
+            });
 
-            // Sort in memory to avoid missing field exclusion in Firestore
-            list.sort((a, b) => (a.displayName || '').localeCompare(b.displayName || ''));
+            const qAccounts = query(collection(db, 'finance_accounts'), orderBy('name', 'asc'));
+            const unsubscribeAccounts = onSnapshot(qAccounts, (snapshot) => {
+                const list = snapshot.docs.map(doc => ({
+                    id: doc.id,
+                    ...doc.data()
+                }));
+                setFinanceAccounts(list);
+            });
 
-            setStaffList(list);
-            setLoading(false);
-        });
+            const qShifts = query(collection(db, 'shifts'), orderBy('startTime', 'asc'));
+            const unsubscribeShifts = onSnapshot(qShifts, (snapshot) => {
+                const list = snapshot.docs.map(doc => ({
+                    id: doc.id,
+                    ...doc.data()
+                })) as Shift[];
+                setShifts(list);
+            });
 
-        const qCats = query(collection(db, 'categories'), orderBy('order', 'asc'));
-        const unsubscribeCats = onSnapshot(qCats, (snapshot) => {
-            const list = snapshot.docs.map(doc => ({
-                id: doc.id,
-                ...doc.data()
-            }));
-            setCategories(list);
-        });
-
-        const qAccounts = query(collection(db, 'finance_accounts'), orderBy('name', 'asc'));
-        const unsubscribeAccounts = onSnapshot(qAccounts, (snapshot) => {
-            const list = snapshot.docs.map(doc => ({
-                id: doc.id,
-                ...doc.data()
-            }));
-            setFinanceAccounts(list);
-        });
-
-        const qShifts = query(collection(db, 'shifts'), orderBy('startTime', 'asc'));
-        const unsubscribeShifts = onSnapshot(qShifts, (snapshot) => {
-            const list = snapshot.docs.map(doc => ({
-                id: doc.id,
-                ...doc.data()
-            })) as Shift[];
-            setShifts(list);
-        });
-
-
-        return () => {
-            unsubscribeAdmins();
-            unsubscribeCats();
-            unsubscribeAccounts();
-            unsubscribeShifts();
-            unsyncMenu('staff-page');
-        };
-    }, [activeBranchId, syncMenu, unsyncMenu]);
+            return () => {
+                unsubscribeAdmins();
+                unsubscribeCats();
+                unsubscribeAccounts();
+                unsubscribeShifts();
+                unsyncMenu('staff-page');
+            };
+        }
+    }, [activeBranchId, syncMenu, unsyncMenu, isMongoLocalEnabled, localServerUrl]);
 
     // Attendance logic with branch context
     useEffect(() => {
-        const dateStr = format(selectedDate, 'yyyy-MM-dd');
-        let q;
-
-        if (!activeBranchId || activeBranchId === 'all') {
-            q = query(collection(db, 'staff_attendance'), where('date', '==', dateStr));
+        if (isMongoLocalEnabled) {
+            fetchLocalAttendance();
+            const interval = setInterval(fetchLocalAttendance, 1000);
+            return () => clearInterval(interval);
         } else {
-            q = query(collection(db, 'staff_attendance'), where('date', '==', dateStr), where('branchId', '==', activeBranchId));
-        }
+            const dateStr = format(selectedDate, 'yyyy-MM-dd');
+            let q;
+            if (!activeBranchId || activeBranchId === 'all') {
+                q = query(collection(db, 'staff_attendance'), where('date', '==', dateStr));
+            } else {
+                q = query(collection(db, 'staff_attendance'), where('date', '==', dateStr), where('branchId', '==', activeBranchId));
+            }
 
-        const unsubscribe = onSnapshot(q, (snapshot) => {
-            const records: Record<string, AttendanceRecord> = {};
-            let stats = { present: 0, absent: 0, leave: 0, total: 0 };
+            const unsubscribe = onSnapshot(q, (snapshot) => {
+                const records: Record<string, AttendanceRecord> = {};
+                let stats = { present: 0, absent: 0, leave: 0, total: 0 };
 
-            snapshot.docs.forEach(doc => {
-                const data = doc.data() as AttendanceRecord;
-                records[data.staffEmail] = data;
+                snapshot.docs.forEach(doc => {
+                    const data = doc.data() as AttendanceRecord;
+                    records[data.staffEmail] = data;
 
-                if (data.status === 'present' || data.status === 'half-day') stats.present++;
-                if (data.status === 'absent') stats.absent++;
-                if (data.status === 'leave') stats.leave++;
+                    if (data.status === 'present' || data.status === 'half-day') stats.present++;
+                    if (data.status === 'absent') stats.absent++;
+                    if (data.status === 'leave') stats.leave++;
+                });
+
+                setAttendanceRecords(records);
+                setAttendanceStats({ ...stats, total: snapshot.size });
             });
 
-            setAttendanceRecords(records);
-            setAttendanceStats({ ...stats, total: snapshot.size });
-        });
-
-        return () => unsubscribe();
-    }, [selectedDate, activeBranchId]);
+            return () => unsubscribe();
+        }
+    }, [selectedDate, activeBranchId, isMongoLocalEnabled, localServerUrl]);
 
     // Handlers
     const handleMarkAttendance = async (staff: Staff, status: AttendanceRecord['status']) => {
-        try {
-            const dateStr = format(selectedDate, 'yyyy-MM-dd');
-            const monthStr = format(selectedDate, 'yyyy-MM');
-            const docId = `${staff.email}_${dateStr}`;
+        const dateStr = format(selectedDate, 'yyyy-MM-dd');
+        const monthStr = format(selectedDate, 'yyyy-MM');
+        const docId = `${staff.email}_${dateStr}`;
+        const isRemoving = attendanceRecords[staff.email]?.status === status;
 
-            // If clicking same status, remove attendance (toggle off)
-            if (attendanceRecords[staff.email]?.status === status) {
-                await deleteDoc(doc(db, 'staff_attendance', docId));
-                return;
-            }
-
-            const record: any = {
+        // Optimistic Update
+        const previousRecords = { ...attendanceRecords };
+        if (isRemoving) {
+            const newRecords = { ...attendanceRecords };
+            delete newRecords[staff.email];
+            setAttendanceRecords(newRecords);
+        } else {
+            const newRecord: any = {
                 id: docId,
                 staffEmail: staff.email,
                 staffName: staff.displayName,
@@ -199,36 +299,95 @@ export default function StaffManagement() {
                 month: monthStr,
                 status,
                 branchId: activeBranchId === 'all' ? (staff.branchAccess?.[0] || 'general') : activeBranchId,
-                markedAt: serverTimestamp(),
+                markedAt: new Date().toISOString(),
                 markedBy: name || user?.displayName || user?.email || 'admin'
             };
+            setAttendanceRecords({ ...attendanceRecords, [staff.email]: newRecord });
+        }
 
-            if (status === 'present' || status === 'half-day') {
-                record.checkInTime = serverTimestamp();
+        try {
+            if (isMongoLocalEnabled) {
+                if (isRemoving) {
+                    await fetch(`${localServerUrl}/api/staff_attendance/${docId}`, { method: 'DELETE' });
+                } else {
+                    const record: any = {
+                        id: docId,
+                        staffEmail: staff.email,
+                        staffName: staff.displayName,
+                        date: dateStr,
+                        month: monthStr,
+                        status,
+                        branchId: activeBranchId === 'all' ? (staff.branchAccess?.[0] || 'general') : activeBranchId,
+                        markedAt: new Date().toISOString(),
+                        markedBy: name || user?.displayName || user?.email || 'admin'
+                    };
 
-                // Get assigned shift or use defaults
-                const assignedShift = shifts.find(s => s.id === staff.shiftId);
-                const shiftStartTime = assignedShift?.startTime || staff.shiftStart || '10:00';
+                    if (status === 'present' || status === 'half-day') {
+                        record.checkInTime = new Date().toISOString();
+                        const assignedShift = shifts.find(s => s.id === staff.shiftId);
+                        const shiftStartTime = assignedShift?.startTime || staff.shiftStart || '10:00';
 
-                if (assignedShift) {
-                    record.shiftId = assignedShift.id;
-                    record.shiftName = assignedShift.name;
+                        if (assignedShift) {
+                            record.shiftId = assignedShift.id;
+                            record.shiftName = assignedShift.name;
+                        }
+
+                        const now = new Date();
+                        const limit = new Date(now);
+                        const [startHour, startMinute] = shiftStartTime.split(':').map(Number);
+                        limit.setHours(startHour, startMinute, 0, 0);
+                        if (now > limit) record.isLate = true;
+                    }
+
+                    await fetch(`${localServerUrl}/api/staff_attendance`, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(record)
+                    });
+                    
+                    // Immediate Refresh
+                    fetchLocalAttendance();
+                }
+            } else {
+                // Firebase logic
+                if (isRemoving) {
+                    await deleteDoc(doc(db, 'staff_attendance', docId));
+                    return;
                 }
 
-                // Calculate isLate based on Shift Start Time
-                const now = new Date();
-                const limit = new Date(now);
+                const record: any = {
+                    id: docId,
+                    staffEmail: staff.email,
+                    staffName: staff.displayName,
+                    date: dateStr,
+                    month: monthStr,
+                    status,
+                    branchId: activeBranchId === 'all' ? (staff.branchAccess?.[0] || 'general') : activeBranchId,
+                    markedAt: serverTimestamp(),
+                    markedBy: name || user?.displayName || user?.email || 'admin'
+                };
 
-                const [startHour, startMinute] = shiftStartTime.split(':').map(Number);
-                limit.setHours(startHour, startMinute, 0, 0);
+                if (status === 'present' || status === 'half-day') {
+                    record.checkInTime = serverTimestamp();
+                    const assignedShift = shifts.find(s => s.id === staff.shiftId);
+                    const shiftStartTime = assignedShift?.startTime || staff.shiftStart || '10:00';
 
-                if (now > limit) {
-                    record.isLate = true;
+                    if (assignedShift) {
+                        record.shiftId = assignedShift.id;
+                        record.shiftName = assignedShift.name;
+                    }
+
+                    const now = new Date();
+                    const limit = new Date(now);
+                    const [startHour, startMinute] = shiftStartTime.split(':').map(Number);
+                    limit.setHours(startHour, startMinute, 0, 0);
+                    if (now > limit) record.isLate = true;
                 }
+
+                await setDoc(doc(db, 'staff_attendance', docId), record);
             }
-
-            await setDoc(doc(db, 'staff_attendance', docId), record);
         } catch (error) {
+            setAttendanceRecords(previousRecords);
             addNotification({ title: 'Attendance Error', message: 'Failed to mark attendance for the staff member.', type: 'error' });
         }
     };
@@ -244,8 +403,8 @@ export default function StaffManagement() {
             const dateStr = format(selectedDate, 'yyyy-MM-dd');
             const docId = `${checkoutStaff.email}_${dateStr}`;
 
-            await setDoc(doc(db, 'staff_attendance', docId), {
-                checkOutTime: serverTimestamp(),
+            const updateData = {
+                checkOutTime: isMongoLocalEnabled ? new Date().toISOString() : serverTimestamp(),
                 // Salary data
                 expectedHours: result.expectedHours,
                 workedHours: result.workedHours,
@@ -262,7 +421,20 @@ export default function StaffManagement() {
                 overtimeHours: result.overtimeHours,
                 overtimeAmount: result.overtimeAmount,
                 overtimeApplied: result.overtimeApplied,
-            }, { merge: true });
+            };
+
+            if (isMongoLocalEnabled) {
+                await fetch(`${localServerUrl}/api/staff_attendance/${docId}`, {
+                    method: 'PATCH',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(updateData)
+                });
+                
+                fetchLocalAttendance();
+                fetchLocalData();
+            } else {
+                await setDoc(doc(db, 'staff_attendance', docId), updateData, { merge: true });
+            }
 
             addNotification({
                 title: 'Checkout Complete',
@@ -279,17 +451,28 @@ export default function StaffManagement() {
     const handleTogglePaidStatus = async (staff: Staff, date: string) => {
         try {
             const docId = `${staff.email}_${date}`;
-            const ref = doc(db, 'staff_attendance', docId);
 
-            // We need to check current status in Firebase to toggle accurately
-            const q = query(collection(db, 'staff_attendance'), where('id', '==', docId));
-            const snap = await getDocs(q);
-            if (snap.empty) return;
+            if (isMongoLocalEnabled) {
+                const currentRecord = attendanceRecords[staff.email];
+                const isPaid = currentRecord ? !currentRecord.isPaid : true;
+                
+                await fetch(`${localServerUrl}/api/staff_attendance/${docId}`, {
+                    method: 'PATCH',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ isPaid })
+                });
+                
+                // Immediate Refresh
+                fetchLocalAttendance();
+            } else {
+                const ref = doc(db, 'staff_attendance', docId);
+                const q = query(collection(db, 'staff_attendance'), where('id', '==', docId));
+                const snap = await getDocs(q);
+                if (snap.empty) return;
 
-            const currentData = snap.docs[0].data();
-            await setDoc(ref, {
-                isPaid: !currentData.isPaid
-            }, { merge: true });
+                const currentData = snap.docs[0].data();
+                await setDoc(ref, { isPaid: !currentData.isPaid }, { merge: true });
+            }
         } catch (error) {
             addNotification({ title: 'Status Error', message: 'Failed to toggle paid status.', type: 'error' });
         }
@@ -299,41 +482,76 @@ export default function StaffManagement() {
         if (unpaidRecords.length === 0 || totalDue <= 0) return;
         
         try {
-            const batch = writeBatch(db);
-
-            // 1. Mark all records as paid
-            unpaidRecords.forEach(r => {
-                const docId = `${staff.email}_${r.date}`;
-                const ref = doc(db, 'staff_attendance', docId);
-                batch.set(ref, { isPaid: true }, { merge: true });
-            });
-
-            // Find selected account if any
             const account = accountId ? financeAccounts.find(a => a.id === accountId) : null;
             const method = account ? (account.type === 'cash' ? 'Cash' : 'Bank') : 'Cash';
-
-            // 2. Create Finance Transaction
-            const transactionRef = doc(collection(db, 'finance_transactions'));
             const voucherNo = `SAL-${Math.floor(Date.now() / 1000).toString().slice(-5)}`;
 
-            batch.set(transactionRef, {
-                voucherNo,
-                amount: totalDue,
-                category: 'Salary',
-                date: format(new Date(), 'yyyy-MM-dd'),
-                description: `Bulk salary payment for ${unpaidRecords.length} days`,
-                entityId: staff.email,
-                entityName: staff.displayName || staff.email,
-                type: 'out',
-                method,
-                accountId: account?.id || null,
-                accountName: account?.name || null,
-                reference: `${staff.displayName || staff.email} Salary Payout`,
-                addedBy: name || user?.displayName || user?.email || 'admin',
-                createdAt: serverTimestamp()
-            });
+            if (isMongoLocalEnabled) {
+                // 1. Mark records as paid via local API
+                for (const r of unpaidRecords) {
+                    const docId = `${staff.email}_${r.date}`;
+                    await fetch(`${localServerUrl}/api/staff_attendance/${docId}`, {
+                        method: 'PATCH',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ isPaid: true })
+                    });
+                }
 
-            await batch.commit();
+                // 2. Create Finance Transaction via local API
+                const transactionData = {
+                    voucherNo,
+                    amount: totalDue,
+                    category: 'Salary',
+                    date: format(new Date(), 'yyyy-MM-dd'),
+                    description: `Bulk salary payment for ${unpaidRecords.length} days`,
+                    entityId: staff.email,
+                    entityName: staff.displayName || staff.email,
+                    type: 'out',
+                    method,
+                    accountId: account?.id || null,
+                    accountName: account?.name || null,
+                    reference: `${staff.displayName || staff.email} Salary Payout`,
+                    addedBy: name || user?.displayName || user?.email || 'admin',
+                    createdAt: new Date().toISOString()
+                };
+
+                await fetch(`${localServerUrl}/api/finance_transactions`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(transactionData)
+                });
+                
+                // Immediate Refresh
+                fetchLocalAttendance();
+                fetchLocalData(); // Refresh wallet balances after payout
+            } else {
+                const batch = writeBatch(db);
+                unpaidRecords.forEach(r => {
+                    const docId = `${staff.email}_${r.date}`;
+                    const ref = doc(db, 'staff_attendance', docId);
+                    batch.set(ref, { isPaid: true }, { merge: true });
+                });
+
+                const transactionRef = doc(collection(db, 'finance_transactions'));
+                batch.set(transactionRef, {
+                    voucherNo,
+                    amount: totalDue,
+                    category: 'Salary',
+                    date: format(new Date(), 'yyyy-MM-dd'),
+                    description: `Bulk salary payment for ${unpaidRecords.length} days`,
+                    entityId: staff.email,
+                    entityName: staff.displayName || staff.email,
+                    type: 'out',
+                    method,
+                    accountId: account?.id || null,
+                    accountName: account?.name || null,
+                    reference: `${staff.displayName || staff.email} Salary Payout`,
+                    addedBy: name || user?.displayName || user?.email || 'admin',
+                    createdAt: serverTimestamp()
+                });
+
+                await batch.commit();
+            }
 
             addNotification({ 
                 title: 'Bulk Payment Success', 
@@ -348,8 +566,10 @@ export default function StaffManagement() {
     const handleSaveStaff = async (formData: any) => {
         if (isSubmitting) return;
         setIsSubmitting(true);
+        const email = formData.email.toLowerCase().trim();
+        const previousStaffList = [...staffList];
+
         try {
-            const email = formData.email.toLowerCase().trim();
             const staffData: any = {
                 email,
                 displayName: formData.displayName,
@@ -378,8 +598,8 @@ export default function StaffManagement() {
                 requireOnlineVerification: formData.requireOnlineVerification ?? true,
                 branchAccess: formData.branchAccess || [],
                 websiteOrdersOnly: formData.websiteOrdersOnly || false,
-                updatedAt: serverTimestamp(),
-                createdAt: editingStaff?.createdAt || serverTimestamp()
+                updatedAt: isMongoLocalEnabled ? new Date().toISOString() : serverTimestamp(),
+                createdAt: editingStaff?.createdAt || (isMongoLocalEnabled ? new Date().toISOString() : serverTimestamp())
             };
 
             if (formData.role === 'superadmin') {
@@ -394,25 +614,53 @@ export default function StaffManagement() {
                 staffData.financeAccountAccess = financeAccounts.map(a => a.id);
                 staffData.branchAccess = branches.map(b => b.id);
                 staffData.websiteOrdersOnly = false;
-                // Note: defaultFinanceAccount and requireOnlineVerification are kept from formData if any
             }
 
-            if (!editingStaff) {
-                const secondaryApp = initializeApp(firebaseConfig, "Secondary");
-                const secondaryAuth = getAuth(secondaryApp);
-                await createUserWithEmailAndPassword(secondaryAuth, email, formData.password);
-                await signOut(secondaryAuth);
-                await deleteApp(secondaryApp);
+            // Optimistic Update
+            if (editingStaff) {
+                setStaffList(staffList.map(s => s.email === email ? { ...s, ...staffData, id: email } : s));
+            } else {
+                setStaffList([{ ...staffData, id: email }, ...staffList]);
             }
 
-            await setDoc(doc(db, 'admins', email), staffData);
+            if (isMongoLocalEnabled) {
+                // Local API call
+                const method = editingStaff ? 'PUT' : 'POST';
+                const url = editingStaff ? `${localServerUrl}/api/admins/${email}` : `${localServerUrl}/api/admins`;
+                
+                // Add password to body if new staff
+                const bodyData = { ...staffData };
+                if (!editingStaff) bodyData.password = formData.password;
+
+                const res = await fetch(url, {
+                    method,
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(bodyData)
+                });
+
+                if (!res.ok) throw new Error('Failed to save staff to local server');
+                
+                // Immediate Refresh
+                fetchLocalData();
+            } else {
+                // Firebase logic
+                if (!editingStaff) {
+                    const secondaryApp = initializeApp(firebaseConfig, "Secondary");
+                    const secondaryAuth = getAuth(secondaryApp);
+                    await createUserWithEmailAndPassword(secondaryAuth, email, formData.password);
+                    await signOut(secondaryAuth);
+                    await deleteApp(secondaryApp);
+                }
+                await setDoc(doc(db, 'admins', email), staffData);
+            }
 
             setIsModalOpen(false);
             setEditingStaff(null);
         } catch (err: any) {
-            addNotification({ title: 'Staff Update Failed', message: 'There was an error saving the staff profile.', type: 'error' });
+            setStaffList(previousStaffList);
+            addNotification({ title: 'Staff Update Failed', message: err.message || 'There was an error saving the staff profile.', type: 'error' });
+            
             let errorData: any = { message: err.message };
-
             if (err.code === 'auth/email-already-in-use') {
                 errorData = { errors: { email: "This email is already registered." } };
             } else if (err.code === 'auth/weak-password') {
@@ -422,7 +670,6 @@ export default function StaffManagement() {
             } else {
                 errorData = { errors: { form: err.message } };
             }
-
             throw errorData;
         } finally {
             setIsSubmitting(false);
@@ -432,31 +679,49 @@ export default function StaffManagement() {
     const handleDeleteStaff = async () => {
         if (isSubmitting) return;
         setIsSubmitting(true);
-        try {
-            const staffId = confirmModal.staffId;
-            const staffMember = staffList.find(s => s.id === staffId);
+        const staffId = confirmModal.staffId;
+        const previousStaffList = [...staffList];
 
+        try {
+            const staffMember = staffList.find(s => s.id === staffId);
             if (!staffMember) return;
 
-            // 1. Delete Staff Profile
-            await deleteDoc(doc(db, 'admins', staffId));
+            // Optimistic Update
+            setStaffList(staffList.filter(s => s.id !== staffId));
 
-            // 2. Delete All Attendance Records
-            const q = query(
-                collection(db, 'staff_attendance'),
-                where('staffEmail', '==', staffMember.email)
-            );
-            const snapshot = await getDocs(q);
+            if (isMongoLocalEnabled) {
+                // Delete Staff Profile via local API
+                const res = await fetch(`${localServerUrl}/api/admins/${staffId}`, { method: 'DELETE' });
+                if (!res.ok) throw new Error('Failed to delete staff from local server');
 
-            // Batch delete (limit 500 per batch)
-            const batch = writeBatch(db);
-            snapshot.docs.forEach((doc) => {
-                batch.delete(doc.ref);
-            });
-            await batch.commit();
+                // Immediate Refresh
+                fetchLocalData();
+                fetchLocalAttendance();
+
+                // Delete All Attendance Records via local API (Assuming server handles this or we call endpoint)
+                await fetch(`${localServerUrl}/api/staff_attendance/bulk_delete?staffEmail=${staffMember.email}`, { method: 'DELETE' });
+            } else {
+                // 1. Delete Staff Profile
+                await deleteDoc(doc(db, 'admins', staffId));
+
+                // 2. Delete All Attendance Records
+                const q = query(
+                    collection(db, 'staff_attendance'),
+                    where('staffEmail', '==', staffMember.email)
+                );
+                const snapshot = await getDocs(q);
+
+                // Batch delete (limit 500 per batch)
+                const batch = writeBatch(db);
+                snapshot.docs.forEach((doc) => {
+                    batch.delete(doc.ref);
+                });
+                await batch.commit();
+            }
 
             setConfirmModal({ ...confirmModal, isOpen: false, staffId: '', title: '', message: '' });
         } catch (err) {
+            setStaffList(previousStaffList);
             addNotification({ title: 'Deletion Failed', message: 'Failed to delete staff member cleanly.', type: 'error', persistent: true });
         } finally {
             setIsSubmitting(false);
@@ -472,8 +737,12 @@ export default function StaffManagement() {
         const matchesSearch = s.displayName?.toLowerCase().includes(searchQuery.toLowerCase()) ||
             s.email?.toLowerCase().includes(searchQuery.toLowerCase());
 
+        const isSelf = s.email && user?.email && s.email.toLowerCase() === user.email.toLowerCase();
+        
         const matchesBranch = !activeBranchId || activeBranchId === 'all' ||
-            (s.branchAccess && Array.isArray(s.branchAccess) && s.branchAccess.includes(activeBranchId!));
+            (s.branchAccess && Array.isArray(s.branchAccess) && (s.branchAccess.includes(activeBranchId!) || s.branchAccess.includes('all'))) ||
+            s.role === 'superadmin' ||
+            isSelf;
 
         return matchesSearch && matchesBranch;
     });
@@ -582,6 +851,10 @@ export default function StaffManagement() {
                 <StaffCashReconciliation
                     staffList={filteredStaff}
                     loading={loading}
+                    onRefresh={() => {
+                        fetchLocalData();
+                        fetchLocalAttendance();
+                    }}
                 />
             ) : currentView === 'shifts' ? (
                 <ShiftManagement />

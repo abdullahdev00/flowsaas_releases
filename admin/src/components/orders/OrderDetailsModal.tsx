@@ -47,7 +47,7 @@ interface OrderDetailsModalProps {
 export default function OrderDetailsModal({ order: initialOrder, onClose, canAddDiscount: propCanAddDiscount }: OrderDetailsModalProps) {
     const { user, role, name, canAddDiscount: authCanAddDiscount, permissions } = useAuth();
     const canAddDiscount = propCanAddDiscount ?? authCanAddDiscount;
-    const { settings, receiptSettings } = useConfig();
+    const { features, settings, receiptSettings } = useConfig();
     const [order, setOrder] = useState(initialOrder);
     if (!order) return null;
     const { printOrder, activePrintType, isPrinting } = useThermalPrint();
@@ -67,9 +67,9 @@ export default function OrderDetailsModal({ order: initialOrder, onClose, canAdd
     });
     const branches = useMenuStore(state => state.branches);
 
-    const isLocalFirst = useLocalServerStore(state => state.isLocalFirst);
-    const isServerOnline = useLocalServerStore(state => state.isServerOnline);
-    const localServerIp = useLocalServerStore(state => state.localServerIp);
+    const { isLocalFirst: storeIsLocalFirst, isServerOnline, localServerIp, isMongoLocalEnabled: storeIsMongoLocalEnabled, mongoIp } = useLocalServerStore();
+    const isLocalFirst = features.localServer && storeIsLocalFirst;
+    const isMongoLocalEnabled = features.localServer && storeIsMongoLocalEnabled;
 
     const branchName = order.branchId === 'all'
         ? 'Global'
@@ -220,13 +220,21 @@ export default function OrderDetailsModal({ order: initialOrder, onClose, canAdd
 
             const isPaid = newStatus === 'paid';
 
-            // --- HYBRID UPDATE LOGIC ---
-            if (isLocalFirst && isServerOnline && localServerIp) {
+            // --- MONGO MODE: Direct local server update (no Firebase fallback) ---
+            if (isMongoLocalEnabled) {
                 try {
+                    // Smart IP: If browser is on localhost, always use 127.0.0.1 (avoids firewall issues with LAN IP)
+                    const browserHost = window.location.hostname;
+                    const isLocalBrowser = browserHost === 'localhost' || browserHost === '127.0.0.1' || browserHost === '::1';
+                    const actualMongoIp = mongoIp || '127.0.0.1';
+                    const targetIp = isLocalBrowser ? '127.0.0.1' : ((actualMongoIp === 'localhost' || actualMongoIp === '127.0.0.1') ? '127.0.0.1' : actualMongoIp);
                     const currentTimeline = order.timeline || [];
                     const updatedTimeline = [...currentTimeline, timelineEntry];
 
-                    const response = await fetch(`http://${localServerIp}:3001/api/orders/${id}`, {
+                    const controller = new AbortController();
+                    const timeoutId = setTimeout(() => controller.abort(), 5000);
+
+                    const response = await fetch(`http://${targetIp}:3001/api/orders/${id}`, {
                         method: 'PATCH',
                         headers: { 'Content-Type': 'application/json' },
                         body: JSON.stringify({
@@ -234,16 +242,51 @@ export default function OrderDetailsModal({ order: initialOrder, onClose, canAdd
                             riderPaymentStatus: isPaid ? 'settled' : 'pending',
                             updatedAt: new Date().toISOString(),
                             timeline: updatedTimeline
-                        })
+                        }),
+                        signal: controller.signal
                     });
+                    clearTimeout(timeoutId);
+
+                    if (!response.ok) {
+                        const errData = await response.json().catch(() => ({}));
+                        throw new Error(errData.message || `Server returned ${response.status}`);
+                    }
+                    updateOrderInCloud = false; // Local succeeded, skip Firebase entirely
+                } catch (err: any) {
+                    console.error("[OrderModal] Mongo payment update failed:", err);
+                    throw new Error(`Local server update failed: ${err.name === 'AbortError' ? 'Connection timed out' : err.message}. Check connection to ${mongoIp}.`);
+                }
+            }
+            // --- LOCAL-FIRST MODE: Try local, fallback to Firebase ---
+            else if (isLocalFirst && isServerOnline && localServerIp) {
+                try {
+                    const finalIp = (localServerIp === 'localhost' || localServerIp === '127.0.0.1') ? '127.0.0.1' : localServerIp;
+                    const currentTimeline = order.timeline || [];
+                    const updatedTimeline = [...currentTimeline, timelineEntry];
+
+                    const controller = new AbortController();
+                    const timeoutId = setTimeout(() => controller.abort(), 5000);
+
+                    const response = await fetch(`http://${finalIp}:3001/api/orders/${id}`, {
+                        method: 'PATCH',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({
+                            paymentStatus: newStatus,
+                            riderPaymentStatus: isPaid ? 'settled' : 'pending',
+                            updatedAt: new Date().toISOString(),
+                            timeline: updatedTimeline
+                        }),
+                        signal: controller.signal
+                    });
+                    clearTimeout(timeoutId);
 
                     if (response.ok) {
-                        updateOrderInCloud = false; // Local succeeded, skip direct cloud order update
+                        updateOrderInCloud = false;
                     } else {
                         throw new Error("Local Patch Failed");
                     }
                 } catch (err) {
-                    console.error("[OrderModal] Local payment update failed, falling back to Firebase...", err);
+                    console.warn("[OrderModal] Local-first update failed, falling back to Firebase...", err);
                 }
             }
 
@@ -259,8 +302,8 @@ export default function OrderDetailsModal({ order: initialOrder, onClose, canAdd
 
             const amount = Number(total || 0);
 
-            // 3. Ledger Update Logic (For Khata Orders)
-            if (paymentMethod === 'ledger' && order.uid) {
+            // 3. Ledger Update Logic (For Khata Orders) — Firebase only
+            if (paymentMethod === 'ledger' && order.uid && !isMongoLocalEnabled) {
                 const userRef = doc(db, 'users', order.uid);
                 batch.update(userRef, {
                     ledgerBalance: increment(isPaid ? -amount : amount)
@@ -281,52 +324,116 @@ export default function OrderDetailsModal({ order: initialOrder, onClose, canAdd
                     }
                 }
 
-                const adminRef = doc(db, 'admins', targetAdminEmail);
-                batch.update(adminRef, {
-                    walletBalance: increment(isPaid ? amount : -amount)
-                });
+                const incrementAmount = isPaid ? amount : -amount;
 
-                // Clear Staff/Rider debt automatically (Handover Logic)
-                if (order.riderId && order.riderId.toLowerCase() !== targetAdminEmail) {
-                    const riderRef = doc(db, 'admins', order.riderId.toLowerCase());
-                    batch.update(riderRef, {
-                        walletBalance: increment(isPaid ? -amount : amount)
+                // --- HYBRID WALLET LOGIC ---
+                if (isMongoLocalEnabled) {
+                    try {
+                        const walletBrowserHost = window.location.hostname;
+                        const isLocalWallet = walletBrowserHost === 'localhost' || walletBrowserHost === '127.0.0.1' || walletBrowserHost === '::1';
+                        const actualMongoIp = mongoIp || '127.0.0.1';
+                        const walletTargetIp = isLocalWallet ? '127.0.0.1' : ((actualMongoIp === 'localhost' || actualMongoIp === '127.0.0.1') ? '127.0.0.1' : actualMongoIp);
+                        const baseUrl = `http://${walletTargetIp}:3001`;
+
+                        // Admin Wallet
+                        await fetch(`${baseUrl}/api/admins/${targetAdminEmail}`, {
+                            method: 'PATCH',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({ walletBalanceIncrement: incrementAmount })
+                        });
+                        await fetch(`${baseUrl}/api/wallet_logs`, {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({
+                                staffId: targetAdminEmail,
+                                type: isPaid ? 'order_collection' : 'reversal',
+                                amount: incrementAmount,
+                                orderId: id,
+                                orderNumber: order.orderNumber,
+                                timestamp: new Date().toISOString(),
+                                note: isPaid ? `Payment received for order #${order.orderNumber}` : `Reversal of order #${order.orderNumber}`,
+                                performedBy: { uid: staffInfo.uid, name: staffInfo.name }
+                            })
+                        });
+
+                        // Rider Wallet Handover
+                        if (order.riderId && order.riderId.toLowerCase() !== targetAdminEmail) {
+                            await fetch(`${baseUrl}/api/admins/${order.riderId.toLowerCase()}`, {
+                                method: 'PATCH',
+                                headers: { 'Content-Type': 'application/json' },
+                                body: JSON.stringify({ walletBalanceIncrement: -incrementAmount })
+                            });
+                            await fetch(`${baseUrl}/api/wallet_logs`, {
+                                method: 'POST',
+                                headers: { 'Content-Type': 'application/json' },
+                                body: JSON.stringify({
+                                    staffId: order.riderId.toLowerCase(),
+                                    type: isPaid ? 'order_collection' : 'reversal',
+                                    amount: -incrementAmount,
+                                    orderId: id,
+                                    orderNumber: order.orderNumber,
+                                    timestamp: new Date().toISOString(),
+                                    note: isPaid ? `Handover from order #${order.orderNumber}` : `Reversal of order #${order.orderNumber}`,
+                                    performedBy: { uid: staffInfo.uid, name: staffInfo.name }
+                                })
+                            });
+                        }
+                    } catch (err) {
+                        console.error('Local wallet update failed:', err);
+                    }
+                }
+
+                if (updateOrderInCloud) {
+                    const adminRef = doc(db, 'admins', targetAdminEmail);
+                    batch.update(adminRef, {
+                        walletBalance: increment(incrementAmount)
                     });
 
-                    // LOG RIDER DEBT CLEARANCE
-                    const riderLogRef = doc(collection(db, 'wallet_logs'));
-                    batch.set(riderLogRef, {
-                        staffId: order.riderId.toLowerCase(),
+                    // Clear Staff/Rider debt automatically (Handover Logic)
+                    if (order.riderId && order.riderId.toLowerCase() !== targetAdminEmail) {
+                        const riderRef = doc(db, 'admins', order.riderId.toLowerCase());
+                        batch.update(riderRef, {
+                            walletBalance: increment(-incrementAmount)
+                        });
+
+                        // LOG RIDER DEBT CLEARANCE
+                        const riderLogRef = doc(collection(db, 'wallet_logs'));
+                        batch.set(riderLogRef, {
+                            staffId: order.riderId.toLowerCase(),
+                            type: isPaid ? 'order_collection' : 'reversal',
+                            amount: -incrementAmount,
+                            orderId: id,
+                            orderNumber: order.orderNumber,
+                            timestamp: serverTimestamp(),
+                            note: isPaid ? `Handover from order #${order.orderNumber}` : `Reversal of order #${order.orderNumber}`,
+                            performedBy: { uid: staffInfo.uid, name: staffInfo.name }
+                        });
+                    }
+
+                    // LOG ADMIN WALLET UPDATE
+                    const adminLogRef = doc(collection(db, 'wallet_logs'));
+                    batch.set(adminLogRef, {
+                        staffId: targetAdminEmail,
                         type: isPaid ? 'order_collection' : 'reversal',
-                        amount: isPaid ? -amount : amount,
+                        amount: incrementAmount,
                         orderId: id,
                         orderNumber: order.orderNumber,
                         timestamp: serverTimestamp(),
-                        note: isPaid ? `Handover from order #${order.orderNumber}` : `Reversal of order #${order.orderNumber}`,
+                        note: isPaid ? `Payment received for order #${order.orderNumber}` : `Reversal of order #${order.orderNumber}`,
                         performedBy: { uid: staffInfo.uid, name: staffInfo.name }
                     });
                 }
-
-                // LOG ADMIN WALLET UPDATE
-                const adminLogRef = doc(collection(db, 'wallet_logs'));
-                batch.set(adminLogRef, {
-                    staffId: targetAdminEmail,
-                    type: isPaid ? 'order_collection' : 'reversal',
-                    amount: isPaid ? amount : -amount,
-                    orderId: id,
-                    orderNumber: order.orderNumber,
-                    timestamp: serverTimestamp(),
-                    note: isPaid ? `Payment received for order #${order.orderNumber}` : `Reversal of order #${order.orderNumber}`,
-                    performedBy: { uid: staffInfo.uid, name: staffInfo.name }
-                });
             }
 
             // 5. Commit all cloud updates in ONE network request
-            await batch.commit();
+            if (updateOrderInCloud) {
+                await batch.commit();
+            }
 
             // 6. Sync history locally
             setOrder((prev: any) => ({
                 ...prev,
+                paymentStatus: newStatus,
                 timeline: [...(prev.timeline || []), timelineEntry]
             }));
 

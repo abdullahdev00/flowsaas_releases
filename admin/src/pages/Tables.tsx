@@ -23,6 +23,8 @@ import { useSearch } from '../context/SearchContext';
 import { useAuth } from '../context/AuthContext';
 import { useMenuStore } from '../store/useMenuStore';
 import { useNotificationStore } from '../store/useNotificationStore';
+import { useLocalServerStore } from '../store/useLocalServerStore';
+import axios from 'axios';
 
 export default function Tables() {
     const { searchQuery } = useSearch();
@@ -133,6 +135,46 @@ export default function Tables() {
         const targetBranchId = data.showOnAllBranches ? null : (data.branchIds[0] || activeBranchId);
         const targetBranchName = targetBranchId ? branches.find(b => b.id === targetBranchId)?.name : null;
         const qrUrl = getEncryptedUrl(data.number, targetBranchId, targetBranchName);
+        
+        const { isMongoLocalEnabled, localServerUrl } = useLocalServerStore.getState();
+        const { sync: refetchMenu } = useMenuStore.getState();
+
+        if (isMongoLocalEnabled) {
+            try {
+                const localData = {
+                    number: data.number,
+                    capacity: Number(data.capacity),
+                    status: editingTable?.status || 'available',
+                    isActive: editingTable ? editingTable.isActive : true,
+                    qrUrl,
+                    branchId: data.branchId,
+                    branchIds: data.branchIds,
+                    id: editingTable?.id || `table_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`,
+                    updatedAt: new Date(),
+                    createdAt: editingTable?.createdAt || new Date()
+                };
+
+                if (editingTable) {
+                    await axios.put(`${localServerUrl}/api/tables/${editingTable.id}`, localData);
+                } else {
+                    await axios.post(`${localServerUrl}/api/tables`, localData);
+                }
+                
+                // Trigger an immediate refetch to sync UI
+                refetchMenu('tables-page', activeBranchId);
+                
+                setIsModalOpen(false);
+                addNotification({ 
+                    title: editingTable ? 'Table Updated' : 'Table Created', 
+                    message: `Table ${data.number} saved successfully to local server.`, 
+                    type: 'success' 
+                });
+                return;
+            } catch (err) {
+                console.warn("Local server table save failed, falling back to Firebase", err);
+            }
+        }
+
         if (editingTable) {
             await updateDoc(doc(db, 'tables', editingTable.id), {
                 number: data.number,
@@ -157,7 +199,34 @@ export default function Tables() {
 
     const handleDelete = async () => {
         setIsProcessing(true);
+
         try {
+            const { isMongoLocalEnabled, localServerUrl } = useLocalServerStore.getState();
+            const { sync: refetchMenu } = useMenuStore.getState();
+
+            if (isMongoLocalEnabled) {
+                try {
+                    if (confirmModal.title === "Delete Table") {
+                        await axios.delete(`${localServerUrl}/api/tables/${confirmModal.tableId}`);
+                        addNotification({ title: 'Deleted', message: 'Table removed from local server.', type: 'info' });
+                    } else {
+                        const table = tables.find((t: Table) => t.id === confirmModal.tableId);
+                        if (table) {
+                            const newStatus = !table.isActive;
+                            await axios.put(`${localServerUrl}/api/tables/${table.id}`, { isActive: newStatus });
+                            addNotification({ title: 'Status Updated', message: `Table ${table.number} ${newStatus ? 'activated' : 'deactivated'} locally.`, type: 'info' });
+                        }
+                    }
+                    
+                    // Trigger refetch
+                    refetchMenu('tables-page', activeBranchId);
+                    setConfirmModal({ ...confirmModal, isOpen: false });
+                    return;
+                } catch (err) {
+                    console.warn("Local server table action failed, falling back to Firebase", err);
+                }
+            }
+
             if (confirmModal.title === "Delete Table") {
                 await deleteDoc(doc(db, 'tables', confirmModal.tableId));
             } else {
