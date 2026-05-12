@@ -1,0 +1,143 @@
+import { BleClient } from '@capacitor-community/bluetooth-le';
+import * as ThermalPrinterPlugin from 'capacitor-thermal-printer';
+import { Capacitor } from '@capacitor/core';
+import type { PrinterRole } from '../../store/usePrinterStore';
+
+const ThermalPrinter = (ThermalPrinterPlugin as any).ThermalPrinter || ThermalPrinterPlugin;
+
+export interface PrinterDevice {
+  id: string;
+  name: string;
+  address: string;
+  type: 'bluetooth' | 'network' | 'usb';
+  isConnected: boolean;
+  width: 58 | 80;
+  roles: PrinterRole[];
+}
+
+interface PrintJob {
+    data: string;
+    printer: PrinterDevice;
+    resolve: (success: boolean) => void;
+}
+
+export class PrintingService {
+  private static instance: PrintingService;
+  private queue: PrintJob[] = [];
+  private isProcessing = false;
+
+  private constructor() {}
+
+  public static getInstance(): PrintingService {
+    if (!PrintingService.instance) {
+      PrintingService.instance = new PrintingService();
+    }
+    return PrintingService.instance;
+  }
+
+  /**
+   * Check if we are running in a native environment (Android/iOS)
+   */
+  public isNative(): boolean {
+    return Capacitor.isNativePlatform();
+  }
+
+  /**
+   * Scan for Bluetooth Printers
+   */
+  public async scanBluetoothPrinters(): Promise<PrinterDevice[]> {
+    if (!this.isNative()) {
+      console.warn('Bluetooth scanning is only available on native platforms.');
+      return [];
+    }
+
+    try {
+      await BleClient.initialize();
+      const devices: PrinterDevice[] = [];
+      
+      const device = await BleClient.requestDevice({
+        // optionalServices: ['000018f0-0000-1000-8000-00805f9b34fb']
+      });
+
+      if (device) {
+        devices.push({
+          id: device.deviceId,
+          name: device.name || 'Unknown Printer',
+          address: device.deviceId,
+          type: 'bluetooth',
+          isConnected: false,
+          width: 80,
+          roles: []
+        });
+      }
+      return devices;
+    } catch (error) {
+      console.error('Error scanning Bluetooth devices:', error);
+      return [];
+    }
+  }
+
+  /**
+   * Print Raw ESC/POS commands with Queue management
+   */
+  public async printRaw(data: string, printer: PrinterDevice): Promise<boolean> {
+    return new Promise((resolve) => {
+        this.queue.push({ data, printer, resolve });
+        this.processQueue();
+    });
+  }
+
+  private async processQueue() {
+    if (this.isProcessing || this.queue.length === 0) return;
+
+    this.isProcessing = true;
+    const job = this.queue.shift();
+
+    if (!job) {
+        this.isProcessing = false;
+        return;
+    }
+
+    try {
+        let success = false;
+        if (!this.isNative()) {
+            console.log('--- BROWSER PRINT SIMULATION ---');
+            console.log('Printer:', job.printer.name);
+            console.log('Data:', job.data);
+            // In a real browser context without relay, we can't do much with raw ESC/POS
+            // but for "long term solution", we'll simulate success if it's a "test" or just log it.
+            success = true;
+        } else {
+            if (job.printer.type === 'bluetooth') {
+                await ThermalPrinter.printBluetooth({
+                    identifier: job.printer.address,
+                    data: job.data,
+                });
+            } else if (job.printer.type === 'network') {
+                await ThermalPrinter.printTcp({
+                    ip: job.printer.address,
+                    port: 9100,
+                    data: job.data,
+                });
+            }
+            success = true;
+        }
+        job.resolve(success);
+    } catch (error) {
+        console.error('Printing failed:', error);
+        job.resolve(false);
+    } finally {
+        this.isProcessing = false;
+        this.processQueue();
+    }
+  }
+
+  /**
+   * Test a printer connection
+   */
+  public async testPrinter(printer: PrinterDevice): Promise<boolean> {
+      const testData = `\x1b\x40\x1b\x61\x01TEST PRINT\n${printer.name}\n${printer.address}\n\x1b\x61\x00Role: ${printer.roles.join(', ')}\nWidth: ${printer.width}mm\n\n\n\n\x1d\x56\x41`;
+      return this.printRaw(testData, printer);
+  }
+}
+

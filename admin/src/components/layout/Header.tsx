@@ -18,6 +18,7 @@ import BranchSelectorModal from './BranchSelectorModal';
 import BackgroundScanner from '../common/BackgroundScanner';
 import DataModeSyncModal from './DataModeSyncModal';
 import LocalServerConfigModal from './LocalServerConfigModal';
+import { PrinterConfigModal } from './PrinterConfigModal';
 import {
     ChevronDown,
     Camera,
@@ -49,7 +50,8 @@ import {
     Zap,
     Building2,
     Database,
-    Cloud
+    Cloud,
+    Printer
 } from 'lucide-react';
 import { useNotificationStore } from '../../store/useNotificationStore';
 import { useMenuStore } from '../../store/useMenuStore';
@@ -120,6 +122,7 @@ export default function Header({ onMenuClick, onOpenShortcuts }: HeaderProps) {
     const [cloudCounter, setCloudCounter] = useState<number | null>(null);
     const [localCounter, setLocalCounter] = useState<number | null>(null);
     const [isLoadingCounters, setIsLoadingCounters] = useState(false);
+    const [isPrinterConfigOpen, setIsPrinterConfigOpen] = useState(false);
     const {
         notifications,
         markAsRead,
@@ -801,6 +804,15 @@ export default function Header({ onMenuClick, onOpenShortcuts }: HeaderProps) {
                         </button>
                     )}
 
+                    {/* Printer Configuration Button */}
+                    <button
+                        onClick={() => setIsPrinterConfigOpen(true)}
+                        className="p-2.5 rounded-xl bg-surface-light border border-border-subtle text-text-muted hover:text-primary hover:bg-surface-lighter transition-all cursor-pointer shadow-sm group"
+                        title="Printer Settings"
+                    >
+                        <Printer size={20} className="group-hover:scale-110 transition-transform" />
+                    </button>
+
                     <button
                         onClick={onOpenShortcuts}
                         className="p-2.5 rounded-xl bg-surface-light border border-border-subtle text-text-muted hover:text-primary hover:bg-surface-lighter transition-all cursor-pointer shadow-sm group"
@@ -934,6 +946,14 @@ export default function Header({ onMenuClick, onOpenShortcuts }: HeaderProps) {
                                     >
                                         <Keyboard size={18} />
                                         <span>Shortcuts</span>
+                                    </button>
+
+                                    <button
+                                        onClick={() => { setIsPrinterConfigOpen(true); setIsMoreMenuOpen(false); }}
+                                        className="w-full flex items-center gap-3 p-3 rounded-2xl hover:bg-primary/10 text-text-muted hover:text-primary transition-all text-xs font-black uppercase tracking-widest"
+                                    >
+                                        <Printer size={18} />
+                                        <span>Printers</span>
                                     </button>
                                 </div>
                             </div>
@@ -1392,6 +1412,12 @@ export default function Header({ onMenuClick, onOpenShortcuts }: HeaderProps) {
                     document.body
                 )
             }
+            {isPrinterConfigOpen && (
+                <PrinterConfigModal
+                    isOpen={isPrinterConfigOpen}
+                    onClose={() => setIsPrinterConfigOpen(false)}
+                />
+            )}
         </header>
     );
 }

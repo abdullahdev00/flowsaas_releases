@@ -1,0 +1,305 @@
+import React, { useState, useEffect } from 'react';
+import { createPortal } from 'react-dom';
+import { X, Printer, Bluetooth, Wifi, Plus, Trash2, RefreshCcw, Scan, Settings2 } from 'lucide-react';
+import { PrintingService } from '../../services/printing/PrintingService';
+import { usePrinterStore, type PrinterDevice, type PrinterRole } from '../../store/usePrinterStore';
+import { useNotificationStore } from '../../store/useNotificationStore';
+import { useMenuStore } from '../../store/useMenuStore';
+import { ReceiptGenerator } from '../../services/printing/ReceiptGenerator';
+
+interface PrinterConfigModalProps {
+  isOpen: boolean;
+  onClose: () => void;
+}
+
+export const PrinterConfigModal: React.FC<PrinterConfigModalProps> = ({ isOpen, onClose }) => {
+  const [isScanning, setIsScanning] = useState(false);
+  const [ipAddress, setIpAddress] = useState('');
+  const [printerName, setPrinterName] = useState('');
+  const [activeTab, setActiveTab] = useState<'saved' | 'add'>('saved');
+
+  const { savedPrinters, addPrinter, removePrinter, updatePrinter } = usePrinterStore();
+  const { sync, unsync } = useMenuStore();
+  const { addNotification } = useNotificationStore();
+  const printingService = PrintingService.getInstance();
+
+  useEffect(() => {
+    if (isOpen) {
+      sync('printer-modal');
+    } else {
+      unsync('printer-modal');
+    }
+  }, [isOpen, sync, unsync]);
+
+  if (!isOpen) return null;
+
+  const handleScanBluetooth = async () => {
+    setIsScanning(true);
+    try {
+      const devices = await printingService.scanBluetoothPrinters();
+      if (devices.length > 0) {
+        devices.forEach(d => {
+            if (!savedPrinters.find(p => p.id === d.id)) {
+                addPrinter({ ...d, roles: ['counter'], width: 80 });
+            }
+        });
+        addNotification({ title: 'Success', message: 'Printers found and added', type: 'success' });
+      } else {
+        addNotification({ title: 'No Devices', message: 'No Bluetooth printers found', type: 'info' });
+      }
+    } catch (error) {
+      addNotification({ title: 'Error', message: 'Bluetooth Scan failed', type: 'error' });
+    } finally {
+      setIsScanning(false);
+    }
+  };
+
+  const handleAddNetworkPrinter = () => {
+    if (!ipAddress || !printerName) {
+      addNotification({ title: 'Missing Info', message: 'Please enter IP and Name', type: 'error' });
+      return;
+    }
+
+    const newPrinter: PrinterDevice & { roles: PrinterRole[] } = {
+      id: `net-${Date.now()}`,
+      name: printerName,
+      address: ipAddress,
+      type: 'network',
+      isConnected: false,
+      width: 80,
+      roles: ['counter']
+    };
+
+    addPrinter(newPrinter);
+    setIpAddress('');
+    setPrinterName('');
+    setActiveTab('saved');
+    addNotification({ title: 'Success', message: 'Network printer added', type: 'success' });
+  };
+
+  const handleTestPrint = async (printer: any) => {
+    try {
+        const testData = ReceiptGenerator.generateKOT({
+            orderNumber: 'TEST',
+            items: [{ title: 'STATION TEST', quantity: 1, category: 'Test' }],
+            kitchenInstructions: 'Routing logic online. Hardware verified.'
+        }, { width: printer.width }, printer.roles[0] || 'kitchen', {});
+        
+        const success = await printingService.printRaw(testData, printer);
+        if (success) {
+            addNotification({ title: 'Test Success', message: 'Test print sent successfully', type: 'success' });
+        } else {
+            addNotification({ title: 'Test Failed', message: 'Could not print. Check connection.', type: 'error' });
+        }
+    } catch (err) {
+        addNotification({ title: 'Error', message: 'Print command failed', type: 'error' });
+    }
+  };
+
+  return createPortal(
+    <div 
+        className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/80 backdrop-blur-sm p-4 animate-in fade-in duration-300"
+        onClick={onClose}
+    >
+      <div 
+        className="bg-surface border border-border-subtle w-full max-w-xl rounded-2xl md:rounded-3xl shadow-[0_16px_40px_-12px_rgba(0,0,0,0.8)] overflow-hidden animate-in zoom-in-95 duration-300 flex flex-col max-h-[85vh] mx-4"
+        onClick={(e) => e.stopPropagation()}
+      >
+        {/* Header */}
+        <div className="px-5 py-4 border-b border-border-subtle flex items-center justify-between bg-gradient-to-r from-primary/5 via-surface to-primary/10 shrink-0">
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 bg-primary/10 rounded-xl flex items-center justify-center border border-primary/20 shadow-inner">
+              <Printer className="w-5 h-5 text-primary" />
+            </div>
+            <div>
+              <h2 className="text-base font-black text-text-main tracking-tight uppercase leading-none mb-0.5">Hardware Studio</h2>
+              <p className="text-[9px] text-text-muted font-bold tracking-[0.1em] uppercase opacity-70">Printer Ecosystem Control</p>
+            </div>
+          </div>
+          <button 
+            onClick={onClose}
+            className="w-8 h-8 flex items-center justify-center hover:bg-surface-light rounded-full transition-all active:scale-95 text-text-muted hover:text-text-main border border-transparent hover:border-border-subtle"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+
+        {/* Navigation Tabs */}
+        <div className="px-5 pt-4 shrink-0">
+          <div className="flex p-1 bg-dark/50 rounded-xl border border-border-subtle gap-1">
+            {[
+              { id: 'saved', label: 'Saved Devices', icon: Settings2 },
+              { id: 'add', label: 'Add New', icon: Plus }
+            ].map(tab => (
+              <button 
+                key={tab.id}
+                onClick={() => setActiveTab(tab.id as any)}
+                className={`flex-1 py-2 px-2 rounded-lg text-[10px] font-black uppercase tracking-wider transition-all active:scale-[0.98] flex items-center justify-center gap-1.5 ${activeTab === tab.id ? 'bg-primary text-black shadow-md shadow-primary/20 scale-[1.02]' : 'text-text-muted hover:bg-surface-light hover:text-text-body'}`}
+              >
+                <tab.icon className="w-3.5 h-3.5" /> <span className="hidden sm:inline">{tab.label}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {/* Content Area */}
+        <div className="p-5 overflow-y-auto custom-scrollbar flex-1 min-h-0">
+          {activeTab === 'saved' ? (
+            <div className="space-y-4">
+              {savedPrinters.length === 0 ? (
+                <div className="flex flex-col items-center justify-center py-10 px-4 text-center">
+                  <div className="w-16 h-16 bg-surface-light rounded-full flex items-center justify-center mb-4 border border-border-subtle">
+                    <Printer className="w-8 h-8 text-text-muted/30" />
+                  </div>
+                  <h3 className="text-base font-bold text-text-main mb-1.5">No Printers Configured</h3>
+                  <p className="text-xs text-text-muted max-w-[260px] leading-relaxed">
+                    Start by registering a network or Bluetooth thermal printer to handle receipts and KOTs.
+                  </p>
+                  <button 
+                    onClick={() => setActiveTab('add')}
+                    className="mt-5 px-5 py-2.5 bg-surface-light hover:bg-primary hover:text-black rounded-lg text-[10px] font-black uppercase tracking-wider transition-all active:scale-95 border border-border-subtle hover:border-primary"
+                  >
+                    Register First Device
+                  </button>
+                </div>
+              ) : (
+                savedPrinters.map((printer) => (
+                  <div 
+                    key={printer.id}
+                    className="p-4 rounded-2xl border border-border-subtle bg-surface-light hover:bg-surface hover:shadow-lg transition-all group relative overflow-hidden"
+                  >
+                    {/* Status Indicator */}
+                    <div className="absolute top-0 right-0 p-1.5">
+                        <div className={`w-1.5 h-1.5 rounded-full ${printer.isConnected ? 'bg-success shadow-[0_0_8px_rgba(16,185,129,0.5)]' : 'bg-text-muted/30'}`}></div>
+                    </div>
+
+                    <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4 mb-4">
+                      <div className="flex items-center gap-3">
+                        <div className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${printer.type === 'bluetooth' ? 'bg-blue-500/10 text-blue-500' : 'bg-primary/10 text-primary'} border border-current/20`}>
+                          {printer.type === 'bluetooth' ? <Bluetooth className="w-5 h-5" /> : <Wifi className="w-5 h-5" />}
+                        </div>
+                        <div>
+                          <div className="text-sm font-bold text-text-main flex items-center gap-2 mb-0.5">
+                            <span className="truncate max-w-[140px] sm:max-w-[180px]">{printer.name}</span>
+                            <span className={`text-[8px] px-1.5 py-0.5 rounded uppercase tracking-wider font-bold shrink-0 ${printer.type === 'bluetooth' ? 'bg-blue-500/10 text-blue-500' : 'bg-primary/10 text-primary'}`}>
+                                {printer.type}
+                            </span>
+                          </div>
+                          <div className="text-[10px] text-text-muted font-mono tracking-tight opacity-80">{printer.address}</div>
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-2 self-end sm:self-auto">
+                        <button 
+                          onClick={() => handleTestPrint(printer)}
+                          className="w-8 h-8 flex items-center justify-center bg-surface border border-border-subtle hover:bg-primary hover:text-black rounded-lg text-text-muted transition-all active:scale-95 group-hover:shadow-sm"
+                          title="Test Print"
+                        >
+                          <RefreshCcw className="w-3.5 h-3.5" />
+                        </button>
+                        <button 
+                          onClick={() => removePrinter(printer.id)}
+                          className="w-8 h-8 flex items-center justify-center bg-surface border border-border-subtle hover:bg-danger hover:text-white rounded-lg text-text-muted transition-all active:scale-95"
+                          title="Remove Device"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </div>
+
+                    <div className="space-y-4">
+                      {/* Width Selection */}
+                      <div className="pt-2 flex items-center justify-between">
+                        <label className="text-[9px] font-bold text-text-muted uppercase tracking-wider px-1">Paper Width</label>
+                        <div className="flex gap-1 p-0.5 bg-surface rounded-lg border border-border-subtle">
+                          {[58, 80].map(w => (
+                            <button
+                              key={w}
+                              onClick={() => updatePrinter({ ...printer, width: w as 58 | 80 })}
+                              className={`px-3 py-1 rounded-md text-[10px] font-bold transition-all active:scale-95 ${printer.width === w ? 'bg-primary text-black' : 'text-text-muted hover:text-text-main'}`}
+                            >
+                              {w}MM
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
+          ) : (
+            <div className="space-y-6 animate-in slide-in-from-bottom-4 duration-300">
+              {/* Bluetooth Scan Section */}
+              <div className="space-y-3">
+                <div className="flex items-center gap-1.5 px-1">
+                    <Bluetooth className="w-3.5 h-3.5 text-primary" />
+                    <label className="text-[9px] font-bold text-text-muted uppercase tracking-wider">Mobile Direct Connect</label>
+                </div>
+                <button 
+                  onClick={handleScanBluetooth}
+                  disabled={isScanning}
+                  className="w-full py-5 bg-surface-light hover:bg-primary hover:text-black text-text-main rounded-2xl font-bold uppercase text-[11px] tracking-wider transition-all active:scale-[0.98] border border-border-subtle hover:border-primary disabled:opacity-50 flex flex-col items-center justify-center gap-3 group"
+                >
+                  <div className={`p-3 rounded-full bg-surface border border-border-subtle transition-transform group-hover:scale-110 ${isScanning ? 'animate-pulse' : ''}`}>
+                    {isScanning ? <RefreshCcw className="w-5 h-5 animate-spin" /> : <Scan className="w-5 h-5 text-primary" />}
+                  </div>
+                  {isScanning ? 'Scanning for Hardware...' : 'Scan Bluetooth Devices'}
+                </button>
+              </div>
+
+              <div className="relative py-1">
+                <div className="absolute inset-0 flex items-center">
+                  <div className="w-full border-t border-border-subtle"></div>
+                </div>
+                <div className="relative flex justify-center">
+                  <span className="bg-surface px-3 text-[9px] font-bold uppercase text-text-muted tracking-wider">Manual IP Hook</span>
+                </div>
+              </div>
+
+              {/* IP Input Section */}
+              <div className="grid grid-cols-1 gap-4">
+                <div className="space-y-1.5 px-1">
+                  <label className="block text-[9px] font-bold text-text-muted uppercase tracking-wider">Device Name</label>
+                  <input 
+                    type="text" 
+                    value={printerName}
+                    onChange={(e) => setPrinterName(e.target.value)}
+                    placeholder="e.g. Main Kitchen Printer"
+                    className="w-full bg-surface-light border border-border-subtle rounded-xl px-4 py-2.5 text-text-main text-xs focus:outline-none focus:ring-2 focus:ring-primary/20 transition-all placeholder:text-text-muted/30"
+                  />
+                </div>
+                <div className="space-y-1.5 px-1">
+                  <label className="block text-[9px] font-bold text-text-muted uppercase tracking-wider">IP Address</label>
+                  <input 
+                    type="text" 
+                    value={ipAddress}
+                    onChange={(e) => setIpAddress(e.target.value)}
+                    placeholder="192.168.1.100"
+                    className="w-full bg-surface-light border border-border-subtle rounded-xl px-4 py-2.5 text-text-main text-xs font-mono focus:outline-none focus:ring-2 focus:ring-primary/20 transition-all placeholder:text-text-muted/30"
+                  />
+                </div>
+                <button 
+                  onClick={handleAddNetworkPrinter}
+                  className="w-full py-3.5 bg-primary text-black rounded-xl font-bold uppercase text-[11px] tracking-wider transition-all active:scale-[0.98] hover:bg-primary-dark flex items-center justify-center gap-2 shadow-lg shadow-primary/20 mt-1"
+                >
+                  <Plus className="w-4 h-4" /> Register Network Printer
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
+
+        {/* Footer */}
+        <div className="px-5 py-3 bg-surface-light border-t border-border-subtle flex items-center justify-between shrink-0">
+          <div className="flex items-center gap-2">
+            <div className="w-1.5 h-1.5 bg-success rounded-full animate-pulse shadow-[0_0_8px_rgba(16,185,129,0.5)]"></div>
+            <span className="text-[9px] font-bold text-text-muted uppercase tracking-wider">Hardware Controller Online</span>
+          </div>
+          <span className="text-[9px] text-text-muted/50 font-bold tracking-tight">HYBRID CORE v2.0 • HAFIZSONS</span>
+        </div>
+      </div>
+    </div>,
+    document.body
+  );
+};
+
