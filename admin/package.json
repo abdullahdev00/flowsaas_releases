@@ -15,6 +15,9 @@
     "package:win": "pnpm build && electron-builder --win"
   },
   "dependencies": {
+    "@capacitor/android": "^8.3.3",
+    "@capacitor/cli": "^8.3.3",
+    "@capacitor/core": "^8.3.3",
     "axios": "^1.16.0",
     "buffer": "^6.0.3",
     "cors": "^2.8.6",
