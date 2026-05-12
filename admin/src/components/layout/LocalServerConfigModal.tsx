@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Database, X, Zap, Cloud, Monitor, Wifi, RefreshCcw, CloudDownload, DatabaseBackup } from 'lucide-react';
+import { Database, X, Zap, Cloud, Monitor, Wifi, RefreshCcw, CloudDownload, DatabaseBackup, Check, Package, ShoppingCart, Tag, Layers, UtensilsCrossed, Table2, Users, CalendarCheck, Wallet, ArrowLeftRight, Clock, Receipt, FileText, BarChart3 } from 'lucide-react';
 import { collection, getDocs, query, where, orderBy, limit, doc, setDoc, serverTimestamp } from 'firebase/firestore';
 import { db } from '../../firebase';
 import { encryptString } from '../../utils/encryption';
@@ -59,7 +59,35 @@ export default function LocalServerConfigModal({
     const [isPerformingFullSync, setIsPerformingFullSync] = useState(false);
     const [syncProgress, setSyncProgress] = useState({ current: 0, total: 0, stage: '' });
     const [tempMongoIp, setTempMongoIp] = useState(mongoIp);
+    const [showSyncSelector, setShowSyncSelector] = useState(false);
+    const [selectedSyncItems, setSelectedSyncItems] = useState<Record<string, boolean>>({
+        inventory: true, history: true, products: true, categories: true,
+        deals: true, tables: true, orders: true, counter: true,
+        suppliers: true, supplier_transactions: true, expenses: true,
+        admins: true, attendance: true, finance_accounts: true,
+        finance_transactions: true, shifts: true, receipt_settings: true
+    });
     const { addNotification } = useNotificationStore();
+
+    const SYNC_ITEMS = [
+        { key: 'inventory', label: 'Inventory', icon: Package },
+        { key: 'history', label: 'Inventory History', icon: Clock },
+        { key: 'products', label: 'Products / Menu', icon: UtensilsCrossed },
+        { key: 'categories', label: 'Categories', icon: Tag },
+        { key: 'deals', label: 'Deals', icon: Layers },
+        { key: 'tables', label: 'Tables', icon: Table2 },
+        { key: 'orders', label: 'Orders (Last 500)', icon: ShoppingCart },
+        { key: 'counter', label: 'Order Counter', icon: BarChart3 },
+        { key: 'suppliers', label: 'Suppliers', icon: Users },
+        { key: 'supplier_transactions', label: 'Supplier Ledger', icon: ArrowLeftRight },
+        { key: 'expenses', label: 'Expenses', icon: FileText },
+        { key: 'admins', label: 'Staff / Admins', icon: Users },
+        { key: 'attendance', label: 'Staff Attendance', icon: CalendarCheck },
+        { key: 'finance_accounts', label: 'Finance Accounts', icon: Wallet },
+        { key: 'finance_transactions', label: 'Finance Transactions', icon: ArrowLeftRight },
+        { key: 'shifts', label: 'Shifts', icon: Clock },
+        { key: 'receipt_settings', label: 'Receipt Settings', icon: Receipt },
+    ];
 
     const handleFullSync = async () => {
         if (isPerformingFullSync) return;
@@ -74,20 +102,11 @@ export default function LocalServerConfigModal({
         setIsPerformingFullSync(true);
 
         try {
-            const totalSteps = 16;
+            const selectedKeys = Object.entries(selectedSyncItems).filter(([, v]) => v).map(([k]) => k);
+            const totalSteps = selectedKeys.length;
+            let stepIdx = 0;
 
-            // 1. Sync Inventory Items
-            setSyncProgress({ current: 0, total: totalSteps, stage: 'Fetching Inventory...' });
-            const q = activeBranchId === 'all'
-                ? query(collection(db, 'inventory'))
-                : query(collection(db, 'inventory'),
-                    where('branchId', 'in', [activeBranchId, 'global', 'all', ''])
-                );
-
-            const snap = await getDocs(q);
             const { Timestamp } = await import('firebase/firestore');
-
-            // Reusable timestamp cleaner
             const processData = (obj: any) => {
                 const newObj: any = { ...obj };
                 for (const key in newObj) {
@@ -100,324 +119,205 @@ export default function LocalServerConfigModal({
                 return newObj;
             };
 
-            const items = snap.docs.map(doc => ({ id: doc.id, ...processData(doc.data()) }));
+            let items: any[] = [], products: any[] = [], suppliers: any[] = [], expenses: any[] = [], admins: any[] = [];
 
-            console.log("📥 Sync Step 1: Inventory", items.length);
-            if (items.length > 0) {
-                const res = await fetch(`${LOCAL_API}/sync/inventory`, {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ items })
-                });
-                if (!res.ok) throw new Error(`Inventory sync failed: ${res.statusText}`);
-                console.log("✅ Inventory Synced");
+            if (selectedSyncItems.inventory) {
+                setSyncProgress({ current: stepIdx++, total: totalSteps, stage: 'Fetching Inventory...' });
+                const q = activeBranchId === 'all' ? query(collection(db, 'inventory')) : query(collection(db, 'inventory'), where('branchId', 'in', [activeBranchId, 'global', 'all', '']));
+                const snap = await getDocs(q);
+                items = snap.docs.map(doc => ({ id: doc.id, ...processData(doc.data()) }));
+                if (items.length > 0) {
+                    const res = await fetch(`${LOCAL_API}/sync/inventory`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ items }) });
+                    if (!res.ok) throw new Error(`Inventory sync failed: ${res.statusText}`);
+                }
             }
 
-            // 2. Sync Recent Inventory History (Last 200 logs)
-            setSyncProgress({ current: 1, total: totalSteps, stage: 'Syncing History...' });
-            const hq = activeBranchId === 'all'
-                ? query(collection(db, 'inventory_history'), orderBy('timestamp', 'desc'), limit(200))
-                : query(collection(db, 'inventory_history'),
-                    where('branchId', 'in', [activeBranchId, 'global', 'all', '']),
-                    orderBy('timestamp', 'desc'),
-                    limit(200)
-                );
-
-            const hSnap = await getDocs(hq);
-            const logs = hSnap.docs.map(doc => {
-                const data = doc.data();
-                return {
-                    id: doc.id,
-                    ...data,
-                    timestamp: data.timestamp instanceof Timestamp ? data.timestamp.toDate().toISOString() : data.timestamp
-                };
-            });
-
-            console.log("📥 Sync Step 2: History", logs.length);
-            if (logs.length > 0) {
-                const res = await fetch(`${LOCAL_API}/sync/history`, {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ logs })
-                });
-                if (!res.ok) throw new Error(`History sync failed: ${res.statusText}`);
-                console.log("✅ History Synced");
+            if (selectedSyncItems.history) {
+                setSyncProgress({ current: stepIdx++, total: totalSteps, stage: 'Syncing History...' });
+                const hq = activeBranchId === 'all' ? query(collection(db, 'inventory_history'), orderBy('timestamp', 'desc'), limit(200)) : query(collection(db, 'inventory_history'), where('branchId', 'in', [activeBranchId, 'global', 'all', '']), orderBy('timestamp', 'desc'), limit(200));
+                const hSnap = await getDocs(hq);
+                const logs = hSnap.docs.map(doc => { const data = doc.data(); return { id: doc.id, ...data, timestamp: data.timestamp instanceof Timestamp ? data.timestamp.toDate().toISOString() : data.timestamp }; });
+                if (logs.length > 0) {
+                    const res = await fetch(`${LOCAL_API}/sync/history`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ logs }) });
+                    if (!res.ok) throw new Error(`History sync failed: ${res.statusText}`);
+                }
             }
 
-            // 3. Sync Products (needed for recipes) — fetch ALL, menu uses branchIds (array) not branchId
-            setSyncProgress({ current: 2, total: totalSteps, stage: 'Pushing Products...' });
-            const pq = query(collection(db, 'products'));
-
-            const pSnap = await getDocs(pq);
-            const products = pSnap.docs.map(doc => ({ id: doc.id, ...processData(doc.data()) }));
-
-            console.log("📥 Sync Step 3: Products", products.length);
-            if (products.length > 0) {
-                const res = await fetch(`${LOCAL_API}/sync/products`, {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ products })
-                });
-                if (!res.ok) throw new Error(`Product sync failed: ${res.statusText}`);
-                console.log("✅ Products Synced");
+            if (selectedSyncItems.products) {
+                setSyncProgress({ current: stepIdx++, total: totalSteps, stage: 'Pushing Products...' });
+                const pSnap = await getDocs(query(collection(db, 'products')));
+                products = pSnap.docs.map(doc => ({ id: doc.id, ...processData(doc.data()) }));
+                if (products.length > 0) {
+                    const res = await fetch(`${LOCAL_API}/sync/products`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ products }) });
+                    if (!res.ok) throw new Error(`Product sync failed: ${res.statusText}`);
+                }
             }
 
-            // 4. Sync Categories
-            setSyncProgress({ current: 3, total: totalSteps, stage: 'Syncing Categories...' });
-            const cq = query(collection(db, 'categories'), orderBy('order', 'asc'));
-            const cSnap = await getDocs(cq);
-            const categories = cSnap.docs.map(doc => ({ id: doc.id, ...processData(doc.data()) }));
-
-            console.log("📥 Sync Step 4: Categories", categories.length);
-            if (categories.length > 0) {
-                const res = await fetch(`${LOCAL_API}/sync/categories`, {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ categories })
-                });
-                if (!res.ok) throw new Error(`Category sync failed: ${res.statusText}`);
-                console.log("✅ Categories Synced");
+            if (selectedSyncItems.categories) {
+                setSyncProgress({ current: stepIdx++, total: totalSteps, stage: 'Syncing Categories...' });
+                const cSnap = await getDocs(query(collection(db, 'categories'), orderBy('order', 'asc')));
+                const categories = cSnap.docs.map(doc => ({ id: doc.id, ...processData(doc.data()) }));
+                if (categories.length > 0) {
+                    const res = await fetch(`${LOCAL_API}/sync/categories`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ categories }) });
+                    if (!res.ok) throw new Error(`Category sync failed: ${res.statusText}`);
+                }
             }
 
-            // 5. Sync Deals
-            setSyncProgress({ current: 4, total: totalSteps, stage: 'Syncing Deals...' });
-            const dq = query(collection(db, 'deals'), orderBy('createdAt', 'desc'));
-            const dSnap = await getDocs(dq);
-            const deals = dSnap.docs.map(doc => ({ id: doc.id, ...processData(doc.data()) }));
-
-            console.log("📥 Sync Step 5: Deals", deals.length);
-            if (deals.length > 0) {
-                const res = await fetch(`${LOCAL_API}/sync/deals`, {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ deals })
-                });
-                if (!res.ok) throw new Error(`Deals sync failed: ${res.statusText}`);
-                console.log("✅ Deals Synced");
+            if (selectedSyncItems.deals) {
+                setSyncProgress({ current: stepIdx++, total: totalSteps, stage: 'Syncing Deals...' });
+                const dSnap = await getDocs(query(collection(db, 'deals'), orderBy('createdAt', 'desc')));
+                const deals = dSnap.docs.map(doc => ({ id: doc.id, ...processData(doc.data()) }));
+                if (deals.length > 0) {
+                    const res = await fetch(`${LOCAL_API}/sync/deals`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ deals }) });
+                    if (!res.ok) throw new Error(`Deals sync failed: ${res.statusText}`);
+                }
             }
 
-            // 6. Sync Tables
-            setSyncProgress({ current: 5, total: totalSteps, stage: 'Syncing Tables...' });
-            const tq = activeBranchId === 'all'
-                ? query(collection(db, 'tables'))
-                : query(collection(db, 'tables'), where('branchId', '==', activeBranchId));
-            const tSnap = await getDocs(tq);
-            const tables = tSnap.docs.map(doc => ({ id: doc.id, ...processData(doc.data()) }));
-
-            console.log("📥 Sync Step 6: Tables", tables.length);
-            if (tables.length > 0) {
-                const res = await fetch(`${LOCAL_API}/sync/tables`, {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ tables })
-                });
-                if (!res.ok) throw new Error(`Tables sync failed: ${res.statusText}`);
-                console.log("✅ Tables Synced");
+            if (selectedSyncItems.tables) {
+                setSyncProgress({ current: stepIdx++, total: totalSteps, stage: 'Syncing Tables...' });
+                const tq = activeBranchId === 'all' ? query(collection(db, 'tables')) : query(collection(db, 'tables'), where('branchId', '==', activeBranchId));
+                const tSnap = await getDocs(tq);
+                const tables = tSnap.docs.map(doc => ({ id: doc.id, ...processData(doc.data()) }));
+                if (tables.length > 0) {
+                    const res = await fetch(`${LOCAL_API}/sync/tables`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ tables }) });
+                    if (!res.ok) throw new Error(`Tables sync failed: ${res.statusText}`);
+                }
             }
 
-            // 7. Sync Old Orders from Firebase
-            setSyncProgress({ current: 6, total: totalSteps, stage: 'Syncing Old Orders...' });
-            try {
-                const oq = activeBranchId === 'all'
-                    ? query(collection(db, 'orders'), orderBy('createdAt', 'desc'), limit(500))
-                    : query(collection(db, 'orders'),
-                        where('branchId', '==', activeBranchId),
-                        orderBy('createdAt', 'desc'),
-                        limit(500)
-                    );
-                const oSnap = await getDocs(oq);
-                const orders = oSnap.docs.map(doc => ({ id: doc.id, ...processData(doc.data()) }));
-
-                if (orders.length > 0) {
-                    // Send in chunks of 100 to avoid payload size issues
-                    const chunkSize = 100;
-                    for (let i = 0; i < orders.length; i += chunkSize) {
-                        const chunk = orders.slice(i, i + chunkSize);
-                        await fetch(`${LOCAL_API}/sync/orders`, {
-                            method: 'POST',
-                            headers: { 'Content-Type': 'application/json' },
-                            body: JSON.stringify({ orders: chunk })
-                        });
-                        setSyncProgress({ current: 6, total: totalSteps, stage: `Syncing Orders... (${Math.min(i + chunkSize, orders.length)}/${orders.length})` });
+            if (selectedSyncItems.orders) {
+                setSyncProgress({ current: stepIdx++, total: totalSteps, stage: 'Syncing Orders...' });
+                try {
+                    const oq = activeBranchId === 'all' ? query(collection(db, 'orders'), orderBy('createdAt', 'desc'), limit(500)) : query(collection(db, 'orders'), where('branchId', '==', activeBranchId), orderBy('createdAt', 'desc'), limit(500));
+                    const oSnap = await getDocs(oq);
+                    const orders = oSnap.docs.map(doc => ({ id: doc.id, ...processData(doc.data()) }));
+                    if (orders.length > 0) {
+                        const chunkSize = 100;
+                        for (let i = 0; i < orders.length; i += chunkSize) {
+                            const chunk = orders.slice(i, i + chunkSize);
+                            await fetch(`${LOCAL_API}/sync/orders`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ orders: chunk }) });
+                            setSyncProgress({ current: stepIdx - 1, total: totalSteps, stage: `Orders (${Math.min(i + chunkSize, orders.length)}/${orders.length})` });
+                        }
                     }
+                } catch (orderErr) { console.warn("Orders sync skipped:", orderErr); }
+            }
+
+            if (selectedSyncItems.counter) {
+                setSyncProgress({ current: stepIdx++, total: totalSteps, stage: 'Aligning Counters...' });
+                try {
+                    const counterPath = activeBranchId && activeBranchId !== 'all' ? ['branch_counters', activeBranchId] : ['settings', 'counters'];
+                    const { getDoc } = await import('firebase/firestore');
+                    const counterRef = doc(db, counterPath[0], counterPath[1] || 'default');
+                    const counterSnap = await getDoc(counterRef);
+                    if (counterSnap.exists()) {
+                        const cloudVal = counterSnap.data().lastOrderNumber || 0;
+                        await fetch(`${LOCAL_API}/orders/counter/sync`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ branchId: activeBranchId || 'default', lastOrderNumber: cloudVal }) });
+                    }
+                } catch (cErr) { console.warn("Counter sync skipped:", cErr); }
+            }
+
+            if (selectedSyncItems.suppliers) {
+                setSyncProgress({ current: stepIdx++, total: totalSteps, stage: 'Syncing Suppliers...' });
+                const supQ = activeBranchId === 'all' ? query(collection(db, 'suppliers')) : query(collection(db, 'suppliers'), where('branchId', 'in', [activeBranchId, 'global', 'all', '']));
+                const supSnap = await getDocs(supQ);
+                suppliers = supSnap.docs.map(doc => ({ id: doc.id, ...processData(doc.data()) }));
+                if (suppliers.length > 0) {
+                    const res = await fetch(`${LOCAL_API}/sync/suppliers`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ suppliers }) });
+                    if (!res.ok) throw new Error(`Suppliers sync failed: ${res.statusText}`);
                 }
-            } catch (orderErr) {
-                console.warn("Orders sync skipped or failed:", orderErr);
             }
 
-            // 8. Sync Order Counter
-            setSyncProgress({ current: 7, total: totalSteps, stage: 'Aligning Counters...' });
-            try {
-                const counterPath = activeBranchId && activeBranchId !== 'all'
-                    ? ['branch_counters', activeBranchId]
-                    : ['settings', 'counters'];
-
-                const { getDoc } = await import('firebase/firestore');
-                const counterRef = doc(db, counterPath[0], counterPath[1] || 'default');
-                const counterSnap = await getDoc(counterRef);
-
-                if (counterSnap.exists()) {
-                    const cloudVal = counterSnap.data().lastOrderNumber || 0;
-                    await fetch(`${LOCAL_API}/orders/counter/sync`, {
-                        method: 'POST',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({ branchId: activeBranchId || 'default', lastOrderNumber: cloudVal })
-                    });
+            if (selectedSyncItems.supplier_transactions) {
+                setSyncProgress({ current: stepIdx++, total: totalSteps, stage: 'Syncing Ledger...' });
+                const txSnap = await getDocs(query(collection(db, 'supplier_transactions'), orderBy('date', 'desc'), limit(500)));
+                const transactions = txSnap.docs.map(doc => ({ id: doc.id, ...processData(doc.data()) }));
+                if (transactions.length > 0) {
+                    const res = await fetch(`${LOCAL_API}/sync/supplier_transactions`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ transactions }) });
+                    if (!res.ok) throw new Error(`Supplier transactions sync failed: ${res.statusText}`);
                 }
-            } catch (cErr) {
-                console.warn("Counter sync skipped or failed:", cErr);
             }
 
-            // 9. Sync Suppliers
-            setSyncProgress({ current: 8, total: totalSteps, stage: 'Syncing Suppliers...' });
-            const supQ = activeBranchId === 'all'
-                ? query(collection(db, 'suppliers'))
-                : query(collection(db, 'suppliers'),
-                    where('branchId', 'in', [activeBranchId, 'global', 'all', ''])
-                );
-            const supSnap = await getDocs(supQ);
-            const suppliers = supSnap.docs.map(doc => ({ id: doc.id, ...processData(doc.data()) }));
-
-            if (suppliers.length > 0) {
-                const res = await fetch(`${LOCAL_API}/sync/suppliers`, {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ suppliers })
-                });
-                if (!res.ok) throw new Error(`Suppliers sync failed: ${res.statusText}`);
+            if (selectedSyncItems.expenses) {
+                setSyncProgress({ current: stepIdx++, total: totalSteps, stage: 'Syncing Expenses...' });
+                const expQ = activeBranchId === 'all' ? query(collection(db, 'expenses'), orderBy('date', 'desc'), limit(500)) : query(collection(db, 'expenses'), where('branchId', '==', activeBranchId), orderBy('date', 'desc'), limit(500));
+                const expSnap = await getDocs(expQ);
+                expenses = expSnap.docs.map(doc => ({ id: doc.id, ...processData(doc.data()) }));
+                if (expenses.length > 0) {
+                    const res = await fetch(`${LOCAL_API}/sync/expenses`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ expenses }) });
+                    if (!res.ok) throw new Error(`Expenses sync failed: ${res.statusText}`);
+                }
             }
 
-            // 10. Sync Supplier Transactions (Mirroring ledger)
-            setSyncProgress({ current: 9, total: totalSteps, stage: 'Syncing Ledger Transactions...' });
-            const txQ = query(collection(db, 'supplier_transactions'), orderBy('date', 'desc'), limit(500));
-            const txSnap = await getDocs(txQ);
-            const transactions = txSnap.docs.map(doc => ({ id: doc.id, ...processData(doc.data()) }));
-
-            if (transactions.length > 0) {
-                const res = await fetch(`${LOCAL_API}/sync/supplier_transactions`, {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ transactions })
-                });
-                if (!res.ok) throw new Error(`Supplier transactions sync failed: ${res.statusText}`);
+            if (selectedSyncItems.admins) {
+                setSyncProgress({ current: stepIdx++, total: totalSteps, stage: 'Syncing Staff...' });
+                const adminSnap = await getDocs(collection(db, 'admins'));
+                admins = adminSnap.docs.map(doc => ({ id: doc.id, ...processData(doc.data()) }));
+                if (admins.length > 0) {
+                    const res = await fetch(`${LOCAL_API}/sync/admins`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ admins }) });
+                    if (!res.ok) throw new Error(`Staff sync failed: ${res.statusText}`);
+                }
             }
 
-            // 11. Sync Expenses
-            setSyncProgress({ current: 10, total: totalSteps, stage: 'Syncing Expenses...' });
-            const expQ = activeBranchId === 'all'
-                ? query(collection(db, 'expenses'), orderBy('date', 'desc'), limit(500))
-                : query(collection(db, 'expenses'),
-                    where('branchId', '==', activeBranchId),
-                    orderBy('date', 'desc'),
-                    limit(500)
-                );
-            const expSnap = await getDocs(expQ);
-            const expenses = expSnap.docs.map(doc => ({ id: doc.id, ...processData(doc.data()) }));
-
-            if (expenses.length > 0) {
-                const res = await fetch(`${LOCAL_API}/sync/expenses`, {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ expenses })
-                });
-                if (!res.ok) throw new Error(`Expenses sync failed: ${res.statusText}`);
+            if (selectedSyncItems.attendance) {
+                setSyncProgress({ current: stepIdx++, total: totalSteps, stage: 'Syncing Attendance...' });
+                const attQ = activeBranchId === 'all' ? query(collection(db, 'staff_attendance'), orderBy('date', 'desc'), limit(500)) : query(collection(db, 'staff_attendance'), where('branchId', '==', activeBranchId), orderBy('date', 'desc'), limit(500));
+                const attSnap = await getDocs(attQ);
+                const attendance = attSnap.docs.map(doc => ({ id: doc.id, ...processData(doc.data()) }));
+                if (attendance.length > 0) {
+                    const res = await fetch(`${LOCAL_API}/sync/staff_attendance`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ attendance }) });
+                    if (!res.ok) throw new Error(`Attendance sync failed: ${res.statusText}`);
+                }
             }
 
-            // 12. Sync Staff (Admins)
-            setSyncProgress({ current: 11, total: totalSteps, stage: 'Syncing Staff...' });
-            const adminSnap = await getDocs(collection(db, 'admins'));
-            const admins = adminSnap.docs.map(doc => ({ id: doc.id, ...processData(doc.data()) }));
-
-            if (admins.length > 0) {
-                const res = await fetch(`${LOCAL_API}/sync/admins`, {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ admins })
-                });
-                if (!res.ok) throw new Error(`Staff sync failed: ${res.statusText}`);
+            if (selectedSyncItems.finance_accounts) {
+                setSyncProgress({ current: stepIdx++, total: totalSteps, stage: 'Syncing Accounts...' });
+                const accQ = activeBranchId === 'all' ? query(collection(db, 'finance_accounts')) : query(collection(db, 'finance_accounts'), where('branchId', '==', activeBranchId));
+                const accSnap = await getDocs(accQ);
+                const accounts = accSnap.docs.map(doc => ({ id: doc.id, ...processData(doc.data()) }));
+                if (accounts.length > 0) {
+                    const res = await fetch(`${LOCAL_API}/sync/finance_accounts`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ accounts }) });
+                    if (!res.ok) throw new Error(`Finance accounts sync failed: ${res.statusText}`);
+                }
             }
 
-            // 13. Sync Staff Attendance
-            setSyncProgress({ current: 12, total: totalSteps, stage: 'Syncing Attendance...' });
-            const attQ = activeBranchId === 'all'
-                ? query(collection(db, 'staff_attendance'), orderBy('date', 'desc'), limit(500))
-                : query(collection(db, 'staff_attendance'),
-                    where('branchId', '==', activeBranchId),
-                    orderBy('date', 'desc'),
-                    limit(500)
-                );
-            const attSnap = await getDocs(attQ);
-            const attendance = attSnap.docs.map(doc => ({ id: doc.id, ...processData(doc.data()) }));
-
-            if (attendance.length > 0) {
-                const res = await fetch(`${LOCAL_API}/sync/staff_attendance`, {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ attendance })
-                });
-                if (!res.ok) throw new Error(`Attendance sync failed: ${res.statusText}`);
+            if (selectedSyncItems.finance_transactions) {
+                setSyncProgress({ current: stepIdx++, total: totalSteps, stage: 'Syncing Transactions...' });
+                const ftxQ = activeBranchId === 'all' ? query(collection(db, 'finance_transactions'), orderBy('date', 'desc'), limit(500)) : query(collection(db, 'finance_transactions'), where('branchId', '==', activeBranchId), orderBy('date', 'desc'), limit(500));
+                const ftxSnap = await getDocs(ftxQ);
+                const ftx = ftxSnap.docs.map(doc => ({ id: doc.id, ...processData(doc.data()) }));
+                if (ftx.length > 0) {
+                    const res = await fetch(`${LOCAL_API}/sync/finance_transactions`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ transactions: ftx }) });
+                    if (!res.ok) throw new Error(`Finance transactions sync failed: ${res.statusText}`);
+                }
             }
 
-            // 14. Sync Finance Accounts
-            setSyncProgress({ current: 13, total: totalSteps, stage: 'Syncing Accounts...' });
-            const accQ = activeBranchId === 'all'
-                ? query(collection(db, 'finance_accounts'))
-                : query(collection(db, 'finance_accounts'), where('branchId', '==', activeBranchId));
-            const accSnap = await getDocs(accQ);
-            const accounts = accSnap.docs.map(doc => ({ id: doc.id, ...processData(doc.data()) }));
-
-            if (accounts.length > 0) {
-                const res = await fetch(`${LOCAL_API}/sync/finance_accounts`, {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ accounts })
-                });
-                if (!res.ok) throw new Error(`Finance accounts sync failed: ${res.statusText}`);
+            if (selectedSyncItems.shifts) {
+                setSyncProgress({ current: stepIdx++, total: totalSteps, stage: 'Syncing Shifts...' });
+                const shiftQ = activeBranchId === 'all' ? query(collection(db, 'shifts')) : query(collection(db, 'shifts'), where('branchId', '==', activeBranchId));
+                const shiftSnap = await getDocs(shiftQ);
+                const shifts = shiftSnap.docs.map(doc => ({ id: doc.id, ...processData(doc.data()) }));
+                if (shifts.length > 0) {
+                    const res = await fetch(`${LOCAL_API}/sync/shifts`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ shifts }) });
+                    if (!res.ok) throw new Error(`Shifts sync failed: ${res.statusText}`);
+                }
             }
 
-            // 15. Sync Finance Transactions
-            setSyncProgress({ current: 14, total: totalSteps, stage: 'Syncing Transactions...' });
-            const ftxQ = activeBranchId === 'all'
-                ? query(collection(db, 'finance_transactions'), orderBy('date', 'desc'), limit(500))
-                : query(collection(db, 'finance_transactions'),
-                    where('branchId', '==', activeBranchId),
-                    orderBy('date', 'desc'),
-                    limit(500)
-                );
-            const ftxSnap = await getDocs(ftxQ);
-            const finance_transactions = ftxSnap.docs.map(doc => ({ id: doc.id, ...processData(doc.data()) }));
-
-            if (finance_transactions.length > 0) {
-                const res = await fetch(`${LOCAL_API}/sync/finance_transactions`, {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ transactions: finance_transactions })
-                });
-                if (!res.ok) throw new Error(`Finance transactions sync failed: ${res.statusText}`);
+            if (selectedSyncItems.receipt_settings) {
+                setSyncProgress({ current: stepIdx++, total: totalSteps, stage: 'Syncing Receipt Settings...' });
+                const rsSnap = await getDocs(collection(db, 'receiptSettings'));
+                const receiptSettings = rsSnap.docs.map(doc => ({ id: doc.id, ...processData(doc.data()) }));
+                if (receiptSettings.length > 0) {
+                    const res = await fetch(`${LOCAL_API}/sync/receipt_settings`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ settings: receiptSettings }) });
+                    if (!res.ok) throw new Error(`Receipt settings sync failed: ${res.statusText}`);
+                }
             }
 
-            // 16. Sync Shifts
-            setSyncProgress({ current: 15, total: totalSteps, stage: 'Syncing Shifts...' });
-            const shiftQ = activeBranchId === 'all'
-                ? query(collection(db, 'shifts'))
-                : query(collection(db, 'shifts'), where('branchId', '==', activeBranchId));
-            const shiftSnap = await getDocs(shiftQ);
-            const shifts = shiftSnap.docs.map(doc => ({ id: doc.id, ...processData(doc.data()) }));
-
-            if (shifts.length > 0) {
-                const res = await fetch(`${LOCAL_API}/sync/shifts`, {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ shifts })
-                });
-                if (!res.ok) throw new Error(`Shifts sync failed: ${res.statusText}`);
-            }
-
+            const syncedCount = Object.values(selectedSyncItems).filter(Boolean).length;
             addNotification({
-                title: 'Full Sync Complete ✅',
-                message: `Mirrored: ${items.length} inventory, ${products.length} products, ${suppliers.length} suppliers, ${expenses.length} expenses, ${admins.length} staff, attendance & finance data to local.`,
+                title: 'Sync Complete ✅',
+                message: `Successfully synced ${syncedCount} collections to local.`,
                 type: 'success'
             });
+            setShowSyncSelector(false);
         } catch (err) {
             console.error("Full Sync Error:", err);
             addNotification({ title: 'Sync Failed', message: (err as any).message, type: 'error' });
@@ -661,17 +561,12 @@ export default function LocalServerConfigModal({
                         <div className="pt-2 border-t border-border-subtle space-y-3">
                             <div className="px-2 flex items-center justify-between">
                                 <span className="text-[9px] font-black text-text-muted uppercase tracking-widest">Protocol Operations</span>
-                                {isPerformingFullSync && (
-                                    <span className="text-[8px] font-black text-primary uppercase animate-pulse">
-                                        {syncProgress.stage}
-                                    </span>
-                                )}
                             </div>
 
                             <div className="grid grid-cols-1 gap-2">
                                 <button
                                     disabled={isPerformingFullSync}
-                                    onClick={handleFullSync}
+                                    onClick={() => setShowSyncSelector(true)}
                                     className={`w-full flex items-center justify-between p-3 rounded-2xl transition-all group border ${isPerformingFullSync
                                             ? 'bg-primary/10 border-primary/20 cursor-wait'
                                             : 'bg-surface-lighter border-border-subtle hover:border-primary/50'
@@ -685,19 +580,108 @@ export default function LocalServerConfigModal({
                                         <div className="text-left">
                                             <h4 className="text-xs font-black uppercase tracking-tight text-text-main">Push Cloud to Local</h4>
                                             <p className="text-[9px] font-medium text-text-muted">
-                                                {isPerformingFullSync ? `Step ${syncProgress.current + 1} of ${syncProgress.total}...` : 'Full Mirror: Menu, Orders, Inventory & more'}
+                                                {isPerformingFullSync ? `Step ${syncProgress.current + 1} of ${syncProgress.total}...` : 'Select collections to sync'}
                                             </p>
                                         </div>
                                     </div>
-                                    <div className="flex items-center gap-2">
-                                        {!isPerformingFullSync && (
-                                            <div className="text-[10px] font-black text-primary opacity-0 group-hover:opacity-100 transition-all">
-                                                START SYNC
-                                            </div>
-                                        )}
-                                        <DatabaseBackup size={12} className="text-primary opacity-50" />
-                                    </div>
+                                    <DatabaseBackup size={12} className="text-primary opacity-50" />
                                 </button>
+                            </div>
+                        </div>
+                    )}
+
+                    {/* Sync Selector Sub-Modal */}
+                    {showSyncSelector && (
+                        <div className="fixed inset-0 z-[110] flex items-center justify-center p-4 bg-black/70 backdrop-blur-md animate-in fade-in duration-200">
+                            <div className="w-full max-w-sm bg-surface border border-border-subtle rounded-[2rem] shadow-[0_32px_128px_-32px_rgba(0,0,0,0.5)] overflow-hidden animate-in zoom-in-95 duration-200 flex flex-col max-h-[85vh]">
+                                {/* Header */}
+                                <div className="px-5 py-4 border-b border-border-subtle flex items-center justify-between bg-surface-lighter/50">
+                                    <div className="flex items-center gap-3">
+                                        <div className="size-8 rounded-xl bg-primary/10 flex items-center justify-center text-primary">
+                                            <CloudDownload size={16} />
+                                        </div>
+                                        <div>
+                                            <h3 className="text-[10px] font-black uppercase tracking-widest text-text-main">Cloud → Local Sync</h3>
+                                            <p className="text-[8px] font-medium text-text-muted mt-0.5">Select collections to mirror</p>
+                                        </div>
+                                    </div>
+                                    <button onClick={() => setShowSyncSelector(false)} className="p-1.5 hover:bg-surface-light rounded-full transition-colors text-text-muted hover:text-text-main cursor-pointer">
+                                        <X size={14} />
+                                    </button>
+                                </div>
+
+                                {/* Select All / Deselect All */}
+                                <div className="px-5 py-2.5 flex items-center justify-between border-b border-border-subtle/50 bg-surface-lighter/30">
+                                    <span className="text-[8px] font-black uppercase tracking-widest text-text-muted">
+                                        {Object.values(selectedSyncItems).filter(Boolean).length} / {SYNC_ITEMS.length} selected
+                                    </span>
+                                    <div className="flex gap-2">
+                                        <button
+                                            onClick={() => setSelectedSyncItems(Object.fromEntries(SYNC_ITEMS.map(i => [i.key, true])))}
+                                            className="text-[8px] font-black uppercase text-primary hover:underline cursor-pointer"
+                                        >All</button>
+                                        <button
+                                            onClick={() => setSelectedSyncItems(Object.fromEntries(SYNC_ITEMS.map(i => [i.key, false])))}
+                                            className="text-[8px] font-black uppercase text-text-muted hover:text-text-main hover:underline cursor-pointer"
+                                        >None</button>
+                                    </div>
+                                </div>
+
+                                {/* Checklist */}
+                                <div className="flex-1 overflow-y-auto custom-scrollbar p-3 space-y-1">
+                                    {SYNC_ITEMS.map((item) => {
+                                        const Icon = item.icon;
+                                        const isSelected = selectedSyncItems[item.key];
+                                        return (
+                                            <button
+                                                key={item.key}
+                                                onClick={() => setSelectedSyncItems(prev => ({ ...prev, [item.key]: !prev[item.key] }))}
+                                                className={`w-full flex items-center gap-3 p-2.5 rounded-xl border transition-all cursor-pointer group ${
+                                                    isSelected
+                                                        ? 'bg-primary/5 border-primary/20 hover:bg-primary/10'
+                                                        : 'bg-surface border-border-subtle/50 hover:border-border-subtle'
+                                                }`}
+                                            >
+                                                <div className={`size-7 rounded-lg flex items-center justify-center flex-shrink-0 transition-all ${
+                                                    isSelected ? 'bg-primary text-black' : 'bg-surface-light text-text-muted'
+                                                }`}>
+                                                    {isSelected ? <Check size={14} strokeWidth={3} /> : <Icon size={14} />}
+                                                </div>
+                                                <span className={`text-[10px] font-bold uppercase tracking-wide ${
+                                                    isSelected ? 'text-text-main' : 'text-text-muted'
+                                                }`}>{item.label}</span>
+                                            </button>
+                                        );
+                                    })}
+                                </div>
+
+                                {/* Sync Button */}
+                                <div className="p-4 border-t border-border-subtle bg-surface-lighter/50">
+                                    {isPerformingFullSync && (
+                                        <div className="mb-3 space-y-1.5">
+                                            <div className="flex justify-between items-center">
+                                                <span className="text-[8px] font-black uppercase text-primary animate-pulse">{syncProgress.stage}</span>
+                                                <span className="text-[8px] font-black text-text-muted">{syncProgress.current}/{syncProgress.total}</span>
+                                            </div>
+                                            <div className="w-full h-1 bg-surface-light rounded-full overflow-hidden">
+                                                <div className="h-full bg-primary rounded-full transition-all duration-300" style={{ width: `${syncProgress.total > 0 ? (syncProgress.current / syncProgress.total) * 100 : 0}%` }} />
+                                            </div>
+                                        </div>
+                                    )}
+                                    <button
+                                        disabled={isPerformingFullSync || Object.values(selectedSyncItems).every(v => !v)}
+                                        onClick={handleFullSync}
+                                        className={`w-full py-3 rounded-2xl text-[10px] font-black uppercase tracking-widest transition-all cursor-pointer ${
+                                            isPerformingFullSync
+                                                ? 'bg-primary/30 text-primary cursor-wait'
+                                                : Object.values(selectedSyncItems).every(v => !v)
+                                                    ? 'bg-surface-light text-text-muted cursor-not-allowed'
+                                                    : 'bg-primary text-black hover:scale-[1.02] active:scale-95 shadow-lg shadow-primary/20'
+                                        }`}
+                                    >
+                                        {isPerformingFullSync ? 'Syncing...' : `Sync ${Object.values(selectedSyncItems).filter(Boolean).length} Collections`}
+                                    </button>
+                                </div>
                             </div>
                         </div>
                     )}

@@ -80,6 +80,7 @@ const CashSettlement = require('./models/CashSettlement');
 const WalletLog = require('./models/WalletLog');
 const Customer = require('./models/Customer');
 const DeliveryPartner = require('./models/DeliveryPartner');
+const ReceiptSetting = require('./models/ReceiptSetting');
 
 const app = express();
 
@@ -999,6 +1000,64 @@ app.post('/api/sync/delivery-partners', async (req, res) => {
         res.json({ success: true, count: partners.length });
     } catch (error) {
         console.error('❌ Sync Delivery Partners Error:', error);
+        res.status(500).json({ success: false, error: error.message });
+    }
+});
+
+// --- RECEIPT SETTINGS ---
+
+app.post('/api/sync/receipt_settings', async (req, res) => {
+    console.log('🔄 [SYNC] Receipt Settings sync request received');
+    try {
+        const { settings } = req.body;
+        if (!settings || settings.length === 0) return res.json({ success: true, count: 0 });
+        const ops = settings.map(s => {
+            const { _id, ...data } = s;
+            return {
+                updateOne: {
+                    filter: { id: s.id || 'default' },
+                    update: { $set: { ...data, isSynced: true } },
+                    upsert: true
+                }
+            };
+        });
+        await ReceiptSetting.bulkWrite(ops);
+        console.log(`🧾 [SYNC] Success: Synced ${settings.length} receipt settings to Local MongoDB`);
+        res.json({ success: true, count: settings.length });
+    } catch (error) {
+        console.error('❌ Sync Receipt Settings Error:', error);
+        res.status(500).json({ success: false, error: error.message });
+    }
+});
+
+app.get('/api/receipt_settings', async (req, res) => {
+    try {
+        const settings = await ReceiptSetting.find();
+        res.json({ success: true, data: settings });
+    } catch (error) {
+        res.status(500).json({ success: false, error: error.message });
+    }
+});
+
+app.post('/api/receipt_settings', async (req, res) => {
+    try {
+        const newSetting = new ReceiptSetting({ ...req.body, id: req.body.id || 'default', isSynced: false });
+        await newSetting.save();
+        res.json({ success: true, data: newSetting });
+    } catch (error) {
+        res.status(500).json({ success: false, error: error.message });
+    }
+});
+
+app.put('/api/receipt_settings/:id', async (req, res) => {
+    try {
+        const updated = await ReceiptSetting.findOneAndUpdate(
+            { id: req.params.id },
+            { $set: { ...req.body, isSynced: false } },
+            { new: true, upsert: true }
+        );
+        res.json({ success: true, data: updated });
+    } catch (error) {
         res.status(500).json({ success: false, error: error.message });
     }
 });

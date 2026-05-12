@@ -15,6 +15,7 @@ const StaffAttendance = require('./models/StaffAttendance');
 const FinanceAccount = require('./models/FinanceAccount');
 const FinanceTransaction = require('./models/FinanceTransaction');
 const Shift = require('./models/Shift');
+const ReceiptSetting = require('./models/ReceiptSetting');
 const fs = require('fs');
 const path = require('path');
 
@@ -369,6 +370,22 @@ const syncShiftsToCloud = async () => {
   } catch (error) { console.error('❌ Shift Sync Error:', error.message); }
 };
 
+const syncReceiptSettingsToCloud = async () => {
+  if (!syncEnabled) return;
+  try {
+    const unsynced = await ReceiptSetting.find({ isSynced: false }).limit(10);
+    for (const item of unsynced) {
+      const data = item.toObject();
+      const id = data.id || 'default';
+      delete data._id; delete data.__v; delete data.isSynced;
+      await db.collection('receiptSettings').doc(id).set({ ...data, syncedAt: admin.firestore.FieldValue.serverTimestamp() }, { merge: true });
+      item.isSynced = true;
+      await item.save();
+      console.log(`✅ Synced Receipt Setting: ${id}`);
+    }
+  } catch (error) { console.error('❌ Receipt Setting Sync Error:', error.message); }
+};
+
 const processDeletions = async () => {
   if (!syncEnabled) return;
 
@@ -416,6 +433,7 @@ const startSyncEngine = () => {
     await syncFinanceAccountsToCloud();
     await syncFinanceTransactionsToCloud();
     await syncShiftsToCloud();
+    await syncReceiptSettingsToCloud();
     await processDeletions();
   }, 10000); // 10 seconds interval
 };
