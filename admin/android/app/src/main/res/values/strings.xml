@@ -1,7 +1,7 @@
 <?xml version='1.0' encoding='utf-8'?>
 <resources>
-    <string name="app_name">Hafizsons Admin</string>
-    <string name="title_activity_main">Hafizsons Admin</string>
-    <string name="package_name">com.hafizsons.admin</string>
-    <string name="custom_url_scheme">com.hafizsons.admin</string>
+    <string name="app_name">Tech Dine</string>
+    <string name="title_activity_main">Tech Dine</string>
+    <string name="package_name">com.techdine.flowsaas</string>
+    <string name="custom_url_scheme">com.techdine.flowsaas</string>
 </resources>

@@ -7,6 +7,7 @@ const express = require('express');
 const cors = require('cors');
 const path = require('path');
 const fs = require('fs');
+const os = require('os');
 
 const isPkg = typeof process.pkg !== 'undefined';
 const rootDir = isPkg ? path.dirname(process.execPath) : __dirname;
@@ -95,16 +96,35 @@ app.use(cors({
 }));
 app.use(express.json({ limit: '10mb' })); // Allow larger order payloads
 
-// Slow Request Logger (for debugging IP slowness)
 app.use((req, res, next) => {
   const start = Date.now();
   res.on('finish', () => {
     const duration = Date.now() - start;
-    if (duration > 200) {
-      console.log(`⚠️ SLOW: ${req.method} ${req.url} - ${duration}ms`);
+    if (duration > 500) {
+      logToFile(`SLOW: ${req.method} ${req.url} took ${duration}ms`);
     }
   });
   next();
+});
+
+// System Info Endpoint for IP Discovery
+app.get('/api/system/info', (req, res) => {
+    const interfaces = os.networkInterfaces();
+    const addresses = [];
+    for (const name in interfaces) {
+        for (const iface of interfaces[name]) {
+            if (iface.family === 'IPv4' && !iface.internal) {
+                addresses.push({ name, address: iface.address });
+            }
+        }
+    }
+    res.json({ 
+        success: true, 
+        ips: addresses, 
+        hostname: os.hostname(),
+        platform: os.platform(),
+        arch: os.arch()
+    });
 });
 
 // MongoDB Connection

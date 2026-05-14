@@ -135,6 +135,16 @@
     animation: growUp 1s ease-out forwards;
 }
 
+@keyframes scan-line {
+    0% { top: 0; opacity: 0.8; }
+    50% { top: 100%; opacity: 0.3; }
+    100% { top: 0; opacity: 0.8; }
+}
+
+.animate-scan-line {
+    animation: scan-line 2s ease-in-out infinite;
+}
+
 /* Printing logic */
 @media print {
     @page {

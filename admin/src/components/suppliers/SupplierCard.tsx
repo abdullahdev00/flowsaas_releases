@@ -68,19 +68,25 @@ export default function SupplierCard({ supplier, onClick, onEdit, onDelete, onAd
                                     {supplier.category}
                                 </span>
                                 {/* Branch Label */}
-                                <div className="flex items-center gap-1 px-1.5 py-0.5 bg-surface-light rounded-md border border-border-subtle">
+                                <div className="flex flex-wrap items-center gap-1">
                                     {supplier.branchId === 'all' || supplier.branchIds?.includes('all') ? (
-                                        <>
+                                        <div className="flex items-center gap-1 px-1.5 py-0.5 bg-primary/5 rounded-md border border-primary/20">
                                             <Globe size={8} className="text-primary" />
                                             <span className="text-[8px] font-black text-primary uppercase tracking-tighter">Global</span>
-                                        </>
+                                        </div>
                                     ) : (
-                                        <>
-                                            <Store size={8} className="text-text-muted" />
-                                            <span className="text-[8px] font-black text-text-muted uppercase tracking-tighter truncate max-w-[50px]">
-                                                {useMenuStore.getState().branches.find(b => b.id === supplier.branchId || supplier.branchIds?.[0])?.name || 'Local'}
-                                            </span>
-                                        </>
+                                        (supplier.branchIds || (supplier.branchId ? [supplier.branchId] : [])).map(bid => {
+                                            const branchName = useMenuStore.getState().branches.find(b => b.id === bid)?.name;
+                                            if (!branchName) return null;
+                                            return (
+                                                <div key={bid} className="flex items-center gap-1 px-1.5 py-0.5 bg-surface-light rounded-md border border-border-subtle">
+                                                    <Store size={8} className="text-text-muted" />
+                                                    <span className="text-[8px] font-black text-text-muted uppercase tracking-tighter truncate max-w-[60px]">
+                                                        {branchName}
+                                                    </span>
+                                                </div>
+                                            );
+                                        })
                                     )}
                                 </div>
                             </div>

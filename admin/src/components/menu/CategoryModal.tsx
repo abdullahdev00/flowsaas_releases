@@ -78,10 +78,20 @@ export default function CategoryModal({ onClose, editingCategory, categories }: 
             const timestamp = serverTimestamp();
             let savedLocally = false;
 
+            let finalBranchIds = formData.showOnAllBranches ? ['all'] : formData.branchIds;
+            
+            // Aggressive cleaning to ensure no 'all' conflicts when not global
+            if (!formData.showOnAllBranches) {
+                finalBranchIds = (finalBranchIds || []).filter((id: any) => 
+                    id && String(id).trim().toLowerCase() !== 'all'
+                );
+            }
+
             const categoryData = {
                 label: formData.label,
                 order: finalOrder,
-                branchIds: formData.showOnAllBranches ? ['all'] : formData.branchIds,
+                branchIds: finalBranchIds,
+                branchId: formData.showOnAllBranches ? 'all' : (finalBranchIds[0] || (activeBranchId !== 'all' ? activeBranchId : ''))
             };
 
             if (isMongoLocalEnabled) {
@@ -219,12 +229,19 @@ export default function CategoryModal({ onClose, editingCategory, categories }: 
                                 <label className="text-[10px] font-black text-text-main uppercase tracking-widest leading-none">Show on All Branches</label>
                                 <p className="text-[9px] text-text-muted font-bold uppercase tracking-tighter">Will be visible at every location</p>
                             </div>
-                            <label className="inline-flex items-center cursor-pointer">
+                             <label className="inline-flex items-center cursor-pointer">
                                 <input
                                     type="checkbox"
                                     className="sr-only peer"
                                     checked={formData.showOnAllBranches}
-                                    onChange={e => setFormData({ ...formData, showOnAllBranches: e.target.checked })}
+                                    onChange={e => {
+                                        const isGlobal = e.target.checked;
+                                        setFormData(prev => ({ 
+                                            ...prev, 
+                                            showOnAllBranches: isGlobal,
+                                            branchIds: isGlobal ? ['all'] : prev.branchIds.filter((id: string) => id !== 'all')
+                                        }));
+                                    }}
                                 />
                                 <div className="relative w-9 h-5 bg-border-subtle peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:start-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-primary"></div>
                             </label>
@@ -240,10 +257,10 @@ export default function CategoryModal({ onClose, editingCategory, categories }: 
                                                 type="checkbox"
                                                 className="sr-only"
                                                 checked={formData.branchIds.includes(b.id)}
-                                                onChange={(e) => {
+                                                 onChange={(e) => {
                                                     const newIds = e.target.checked
-                                                        ? [...formData.branchIds, b.id]
-                                                        : formData.branchIds.filter(id => id !== b.id);
+                                                        ? [...formData.branchIds.filter((id: string) => id !== 'all'), b.id]
+                                                        : formData.branchIds.filter((id: string) => id !== b.id && id !== 'all');
                                                     setFormData({ ...formData, branchIds: newIds });
                                                 }}
                                             />

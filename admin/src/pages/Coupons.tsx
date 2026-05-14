@@ -397,24 +397,29 @@ function CouponModal({ editingCoupon, onClose }: { editingCoupon: any, onClose: 
         setLoading(true);
 
         try {
-            const dataToSave = { ...formData };
-            delete (dataToSave as any).showOnAllBranches;
+            let finalBranchIds = formData.showOnAllBranches ? ['all'] : formData.branchIds;
 
-            if (formData.showOnAllBranches) {
-                dataToSave.branchIds = ['all'];
+            // Aggressive cleaning to ensure no 'all' conflicts when not global
+            if (!formData.showOnAllBranches) {
+                finalBranchIds = (finalBranchIds || []).filter((id: any) => 
+                    id && String(id).trim().toLowerCase() !== 'all'
+                );
             }
 
-            if (dataToSave.branchIds.length === 0) {
+            if (finalBranchIds.length === 0) {
                 alert("Please select at least one branch for this campaign.");
                 setLoading(false);
                 return;
             }
 
             const data = {
-                ...dataToSave,
+                ...formData,
+                branchIds: finalBranchIds,
+                branchId: formData.showOnAllBranches ? 'all' : (finalBranchIds[0] || (activeBranchId !== 'all' ? activeBranchId : '')),
                 code: formData.code.toUpperCase().replace(/\s/g, ''),
                 updatedAt: serverTimestamp()
             };
+            delete (data as any).showOnAllBranches;
 
             if (editingCoupon) {
                 await updateDoc(doc(db, 'coupons', editingCoupon.id), data);
@@ -479,12 +484,19 @@ function CouponModal({ editingCoupon, onClose }: { editingCoupon: any, onClose: 
                                     <label className="text-[10px] font-black text-text-main uppercase tracking-widest leading-none">Global Coverage</label>
                                     <p className="text-[9px] text-text-muted font-bold uppercase tracking-tighter">Enable for all branch locations</p>
                                 </div>
-                                <label className="inline-flex items-center cursor-pointer">
+                                 <label className="inline-flex items-center cursor-pointer">
                                     <input
                                         type="checkbox"
                                         className="sr-only peer"
                                         checked={formData.showOnAllBranches}
-                                        onChange={e => setFormData({ ...formData, showOnAllBranches: e.target.checked })}
+                                        onChange={e => {
+                                            const isGlobal = e.target.checked;
+                                            setFormData(prev => ({
+                                                ...prev,
+                                                showOnAllBranches: isGlobal,
+                                                branchIds: isGlobal ? ['all'] : prev.branchIds.filter((id: string) => id !== 'all')
+                                            }));
+                                        }}
                                     />
                                     <div className="relative w-9 h-5 bg-border-subtle peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:start-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-primary"></div>
                                 </label>
@@ -501,10 +513,10 @@ function CouponModal({ editingCoupon, onClose }: { editingCoupon: any, onClose: 
                                                 type="checkbox"
                                                 className="sr-only"
                                                 checked={formData.branchIds.includes(b.id)}
-                                                onChange={(e) => {
+                                                 onChange={(e) => {
                                                     const newIds = e.target.checked
-                                                        ? [...formData.branchIds, b.id]
-                                                        : formData.branchIds.filter(id => id !== b.id);
+                                                        ? [...formData.branchIds.filter((id: string) => id !== 'all'), b.id]
+                                                        : formData.branchIds.filter((id: string) => id !== b.id && id !== 'all');
                                                     setFormData({ ...formData, branchIds: newIds });
                                                 }}
                                             />

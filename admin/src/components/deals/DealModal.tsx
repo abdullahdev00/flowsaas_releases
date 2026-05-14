@@ -78,7 +78,7 @@ export default function DealModal({ onClose, editingDeal }: DealModalProps) {
         }[],
         branchIds: editingDeal?.branchIds || (editingDeal?.branchId ? [editingDeal.branchId] : (activeBranchId === 'all' ? [] : [activeBranchId])),
         showOnAllBranches: editingDeal
-            ? ((editingDeal.branchIds || []).includes('all') || editingDeal.branchId === 'all')
+            ? ((editingDeal.branchIds || []).includes('all') || (!editingDeal.branchIds?.length && editingDeal.branchId === 'all'))
             : true,
         branchOverrides: editingDeal?.branchOverrides || {} as Record<string, { price?: number; costPrice?: number; isAvailable?: boolean }>
     });
@@ -274,6 +274,13 @@ export default function DealModal({ onClose, editingDeal }: DealModalProps) {
 
             if (formData.showOnAllBranches) {
                 dataToSave.branchIds = ['all'];
+                (dataToSave as any).branchId = 'all';
+            } else {
+                // Remove 'all' (case-insensitive and trimmed) to ensure no conflicts
+                dataToSave.branchIds = (dataToSave.branchIds || []).filter((id: any) => 
+                    id && String(id).trim().toLowerCase() !== 'all'
+                );
+                (dataToSave as any).branchId = dataToSave.branchIds[0] || (activeBranchId !== 'all' ? activeBranchId : '');
             }
 
             if (dataToSave.branchIds.length === 0) {
@@ -755,13 +762,38 @@ export default function DealModal({ onClose, editingDeal }: DealModalProps) {
                             <div className="space-y-3 bg-surface-lighter p-1.5 rounded-2xl border border-border-subtle">
                                 <div className="flex items-center justify-between p-3 rounded-xl bg-surface border border-border-subtle/50">
                                     <div className="flex flex-col"><span className="text-[9px] font-black text-text-main uppercase">Show on All Branches</span><span className="text-[7px] text-text-muted uppercase">Visible everywhere</span></div>
-                                    <label className="relative inline-flex items-center cursor-pointer"><input type="checkbox" className="sr-only peer" checked={formData.showOnAllBranches} onChange={e => setFormData({ ...formData, showOnAllBranches: e.target.checked, branchIds: e.target.checked ? ['all'] : [] })} /><div className="w-8 h-4.5 bg-border-subtle rounded-full peer peer-checked:bg-primary after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-3.5 after:w-3.5 after:transition-all peer-checked:after:translate-x-3.5"></div></label>
+                                    <label className="relative inline-flex items-center cursor-pointer">
+                                        <input
+                                            type="checkbox"
+                                            className="sr-only peer"
+                                            checked={formData.showOnAllBranches}
+                                            onChange={e => {
+                                                const isGlobal = e.target.checked;
+                                                setFormData(prev => ({
+                                                    ...prev,
+                                                    showOnAllBranches: isGlobal,
+                                                    branchIds: isGlobal ? ['all'] : prev.branchIds.filter((id: string) => id !== 'all')
+                                                }));
+                                            }}
+                                        />
+                                        <div className="w-8 h-4.5 bg-border-subtle rounded-full peer peer-checked:bg-primary after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-3.5 after:w-3.5 after:transition-all peer-checked:after:translate-x-3.5"></div>
+                                    </label>
                                 </div>
 
                                 {!formData.showOnAllBranches && (
                                     <div className="grid grid-cols-2 gap-1.5 max-h-[120px] overflow-y-auto no-scrollbar p-1.5 bg-black/5 rounded-xl border border-border-subtle/30 animate-in fade-in zoom-in-95 duration-200">
                                         {branches.map(b => (
-                                            <button key={b.id} type="button" onClick={() => { const newIds = formData.branchIds.includes(b.id) ? formData.branchIds.filter((id: string) => id !== b.id) : [...formData.branchIds.filter((id: string) => id !== 'all'), b.id]; setFormData({ ...formData, branchIds: newIds }); }} className={`flex items-center gap-2 p-2.5 rounded-lg border transition-all text-left ${formData.branchIds.includes(b.id) ? 'bg-primary/10 border-primary text-primary' : 'bg-surface border-border-subtle/50 text-text-muted'}`}>
+                                            <button
+                                                key={b.id}
+                                                type="button"
+                                                onClick={() => {
+                                                    const newIds = formData.branchIds.includes(b.id)
+                                                        ? formData.branchIds.filter((id: string) => id !== b.id && id !== 'all')
+                                                        : [...formData.branchIds.filter((id: string) => id !== 'all'), b.id];
+                                                    setFormData({ ...formData, branchIds: newIds });
+                                                }}
+                                                className={`flex items-center gap-2 p-2.5 rounded-lg border transition-all text-left ${formData.branchIds.includes(b.id) ? 'bg-primary/10 border-primary text-primary' : 'bg-surface border-border-subtle/50 text-text-muted'}`}
+                                            >
                                                 <div className={`size-3 rounded border shrink-0 flex items-center justify-center ${formData.branchIds.includes(b.id) ? 'bg-primary border-primary' : 'bg-surface-lighter border-border-subtle'}`}>{formData.branchIds.includes(b.id) && <Plus size={8} className="text-black" />}</div>
                                                 <span className="text-[8px] font-black uppercase tracking-tight truncate">{b.name}</span>
                                             </button>

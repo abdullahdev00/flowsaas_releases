@@ -1,10 +1,24 @@
-import { useState } from 'react';
-import { Database, X, Zap, Cloud, Monitor, Wifi, RefreshCcw, CloudDownload, DatabaseBackup, Check, Package, ShoppingCart, Tag, Layers, UtensilsCrossed, Table2, Users, CalendarCheck, Wallet, ArrowLeftRight, Clock, Receipt, FileText, BarChart3 } from 'lucide-react';
+import { useState, useEffect, useRef } from 'react';
+import { Database, X, Zap, Cloud, Monitor, Wifi, RefreshCcw, CloudDownload, DatabaseBackup, Check, Package, ShoppingCart, Tag, Layers, UtensilsCrossed, Table2, Users, CalendarCheck, Wallet, ArrowLeftRight, Clock, Receipt, FileText, BarChart3, QrCode, ScanLine } from 'lucide-react';
+import { QRCodeCanvas } from 'qrcode.react';
+import { Html5Qrcode } from 'html5-qrcode';
 import { collection, getDocs, query, where, orderBy, limit, doc, setDoc, serverTimestamp } from 'firebase/firestore';
 import { db } from '../../firebase';
 import { encryptString } from '../../utils/encryption';
 import { useNotificationStore } from '../../store/useNotificationStore';
 import { useLocalServerStore } from '../../store/useLocalServerStore';
+
+// Global utility: Kill ALL active camera tracks in the browser
+function killAllCameraTracks() {
+    try {
+        document.querySelectorAll('video').forEach(v => {
+            if (v.srcObject instanceof MediaStream) {
+                v.srcObject.getTracks().forEach(t => t.stop());
+                v.srcObject = null;
+            }
+        });
+    } catch (_) {}
+}
 
 interface LocalServerConfigModalProps {
     isOpen: boolean;
@@ -25,6 +39,9 @@ interface LocalServerConfigModalProps {
     setMongoLocalEnabled: (val: boolean) => void;
     mongoIp: string;
     setMongoIp: (val: string) => void;
+    setMongoOnline: (val: boolean) => void;
+    setServerOnline: (val: boolean) => void;
+    localServerIp: string;
     storeDetectedIps: Array<{ name: string, address: string }>;
     setBroadcastedIp: (val: string) => void;
     setLastBroadcastTime: (val: string) => void;
@@ -50,16 +67,61 @@ export default function LocalServerConfigModal({
     setMongoLocalEnabled,
     mongoIp,
     setMongoIp,
-    storeDetectedIps,
-    setBroadcastedIp,
+    setMongoOnline,
+    setServerOnline,
     setLastBroadcastTime,
     activeBranchId
 }: LocalServerConfigModalProps) {
+    const { 
+        isMongoOnline: storeMongoOnline, 
+        isServerOnline: storeServerOnline,
+        detectedIps: storeDetectedIps,
+        setBroadcastedIp
+    } = useLocalServerStore();
     const [isSyncingIp, setIsSyncingIp] = useState(false);
     const [isPerformingFullSync, setIsPerformingFullSync] = useState(false);
     const [syncProgress, setSyncProgress] = useState({ current: 0, total: 0, stage: '' });
     const [tempMongoIp, setTempMongoIp] = useState(mongoIp);
+    const [hostIps, setHostIps] = useState<Array<{ name: string, address: string }>>([]);
+    const [selectedQrIp, setSelectedQrIp] = useState<string>('');
+    const [isValidatingMongo, setIsValidatingMongo] = useState(false);
+    const [isValidatingBridge, setIsValidatingBridge] = useState(false);
     const [showSyncSelector, setShowSyncSelector] = useState(false);
+    const [showQrConnector, setShowQrConnector] = useState(false);
+    const [qrMode, setQrMode] = useState<'show' | 'scan'>('show');
+
+    // Fetch actual host IP from local server
+    useEffect(() => {
+        if (isOpen) {
+            fetch(`http://localhost:3001/api/system/info`)
+                .then(res => res.json())
+                .then(data => {
+                    if (data.success && data.ips) {
+                        setHostIps(data.ips);
+                        const saved = localStorage.getItem('last_selected_qr_ip');
+                        const defaultIp = data.ips.find((i: any) => i.address === saved)?.address || data.ips[0]?.address || 'localhost';
+                        setSelectedQrIp(defaultIp);
+                    }
+                })
+                .catch(err => console.warn("Could not fetch host IP from local server:", err));
+        }
+    }, [isOpen]);
+
+    // 🔥 CAMERA KILL-SWITCH: Kill camera whenever modal closes
+    useEffect(() => {
+        if (!isOpen) {
+            killAllCameraTracks();
+            setShowQrConnector(false);
+        }
+    }, [isOpen]);
+
+    // 🔥 CAMERA KILL-SWITCH: Kill camera when QR connector hides or switches to 'show' mode
+    useEffect(() => {
+        if (!showQrConnector || qrMode !== 'scan') {
+            killAllCameraTracks();
+        }
+    }, [showQrConnector, qrMode]);
+
     const [selectedSyncItems, setSelectedSyncItems] = useState<Record<string, boolean>>({
         inventory: true, history: true, products: true, categories: true,
         deals: true, tables: true, orders: true, counter: true,
@@ -363,13 +425,13 @@ export default function LocalServerConfigModal({
                             <div className="flex items-center gap-2">
                                 {isMongoLocalEnabled && (
                                     <div className="flex items-center gap-1">
-                                        <div className={`size-1.5 rounded-full ${isMongoOnline ? 'bg-green-500 animate-pulse' : 'bg-red-500'}`} />
+                                        <div className={`size-1.5 rounded-full ${storeMongoOnline ? 'bg-green-500 animate-pulse' : 'bg-red-500'}`} />
                                         <span className="text-[8px] font-black uppercase text-text-muted">Mongo</span>
                                     </div>
                                 )}
                                 {isLocalServerEnabled && (
                                     <div className="flex items-center gap-1 border-l border-border-subtle pl-2">
-                                        <div className={`size-1.5 rounded-full ${isLocalServerOnline ? 'bg-green-500 animate-pulse' : 'bg-red-500'}`} />
+                                        <div className={`size-1.5 rounded-full ${storeServerOnline ? 'bg-green-500 animate-pulse' : 'bg-red-500'}`} />
                                         <span className="text-[8px] font-black uppercase text-text-muted">Electron</span>
                                     </div>
                                 )}
@@ -399,30 +461,72 @@ export default function LocalServerConfigModal({
                                 </div>
 
                                 {isMongoLocalEnabled && (
-                                    <div className="mt-3 pl-11 flex items-center gap-2">
-                                        <div className="flex-1 space-y-1">
-                                            <div className="bg-surface-lighter rounded-lg border border-border-subtle px-3 py-1.5 flex items-center gap-2">
-                                                <Monitor size={10} className="text-text-muted" />
-                                                <input
-                                                    type="text"
-                                                    value={tempMongoIp}
-                                                    onChange={(e) => setTempMongoIp(e.target.value)}
-                                                    className="bg-transparent border-none outline-none text-[10px] font-mono font-bold text-text-main w-full"
-                                                    placeholder="localhost"
-                                                />
+                                    <>
+                                        <div className="mt-3 pl-11 flex items-center gap-2">
+                                            <div className="flex-1 space-y-1">
+                                                <div className="bg-surface-lighter rounded-lg border border-border-subtle px-3 py-1.5 flex items-center gap-2 group/input">
+                                                    <Monitor size={10} className="text-text-muted" />
+                                                    <input
+                                                        type="text"
+                                                        value={tempMongoIp}
+                                                        onChange={(e) => setTempMongoIp(e.target.value)}
+                                                        className="bg-transparent border-none outline-none text-[10px] font-mono font-bold text-text-main w-full"
+                                                        placeholder="localhost"
+                                                    />
+                                                    <button 
+                                                        type="button"
+                                                        onClick={() => {
+                                                            const isLinked = isLocalServerOnline || isMongoOnline;
+                                                            setQrMode(isLinked ? 'show' : 'scan');
+                                                            setShowQrConnector(true);
+                                                        }}
+                                                        className="p-1.5 rounded-lg hover:bg-primary/10 text-text-muted hover:text-primary transition-all cursor-pointer"
+                                                        title="Connect via QR"
+                                                    >
+                                                        <QrCode size={14} />
+                                                    </button>
+                                                </div>
                                             </div>
-                                            <p className="text-[8px] text-text-muted px-1 font-bold">Protocol targeting port <span className="text-primary">3001</span></p>
+                                             <button
+                                                disabled={isValidatingMongo}
+                                                onClick={async () => {
+                                                    setIsValidatingMongo(true);
+                                                    const targetIp = tempMongoIp || 'localhost';
+                                                    try {
+                                                        const res = await fetch(`http://${targetIp}:3001/api/system/info`, { signal: AbortSignal.timeout(3000) });
+                                                        if (res.ok) {
+                                                            setMongoIp(targetIp);
+                                                            setMongoOnline(true);
+                                                            addNotification({ title: 'Protocol Linked', message: `Connected to MongoDB at ${targetIp}`, type: 'success' });
+                                                        } else {
+                                                            throw new Error();
+                                                        }
+                                                    } catch (e) {
+                                                        setMongoIp(targetIp); // Still save but notify failure
+                                                        setMongoOnline(false);
+                                                        addNotification({ title: 'Link Failed', message: `Could not reach ${targetIp}. Check if server is running.`, type: 'error' });
+                                                    } finally {
+                                                        setIsValidatingMongo(false);
+                                                    }
+                                                }}
+                                                title="Validate and Save"
+                                                className={`px-3 py-1.5 bg-primary text-black text-[9px] font-black uppercase rounded-lg hover:scale-105 active:scale-95 transition-all flex items-center gap-2 ${isValidatingMongo ? 'opacity-70' : ''}`}
+                                            >
+                                                {isValidatingMongo ? <RefreshCcw size={10} className="animate-spin" /> : null}
+                                                {isValidatingMongo ? 'Checking...' : 'Save'}
+                                            </button>
+                                        
                                         </div>
-                                        <button
-                                            onClick={() => {
-                                                setMongoIp(tempMongoIp || 'localhost');
-                                                addNotification({ title: 'Protocol Linked', message: `Mongo targeting: ${tempMongoIp || 'localhost'}`, type: 'success' });
-                                            }}
-                                            className="px-3 py-1.5 bg-primary text-black text-[9px] font-black uppercase rounded-lg hover:scale-105 active:scale-95 transition-all"
-                                        >
-                                            Save
-                                        </button>
-                                    </div>
+                                        <div className="mt-2 pl-11">
+                                            <p className="text-[7px] text-text-muted font-bold uppercase tracking-widest leading-relaxed">
+                                                {tempMongoIp === 'localhost' || !tempMongoIp 
+                                                    ? (selectedQrIp 
+                                                        ? <>Local Server IP: <span className="text-primary">{selectedQrIp}</span></>
+                                                        : 'Connect via Machine IP')
+                                                    : <>Connected to <span className="text-primary">{tempMongoIp}</span></>}
+                                            </p>
+                                        </div>
+                                    </>
                                 )}
                             </div>
 
@@ -449,7 +553,7 @@ export default function LocalServerConfigModal({
                                 {isLocalServerEnabled && (
                                     <div className="mt-3 pl-11 space-y-2">
                                         <div className="flex items-center gap-2">
-                                            <div className="flex-1 bg-surface-lighter rounded-lg border border-border-subtle px-3 py-1.5 flex items-center gap-2">
+                                             <div className="flex-1 bg-surface-lighter rounded-lg border border-border-subtle px-3 py-1.5 flex items-center gap-2 group/input">
                                                 <Wifi size={10} className="text-text-muted" />
                                                 <input
                                                     type="text"
@@ -458,13 +562,51 @@ export default function LocalServerConfigModal({
                                                     className="bg-transparent border-none outline-none text-[10px] font-mono font-bold text-text-main w-full"
                                                     placeholder="Server IP..."
                                                 />
+                                                <button 
+                                                    type="button"
+                                                    onClick={() => {
+                                                        const isLinked = isLocalServerOnline || isMongoOnline;
+                                                        setQrMode(isLinked ? 'show' : 'scan');
+                                                        setShowQrConnector(true);
+                                                    }}
+                                                    className="p-1.5 rounded-lg hover:bg-primary/10 text-text-muted hover:text-primary transition-all cursor-pointer"
+                                                >
+                                                    <QrCode size={14} />
+                                                </button>
                                             </div>
-                                            <button
-                                                onClick={() => setLocalServerIp(tempIp)}
-                                                className="px-3 py-1.5 bg-primary text-black text-[9px] font-black uppercase rounded-lg hover:scale-105 active:scale-95 transition-all"
+                                             <button
+                                                disabled={isValidatingBridge}
+                                                onClick={async () => {
+                                                    setIsValidatingBridge(true);
+                                                    const targetIp = tempIp || 'localhost';
+                                                    try {
+                                                        const res = await fetch(`http://${targetIp}:3001/api/system/info`, { signal: AbortSignal.timeout(3000) });
+                                                        if (res.ok) {
+                                                            setLocalServerIp(targetIp);
+                                                            setServerOnline(true);
+                                                            addNotification({ title: 'Bridge Linked', message: `Connected to Bridge at ${targetIp}`, type: 'success' });
+                                                        } else {
+                                                            throw new Error();
+                                                        }
+                                                    } catch (e) {
+                                                        setLocalServerIp(targetIp);
+                                                        setServerOnline(false);
+                                                        addNotification({ title: 'Bridge Failed', message: `Could not reach Bridge at ${targetIp}.`, type: 'error' });
+                                                    } finally {
+                                                        setIsValidatingBridge(false);
+                                                    }
+                                                }}
+                                                title="Validate and Save"
+                                                className={`px-3 py-1.5 bg-primary text-black text-[9px] font-black uppercase rounded-lg hover:scale-105 active:scale-95 transition-all flex items-center gap-2 ${isValidatingBridge ? 'opacity-70' : ''}`}
                                             >
-                                                Save
+                                                {isValidatingBridge ? <RefreshCcw size={10} className="animate-spin" /> : null}
+                                                {isValidatingBridge ? 'Checking...' : 'Save'}
                                             </button>
+                                        </div>
+                                        <div className="pl-1">
+                                            <p className="text-[7px] text-text-muted font-bold uppercase tracking-widest">
+                                                Sync bridge for order routing and cloud mirroring.
+                                            </p>
                                         </div>
 
                                         <div className="flex items-center justify-between px-1">
@@ -513,7 +655,7 @@ export default function LocalServerConfigModal({
                                 <span className="text-[9px] font-black text-text-muted uppercase tracking-widest">Host IP Discovery</span>
                             </div>
                             <div className="grid grid-cols-1 gap-2 max-h-[100px] overflow-y-auto no-scrollbar pr-1">
-                                {storeDetectedIps.map((iface, idx) => (
+                                {storeDetectedIps.map((iface: { name: string, address: string }, idx: number) => (
                                     <button
                                         key={idx}
                                         disabled={isSyncingIp}
@@ -521,7 +663,7 @@ export default function LocalServerConfigModal({
                                             try {
                                                 setIsSyncingIp(true);
                                                 const encryptedIp = encryptString(iface.address);
-                                                const allEncryptedIps = storeDetectedIps.map(i => encryptString(i.address));
+                                                const allEncryptedIps = storeDetectedIps.map((i: any) => encryptString(i.address));
                                                 await setDoc(doc(db, 'settings', 'ip'), {
                                                     mainIp: encryptedIp,
                                                     allIps: allEncryptedIps,
@@ -729,6 +871,7 @@ export default function LocalServerConfigModal({
                         onClick={() => {
                             setLocalServerIp(tempIp);
                             setMongoIp(tempMongoIp || 'localhost');
+                            setShowQrConnector(false);
                             onClose();
                         }}
                         className="flex-[1.5] py-3.5 rounded-2xl bg-primary text-black text-[10px] font-black uppercase tracking-widest hover:scale-105 active:scale-95 transition-all shadow-lg shadow-primary/20"
@@ -737,6 +880,191 @@ export default function LocalServerConfigModal({
                     </button>
                 </div>
             </div>
+
+            {/* QR Connector Overlay */}
+            {showQrConnector && (
+                <div className="fixed inset-0 z-[200] flex items-center justify-center p-4 bg-black/80 backdrop-blur-xl animate-in fade-in duration-300">
+                    <div className="w-full max-w-sm bg-surface border border-border-subtle rounded-[2.5rem] overflow-hidden shadow-2xl animate-in zoom-in-95 duration-300">
+                        <div className="p-6 border-b border-border-subtle flex items-center justify-between">
+                            <div className="flex items-center gap-3">
+                                <div className="size-8 rounded-xl bg-primary/10 flex items-center justify-center text-primary">
+                                    <ScanLine size={18} />
+                                </div>
+                                <h4 className="text-[10px] font-black uppercase tracking-widest">QR Connector</h4>
+                            </div>
+                            <button 
+                                onClick={() => {
+                                    setShowQrConnector(false);
+                                }} 
+                                className="p-2 hover:bg-surface-light rounded-full text-text-muted cursor-pointer"
+                            >
+                                <X size={16} />
+                            </button>
+                        </div>
+
+                        <div className="p-8">
+                            {/* Mode Switcher */}
+                            <div className="flex bg-surface-light p-1 rounded-2xl mb-8">
+                                <button
+                                    onClick={() => setQrMode('show')}
+                                    className={`flex-1 py-2 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all ${qrMode === 'show' ? 'bg-primary text-black' : 'text-text-muted hover:text-text-main'} `}
+                                >
+                                    My QR
+                                </button>
+                                <button
+                                    onClick={() => setQrMode('scan')}
+                                    className={`flex-1 py-2 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all ${qrMode === 'scan' ? 'bg-primary text-black' : 'text-text-muted hover:text-text-main'} `}
+                                >
+                                    Scan QR
+                                </button>
+                            </div>
+
+                            <div className="flex flex-col items-center justify-center min-h-[300px]">
+                                {qrMode === 'show' ? (
+                                    <div className="space-y-6 text-center w-full">
+                                        {/* IP Dropdown */}
+                                        {hostIps.length > 1 && (
+                                            <div className="space-y-2 mb-4 animate-in fade-in slide-in-from-top-2">
+                                                <label className="text-[8px] font-black text-text-muted uppercase tracking-widest">Select Network Interface</label>
+                                                <select 
+                                                    value={selectedQrIp}
+                                                    onChange={(e) => {
+                                                        setSelectedQrIp(e.target.value);
+                                                        localStorage.setItem('last_selected_qr_ip', e.target.value);
+                                                    }}
+                                                    className="w-full bg-surface-light border border-border-subtle rounded-xl px-4 py-2 text-[10px] font-bold text-text-main focus:outline-none focus:border-primary appearance-none cursor-pointer"
+                                                >
+                                                    {hostIps.map(ip => (
+                                                        <option key={ip.address} value={ip.address}>{ip.name}: {ip.address}</option>
+                                                    ))}
+                                                </select>
+                                            </div>
+                                        )}
+
+                                        <div className="p-6 bg-white rounded-3xl inline-block shadow-xl border-4 border-primary/20">
+                                            <QRCodeCanvas 
+                                                value={selectedQrIp || 'localhost'} 
+                                                size={180}
+                                                level="H"
+                                                fgColor="#000000"
+                                                includeMargin={true}
+                                            />
+                                        </div>
+                                        <div className="space-y-1">
+                                            <p className="text-xs font-black text-text-main uppercase tracking-tight">Active QR Protocol</p>
+                                            <p className="text-[12px] font-mono font-black text-primary tracking-wider">{selectedQrIp || 'localhost'}</p>
+                                        </div>
+                                    </div>
+                                ) : (
+                                    <div className="w-full aspect-square bg-black rounded-3xl overflow-hidden relative border-2 border-primary/40 shadow-2xl group">
+                                        <div className="absolute inset-0 z-10 flex items-center justify-center">
+                                            <div className="size-48 border-2 border-primary/50 rounded-3xl relative">
+                                                <div className="absolute -top-1 -left-1 size-6 border-t-4 border-l-4 border-primary rounded-tl-lg" />
+                                                <div className="absolute -top-1 -right-1 size-6 border-t-4 border-r-4 border-primary rounded-tr-lg" />
+                                                <div className="absolute -bottom-1 -left-1 size-6 border-b-4 border-l-4 border-primary rounded-bl-lg" />
+                                                <div className="absolute -bottom-1 -right-1 size-6 border-b-4 border-r-4 border-primary rounded-br-lg" />
+                                                
+                                                {/* Scanning Animation Line */}
+                                                <div className="absolute left-0 right-0 h-[2px] bg-primary shadow-[0_0_15px_rgba(var(--brand-primary),0.8)] animate-scan-line top-0" />
+                                            </div>
+                                        </div>
+                                        <QrScanner 
+                                            onScan={(result) => {
+                                                setTempMongoIp(result);
+                                                setTempIp(result);
+                                                setShowQrConnector(false);
+                                                addNotification({ title: 'QR Linked', message: `Target IP: ${result}`, type: 'success' });
+                                            }} 
+                                        />
+                                    </div>
+                                )}
+                            </div>
+                        </div>
+
+                        <div className="p-6 bg-surface-light/50 text-center">
+                            <p className="text-[9px] text-text-muted font-medium uppercase tracking-widest">
+                                {qrMode === 'show' ? 'Scan this from another device to connect' : 'Scan a machine QR to link protocols'}
+                            </p>
+                        </div>
+                    </div>
+                </div>
+            )}
         </div>
     );
+}
+
+// Separate Scan Component to handle lifecycle using raw Html5Qrcode
+function QrScanner({ onScan }: { onScan: (result: string) => void }) {
+    const hasScanned = useRef(false);
+    const scannerRef = useRef<Html5Qrcode | null>(null);
+    // Store the actual MediaStream so we can kill tracks even after DOM removal
+    const streamRef = useRef<MediaStream | null>(null);
+
+    useEffect(() => {
+        let isMounted = true;
+        const html5QrCode = new Html5Qrcode("qr-reader");
+        scannerRef.current = html5QrCode;
+        const config = { fps: 10, qrbox: { width: 250, height: 250 } };
+
+        const startScanner = async () => {
+            try {
+                await html5QrCode.start(
+                    { facingMode: "environment" },
+                    config,
+                    (decodedText) => {
+                        if (!hasScanned.current) {
+                            hasScanned.current = true;
+                            // Kill camera FIRST, then notify parent
+                            killAllCameraTracks();
+                            if (scannerRef.current?.isScanning) {
+                                scannerRef.current.stop().catch(() => {});
+                            }
+                            onScan(decodedText);
+                        }
+                    },
+                    () => {} // Ignore scan errors
+                );
+
+                // Capture the MediaStream reference from the video element
+                if (isMounted) {
+                    const video = document.querySelector('#qr-reader video') as HTMLVideoElement;
+                    if (video?.srcObject instanceof MediaStream) {
+                        streamRef.current = video.srcObject;
+                    }
+                }
+            } catch (err) {
+                console.error("Camera start failed", err);
+            }
+        };
+
+        startScanner();
+
+        return () => {
+            isMounted = false;
+
+            // 1. Stop the library scanner
+            const inst = scannerRef.current;
+            if (inst) {
+                try {
+                    if (inst.isScanning) {
+                        inst.stop().catch(() => {});
+                    }
+                } catch (_) {}
+            }
+            scannerRef.current = null;
+
+            // 2. Kill the stored MediaStream tracks directly (does NOT need DOM)
+            if (streamRef.current) {
+                streamRef.current.getTracks().forEach(track => {
+                    track.stop();
+                });
+                streamRef.current = null;
+            }
+
+            // 3. Sweep any remaining video elements as a safety net
+            killAllCameraTracks();
+        };
+    }, []);
+
+    return <div id="qr-reader" className="w-full h-full object-cover" />;
 }

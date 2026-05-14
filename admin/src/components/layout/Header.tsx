@@ -75,8 +75,8 @@ export default function Header({ onMenuClick, onOpenShortcuts }: HeaderProps) {
         isLocalServerEnabled, setLocalServerEnabled,
         isMongoLocalEnabled, setMongoLocalEnabled,
         isServerOnline: isLocalServerOnline,
-        isMongoOnline,
-        localServerIp, setLocalServerIp,
+        isMongoOnline, setMongoOnline,
+        localServerIp, setLocalServerIp, setServerOnline,
         mongoIp, setMongoIp,
         autoSync, setAutoSync,
         setAutoDiscover,
@@ -1354,6 +1354,9 @@ export default function Header({ onMenuClick, onOpenShortcuts }: HeaderProps) {
                             setMongoLocalEnabled={setMongoLocalEnabled}
                             mongoIp={mongoIp}
                             setMongoIp={setMongoIp}
+                            setMongoOnline={setMongoOnline}
+                            setServerOnline={setServerOnline}
+                            localServerIp={localServerIp}
                             storeDetectedIps={storeDetectedIps}
                             setBroadcastedIp={setBroadcastedIp}
                             setLastBroadcastTime={setLastBroadcastTime}

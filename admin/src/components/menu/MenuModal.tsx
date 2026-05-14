@@ -74,7 +74,7 @@ export default function MenuModal({ onClose, editingItem, categories, menuItems 
         order: editingItem?.order || (menuItems.length > 0 ? Math.max(...menuItems.map(i => i.order || 0)) + 1 : 1),
         branchIds: (editingItem?.branchIds || (editingItem?.branchId ? [editingItem.branchId] : [])) as string[],
         showOnAllBranches: editingItem
-            ? ((editingItem.branchIds || []).includes('all') || editingItem.branchId === 'all')
+            ? ((editingItem.branchIds || []).includes('all') || (!editingItem.branchIds?.length && editingItem.branchId === 'all'))
             : true,
         isCustomizable: editingItem?.isCustomizable || false,
         maxItems: editingItem?.maxItems || 0,
@@ -238,11 +238,19 @@ export default function MenuModal({ onClose, editingItem, categories, menuItems 
             // Handle global visibility first to satisfy validation
             if (formData.showOnAllBranches) {
                 dataToSave.branchIds = ['all'];
+                (dataToSave as any).branchId = 'all';
+            } else {
+                // Remove 'all' (case-insensitive and trimmed) to ensure no conflicts
+                dataToSave.branchIds = (dataToSave.branchIds || []).filter((id: any) => 
+                    id && String(id).trim().toLowerCase() !== 'all'
+                );
+                (dataToSave as any).branchId = dataToSave.branchIds[0] || (activeBranchId !== 'all' ? activeBranchId : '');
             }
 
             // Fallback to active branch if none selected and not global
             if (dataToSave.branchIds.length === 0 && activeBranchId && activeBranchId !== 'all') {
                 dataToSave.branchIds = [activeBranchId];
+                (dataToSave as any).branchId = activeBranchId;
             }
 
             delete (dataToSave as any).showOnAllBranches;
@@ -655,7 +663,14 @@ export default function MenuModal({ onClose, editingItem, categories, menuItems 
                                                     type="checkbox"
                                                     className="sr-only peer"
                                                     checked={formData.showOnAllBranches}
-                                                    onChange={e => setFormData({ ...formData, showOnAllBranches: e.target.checked })}
+                                                    onChange={e => {
+                                                         const isGlobal = e.target.checked;
+                                                         setFormData(prev => ({
+                                                             ...prev,
+                                                             showOnAllBranches: isGlobal,
+                                                             branchIds: isGlobal ? ['all'] : prev.branchIds.filter((id: string) => id !== 'all')
+                                                         }));
+                                                     }}
                                                 />
                                                 <div className="relative w-9 h-5 bg-border-subtle peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:start-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-primary"></div>
                                             </label>
@@ -674,8 +689,8 @@ export default function MenuModal({ onClose, editingItem, categories, menuItems 
                                                             checked={formData.branchIds.includes(b.id)}
                                                             onChange={(e) => {
                                                                 const newIds = e.target.checked
-                                                                    ? [...formData.branchIds, b.id]
-                                                                    : formData.branchIds.filter(id => id !== b.id);
+                                                                    ? [...formData.branchIds.filter(id => id !== 'all'), b.id]
+                                                                    : formData.branchIds.filter(id => id !== b.id && id !== 'all');
                                                                 setFormData({ ...formData, branchIds: newIds });
                                                             }}
                                                         />

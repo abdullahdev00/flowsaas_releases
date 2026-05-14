@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useEffect, useState } from 'react';
+import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { onAuthStateChanged, type User } from 'firebase/auth';
 import { auth, db } from '../firebase';
 import { doc, onSnapshot } from 'firebase/firestore';
@@ -78,6 +78,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const [financeAccountAccess, setFinanceAccountAccess] = useState<string[]>([]);
     const [branchAccess, setBranchAccess] = useState<string[]>([]);
     const [activeBranchId, setActiveBranchIdState] = useState<string | null>(localStorage.getItem('activeBranchId'));
+    // Ref to track latest activeBranchId inside closures (prevents stale closure in onSnapshot)
+    const activeBranchIdRef = useRef(activeBranchId);
     const [loading, setLoading] = useState(true);
     const [name, setName] = useState<string | null>(null);
     const [walletBalance, setWalletBalance] = useState(0);
@@ -99,6 +101,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
     const setActiveBranchId = (id: string) => {
         localStorage.setItem('activeBranchId', id);
+        activeBranchIdRef.current = id;
         setActiveBranchIdState(id);
     };
 
@@ -183,12 +186,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
                         if (!isDeepEqual(branchAccess, nextBranchAccess)) setBranchAccess(nextBranchAccess);
 
                         // If the currently selected branch is no longer in the user's access list, reset it.
+                        // Use ref to get the LATEST value (avoids stale closure from useEffect([]))
+                        const currentBranch = activeBranchIdRef.current;
                         if (nextRole === 'superadmin') {
-                            if (!activeBranchId && nextBranchAccess.length > 0) {
+                            if (!currentBranch && nextBranchAccess.length > 0) {
                                 setActiveBranchId('all');
                             }
                         } else {
-                            if (nextBranchAccess.length > 0 && (!activeBranchId || !nextBranchAccess.includes(activeBranchId) || activeBranchId === 'all')) {
+                            if (nextBranchAccess.length > 0 && (!currentBranch || !nextBranchAccess.includes(currentBranch) || currentBranch === 'all')) {
                                 setActiveBranchId(nextBranchAccess[0]);
                             }
                         }

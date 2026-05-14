@@ -225,7 +225,7 @@ export default function LocalServerWatcher() {
         checkServer();
         const interval = setInterval(checkServer, 8000); // Check every 8s
         return () => clearInterval(interval);
-    }, [localServerIp, isLocalServerEnabled, isMongoLocalEnabled, setServerOnline, setMongoOnline]);
+    }, [localServerIp, mongoIp, isLocalServerEnabled, isMongoLocalEnabled, setServerOnline, setMongoOnline]);
     
     // 2.1 MongoDB Status is already handled in the main checkServer pulse above.
     // It updates setMongoOnline based on the server response.

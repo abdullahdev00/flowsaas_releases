@@ -1,9 +1,13 @@
 import type { CapacitorConfig } from '@capacitor/cli';
 
 const config: CapacitorConfig = {
-  appId: 'com.hafizsons.admin',
-  appName: 'Hafizsons Admin',
-  webDir: 'dist'
+  appId: 'com.techdine.flowsaas',
+  appName: 'Tech Dine',
+  webDir: 'dist',
+  server: {
+    androidScheme: 'http',
+    cleartext: true
+  }
 };
 
 export default config;
