@@ -9,7 +9,7 @@ export interface PrinterDevice {
   id: string;
   name: string;
   address: string;
-  type: 'bluetooth' | 'network' | 'usb';
+  type: 'bluetooth' | 'network' | 'usb' | 'local';
   isConnected: boolean;
   width: 58 | 80;
   roles: PrinterRole[];
@@ -100,12 +100,32 @@ export class PrintingService {
 
     try {
         let success = false;
-        if (!this.isNative()) {
+
+        // Route to Local Server if type is 'local'
+        if (job.printer.type === 'local') {
+            const { useLocalServerStore } = await import('../../store/useLocalServerStore');
+            const localServerUrl = useLocalServerStore.getState().localServerUrl;
+            
+            try {
+                const response = await fetch(`${localServerUrl}/api/system/print`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        printerName: job.printer.address, // address stores the Windows printer name
+                        content: job.data,
+                        title: 'Print Job'
+                    })
+                });
+                const result = await response.json();
+                success = result.success;
+            } catch (err) {
+                console.error('Failed to print via local server:', err);
+                success = false;
+            }
+        } else if (!this.isNative()) {
             console.log('--- BROWSER PRINT SIMULATION ---');
             console.log('Printer:', job.printer.name);
             console.log('Data:', job.data);
-            // In a real browser context without relay, we can't do much with raw ESC/POS
-            // but for "long term solution", we'll simulate success if it's a "test" or just log it.
             success = true;
         } else {
             if (job.printer.type === 'bluetooth') {

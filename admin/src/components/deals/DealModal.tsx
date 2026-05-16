@@ -39,7 +39,7 @@ interface Product {
 }
 
 export default function DealModal({ onClose, editingDeal }: DealModalProps) {
-    const { activeBranchId } = useAuth();
+    const { activeBranchId, businessId, isFirebaseLegacy } = useAuth();
     const [loading, setLoading] = useState(false);
     const {
         products: storeProducts,
@@ -53,8 +53,8 @@ export default function DealModal({ onClose, editingDeal }: DealModalProps) {
 
     useEffect(() => {
         // Ensure menu data is synced for the modal
-        syncMenu('deal-modal', activeBranchId);
-    }, [activeBranchId]);
+        syncMenu('deal-modal', activeBranchId, businessId, isFirebaseLegacy);
+    }, [activeBranchId, businessId, isFirebaseLegacy]);
 
     const [formData, setFormData] = useState({
         title: editingDeal?.title || '',
@@ -301,6 +301,8 @@ export default function DealModal({ onClose, editingDeal }: DealModalProps) {
 
             const dealData = {
                 ...cleanData(dataToSave),
+                businessId: isFirebaseLegacy ? null : (editingDeal?.businessId || businessId),
+                firebaseLegacy: isFirebaseLegacy,
                 updatedAt: serverTimestamp(),
             };
 

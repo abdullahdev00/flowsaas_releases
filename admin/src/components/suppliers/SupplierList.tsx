@@ -11,6 +11,7 @@ interface Supplier {
     updatedAt: any;
     branchId: string;
     branchIds?: string[];
+    businessId?: string;
 }
 
 interface SupplierListProps {

@@ -14,7 +14,7 @@ interface SupplierFormModalProps {
 }
 
 export default function SupplierFormModal({ onClose, onSuccess, editingSupplier }: SupplierFormModalProps) {
-    const { activeBranchId, branchAccess, role } = useAuth();
+    const { activeBranchId, branchAccess, role, businessId, isFirebaseLegacy } = useAuth();
     const isSuperAdmin = role === 'superadmin';
     const [isSubmitting, setIsSubmitting] = useState(false);
     const [formData, setFormData] = useState({
@@ -113,6 +113,8 @@ export default function SupplierFormModal({ onClose, onSuccess, editingSupplier 
                 category: formData.category,
                 updatedAt: isMongoLocalEnabled ? new Date().toISOString() : Timestamp.now()
             };
+
+            dataToSave.businessId = isFirebaseLegacy ? null : (editingSupplier?.businessId || businessId);
 
             if (formData.showOnAllBranches) {
                 dataToSave.branchIds = ['all'];

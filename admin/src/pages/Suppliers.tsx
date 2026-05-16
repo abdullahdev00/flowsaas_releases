@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { db, storage } from '../firebase';
-import { collection, onSnapshot, query, orderBy, writeBatch, where, getDocs, doc } from 'firebase/firestore';
+import { collection, onSnapshot, query, writeBatch, where, getDocs, doc } from 'firebase/firestore';
 import { useNotificationStore } from '../store/useNotificationStore';
 import { ref, deleteObject } from 'firebase/storage';
 import { useSearch } from '../context/SearchContext';
@@ -25,13 +25,14 @@ interface Supplier {
     updatedAt: any;
     branchId: string;
     branchIds?: string[];
+    businessId?: string;
 }
 
 export default function Suppliers() {
     const addNotification = useNotificationStore((state) => state.addNotification);
     const [suppliers, setSuppliers] = useState<Supplier[]>([]);
     const [loading, setLoading] = useState(true);
-    const { activeBranchId } = useAuth();
+    const { activeBranchId, businessId, isFirebaseLegacy } = useAuth();
     const { searchQuery } = useSearch();
 
     // Modal States
@@ -57,7 +58,7 @@ export default function Suppliers() {
     const fetchLocalSuppliers = async () => {
         if (!isMongoLocalEnabled) return;
         try {
-            const res = await axios.get(`${localServerUrl}/api/suppliers?branchId=${activeBranchId}`);
+            const res = await axios.get(`${localServerUrl}/api/suppliers?branchId=${activeBranchId}${!isFirebaseLegacy && businessId ? `&businessId=${businessId}` : ''}`);
             if (res.data.success && Array.isArray(res.data.data)) {
                 setSuppliers(res.data.data.map((s: any) => ({
                     ...s,
@@ -78,26 +79,45 @@ export default function Suppliers() {
             return () => clearInterval(interval);
         }
 
-        const q = query(collection(db, 'suppliers'), orderBy('updatedAt', 'desc'));
+        const q = query(collection(db, 'suppliers'));
+        
         const unsubscribe = onSnapshot(q, (snapshot) => {
             const allData = snapshot.docs.map(doc => ({
                 id: doc.id,
                 ...doc.data()
             })) as Supplier[];
 
+            // Sort by updatedAt in JS
+            allData.sort((a, b) => {
+                const dateA = a.updatedAt?.seconds || 0;
+                const dateB = b.updatedAt?.seconds || 0;
+                return dateB - dateA;
+            });
+
+            // Filter by businessId in JS for consistency and to avoid complex indexes
+            const businessFiltered = allData.filter(s => {
+                if (isFirebaseLegacy) return true;
+                if (!businessId) return true;
+                // Allow if businessId matches OR if it's missing (legacy data)
+                return !s.businessId || s.businessId === businessId;
+            });
+
             const filtered = activeBranchId && activeBranchId !== 'all'
-                ? allData.filter((s: any) =>
+                ? businessFiltered.filter((s: any) =>
                     s.branchId === activeBranchId || 
                     s.branchId === 'all' ||
                     (s.branchIds && Array.isArray(s.branchIds) && (s.branchIds.includes(activeBranchId) || s.branchIds.includes('all')))
                 )
-                : allData;
+                : businessFiltered;
 
             setSuppliers(filtered);
             setLoading(false);
+        }, (error) => {
+            console.error("Suppliers snapshot error:", error);
+            setLoading(false);
         });
         return () => unsubscribe();
-    }, [activeBranchId, isMongoLocalEnabled, localServerUrl]);
+    }, [activeBranchId, isMongoLocalEnabled, localServerUrl, businessId, isFirebaseLegacy]);
 
     const handleEditSupplier = (supplier: Supplier) => {
         setEditingSupplier(supplier);
@@ -141,7 +161,10 @@ export default function Suppliers() {
             batch.delete(supplierRef);
 
             // 2. Find and Delete All Related Transactions
-            const txQuery = query(collection(db, 'supplier_transactions'), where('supplierId', '==', supplierId));
+            let txQuery = query(collection(db, 'supplier_transactions'), where('supplierId', '==', supplierId));
+            if (!isFirebaseLegacy && businessId) {
+                txQuery = query(collection(db, 'supplier_transactions'), where('supplierId', '==', supplierId), where('businessId', '==', businessId));
+            }
             const txDocs = await getDocs(txQuery);
 
             const storagePromises: Promise<any>[] = [];

@@ -7,38 +7,52 @@ import {
     setDoc,
     deleteDoc,
     query,
-    orderBy
+    orderBy,
+    where
 } from 'firebase/firestore';
 import { Plus, Edit2, Trash2, Clock } from 'lucide-react';
 import type { Shift } from './types';
 import ShiftModal from './ShiftModal';
 import { useLocalServerStore } from '../../store/useLocalServerStore';
+import { useAuth } from '../../context/AuthContext';
 
-export default function ShiftManagement() {
-    const [shifts, setShifts] = useState<Shift[]>([]);
-    const [loading, setLoading] = useState(true);
+interface ShiftManagementProps {
+    externalShifts?: Shift[];
+    onRefresh?: () => void;
+}
+
+export default function ShiftManagement({ externalShifts, onRefresh }: ShiftManagementProps) {
+    const [internalShifts, setInternalShifts] = useState<Shift[]>([]);
+    const shifts = externalShifts || internalShifts;
+    const [loading, setLoading] = useState(!externalShifts);
     const [isModalOpen, setIsModalOpen] = useState(false);
     const [editingShift, setEditingShift] = useState<Shift | null>(null);
     const [isSaving, setIsSaving] = useState(false);
 
     const { isMongoLocalEnabled, localServerUrl } = useLocalServerStore();
+    const { businessId, isFirebaseLegacy } = useAuth();
+
+    const fetchLocalShifts = async () => {
+        try {
+            const res = await fetch(`${localServerUrl}/api/shifts`);
+            if (res.ok) {
+                const result = await res.json();
+                const data = result.data || [];
+                data.sort((a: any, b: any) => (a.startTime || '').localeCompare(b.startTime || ''));
+                setInternalShifts(data);
+                setLoading(false);
+            }
+        } catch (error) {
+            console.error("Error fetching local shifts:", error);
+        }
+    };
 
     useEffect(() => {
+        if (externalShifts) {
+            setLoading(false);
+            return;
+        }
         if (isMongoLocalEnabled) {
-            const fetchLocalShifts = async () => {
-                try {
-                    const res = await fetch(`${localServerUrl}/api/shifts`);
-                    if (res.ok) {
-                        const result = await res.json();
-                        const data = result.data || [];
-                        data.sort((a: any, b: any) => (a.startTime || '').localeCompare(b.startTime || ''));
-                        setShifts(data);
-                        setLoading(false);
-                    }
-                } catch (error) {
-                    console.error("Error fetching local shifts:", error);
-                }
-            };
             fetchLocalShifts();
             const interval = setInterval(fetchLocalShifts, 10000);
             return () => clearInterval(interval);
@@ -49,19 +63,28 @@ export default function ShiftManagement() {
                     id: doc.id,
                     ...doc.data()
                 })) as Shift[];
-                setShifts(list);
+                
+                // Filter in JS to handle missing businessId and avoid complex indexes
+                const filteredList = list.filter(shift => {
+                    if (isFirebaseLegacy) return true;
+                    if (!businessId) return true; // Show all if no business context
+                    return !shift.businessId || shift.businessId === businessId;
+                });
+
+                setInternalShifts(filteredList);
                 setLoading(false);
             });
             return () => unsubscribe();
         }
-    }, [isMongoLocalEnabled, localServerUrl]);
+    }, [isMongoLocalEnabled, localServerUrl, businessId, isFirebaseLegacy, externalShifts]);
 
     const handleDelete = async (id: string) => {
         if (confirm("Are you sure you want to delete this shift?")) {
             try {
                 if (isMongoLocalEnabled) {
                     await fetch(`${localServerUrl}/api/shifts/${id}`, { method: 'DELETE' });
-                    setShifts(shifts.filter(s => s.id !== id));
+                    if (onRefresh) onRefresh();
+                    else setInternalShifts(shifts.filter(s => s.id !== id));
                 } else {
                     await deleteDoc(doc(db, 'shifts', id));
                 }
@@ -90,14 +113,21 @@ export default function ShiftManagement() {
                 
                 if (!res.ok) throw new Error('Failed to save shift to local server');
                 
-                // Optimistic UI update for better feel
-                if (editingShift) {
-                    setShifts(shifts.map(s => s.id === id ? finalData : s));
+                if (onRefresh) {
+                    onRefresh();
                 } else {
-                    setShifts([...shifts, finalData].sort((a, b) => a.startTime.localeCompare(b.startTime)));
+                    // Optimistic UI update for better feel
+                    if (editingShift) {
+                        setInternalShifts(shifts.map(s => s.id === id ? finalData : s));
+                    } else {
+                        setInternalShifts([...shifts, finalData].sort((a, b) => a.startTime.localeCompare(b.startTime)));
+                    }
                 }
             } else {
-                await setDoc(doc(db, 'shifts', id), finalData);
+                await setDoc(doc(db, 'shifts', id), {
+                    ...finalData,
+                    ...(businessId ? { businessId } : {})
+                });
             }
             setIsModalOpen(false);
             setEditingShift(null);

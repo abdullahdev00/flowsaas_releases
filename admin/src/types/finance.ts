@@ -8,6 +8,7 @@ export interface FinanceAccount {
     balance: number;
     updatedAt: any;
     branchId?: string | null;
+    businessId?: string;
 }
 
 export interface FinanceTransaction {
@@ -31,6 +32,7 @@ export interface FinanceTransaction {
     tags?: string[];
     branchId?: string | null;
     branchIds?: string[];
+    businessId?: string;
 }
 
 export interface Entity {
@@ -43,4 +45,7 @@ export interface Entity {
         amount: number;
         frequency: 'daily' | 'monthly';
     };
+    businessId?: string;
+    branchId?: string;
+    branchIds?: string[];
 }

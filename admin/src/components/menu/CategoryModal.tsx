@@ -14,7 +14,7 @@ interface CategoryModalProps {
 }
 
 export default function CategoryModal({ onClose, editingCategory, categories }: CategoryModalProps) {
-    const { activeBranchId } = useAuth();
+    const { activeBranchId, businessId, isFirebaseLegacy } = useAuth();
     const [loading, setLoading] = useState(false);
     const [showConflictConfirm, setShowConflictConfirm] = useState(false);
     const [conflictInfo, setConflictInfo] = useState<{ target: any; newOrder: number; currentOrder: number } | null>(null);
@@ -91,7 +91,9 @@ export default function CategoryModal({ onClose, editingCategory, categories }: 
                 label: formData.label,
                 order: finalOrder,
                 branchIds: finalBranchIds,
-                branchId: formData.showOnAllBranches ? 'all' : (finalBranchIds[0] || (activeBranchId !== 'all' ? activeBranchId : ''))
+                branchId: formData.showOnAllBranches ? 'all' : (finalBranchIds[0] || (activeBranchId !== 'all' ? activeBranchId : '')),
+                businessId: isFirebaseLegacy ? null : (editingCategory?.businessId || businessId),
+                firebaseLegacy: isFirebaseLegacy,
             };
 
             if (isMongoLocalEnabled) {

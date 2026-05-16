@@ -54,7 +54,7 @@ let cachedLastDoc: QueryDocumentSnapshot<DocumentData> | null = null;
 let cachedFilter: TimeFilter = 'all';
 
 export default function StaffCashReconciliation({ staffList, loading, onRefresh }: StaffCashReconciliationProps) {
-    const { user: currentUser, role: currentRole, name: currentName } = useAuth();
+    const { user: currentUser, role: currentRole, name: currentName, businessId, isFirebaseLegacy } = useAuth();
     const { branding } = useConfig();
     const { isMongoLocalEnabled, localServerUrl } = useLocalServerStore();
     const [settlements, setSettlements] = useState<any[]>(cachedSettlements || []);
@@ -115,7 +115,14 @@ export default function StaffCashReconciliation({ staffList, loading, onRefresh 
             return;
         }
 
-        let q = query(collection(db, 'cash_settlements'), orderBy('settledAt', 'desc'), limit(10));
+        const baseConstraints: any[] = [];
+        if (!isFirebaseLegacy && businessId) baseConstraints.push(where('businessId', '==', businessId));
+        let q = query(
+            collection(db, 'cash_settlements'),
+            ...baseConstraints,
+            orderBy('settledAt', 'desc'),
+            limit(10)
+        );
 
         if (filter !== 'all') {
             const now = new Date();
@@ -134,6 +141,7 @@ export default function StaffCashReconciliation({ staffList, loading, onRefresh 
             if (start && end) {
                 q = query(
                     collection(db, 'cash_settlements'),
+                    ...baseConstraints,
                     where('settledAt', '>=', start),
                     where('settledAt', '<=', end),
                     orderBy('settledAt', 'desc'),
@@ -156,7 +164,7 @@ export default function StaffCashReconciliation({ staffList, loading, onRefresh 
             setHasMore(snapshot.docs.length === 10);
         });
         return () => unsubscribe();
-    }, [filter, isMongoLocalEnabled]);
+    }, [filter, isMongoLocalEnabled, businessId, localServerUrl, isFirebaseLegacy]);
 
     const handleLoadMore = async () => {
         if (!lastDoc || isFetchingMore) return;
@@ -183,8 +191,11 @@ export default function StaffCashReconciliation({ staffList, loading, onRefresh 
             return;
         }
 
+        const baseConstraints: any[] = [];
+        if (businessId) baseConstraints.push(where('businessId', '==', businessId));
         let q = query(
             collection(db, 'cash_settlements'),
+            ...baseConstraints,
             orderBy('settledAt', 'desc'),
             startAfter(lastDoc as QueryDocumentSnapshot<DocumentData>),
             limit(10)
@@ -284,7 +295,10 @@ export default function StaffCashReconciliation({ staffList, loading, onRefresh 
                 });
                 if (!res.ok) throw new Error("Clear history failed");
             } else {
-                const q = query(collection(db, 'cash_settlements'), limit(500));
+                const baseConstraints: any[] = [];
+                if (businessId) baseConstraints.push(where('businessId', '==', businessId));
+                
+                const q = query(collection(db, 'cash_settlements'), ...baseConstraints, limit(500));
                 const snapshot = await getDocs(q);
                 const batch = writeBatch(db);
                 snapshot.docs.forEach((doc) => batch.delete(doc.ref));
@@ -370,7 +384,8 @@ export default function StaffCashReconciliation({ staffList, loading, onRefresh 
                         uid: currentUser?.uid,
                         name: (currentName === 'Admin' && currentRole === 'superadmin') ? 'Super Admin' : (currentName || 'Admin')
                     },
-                    status: 'completed'
+                    status: 'completed',
+                    ...(businessId ? { businessId } : {})
                 });
 
                 const staffRef = doc(db, 'admins', staff.id);
@@ -389,7 +404,8 @@ export default function StaffCashReconciliation({ staffList, loading, onRefresh 
                     settlementId: settlementRef.id,
                     timestamp: serverTimestamp(),
                     note: `Handed over cash to ${currentName || 'Admin'}`,
-                    performedBy: { uid: currentUser?.uid, name: currentName || 'Admin' }
+                    performedBy: { uid: currentUser?.uid, name: currentName || 'Admin' },
+                    ...(businessId ? { businessId } : {})
                 });
 
                 if (currentUser?.email && currentRole !== 'superadmin') {
@@ -406,7 +422,8 @@ export default function StaffCashReconciliation({ staffList, loading, onRefresh 
                         settlementId: settlementRef.id,
                         timestamp: serverTimestamp(),
                         note: `Collected cash from ${staff.displayName || staff.email}`,
-                        performedBy: { uid: currentUser?.uid, name: currentName || 'Admin' }
+                        performedBy: { uid: currentUser?.uid, name: currentName || 'Admin' },
+                        ...(businessId ? { businessId } : {})
                     });
                 }
             }

@@ -6,6 +6,7 @@ import { X, Calendar, Clock, Paperclip, FileText, Camera, Upload, Trash, ArrowDo
 import { uploadToFirebase } from '../../utils/firebaseStorage';
 import { useLocalServerStore } from '../../store/useLocalServerStore';
 import axios from 'axios';
+import { useAuth } from '../../context/AuthContext';
 
 interface Supplier {
     id: string;
@@ -39,6 +40,7 @@ export default function SupplierTransactionModal({
     onSuccess,
     editingTransaction 
 }: SupplierTransactionModalProps) {
+    const { businessId, isFirebaseLegacy } = useAuth();
     const [amount, setAmount] = useState(editingTransaction?.amount.toString() || '');
     const [description, setDescription] = useState(editingTransaction?.description || '');
     const [txnDate, setTxnDate] = useState(
@@ -103,6 +105,10 @@ export default function SupplierTransactionModal({
                     lastUpdated: new Date()
                 };
 
+                if (!isFirebaseLegacy && businessId) {
+                    txData.businessId = businessId;
+                }
+
                 const res = await axios.post(`${localServerUrl}/api/supplier_transactions`, txData);
                 if (!res.data.success) throw new Error(res.data.error || "Failed to save to local server");
             } else {
@@ -133,6 +139,9 @@ export default function SupplierTransactionModal({
                             fileName
                         };
                         if (attachmentType) updateData.attachmentType = attachmentType;
+                        if (!isFirebaseLegacy && businessId) {
+                            updateData.businessId = businessId;
+                        }
                         transaction.update(txRef, updateData);
                     } else {
                         // Create Mode
@@ -151,6 +160,10 @@ export default function SupplierTransactionModal({
                             createdAt: Timestamp.now(),
                             attachmentType
                         };
+
+                        if (!isFirebaseLegacy && businessId) {
+                            txData.businessId = businessId;
+                        }
 
                         // Robust Clean: Remove all undefined fields
                         Object.keys(txData).forEach(key => txData[key] === undefined && delete txData[key]);

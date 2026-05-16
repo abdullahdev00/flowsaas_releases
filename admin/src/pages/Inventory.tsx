@@ -41,10 +41,11 @@ interface InventoryItem {
     branchId: string;
     branchIds?: string[];
     createdAt?: Timestamp | string | any;
+    businessId?: string | null;
 }
 
 export default function Inventory() {
-    const { activeBranchId, role, branchAccess } = useAuth();
+    const { activeBranchId, role, branchAccess, businessId, isFirebaseLegacy, user, name: userName } = useAuth();
     const isSuperAdmin = role === 'superadmin';
     const { branches, sync: syncMenu, unsync: unsyncMenu } = useMenuStore();
     const [items, setItems] = useState<InventoryItem[]>(() => {
@@ -61,7 +62,6 @@ export default function Inventory() {
     const [isHistoryOpen, setIsHistoryOpen] = useState(false);
     const [historySearchTerm, setHistorySearchTerm] = useState('');
     const [stockAdjustItem, setStockAdjustItem] = useState<InventoryItem | null>(null);
-    const { user, name: userName } = useAuth();
     const { settings } = useConfig();
 
     // Helper to safely convert Firebase Timestamp to Date (handles serialized objects from cache)
@@ -183,7 +183,7 @@ export default function Inventory() {
         // CLOUD MODE - Only if NOT in any local mode
         if (isAnyLocalMode) return; 
         setLoading(true);
-        syncMenu('inventory-page', activeBranchId);
+        syncMenu('inventory-page', activeBranchId, businessId, isFirebaseLegacy);
 
         const q = query(collection(db, 'inventory'), orderBy('name', 'asc'));
         const unsubscribe = onSnapshot(q, (snapshot) => {
@@ -256,7 +256,8 @@ export default function Inventory() {
                 expiryDate: (isAnyLocalMode && isAnyOnline) ? (formData.expiryDate ? new Date(formData.expiryDate).toISOString() : null) : safeDate(formData.expiryDate),
                 updatedAt: (isAnyLocalMode && isAnyOnline) ? new Date().toISOString() : Timestamp.now(),
                 branchIds: formData.showOnAllBranches ? ['all'] : formData.branchIds,
-                branchId: formData.showOnAllBranches ? 'all' : (formData.branchIds[0] || (editingItem ? editingItem.branchId : activeBranchId))
+                branchId: formData.showOnAllBranches ? 'all' : (formData.branchIds[0] || (editingItem ? editingItem.branchId : activeBranchId)),
+                businessId: isFirebaseLegacy ? null : (editingItem?.businessId || businessId),
             };
 
             if (isAnyLocalMode && isAnyOnline) {

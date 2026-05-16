@@ -7,7 +7,6 @@ import {
     setDoc,
     deleteDoc,
     query,
-    orderBy,
     where,
     serverTimestamp,
     writeBatch,
@@ -51,7 +50,7 @@ const ALL_PAGE_IDS = [
 ];
 
 export default function StaffManagement() {
-    const { role, user, name, activeBranchId } = useAuth();
+    const { role, user, name, activeBranchId, businessId, isFirebaseLegacy } = useAuth();
     const { isMongoLocalEnabled, localServerUrl } = useLocalServerStore();
     const { searchQuery } = useSearch();
     const addNotification = useNotificationStore((state) => state.addNotification);
@@ -183,53 +182,74 @@ export default function StaffManagement() {
         } else {
             syncMenu('staff-page', activeBranchId);
 
-            const q = query(collection(db, 'admins'));
-            const unsubscribeAdmins = onSnapshot(q, (snapshot) => {
+            const unsubscribeAdmins = onSnapshot(query(collection(db, 'admins')), (snapshot) => {
                 const list = snapshot.docs
                     .map(doc => ({
                         id: doc.id,
                         ...doc.data()
                     }))
-                    .filter((data: any) => 
-                        (
-                            data.isDeveloper !== true && 
-                            String(data.isDeveloper).toLowerCase() !== 'true' &&
-                            data.isdeveloper !== true &&
-                            String(data.isdeveloper).toLowerCase() !== 'true'
-                        ) || (data.email && user?.email && data.email.toLowerCase() === user.email.toLowerCase())
-                    ) as Staff[];
+                    .filter((data: any) => {
+                        // Business isolation
+                        if (!isFirebaseLegacy && businessId && data.businessId && data.businessId !== businessId) return false;
+                        
+                        // Developer isolation
+                        const isDev = (
+                            data.isDeveloper === true || 
+                            String(data.isDeveloper).toLowerCase() === 'true' ||
+                            data.isdeveloper === true ||
+                            String(data.isdeveloper).toLowerCase() === 'true'
+                        );
+                        const isSelf = data.email && user?.email && data.email.toLowerCase() === user.email.toLowerCase();
+                        
+                        return !isDev || isSelf;
+                    }) as Staff[];
 
                 list.sort((a, b) => (a.displayName || '').localeCompare(b.displayName || ''));
                 setStaffList(list);
                 setLoading(false);
-            });
+            }, (err) => console.error("Admins snapshot error:", err));
 
-            const qCats = query(collection(db, 'categories'), orderBy('order', 'asc'));
-            const unsubscribeCats = onSnapshot(qCats, (snapshot) => {
+            const unsubscribeCats = onSnapshot(collection(db, 'categories'), (snapshot) => {
                 const list = snapshot.docs.map(doc => ({
                     id: doc.id,
                     ...doc.data()
-                }));
+                })).filter((data: any) => {
+                    if (isFirebaseLegacy) return true;
+                    if (!businessId) return true;
+                    return !data.businessId || data.businessId === businessId;
+                });
+                list.sort((a: any, b: any) => (a.order || 0) - (b.order || 0));
                 setCategories(list);
-            });
+            }, (err) => console.error("Categories snapshot error:", err));
 
-            const qAccounts = query(collection(db, 'finance_accounts'), orderBy('name', 'asc'));
-            const unsubscribeAccounts = onSnapshot(qAccounts, (snapshot) => {
+            const unsubscribeAccounts = onSnapshot(collection(db, 'finance_accounts'), (snapshot) => {
                 const list = snapshot.docs.map(doc => ({
                     id: doc.id,
                     ...doc.data()
-                }));
+                })).filter((data: any) => {
+                    if (isFirebaseLegacy) return true;
+                    if (!businessId) return true;
+                    return !data.businessId || data.businessId === businessId;
+                });
+                list.sort((a: any, b: any) => (a.name || '').localeCompare(b.name || ''));
                 setFinanceAccounts(list);
-            });
+            }, (err) => console.error("Accounts snapshot error:", err));
 
-            const qShifts = query(collection(db, 'shifts'), orderBy('startTime', 'asc'));
-            const unsubscribeShifts = onSnapshot(qShifts, (snapshot) => {
+            const unsubscribeShifts = onSnapshot(collection(db, 'shifts'), (snapshot) => {
                 const list = snapshot.docs.map(doc => ({
                     id: doc.id,
                     ...doc.data()
                 })) as Shift[];
-                setShifts(list);
-            });
+
+                const filteredList = list.filter(shift => {
+                    if (isFirebaseLegacy) return true;
+                    if (!businessId) return true;
+                    return !shift.businessId || shift.businessId === businessId;
+                });
+
+                filteredList.sort((a, b) => (a.startTime || '').localeCompare(b.startTime || ''));
+                setShifts(filteredList);
+            }, (err) => console.error("Shifts snapshot error:", err));
 
             return () => {
                 unsubscribeAdmins();
@@ -239,7 +259,7 @@ export default function StaffManagement() {
                 unsyncMenu('staff-page');
             };
         }
-    }, [activeBranchId, syncMenu, unsyncMenu, isMongoLocalEnabled, localServerUrl]);
+    }, [activeBranchId, syncMenu, unsyncMenu, isMongoLocalEnabled, localServerUrl, businessId, isFirebaseLegacy]);
 
     // Attendance logic with branch context
     useEffect(() => {
@@ -294,6 +314,7 @@ export default function StaffManagement() {
             const newRecord: any = {
                 id: docId,
                 staffEmail: staff.email,
+                ...(businessId ? { businessId } : {}),
                 staffName: staff.displayName,
                 date: dateStr,
                 month: monthStr,
@@ -313,6 +334,7 @@ export default function StaffManagement() {
                     const record: any = {
                         id: docId,
                         staffEmail: staff.email,
+                        ...(businessId ? { businessId } : {}),
                         staffName: staff.displayName,
                         date: dateStr,
                         month: monthStr,
@@ -358,6 +380,7 @@ export default function StaffManagement() {
                 const record: any = {
                     id: docId,
                     staffEmail: staff.email,
+                    ...(businessId ? { businessId } : {}),
                     staffName: staff.displayName,
                     date: dateStr,
                     month: monthStr,
@@ -500,6 +523,7 @@ export default function StaffManagement() {
                 // 2. Create Finance Transaction via local API
                 const transactionData = {
                     voucherNo,
+                    ...(businessId ? { businessId } : {}),
                     amount: totalDue,
                     category: 'Salary',
                     date: format(new Date(), 'yyyy-MM-dd'),
@@ -535,6 +559,7 @@ export default function StaffManagement() {
                 const transactionRef = doc(collection(db, 'finance_transactions'));
                 batch.set(transactionRef, {
                     voucherNo,
+                    ...(businessId ? { businessId } : {}),
                     amount: totalDue,
                     category: 'Salary',
                     date: format(new Date(), 'yyyy-MM-dd'),
@@ -572,6 +597,7 @@ export default function StaffManagement() {
         try {
             const staffData: any = {
                 email,
+                ...(businessId ? { businessId } : {}),
                 displayName: formData.displayName,
                 role: formData.role,
                 permissions: formData.permissions,
@@ -857,7 +883,12 @@ export default function StaffManagement() {
                     }}
                 />
             ) : currentView === 'shifts' ? (
-                <ShiftManagement />
+                <ShiftManagement 
+                    externalShifts={shifts}
+                    onRefresh={() => {
+                        if (isMongoLocalEnabled) fetchLocalData();
+                    }}
+                />
             ) : (
                 <StaffList
                     staffList={filteredStaff}

@@ -39,6 +39,7 @@ export interface Shift {
     startTime: string; // "10:00"
     endTime: string;   // "18:00"
     branchId?: string;
+    businessId?: string;
 }
 
 export interface AttendanceRecord {

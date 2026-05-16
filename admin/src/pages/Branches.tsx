@@ -1,16 +1,13 @@
 import { useState, useEffect } from 'react';
 import { db } from '../firebase';
 import {
-    collection,
-    onSnapshot,
     doc,
     setDoc,
     deleteDoc,
-    query,
-    orderBy,
     serverTimestamp,
     updateDoc
 } from 'firebase/firestore';
+import { useBranchStore } from '../store/useBranchStore';
 import {
     Building2,
     Plus,
@@ -25,6 +22,7 @@ import {
 } from 'lucide-react';
 import ConfirmationModal from '../components/ui/ConfirmationModal';
 import { usePlan } from '../context/PlanContext';
+import { useAuth } from '../context/AuthContext';
 import { AlertTriangle } from 'lucide-react';
 
 interface Branch {
@@ -40,12 +38,14 @@ interface Branch {
     googleMapUrl?: string;
     createdAt?: any;
     updatedAt?: any;
+    businessId?: string | null;
+    firebaseLegacy?: boolean;
 }
 
 export default function Branches() {
-    const [branches, setBranches] = useState<Branch[]>([]);
-    const [loading, setLoading] = useState(true);
+    const { branches, loading, sync, unsync } = useBranchStore();
     const { plan } = usePlan();
+    const { businessId, isFirebaseLegacy } = useAuth();
     const [isModalOpen, setIsModalOpen] = useState(false);
     const [isSubmitting, setIsSubmitting] = useState(false);
     const [editingBranch, setEditingBranch] = useState<Branch | null>(null);
@@ -86,18 +86,9 @@ export default function Branches() {
     });
 
     useEffect(() => {
-        const q = query(collection(db, 'branches'), orderBy('name', 'asc'));
-        const unsubscribe = onSnapshot(q, (snapshot) => {
-            const list = snapshot.docs.map(doc => ({
-                id: doc.id,
-                ...doc.data()
-            })) as Branch[];
-            setBranches(list);
-            setLoading(false);
-        });
-
-        return () => unsubscribe();
-    }, []);
+        sync('branches_page', businessId, isFirebaseLegacy);
+        return () => unsync('branches_page');
+    }, [businessId, isFirebaseLegacy]);
 
     const handleOpenModal = (branch?: Branch) => {
         if (branch) {
@@ -144,6 +135,8 @@ export default function Branches() {
         try {
             const branchData = {
                 ...formData,
+                businessId: isFirebaseLegacy ? null : (editingBranch?.businessId || businessId),
+                firebaseLegacy: isFirebaseLegacy,
                 updatedAt: serverTimestamp(),
                 ...(editingBranch ? {} : { createdAt: serverTimestamp() })
             };
@@ -178,8 +171,11 @@ export default function Branches() {
         if (isSubmitting) return;
         setIsSubmitting(true);
         try {
+            const branch = branches.find(b => b.id === activeConfirmModal.branchId);
             await updateDoc(doc(db, 'branches', activeConfirmModal.branchId), {
                 isActive: activeConfirmModal.newState,
+                businessId: isFirebaseLegacy ? null : (branch?.businessId || businessId),
+                firebaseLegacy: isFirebaseLegacy,
                 updatedAt: serverTimestamp()
             });
             setActiveConfirmModal({ ...activeConfirmModal, isOpen: false });
@@ -195,8 +191,11 @@ export default function Branches() {
         if (isSubmitting) return;
         setIsSubmitting(true);
         try {
+            const branch = branches.find(b => b.id === openConfirmModal.branchId);
             await updateDoc(doc(db, 'branches', openConfirmModal.branchId), {
                 isOpen: openConfirmModal.newState,
+                businessId: isFirebaseLegacy ? null : (branch?.businessId || businessId),
+                firebaseLegacy: isFirebaseLegacy,
                 updatedAt: serverTimestamp()
             });
             setOpenConfirmModal({ ...openConfirmModal, isOpen: false });

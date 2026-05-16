@@ -33,7 +33,7 @@ interface MenuState {
     _currentPulseKey: string | null;
 
     // Actions
-    sync: (pageId: string, branchId?: string | null) => void;
+    sync: (pageId: string, branchId?: string | null, businessId?: string | null, isFirebaseLegacy?: boolean) => void;
     unsync: (pageId: string) => void;
 }
 
@@ -56,7 +56,7 @@ export const useMenuStore = create<MenuState>((set, get) => ({
     _pollingInterval: null,
     _currentPulseKey: null,
 
-    sync: (pageId, branchId = null) => {
+    sync: (pageId, branchId = null, businessId = null, isFirebaseLegacy = false) => {
         const state = get();
 
         // If branch changed, we must restart everything
@@ -126,26 +126,40 @@ export const useMenuStore = create<MenuState>((set, get) => ({
                     ]);
 
                     set(() => {
-                        const filterByBranch = (list: any[]) => (currentActiveBranchId && currentActiveBranchId !== 'all')
-                            ? list.filter((item: any) => 
-                                item.branchId === currentActiveBranchId || 
-                                item.branchId === 'all' ||
-                                (item.branchIds && Array.isArray(item.branchIds) && (item.branchIds.includes(currentActiveBranchId) || item.branchIds.includes('all')))
-                              )
-                            : list;
+                        const filterByBranchAndBusiness = (list: any[]) => {
+                            let filtered = list;
+                            if (currentActiveBranchId && currentActiveBranchId !== 'all') {
+                                filtered = filtered.filter((item: any) => 
+                                    item.branchId === currentActiveBranchId || 
+                                    item.branchId === 'all' ||
+                                    (item.branchIds && Array.isArray(item.branchIds) && (item.branchIds.includes(currentActiveBranchId) || item.branchIds.includes('all')))
+                                );
+                            }
+                            
+                            // Business Filter
+                            if (!isFirebaseLegacy && businessId) {
+                                filtered = filtered.filter((item: any) => !item.businessId || item.businessId === businessId);
+                            }
+                            
+                            return filtered;
+                        };
 
                         // For Menu items, we strictly replace if in local mode to ensure price/availability consistency
                         return {
-                            products: filterByBranch(pData.data || []),
-                            categories: filterByBranch(cData.data || []),
-                            deals: filterByBranch(dData.data || []),
-                            tables: (tData.data || []).filter((t: any) => 
-                                currentActiveBranchId === 'all' || 
-                                t.branchId === currentActiveBranchId || 
-                                t.branchId === 'all' ||
-                                (t.branchIds && Array.isArray(t.branchIds) && (t.branchIds.includes(currentActiveBranchId) || t.branchIds.includes('all')))
-                            ),
-                            inventory: filterByBranch(iData.data || []),
+                            products: filterByBranchAndBusiness(pData.data || []),
+                            categories: filterByBranchAndBusiness(cData.data || []),
+                            deals: filterByBranchAndBusiness(dData.data || []),
+                            tables: (tData.data || []).filter((t: any) => {
+                                const branchMatch = currentActiveBranchId === 'all' || 
+                                    t.branchId === currentActiveBranchId || 
+                                    t.branchId === 'all' ||
+                                    (t.branchIds && Array.isArray(t.branchIds) && (t.branchIds.includes(currentActiveBranchId) || t.branchIds.includes('all')));
+                                
+                                if (!branchMatch) return false;
+                                if (!isFirebaseLegacy && businessId) return !t.businessId || t.businessId === businessId;
+                                return true;
+                            }),
+                            inventory: filterByBranchAndBusiness(iData.data || []),
                             loading: false,
                             isSynced: true
                         };
@@ -175,40 +189,49 @@ export const useMenuStore = create<MenuState>((set, get) => ({
         // Products Listener
         unsubs.push(onSnapshot(qProducts, (snap) => {
             const allItems = snap.docs.map(d => ({ id: d.id, ...d.data() }));
-            const filtered = currentActiveBranchId && currentActiveBranchId !== 'all'
-                ? allItems.filter((item: any) =>
-                    item.branchId === currentActiveBranchId ||
-                    item.branchId === 'all' ||
-                    (item.branchIds && Array.isArray(item.branchIds) && (item.branchIds.includes(currentActiveBranchId) || item.branchIds.includes('all')))
-                ).map((item: any) => {
-                    const overrides = item.branchOverrides?.[currentActiveBranchId];
-                    
-                    // 1. Start with the base item, applying top-level overrides if they exist
-                    const mergedItem = overrides ? {
-                        ...item,
-                        price: overrides.price ?? item.price,
-                        costPrice: overrides.costPrice ?? item.costPrice,
-                        isAvailable: overrides.isAvailable ?? item.isAvailable,
-                    } : item;
+            const filtered = allItems.filter((item: any) => {
+                // Branch Filter
+                if (currentActiveBranchId && currentActiveBranchId !== 'all') {
+                    const branchMatch = item.branchId === currentActiveBranchId ||
+                        item.branchId === 'all' ||
+                        (item.branchIds && Array.isArray(item.branchIds) && (item.branchIds.includes(currentActiveBranchId) || item.branchIds.includes('all')));
+                    if (!branchMatch) return false;
+                }
 
-                    // 2. Always apply variant overrides if variants exist
-                    return {
-                        ...mergedItem,
-                        variants: item.variants?.map((v: any) => {
-                            const vOverrides = v.branchOverrides?.[currentActiveBranchId];
-                            if (vOverrides) {
-                                return {
-                                    ...v,
-                                    price: vOverrides.price ?? v.price,
-                                    costPrice: vOverrides.costPrice ?? v.costPrice,
-                                    isAvailable: vOverrides.isAvailable ?? v.isAvailable,
-                                };
-                            }
-                            return v;
-                        })
-                    };
-                })
-                : allItems;
+                // Business Filter
+                if (!isFirebaseLegacy && businessId) {
+                    if (item.businessId && item.businessId !== businessId) return false;
+                }
+
+                return true;
+            }).map((item: any) => {
+                const overrides = item.branchOverrides?.[currentActiveBranchId || ''];
+                
+                // 1. Start with the base item, applying top-level overrides if they exist
+                const mergedItem = overrides ? {
+                    ...item,
+                    price: overrides.price ?? item.price,
+                    costPrice: overrides.costPrice ?? item.costPrice,
+                    isAvailable: overrides.isAvailable ?? item.isAvailable,
+                } : item;
+
+                // 2. Always apply variant overrides if variants exist
+                return {
+                    ...mergedItem,
+                    variants: item.variants?.map((v: any) => {
+                        const vOverrides = v.branchOverrides?.[currentActiveBranchId || ''];
+                        if (vOverrides) {
+                            return {
+                                ...v,
+                                price: vOverrides.price ?? v.price,
+                                costPrice: vOverrides.costPrice ?? v.costPrice,
+                                isAvailable: vOverrides.isAvailable ?? v.isAvailable,
+                            };
+                        }
+                        return v;
+                    })
+                };
+            });
 
             monitor.log('menu-store', snap.metadata.fromCache ? 'cache_hit' : 'read', snap.docChanges().length || snap.docs.length, 'products');
             set({ products: filtered });
@@ -221,24 +244,33 @@ export const useMenuStore = create<MenuState>((set, get) => ({
                 ...d.data(),
                 category: 'deals'
             }));
-            const filtered = currentActiveBranchId && currentActiveBranchId !== 'all'
-                ? allDeals.filter((deal: any) =>
-                    deal.branchId === currentActiveBranchId ||
-                    deal.branchId === 'all' ||
-                    (deal.branchIds && Array.isArray(deal.branchIds) && (deal.branchIds.includes(currentActiveBranchId) || deal.branchIds.includes('all')))
-                ).map((deal: any) => {
-                    const overrides = deal.branchOverrides?.[currentActiveBranchId];
-                    if (overrides) {
-                        return {
-                            ...deal,
-                            price: overrides.price ?? deal.price,
-                            costPrice: overrides.costPrice ?? deal.costPrice,
-                            isAvailable: overrides.isAvailable ?? deal.isAvailable,
-                        };
-                    }
-                    return deal;
-                })
-                : allDeals;
+            const filtered = allDeals.filter((deal: any) => {
+                // Branch Filter
+                if (currentActiveBranchId && currentActiveBranchId !== 'all') {
+                    const branchMatch = deal.branchId === currentActiveBranchId ||
+                        deal.branchId === 'all' ||
+                        (deal.branchIds && Array.isArray(deal.branchIds) && (deal.branchIds.includes(currentActiveBranchId) || deal.branchIds.includes('all')));
+                    if (!branchMatch) return false;
+                }
+
+                // Business Filter
+                if (!isFirebaseLegacy && businessId) {
+                    if (deal.businessId && deal.businessId !== businessId) return false;
+                }
+
+                return true;
+            }).map((deal: any) => {
+                const overrides = deal.branchOverrides?.[currentActiveBranchId || ''];
+                if (overrides) {
+                    return {
+                        ...deal,
+                        price: overrides.price ?? deal.price,
+                        costPrice: overrides.costPrice ?? deal.costPrice,
+                        isAvailable: overrides.isAvailable ?? deal.isAvailable,
+                    };
+                }
+                return deal;
+            });
 
             monitor.log('menu-store', snap.metadata.fromCache ? 'cache_hit' : 'read', snap.docChanges().length || snap.docs.length, 'deals');
             set({ deals: filtered });
@@ -247,13 +279,22 @@ export const useMenuStore = create<MenuState>((set, get) => ({
         // Categories Listener
         unsubs.push(onSnapshot(qCategories, (snap) => {
             const allCats = snap.docs.map(d => ({ id: d.id, ...d.data() }));
-            const filtered = currentActiveBranchId && currentActiveBranchId !== 'all'
-                ? allCats.filter((cat: any) =>
-                    cat.branchId === currentActiveBranchId ||
-                    cat.branchId === 'all' ||
-                    (cat.branchIds && Array.isArray(cat.branchIds) && (cat.branchIds.includes(currentActiveBranchId) || cat.branchIds.includes('all')))
-                )
-                : allCats;
+            const filtered = allCats.filter((cat: any) => {
+                // Branch Filter
+                if (currentActiveBranchId && currentActiveBranchId !== 'all') {
+                    const branchMatch = cat.branchId === currentActiveBranchId ||
+                        cat.branchId === 'all' ||
+                        (cat.branchIds && Array.isArray(cat.branchIds) && (cat.branchIds.includes(currentActiveBranchId) || cat.branchIds.includes('all')));
+                    if (!branchMatch) return false;
+                }
+
+                // Business Filter
+                if (!isFirebaseLegacy && businessId) {
+                    if (cat.businessId && cat.businessId !== businessId) return false;
+                }
+
+                return true;
+            });
 
             monitor.log('menu-store', snap.metadata.fromCache ? 'cache_hit' : 'read', snap.docChanges().length || snap.docs.length, 'categories');
             set({ categories: filtered });

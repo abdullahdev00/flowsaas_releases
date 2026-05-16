@@ -8,6 +8,7 @@ interface AuthContextType {
     user: User | null;
     isAdmin: boolean;
     role: string | null;
+    businessId: string | null;
     permissions: string[];
     categoryAccess: string[];
     deliveryMethodAccess: string[];
@@ -33,12 +34,14 @@ interface AuthContextType {
     allowedQuantityReductionStatuses: string[];
     websiteOrdersOnly: boolean;
     isDeveloper: boolean;
+    isFirebaseLegacy: boolean;
 }
 
 const AuthContext = createContext<AuthContextType>({
     user: null,
     isAdmin: false,
     role: null,
+    businessId: null,
     permissions: [],
     categoryAccess: [],
     deliveryMethodAccess: [],
@@ -63,7 +66,8 @@ const AuthContext = createContext<AuthContextType>({
     allowedStatusUpdates: [],
     allowedQuantityReductionStatuses: [],
     websiteOrdersOnly: false,
-    isDeveloper: false
+    isDeveloper: false,
+    isFirebaseLegacy: false
 });
 
 export const useAuth = () => useContext(AuthContext);
@@ -72,12 +76,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const [user, setUser] = useState<User | null>(null);
     const [isAdmin, setIsAdmin] = useState(false);
     const [role, setRole] = useState<string | null>(null);
+    const [businessId, setBusinessId] = useState<string | null>(null);
     const [permissions, setPermissions] = useState<string[]>([]);
     const [categoryAccess, setCategoryAccess] = useState<string[]>([]);
     const [deliveryMethodAccess, setDeliveryMethodAccess] = useState<string[]>([]);
     const [financeAccountAccess, setFinanceAccountAccess] = useState<string[]>([]);
     const [branchAccess, setBranchAccess] = useState<string[]>([]);
-    const [activeBranchId, setActiveBranchIdState] = useState<string | null>(localStorage.getItem('activeBranchId'));
+    const [activeBranchId, setActiveBranchIdState] = useState<string | null>(null);
     // Ref to track latest activeBranchId inside closures (prevents stale closure in onSnapshot)
     const activeBranchIdRef = useRef(activeBranchId);
     const [loading, setLoading] = useState(true);
@@ -98,9 +103,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const [allowedQuantityReductionStatuses, setAllowedQuantityReductionStatuses] = useState<string[]>([]);
     const [websiteOrdersOnly, setWebsiteOrdersOnly] = useState(false);
     const [isDeveloper, setIsDeveloper] = useState(false);
+    const [isFirebaseLegacy, setIsFirebaseLegacy] = useState(false);
 
     const setActiveBranchId = (id: string) => {
-        localStorage.setItem('activeBranchId', id);
         activeBranchIdRef.current = id;
         setActiveBranchIdState(id);
     };
@@ -170,6 +175,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
                         const nextRole = data.role || 'staff';
                         if (role !== nextRole) setRole(nextRole);
+
+                        const nextBusinessId = data.businessId || null;
+                        if (businessId !== nextBusinessId) setBusinessId(nextBusinessId);
 
                         const nextPermissions = data.permissions || [];
                         const nextCategoryAccess = data.categoryAccess || [];
@@ -243,6 +251,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
                         const nextIsDev = (data.isDeveloper || data.isdeveloper) || false;
                         if (isDeveloper !== nextIsDev) setIsDeveloper(nextIsDev);
+
+                        const nextFirebaseLegacy = data.firebaseLegacy || false;
+                        if (isFirebaseLegacy !== nextFirebaseLegacy) setIsFirebaseLegacy(nextFirebaseLegacy);
                     } else {
                         // Fallback to claims if document doesn't exist
                         currentUser.getIdTokenResult(true).then(token => {
@@ -268,6 +279,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
                                 setAllowedQuantityReductionStatuses(['pending', 'cooking', 'ready', 'out_for_delivery', 'completed', 'cancelled']);
                                 setWebsiteOrdersOnly(false);
                                 setIsDeveloper(false);
+                                setIsFirebaseLegacy(false);
                             } else {
                                 setIsAdmin(false);
                                 setRole(null);
@@ -290,6 +302,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
                                 setAllowedStatusUpdates([]);
                                 setAllowedQuantityReductionStatuses([]);
                                 setWebsiteOrdersOnly(false);
+                                setIsFirebaseLegacy(false);
                             }
                         }).catch(() => {
                             setIsAdmin(false);
@@ -334,6 +347,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
                 setAllowedQuantityReductionStatuses([]);
                 setWebsiteOrdersOnly(false);
                 setIsDeveloper(false);
+                setIsFirebaseLegacy(false);
                 setLoading(false);
                 if (safetyTimeout) clearTimeout(safetyTimeout);
             }
@@ -348,10 +362,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
     return (
         <AuthContext.Provider value={{
-            user, isAdmin, role, permissions, categoryAccess, deliveryMethodAccess, financeAccountAccess, branchAccess,
+            user, isAdmin, role, businessId, permissions, categoryAccess, deliveryMethodAccess, financeAccountAccess, branchAccess,
             activeBranchId, setActiveBranchId, loading, name, walletBalance, shiftStart, shiftEnd, canAssignStaff,
             canEditOrder, canUpdateOrderStatus, canAddDiscount, canDeleteOrder, staffRoleAccess, defaultFinanceAccount, requireOnlineVerification, stationId, allowedStatusUpdates,
-            allowedQuantityReductionStatuses, websiteOrdersOnly, isDeveloper
+            allowedQuantityReductionStatuses, websiteOrdersOnly, isDeveloper, isFirebaseLegacy
         }}>
             {children}
         </AuthContext.Provider>

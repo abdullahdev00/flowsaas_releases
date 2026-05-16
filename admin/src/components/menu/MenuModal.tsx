@@ -39,7 +39,7 @@ interface MenuModalProps {
 }
 
 export default function MenuModal({ onClose, editingItem, categories, menuItems }: MenuModalProps) {
-    const { activeBranchId, role, branchAccess } = useAuth();
+    const { activeBranchId, role, branchAccess, businessId, isFirebaseLegacy } = useAuth();
     const isSuperAdmin = role === 'superadmin';
 
     // Fetch delivery partners from Firestore collection (scoped to active branch)
@@ -297,6 +297,8 @@ export default function MenuModal({ onClose, editingItem, categories, menuItems 
             // Final deep sanitize to catch any undefined/NaN/null
             const itemData = {
                 ...cleanData(dataToSave),
+                businessId: isFirebaseLegacy ? null : (editingItem?.businessId || businessId),
+                firebaseLegacy: isFirebaseLegacy,
                 updatedAt: serverTimestamp(),
             };
 
@@ -308,6 +310,8 @@ export default function MenuModal({ onClose, editingItem, categories, menuItems 
                     // For local server, we use standard Date instead of Firestore serverTimestamp
                     const localData = {
                         ...cleanData(dataToSave),
+                        businessId: isFirebaseLegacy ? null : (editingItem?.businessId || businessId),
+                        firebaseLegacy: isFirebaseLegacy,
                         id: editingItem?.id, // ID is critical for upsert in local mongo
                         name: dataToSave.title, // Schema expects 'name'
                         updatedAt: new Date().toISOString()

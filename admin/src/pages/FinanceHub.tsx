@@ -53,7 +53,7 @@ import AccountGrid from '../components/finance/AccountGrid';
 import AccountHistoryModal from '../components/finance/AccountHistoryModal';
 
 export default function FinanceHub() {
-    const { user, activeBranchId, branchAccess, role } = useAuth();
+    const { user, activeBranchId, branchAccess, role, businessId, isFirebaseLegacy } = useAuth();
     const isSuperAdmin = role === 'superadmin';
     const addNotification = useNotificationStore(state => state.addNotification);
     const { branding } = useConfig();
@@ -238,8 +238,8 @@ export default function FinanceHub() {
 
     // Initialize Core Sync
     useEffect(() => {
-        startFinanceSync(activeBranchId);
-        startInventorySync(activeBranchId);
+        startFinanceSync(activeBranchId, businessId, isFirebaseLegacy);
+        startInventorySync(activeBranchId, businessId, isFirebaseLegacy);
 
         const unsubSession = onSnapshot(doc(db, 'settings', 'counters'), (doc) => {
             if (doc.exists()) {
@@ -259,7 +259,7 @@ export default function FinanceHub() {
             stopInventorySync();
             unsubSession();
         };
-    }, [activeBranchId]);
+    }, [activeBranchId, businessId, isFirebaseLegacy]);
 
     const pnlData = useMemo(() => {
         let revenue = 0; let cogs = 0; let tax = 0; let opEx = 0; let purchases = 0;
@@ -431,7 +431,8 @@ export default function FinanceHub() {
                         description: `Voucher ${voucherNo}: ${formData.description || formData.category}`,
                         date: Timestamp.fromDate(new Date(formData.date)),
                         reference: formData.reference || '',
-                        financeTxId: txRef.id
+                        financeTxId: txRef.id,
+                        ...(businessId && !isFirebaseLegacy ? { businessId } : {}),
                     };
                     if (sTxId) {
                         txn.update(sTxRef, sTxData);
@@ -453,6 +454,7 @@ export default function FinanceHub() {
                     updatedAt: serverTimestamp(),
                     branchId: formData.showOnAllBranches ? 'all' : (formData.branchIds[0] || (activeBranchId === 'all' ? null : activeBranchId)),
                     branchIds: formData.showOnAllBranches ? ['all'] : formData.branchIds,
+                    ...(businessId && !isFirebaseLegacy ? { businessId } : {}),
                 };
                 if (!editingTx) txData.createdAt = serverTimestamp();
                 if (txType !== 'expense') txData.toAccountId = formData.toAccountId;
@@ -659,7 +661,8 @@ export default function FinanceHub() {
                         name: newAccountData.name, type: newAccountData.type, category: newAccountData.category,
                         balance: Number(newAccountData.initialBalance) || 0, status: 'active',
                         updatedAt: serverTimestamp(), createdAt: serverTimestamp(),
-                        branchId: activeBranchId
+                        branchId: activeBranchId,
+                        ...(businessId && !isFirebaseLegacy ? { businessId } : {})
                     });
                 });
             }
@@ -773,7 +776,7 @@ export default function FinanceHub() {
                                             </button>
                                         </div>
                                         <button
-                                            onClick={() => refreshAll()}
+                                            onClick={() => refreshAll(activeBranchId, businessId, isFirebaseLegacy)}
                                             disabled={financeLoading}
                                             className="w-full mt-2 py-2 bg-surface-dark border border-border-subtle rounded-lg text-[8px] font-black uppercase tracking-widest text-text-main hover:border-primary/50 flex items-center justify-center gap-2 cursor-pointer transition-all disabled:opacity-50"
                                             title="Sync all finance records (Vouchers, Accounts)"

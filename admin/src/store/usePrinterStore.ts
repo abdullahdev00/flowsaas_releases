@@ -4,7 +4,7 @@ export interface PrinterDevice {
   id: string;
   name: string;
   address: string;
-  type: 'bluetooth' | 'network' | 'usb';
+  type: 'bluetooth' | 'network' | 'usb' | 'local';
   isConnected: boolean;
   width: 58 | 80;
 }

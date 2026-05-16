@@ -18,6 +18,8 @@ import ConfirmationModal from '../components/ui/ConfirmationModal';
 import { Plus, Ticket, RotateCcw, Edit2, Trash2, CheckCircle2, PauseCircle, X, Zap, Globe, Store } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useMenuStore } from '../store/useMenuStore';
+import { useLocalServerStore } from '../store/useLocalServerStore';
+import axios from 'axios';
 
 interface Coupon {
     id: string;
@@ -37,11 +39,15 @@ interface Coupon {
     isActive: boolean;
     expiryDate?: any;
     createdAt: any;
+    businessId?: string | null;
+    firebaseLegacy?: boolean;
+    branchId?: string;
+    branchIds?: string[];
 }
 
 export default function Coupons() {
     const { searchQuery } = useSearch();
-    const { activeBranchId } = useAuth();
+    const { activeBranchId, businessId, isFirebaseLegacy } = useAuth();
     const [coupons, setCoupons] = useState<Coupon[]>([]);
     const [loading, setLoading] = useState(true);
     const [isModalOpen, setIsModalOpen] = useState(false);
@@ -71,35 +77,79 @@ export default function Coupons() {
     const { sync: syncMenu, unsync: unsyncMenu } = useMenuStore();
 
     useEffect(() => {
-        syncMenu('coupons-page', activeBranchId);
+        syncMenu('coupons-page', activeBranchId, businessId, isFirebaseLegacy);
 
-        const q = query(collection(db, 'coupons'), orderBy('createdAt', 'desc'));
+        const { isMongoLocalEnabled, mongoIp } = useLocalServerStore.getState();
 
-        const unsubscribe = onSnapshot(q, (snapshot) => {
-            const allData = snapshot.docs.map(doc => ({
-                id: doc.id,
-                ...doc.data()
-            })) as Coupon[];
+        // --- LOCAL POLLING FOR COUPONS ---
+        let localInterval: ReturnType<typeof setInterval> | null = null;
+        let firestoreUnsub: (() => void) | null = null;
 
-            const filtered = activeBranchId && activeBranchId !== 'all'
-                ? allData.filter((c: any) =>
-                    c.branchId === activeBranchId ||
-                    (c.branchIds && Array.isArray(c.branchIds) && (c.branchIds.includes(activeBranchId) || c.branchIds.includes('all')))
-                )
-                : allData;
+        if (isMongoLocalEnabled && mongoIp) {
+            const fetchLocalCoupons = async () => {
+                try {
+                    const res = await axios.get(`http://${mongoIp}:3001/api/coupons`, { timeout: 3000 });
+                    if (res.data.success && Array.isArray(res.data.data)) {
+                        let data = res.data.data.map((c: any) => ({ ...c, id: c.id || c._id })) as Coupon[];
 
-            setCoupons(filtered);
-            setLoading(false);
-        }, (err) => {
-            console.error("Firestore error:", err);
-            setLoading(false);
-        });
+                        // Branch filter
+                        if (activeBranchId && activeBranchId !== 'all') {
+                            data = data.filter((c: any) =>
+                                c.branchId === activeBranchId ||
+                                (c.branchIds && Array.isArray(c.branchIds) && (c.branchIds.includes(activeBranchId) || c.branchIds.includes('all')))
+                            );
+                        }
+
+                        // Business filter
+                        if (!isFirebaseLegacy && businessId) {
+                            data = data.filter((c: any) => !c.businessId || c.businessId === businessId);
+                        }
+
+                        setCoupons(data);
+                        setLoading(false);
+                    }
+                } catch (err) {
+                    console.error('Local coupons fetch failed:', err);
+                }
+            };
+            fetchLocalCoupons();
+            localInterval = setInterval(fetchLocalCoupons, 5000);
+        } else {
+            // --- FIRESTORE LISTENER ---
+            const q = query(collection(db, 'coupons'), orderBy('createdAt', 'desc'));
+
+            firestoreUnsub = onSnapshot(q, (snapshot) => {
+                const allData = snapshot.docs.map(doc => ({
+                    id: doc.id,
+                    ...doc.data()
+                })) as Coupon[];
+
+                let filtered = activeBranchId && activeBranchId !== 'all'
+                    ? allData.filter((c: any) =>
+                        c.branchId === activeBranchId ||
+                        (c.branchIds && Array.isArray(c.branchIds) && (c.branchIds.includes(activeBranchId) || c.branchIds.includes('all')))
+                    )
+                    : allData;
+
+                // Business filter
+                if (!isFirebaseLegacy && businessId) {
+                    filtered = filtered.filter((c: any) => !c.businessId || c.businessId === businessId);
+                }
+
+                setCoupons(filtered);
+                setLoading(false);
+            }, (err) => {
+                console.error("Firestore error:", err);
+                setLoading(false);
+            });
+        }
 
         return () => {
-            unsubscribe();
+            if (localInterval) clearInterval(localInterval);
+            if (firestoreUnsub) firestoreUnsub();
             unsyncMenu('coupons-page');
         };
-    }, [activeBranchId, syncMenu, unsyncMenu]);
+    }, [activeBranchId, businessId, isFirebaseLegacy, syncMenu, unsyncMenu]);
 
     const filteredCoupons = useMemo(() => {
         return coupons.filter(c =>
@@ -148,18 +198,65 @@ export default function Coupons() {
 
     const processConfirm = async () => {
         setIsActionLoading(true);
+        const { isMongoLocalEnabled, mongoIp } = useLocalServerStore.getState();
+
         try {
-            if (confirmModal.type === 'delete') {
-                await deleteDoc(doc(db, 'coupons', confirmModal.couponId));
-            } else if (confirmModal.type === 'toggle') {
-                await updateDoc(doc(db, 'coupons', confirmModal.couponId), {
-                    isActive: !confirmModal.currentStatus
-                });
-            } else if (confirmModal.type === 'restart') {
-                await updateDoc(doc(db, 'coupons', confirmModal.couponId), {
-                    usedCount: 0
-                });
+            let savedLocally = false;
+
+            if (isMongoLocalEnabled && mongoIp) {
+                try {
+                    if (confirmModal.type === 'delete') {
+                        const resp = await axios.delete(`http://${mongoIp}:3001/api/coupons/${confirmModal.couponId}`, { timeout: 3000 });
+                        if (resp.data.success) {
+                            savedLocally = true;
+                            setCoupons(prev => prev.filter(c => c.id !== confirmModal.couponId));
+                        }
+                    } else if (confirmModal.type === 'toggle') {
+                        const resp = await axios.put(`http://${mongoIp}:3001/api/coupons/${confirmModal.couponId}`, {
+                            isActive: !confirmModal.currentStatus,
+                            businessId: isFirebaseLegacy ? null : businessId,
+                            firebaseLegacy: isFirebaseLegacy,
+                            updatedAt: new Date().toISOString()
+                        }, { timeout: 3000 });
+                        if (resp.data.success) {
+                            savedLocally = true;
+                            setCoupons(prev => prev.map(c => c.id === confirmModal.couponId ? { ...c, isActive: !confirmModal.currentStatus } : c));
+                        }
+                    } else if (confirmModal.type === 'restart') {
+                        const resp = await axios.put(`http://${mongoIp}:3001/api/coupons/${confirmModal.couponId}`, {
+                            usedCount: 0,
+                            businessId: isFirebaseLegacy ? null : businessId,
+                            firebaseLegacy: isFirebaseLegacy,
+                            updatedAt: new Date().toISOString()
+                        }, { timeout: 3000 });
+                        if (resp.data.success) {
+                            savedLocally = true;
+                            setCoupons(prev => prev.map(c => c.id === confirmModal.couponId ? { ...c, usedCount: 0 } : c));
+                        }
+                    }
+                } catch (err) {
+                    console.error('Local coupon action failed, falling back to Firebase:', err);
+                }
             }
+
+            if (!savedLocally) {
+                if (confirmModal.type === 'delete') {
+                    await deleteDoc(doc(db, 'coupons', confirmModal.couponId));
+                } else if (confirmModal.type === 'toggle') {
+                    await updateDoc(doc(db, 'coupons', confirmModal.couponId), {
+                        isActive: !confirmModal.currentStatus,
+                        businessId: isFirebaseLegacy ? null : businessId,
+                        firebaseLegacy: isFirebaseLegacy,
+                    });
+                } else if (confirmModal.type === 'restart') {
+                    await updateDoc(doc(db, 'coupons', confirmModal.couponId), {
+                        usedCount: 0,
+                        businessId: isFirebaseLegacy ? null : businessId,
+                        firebaseLegacy: isFirebaseLegacy,
+                    });
+                }
+            }
+
             setConfirmModal(prev => ({ ...prev, isOpen: false }));
         } catch (err) {
             console.error("Action error:", err);
@@ -358,7 +455,7 @@ function CouponCard({ coupon, onDelete, onEdit, onToggle, onRestart }: { coupon:
 }
 
 function CouponModal({ editingCoupon, onClose }: { editingCoupon: any, onClose: () => void }) {
-    const { activeBranchId, role, branchAccess } = useAuth();
+    const { activeBranchId, role, branchAccess, businessId, isFirebaseLegacy } = useAuth();
     const isSuperAdmin = role === 'superadmin';
     const [loading, setLoading] = useState(false);
     const [products, setProducts] = useState<any[]>([]);
@@ -412,23 +509,54 @@ function CouponModal({ editingCoupon, onClose }: { editingCoupon: any, onClose: 
                 return;
             }
 
-            const data = {
+            const baseData = {
                 ...formData,
                 branchIds: finalBranchIds,
                 branchId: formData.showOnAllBranches ? 'all' : (finalBranchIds[0] || (activeBranchId !== 'all' ? activeBranchId : '')),
                 code: formData.code.toUpperCase().replace(/\s/g, ''),
-                updatedAt: serverTimestamp()
+                businessId: isFirebaseLegacy ? null : (editingCoupon?.businessId || businessId),
+                firebaseLegacy: isFirebaseLegacy,
             };
-            delete (data as any).showOnAllBranches;
+            delete (baseData as any).showOnAllBranches;
 
-            if (editingCoupon) {
-                await updateDoc(doc(db, 'coupons', editingCoupon.id), data);
-            } else {
-                await addDoc(collection(db, 'coupons'), {
-                    ...data,
-                    usedCount: 0,
-                    createdAt: serverTimestamp()
-                });
+            const { isMongoLocalEnabled, mongoIp } = useLocalServerStore.getState();
+            let savedLocally = false;
+
+            if (isMongoLocalEnabled && mongoIp) {
+                try {
+                    const localData = {
+                        ...baseData,
+                        id: editingCoupon?.id,
+                        usedCount: editingCoupon?.usedCount ?? 0,
+                        updatedAt: new Date().toISOString(),
+                        createdAt: editingCoupon?.createdAt || new Date().toISOString()
+                    };
+
+                    const response = await axios.post(`http://${mongoIp}:3001/api/coupons`, localData, { timeout: 3000 });
+                    if (response.data.success) {
+                        savedLocally = true;
+                        console.log('✅ Coupon saved to local MongoDB');
+                    }
+                } catch (err) {
+                    console.error('⚠️ Local coupon save failed, falling back to Firebase:', err);
+                }
+            }
+
+            if (!savedLocally) {
+                const firestoreData = {
+                    ...baseData,
+                    updatedAt: serverTimestamp()
+                };
+
+                if (editingCoupon) {
+                    await updateDoc(doc(db, 'coupons', editingCoupon.id), firestoreData);
+                } else {
+                    await addDoc(collection(db, 'coupons'), {
+                        ...firestoreData,
+                        usedCount: 0,
+                        createdAt: serverTimestamp()
+                    });
+                }
             }
             onClose();
         } catch (error) {

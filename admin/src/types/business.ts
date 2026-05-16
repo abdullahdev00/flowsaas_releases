@@ -17,7 +17,6 @@ export interface Business {
     slug: string;                   // "hafizsons"
     status: BusinessStatus;         // "active"
     ownerEmail: string;             // Owner's email
-    isLegacy: boolean;              // true = old clients with their own Firebase project
-    firebaseProjectId: string;      // e.g., "pizza-point-64811" (empty for new shared-DB clients)
+    firebaseLegacy?: boolean;       // Bypass businessId filters for legacy clients
     createdAt: Timestamp;
 }

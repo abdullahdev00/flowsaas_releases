@@ -167,6 +167,70 @@ app.get('/status', async (_req, res) => {
   });
 });
 
+// --- PRINTER BRIDGE ENDPOINTS ---
+const { exec } = require('child_process');
+
+// 0.1 Get List of Installed Printers (Windows)
+app.get('/api/system/printers', (req, res) => {
+    // PowerShell command to get printer names
+    const cmd = 'powershell -Command "Get-Printer | Select-Object Name | ConvertTo-Json"';
+    exec(cmd, (error, stdout, stderr) => {
+        if (error) {
+            console.error('❌ Error fetching printers:', error.message);
+            return res.status(500).json({ success: false, error: error.message });
+        }
+        try {
+            if (!stdout || stdout.trim() === "") {
+                return res.json({ success: true, printers: [] });
+            }
+            let printers = JSON.parse(stdout);
+            // Ensure it's an array (PowerShell returns object if only 1 printer)
+            if (!Array.isArray(printers)) printers = [printers];
+            
+            const printerList = printers.map(p => p.Name).filter(name => name);
+            res.json({ success: true, printers: printerList });
+        } catch (e) {
+            console.error('❌ JSON Parse Error for printers:', e.message);
+            res.status(500).json({ success: false, error: "Failed to parse printer list" });
+        }
+    });
+});
+
+// 0.2 Submit Print Job (Silent)
+app.post('/api/system/print', async (req, res) => {
+    const { printerName, content, title } = req.body;
+    if (!printerName || !content) {
+        return res.status(400).json({ success: false, error: 'printerName and content are required' });
+    }
+
+    // Create a temporary file to print
+    const tempDir = os.tmpdir();
+    const tempFile = path.join(tempDir, `print_${Date.now()}.txt`);
+    
+    try {
+        fs.writeFileSync(tempFile, content, 'utf8');
+
+        // PowerShell command to send file to specific printer
+        // We use -Raw to preserve formatting if needed, though for thermal usually basic pipe works
+        const cmd = `powershell -Command "Get-Content -Path '${tempFile}' -Raw | Out-Printer -Name '${printerName}'"`;
+        
+        exec(cmd, (error) => {
+            // Cleanup temp file
+            if (fs.existsSync(tempFile)) fs.unlinkSync(tempFile);
+            
+            if (error) {
+                console.error(`❌ Print Error for ${printerName}:`, error.message);
+                return res.status(500).json({ success: false, error: error.message });
+            }
+            console.log(`✅ Print Job Sent Successfully: ${title || 'Unnamed Job'} -> ${printerName}`);
+            res.json({ success: true, message: `Job sent to ${printerName}` });
+        });
+    } catch (e) {
+        if (fs.existsSync(tempFile)) fs.unlinkSync(tempFile);
+        res.status(500).json({ success: false, error: e.message });
+    }
+});
+
 // 0.2 Get Next Order Number (Atomic Increment)
 app.get('/api/orders/next-number', async (req, res) => {
   try {

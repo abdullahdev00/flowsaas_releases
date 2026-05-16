@@ -1,9 +1,10 @@
 import React, { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
-import { X, Printer, Bluetooth, Wifi, Plus, Trash2, RefreshCcw, Scan, Settings2 } from 'lucide-react';
+import { X, Printer, Bluetooth, Wifi, Plus, Trash2, RefreshCcw, Scan, Settings2, Monitor } from 'lucide-react';
 import { PrintingService } from '../../services/printing/PrintingService';
 import { usePrinterStore, type PrinterDevice, type PrinterRole } from '../../store/usePrinterStore';
 import { useNotificationStore } from '../../store/useNotificationStore';
+import { useLocalServerStore } from '../../store/useLocalServerStore';
 import { useMenuStore } from '../../store/useMenuStore';
 import { ReceiptGenerator } from '../../services/printing/ReceiptGenerator';
 
@@ -18,10 +19,14 @@ export const PrinterConfigModal: React.FC<PrinterConfigModalProps> = ({ isOpen, 
   const [printerName, setPrinterName] = useState('');
   const [activeTab, setActiveTab] = useState<'saved' | 'add'>('saved');
 
-  const { savedPrinters, addPrinter, removePrinter, updatePrinter } = usePrinterStore();
+  const { savedPrinters, addPrinter, removePrinter, updatePrinter, toggleRole } = usePrinterStore();
   const { sync, unsync } = useMenuStore();
   const { addNotification } = useNotificationStore();
+  const { isServerOnline, localServerUrl } = useLocalServerStore();
   const printingService = PrintingService.getInstance();
+
+  const [isScanningLocal, setIsScanningLocal] = useState(false);
+  const [localPrinters, setLocalPrinters] = useState<string[]>([]);
 
   useEffect(() => {
     if (isOpen) {
@@ -75,6 +80,47 @@ export const PrinterConfigModal: React.FC<PrinterConfigModalProps> = ({ isOpen, 
     setPrinterName('');
     setActiveTab('saved');
     addNotification({ title: 'Success', message: 'Network printer added', type: 'success' });
+  };
+
+  const handleScanLocalPrinters = async () => {
+    if (!isServerOnline || !localServerUrl) {
+      addNotification({ title: 'Error', message: 'Local Server is not connected', type: 'error' });
+      return;
+    }
+
+    setIsScanningLocal(true);
+    try {
+      const response = await fetch(`${localServerUrl}/api/system/printers`);
+      if (!response.ok) throw new Error('Failed to fetch printers');
+      const data = await response.json();
+      setLocalPrinters(data.printers || []);
+      if (data.printers?.length === 0) {
+        addNotification({ title: 'No Printers', message: 'No system printers found', type: 'info' });
+      } else {
+        addNotification({ title: 'Success', message: `Found ${data.printers?.length} system printers`, type: 'success' });
+      }
+    } catch (error) {
+      console.error('Scan error:', error);
+      addNotification({ title: 'Scan Failed', message: 'Failed to scan local printers', type: 'error' });
+    } finally {
+      setIsScanningLocal(false);
+    }
+  };
+
+  const handleAddLocalPrinter = (name: string) => {
+    const newPrinter: PrinterDevice & { roles: PrinterRole[] } = {
+      id: `local-${Date.now()}`,
+      name: name,
+      address: name, // The backend uses the name for Out-Printer
+      type: 'local',
+      isConnected: true,
+      width: 80,
+      roles: ['counter']
+    };
+
+    addPrinter(newPrinter);
+    setLocalPrinters(prev => prev.filter(p => p !== name));
+    addNotification({ title: 'Success', message: 'Local printer registered', type: 'success' });
   };
 
   const handleTestPrint = async (printer: any) => {
@@ -175,13 +221,23 @@ export const PrinterConfigModal: React.FC<PrinterConfigModalProps> = ({ isOpen, 
 
                     <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4 mb-4">
                       <div className="flex items-center gap-3">
-                        <div className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${printer.type === 'bluetooth' ? 'bg-blue-500/10 text-blue-500' : 'bg-primary/10 text-primary'} border border-current/20`}>
-                          {printer.type === 'bluetooth' ? <Bluetooth className="w-5 h-5" /> : <Wifi className="w-5 h-5" />}
+                        <div className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${
+                          printer.type === 'bluetooth' ? 'bg-blue-500/10 text-blue-500' : 
+                          printer.type === 'local' ? 'bg-purple-500/10 text-purple-500' :
+                          'bg-primary/10 text-primary'
+                        } border border-current/20`}>
+                          {printer.type === 'bluetooth' && <Bluetooth className="w-5 h-5" />}
+                          {printer.type === 'local' && <Monitor className="w-5 h-5" />}
+                          {printer.type === 'network' && <Wifi className="w-5 h-5" />}
                         </div>
                         <div>
                           <div className="text-sm font-bold text-text-main flex items-center gap-2 mb-0.5">
                             <span className="truncate max-w-[140px] sm:max-w-[180px]">{printer.name}</span>
-                            <span className={`text-[8px] px-1.5 py-0.5 rounded uppercase tracking-wider font-bold shrink-0 ${printer.type === 'bluetooth' ? 'bg-blue-500/10 text-blue-500' : 'bg-primary/10 text-primary'}`}>
+                            <span className={`text-[8px] px-1.5 py-0.5 rounded uppercase tracking-wider font-bold shrink-0 ${
+                              printer.type === 'bluetooth' ? 'bg-blue-500/10 text-blue-500' : 
+                              printer.type === 'local' ? 'bg-purple-500/10 text-purple-500' :
+                              'bg-primary/10 text-primary'
+                            }`}>
                                 {printer.type}
                             </span>
                           </div>
@@ -222,6 +278,29 @@ export const PrinterConfigModal: React.FC<PrinterConfigModalProps> = ({ isOpen, 
                           ))}
                         </div>
                       </div>
+
+                      {/* Role Selection */}
+                      <div className="pt-2 space-y-2">
+                        <label className="text-[9px] font-bold text-text-muted uppercase tracking-wider px-1">Active Roles (Where to print?)</label>
+                        <div className="grid grid-cols-2 gap-2">
+                          {[
+                            { id: 'counter', label: 'Counter/Receipt' },
+                            { id: 'kitchen', label: 'Kitchen/KOT' }
+                          ].map(role => (
+                            <button
+                              key={role.id}
+                              onClick={() => toggleRole(printer.id, role.id as PrinterRole)}
+                              className={`px-3 py-2.5 rounded-xl text-[9px] font-black uppercase transition-all border ${
+                                printer.roles.includes(role.id as PrinterRole) 
+                                ? 'bg-primary/20 border-primary text-primary shadow-[0_0_10px_rgba(var(--primary-rgb),0.1)]' 
+                                : 'bg-surface border-border-subtle text-text-muted hover:border-text-muted/30'
+                              }`}
+                            >
+                              {role.label}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
                     </div>
                   </div>
                 ))
@@ -245,6 +324,52 @@ export const PrinterConfigModal: React.FC<PrinterConfigModalProps> = ({ isOpen, 
                   </div>
                   {isScanning ? 'Scanning for Hardware...' : 'Scan Bluetooth Devices'}
                 </button>
+              </div>
+
+              <div className="relative py-1">
+                <div className="absolute inset-0 flex items-center">
+                  <div className="w-full border-t border-border-subtle"></div>
+                </div>
+                <div className="relative flex justify-center">
+                  <span className="bg-surface px-3 text-[9px] font-bold uppercase text-text-muted tracking-wider">Local System Discovery</span>
+                </div>
+              </div>
+
+              {/* Local Server Scan Section */}
+              <div className="space-y-3">
+                <button 
+                  onClick={handleScanLocalPrinters}
+                  disabled={isScanningLocal || !isServerOnline}
+                  className={`w-full py-4 rounded-2xl font-bold uppercase text-[10px] tracking-wider transition-all active:scale-[0.98] border border-border-subtle flex items-center justify-center gap-3 group ${isServerOnline ? 'bg-surface-light hover:bg-primary hover:text-black hover:border-primary' : 'bg-surface-light opacity-50 cursor-not-allowed'}`}
+                >
+                  {isScanningLocal ? <RefreshCcw className="w-4 h-4 animate-spin" /> : <Printer className="w-4 h-4 text-primary" />}
+                  {!isServerOnline ? 'Local Server Offline' : isScanningLocal ? 'Scanning System...' : 'Scan Local Server Printers'}
+                </button>
+
+                {localPrinters.length > 0 && (
+                  <div className="bg-dark/30 rounded-xl border border-border-subtle overflow-hidden animate-in slide-in-from-top-2">
+                    <div className="px-3 py-2 bg-surface-light border-b border-border-subtle flex justify-between items-center">
+                        <span className="text-[8px] font-black uppercase text-text-muted">Discovered Printers</span>
+                        <button onClick={() => setLocalPrinters([])} className="text-[8px] text-primary uppercase font-bold hover:underline">Clear</button>
+                    </div>
+                    <div className="max-h-[150px] overflow-y-auto custom-scrollbar">
+                      {localPrinters.map(name => (
+                        <div key={name} className="px-4 py-2.5 border-b border-border-subtle last:border-0 flex items-center justify-between hover:bg-primary/5 group">
+                          <div className="flex flex-col">
+                            <span className="text-xs font-bold text-text-main truncate max-w-[200px]">{name}</span>
+                            <span className="text-[8px] text-text-muted uppercase">Windows System Printer</span>
+                          </div>
+                          <button 
+                            onClick={() => handleAddLocalPrinter(name)}
+                            className="px-3 py-1 bg-primary text-black rounded-lg text-[9px] font-black uppercase transition-all hover:scale-105 active:scale-95"
+                          >
+                            Add
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
               </div>
 
               <div className="relative py-1">

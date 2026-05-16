@@ -70,3 +70,94 @@
 [2026-05-13T01:57:43.604Z] INFO: ⚡ Sync Engine Monitor Started...
 [2026-05-13T01:57:43.605Z] INFO: 🔄 Sync Engine Started
 [2026-05-13T01:57:43.627Z] INFO: ✅ Connected to Local MongoDB
+[2026-05-16T20:30:38.719Z] 🎬 TechDine Server Starting...
+[2026-05-16T20:30:38.720Z] 📂 Root Directory: D:\hafizsons\local-server
+[2026-05-16T20:30:38.721Z] INFO: 🚀 Root Directory: D:\hafizsons\local-server
+[2026-05-16T20:30:38.726Z] INFO: ◇ injected env (4) from .env [2m// tip: ◈ secrets for agents [www.dotenvx.com][0m
+[2026-05-16T20:30:38.803Z] INFO: 🚀 Attempting to connect to MongoDB at: mongodb://127.0.0.1:27017/techdine_local?retryWrites=false&directConnection=true
+[2026-05-16T20:30:38.953Z] WARN: ⚠️ serviceAccountKey.json not found at: D:\hafizsons\local-server\serviceAccountKey.json
+[2026-05-16T20:30:38.961Z] INFO: 🚀 Local Server running on port 3001 (0.0.0.0)
+[2026-05-16T20:30:38.962Z] INFO: ⚡ Sync Engine Monitor Started...
+[2026-05-16T20:30:38.962Z] INFO: 🔄 Sync Engine Started
+[2026-05-16T20:30:43.832Z] ERROR: ❌ MongoDB Connection Error: connect ECONNREFUSED 127.0.0.1:27017
+[2026-05-16T20:36:53.333Z] 🎬 TechDine Server Starting...
+[2026-05-16T20:36:53.334Z] 📂 Root Directory: D:\hafizsons\local-server
+[2026-05-16T20:36:53.334Z] INFO: 🚀 Root Directory: D:\hafizsons\local-server
+[2026-05-16T20:36:53.338Z] INFO: ◇ injected env (4) from .env [2m// tip: ⌘ enable debugging { debug: true }[0m
+[2026-05-16T20:36:53.395Z] INFO: 🚀 Attempting to connect to MongoDB at: mongodb://127.0.0.1:27017/techdine_local?retryWrites=false&directConnection=true
+[2026-05-16T20:36:53.494Z] WARN: ⚠️ serviceAccountKey.json not found at: D:\hafizsons\local-server\serviceAccountKey.json
+[2026-05-16T20:36:53.500Z] INFO: 🚀 Local Server running on port 3001 (0.0.0.0)
+[2026-05-16T20:36:53.501Z] INFO: ⚡ Sync Engine Monitor Started...
+[2026-05-16T20:36:53.501Z] INFO: 🔄 Sync Engine Started
+[2026-05-16T20:36:58.422Z] ERROR: ❌ MongoDB Connection Error: connect ECONNREFUSED 127.0.0.1:27017
+[2026-05-16T20:38:28.192Z] 🎬 TechDine Server Starting...
+[2026-05-16T20:38:28.193Z] 📂 Root Directory: D:\hafizsons\local-server
+[2026-05-16T20:38:28.193Z] INFO: 🚀 Root Directory: D:\hafizsons\local-server
+[2026-05-16T20:38:28.198Z] INFO: ◇ injected env (4) from .env [2m// tip: ⌘ override existing { override: true }[0m
+[2026-05-16T20:38:28.255Z] INFO: 🚀 Attempting to connect to MongoDB at: mongodb://127.0.0.1:27017/techdine_local?retryWrites=false&directConnection=true
+[2026-05-16T20:38:28.350Z] WARN: ⚠️ serviceAccountKey.json not found at: D:\hafizsons\local-server\serviceAccountKey.json
+[2026-05-16T20:38:28.357Z] INFO: 🚀 Local Server running on port 3001 (0.0.0.0)
+[2026-05-16T20:38:28.358Z] INFO: ⚡ Sync Engine Monitor Started...
+[2026-05-16T20:38:28.358Z] INFO: 🔄 Sync Engine Started
+[2026-05-16T20:38:28.383Z] INFO: ✅ Connected to Local MongoDB
+[2026-05-16T20:38:45.367Z] SLOW: GET /api/system/printers took 3010ms
+[2026-05-16T20:45:20.923Z] ERROR: (node:25360) [MONGOOSE] Warning: mongoose: the `new` option for `findOneAndUpdate()` and `findOneAndReplace()` is deprecated. Use `returnDocument: 'after'` instead.
+(Use `node --trace-warnings ...` to show where the warning was created)
+[2026-05-16T20:45:21.005Z] INFO: 📦 Incoming Order: 165 (ID: fgu0hMzVZ0hz9hDX4Sls) for Branch: branch_1772604440818
+[2026-05-16T20:45:21.022Z] ERROR: (node:25360) [MONGOOSE] Warning: mongoose: the `new` option for `findOneAndUpdate()` and `findOneAndReplace()` is deprecated. Use `returnDocument: 'after'` instead.
+[2026-05-16T20:45:31.992Z] ERROR: (node:25360) [MONGOOSE] Warning: mongoose: the `new` option for `findOneAndUpdate()` and `findOneAndReplace()` is deprecated. Use `returnDocument: 'after'` instead.
+[2026-05-16T20:45:32.017Z] INFO: 📦 Incoming Order: 166 (ID: GENOpq90jhJidyYEhl4U) for Branch: branch_1772604440818
+[2026-05-16T20:45:32.023Z] ERROR: (node:25360) [MONGOOSE] Warning: mongoose: the `new` option for `findOneAndUpdate()` and `findOneAndReplace()` is deprecated. Use `returnDocument: 'after'` instead.
+[2026-05-16T20:50:38.693Z] ERROR: (node:25360) [MONGOOSE] Warning: mongoose: the `new` option for `findOneAndUpdate()` and `findOneAndReplace()` is deprecated. Use `returnDocument: 'after'` instead.
+[2026-05-16T20:50:38.721Z] INFO: 📦 Incoming Order: 167 (ID: kD8PkA2otJDHhxrJd7dX) for Branch: branch_1772604440818
+[2026-05-16T20:50:38.730Z] ERROR: (node:25360) [MONGOOSE] Warning: mongoose: the `new` option for `findOneAndUpdate()` and `findOneAndReplace()` is deprecated. Use `returnDocument: 'after'` instead.
+[2026-05-16T20:50:40.956Z] INFO: ✅ Print Job Sent Successfully: Print Job -> XP-80C (copy 1)
+[2026-05-16T20:50:40.960Z] SLOW: POST /api/system/print took 2147ms
+[2026-05-16T20:50:47.966Z] ERROR: (node:25360) [MONGOOSE] Warning: mongoose: the `new` option for `findOneAndUpdate()` and `findOneAndReplace()` is deprecated. Use `returnDocument: 'after'` instead.
+[2026-05-16T20:50:47.991Z] INFO: 📦 Incoming Order: 168 (ID: cOvqNewv533HPUXwSwqh) for Branch: branch_1772604440818
+[2026-05-16T20:50:47.996Z] ERROR: (node:25360) [MONGOOSE] Warning: mongoose: the `new` option for `findOneAndUpdate()` and `findOneAndReplace()` is deprecated. Use `returnDocument: 'after'` instead.
+[2026-05-16T20:50:50.136Z] INFO: ✅ Print Job Sent Successfully: Print Job -> XP-80C (copy 1)
+[2026-05-16T20:50:50.139Z] SLOW: POST /api/system/print took 2067ms
+[2026-05-16T20:50:53.362Z] ERROR: (node:25360) [MONGOOSE] Warning: mongoose: the `new` option for `findOneAndUpdate()` and `findOneAndReplace()` is deprecated. Use `returnDocument: 'after'` instead.
+[2026-05-16T20:50:53.387Z] INFO: 📦 Incoming Order: 169 (ID: nmIB68dcLJQVB7r4pfM9) for Branch: branch_1772604440818
+[2026-05-16T20:50:53.392Z] ERROR: (node:25360) [MONGOOSE] Warning: mongoose: the `new` option for `findOneAndUpdate()` and `findOneAndReplace()` is deprecated. Use `returnDocument: 'after'` instead.
+[2026-05-16T20:50:55.018Z] INFO: ✅ Print Job Sent Successfully: Print Job -> XP-80C (copy 1)
+[2026-05-16T20:50:55.020Z] SLOW: POST /api/system/print took 1556ms
+[2026-05-16T20:51:13.533Z] ERROR: (node:25360) [MONGOOSE] Warning: mongoose: the `new` option for `findOneAndUpdate()` and `findOneAndReplace()` is deprecated. Use `returnDocument: 'after'` instead.
+[2026-05-16T20:51:13.554Z] INFO: 📦 Incoming Order: 170 (ID: KyKkXP6IZgQp5MpcSNOq) for Branch: branch_1772604440818
+[2026-05-16T20:51:13.558Z] ERROR: (node:25360) [MONGOOSE] Warning: mongoose: the `new` option for `findOneAndUpdate()` and `findOneAndReplace()` is deprecated. Use `returnDocument: 'after'` instead.
+[2026-05-16T20:51:14.778Z] INFO: ✅ Print Job Sent Successfully: Print Job -> XP-80C (copy 1)
+[2026-05-16T20:51:14.780Z] SLOW: POST /api/system/print took 1179ms
+[2026-05-16T20:51:35.883Z] ERROR: (node:25360) [MONGOOSE] Warning: mongoose: the `new` option for `findOneAndUpdate()` and `findOneAndReplace()` is deprecated. Use `returnDocument: 'after'` instead.
+[2026-05-16T20:51:35.901Z] INFO: 📦 Incoming Order: 171 (ID: njOrgAOdOICwykHEN0WE) for Branch: branch_1772604440818
+[2026-05-16T20:51:35.910Z] ERROR: (node:25360) [MONGOOSE] Warning: mongoose: the `new` option for `findOneAndUpdate()` and `findOneAndReplace()` is deprecated. Use `returnDocument: 'after'` instead.
+[2026-05-16T20:51:37.037Z] INFO: ✅ Print Job Sent Successfully: Print Job -> XP-80C (copy 1)
+[2026-05-16T20:51:37.038Z] SLOW: POST /api/system/print took 1073ms
+[2026-05-16T20:51:38.869Z] INFO: ✅ Print Job Sent Successfully: Print Job -> OneNote (Desktop)
+[2026-05-16T20:51:38.870Z] SLOW: POST /api/system/print took 1826ms
+[2026-05-16T21:04:56.318Z] ERROR: (node:25360) [MONGOOSE] Warning: mongoose: the `new` option for `findOneAndUpdate()` and `findOneAndReplace()` is deprecated. Use `returnDocument: 'after'` instead.
+[2026-05-16T21:04:56.344Z] INFO: 📦 Incoming Order: 172 (ID: vJegAGa4W7UzEw3KGXX3) for Branch: branch_1772604440818
+[2026-05-16T21:04:56.354Z] ERROR: (node:25360) [MONGOOSE] Warning: mongoose: the `new` option for `findOneAndUpdate()` and `findOneAndReplace()` is deprecated. Use `returnDocument: 'after'` instead.
+[2026-05-16T21:04:58.426Z] INFO: ✅ Print Job Sent Successfully: Print Job -> XP-80C (copy 1)
+[2026-05-16T21:04:58.428Z] SLOW: POST /api/system/print took 1978ms
+[2026-05-16T21:05:00.060Z] INFO: ✅ Print Job Sent Successfully: Print Job -> XP-80C (copy 1)
+[2026-05-16T21:05:00.064Z] SLOW: POST /api/system/print took 1622ms
+[2026-05-16T21:05:18.461Z] ERROR: (node:25360) [MONGOOSE] Warning: mongoose: the `new` option for `findOneAndUpdate()` and `findOneAndReplace()` is deprecated. Use `returnDocument: 'after'` instead.
+[2026-05-16T21:05:18.524Z] INFO: 📦 Incoming Order: 173 (ID: u0QuHFuSos0VyfpiIQTa) for Branch: branch_1772604440818
+[2026-05-16T21:05:18.543Z] ERROR: (node:25360) [MONGOOSE] Warning: mongoose: the `new` option for `findOneAndUpdate()` and `findOneAndReplace()` is deprecated. Use `returnDocument: 'after'` instead.
+[2026-05-16T21:05:20.542Z] INFO: ✅ Print Job Sent Successfully: Print Job -> OneNote (Desktop)
+[2026-05-16T21:05:20.543Z] SLOW: POST /api/system/print took 1894ms
+[2026-05-16T21:05:22.912Z] INFO: ✅ Print Job Sent Successfully: Print Job -> OneNote (Desktop)
+[2026-05-16T21:05:22.915Z] SLOW: POST /api/system/print took 2365ms
+[2026-05-16T21:10:09.180Z] ERROR: (node:25360) [MONGOOSE] Warning: mongoose: the `new` option for `findOneAndUpdate()` and `findOneAndReplace()` is deprecated. Use `returnDocument: 'after'` instead.
+[2026-05-16T21:10:09.212Z] INFO: 📦 Incoming Order: 174 (ID: KEvjFwLd9N5D2Lb5NTrO) for Branch: branch_1772604440818
+[2026-05-16T21:10:09.221Z] ERROR: (node:25360) [MONGOOSE] Warning: mongoose: the `new` option for `findOneAndUpdate()` and `findOneAndReplace()` is deprecated. Use `returnDocument: 'after'` instead.
+[2026-05-16T21:10:11.380Z] INFO: ✅ Print Job Sent Successfully: Print Job -> OneNote (Desktop)
+[2026-05-16T21:10:11.383Z] SLOW: POST /api/system/print took 2056ms
+[2026-05-16T21:10:13.875Z] INFO: ✅ Print Job Sent Successfully: Print Job -> OneNote (Desktop)
+[2026-05-16T21:10:13.879Z] SLOW: POST /api/system/print took 2488ms
+[2026-05-16T21:11:07.954Z] ERROR: (node:25360) [MONGOOSE] Warning: mongoose: the `new` option for `findOneAndUpdate()` and `findOneAndReplace()` is deprecated. Use `returnDocument: 'after'` instead.
+[2026-05-16T21:11:07.985Z] INFO: 📦 Incoming Order: 175 (ID: H2gXILQpQDMfqD63zmPX) for Branch: branch_1772604440818
+[2026-05-16T21:11:07.992Z] ERROR: (node:25360) [MONGOOSE] Warning: mongoose: the `new` option for `findOneAndUpdate()` and `findOneAndReplace()` is deprecated. Use `returnDocument: 'after'` instead.
+[2026-05-16T21:11:10.180Z] INFO: ✅ Print Job Sent Successfully: Print Job -> OneNote (Desktop)
+[2026-05-16T21:11:10.182Z] SLOW: POST /api/system/print took 2099ms

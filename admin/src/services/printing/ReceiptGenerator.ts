@@ -1,6 +1,7 @@
 export interface ReceiptOptions {
   width: 58 | 80;
   showQR?: boolean;
+  receiptSettings?: any; // The full settings object from ReceiptSettings.tsx
 }
 
 export class ReceiptGenerator {
@@ -62,96 +63,117 @@ export class ReceiptGenerator {
   public static generateOrderReceipt(order: any, settings: any, branding: any, options: ReceiptOptions = { width: 80, showQR: true }): string {
     const chars = this.getWidthChars(options.width);
     let res = this.CMD.RESET;
+    
+    // Determine order type for specific settings
+    const orderType = (order.deliveryMethod || 'default').toLowerCase();
+    const typeSettings = options.receiptSettings?.types?.[orderType] || options.receiptSettings?.types?.default;
+
     const restaurantName = settings?.restaurantName || branding?.restaurantName || 'Hafizsons';
     const address = settings?.address || '';
     const phone = settings?.phone || '';
 
-    // Header
-    res += this.CMD.CENTER + this.CMD.LARGE_TEXT + this.CMD.BOLD_ON + restaurantName.toUpperCase() + '\n';
-    res += this.CMD.NORMAL_TEXT + this.CMD.BOLD_OFF;
-    if (address) res += address.substring(0, chars) + '\n';
-    if (phone) res += 'Tel: ' + phone + '\n';
-    res += this.drawLine(options.width, '=');
+    // Header / Branding
+    if (typeSettings?.showRestaurantInfo !== false) {
+      res += this.CMD.CENTER + this.CMD.LARGE_TEXT + this.CMD.BOLD_ON + restaurantName.toUpperCase() + '\n';
+      res += this.CMD.NORMAL_TEXT + this.CMD.BOLD_OFF;
+      if (address) res += address.substring(0, chars) + '\n';
+      if (phone) res += 'Tel: ' + phone + '\n';
+      res += this.drawLine(options.width, '=');
+    }
 
     // Order Info
-    res += this.CMD.LEFT;
-    res += `ORDER  : #${order.orderNumber || order.id?.substring(0, 6)}\n`;
-    res += `DATE   : ${new Date().toLocaleString()}\n`;
-    res += `TYPE   : ${(order.deliveryMethod || 'Walk-in').toUpperCase()}\n`;
-    if (order.customerName) res += `CUST   : ${order.customerName}\n`;
-    if (order.contactInfo?.phone) res += `PHONE  : ${order.contactInfo.phone}\n`;
-    res += this.drawLine(options.width);
+    if (typeSettings?.showOrderNumber !== false || typeSettings?.showOrderInfo !== false) {
+      res += this.CMD.LEFT;
+      if (typeSettings?.showOrderNumber !== false) {
+        res += `ORDER  : #${order.orderNumber || order.id?.substring(0, 6)}\n`;
+      }
+      if (typeSettings?.showOrderInfo !== false) {
+        res += `DATE   : ${new Date().toLocaleString()}\n`;
+        res += `TYPE   : ${(order.deliveryMethod || 'Walk-in').toUpperCase()}\n`;
+        if (order.tableNumber) res += `TABLE  : ${order.tableNumber}\n`;
+      }
+      
+      if (typeSettings?.showCustomerDetails !== false) {
+        if (order.customerName || order.contactInfo?.fullName) res += `CUST   : ${order.customerName || order.contactInfo?.fullName}\n`;
+        if (order.contactInfo?.phone) res += `PHONE  : ${order.contactInfo.phone}\n`;
+      }
+      res += this.drawLine(options.width);
+    }
 
     // Table Header
-    if (options.width === 80) {
-        res += this.formatRow([
-            { text: 'ITEM', width: 24, align: 'left' },
-            { text: 'QTY', width: 6, align: 'right' },
-            { text: 'PRICE', width: 8, align: 'right' },
-            { text: 'TOTAL', width: 10, align: 'right' }
-        ]);
-    } else {
-        res += this.formatRow([
-            { text: 'ITEM', width: 14, align: 'left' },
-            { text: 'QTY', width: 4, align: 'right' },
-            { text: 'TOTAL', width: 14, align: 'right' }
-        ]);
-    }
-    res += this.drawLine(options.width);
-
-    // Items
-    order.items?.forEach((item: any) => {
-      const title = item.title || item.name || 'Item';
+    if (typeSettings?.showItems !== false) {
       if (options.width === 80) {
           res += this.formatRow([
-              { text: title, width: 24, align: 'left' },
-              { text: (item.quantity || 1).toString(), width: 6, align: 'right' },
-              { text: (item.price || 0).toFixed(0), width: 8, align: 'right' },
-              { text: ((item.price || 0) * (item.quantity || 1)).toFixed(0), width: 10, align: 'right' }
+              { text: 'ITEM', width: 24, align: 'left' },
+              { text: 'QTY', width: 6, align: 'right' },
+              { text: 'PRICE', width: 8, align: 'right' },
+              { text: 'TOTAL', width: 10, align: 'right' }
           ]);
       } else {
           res += this.formatRow([
-              { text: title, width: 14, align: 'left' },
-              { text: (item.quantity || 1).toString(), width: 4, align: 'right' },
-              { text: ((item.price || 0) * (item.quantity || 1)).toFixed(0), width: 14, align: 'right' }
+              { text: 'ITEM', width: 14, align: 'left' },
+              { text: 'QTY', width: 4, align: 'right' },
+              { text: 'TOTAL', width: 14, align: 'right' }
           ]);
       }
-      
-      if (item.selectedVariant) {
-        res += `  - ${item.selectedVariant.label}\n`;
-      }
-    });
+      res += this.drawLine(options.width);
 
-    res += this.drawLine(options.width);
+      // Items
+      order.items?.forEach((item: any) => {
+        const title = item.title || item.name || 'Item';
+        if (options.width === 80) {
+            res += this.formatRow([
+                { text: title, width: 24, align: 'left' },
+                { text: (item.quantity || 1).toString(), width: 6, align: 'right' },
+                { text: (item.price || 0).toFixed(0), width: 8, align: 'right' },
+                { text: ((item.price || 0) * (item.quantity || 1)).toFixed(0), width: 10, align: 'right' }
+            ]);
+        } else {
+            res += this.formatRow([
+                { text: title, width: 14, align: 'left' },
+                { text: (item.quantity || 1).toString(), width: 4, align: 'right' },
+                { text: ((item.price || 0) * (item.quantity || 1)).toFixed(0), width: 14, align: 'right' }
+            ]);
+        }
+        
+        if (item.selectedVariant) {
+          res += `  - ${item.selectedVariant.label}\n`;
+        }
+      });
+      res += this.drawLine(options.width);
+    }
 
     // Totals
-    res += this.CMD.BOLD_ON;
-    res += this.formatRow([
-        { text: 'SUBTOTAL', width: options.width === 80 ? 38 : 18, align: 'left' },
-        { text: (order.subtotal || 0).toFixed(0), width: options.width === 80 ? 10 : 14, align: 'right' }
-    ]);
-    if (order.tax > 0) {
-        res += this.formatRow([
-            { text: 'TAX', width: options.width === 80 ? 38 : 18, align: 'left' },
-            { text: (order.tax || 0).toFixed(0), width: options.width === 80 ? 10 : 14, align: 'right' }
-        ]);
+    if (typeSettings?.showTotals !== false) {
+      res += this.CMD.BOLD_ON;
+      res += this.formatRow([
+          { text: 'SUBTOTAL', width: options.width === 80 ? 38 : 18, align: 'left' },
+          { text: (order.subtotal || 0).toFixed(0), width: options.width === 80 ? 10 : 14, align: 'right' }
+      ]);
+      if (order.tax > 0) {
+          res += this.formatRow([
+              { text: 'TAX', width: options.width === 80 ? 38 : 18, align: 'left' },
+              { text: (order.tax || 0).toFixed(0), width: options.width === 80 ? 10 : 14, align: 'right' }
+          ]);
+      }
+      if (order.discount > 0) {
+          res += this.formatRow([
+              { text: 'DISCOUNT', width: options.width === 80 ? 38 : 18, align: 'left' },
+              { text: `-${(order.discount || 0).toFixed(0)}`, width: options.width === 80 ? 10 : 14, align: 'right' }
+          ]);
+      }
+      res += this.CMD.DOUBLE_HEIGHT;
+      res += this.formatRow([
+          { text: 'TOTAL', width: options.width === 80 ? 38 : 18, align: 'left' },
+          { text: (order.total || 0).toFixed(0), width: options.width === 80 ? 10 : 14, align: 'right' }
+      ]);
+      res += this.CMD.NORMAL_TEXT + this.CMD.BOLD_OFF;
+      res += this.drawLine(options.width, '=');
     }
-    if (order.discount > 0) {
-        res += this.formatRow([
-            { text: 'DISCOUNT', width: options.width === 80 ? 38 : 18, align: 'left' },
-            { text: `-${(order.discount || 0).toFixed(0)}`, width: options.width === 80 ? 10 : 14, align: 'right' }
-        ]);
-    }
-    res += this.CMD.DOUBLE_HEIGHT;
-    res += this.formatRow([
-        { text: 'TOTAL', width: options.width === 80 ? 38 : 18, align: 'left' },
-        { text: (order.total || 0).toFixed(0), width: options.width === 80 ? 10 : 14, align: 'right' }
-    ]);
-    res += this.CMD.NORMAL_TEXT + this.CMD.BOLD_OFF;
-    res += this.drawLine(options.width, '=');
 
     // QR Code for tracking
-    if (options.showQR && order.id) {
+    const showQR = typeSettings?.showQRCode !== false && options.showQR !== false;
+    if (showQR && order.id) {
         res += '\n' + this.CMD.CENTER;
         res += this.CMD.QR_CODE.MODEL;
         res += this.CMD.QR_CODE.SIZE;
@@ -162,9 +184,13 @@ export class ReceiptGenerator {
     }
 
     // Footer
-    res += '\n' + this.CMD.CENTER;
-    res += 'Thank you for your visit!\n';
-    res += 'Software by Hafizsons\n';
+    if (typeSettings?.showFooter !== false) {
+      res += '\n' + this.CMD.CENTER;
+      const footerMsg = typeSettings?.footerMessage || options.receiptSettings?.common?.footerMessage || 'Thank you for your visit!';
+      res += footerMsg + '\n';
+      res += 'Software by Hafizsons\n';
+    }
+
     res += '\n\n\n\n';
     res += this.CMD.CUT;
 

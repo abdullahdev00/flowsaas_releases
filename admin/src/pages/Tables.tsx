@@ -28,7 +28,7 @@ import axios from 'axios';
 
 export default function Tables() {
     const { searchQuery } = useSearch();
-    const { activeBranchId } = useAuth();
+    const { activeBranchId, businessId, isFirebaseLegacy } = useAuth();
     const {
         tables,
         branches,
@@ -81,9 +81,9 @@ export default function Tables() {
     const [isProcessing, setIsProcessing] = useState(false);
 
     useEffect(() => {
-        syncMenu('tables-page', activeBranchId);
+        syncMenu('tables-page', activeBranchId, businessId, isFirebaseLegacy);
         return () => unsyncMenu('tables-page');
-    }, [syncMenu, unsyncMenu, activeBranchId]);
+    }, [syncMenu, unsyncMenu, activeBranchId, businessId, isFirebaseLegacy]);
 
     useEffect(() => {
         const fetchConfig = async () => {
@@ -149,6 +149,8 @@ export default function Tables() {
                     qrUrl,
                     branchId: data.branchId,
                     branchIds: data.branchIds,
+                    businessId: isFirebaseLegacy ? null : (editingTable?.businessId || businessId),
+                    firebaseLegacy: isFirebaseLegacy,
                     id: editingTable?.id || `table_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`,
                     updatedAt: new Date(),
                     createdAt: editingTable?.createdAt || new Date()
@@ -161,7 +163,7 @@ export default function Tables() {
                 }
                 
                 // Trigger an immediate refetch to sync UI
-                refetchMenu('tables-page', activeBranchId);
+                refetchMenu('tables-page', activeBranchId, businessId, isFirebaseLegacy);
                 
                 setIsModalOpen(false);
                 addNotification({ 
@@ -181,7 +183,9 @@ export default function Tables() {
                 capacity: Number(data.capacity),
                 qrUrl,
                 branchId: data.branchId,
-                branchIds: data.branchIds
+                branchIds: data.branchIds,
+                businessId: isFirebaseLegacy ? null : (editingTable?.businessId || businessId),
+                firebaseLegacy: isFirebaseLegacy,
             });
         } else {
             await addDoc(collection(db, 'tables'), {
@@ -192,7 +196,9 @@ export default function Tables() {
                 qrUrl,
                 createdAt: serverTimestamp(),
                 branchId: data.branchId,
-                branchIds: data.branchIds
+                branchIds: data.branchIds,
+                businessId: isFirebaseLegacy ? null : businessId,
+                firebaseLegacy: isFirebaseLegacy,
             });
         }
     };
@@ -213,13 +219,18 @@ export default function Tables() {
                         const table = tables.find((t: Table) => t.id === confirmModal.tableId);
                         if (table) {
                             const newStatus = !table.isActive;
-                            await axios.put(`${localServerUrl}/api/tables/${table.id}`, { isActive: newStatus });
+                            await axios.put(`${localServerUrl}/api/tables/${table.id}`, {
+                                isActive: newStatus,
+                                businessId: isFirebaseLegacy ? null : (table.businessId || businessId),
+                                firebaseLegacy: isFirebaseLegacy,
+                                updatedAt: new Date().toISOString()
+                            });
                             addNotification({ title: 'Status Updated', message: `Table ${table.number} ${newStatus ? 'activated' : 'deactivated'} locally.`, type: 'info' });
                         }
                     }
                     
                     // Trigger refetch
-                    refetchMenu('tables-page', activeBranchId);
+                    refetchMenu('tables-page', activeBranchId, businessId, isFirebaseLegacy);
                     setConfirmModal({ ...confirmModal, isOpen: false });
                     return;
                 } catch (err) {
@@ -232,7 +243,11 @@ export default function Tables() {
             } else {
                 const table = tables.find((t: Table) => t.id === confirmModal.tableId);
                 if (table) {
-                    await updateDoc(doc(db, 'tables', table.id), { isActive: !table.isActive });
+                    await updateDoc(doc(db, 'tables', table.id), {
+                        isActive: !table.isActive,
+                        businessId: isFirebaseLegacy ? null : (table.businessId || businessId),
+                        firebaseLegacy: isFirebaseLegacy,
+                    });
                 }
             }
             setConfirmModal({ ...confirmModal, isOpen: false });

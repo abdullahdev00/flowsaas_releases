@@ -13,7 +13,7 @@ import { useNotificationStore } from '../store/useNotificationStore';
  * 3. Fallback Browser Printing
  */
 export const useThermalPrint = () => {
-    const { features, settings, branding } = useConfig();
+    const { features, settings, branding, receiptSettings } = useConfig();
     const { getPrintersByRole } = usePrinterStore();
     const [isPrinting, setIsPrinting] = useState(false);
     const [lastOrder, setLastOrder] = useState<any>(null);
@@ -36,71 +36,57 @@ export const useThermalPrint = () => {
         setActivePrintType(type);
 
         try {
-            // Strategy 1: Direct Native Printing (Professional Queue System)
-            if (printingService.isNative()) {
-                const results: boolean[] = [];
+            // Unified Printing Strategy: Direct Native OR Local Server Relay
+            const results: boolean[] = [];
 
-                // 1. Handle Customer Receipt (Counter Printers)
-                if (type === 'customer' || type === 'all') {
-                    const counterPrinters = getPrintersByRole('counter');
-                    for (const printer of counterPrinters) {
-                        const printData = ReceiptGenerator.generateOrderReceipt(order, settings, branding, { 
-                            width: printer.width, 
-                            showQR: true 
-                        });
-                        results.push(await printingService.printRaw(printData, printer as any));
-                    }
+            // 1. Handle Customer Receipt (Counter Printers)
+            if (type === 'customer' || type === 'all') {
+                const counterPrinters = getPrintersByRole('counter');
+                for (const printer of counterPrinters) {
+                    const printData = ReceiptGenerator.generateOrderReceipt(order, settings, branding, { 
+                        width: printer.width, 
+                        showQR: true,
+                        receiptSettings // Pass the dynamic settings here
+                    });
+                    results.push(await printingService.printRaw(printData, printer as any));
                 }
+            }
 
-                // 2. Handle Station KOTs (Kitchen, Bar, Pizza, Bakery, Grill)
-                if (type === 'kot' || type === 'all') {
-                    const stationRoles: ('kitchen' | 'bar' | 'pizza' | 'bakery' | 'grill')[] = 
-                        ['kitchen', 'bar', 'pizza', 'bakery', 'grill'];
+            // 2. Handle Station KOTs (Kitchen, Bar, Pizza, Bakery, Grill)
+            if (type === 'kot' || type === 'all') {
+                const stationRoles: ('kitchen' | 'bar' | 'pizza' | 'bakery' | 'grill')[] = 
+                    ['kitchen', 'bar', 'pizza', 'bakery', 'grill'];
 
-                    for (const role of stationRoles) {
-                        const printers = getPrintersByRole(role as any);
-                        if (printers.length === 0) continue;
+                for (const role of stationRoles) {
+                    const printers = getPrintersByRole(role as any);
+                    if (printers.length === 0) continue;
 
-                        // Only generate KOT once per role if multiple printers exist, 
-                        // but actually we might want different widths.
-                        for (const printer of printers) {
-                            const printData = ReceiptGenerator.generateKOT(
-                                order, 
-                                { width: printer.width }, 
-                                role,
-                                usePrinterStore.getState().categoryMappings
-                            );
-                            
-                            if (printData) {
-                                results.push(await printingService.printRaw(printData, printer as any));
-                            }
+                    for (const printer of printers) {
+                        const printData = ReceiptGenerator.generateKOT(
+                            order, 
+                            { width: printer.width }, 
+                            role,
+                            usePrinterStore.getState().categoryMappings
+                        );
+                        
+                        if (printData) {
+                            results.push(await printingService.printRaw(printData, printer as any));
                         }
                     }
                 }
+            }
 
-                // Final check for overall success
-                const failedCount = results.filter(r => !r).length;
-                if (failedCount > 0) {
-                    addNotification({
-                        title: 'Printing Issues',
-                        message: `Failed to print on ${failedCount} device(s). Check connections.`,
-                        type: 'warning'
-                    });
-                }
-            } 
-            // Strategy 2: Local Relay API (Desktop/Web fallback)
-            else {
-                const response = await fetch('http://localhost:3001/print/order', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ order, type, settings, branding })
-                }).catch(() => null);
-
-                if (!response || !response.ok) {
-                    // Final fallback
-                    console.warn('Local relay not found, falling back to window.print');
-                    window.print();
-                }
+            // Final check for overall success
+            const failedCount = results.filter(r => !r).length;
+            if (failedCount > 0) {
+                addNotification({
+                    title: 'Printing Issues',
+                    message: `Failed to print on ${failedCount} device(s). Check connections.`,
+                    type: 'warning'
+                });
+            } else if (results.length === 0 && features.directPrinting) {
+                // If direct printing is enabled but no printers found, fallback to window.print
+                window.print();
             }
         } catch (error) {
             console.error('Printing error:', error);

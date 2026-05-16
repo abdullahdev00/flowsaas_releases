@@ -16,4 +16,6 @@ export interface Table {
     createdAt?: any;
     branchId?: string;
     branchIds?: string[];
+    businessId?: string | null;
+    firebaseLegacy?: boolean;
 }

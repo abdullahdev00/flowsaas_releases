@@ -53,17 +53,19 @@ interface MenuItem {
     order?: number;
     createdAt?: any;
     updatedAt?: any;
+    businessId?: string | null;
 }
 
 interface Category {
     id: string;
     label: string;
     order: number;
+    businessId?: string | null;
 }
 
 export default function Menu() {
     const { searchQuery } = useSearch();
-    const { activeBranchId } = useAuth();
+    const { activeBranchId, businessId, isFirebaseLegacy } = useAuth();
     const {
         products: menuItems,
         categories,
@@ -108,9 +110,9 @@ export default function Menu() {
     const [isActionLoading, setIsActionLoading] = useState(false);
 
     useEffect(() => {
-        syncMenu('menu-page', activeBranchId);
+        syncMenu('menu-page', activeBranchId, businessId, isFirebaseLegacy);
         return () => unsyncMenu('menu-page');
-    }, [syncMenu, unsyncMenu, activeBranchId]);
+    }, [syncMenu, unsyncMenu, activeBranchId, businessId, isFirebaseLegacy]);
 
     const filteredItems = useMemo(() => {
         return menuItems.filter(item => {
@@ -181,6 +183,8 @@ export default function Menu() {
                         // For toggle, we use PUT as local server expects product data
                         const resp = await axios.put(`http://${mongoIp}:3001/api/products/${confirmModal.itemId}`, {
                             isAvailable: !confirmModal.currentStatus,
+                            businessId: isFirebaseLegacy ? null : businessId,
+                            firebaseLegacy: isFirebaseLegacy,
                             updatedAt: new Date().toISOString()
                         }, { timeout: 3000 });
                         if (resp.data.success) {
@@ -203,6 +207,8 @@ export default function Menu() {
                             await Promise.all(affectedProducts.map(p => 
                                 axios.put(`http://${mongoIp}:3001/api/products/${p.id}`, { 
                                     category: 'uncategorized',
+                                    businessId: isFirebaseLegacy ? null : businessId,
+                                    firebaseLegacy: isFirebaseLegacy,
                                     updatedAt: new Date().toISOString()
                                 }, { timeout: 3000 })
                             ));
@@ -228,7 +234,9 @@ export default function Menu() {
                     await deleteDoc(doc(db, 'products', confirmModal.itemId));
                 } else if (confirmModal.type === 'toggle') {
                     await updateDoc(doc(db, 'products', confirmModal.itemId), {
-                        isAvailable: !confirmModal.currentStatus
+                        isAvailable: !confirmModal.currentStatus,
+                        businessId: isFirebaseLegacy ? null : businessId,
+                        firebaseLegacy: isFirebaseLegacy,
                     });
                 } else if (confirmModal.type === 'deleteCategory') {
                     const categoryId = confirmModal.itemId;
@@ -240,7 +248,11 @@ export default function Menu() {
                     for (let i = 0; i < affectedProducts.length; i += batchSize) {
                         const chunk = affectedProducts.slice(i, i + batchSize);
                         await Promise.all(chunk.map(p =>
-                            updateDoc(doc(db, 'products', p.id), { category: 'uncategorized' })
+                            updateDoc(doc(db, 'products', p.id), { 
+                                category: 'uncategorized',
+                                businessId: isFirebaseLegacy ? null : businessId,
+                                firebaseLegacy: isFirebaseLegacy,
+                            })
                         ));
                     }
 

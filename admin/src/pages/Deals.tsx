@@ -41,6 +41,7 @@ interface DealItem {
     }[];
     createdAt?: any;
     updatedAt?: any;
+    businessId?: string | null;
 }
 
 export default function Deals() {
@@ -52,7 +53,7 @@ export default function Deals() {
         unsync: unsyncMenu
     } = useMenuStore();
 
-    const { activeBranchId } = useAuth();
+    const { activeBranchId, businessId, isFirebaseLegacy } = useAuth();
     const { isMongoLocalEnabled, mongoIp } = useLocalServerStore();
     const loading = storeLoading;
     const [isModalOpen, setIsModalOpen] = useState(false);
@@ -80,9 +81,9 @@ export default function Deals() {
     const [isActionLoading, setIsActionLoading] = useState(false);
 
     useEffect(() => {
-        syncMenu('deals-page', activeBranchId);
+        syncMenu('deals-page', activeBranchId, businessId, isFirebaseLegacy);
         return () => unsyncMenu('deals-page');
-    }, [syncMenu, unsyncMenu, activeBranchId]);
+    }, [syncMenu, unsyncMenu, activeBranchId, businessId, isFirebaseLegacy]);
 
     const filteredDeals = useMemo(() => {
         return deals.filter((deal: DealItem) => {
@@ -135,7 +136,12 @@ export default function Deals() {
                         : `http://${mongoIp}:3001/api/deals/${dealId}`;
                     
                     const body = confirmModal.type === 'toggle' 
-                        ? JSON.stringify({ isActive: !confirmModal.currentStatus })
+                        ? JSON.stringify({ 
+                            isActive: !confirmModal.currentStatus,
+                            businessId: isFirebaseLegacy ? null : businessId,
+                            firebaseLegacy: isFirebaseLegacy,
+                            updatedAt: new Date().toISOString()
+                        })
                         : undefined;
 
                     const controller = new AbortController();
@@ -174,7 +180,9 @@ export default function Deals() {
                     await deleteDoc(doc(db, 'deals', dealId));
                 } else {
                     await updateDoc(doc(db, 'deals', dealId), {
-                        isActive: !confirmModal.currentStatus
+                        isActive: !confirmModal.currentStatus,
+                        businessId: isFirebaseLegacy ? null : businessId,
+                        firebaseLegacy: isFirebaseLegacy,
                     });
                 }
             }

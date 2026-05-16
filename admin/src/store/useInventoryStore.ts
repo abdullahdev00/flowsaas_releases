@@ -20,8 +20,8 @@ interface InventoryState {
 
     // Actions
     setRealtimeEnabled: (enabled: boolean) => void;
-    fetchInventoryValuation: (branchId?: string | null) => Promise<void>;
-    startSync: (branchId?: string | null) => void;
+    fetchInventoryValuation: (branchId?: string | null, businessId?: string | null, isFirebaseLegacy?: boolean) => Promise<void>;
+    startSync: (branchId?: string | null, businessId?: string | null, isFirebaseLegacy?: boolean) => void;
     stopSync: () => void;
 }
 
@@ -41,13 +41,17 @@ export const useInventoryStore = create<InventoryState>((set, get) => ({
         startSync();
     },
 
-    fetchInventoryValuation: async (branchId = null) => {
+    fetchInventoryValuation: async (branchId = null, businessId = null, isFirebaseLegacy = false) => {
         set({ loading: true });
         try {
             const q = query(collection(db, 'inventory'));
             const snapshot = await getDocs(q);
             const total = snapshot.docs.reduce((sum, doc) => {
                 const data = doc.data();
+
+                // Business isolation
+                if (!isFirebaseLegacy && businessId && data.businessId && data.businessId !== businessId) return sum;
+
                 if (branchId && branchId !== 'all') {
                     const itemBranchId = data.branchId || '';
                     const itemBranchIds = data.branchIds || [];
@@ -62,12 +66,12 @@ export const useInventoryStore = create<InventoryState>((set, get) => ({
         }
     },
 
-    startSync: (branchId = null) => {
+    startSync: (branchId = null, businessId = null, isFirebaseLegacy = false) => {
         const { isRealtimeEnabled, stopSync, _unsubscribe } = get();
         if (_unsubscribe) stopSync();
 
         if (!isRealtimeEnabled) {
-            get().fetchInventoryValuation(branchId);
+            get().fetchInventoryValuation(branchId, businessId, isFirebaseLegacy);
             return;
         }
 
@@ -76,6 +80,10 @@ export const useInventoryStore = create<InventoryState>((set, get) => ({
         const unsub = onSnapshot(q, (snap) => {
             const total = snap.docs.reduce((sum, doc) => {
                 const data = doc.data();
+
+                // Business isolation
+                if (!isFirebaseLegacy && businessId && data.businessId && data.businessId !== businessId) return sum;
+
                 if (branchId && branchId !== 'all') {
                     const itemBranchId = data.branchId || '';
                     const itemBranchIds = data.branchIds || [];

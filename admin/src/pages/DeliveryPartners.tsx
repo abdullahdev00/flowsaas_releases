@@ -29,6 +29,8 @@ interface DeliveryPartner {
     isActive: boolean;
     createdAt: Timestamp | null;
     updatedAt: Timestamp | null;
+    businessId?: string | null;
+    firebaseLegacy?: boolean;
 }
 
 const serializePartners = (partners: DeliveryPartner[]): string => {
@@ -69,7 +71,7 @@ const formatTimestamp = (ts: Timestamp | null): string => {
 };
 
 export default function DeliveryPartners() {
-    const { activeBranchId } = useAuth();
+    const { activeBranchId, businessId, isFirebaseLegacy } = useAuth();
     const { searchQuery } = useSearch();
     const [loading, setLoading] = useState(true);
     const [saving, setSaving] = useState(false);
@@ -107,17 +109,22 @@ export default function DeliveryPartners() {
         const fetchLocalPartners = async () => {
             try {
                 const ip = getTargetIp();
-                const res = await fetch(`http://${ip}:3001/api/delivery-partners?scope=${scopeKey}`);
+                const res = await fetch(`http://${ip}:3001/api/delivery-partners?scope=${scopeKey}${!isFirebaseLegacy && businessId ? `&businessId=${businessId}` : ''}`);
                 if (!res.ok) throw new Error('Local server offline');
                 const { data } = await res.json();
                 
                 // Normalize for UI
-                const normalized = data.map((p: any) => ({
+                let normalized = data.map((p: any) => ({
                     ...p,
                     isActive: p.isActive !== false,
                     createdAt: p.createdAt ? Timestamp.fromDate(new Date(p.createdAt)) : null,
                     updatedAt: p.updatedAt ? Timestamp.fromDate(new Date(p.updatedAt)) : null
                 }));
+
+                // Business filter
+                if (!isFirebaseLegacy && businessId) {
+                    normalized = normalized.filter((p: any) => !p.businessId || p.businessId === businessId);
+                }
                 
                 setPartners(normalized);
                 setLoading(false);
@@ -180,7 +187,7 @@ export default function DeliveryPartners() {
         );
 
         return () => unsub();
-    }, [scopeKey, isMongoLocalEnabled, mongoIp]);
+    }, [scopeKey, isMongoLocalEnabled, mongoIp, businessId, isFirebaseLegacy]);
 
     // Auto-focus edit input removed, handled by modal
 
@@ -208,7 +215,9 @@ export default function DeliveryPartners() {
                     body: JSON.stringify({
                         name: val,
                         scope: scopeKey,
-                        isActive: true
+                        isActive: true,
+                        businessId: isFirebaseLegacy ? null : businessId,
+                        firebaseLegacy: isFirebaseLegacy,
                     })
                 });
                 if (!res.ok) throw new Error('Local server failed to save');
@@ -227,6 +236,8 @@ export default function DeliveryPartners() {
                     name: val,
                     scope: scopeKey,
                     isActive: true,
+                    businessId: isFirebaseLegacy ? null : businessId,
+                    firebaseLegacy: isFirebaseLegacy,
                     createdAt: serverTimestamp(),
                     updatedAt: serverTimestamp()
                 });
@@ -269,7 +280,10 @@ export default function DeliveryPartners() {
                     method: 'PATCH',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({
-                        isActive: !toggleTarget.isActive
+                        isActive: !toggleTarget.isActive,
+                        businessId: isFirebaseLegacy ? null : (toggleTarget.businessId || businessId),
+                        firebaseLegacy: isFirebaseLegacy,
+                        updatedAt: new Date().toISOString()
                     })
                 });
                 if (!res.ok) throw new Error('Local server failed to update');
@@ -280,6 +294,8 @@ export default function DeliveryPartners() {
             } else {
                 await updateDoc(doc(db, 'delivery_partners', toggleTarget.id), {
                     isActive: !toggleTarget.isActive,
+                    businessId: isFirebaseLegacy ? null : (toggleTarget.businessId || businessId),
+                    firebaseLegacy: isFirebaseLegacy,
                     updatedAt: serverTimestamp()
                 });
             }
@@ -325,7 +341,10 @@ export default function DeliveryPartners() {
                     method: 'PATCH',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({
-                        name: val
+                        name: val,
+                        businessId: isFirebaseLegacy ? null : businessId,
+                        firebaseLegacy: isFirebaseLegacy,
+                        updatedAt: new Date().toISOString()
                     })
                 });
                 if (!res.ok) throw new Error('Local server failed to rename');
@@ -336,6 +355,8 @@ export default function DeliveryPartners() {
             } else {
                 await updateDoc(doc(db, 'delivery_partners', editingId), {
                     name: val,
+                    businessId: isFirebaseLegacy ? null : businessId,
+                    firebaseLegacy: isFirebaseLegacy,
                     updatedAt: serverTimestamp()
                 });
             }

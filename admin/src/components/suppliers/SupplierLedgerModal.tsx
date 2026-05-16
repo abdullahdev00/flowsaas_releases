@@ -7,6 +7,7 @@ import ConfirmationModal from '../ui/ConfirmationModal';
 import SupplierTransactionModal from './SupplierTransactionModal';
 import { useLocalServerStore } from '../../store/useLocalServerStore';
 import axios from 'axios';
+import { useAuth } from '../../context/AuthContext';
 
 interface Supplier {
     id: string;
@@ -34,6 +35,7 @@ interface SupplierLedgerModalProps {
 }
 
 export default function SupplierLedgerModal({ supplier, onClose, onRefresh }: SupplierLedgerModalProps) {
+    const { businessId, isFirebaseLegacy } = useAuth();
     const [transactions, setTransactions] = useState<Transaction[]>([]);
     const [loading, setLoading] = useState(true);
     const [currentBalance, setCurrentBalance] = useState(supplier.currentBalance);
@@ -60,8 +62,8 @@ export default function SupplierLedgerModal({ supplier, onClose, onRefresh }: Su
         try {
             if (isInitial) setLoading(true);
             const [txRes, supplierRes] = await Promise.all([
-                axios.get(`${localServerUrl}/api/supplier_transactions?supplierId=${supplier.id}`),
-                axios.get(`${localServerUrl}/api/suppliers/${supplier.id}`)
+                axios.get(`${localServerUrl}/api/supplier_transactions?supplierId=${supplier.id}${!isFirebaseLegacy && businessId ? `&businessId=${businessId}` : ''}`),
+                axios.get(`${localServerUrl}/api/suppliers/${supplier.id}${!isFirebaseLegacy && businessId ? `?businessId=${businessId}` : ''}`)
             ]);
             
             if (txRes.data.success) {
@@ -92,10 +94,18 @@ export default function SupplierLedgerModal({ supplier, onClose, onRefresh }: Su
             return () => clearInterval(interval);
         }
 
-        const q = query(
+        let q = query(
             collection(db, 'supplier_transactions'),
             where('supplierId', '==', supplier.id)
         );
+
+        if (!isFirebaseLegacy && businessId) {
+            q = query(
+                collection(db, 'supplier_transactions'),
+                where('supplierId', '==', supplier.id),
+                where('businessId', '==', businessId)
+            );
+        }
 
         const unsubscribe = onSnapshot(q, (snapshot) => {
             const data = snapshot.docs.map(doc => ({
@@ -120,7 +130,7 @@ export default function SupplierLedgerModal({ supplier, onClose, onRefresh }: Su
             unsubscribe();
             unsubSupplier();
         };
-    }, [supplier.id]);
+    }, [supplier.id, businessId, isFirebaseLegacy]);
 
     const handleEditClick = (tx: Transaction) => {
         setEditingTxn(tx);

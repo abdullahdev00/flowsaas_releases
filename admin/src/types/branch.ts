@@ -11,6 +11,8 @@ export interface Branch {
     googleMapUrl?: string;
     createdAt?: any;
     updatedAt?: any;
+    businessId?: string | null;
+    firebaseLegacy?: boolean;
     
     // Per-Branch Configuration Overrides
     taxEnabled?: boolean;

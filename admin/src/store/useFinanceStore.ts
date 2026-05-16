@@ -25,9 +25,9 @@ interface FinanceState {
     _unsubscribers: Unsubscribe[];
 
     // Actions
-    startSync: (branchId?: string | null) => void;
+    startSync: (branchId: string | null, businessId?: string | null, isFirebaseLegacy?: boolean) => void;
     stopSync: () => void;
-    refreshAll: (branchId?: string | null) => Promise<void>;
+    refreshAll: (branchId: string | null, businessId?: string | null, isFirebaseLegacy?: boolean) => Promise<void>;
 }
 
 export const useFinanceStore = create<FinanceState>((set, get) => ({
@@ -40,7 +40,7 @@ export const useFinanceStore = create<FinanceState>((set, get) => ({
     error: null,
     _unsubscribers: [],
 
-    startSync: (branchId = null) => {
+    startSync: (branchId = null, businessId = null, isFirebaseLegacy = false) => {
         const { stopSync } = get();
         stopSync(); // Safety cleanup
 
@@ -54,7 +54,13 @@ export const useFinanceStore = create<FinanceState>((set, get) => ({
             accountsQ = query(accountsQ, where('branchId', '==', branchId));
         }
         unsubs.push(onSnapshot(accountsQ, (snap) => {
-            set({ accounts: snap.docs.map(doc => ({ id: doc.id, ...doc.data() } as FinanceAccount)) });
+            const list = snap.docs.map(doc => ({ id: doc.id, ...doc.data() } as FinanceAccount));
+            const filtered = list.filter(acc => {
+                if (isFirebaseLegacy) return true;
+                if (!businessId) return true;
+                return !acc.businessId || acc.businessId === businessId;
+            });
+            set({ accounts: filtered });
         }));
 
         // 2. Transactions Listener
@@ -63,24 +69,51 @@ export const useFinanceStore = create<FinanceState>((set, get) => ({
             txQ = query(txQ, where('branchId', '==', branchId));
         }
         unsubs.push(onSnapshot(txQ, (snap) => {
-            set({ transactions: snap.docs.map(doc => ({ id: doc.id, ...doc.data() } as FinanceTransaction)) });
+            const list = snap.docs.map(doc => ({ id: doc.id, ...doc.data() } as FinanceTransaction));
+            const filtered = list.filter(tx => {
+                if (isFirebaseLegacy) return true;
+                if (!businessId) return true;
+                return !tx.businessId || tx.businessId === businessId;
+            });
+            set({ transactions: filtered });
         }));
 
         // 3. Suppliers Listener
         let suppliersQ = query(collection(db, 'suppliers'));
-        if (branchId && branchId !== 'all') {
-            suppliersQ = query(suppliersQ, where('branchId', '==', branchId));
-        }
         unsubs.push(onSnapshot(suppliersQ, (snap) => {
-            const data = snap.docs.map(doc => ({ id: doc.id, name: doc.data().name, type: 'supplier', balance: doc.data().currentBalance } as Entity));
+            const data = snap.docs
+                .map(doc => {
+                    const d = doc.data();
+                    return { 
+                        id: doc.id, 
+                        name: d.name, 
+                        type: 'supplier', 
+                        balance: d.currentBalance || 0, 
+                        businessId: d.businessId,
+                        branchId: d.branchId,
+                        branchIds: d.branchIds
+                    } as Entity;
+                })
+                .filter(ent => {
+                    // Branch Filter (JS side to handle legacy branchId vs branchIds)
+                    if (branchId && branchId !== 'all') {
+                        const belongsToBranch = 
+                            ent.branchId === branchId || 
+                            ent.branchId === 'all' ||
+                            (ent.branchIds && (ent.branchIds.includes(branchId) || ent.branchIds.includes('all')));
+                        if (!belongsToBranch) return false;
+                    }
+
+                    // Business Filter
+                    if (isFirebaseLegacy) return true;
+                    if (!businessId) return true;
+                    return !ent.businessId || ent.businessId === businessId;
+                });
             set(state => ({ entities: [...state.entities.filter(e => e.type !== 'supplier'), ...data] }));
         }));
 
         // 4. Staff Listener
         let staffQ = query(collection(db, 'admins'));
-        if (branchId && branchId !== 'all') {
-            staffQ = query(staffQ, where('branchAccess', 'array-contains', branchId));
-        }
         unsubs.push(onSnapshot(staffQ, (snap) => {
             const data = snap.docs
                 .map(doc => ({ id: doc.id, ...(doc.data() as any) }))
@@ -90,13 +123,29 @@ export const useFinanceStore = create<FinanceState>((set, get) => ({
                     data.isdeveloper !== true &&
                     String(data.isdeveloper).toLowerCase() !== 'true'
                 )
+                .filter(data => {
+                    // Branch Filter
+                    if (branchId && branchId !== 'all') {
+                        const hasAccess = 
+                            data.activeBranchId === branchId ||
+                            data.activeBranchId === 'all' ||
+                            (data.branchAccess && (data.branchAccess.includes(branchId) || data.branchAccess.includes('all')));
+                        if (!hasAccess) return false;
+                    }
+
+                    // Business Filter
+                    if (isFirebaseLegacy) return true;
+                    if (!businessId) return true;
+                    return !data.businessId || data.businessId === businessId;
+                })
                 .map(data => ({
                     id: data.id,
                     name: data.displayName,
                     type: (data.role === 'partner' ? 'partner' : 'staff'),
                     balance: data.walletBalance || 0,
                     loanBalance: data.loanBalance || 0,
-                    salary: data.salary
+                    salary: data.salary,
+                    businessId: data.businessId
                 } as Entity));
             set(state => ({ entities: [...state.entities.filter(e => e.type !== 'staff' && e.type !== 'partner'), ...data] }));
         }));
@@ -107,7 +156,13 @@ export const useFinanceStore = create<FinanceState>((set, get) => ({
             usersQ = query(usersQ, where('branchId', '==', branchId));
         }
         unsubs.push(onSnapshot(usersQ, (snap) => {
-            const data = snap.docs.map(doc => ({ id: doc.id, name: doc.data().displayName, type: 'customer', balance: doc.data().ledgerBalance } as Entity));
+            const data = snap.docs
+                .map(doc => ({ id: doc.id, name: doc.data().displayName, type: 'customer', balance: doc.data().ledgerBalance, businessId: doc.data().businessId } as Entity))
+                .filter(ent => {
+                    if (isFirebaseLegacy) return true;
+                    if (!businessId) return true;
+                    return !ent.businessId || ent.businessId === businessId;
+                });
             set(state => ({ entities: [...state.entities.filter(e => e.type !== 'customer'), ...data] }));
         }));
 
@@ -123,7 +178,13 @@ export const useFinanceStore = create<FinanceState>((set, get) => ({
             vaultQ = query(vaultQ, where('branchId', '==', branchId));
         }
         unsubs.push(onSnapshot(vaultQ, (snap) => {
-            set({ vaultSnapshots: snap.docs.map(doc => doc.data()), loading: false });
+            const list = snap.docs.map(doc => doc.data());
+            const filtered = list.filter(v => {
+                if (isFirebaseLegacy) return true;
+                if (!businessId) return true;
+                return !v.businessId || v.businessId === businessId;
+            });
+            set({ vaultSnapshots: filtered, loading: false });
         }));
 
         set({ _unsubscribers: unsubs });
@@ -135,7 +196,7 @@ export const useFinanceStore = create<FinanceState>((set, get) => ({
         set({ _unsubscribers: [] });
     },
 
-    refreshAll: async (branchId = null) => {
+    refreshAll: async (branchId = null, businessId = null, isFirebaseLegacy = false) => {
         set({ loading: true });
         try {
             const thirtyDaysAgoIso = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString().split('T')[0];
@@ -150,8 +211,6 @@ export const useFinanceStore = create<FinanceState>((set, get) => ({
             if (branchId && branchId !== 'all') {
                 accQ = query(accQ, where('branchId', '==', branchId));
                 txQ = query(txQ, where('branchId', '==', branchId));
-                supQ = query(supQ, where('branchId', '==', branchId));
-                admQ = query(admQ, where('branchAccess', 'array-contains', branchId));
                 usrQ = query(usrQ, where('branchId', '==', branchId));
                 vltQ = query(vltQ, where('branchId', '==', branchId));
             }
@@ -175,22 +234,60 @@ export const useFinanceStore = create<FinanceState>((set, get) => ({
                 );
 
             const allEntities: Entity[] = [
-                ...sups.docs.map(doc => ({ id: doc.id, name: doc.data().name, type: 'supplier', balance: doc.data().currentBalance } as Entity)),
-                ...filteredStaff.map(data => ({
+                ...sups.docs.map(doc => {
+                    const d = doc.data();
+                    return { 
+                        id: doc.id, 
+                        name: d.name, 
+                        type: 'supplier', 
+                        balance: d.currentBalance || 0,
+                        businessId: d.businessId,
+                        branchId: d.branchId,
+                        branchIds: d.branchIds
+                    } as Entity;
+                }).filter(ent => {
+                    if (branchId && branchId !== 'all') {
+                        const belongs = ent.branchId === branchId || ent.branchId === 'all' || (ent.branchIds && (ent.branchIds.includes(branchId) || ent.branchIds.includes('all')));
+                        if (!belongs) return false;
+                    }
+                    if (isFirebaseLegacy) return true;
+                    if (!businessId) return true;
+                    return !ent.businessId || ent.businessId === businessId;
+                }),
+                ...filteredStaff.filter(data => {
+                    if (branchId && branchId !== 'all') {
+                        const hasAccess = data.activeBranchId === branchId || data.activeBranchId === 'all' || (data.branchAccess && (data.branchAccess.includes(branchId) || data.branchAccess.includes('all')));
+                        if (!hasAccess) return false;
+                    }
+                    if (isFirebaseLegacy) return true;
+                    if (!businessId) return true;
+                    return !data.businessId || data.businessId === businessId;
+                }).map(data => ({
                     id: data.id,
                     name: data.displayName,
                     type: (data.role === 'partner' ? 'partner' : 'staff'),
                     balance: data.walletBalance || 0,
-                    loanBalance: data.loanBalance || 0
+                    loanBalance: data.loanBalance || 0,
+                    businessId: data.businessId
                 } as Entity)),
-                ...custs.docs.map(doc => ({ id: doc.id, name: doc.data().displayName, type: 'customer', balance: doc.data().ledgerBalance } as Entity))
+                ...custs.docs.map(doc => ({ 
+                    id: doc.id, 
+                    name: doc.data().displayName, 
+                    type: 'customer', 
+                    balance: doc.data().ledgerBalance || 0,
+                    businessId: doc.data().businessId
+                } as Entity)).filter(ent => {
+                    if (isFirebaseLegacy) return true;
+                    if (!businessId) return true;
+                    return !ent.businessId || ent.businessId === businessId;
+                })
             ];
 
             set({
-                accounts: accs.docs.map(doc => ({ id: doc.id, ...doc.data() } as FinanceAccount)),
-                transactions: txs.docs.map(doc => ({ id: doc.id, ...doc.data() } as FinanceTransaction)),
-                entities: allEntities,
-                vaultSnapshots: vault.docs.map(doc => doc.data()),
+                accounts: accs.docs.map(doc => ({ id: doc.id, ...doc.data() } as FinanceAccount)).filter(a => isFirebaseLegacy || !businessId || !a.businessId || a.businessId === businessId),
+                transactions: txs.docs.map(doc => ({ id: doc.id, ...doc.data() } as FinanceTransaction)).filter(t => isFirebaseLegacy || !businessId || !t.businessId || t.businessId === businessId),
+                entities: allEntities.filter(e => isFirebaseLegacy || !businessId || !(e as any).businessId || (e as any).businessId === businessId),
+                vaultSnapshots: vault.docs.map(doc => doc.data()).filter(v => isFirebaseLegacy || !businessId || !v.businessId || v.businessId === businessId),
                 loading: false
             });
         } catch (err: any) {
