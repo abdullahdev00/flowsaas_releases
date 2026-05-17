@@ -25,12 +25,13 @@ export const useThermalPrint = () => {
     const printOrder = async (order: any, type: 'customer' | 'kot' | 'all' = 'all') => {
         if (!order) return;
         
-        // Browser-based printing (non-direct): render receipt first, then print
-        if (!features.directPrinting) {
+        // Helper function for browser fallback print
+        const triggerBrowserPrint = async () => {
             setLastOrder(order);
             setActivePrintType(type);
             setIsPrinting(true);
-            // Give React time to render the OrderReceipts component before printing
+
+            // Give React time to render the OrderReceipts component in the DOM
             await new Promise<void>(resolve => {
                 setTimeout(() => {
                     let isResolved = false;
@@ -39,8 +40,7 @@ export const useThermalPrint = () => {
                         isResolved = true;
                         
                         // Keep the receipt component mounted in the DOM for a generous 15 seconds.
-                        // This allows Chrome/Electron print layout engines to compile the preview
-                        // and re-compile it if the user changes settings (margins, paper size, orientation).
+                        // This allows Chrome/Electron print layout engines to compile the preview.
                         setTimeout(() => {
                             setIsPrinting(false);
                         }, 15000);
@@ -56,11 +56,17 @@ export const useThermalPrint = () => {
 
                     // Safety fallback
                     setTimeout(cleanup, 10000);
-                }, 1000); // 1000ms delay to let the DOM update
+                }, 800); // 800ms delay to let the DOM update
             });
+        };
+
+        // Strategy A: Browser Fallback Printing (Direct Printing Disabled)
+        if (!features.directPrinting) {
+            await triggerBrowserPrint();
             return;
         }
 
+        // Strategy B: Direct Printing
         setIsPrinting(true);
         setLastOrder(order);
         setActivePrintType(type);
@@ -106,7 +112,7 @@ export const useThermalPrint = () => {
                 }
             }
 
-            // Final check for overall success
+            // Check results
             const failedCount = results.filter(r => !r).length;
             if (failedCount > 0) {
                 addNotification({
@@ -114,20 +120,25 @@ export const useThermalPrint = () => {
                     message: `Failed to print on ${failedCount} device(s). Check connections.`,
                     type: 'warning'
                 });
-            } else if (results.length === 0 && features.directPrinting) {
-                // If direct printing is enabled but no printers found, fallback to window.print
-                window.print();
+                // Fallback to browser print if some direct printers failed
+                console.warn('Some direct printers failed, falling back to browser print');
+                await triggerBrowserPrint();
+            } else if (results.length === 0) {
+                // No direct printers configured, fallback to browser print
+                console.warn('No direct printers found, falling back to browser print');
+                await triggerBrowserPrint();
+            } else {
+                // Direct printing completely succeeded! We can turn off isPrinting immediately
+                setIsPrinting(false);
             }
         } catch (error) {
-            console.error('Printing error:', error);
+            console.error('Direct printing error, falling back to browser print:', error);
             addNotification({
                 title: 'System Error',
-                message: 'An unexpected error occurred while printing.',
+                message: 'Direct printing failed. Falling back to browser print.',
                 type: 'error'
             });
-            window.print();
-        } finally {
-            setIsPrinting(false);
+            await triggerBrowserPrint();
         }
     };
 
