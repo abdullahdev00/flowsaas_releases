@@ -33,10 +33,24 @@ export const useThermalPrint = () => {
             // Give React time to render the OrderReceipts component before printing
             await new Promise<void>(resolve => {
                 setTimeout(() => {
+                    let isResolved = false;
+                    const cleanup = () => {
+                        if (isResolved) return;
+                        isResolved = true;
+                        setIsPrinting(false);
+                        window.removeEventListener('afterprint', cleanup);
+                        window.removeEventListener('focus', cleanup);
+                        resolve();
+                    };
+
+                    window.addEventListener('afterprint', cleanup);
+                    window.addEventListener('focus', cleanup);
+
                     window.print();
-                    setIsPrinting(false);
-                    resolve();
-                }, 300);
+
+                    // Safety fallback
+                    setTimeout(cleanup, 30000);
+                }, 500);
             });
             return;
         }
