@@ -426,15 +426,27 @@ export default function LocalServerConfigModal({
                             </div>
                         </div>
                         <div className="h-px bg-border-subtle/50" />
-                        <div className="flex items-center justify-between">
-                            <span className="text-[10px] font-black text-text-muted uppercase tracking-widest">Database Server</span>
-                            <div className="flex items-center gap-2">
-                                <div className={`size-2 rounded-full ${isMongoOnline ? 'bg-green-500' : 'bg-red-500 animate-pulse'}`} />
-                                <span className={`text-[10px] font-black uppercase ${isMongoOnline ? 'text-green-500' : 'text-red-500'}`}>
-                                    {isMongoOnline ? 'Online' : 'Offline'}
-                                </span>
+                        {isMongoLocalEnabled ? (
+                            <div className="flex items-center justify-between">
+                                <span className="text-[10px] font-black text-text-muted uppercase tracking-widest">Database Server</span>
+                                <div className="flex items-center gap-2">
+                                    <div className={`size-2 rounded-full ${isMongoOnline ? 'bg-green-500' : 'bg-red-500 animate-pulse'}`} />
+                                    <span className={`text-[10px] font-black uppercase ${isMongoOnline ? 'text-green-500' : 'text-red-500'}`}>
+                                        {isMongoOnline ? 'Online' : 'Offline'}
+                                    </span>
+                                </div>
                             </div>
-                        </div>
+                        ) : (
+                            <div className="flex items-center justify-between opacity-50">
+                                <span className="text-[10px] font-black text-text-muted uppercase tracking-widest">Database Server</span>
+                                <div className="flex items-center gap-2">
+                                    <div className="size-2 rounded-full bg-text-muted" />
+                                    <span className="text-[10px] font-black uppercase text-text-muted">
+                                        Cloud Mode (Disabled)
+                                    </span>
+                                </div>
+                            </div>
+                        )}
                     </div>
 
                     {/* Protocol Selector - The "Brain" */}

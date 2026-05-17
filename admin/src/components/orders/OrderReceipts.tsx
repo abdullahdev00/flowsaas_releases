@@ -1,4 +1,5 @@
 import React from 'react';
+import { createPortal } from 'react-dom';
 import { QRCodeSVG } from 'qrcode.react';
 import { useMenuStore } from '../../store/useMenuStore';
 
@@ -132,7 +133,7 @@ export default function OrderReceipts({ order, settings, receiptSettings, printT
 
 
 
-    return (
+    const receiptContent = (
         <div style={{ padding: `${receiptSettings?.pagePadding || 0}px` }} className={`${!preview ? 'print-only' : ''} receipt-container bg-white text-black font-mono`}>
 
             {/* 1. CUSTOMER RECEIPT */}
@@ -698,4 +699,10 @@ export default function OrderReceipts({ order, settings, receiptSettings, printT
             )}
         </div>
     );
+
+    if (preview) {
+        return receiptContent;
+    }
+
+    return createPortal(receiptContent, document.body);
 }

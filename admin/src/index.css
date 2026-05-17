@@ -152,7 +152,12 @@
         size: 80mm auto;
     }
 
-    /* Force all layout parents to be transparent and fixed to 80mm */
+    /* Hide the entire React root page content to prevent page layouts from interfering */
+    #root {
+        display: none !important;
+    }
+
+    /* Force body & html layout to be perfectly transparent/white and 80mm wide */
     html, body {
         background: #fff !important;
         color: #000 !important;
@@ -164,46 +169,22 @@
         overflow: visible !important;
     }
 
-    /* Collapse the whole root except the receipt path */
-    #root {
-        height: auto !important;
-        min-height: 0 !important;
-        overflow: visible !important;
-    }
-
-    #root > *:not(:has(.receipt-container)) {
-        display: none !important;
-    }
-
-    /* Hide EVERYTHING by default using visibility, but COLLAPSE no-print elements */
-    body * {
-        visibility: hidden !important;
-    }
-
-    .no-print, .no-print * {
-        display: none !important;
-    }
-
-    /* Surgical show for the receipt and its content */
+    /* Clean styling for the body-level portal receipt container */
     .receipt-container {
-        visibility: visible !important;
         display: block !important;
-        position: absolute !important;
-        top: 0 !important;
-        left: 0 !important;
+        position: relative !important;
         width: 80mm !important;
-        padding: 4mm 2mm !important;
         background: #fff !important;
         color: #000 !important;
-        z-index: 99999 !important;
         box-sizing: border-box !important;
+        overflow: visible !important;
     }
 
     .receipt-container * {
         visibility: visible !important;
     }
 
-    /* Keep tables as tables */
+    /* Ensure tables stay as tables and occupy full width */
     .receipt-container table {
         display: table !important;
         width: 100% !important;
@@ -220,13 +201,6 @@
     .page-break {
         page-break-after: always;
         clear: both;
-    }
-
-    /* Ensure tables stay as tables */
-    .receipt-container table {
-        width: 100% !important;
-        border-collapse: collapse !important;
-        display: table !important;
     }
 
     /* Standard high-contrast bits */

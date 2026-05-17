@@ -39,18 +39,17 @@ export const useThermalPrint = () => {
                         isResolved = true;
                         setIsPrinting(false);
                         window.removeEventListener('afterprint', cleanup);
-                        window.removeEventListener('focus', cleanup);
                         resolve();
                     };
 
                     window.addEventListener('afterprint', cleanup);
-                    window.addEventListener('focus', cleanup);
 
+                    console.log('useThermalPrint: Timeout finished, calling window.print()');
                     window.print();
 
                     // Safety fallback
                     setTimeout(cleanup, 30000);
-                }, 500);
+                }, 1000); // 1000ms delay to let the DOM update
             });
             return;
         }

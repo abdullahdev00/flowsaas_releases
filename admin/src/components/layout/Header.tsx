@@ -911,19 +911,6 @@ export default function Header({ onMenuClick, onOpenShortcuts }: HeaderProps) {
                                     <button
                                         onClick={() => { setIsIpConfigOpen(true); setIsMoreMenuOpen(false); }}
                                         className={`w-full flex items-center justify-between p-3 rounded-2xl transition-all text-xs font-black uppercase tracking-widest ${
-                                            isServerOnline ? 'bg-green-500/10 text-green-500' : 'bg-red-500/10 text-red-500'
-                                        }`}
-                                    >
-                                        <div className="flex items-center gap-3">
-                                            <Zap size={18} className={!isServerOnline ? 'animate-pulse' : ''} />
-                                            <span>TechDine Server</span>
-                                        </div>
-                                        <div className={`size-2 rounded-full ${isServerOnline ? 'bg-green-500' : 'bg-red-500 animate-pulse'}`}></div>
-                                    </button>
-
-                                    <button
-                                        onClick={() => { setIsIpConfigOpen(true); setIsMoreMenuOpen(false); }}
-                                        className={`w-full flex items-center justify-between p-3 rounded-2xl transition-all text-xs font-black uppercase tracking-widest ${
                                             isMongoLocalEnabled
                                                 ? isMongoOnline ? 'bg-green-500/10 text-green-500' : 'bg-orange-500/10 text-orange-500'
                                                 : isLocalFirst ? 'bg-primary/10 text-primary' : 'text-text-muted hover:bg-primary/10 hover:text-primary'

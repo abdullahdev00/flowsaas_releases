@@ -199,16 +199,21 @@ export default function LocalServerWatcher() {
                 
                 if (res.ok) {
                     const data = await res.json();
-                    // Server is online, but check if MongoDB is connected too
                     const mongoConnected = data.mongo === 'connected';
                     setServerOnline(true);
-                    setMongoOnline(mongoConnected);
                     
-                    if (mongoConnected) {
-                        setStatus('synced');
+                    if (isMongoLocalEnabled) {
+                        setMongoOnline(mongoConnected);
+                        if (mongoConnected) {
+                            setStatus('synced');
+                        } else {
+                            setStatus('error');
+                            console.warn('⚠️ Local server is online but MongoDB is disconnected (state:', data.mongoState, ')');
+                        }
                     } else {
-                        setStatus('error');
-                        console.warn('⚠️ Local server is online but MongoDB is disconnected (state:', data.mongoState, ')');
+                        // Pure printer/bridge mode: MongoDB state is bypassed!
+                        setMongoOnline(false);
+                        setStatus('synced');
                     }
                 } else {
                     setServerOnline(false);
