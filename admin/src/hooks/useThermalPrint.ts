@@ -37,7 +37,14 @@ export const useThermalPrint = () => {
                     const cleanup = () => {
                         if (isResolved) return;
                         isResolved = true;
-                        setIsPrinting(false);
+                        
+                        // Keep the receipt component mounted in the DOM for a generous 15 seconds.
+                        // This allows Chrome/Electron print layout engines to compile the preview
+                        // and re-compile it if the user changes settings (margins, paper size, orientation).
+                        setTimeout(() => {
+                            setIsPrinting(false);
+                        }, 15000);
+
                         window.removeEventListener('afterprint', cleanup);
                         resolve();
                     };
@@ -48,7 +55,7 @@ export const useThermalPrint = () => {
                     window.print();
 
                     // Safety fallback
-                    setTimeout(cleanup, 30000);
+                    setTimeout(cleanup, 10000);
                 }, 1000); // 1000ms delay to let the DOM update
             });
             return;
