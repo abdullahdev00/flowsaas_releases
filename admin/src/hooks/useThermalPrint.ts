@@ -25,9 +25,19 @@ export const useThermalPrint = () => {
     const printOrder = async (order: any, type: 'customer' | 'kot' | 'all' = 'all') => {
         if (!order) return;
         
-        // Manual check for feature flag
+        // Browser-based printing (non-direct): render receipt first, then print
         if (!features.directPrinting) {
-            window.print();
+            setLastOrder(order);
+            setActivePrintType(type);
+            setIsPrinting(true);
+            // Give React time to render the OrderReceipts component before printing
+            await new Promise<void>(resolve => {
+                setTimeout(() => {
+                    window.print();
+                    setIsPrinting(false);
+                    resolve();
+                }, 300);
+            });
             return;
         }
 

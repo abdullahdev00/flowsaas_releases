@@ -35,7 +35,7 @@ export default function OrderReceipts({ order, settings, receiptSettings, printT
         orderNumber
     } = order;
 
-    const orderDate = createdAt?.seconds ? new Date(createdAt.seconds * 1000) : new Date(createdAt);
+    const orderDate = createdAt ? (createdAt.seconds ? new Date(createdAt.seconds * 1000) : new Date(createdAt)) : new Date();
     const formattedDate = new Intl.DateTimeFormat('en-GB', {
         day: '2-digit',
         month: '2-digit',
@@ -291,35 +291,35 @@ export default function OrderReceipts({ order, settings, receiptSettings, printT
                                 <div className="mt-4 pt-3 border-t border-dashed border-black space-y-1.5">
                                     <div className="flex justify-between text-black">
                                         <span style={getTypoStyle('modern', 'financialRows')}>Subtotal:</span>
-                                        <span style={getTypoStyle('modern', 'financialRows')}>{subtotal.toFixed(0)}</span>
+                                        <span style={getTypoStyle('modern', 'financialRows')}>{(subtotal || 0).toFixed(0)}</span>
                                     </div>
                                     {discount > 0 && (
                                         <div className="flex justify-between text-black">
                                             <span style={getTypoStyle('modern', 'financialRows')}>Discount:</span>
-                                            <span style={getTypoStyle('modern', 'financialRows')}>-{discount.toFixed(0)}</span>
+                                            <span style={getTypoStyle('modern', 'financialRows')}>-{(discount || 0).toFixed(0)}</span>
                                         </div>
                                     )}
                                     {tax > 0 && (
                                         <div className="flex justify-between text-black">
                                             <span style={getTypoStyle('modern', 'financialRows')}>Tax:</span>
-                                            <span style={getTypoStyle('modern', 'financialRows')}>{tax.toFixed(0)}</span>
+                                            <span style={getTypoStyle('modern', 'financialRows')}>{(tax || 0).toFixed(0)}</span>
                                         </div>
                                     )}
                                     {deliveryFee > 0 && (
                                         <div className="flex justify-between text-black">
                                             <span style={getTypoStyle('modern', 'financialRows')}>Delivery Fee:</span>
-                                            <span style={getTypoStyle('modern', 'financialRows')}>{deliveryFee.toFixed(0)}</span>
+                                            <span style={getTypoStyle('modern', 'financialRows')}>{(deliveryFee || 0).toFixed(0)}</span>
                                         </div>
                                     )}
                                     {packagingCharges > 0 && (
                                         <div className="flex justify-between text-black">
                                             <span style={getTypoStyle('modern', 'financialRows')}>Service Charge:</span>
-                                            <span style={getTypoStyle('modern', 'financialRows')}>{packagingCharges.toFixed(0)}</span>
+                                            <span style={getTypoStyle('modern', 'financialRows')}>{(packagingCharges || 0).toFixed(0)}</span>
                                         </div>
                                     )}
                                     <div className="flex justify-between border-t-2 border-black pt-2 mt-2 text-black">
                                         <span style={getTypoStyle('modern', 'totalRow')} className="tracking-tighter">Total:</span>
-                                        <span style={getTypoStyle('modern', 'totalRow')}>{total.toFixed(0)}</span>
+                                        <span style={getTypoStyle('modern', 'totalRow')}>{(total || 0).toFixed(0)}</span>
                                     </div>
                                 </div>
                             )}
@@ -337,7 +337,7 @@ export default function OrderReceipts({ order, settings, receiptSettings, printT
                                 <div className="flex justify-center mt-6">
                                     <div className="bg-white p-1.5 border border-black inline-block">
                                         <QRCodeSVG
-                                            value={id}
+                                            value={id || orderNumber?.toString() || '000'}
                                             size={70}
                                             level="L"
                                             includeMargin={false}
@@ -524,35 +524,35 @@ export default function OrderReceipts({ order, settings, receiptSettings, printT
                                     <div className="w-full space-y-1.5">
                                         <div className="flex justify-between">
                                             <span style={getTypoStyle('classic', 'financialRows')}>SUBTOTAL:</span>
-                                            <span style={getTypoStyle('classic', 'financialRows')}>{subtotal?.toFixed(0)}</span>
+                                            <span style={getTypoStyle('classic', 'financialRows')}>{(subtotal || 0).toFixed(0)}</span>
                                         </div>
                                         {discount > 0 && (
                                             <div className="flex justify-between">
                                                 <span style={getTypoStyle('classic', 'financialRows')}>Discount:</span>
-                                                <span style={getTypoStyle('classic', 'financialRows')}>-{discount?.toFixed(0)}</span>
+                                                <span style={getTypoStyle('classic', 'financialRows')}>-{(discount || 0).toFixed(0)}</span>
                                             </div>
                                         )}
                                         {deliveryFee > 0 && (
                                             <div className="flex justify-between">
                                                 <span style={getTypoStyle('classic', 'financialRows')}>DELIVERY FEE:</span>
-                                                <span style={getTypoStyle('classic', 'financialRows')}>{deliveryFee?.toFixed(0)}</span>
+                                                <span style={getTypoStyle('classic', 'financialRows')}>{(deliveryFee || 0).toFixed(0)}</span>
                                             </div>
                                         )}
                                         {packagingCharges > 0 && (
                                             <div className="flex justify-between">
                                                 <span style={getTypoStyle('classic', 'financialRows')}>PACKAGING:</span>
-                                                <span style={getTypoStyle('classic', 'financialRows')}>{packagingCharges?.toFixed(0)}</span>
+                                                <span style={getTypoStyle('classic', 'financialRows')}>{(packagingCharges || 0).toFixed(0)}</span>
                                             </div>
                                         )}
                                         {tax > 0 && (
                                             <div className="flex justify-between">
                                                 <span style={getTypoStyle('classic', 'financialRows')}>TAX:</span>
-                                                <span style={getTypoStyle('classic', 'financialRows')}>{tax?.toFixed(0)}</span>
+                                                <span style={getTypoStyle('classic', 'financialRows')}>{(tax || 0).toFixed(0)}</span>
                                             </div>
                                         )}
                                         <div className="flex justify-between border-t-2 border-black pt-1.5 !mt-3">
                                             <span style={getTypoStyle('classic', 'totalRow')} className="tracking-tighter shrink-0">TOTAL:</span>
-                                            <span style={getTypoStyle('classic', 'totalRow')} className="text-right">{total?.toFixed(0)}</span>
+                                            <span style={getTypoStyle('classic', 'totalRow')} className="text-right">{(total || 0).toFixed(0)}</span>
                                         </div>
                                     </div>
                                 )}
@@ -569,7 +569,7 @@ export default function OrderReceipts({ order, settings, receiptSettings, printT
                                     {s.showQRCode && (
                                         <div className="bg-white p-2 border-2 border-black inline-block">
                                             <QRCodeSVG
-                                                value={id}
+                                                value={id || orderNumber?.toString() || '000'}
                                                 size={80}
                                                 level="L"
                                                 includeMargin={false}
@@ -604,7 +604,7 @@ export default function OrderReceipts({ order, settings, receiptSettings, printT
                             {deliveryMethod?.replace('_', ' ')}
                             {order.tableNumber ? ` (T${order.tableNumber})` : ''}
                         </span>
-                        <span style={getTypoStyle('kot', 'orderNumber')} className="tracking-tighter">#{orderNumber ? orderNumber.toString().split('-').pop()?.padStart(3, '0') : id.slice(-6).toUpperCase()}</span>
+                        <span style={getTypoStyle('kot', 'orderNumber')} className="tracking-tighter">#{orderNumber ? orderNumber.toString().split('-').pop()?.padStart(3, '0') : id?.slice(-6)?.toUpperCase() || '000'}</span>
                     </div>
 
 

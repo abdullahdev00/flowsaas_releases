@@ -401,13 +401,8 @@ export default function LocalServerConfigModal({
                             <Database size={20} />
                         </div>
                         <div>
-                            <h3 className="text-xs font-black uppercase tracking-widest text-text-main">Data Protocol</h3>
-                            <div className="flex items-center gap-1.5 mt-0.5">
-                                <div className={`size-1.5 rounded-full ${(isMongoLocalEnabled ? isMongoOnline : isLocalServerOnline) ? 'bg-green-500 animate-pulse' : 'bg-red-500'}`} />
-                                <span className={`text-[8px] font-black uppercase tracking-widest ${(isMongoLocalEnabled ? isMongoOnline : isLocalServerOnline) ? 'text-green-500' : 'text-red-500'}`}>
-                                    {(isMongoLocalEnabled ? isMongoOnline : isLocalServerOnline) ? 'Server Active' : 'Offline Mode'}
-                                </span>
-                            </div>
+                            <h3 className="text-xs font-black uppercase tracking-widest text-text-main">Server Configuration</h3>
+                            <p className="text-[9px] font-medium text-text-muted mt-0.5">Manage local protocols & cloud sync</p>
                         </div>
                     </div>
                     <button
@@ -418,6 +413,30 @@ export default function LocalServerConfigModal({
                     </button>
                 </div>
                 <div className="p-6 space-y-6 flex-1 overflow-y-auto custom-scrollbar">
+
+                    {/* Simple Health Section */}
+                    <div className="p-4 rounded-2xl bg-surface-lighter/50 border border-border-subtle space-y-3">
+                        <div className="flex items-center justify-between">
+                            <span className="text-[10px] font-black text-text-muted uppercase tracking-widest">TechDine Server</span>
+                            <div className="flex items-center gap-2">
+                                <div className={`size-2 rounded-full ${isLocalServerOnline ? 'bg-green-500' : 'bg-red-500 animate-pulse'}`} />
+                                <span className={`text-[10px] font-black uppercase ${isLocalServerOnline ? 'text-green-500' : 'text-red-500'}`}>
+                                    {isLocalServerOnline ? 'Online' : 'Offline'}
+                                </span>
+                            </div>
+                        </div>
+                        <div className="h-px bg-border-subtle/50" />
+                        <div className="flex items-center justify-between">
+                            <span className="text-[10px] font-black text-text-muted uppercase tracking-widest">Database Server</span>
+                            <div className="flex items-center gap-2">
+                                <div className={`size-2 rounded-full ${isMongoOnline ? 'bg-green-500' : 'bg-red-500 animate-pulse'}`} />
+                                <span className={`text-[10px] font-black uppercase ${isMongoOnline ? 'text-green-500' : 'text-red-500'}`}>
+                                    {isMongoOnline ? 'Online' : 'Offline'}
+                                </span>
+                            </div>
+                        </div>
+                    </div>
+
                     {/* Protocol Selector - The "Brain" */}
                     <div className="space-y-4">
                         <div className="flex items-center justify-between px-2">

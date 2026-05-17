@@ -74,7 +74,7 @@ export default function Header({ onMenuClick, onOpenShortcuts }: HeaderProps) {
         isLocalFirst, setLocalFirst,
         isLocalServerEnabled, setLocalServerEnabled,
         isMongoLocalEnabled, setMongoLocalEnabled,
-        isServerOnline: isLocalServerOnline,
+        isServerOnline,
         isMongoOnline, setMongoOnline,
         localServerIp, setLocalServerIp, setServerOnline,
         mongoIp, setMongoIp,
@@ -617,7 +617,8 @@ export default function Header({ onMenuClick, onOpenShortcuts }: HeaderProps) {
     };
 
     return (
-        <header className="sticky top-0 z-40 h-16 md:h-20 bg-dark/80 backdrop-blur-xl border-b border-border-subtle px-4 md:px-6 flex items-center justify-between gap-4 md:gap-8">
+        <header className="sticky top-0 z-40 bg-dark/80 backdrop-blur-xl border-b border-border-subtle">
+            <div className="h-16 md:h-20 px-4 md:px-6 flex items-center justify-between gap-4 md:gap-8">
             <div className="flex items-center gap-4">
                 <button
                     onClick={onMenuClick}
@@ -828,6 +829,8 @@ export default function Header({ onMenuClick, onOpenShortcuts }: HeaderProps) {
                     >
                         {theme === 'light' ? <Moon size={20} /> : <Sun size={20} />}
                     </button>
+
+
                     <button
                         onClick={() => setIsIpConfigOpen(true)}
                         className={`p-1.5 md:p-2.5 rounded-xl border transition-all cursor-pointer shadow-sm flex items-center gap-2 group ${
@@ -838,7 +841,7 @@ export default function Header({ onMenuClick, onOpenShortcuts }: HeaderProps) {
                         title={isMongoLocalEnabled ? `Hybrid DB: ${isMongoOnline ? 'Connected' : 'Searching...'}` : "Configure Data Mode"}
                     >
                         <div className="relative">
-                            {isLocalFirst ? <Database size={20} className={(!isMongoLocalEnabled && isLocalServerOnline) ? 'animate-pulse' : ''} /> : <Cloud size={20} />}
+                            {isLocalFirst ? <Database size={20} className={(!isMongoLocalEnabled && isServerOnline) ? 'animate-pulse' : ''} /> : <Cloud size={20} />}
                             {isMongoLocalEnabled && (
                                 <div className={`absolute -top-1 -right-1 size-2.5 rounded-full border-2 border-dark ${isMongoOnline ? 'bg-green-500' : 'bg-orange-500 animate-ping'}`}></div>
                             )}
@@ -903,6 +906,19 @@ export default function Header({ onMenuClick, onOpenShortcuts }: HeaderProps) {
                                     >
                                         {theme === 'light' ? <Moon size={18} /> : <Sun size={18} />}
                                         <span>{theme === 'light' ? 'Dark Mode' : 'Light Mode'}</span>
+                                    </button>
+
+                                    <button
+                                        onClick={() => { setIsIpConfigOpen(true); setIsMoreMenuOpen(false); }}
+                                        className={`w-full flex items-center justify-between p-3 rounded-2xl transition-all text-xs font-black uppercase tracking-widest ${
+                                            isServerOnline ? 'bg-green-500/10 text-green-500' : 'bg-red-500/10 text-red-500'
+                                        }`}
+                                    >
+                                        <div className="flex items-center gap-3">
+                                            <Zap size={18} className={!isServerOnline ? 'animate-pulse' : ''} />
+                                            <span>TechDine Server</span>
+                                        </div>
+                                        <div className={`size-2 rounded-full ${isServerOnline ? 'bg-green-500' : 'bg-red-500 animate-pulse'}`}></div>
                                     </button>
 
                                     <button
@@ -1315,6 +1331,7 @@ export default function Header({ onMenuClick, onOpenShortcuts }: HeaderProps) {
                     )}
                 </div>
             </div>
+            </div>
 
             <ConfirmationModal
                 isOpen={isLogoutModalOpen}
@@ -1338,7 +1355,7 @@ export default function Header({ onMenuClick, onOpenShortcuts }: HeaderProps) {
                         <LocalServerConfigModal
                             isOpen={isIpConfigOpen}
                             onClose={() => setIsIpConfigOpen(false)}
-                            isLocalServerOnline={isLocalServerOnline}
+                            isLocalServerOnline={isServerOnline}
                             isMongoOnline={isMongoOnline}
                             isLocalServerEnabled={isLocalServerEnabled}
                             setLocalServerEnabled={setLocalServerEnabled}

@@ -7,8 +7,7 @@ import {
     setDoc,
     deleteDoc,
     query,
-    orderBy,
-    where
+    orderBy
 } from 'firebase/firestore';
 import { Plus, Edit2, Trash2, Clock } from 'lucide-react';
 import type { Shift } from './types';
