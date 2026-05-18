@@ -70,6 +70,9 @@ interface ConfigContextType {
             customer?: boolean;
         };
         deliveryPartners?: string[];
+        vipThresholdSpend?: number;
+        vipThresholdOrders?: number;
+        dispatchSettings?: any;
     } | null;
     receiptSettings: any;
     securityConfig: any;
@@ -123,46 +126,89 @@ export function ConfigProvider({ children }: { children: React.ReactNode }) {
     const [loading, setLoading] = useState(true);
 
     useEffect(() => {
-        // Listen to global app features config
-        const unsubConfig = onSnapshot(doc(db, 'settings', 'config'), (doc) => {
-            if (doc.exists()) {
-                const data = doc.data();
-                if (data.features) setFeatures({ ...DEFAULT_FEATURES, ...data.features });
-                if (data.branding) setBranding(prev => ({ ...prev, ...data.branding }));
-            }
-        });
-
-        // Listen to restaurant specific settings
+        let unsubConfig: (() => void) | null = null;
+        let unsubSettings: (() => void) | null = null;
         let unsubBranch: (() => void) | null = null;
-        
-        const unsubSettings = onSnapshot(doc(db, 'settings', 'restaurant'), (docSnap) => {
-            if (docSnap.exists()) {
-                const globalData = docSnap.data();
-                
-                // If we have an active branch, we need to merge its overrides
-                if (activeBranchId && activeBranchId !== 'all') {
-                    // Start listening to the branch document if not already
-                    if (unsubBranch) unsubBranch();
-                    
-                    unsubBranch = onSnapshot(doc(db, 'branches', activeBranchId), (branchSnap) => {
-                        if (branchSnap.exists()) {
-                            const branchData = branchSnap.data();
-                            // Merge: branch data overrides global data
-                            setSettings({
-                                ...globalData,
-                                ...branchData,
-                                // Special case: preserve some global fields if branch doesn't have them
-                                businessDate: branchData.businessDate || globalData.businessDate
-                            });
-                        } else {
-                            setSettings(globalData);
-                        }
-                    });
-                } else {
-                    setSettings(globalData);
+
+        const triggerConfigLegacyFallback = () => {
+            unsubConfig = onSnapshot(doc(db, 'settings', 'config'), (docSnap) => {
+                if (docSnap.exists()) {
+                    const data = docSnap.data();
+                    if (data.features) setFeatures({ ...DEFAULT_FEATURES, ...data.features });
+                    if (data.branding) setBranding(prev => ({ ...prev, ...data.branding }));
                 }
+            });
+        };
+
+        if (businessId) {
+            const configQuery = query(
+                collection(db, 'clientConfigs'),
+                where('businessId', '==', businessId),
+                limit(1)
+            );
+            unsubConfig = onSnapshot(configQuery, (snapshot) => {
+                if (!snapshot.empty) {
+                    const data = snapshot.docs[0].data();
+                    if (data.features) setFeatures({ ...DEFAULT_FEATURES, ...data.features });
+                    if (data.branding) setBranding(prev => ({ ...prev, ...data.branding }));
+                } else {
+                    triggerConfigLegacyFallback();
+                }
+            }, (error) => {
+                console.error("clientConfigs listener error, falling back to legacy:", error);
+                triggerConfigLegacyFallback();
+            });
+        } else {
+            triggerConfigLegacyFallback();
+        }
+
+        const mergeBranchOverrides = (globalData: any) => {
+            if (activeBranchId && activeBranchId !== 'all') {
+                if (unsubBranch) unsubBranch();
+                unsubBranch = onSnapshot(doc(db, 'branches', activeBranchId), (branchSnap) => {
+                    if (branchSnap.exists()) {
+                        const branchData = branchSnap.data();
+                        setSettings({
+                            ...globalData,
+                            ...branchData,
+                            businessDate: branchData.businessDate || globalData.businessDate
+                        });
+                    } else {
+                        setSettings(globalData);
+                    }
+                });
+            } else {
+                setSettings(globalData);
             }
-        });
+        };
+
+        const triggerRestaurantLegacyFallback = () => {
+            unsubSettings = onSnapshot(doc(db, 'settings', 'restaurant'), (docSnap) => {
+                if (docSnap.exists()) {
+                    mergeBranchOverrides(docSnap.data());
+                }
+            });
+        };
+
+        if (businessId) {
+            const settingsQuery = query(
+                collection(db, 'restaurantSettings'),
+                where('businessId', '==', businessId),
+                limit(1)
+            );
+            unsubSettings = onSnapshot(settingsQuery, (snapshot) => {
+                if (!snapshot.empty) {
+                    mergeBranchOverrides(snapshot.docs[0].data());
+                } else {
+                    triggerRestaurantLegacyFallback();
+                }
+            }, (error) => {
+                console.error("restaurantSettings listener error, falling back to legacy:", error);
+                triggerRestaurantLegacyFallback();
+            });
+        } else {
+            triggerRestaurantLegacyFallback();
+        }
 
         // --- Receipt Settings Listener (new collection: receiptSettings, filtered by businessId) ---
         let unsubReceipt: (() => void) | null = null;
@@ -254,8 +300,8 @@ export function ConfigProvider({ children }: { children: React.ReactNode }) {
 
         return () => {
             if (safetyTimeout) clearTimeout(safetyTimeout);
-            unsubConfig();
-            unsubSettings();
+            if (unsubConfig) unsubConfig();
+            if (unsubSettings) unsubSettings();
             if (unsubReceipt) unsubReceipt();
             if (unsubSecurity) unsubSecurity();
             if (unsubBranch) unsubBranch();

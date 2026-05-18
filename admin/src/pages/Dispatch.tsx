@@ -6,7 +6,6 @@ import {
     updateDoc,
     serverTimestamp,
     arrayUnion,
-    getDoc,
     increment
 } from 'firebase/firestore';
 import { useAuth } from '../context/AuthContext';
@@ -37,7 +36,6 @@ export default function Dispatch() {
     const storeLoading = useOrderStore(state => state.loading);
     const [soundEnabled, setSoundEnabled] = useState(() => localStorage.getItem('dispatch_sound_enabled') !== 'false');
     const [isOnline, setIsOnline] = useState(navigator.onLine);
-    const [dispatchSettings, setDispatchSettings] = useState<any>(null);
     const {
         staffMembers: riders,
         sync: syncStaff,
@@ -49,16 +47,7 @@ export default function Dispatch() {
     const [showHeader, setShowHeader] = useState(() => localStorage.getItem('dispatch_header_visible') !== 'false');
     const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('asc');
 
-    // 1. Fetch Dispatch Settings
-    useEffect(() => {
-        const fetchDispatchSettings = async () => {
-            try {
-                const docSnap = await getDoc(doc(db, 'settings', 'restaurant'));
-                if (docSnap.exists()) setDispatchSettings(docSnap.data().dispatchSettings);
-            } catch (err) { console.error("Error fetching settings:", err); }
-        };
-        fetchDispatchSettings();
-    }, []);
+    const dispatchSettings = settings?.dispatchSettings;
 
     useEffect(() => {
         const handleOnline = () => setIsOnline(true);

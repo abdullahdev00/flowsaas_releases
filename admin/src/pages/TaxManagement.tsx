@@ -1,11 +1,13 @@
 import { useState, useEffect } from 'react';
 import { db } from '../firebase';
-import { doc, getDoc, setDoc, serverTimestamp, collection, getDocs } from 'firebase/firestore';
+import { doc, getDoc, setDoc, serverTimestamp, collection, getDocs, query, where, limit } from 'firebase/firestore';
 import { Save, ShieldCheck, Info, AlertCircle, CheckCircle2, ChevronRight, Store, Percent, CheckSquare } from 'lucide-react';
 import { useConfig } from '../context/ConfigContext';
 import TaxComplianceSettings, { type TaxConfig } from '../components/settings/TaxComplianceSettings';
 import type { Branch } from '../types/branch';
 import { useNotificationStore } from '../store/useNotificationStore';
+import { useAuth } from '../context/AuthContext';
+
 const INITIAL_TAX_CONFIG: TaxConfig = {
     authority: 'NONE',
     posId: '',
@@ -24,6 +26,7 @@ const INITIAL_TAX_CONFIG: TaxConfig = {
 
 export default function TaxManagement() {
     const { features: globalFeatures } = useConfig();
+    const { businessId, isFirebaseLegacy } = useAuth();
     const [features, setFeatures] = useState(globalFeatures);
     const [config, setConfig] = useState<TaxConfig>(INITIAL_TAX_CONFIG);
     const [branches, setBranches] = useState<Branch[]>([]);
@@ -35,22 +38,58 @@ export default function TaxManagement() {
         setFeatures(globalFeatures);
     }, [globalFeatures]);
 
+    const getTenantOrLegacyRef = async (collectionName: string, legacyPath: [string, string]) => {
+        if (businessId && !isFirebaseLegacy) {
+            const q = query(
+                collection(db, collectionName),
+                where('businessId', '==', businessId),
+                limit(1)
+            );
+            const snap = await getDocs(q);
+            if (!snap.empty) {
+                return doc(db, collectionName, snap.docs[0].id);
+            } else {
+                const newRef = doc(collection(db, collectionName));
+                await setDoc(newRef, { businessId });
+                return newRef;
+            }
+        }
+        return doc(db, legacyPath[0], legacyPath[1]);
+    };
+
     useEffect(() => {
         const fetchInitialData = async () => {
             try {
-                // Fetch config
-                const docRef = doc(db, 'settings', 'restaurant');
-                const docSnap = await getDoc(docRef);
+                // Fetch config based on multi-tenant or legacy settings
+                let taxConfigData = null;
+                if (businessId && !isFirebaseLegacy) {
+                    const q = query(
+                        collection(db, 'restaurantSettings'),
+                        where('businessId', '==', businessId),
+                        limit(1)
+                    );
+                    const snap = await getDocs(q);
+                    if (!snap.empty) {
+                        taxConfigData = snap.docs[0].data().taxConfig;
+                    }
+                }
+                
+                if (!taxConfigData) {
+                    const docSnap = await getDoc(doc(db, 'settings', 'restaurant'));
+                    if (docSnap.exists()) {
+                        taxConfigData = docSnap.data().taxConfig;
+                    }
+                }
                 
                 // Fetch branches
                 const bSnap = await getDocs(collection(db, 'branches'));
                 const branchesList = bSnap.docs.map(d => ({ id: d.id, ...d.data() } as Branch));
                 setBranches(branchesList);
 
-                if (docSnap.exists() && docSnap.data().taxConfig) {
+                if (taxConfigData) {
                     setConfig({
                         ...INITIAL_TAX_CONFIG,
-                        ...docSnap.data().taxConfig
+                        ...taxConfigData
                     });
                 }
             } catch (err: any) {
@@ -64,21 +103,21 @@ export default function TaxManagement() {
             }
         };
         fetchInitialData();
-    }, []);
+    }, [businessId, isFirebaseLegacy]);
 
     const handleSave = async () => {
         setSaving(true);
         setMessage({ text: '', type: '' });
         try {
             // 1. Save Tax Config to restaurant settings
-            const restaurantRef = doc(db, 'settings', 'restaurant');
+            const restaurantRef = await getTenantOrLegacyRef('restaurantSettings', ['settings', 'restaurant']);
             await setDoc(restaurantRef, {
                 taxConfig: config,
                 updatedAt: serverTimestamp()
             }, { merge: true });
 
             // 2. Save Feature Toggle to config
-            const configRef = doc(db, 'settings', 'config');
+            const configRef = await getTenantOrLegacyRef('clientConfigs', ['settings', 'config']);
             await setDoc(configRef, {
                 features: {
                     ...features,

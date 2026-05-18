@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
-import { doc, onSnapshot } from 'firebase/firestore';
+import { doc, onSnapshot, collection, query, where, limit } from 'firebase/firestore';
 import { db } from '../lib/firebase';
 
 interface Features {
@@ -58,20 +58,39 @@ export function ConfigProvider({ children }: { children: React.ReactNode }) {
     const [loading, setLoading] = useState(true);
 
     useEffect(() => {
-        // Listen to global app features config in Firestore
-        // Path: settings/config
-        const unsub = onSnapshot(doc(db, 'settings', 'config'), (doc) => {
-            if (doc.exists()) {
-                const data = doc.data();
-                if (data.features) setFeatures({ ...DEFAULT_FEATURES, ...data.features });
-                if (data.branding) setBranding(prev => ({ ...prev, ...data.branding }));
-            }
-            setLoading(false);
-        }, () => {
-            setLoading(false);
-        });
+        const businessId = import.meta.env.VITE_BUSINESS_ID;
+        let unsub: (() => void) | null = null;
 
-        return () => unsub();
+        if (businessId) {
+            const q = query(collection(db, 'clientConfigs'), where('businessId', '==', businessId), limit(1));
+            unsub = onSnapshot(q, async (snapshot) => {
+                if (!snapshot.empty) {
+                    const data = snapshot.docs[0].data();
+                    if (data.features) setFeatures({ ...DEFAULT_FEATURES, ...data.features });
+                    if (data.branding) setBranding(prev => ({ ...prev, ...data.branding }));
+                    setLoading(false);
+                } else {
+                    fallbackToLegacy();
+                }
+            }, () => fallbackToLegacy());
+        } else {
+            fallbackToLegacy();
+        }
+
+        function fallbackToLegacy() {
+            unsub = onSnapshot(doc(db, 'settings', 'config'), (docSnap) => {
+                if (docSnap.exists()) {
+                    const data = docSnap.data();
+                    if (data.features) setFeatures({ ...DEFAULT_FEATURES, ...data.features });
+                    if (data.branding) setBranding(prev => ({ ...prev, ...data.branding }));
+                }
+                setLoading(false);
+            }, () => setLoading(false));
+        }
+
+        return () => {
+            if (unsub) unsub();
+        };
     }, []);
 
     return (

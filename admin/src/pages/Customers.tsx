@@ -1,5 +1,5 @@
 import { useState, useEffect, useMemo } from 'react';
-import { doc, collection, query, where, orderBy, getDocs, onSnapshot, getDoc, deleteDoc, limit, startAfter } from 'firebase/firestore';
+import { doc, collection, query, where, orderBy, getDocs, onSnapshot, deleteDoc, limit, startAfter } from 'firebase/firestore';
 import ConfirmationModal from '../components/ui/ConfirmationModal';
 import { db } from '../firebase';
 import { useSearch } from '../context/SearchContext';
@@ -31,7 +31,6 @@ export default function Customers() {
     const [activeTab, setActiveTab] = useState('All');
     const [selectedCustomer, setSelectedCustomer] = useState<any>(null);
     const [editingCustomer, setEditingCustomer] = useState<any>(null);
-    const [restaurantSettings, setRestaurantSettings] = useState<any>(null);
     const [confirmDelete, setConfirmDelete] = useState<{ isOpen: boolean; id: string; name: string }>({ isOpen: false, id: '', name: '' });
     const [confirmLoadAll, setConfirmLoadAll] = useState(false);
     const [settlingCustomer, setSettlingCustomer] = useState<any>(null);
@@ -127,19 +126,7 @@ export default function Customers() {
             localStorage.setItem(ORDERS_CACHE_KEY, JSON.stringify(orderData));
         });
 
-        const fetchSettings = async () => {
-            try {
-                const settingsSnap = await getDoc(doc(db, 'settings', 'restaurant'));
-                if (settingsSnap.exists()) {
-                    setRestaurantSettings(settingsSnap.data());
-                }
-            } catch (err) {
-                console.error("Error fetching settings:", err);
-            }
-        };
-
         fetchInitialUsers();
-        fetchSettings();
 
         return () => {
             unsubscribeOrders();
@@ -348,9 +335,9 @@ export default function Customers() {
                 statusType = 'blocked';
             } else if (
                 user.isVipManual === true ||
-                (restaurantSettings && (
-                    totalSpent >= (restaurantSettings.vipThresholdSpend || 5000) ||
-                    totalOrders >= (restaurantSettings.vipThresholdOrders || 10)
+                (configSettings && (
+                    totalSpent >= (configSettings.vipThresholdSpend || 5000) ||
+                    totalOrders >= (configSettings.vipThresholdOrders || 10)
                 ))
             ) {
                 status = 'VIP Member';
@@ -376,7 +363,7 @@ export default function Customers() {
                 statusType
             };
         });
-    }, [users, orders, restaurantSettings]);
+    }, [users, orders, configSettings]);
 
     const filteredCustomers = useMemo(() => {
         return customerData.filter(customer => {

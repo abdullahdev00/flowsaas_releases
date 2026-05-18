@@ -7,7 +7,9 @@ import {
     onSnapshot,
     orderBy,
     doc,
-    type Unsubscribe
+    type Unsubscribe,
+    where,
+    limit
 } from 'firebase/firestore';
 import { useNotificationStore } from './useNotificationStore';
 import { useLocalServerStore } from './useLocalServerStore';
@@ -337,12 +339,35 @@ export const useMenuStore = create<MenuState>((set, get) => ({
         }));
 
         // Restaurant Settings
-        unsubs.push(onSnapshot(doc(db, 'settings', 'restaurant'), (snap) => {
-            if (snap.exists()) {
-                monitor.log('menu-store', snap.metadata.fromCache ? 'cache_hit' : 'read', 1, 'settings/restaurant');
-                set({ restaurantSettings: snap.data() });
-            }
-        }));
+        if (!isFirebaseLegacy && businessId) {
+            const settingsQuery = query(
+                collection(db, 'restaurantSettings'),
+                where('businessId', '==', businessId),
+                limit(1)
+            );
+            unsubs.push(onSnapshot(settingsQuery, async (snapshot) => {
+                if (!snapshot.empty) {
+                    monitor.log('menu-store', snapshot.metadata.fromCache ? 'cache_hit' : 'read', 1, 'restaurantSettings');
+                    set({ restaurantSettings: snapshot.docs[0].data() });
+                } else {
+                    // Legacy fallback
+                    try {
+                        const { getDoc } = await import('firebase/firestore');
+                        const legacySnap = await getDoc(doc(db, 'settings', 'restaurant'));
+                        if (legacySnap.exists()) {
+                            set({ restaurantSettings: legacySnap.data() });
+                        }
+                    } catch (_e) {}
+                }
+            }));
+        } else {
+            unsubs.push(onSnapshot(doc(db, 'settings', 'restaurant'), (snap) => {
+                if (snap.exists()) {
+                    monitor.log('menu-store', snap.metadata.fromCache ? 'cache_hit' : 'read', 1, 'settings/restaurant');
+                    set({ restaurantSettings: snap.data() });
+                }
+            }));
+        }
 
         // Branches Listener
         unsubs.push(onSnapshot(query(collection(db, 'branches'), orderBy('name', 'asc')), (snap) => {

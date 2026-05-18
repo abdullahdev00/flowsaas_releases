@@ -89,10 +89,28 @@ export const useSettingsStore = create<SettingsStore>()(
                 set({ isLoading: true, error: null });
 
                 try {
-                    const docSnap = await getDoc(doc(db, 'settings', 'restaurant'));
-                    if (docSnap.exists()) {
+                    const businessId = import.meta.env.VITE_BUSINESS_ID;
+                    let dataToSet: any = null;
+
+                    if (businessId) {
+                        const q = query(collection(db, 'restaurantSettings'), where('businessId', '==', businessId), limit(1));
+                        const snap = await getDocs(q);
+                        if (!snap.empty) {
+                            dataToSet = snap.docs[0].data();
+                        }
+                    }
+
+                    if (!dataToSet) {
+                        // Fallback to legacy document
+                        const docSnap = await getDoc(doc(db, 'settings', 'restaurant'));
+                        if (docSnap.exists()) {
+                            dataToSet = docSnap.data();
+                        }
+                    }
+
+                    if (dataToSet) {
                         set({
-                            settings: docSnap.data() as Settings,
+                            settings: dataToSet as Settings,
                             lastFetched: now,
                             isLoading: false
                         });

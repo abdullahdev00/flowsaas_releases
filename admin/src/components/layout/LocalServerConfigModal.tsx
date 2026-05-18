@@ -2,9 +2,8 @@ import { useState, useEffect, useRef } from 'react';
 import { Database, X, Zap, Cloud, Monitor, Wifi, RefreshCcw, CloudDownload, DatabaseBackup, Check, Package, ShoppingCart, Tag, Layers, UtensilsCrossed, Table2, Users, CalendarCheck, Wallet, ArrowLeftRight, Clock, Receipt, FileText, BarChart3, QrCode, ScanLine, Printer } from 'lucide-react';
 import { QRCodeCanvas } from 'qrcode.react';
 import { Html5Qrcode } from 'html5-qrcode';
-import { collection, getDocs, query, where, orderBy, limit, doc, setDoc, serverTimestamp } from 'firebase/firestore';
+import { collection, getDocs, query, where, orderBy, limit,doc } from 'firebase/firestore';
 import { db } from '../../firebase';
-import { encryptString } from '../../utils/encryption';
 import { useNotificationStore } from '../../store/useNotificationStore';
 import { useLocalServerStore } from '../../store/useLocalServerStore';
 
@@ -791,7 +790,7 @@ export default function LocalServerConfigModal({
                     {isElectron && (window as any).electronAPI?.isMainHost() && tempIp === 'localhost' && storeDetectedIps.length > 0 && (
                         <div className="pt-2 border-t border-border-subtle space-y-3">
                             <div className="px-2">
-                                <span className="text-[9px] font-black text-text-muted uppercase tracking-widest">Host IP Discovery</span>
+                                <span className="text-[9px] font-black text-text-muted uppercase tracking-widest">Local Server IP (Local Only)</span>
                             </div>
                             <div className="grid grid-cols-1 gap-2 max-h-[100px] overflow-y-auto no-scrollbar pr-1">
                                 {storeDetectedIps.map((iface: { name: string, address: string }, idx: number) => (
@@ -801,20 +800,12 @@ export default function LocalServerConfigModal({
                                         onClick={async () => {
                                             try {
                                                 setIsSyncingIp(true);
-                                                const encryptedIp = encryptString(iface.address);
-                                                const allEncryptedIps = storeDetectedIps.map((i: any) => encryptString(i.address));
-                                                await setDoc(doc(db, 'settings', 'ip'), {
-                                                    mainIp: encryptedIp,
-                                                    allIps: allEncryptedIps,
-                                                    updatedAt: serverTimestamp(),
-                                                    hostName: 'main-pos',
-                                                    status: 'online'
-                                                }, { merge: true });
+                                                // Secure Local-Only configuration (never broadcasted to Firebase Settings/IP)
                                                 setBroadcastedIp(iface.address);
                                                 setLastBroadcastTime(new Date().toLocaleTimeString());
-                                                addNotification({ title: 'Bridge Active', message: `Syncing IP: ${iface.address}`, type: 'success' });
+                                                addNotification({ title: 'Local Bridge Active', message: `Local IP set to ${iface.address} (Not shared on cloud)`, type: 'success' });
                                             } catch (err) {
-                                                console.error("Broadcast fail:", err);
+                                                console.error("Local IP setup fail:", err);
                                             } finally {
                                                 setIsSyncingIp(false);
                                             }

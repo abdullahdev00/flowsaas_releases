@@ -417,6 +417,25 @@ export default function Settings() {
     const [isResetting, setIsResetting] = useState(false);
     const [maintenancePin, setMaintenancePin] = useState('');
 
+    const getTenantOrLegacyRef = async (collectionName: string, legacyPath: [string, string]) => {
+        if (businessId) {
+            const q = query(
+                collection(db, collectionName),
+                where('businessId', '==', businessId),
+                limit(1)
+            );
+            const snap = await getDocs(q);
+            if (!snap.empty) {
+                return doc(db, collectionName, snap.docs[0].id);
+            } else {
+                const newRef = doc(collection(db, collectionName));
+                await setDoc(newRef, { businessId });
+                return newRef;
+            }
+        }
+        return doc(db, legacyPath[0], legacyPath[1]);
+    };
+
     const handleCloudToLocalManualSync = async (days: number = 1) => {
         if (!isServerOnline || !localServerIp || !activeBranchId || activeBranchId === 'all') {
             setMessage('Server is offline or no branch selected.');
@@ -481,11 +500,28 @@ export default function Settings() {
     useEffect(() => {
         const fetchSettings = async () => {
             try {
-                const docRef = doc(db, 'settings', 'restaurant');
-                const docSnap = await getDoc(docRef);
-                if (docSnap.exists()) {
-                    let fetchedData = docSnap.data() as RestaurantSettings;
-                    
+                let fetchedData: RestaurantSettings | null = null;
+                if (businessId) {
+                    const q = query(
+                        collection(db, 'restaurantSettings'),
+                        where('businessId', '==', businessId),
+                        limit(1)
+                    );
+                    const snap = await getDocs(q);
+                    if (!snap.empty) {
+                        fetchedData = snap.docs[0].data() as RestaurantSettings;
+                    }
+                }
+                
+                if (!fetchedData) {
+                    const docRef = doc(db, 'settings', 'restaurant');
+                    const docSnap = await getDoc(docRef);
+                    if (docSnap.exists()) {
+                        fetchedData = docSnap.data() as RestaurantSettings;
+                    }
+                }
+
+                if (fetchedData) {
                     // If we have an active branch, merge its specific settings
                     if (activeBranchId && activeBranchId !== 'all') {
                         const branchRef = doc(db, 'branches', activeBranchId);
@@ -540,10 +576,29 @@ export default function Settings() {
 
         const fetchBranding = async () => {
             try {
-                const docRef = doc(db, 'settings', 'config');
-                const docSnap = await getDoc(docRef);
-                if (docSnap.exists() && docSnap.data().branding) {
-                    setBranding(docSnap.data().branding);
+                let brandingData = null;
+                if (businessId) {
+                    const q = query(
+                        collection(db, 'clientConfigs'),
+                        where('businessId', '==', businessId),
+                        limit(1)
+                    );
+                    const snap = await getDocs(q);
+                    if (!snap.empty) {
+                        brandingData = snap.docs[0].data().branding;
+                    }
+                }
+                
+                if (!brandingData) {
+                    const docRef = doc(db, 'settings', 'config');
+                    const docSnap = await getDoc(docRef);
+                    if (docSnap.exists() && docSnap.data().branding) {
+                        brandingData = docSnap.data().branding;
+                    }
+                }
+                
+                if (brandingData) {
+                    setBranding(brandingData);
                 }
             } catch (err) {
                 useNotificationStore.getState().addNotification({ title: 'Error', message: 'Error fetching branding.', type: 'error' });
@@ -695,7 +750,8 @@ export default function Settings() {
             };
 
             // 1. Save Global Settings
-            await setDoc(doc(db, 'settings', 'restaurant'), settingsToSave);
+            const restaurantRef = await getTenantOrLegacyRef('restaurantSettings', ['settings', 'restaurant']);
+            await setDoc(restaurantRef, settingsToSave, { merge: true });
 
             // 2. If a specific branch is selected, save branch-specific overrides
             if (activeBranchId && activeBranchId !== 'all' && selectedBranch) {
@@ -767,7 +823,8 @@ export default function Settings() {
             }
 
             // Save Branding to config - Preserve logoUrl while updating color & name
-            await setDoc(doc(db, 'settings', 'config'), {
+            const configRef = await getTenantOrLegacyRef('clientConfigs', ['settings', 'config']);
+            await setDoc(configRef, {
                 branding: {
                     ...globalBranding,
                     ...branding,
@@ -833,7 +890,8 @@ export default function Settings() {
 
             try {
                 setSaving(true);
-                await setDoc(doc(db, 'settings', 'restaurant'), {
+                const restaurantRef = await getTenantOrLegacyRef('restaurantSettings', ['settings', 'restaurant']);
+                await setDoc(restaurantRef, {
                     ...newSettings,
                     updatedAt: serverTimestamp()
                 });
@@ -910,7 +968,8 @@ export default function Settings() {
             // 3. Save to Firestore
             if (isAllBranches) {
                 // Update Global
-                await setDoc(doc(db, 'settings', 'restaurant'), {
+                const restaurantRef = await getTenantOrLegacyRef('restaurantSettings', ['settings', 'restaurant']);
+                await setDoc(restaurantRef, {
                     businessDate: targetNextDate,
                     updatedAt: serverTimestamp()
                 }, { merge: true });
@@ -935,7 +994,8 @@ export default function Settings() {
                 // Update local branches list
                 setBranches(prev => prev.map(b => b.id === activeBranchId ? { ...b, businessDate: targetNextDate } : b));
             } else {
-                await setDoc(doc(db, 'settings', 'restaurant'), {
+                const restaurantRef = await getTenantOrLegacyRef('restaurantSettings', ['settings', 'restaurant']);
+                await setDoc(restaurantRef, {
                     businessDate: targetNextDate,
                     updatedAt: serverTimestamp()
                 }, { merge: true });

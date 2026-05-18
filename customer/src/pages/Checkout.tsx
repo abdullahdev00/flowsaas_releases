@@ -271,10 +271,11 @@ export default function Checkout() {
                     (async () => {
                         try {
                             const branchId = selectedBranch?.id || pendingBranchId;
-                            const counterPath = branchId && branchId !== 'all' 
-                                ? ['branch_counters', branchId] 
-                                : ['settings', 'counters'];
+                            if (!branchId || branchId === 'all') {
+                                throw new Error("INVALID_BRANCH");
+                            }
                             
+                            const counterPath = ['branch_counters', branchId];
                             const counterRef = doc(db, counterPath[0], counterPath[1]);
                             
                             return await runTransaction(db, async (transaction) => {
@@ -292,8 +293,11 @@ export default function Checkout() {
                                 }, { merge: true });
                                 return { orderNum: num.toString().padStart(3, '0'), sessionStartDate: resetTs };
                             });
-                        } catch (err) {
+                        } catch (err: any) {
                             console.error("Order number generation failed:", err);
+                            if (err.message === "INVALID_BRANCH") {
+                                throw err;
+                            }
                             throw new Error("ORDER_NUMBER_FAILED");
                         }
                     })()
@@ -467,6 +471,8 @@ export default function Checkout() {
                 await auth.signOut();
                 setAlertModal({ isOpen: true, title: 'Security Protocol', message: "Your account has been suspended.", type: 'danger' });
                 setTimeout(() => window.location.href = '/', 2000);
+            } else if (error.message === "INVALID_BRANCH") {
+                setAlertModal({ isOpen: true, title: 'Select Branch', message: "Please select a valid branch to place your order.", type: 'warning' });
             } else if (error.message === "ORDER_NUMBER_FAILED") {
                 setAlertModal({ isOpen: true, title: 'Connection Error', message: "Internet connection is slow. Could not generate order number. Please try again.", type: 'danger' });
             } else {
