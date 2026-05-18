@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
-import { doc, getDoc, collection, query, where, getDocs, limit } from 'firebase/firestore';
+import { collection, query, where, getDocs, limit } from 'firebase/firestore';
 import { db } from '../lib/firebase';
 
 export interface OperatingHours {
@@ -101,10 +101,11 @@ export const useSettingsStore = create<SettingsStore>()(
                     }
 
                     if (!dataToSet) {
-                        // Fallback to legacy document
-                        const docSnap = await getDoc(doc(db, 'settings', 'restaurant'));
-                        if (docSnap.exists()) {
-                            dataToSet = docSnap.data();
+                        // Modern fallback: try to load the first available restaurant settings
+                        const qFallback = query(collection(db, 'restaurantSettings'), limit(1));
+                        const snapFallback = await getDocs(qFallback);
+                        if (!snapFallback.empty) {
+                            dataToSet = snapFallback.docs[0].data();
                         }
                     }
 

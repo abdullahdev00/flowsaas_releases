@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
-import { doc, onSnapshot, collection, query, where, limit } from 'firebase/firestore';
+import { onSnapshot, collection, query, where, limit } from 'firebase/firestore';
 import { db } from '../lib/firebase';
 
 interface Features {
@@ -46,7 +46,7 @@ export function ConfigProvider({ children }: { children: React.ReactNode }) {
     const [branding, setBranding] = useState({
         primaryColor: '#D4AF37',
         logoUrl: '',
-        restaurantName: 'Hafiz Sons',
+        restaurantName: '',
         socials: {
             facebook: '',
             instagram: '',
@@ -61,32 +61,22 @@ export function ConfigProvider({ children }: { children: React.ReactNode }) {
         const businessId = import.meta.env.VITE_BUSINESS_ID;
         let unsub: (() => void) | null = null;
 
-        if (businessId) {
-            const q = query(collection(db, 'clientConfigs'), where('businessId', '==', businessId), limit(1));
-            unsub = onSnapshot(q, async (snapshot) => {
-                if (!snapshot.empty) {
-                    const data = snapshot.docs[0].data();
-                    if (data.features) setFeatures({ ...DEFAULT_FEATURES, ...data.features });
-                    if (data.branding) setBranding(prev => ({ ...prev, ...data.branding }));
-                    setLoading(false);
-                } else {
-                    fallbackToLegacy();
-                }
-            }, () => fallbackToLegacy());
-        } else {
-            fallbackToLegacy();
-        }
+        // Modern unified query: if businessId is specified, query by businessId; otherwise fall back to first document
+        const configQuery = businessId
+            ? query(collection(db, 'clientConfigs'), where('businessId', '==', businessId), limit(1))
+            : query(collection(db, 'clientConfigs'), limit(1));
 
-        function fallbackToLegacy() {
-            unsub = onSnapshot(doc(db, 'settings', 'config'), (docSnap) => {
-                if (docSnap.exists()) {
-                    const data = docSnap.data();
-                    if (data.features) setFeatures({ ...DEFAULT_FEATURES, ...data.features });
-                    if (data.branding) setBranding(prev => ({ ...prev, ...data.branding }));
-                }
-                setLoading(false);
-            }, () => setLoading(false));
-        }
+        unsub = onSnapshot(configQuery, (snapshot) => {
+            if (!snapshot.empty) {
+                const data = snapshot.docs[0].data();
+                if (data.features) setFeatures({ ...DEFAULT_FEATURES, ...data.features });
+                if (data.branding) setBranding(prev => ({ ...prev, ...data.branding }));
+            }
+            setLoading(false);
+        }, (error) => {
+            console.error("Error syncing client config:", error);
+            setLoading(false);
+        });
 
         return () => {
             if (unsub) unsub();
