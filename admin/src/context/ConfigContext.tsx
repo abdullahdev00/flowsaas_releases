@@ -131,9 +131,11 @@ export function ConfigProvider({ children }: { children: React.ReactNode }) {
         let unsubBranch: (() => void) | null = null;
 
         const triggerConfigLegacyFallback = () => {
-            unsubConfig = onSnapshot(doc(db, 'settings', 'config'), (docSnap) => {
-                if (docSnap.exists()) {
-                    const data = docSnap.data();
+            // Modern fallback: read first available document in clientConfigs
+            const configQueryFallback = query(collection(db, 'clientConfigs'), limit(1));
+            unsubConfig = onSnapshot(configQueryFallback, (snapshot) => {
+                if (!snapshot.empty) {
+                    const data = snapshot.docs[0].data();
                     if (data.features) setFeatures({ ...DEFAULT_FEATURES, ...data.features });
                     if (data.branding) setBranding(prev => ({ ...prev, ...data.branding }));
                 }
@@ -155,7 +157,7 @@ export function ConfigProvider({ children }: { children: React.ReactNode }) {
                     triggerConfigLegacyFallback();
                 }
             }, (error) => {
-                console.error("clientConfigs listener error, falling back to legacy:", error);
+                console.error("clientConfigs listener error, falling back to modern default:", error);
                 triggerConfigLegacyFallback();
             });
         } else {
@@ -183,9 +185,11 @@ export function ConfigProvider({ children }: { children: React.ReactNode }) {
         };
 
         const triggerRestaurantLegacyFallback = () => {
-            unsubSettings = onSnapshot(doc(db, 'settings', 'restaurant'), (docSnap) => {
-                if (docSnap.exists()) {
-                    mergeBranchOverrides(docSnap.data());
+            // Modern fallback: read first available document in restaurantSettings
+            const settingsQueryFallback = query(collection(db, 'restaurantSettings'), limit(1));
+            unsubSettings = onSnapshot(settingsQueryFallback, (snapshot) => {
+                if (!snapshot.empty) {
+                    mergeBranchOverrides(snapshot.docs[0].data());
                 }
             });
         };
@@ -203,7 +207,7 @@ export function ConfigProvider({ children }: { children: React.ReactNode }) {
                     triggerRestaurantLegacyFallback();
                 }
             }, (error) => {
-                console.error("restaurantSettings listener error, falling back to legacy:", error);
+                console.error("restaurantSettings listener error, falling back to modern default:", error);
                 triggerRestaurantLegacyFallback();
             });
         } else {
