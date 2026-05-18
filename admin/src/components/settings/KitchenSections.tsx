@@ -12,6 +12,8 @@ import {
     orderBy,
     serverTimestamp
 } from 'firebase/firestore';
+import axios from 'axios';
+import { useLocalServerStore } from '../../store/useLocalServerStore';
 import { Plus, Trash2, Edit2, Layout, CheckCircle2, Circle, X } from 'lucide-react';
 import ConfirmationModal from '../ui/ConfirmationModal';
 
@@ -46,76 +48,128 @@ export default function KitchenSections({ branchId }: { branchId?: string }) {
         sectionId: null
     });
 
+    const refreshSections = async () => {
+        const { isMongoLocalEnabled, mongoIp } = useLocalServerStore.getState();
+        if (isMongoLocalEnabled && mongoIp) {
+            try {
+                const [sectionsResp, categoriesResp] = await Promise.all([
+                    axios.get(`http://${mongoIp}:3001/api/kitchen_sections`, { timeout: 5000 }),
+                    axios.get(`http://${mongoIp}:3001/api/categories`, { timeout: 5000 })
+                ]);
+                if (sectionsResp.data.success) {
+                    let data = sectionsResp.data.data as KitchenSection[];
+                    if (branchId && branchId !== 'all') {
+                        data = data.filter(s => s.branchId === branchId);
+                    } else {
+                        data = data.filter(s => !s.branchId || s.branchId === 'all');
+                    }
+                    setSections(data);
+                }
+                if (categoriesResp.data.success) {
+                    setCategories(categoriesResp.data.data.map((c: any) => ({ id: c.id, label: c.label })));
+                }
+            } catch (err) {
+                console.error('MongoDB kitchen sections refresh failed:', err);
+            }
+        }
+    };
+
     useEffect(() => {
         setLoading(true);
-        // Filter sections by branchId if provided and not 'all'
-        let qSections;
-        if (branchId && branchId !== 'all') {
-            qSections = query(
-                collection(db, 'kitchen_sections'), 
-                where('branchId', '==', branchId),
-                orderBy('order', 'asc')
-            );
+        const { isMongoLocalEnabled, mongoIp } = useLocalServerStore.getState();
+        let localInterval: ReturnType<typeof setInterval> | null = null;
+        let unsubSections: (() => void) | null = null;
+        let unsubCategories: (() => void) | null = null;
+
+        if (isMongoLocalEnabled && mongoIp) {
+            // --- MONGO MODE: Poll local MongoDB, NO Firebase fallback ---
+            refreshSections().then(() => setLoading(false));
+            localInterval = setInterval(refreshSections, 5000);
         } else {
-            // Fallback to legacy global sections or show all? 
-            // In a multi-tenant setup, there might not be "global" sections if everything is branch-based.
-            // For now, if no branchId, show sections where branchId is null or missing.
-            qSections = query(
-                collection(db, 'kitchen_sections'),
-                orderBy('order', 'asc')
-            );
-        }
-
-        const qCategories = query(collection(db, 'categories'), orderBy('order', 'asc'));
-
-        const unsubSections = onSnapshot(qSections, (snapshot) => {
-            let data = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() })) as KitchenSection[];
-            
-            // If we are in "Global" mode but things have branch IDs, we might want to filter them out 
-            // OR if we are in Legacy mode, just show everything.
-            // The 'where' clause above handles the branch-specific case.
-            // For the global case, if a restaurant is totally branch-based, the global list might be empty.
-            if (!branchId || branchId === 'all') {
-                data = data.filter(s => !s.branchId || s.branchId === 'all');
+            // --- CLOUD MODE: Firestore Listeners ---
+            let qSections;
+            if (branchId && branchId !== 'all') {
+                qSections = query(
+                    collection(db, 'kitchen_sections'), 
+                    where('branchId', '==', branchId),
+                    orderBy('order', 'asc')
+                );
+            } else {
+                qSections = query(
+                    collection(db, 'kitchen_sections'),
+                    orderBy('order', 'asc')
+                );
             }
 
-            setSections(data);
-            setLoading(false);
-        }, (err) => {
-            console.error("Error listening to sections:", err);
-            setLoading(false);
-        });
+            const qCategories = query(collection(db, 'categories'), orderBy('order', 'asc'));
 
-        const unsubCategories = onSnapshot(qCategories, (snapshot) => {
-            const data = snapshot.docs.map(doc => ({ id: doc.id, label: doc.data().label })) as Category[];
-            setCategories(data);
-        });
+            unsubSections = onSnapshot(qSections, (snapshot) => {
+                let data = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() })) as KitchenSection[];
+                if (!branchId || branchId === 'all') {
+                    data = data.filter(s => !s.branchId || s.branchId === 'all');
+                }
+                setSections(data);
+                setLoading(false);
+            }, (err) => {
+                console.error("Error listening to sections:", err);
+                setLoading(false);
+            });
+
+            unsubCategories = onSnapshot(qCategories, (snapshot) => {
+                const data = snapshot.docs.map(doc => ({ id: doc.id, label: doc.data().label })) as Category[];
+                setCategories(data);
+            });
+        }
 
         return () => {
-            unsubSections();
-            unsubCategories();
+            if (localInterval) clearInterval(localInterval);
+            if (unsubSections) unsubSections();
+            if (unsubCategories) unsubCategories();
         };
     }, [branchId]);
 
     const handleSaveSection = async () => {
         if (!newSection.name.trim()) return;
         setSaving(true);
+        const { isMongoLocalEnabled, mongoIp } = useLocalServerStore.getState();
         try {
-            if (editingSection) {
-                await updateDoc(doc(db, 'kitchen_sections', editingSection.id), {
+            if (isMongoLocalEnabled && mongoIp) {
+                // --- MONGO MODE ---
+                const localData = {
                     name: newSection.name,
                     categories: newSection.categories,
                     targetPrepTime: newSection.targetPrepTime,
-                    updatedAt: serverTimestamp(),
-                    branchId: branchId || 'all'
-                });
+                    branchId: branchId || 'all',
+                    updatedAt: new Date().toISOString(),
+                };
+                if (editingSection) {
+                    await axios.put(`http://${mongoIp}:3001/api/kitchen_sections/${editingSection.id}`, localData, { timeout: 5000 });
+                } else {
+                    await axios.post(`http://${mongoIp}:3001/api/kitchen_sections`, {
+                        ...localData,
+                        order: sections.length,
+                        createdAt: new Date().toISOString()
+                    }, { timeout: 5000 });
+                }
+                await refreshSections();
             } else {
-                await addDoc(collection(db, 'kitchen_sections'), {
-                    ...newSection,
-                    order: sections.length,
-                    createdAt: serverTimestamp(),
-                    branchId: branchId || 'all'
-                });
+                // --- CLOUD MODE ---
+                if (editingSection) {
+                    await updateDoc(doc(db, 'kitchen_sections', editingSection.id), {
+                        name: newSection.name,
+                        categories: newSection.categories,
+                        targetPrepTime: newSection.targetPrepTime,
+                        updatedAt: serverTimestamp(),
+                        branchId: branchId || 'all'
+                    });
+                } else {
+                    await addDoc(collection(db, 'kitchen_sections'), {
+                        ...newSection,
+                        order: sections.length,
+                        createdAt: serverTimestamp(),
+                        branchId: branchId || 'all'
+                    });
+                }
             }
             setIsAdding(false);
             setEditingSection(null);
@@ -131,8 +185,14 @@ export default function KitchenSections({ branchId }: { branchId?: string }) {
     const handleDeleteSection = async () => {
         if (!confirmDelete.sectionId) return;
         setIsDeleting(true);
+        const { isMongoLocalEnabled, mongoIp } = useLocalServerStore.getState();
         try {
-            await deleteDoc(doc(db, 'kitchen_sections', confirmDelete.sectionId));
+            if (isMongoLocalEnabled && mongoIp) {
+                await axios.delete(`http://${mongoIp}:3001/api/kitchen_sections/${confirmDelete.sectionId}`, { timeout: 5000 });
+                await refreshSections();
+            } else {
+                await deleteDoc(doc(db, 'kitchen_sections', confirmDelete.sectionId));
+            }
             setConfirmDelete({ isOpen: false, sectionId: null });
         } catch (err) {
             console.error("Error deleting section:", err);

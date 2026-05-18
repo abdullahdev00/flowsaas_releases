@@ -161,3 +161,99 @@
 [2026-05-16T21:11:07.992Z] ERROR: (node:25360) [MONGOOSE] Warning: mongoose: the `new` option for `findOneAndUpdate()` and `findOneAndReplace()` is deprecated. Use `returnDocument: 'after'` instead.
 [2026-05-16T21:11:10.180Z] INFO: ✅ Print Job Sent Successfully: Print Job -> OneNote (Desktop)
 [2026-05-16T21:11:10.182Z] SLOW: POST /api/system/print took 2099ms
+[2026-05-18T22:26:18.740Z] 🎬 TechDine Server Starting...
+[2026-05-18T22:26:18.741Z] 📂 Root Directory: D:\hafizsons\local-server
+[2026-05-18T22:26:18.742Z] INFO: 🚀 Root Directory: D:\hafizsons\local-server
+[2026-05-18T22:26:18.753Z] INFO: ◇ injected env (4) from .env [2m// tip: ⌘ override existing { override: true }[0m
+[2026-05-18T22:26:18.936Z] INFO: 🚀 Attempting to connect to MongoDB at: mongodb://127.0.0.1:27017/techdine_local?retryWrites=false&directConnection=true
+[2026-05-18T22:26:19.304Z] WARN: ⚠️ serviceAccountKey.json not found at: D:\hafizsons\local-server\serviceAccountKey.json
+[2026-05-18T22:26:19.324Z] INFO: 🚀 Local Server running on port 3001 (0.0.0.0)
+[2026-05-18T22:26:19.326Z] INFO: ⚡ Sync Engine Monitor Started...
+[2026-05-18T22:26:19.327Z] INFO: 🔄 Sync Engine Started
+[2026-05-18T22:26:23.975Z] ERROR: ❌ MongoDB Connection Error: connect ECONNREFUSED 127.0.0.1:27017
+[2026-05-18T22:27:04.433Z] SLOW: GET /api/admins/superadmin@gmail.com took 10036ms
+[2026-05-18T22:27:17.848Z] SLOW: GET /api/admins/superadmin@gmail.com took 10018ms
+[2026-05-18T22:27:22.933Z] ERROR: [GET /api/orders] Error: MongooseError: Operation `orders.find()` buffering timed out after 10000ms
+    at Timeout._onTimeout (D:\hafizsons\local-server\node_modules\.pnpm\mongoose@9.6.1\node_modules\mongoose\lib\drivers\node-mongodb-native\collection.js:142:25)
+    at listOnTimeout (node:internal/timers:588:17)
+    at process.processTimers (node:internal/timers:523:7)
+[2026-05-18T22:27:22.941Z] SLOW: GET /api/orders?branchId=all&businessDate=2026-04-17&limit=100 took 10022ms
+[2026-05-18T22:27:27.867Z] SLOW: GET /api/admins/superadmin@gmail.com took 10016ms
+[2026-05-18T22:27:37.639Z] ERROR: [GET /api/orders] Error: MongooseError: Operation `orders.find()` buffering timed out after 10000ms
+    at Timeout._onTimeout (D:\hafizsons\local-server\node_modules\.pnpm\mongoose@9.6.1\node_modules\mongoose\lib\drivers\node-mongodb-native\collection.js:142:25)
+    at listOnTimeout (node:internal/timers:588:17)
+    at process.processTimers (node:internal/timers:523:7)
+[2026-05-18T22:27:37.643Z] SLOW: GET /api/orders?branchId=all&businessDate=2026-04-17&limit=100 took 10010ms
+[2026-05-18T22:27:37.892Z] SLOW: GET /api/admins/superadmin@gmail.com took 10021ms
+[2026-05-18T22:27:40.002Z] SLOW: GET /api/products took 10080ms
+[2026-05-18T22:27:40.029Z] SLOW: GET /api/tables took 10105ms
+[2026-05-18T22:27:40.081Z] SLOW: GET /api/inventory took 10156ms
+[2026-05-18T22:27:40.089Z] SLOW: GET /api/categories took 10158ms
+[2026-05-18T22:27:40.092Z] SLOW: GET /api/deals took 10158ms
+[2026-05-18T22:27:45.628Z] SLOW: GET /api/admins/superadmin@gmail.com took 10010ms
+[2026-05-18T22:27:47.651Z] ERROR: [GET /api/orders] Error: MongooseError: Operation `orders.find()` buffering timed out after 10000ms
+    at Timeout._onTimeout (D:\hafizsons\local-server\node_modules\.pnpm\mongoose@9.6.1\node_modules\mongoose\lib\drivers\node-mongodb-native\collection.js:142:25)
+    at listOnTimeout (node:internal/timers:588:17)
+    at process.processTimers (node:internal/timers:523:7)
+[2026-05-18T22:27:47.655Z] SLOW: GET /api/orders?branchId=all&businessDate=2026-04-17&limit=100 took 10010ms
+[2026-05-18T22:27:47.902Z] SLOW: GET /api/admins/superadmin@gmail.com took 10007ms
+[2026-05-18T22:27:51.634Z] SLOW: GET /api/admins/superadmin@gmail.com took 10014ms
+[2026-05-18T22:27:55.975Z] SLOW: GET /api/admins/superadmin@gmail.com took 10010ms
+[2026-05-18T22:27:57.676Z] ERROR: [GET /api/orders] Error: MongooseError: Operation `orders.find()` buffering timed out after 10000ms
+    at Timeout._onTimeout (D:\hafizsons\local-server\node_modules\.pnpm\mongoose@9.6.1\node_modules\mongoose\lib\drivers\node-mongodb-native\collection.js:142:25)
+    at listOnTimeout (node:internal/timers:588:17)
+    at process.processTimers (node:internal/timers:523:7)
+[2026-05-18T22:27:57.680Z] SLOW: GET /api/orders?branchId=all&businessDate=2026-04-17&limit=100 took 10020ms
+[2026-05-18T22:27:57.908Z] SLOW: GET /api/admins/superadmin@gmail.com took 10002ms
+[2026-05-18T22:28:01.977Z] SLOW: GET /api/admins/superadmin@gmail.com took 10001ms
+[2026-05-18T22:28:04.975Z] SLOW: GET /api/admins/superadmin@gmail.com took 10011ms
+[2026-05-18T22:28:06.970Z] ERROR: [GET /api/orders] Error: MongooseError: Operation `orders.find()` buffering timed out after 10000ms
+    at Timeout._onTimeout (D:\hafizsons\local-server\node_modules\.pnpm\mongoose@9.6.1\node_modules\mongoose\lib\drivers\node-mongodb-native\collection.js:142:25)
+    at listOnTimeout (node:internal/timers:588:17)
+    at process.processTimers (node:internal/timers:523:7)
+[2026-05-18T22:28:06.973Z] SLOW: GET /api/orders?branchId=all&businessDate=2026-04-17&limit=100 took 10014ms
+[2026-05-18T22:28:07.297Z] ERROR: [GET /api/orders] Error: MongooseError: Operation `orders.find()` buffering timed out after 10000ms
+    at Timeout._onTimeout (D:\hafizsons\local-server\node_modules\.pnpm\mongoose@9.6.1\node_modules\mongoose\lib\drivers\node-mongodb-native\collection.js:142:25)
+    at listOnTimeout (node:internal/timers:588:17)
+    at process.processTimers (node:internal/timers:523:7)
+[2026-05-18T22:28:07.300Z] SLOW: GET /api/orders?branchId=all&businessDate=2026-04-17&limit=100 took 10013ms
+[2026-05-18T22:28:07.921Z] SLOW: GET /api/admins/superadmin@gmail.com took 10011ms
+[2026-05-18T22:28:10.983Z] SLOW: GET /api/admins/superadmin@gmail.com took 10016ms
+[2026-05-18T22:28:13.971Z] SLOW: GET /api/admins/superadmin@gmail.com took 10005ms
+[2026-05-18T22:28:23.197Z] 🎬 TechDine Server Starting...
+[2026-05-18T22:28:23.198Z] 📂 Root Directory: D:\hafizsons\local-server
+[2026-05-18T22:28:23.198Z] INFO: 🚀 Root Directory: D:\hafizsons\local-server
+[2026-05-18T22:28:23.204Z] INFO: ◇ injected env (4) from .env [2m// tip: ◈ secrets for agents [www.dotenvx.com][0m
+[2026-05-18T22:28:23.309Z] INFO: 🚀 Attempting to connect to MongoDB at: mongodb://127.0.0.1:27017/techdine_local?retryWrites=false&directConnection=true
+[2026-05-18T22:28:23.531Z] WARN: ⚠️ serviceAccountKey.json not found at: D:\hafizsons\local-server\serviceAccountKey.json
+[2026-05-18T22:28:23.543Z] INFO: 🚀 Local Server running on port 3001 (0.0.0.0)
+[2026-05-18T22:28:23.544Z] INFO: ⚡ Sync Engine Monitor Started...
+[2026-05-18T22:28:23.545Z] INFO: 🔄 Sync Engine Started
+[2026-05-18T22:28:23.577Z] INFO: ✅ Connected to Local MongoDB
+[2026-05-18T22:34:43.023Z] INFO: 🏢 [SYNC] Synced 8 branches
+[2026-05-18T22:34:44.146Z] INFO: 🎫 [SYNC] Synced 3 coupons
+[2026-05-18T22:34:45.295Z] INFO: 👨‍🍳 [SYNC] Synced 3 kitchen sections
+[2026-05-18T22:47:56.194Z] 🎬 TechDine Server Starting...
+[2026-05-18T22:47:56.195Z] 📂 Root Directory: D:\hafizsons\local-server
+[2026-05-18T22:47:56.195Z] INFO: 🚀 Root Directory: D:\hafizsons\local-server
+[2026-05-18T22:47:56.200Z] INFO: ◇ injected env (4) from .env [2m// tip: ⌘ multiple files { path: ['.env.local', '.env'] }[0m
+[2026-05-18T22:47:56.274Z] INFO: 🚀 Attempting to connect to MongoDB at: mongodb://127.0.0.1:27017/techdine_local?retryWrites=false&directConnection=true
+[2026-05-18T22:47:56.395Z] WARN: ⚠️ serviceAccountKey.json not found at: D:\hafizsons\local-server\serviceAccountKey.json
+[2026-05-18T22:47:56.402Z] INFO: 🚀 Local Server running on port 3001 (0.0.0.0)
+[2026-05-18T22:47:56.403Z] INFO: ⚡ Sync Engine Monitor Started...
+[2026-05-18T22:47:56.403Z] INFO: 🔄 Sync Engine Started
+[2026-05-18T22:47:56.419Z] INFO: ✅ Connected to Local MongoDB
+[2026-05-18T22:49:20.091Z] ERROR: (node:20456) [MONGOOSE] Warning: mongoose: the `new` option for `findOneAndUpdate()` and `findOneAndReplace()` is deprecated. Use `returnDocument: 'after'` instead.
+(Use `node --trace-warnings ...` to show where the warning was created)
+[2026-05-18T22:49:20.097Z] INFO: 🎫 Coupon Created: LOCAL (ID: coupon_1779144560085_s3yd2q)
+[2026-05-18T22:50:06.279Z] ERROR: (node:20456) [MONGOOSE] Warning: mongoose: the `new` option for `findOneAndUpdate()` and `findOneAndReplace()` is deprecated. Use `returnDocument: 'after'` instead.
+[2026-05-18T22:50:11.793Z] ERROR: (node:20456) [MONGOOSE] Warning: mongoose: the `new` option for `findOneAndUpdate()` and `findOneAndReplace()` is deprecated. Use `returnDocument: 'after'` instead.
+[2026-05-18T22:50:23.757Z] ERROR: (node:20456) [MONGOOSE] Warning: mongoose: the `new` option for `findOneAndUpdate()` and `findOneAndReplace()` is deprecated. Use `returnDocument: 'after'` instead.
+[2026-05-18T22:50:23.761Z] INFO: 🎫 Coupon Created: GIFT02 (ID: zgfX4u3dj9Ovol4JCwE6)
+[2026-05-18T22:54:56.431Z] SLOW: GET /api/orders?branchId=all&businessDate=2026-04-17&limit=100 took 1032ms
+[2026-05-18T22:54:58.473Z] SLOW: GET /api/orders?branchId=all&businessDate=2026-04-17&limit=100 took 1026ms
+[2026-05-18T22:54:58.475Z] SLOW: GET /api/tables took 1029ms
+[2026-05-18T22:56:08.992Z] ERROR: (node:20456) [MONGOOSE] Warning: mongoose: the `new` option for `findOneAndUpdate()` and `findOneAndReplace()` is deprecated. Use `returnDocument: 'after'` instead.
+[2026-05-18T22:56:08.994Z] INFO: 🎫 Coupon Created: LOCAL (ID: coupon_1779144968984_d4dp9x)
+[2026-05-18T22:57:23.359Z] ERROR: (node:20456) [MONGOOSE] Warning: mongoose: the `new` option for `findOneAndUpdate()` and `findOneAndReplace()` is deprecated. Use `returnDocument: 'after'` instead.
+[2026-05-18T22:57:23.363Z] INFO: 🏢 Branch Created: LOCAL (ID: branch_1779145043351)

@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
-import { Database, X, Zap, Cloud, Monitor, Wifi, RefreshCcw, CloudDownload, DatabaseBackup, Check, Package, ShoppingCart, Tag, Layers, UtensilsCrossed, Table2, Users, CalendarCheck, Wallet, ArrowLeftRight, Clock, Receipt, FileText, BarChart3, QrCode, ScanLine, Printer } from 'lucide-react';
+import { Database, X, Zap, Cloud, Monitor, Wifi, RefreshCcw, CloudDownload, DatabaseBackup, Check, Package, ShoppingCart, Tag, Layers, UtensilsCrossed, Table2, Users, CalendarCheck, Wallet, ArrowLeftRight, Clock, Receipt, FileText, BarChart3, QrCode, ScanLine, Printer, Building2, Ticket, ChefHat } from 'lucide-react';
 import { QRCodeCanvas } from 'qrcode.react';
 import { Html5Qrcode } from 'html5-qrcode';
 import { collection, getDocs, query, where, orderBy, limit,doc } from 'firebase/firestore';
@@ -134,7 +134,8 @@ export default function LocalServerConfigModal({
         deals: true, tables: true, orders: true, counter: true,
         suppliers: true, supplier_transactions: true, expenses: true,
         admins: true, attendance: true, finance_accounts: true,
-        finance_transactions: true, shifts: true, receipt_settings: true
+        finance_transactions: true, shifts: true, receipt_settings: true,
+        branches: true, coupons: true, kitchen_sections: true
     });
     const { addNotification } = useNotificationStore();
 
@@ -156,6 +157,9 @@ export default function LocalServerConfigModal({
         { key: 'finance_transactions', label: 'Finance Transactions', icon: ArrowLeftRight },
         { key: 'shifts', label: 'Shifts', icon: Clock },
         { key: 'receipt_settings', label: 'Receipt Settings', icon: Receipt },
+        { key: 'branches', label: 'Branches', icon: Building2 },
+        { key: 'coupons', label: 'Coupons / Promos', icon: Ticket },
+        { key: 'kitchen_sections', label: 'Kitchen Sections', icon: ChefHat },
     ];
 
     const handleFullSync = async () => {
@@ -377,6 +381,37 @@ export default function LocalServerConfigModal({
                 if (receiptSettings.length > 0) {
                     const res = await fetch(`${LOCAL_API}/sync/receipt_settings`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ settings: receiptSettings }) });
                     if (!res.ok) throw new Error(`Receipt settings sync failed: ${res.statusText}`);
+                }
+            }
+
+            // Phase 1: New collections
+            if (selectedSyncItems.branches) {
+                setSyncProgress({ current: stepIdx++, total: totalSteps, stage: 'Syncing Branches...' });
+                const branchSnap = await getDocs(collection(db, 'branches'));
+                const branches = branchSnap.docs.map(doc => ({ id: doc.id, ...processData(doc.data()) }));
+                if (branches.length > 0) {
+                    const res = await fetch(`${LOCAL_API}/sync/branches`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ branches }) });
+                    if (!res.ok) throw new Error(`Branches sync failed: ${res.statusText}`);
+                }
+            }
+
+            if (selectedSyncItems.coupons) {
+                setSyncProgress({ current: stepIdx++, total: totalSteps, stage: 'Syncing Coupons...' });
+                const couponSnap = await getDocs(collection(db, 'coupons'));
+                const coupons = couponSnap.docs.map(doc => ({ id: doc.id, ...processData(doc.data()) }));
+                if (coupons.length > 0) {
+                    const res = await fetch(`${LOCAL_API}/sync/coupons`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ coupons }) });
+                    if (!res.ok) throw new Error(`Coupons sync failed: ${res.statusText}`);
+                }
+            }
+
+            if (selectedSyncItems.kitchen_sections) {
+                setSyncProgress({ current: stepIdx++, total: totalSteps, stage: 'Syncing Kitchen Sections...' });
+                const ksSnap = await getDocs(query(collection(db, 'kitchen_sections'), orderBy('order', 'asc')));
+                const sections = ksSnap.docs.map(doc => ({ id: doc.id, ...processData(doc.data()) }));
+                if (sections.length > 0) {
+                    const res = await fetch(`${LOCAL_API}/sync/kitchen_sections`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sections }) });
+                    if (!res.ok) throw new Error(`Kitchen sections sync failed: ${res.statusText}`);
                 }
             }
 

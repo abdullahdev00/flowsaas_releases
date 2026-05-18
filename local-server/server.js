@@ -82,6 +82,9 @@ const WalletLog = require('./models/WalletLog');
 const Customer = require('./models/Customer');
 const DeliveryPartner = require('./models/DeliveryPartner');
 const ReceiptSetting = require('./models/ReceiptSetting');
+const Branch = require('./models/Branch');
+const Coupon = require('./models/Coupon');
+const KitchenSection = require('./models/KitchenSection');
 
 const app = express();
 
@@ -1141,6 +1144,220 @@ app.put('/api/receipt_settings/:id', async (req, res) => {
             { new: true, upsert: true }
         );
         res.json({ success: true, data: updated });
+    } catch (error) {
+        res.status(500).json({ success: false, error: error.message });
+    }
+});
+
+// --- PHASE 1: BRANCH ROUTES ---
+
+app.get('/api/branches', async (req, res) => {
+    try {
+        const branches = await Branch.find().sort({ name: 1 });
+        res.json({ success: true, data: branches });
+    } catch (error) {
+        res.status(500).json({ success: false, error: error.message });
+    }
+});
+
+app.post('/api/branches', async (req, res) => {
+    try {
+        const data = req.body;
+        if (!data.id) data.id = `branch_${Date.now()}`;
+        const branch = await Branch.findOneAndUpdate(
+            { id: data.id },
+            { ...data, isSynced: false, updatedAt: new Date() },
+            { upsert: true, new: true, setDefaultsOnInsert: true }
+        );
+        console.log(`🏢 Branch Created: ${branch.name} (ID: ${branch.id})`);
+        res.status(201).json({ success: true, data: branch });
+    } catch (error) {
+        res.status(500).json({ success: false, error: error.message });
+    }
+});
+
+app.put('/api/branches/:id', async (req, res) => {
+    try {
+        const branch = await Branch.findOneAndUpdate(
+            { id: req.params.id },
+            { ...req.body, isSynced: false, updatedAt: new Date() },
+            { new: true }
+        );
+        if (!branch) return res.status(404).json({ success: false, error: 'Branch not found' });
+        res.json({ success: true, data: branch });
+    } catch (error) {
+        res.status(500).json({ success: false, error: error.message });
+    }
+});
+
+app.delete('/api/branches/:id', async (req, res) => {
+    try {
+        const branch = await Branch.findOneAndDelete({ id: req.params.id });
+        if (!branch) return res.status(404).json({ success: false, error: 'Branch not found' });
+        await DeletionLog.create({ collectionName: 'branches', itemId: req.params.id, isSynced: false });
+        res.json({ success: true, data: branch });
+    } catch (error) {
+        res.status(500).json({ success: false, error: error.message });
+    }
+});
+
+app.post('/api/sync/branches', async (req, res) => {
+    try {
+        const { branches } = req.body;
+        if (!branches || branches.length === 0) return res.json({ success: true, count: 0 });
+        const ops = branches.map(b => {
+            const { _id, ...data } = b;
+            return { updateOne: { filter: { id: b.id }, update: { $set: { ...data, isSynced: true } }, upsert: true } };
+        });
+        await Branch.bulkWrite(ops);
+        console.log(`🏢 [SYNC] Synced ${branches.length} branches`);
+        res.json({ success: true, count: branches.length });
+    } catch (error) {
+        res.status(500).json({ success: false, error: error.message });
+    }
+});
+
+// --- PHASE 1: COUPON ROUTES ---
+
+app.get('/api/coupons', async (req, res) => {
+    try {
+        const { branchId } = req.query;
+        const query = {};
+        if (branchId && branchId !== 'all') {
+            query.$or = [
+                { branchId: branchId },
+                { branchId: 'all' },
+                { branchIds: branchId },
+                { branchIds: 'all' }
+            ];
+        }
+        const coupons = await Coupon.find(query).sort({ createdAt: -1 });
+        res.json({ success: true, data: coupons });
+    } catch (error) {
+        res.status(500).json({ success: false, error: error.message });
+    }
+});
+
+app.post('/api/coupons', async (req, res) => {
+    try {
+        const data = req.body;
+        if (!data.id) data.id = `coupon_${Date.now()}_${Math.random().toString(36).substr(2, 6)}`;
+        const coupon = await Coupon.findOneAndUpdate(
+            { id: data.id },
+            { ...data, isSynced: false, updatedAt: new Date() },
+            { upsert: true, new: true, setDefaultsOnInsert: true }
+        );
+        console.log(`🎫 Coupon Created: ${coupon.code} (ID: ${coupon.id})`);
+        res.status(201).json({ success: true, data: coupon });
+    } catch (error) {
+        res.status(500).json({ success: false, error: error.message });
+    }
+});
+
+app.put('/api/coupons/:id', async (req, res) => {
+    try {
+        const coupon = await Coupon.findOneAndUpdate(
+            { id: req.params.id },
+            { ...req.body, isSynced: false, updatedAt: new Date() },
+            { new: true }
+        );
+        if (!coupon) return res.status(404).json({ success: false, error: 'Coupon not found' });
+        res.json({ success: true, data: coupon });
+    } catch (error) {
+        res.status(500).json({ success: false, error: error.message });
+    }
+});
+
+app.delete('/api/coupons/:id', async (req, res) => {
+    try {
+        const coupon = await Coupon.findOneAndDelete({ id: req.params.id });
+        if (!coupon) return res.status(404).json({ success: false, error: 'Coupon not found' });
+        await DeletionLog.create({ collectionName: 'coupons', itemId: req.params.id, isSynced: false });
+        res.json({ success: true, data: coupon });
+    } catch (error) {
+        res.status(500).json({ success: false, error: error.message });
+    }
+});
+
+app.post('/api/sync/coupons', async (req, res) => {
+    try {
+        const { coupons } = req.body;
+        if (!coupons || coupons.length === 0) return res.json({ success: true, count: 0 });
+        const ops = coupons.map(c => {
+            const { _id, ...data } = c;
+            return { updateOne: { filter: { id: c.id }, update: { $set: { ...data, isSynced: true } }, upsert: true } };
+        });
+        await Coupon.bulkWrite(ops);
+        console.log(`🎫 [SYNC] Synced ${coupons.length} coupons`);
+        res.json({ success: true, count: coupons.length });
+    } catch (error) {
+        res.status(500).json({ success: false, error: error.message });
+    }
+});
+
+// --- PHASE 1: KITCHEN SECTION ROUTES ---
+
+app.get('/api/kitchen_sections', async (req, res) => {
+    try {
+        const sections = await KitchenSection.find().sort({ order: 1 });
+        res.json({ success: true, data: sections });
+    } catch (error) {
+        res.status(500).json({ success: false, error: error.message });
+    }
+});
+
+app.post('/api/kitchen_sections', async (req, res) => {
+    try {
+        const data = req.body;
+        if (!data.id) data.id = `ks_${Date.now()}_${Math.random().toString(36).substr(2, 6)}`;
+        const section = await KitchenSection.findOneAndUpdate(
+            { id: data.id },
+            { ...data, isSynced: false, updatedAt: new Date() },
+            { upsert: true, new: true, setDefaultsOnInsert: true }
+        );
+        console.log(`👨‍🍳 Kitchen Section Created: ${section.name} (ID: ${section.id})`);
+        res.status(201).json({ success: true, data: section });
+    } catch (error) {
+        res.status(500).json({ success: false, error: error.message });
+    }
+});
+
+app.put('/api/kitchen_sections/:id', async (req, res) => {
+    try {
+        const section = await KitchenSection.findOneAndUpdate(
+            { id: req.params.id },
+            { ...req.body, isSynced: false, updatedAt: new Date() },
+            { new: true }
+        );
+        if (!section) return res.status(404).json({ success: false, error: 'Kitchen section not found' });
+        res.json({ success: true, data: section });
+    } catch (error) {
+        res.status(500).json({ success: false, error: error.message });
+    }
+});
+
+app.delete('/api/kitchen_sections/:id', async (req, res) => {
+    try {
+        const section = await KitchenSection.findOneAndDelete({ id: req.params.id });
+        if (!section) return res.status(404).json({ success: false, error: 'Kitchen section not found' });
+        await DeletionLog.create({ collectionName: 'kitchen_sections', itemId: req.params.id, isSynced: false });
+        res.json({ success: true, data: section });
+    } catch (error) {
+        res.status(500).json({ success: false, error: error.message });
+    }
+});
+
+app.post('/api/sync/kitchen_sections', async (req, res) => {
+    try {
+        const { sections } = req.body;
+        if (!sections || sections.length === 0) return res.json({ success: true, count: 0 });
+        const ops = sections.map(s => {
+            const { _id, ...data } = s;
+            return { updateOne: { filter: { id: s.id }, update: { $set: { ...data, isSynced: true } }, upsert: true } };
+        });
+        await KitchenSection.bulkWrite(ops);
+        console.log(`👨‍🍳 [SYNC] Synced ${sections.length} kitchen sections`);
+        res.json({ success: true, count: sections.length });
     } catch (error) {
         res.status(500).json({ success: false, error: error.message });
     }

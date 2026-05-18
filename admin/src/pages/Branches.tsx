@@ -7,6 +7,8 @@ import {
     serverTimestamp,
     updateDoc
 } from 'firebase/firestore';
+import axios from 'axios';
+import { useLocalServerStore } from '../store/useLocalServerStore';
 import { useBranchStore } from '../store/useBranchStore';
 import {
     Building2,
@@ -43,7 +45,7 @@ interface Branch {
 }
 
 export default function Branches() {
-    const { branches, loading, sync, unsync } = useBranchStore();
+    const { branches, loading, sync, unsync, refresh } = useBranchStore();
     const { plan } = usePlan();
     const { businessId, isFirebaseLegacy } = useAuth();
     const [isModalOpen, setIsModalOpen] = useState(false);
@@ -132,18 +134,37 @@ export default function Branches() {
         }
 
         setIsSubmitting(true);
+        const { isMongoLocalEnabled, mongoIp } = useLocalServerStore.getState();
         try {
-            const branchData = {
-                ...formData,
-                businessId: isFirebaseLegacy ? null : (editingBranch?.businessId || businessId),
-                firebaseLegacy: isFirebaseLegacy,
-                updatedAt: serverTimestamp(),
-                ...(editingBranch ? {} : { createdAt: serverTimestamp() })
-            };
-
-            const branchId = editingBranch ? editingBranch.id : `branch_${Date.now()}`;
-            await setDoc(doc(db, 'branches', branchId), branchData, { merge: true });
-
+            if (isMongoLocalEnabled && mongoIp) {
+                // --- MONGO MODE ---
+                const branchId = editingBranch ? editingBranch.id : `branch_${Date.now()}`;
+                const localData = {
+                    ...formData,
+                    id: branchId,
+                    businessId: isFirebaseLegacy ? null : (editingBranch?.businessId || businessId),
+                    firebaseLegacy: isFirebaseLegacy,
+                    updatedAt: new Date().toISOString(),
+                    ...(editingBranch ? {} : { createdAt: new Date().toISOString() })
+                };
+                if (editingBranch) {
+                    await axios.put(`http://${mongoIp}:3001/api/branches/${branchId}`, localData, { timeout: 5000 });
+                } else {
+                    await axios.post(`http://${mongoIp}:3001/api/branches`, localData, { timeout: 5000 });
+                }
+                await refresh(businessId, isFirebaseLegacy);
+            } else {
+                // --- CLOUD MODE ---
+                const branchData = {
+                    ...formData,
+                    businessId: isFirebaseLegacy ? null : (editingBranch?.businessId || businessId),
+                    firebaseLegacy: isFirebaseLegacy,
+                    updatedAt: serverTimestamp(),
+                    ...(editingBranch ? {} : { createdAt: serverTimestamp() })
+                };
+                const branchId = editingBranch ? editingBranch.id : `branch_${Date.now()}`;
+                await setDoc(doc(db, 'branches', branchId), branchData, { merge: true });
+            }
             setIsModalOpen(false);
         } catch (error) {
             console.error("Error saving branch:", error);
@@ -156,8 +177,14 @@ export default function Branches() {
     const handleDelete = async () => {
         if (isSubmitting) return;
         setIsSubmitting(true);
+        const { isMongoLocalEnabled, mongoIp } = useLocalServerStore.getState();
         try {
-            await deleteDoc(doc(db, 'branches', confirmModal.branchId));
+            if (isMongoLocalEnabled && mongoIp) {
+                await axios.delete(`http://${mongoIp}:3001/api/branches/${confirmModal.branchId}`, { timeout: 5000 });
+                await refresh(businessId, isFirebaseLegacy);
+            } else {
+                await deleteDoc(doc(db, 'branches', confirmModal.branchId));
+            }
             setConfirmModal({ ...confirmModal, isOpen: false });
         } catch (error) {
             console.error("Error deleting branch:", error);
@@ -170,14 +197,20 @@ export default function Branches() {
     const confirmToggleStatus = async () => {
         if (isSubmitting) return;
         setIsSubmitting(true);
+        const { isMongoLocalEnabled, mongoIp } = useLocalServerStore.getState();
         try {
             const branch = branches.find(b => b.id === activeConfirmModal.branchId);
-            await updateDoc(doc(db, 'branches', activeConfirmModal.branchId), {
+            const payload = {
                 isActive: activeConfirmModal.newState,
                 businessId: isFirebaseLegacy ? null : (branch?.businessId || businessId),
                 firebaseLegacy: isFirebaseLegacy,
-                updatedAt: serverTimestamp()
-            });
+            };
+            if (isMongoLocalEnabled && mongoIp) {
+                await axios.put(`http://${mongoIp}:3001/api/branches/${activeConfirmModal.branchId}`, { ...payload, updatedAt: new Date().toISOString() }, { timeout: 5000 });
+                await refresh(businessId, isFirebaseLegacy);
+            } else {
+                await updateDoc(doc(db, 'branches', activeConfirmModal.branchId), { ...payload, updatedAt: serverTimestamp() });
+            }
             setActiveConfirmModal({ ...activeConfirmModal, isOpen: false });
         } catch (error) {
             console.error("Error toggling status:", error);
@@ -190,14 +223,20 @@ export default function Branches() {
     const confirmToggleOpenStatus = async () => {
         if (isSubmitting) return;
         setIsSubmitting(true);
+        const { isMongoLocalEnabled, mongoIp } = useLocalServerStore.getState();
         try {
             const branch = branches.find(b => b.id === openConfirmModal.branchId);
-            await updateDoc(doc(db, 'branches', openConfirmModal.branchId), {
+            const payload = {
                 isOpen: openConfirmModal.newState,
                 businessId: isFirebaseLegacy ? null : (branch?.businessId || businessId),
                 firebaseLegacy: isFirebaseLegacy,
-                updatedAt: serverTimestamp()
-            });
+            };
+            if (isMongoLocalEnabled && mongoIp) {
+                await axios.put(`http://${mongoIp}:3001/api/branches/${openConfirmModal.branchId}`, { ...payload, updatedAt: new Date().toISOString() }, { timeout: 5000 });
+                await refresh(businessId, isFirebaseLegacy);
+            } else {
+                await updateDoc(doc(db, 'branches', openConfirmModal.branchId), { ...payload, updatedAt: serverTimestamp() });
+            }
             setOpenConfirmModal({ ...openConfirmModal, isOpen: false });
         } catch (error) {
             console.error("Error toggling open status:", error);

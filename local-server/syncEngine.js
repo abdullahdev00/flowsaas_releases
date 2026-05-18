@@ -16,6 +16,10 @@ const FinanceAccount = require('./models/FinanceAccount');
 const FinanceTransaction = require('./models/FinanceTransaction');
 const Shift = require('./models/Shift');
 const ReceiptSetting = require('./models/ReceiptSetting');
+const Branch = require('./models/Branch');
+const Counter = require('./models/Counter');
+const Coupon = require('./models/Coupon');
+const KitchenSection = require('./models/KitchenSection');
 const fs = require('fs');
 const path = require('path');
 
@@ -415,6 +419,72 @@ const processDeletions = async () => {
   }
 };
 
+// ========== PHASE 1: New Collection Sync Functions ==========
+
+const syncBranchesToCloud = async () => {
+  if (!syncEnabled) return;
+  try {
+    const unsynced = await Branch.find({ isSynced: false }).limit(10);
+    for (const item of unsynced) {
+      const data = item.toObject();
+      const id = data.id;
+      delete data._id; delete data.__v; delete data.isSynced;
+      await db.collection('branches').doc(id).set({ ...data, syncedAt: admin.firestore.FieldValue.serverTimestamp() }, { merge: true });
+      item.isSynced = true;
+      await item.save();
+      console.log(`✅ Synced Branch: ${data.name || id}`);
+    }
+  } catch (error) { console.error('❌ Branch Sync Error:', error.message); }
+};
+
+const syncBranchCountersToCloud = async () => {
+  if (!syncEnabled) return;
+  try {
+    const unsynced = await Counter.find({ isSynced: false }).limit(10);
+    for (const item of unsynced) {
+      const data = item.toObject();
+      const id = data.id || data.branchId;
+      delete data._id; delete data.__v; delete data.isSynced;
+      await db.collection('branch_counters').doc(id).set({ ...data, syncedAt: admin.firestore.FieldValue.serverTimestamp() }, { merge: true });
+      item.isSynced = true;
+      await item.save();
+      console.log(`✅ Synced Branch Counter: ${id}`);
+    }
+  } catch (error) { console.error('❌ Branch Counter Sync Error:', error.message); }
+};
+
+const syncCouponsToCloud = async () => {
+  if (!syncEnabled) return;
+  try {
+    const unsynced = await Coupon.find({ isSynced: false }).limit(10);
+    for (const item of unsynced) {
+      const data = item.toObject();
+      const id = data.id;
+      delete data._id; delete data.__v; delete data.isSynced;
+      await db.collection('coupons').doc(id).set({ ...data, syncedAt: admin.firestore.FieldValue.serverTimestamp() }, { merge: true });
+      item.isSynced = true;
+      await item.save();
+      console.log(`✅ Synced Coupon: ${data.code || id}`);
+    }
+  } catch (error) { console.error('❌ Coupon Sync Error:', error.message); }
+};
+
+const syncKitchenSectionsToCloud = async () => {
+  if (!syncEnabled) return;
+  try {
+    const unsynced = await KitchenSection.find({ isSynced: false }).limit(10);
+    for (const item of unsynced) {
+      const data = item.toObject();
+      const id = data.id;
+      delete data._id; delete data.__v; delete data.isSynced;
+      await db.collection('kitchen_sections').doc(id).set({ ...data, syncedAt: admin.firestore.FieldValue.serverTimestamp() }, { merge: true });
+      item.isSynced = true;
+      await item.save();
+      console.log(`✅ Synced Kitchen Section: ${data.name || id}`);
+    }
+  } catch (error) { console.error('❌ Kitchen Section Sync Error:', error.message); }
+};
+
 const startSyncEngine = () => {
   console.log('⚡ Sync Engine Monitor Started...');
   setInterval(async () => {
@@ -434,6 +504,11 @@ const startSyncEngine = () => {
     await syncFinanceTransactionsToCloud();
     await syncShiftsToCloud();
     await syncReceiptSettingsToCloud();
+    // Phase 1: New collections
+    await syncBranchesToCloud();
+    await syncBranchCountersToCloud();
+    await syncCouponsToCloud();
+    await syncKitchenSectionsToCloud();
     await processDeletions();
   }, 10000); // 10 seconds interval
 };

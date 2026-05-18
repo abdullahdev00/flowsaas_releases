@@ -76,6 +76,36 @@ export default function Coupons() {
 
     const { sync: syncMenu, unsync: unsyncMenu } = useMenuStore();
 
+    // Reusable fetch function for mongo mode — called in polling AND after mutations
+    const refreshCoupons = async () => {
+        const { isMongoLocalEnabled, mongoIp } = useLocalServerStore.getState();
+        if (!isMongoLocalEnabled || !mongoIp) return;
+        try {
+            const res = await axios.get(`http://${mongoIp}:3001/api/coupons`, { timeout: 5000 });
+            if (res.data.success && Array.isArray(res.data.data)) {
+                let data = res.data.data.map((c: any) => ({ ...c, id: c.id || c._id })) as Coupon[];
+
+                // Branch filter
+                if (activeBranchId && activeBranchId !== 'all') {
+                    data = data.filter((c: any) =>
+                        c.branchId === activeBranchId ||
+                        (c.branchIds && Array.isArray(c.branchIds) && (c.branchIds.includes(activeBranchId) || c.branchIds.includes('all')))
+                    );
+                }
+
+                // Business filter
+                if (!isFirebaseLegacy && businessId) {
+                    data = data.filter((c: any) => !c.businessId || c.businessId === businessId);
+                }
+
+                setCoupons(data);
+                setLoading(false);
+            }
+        } catch (err) {
+            console.error('Local coupons fetch failed:', err);
+        }
+    };
+
     useEffect(() => {
         syncMenu('coupons-page', activeBranchId, businessId, isFirebaseLegacy);
 
@@ -86,34 +116,8 @@ export default function Coupons() {
         let firestoreUnsub: (() => void) | null = null;
 
         if (isMongoLocalEnabled && mongoIp) {
-            const fetchLocalCoupons = async () => {
-                try {
-                    const res = await axios.get(`http://${mongoIp}:3001/api/coupons`, { timeout: 3000 });
-                    if (res.data.success && Array.isArray(res.data.data)) {
-                        let data = res.data.data.map((c: any) => ({ ...c, id: c.id || c._id })) as Coupon[];
-
-                        // Branch filter
-                        if (activeBranchId && activeBranchId !== 'all') {
-                            data = data.filter((c: any) =>
-                                c.branchId === activeBranchId ||
-                                (c.branchIds && Array.isArray(c.branchIds) && (c.branchIds.includes(activeBranchId) || c.branchIds.includes('all')))
-                            );
-                        }
-
-                        // Business filter
-                        if (!isFirebaseLegacy && businessId) {
-                            data = data.filter((c: any) => !c.businessId || c.businessId === businessId);
-                        }
-
-                        setCoupons(data);
-                        setLoading(false);
-                    }
-                } catch (err) {
-                    console.error('Local coupons fetch failed:', err);
-                }
-            };
-            fetchLocalCoupons();
-            localInterval = setInterval(fetchLocalCoupons, 5000);
+            refreshCoupons();
+            localInterval = setInterval(refreshCoupons, 5000);
         } else {
             // --- FIRESTORE LISTENER ---
             const q = query(collection(db, 'coupons'), orderBy('createdAt', 'desc'));
@@ -201,45 +205,36 @@ export default function Coupons() {
         const { isMongoLocalEnabled, mongoIp } = useLocalServerStore.getState();
 
         try {
-            let savedLocally = false;
-
             if (isMongoLocalEnabled && mongoIp) {
-                try {
-                    if (confirmModal.type === 'delete') {
-                        const resp = await axios.delete(`http://${mongoIp}:3001/api/coupons/${confirmModal.couponId}`, { timeout: 3000 });
-                        if (resp.data.success) {
-                            savedLocally = true;
-                            setCoupons(prev => prev.filter(c => c.id !== confirmModal.couponId));
-                        }
-                    } else if (confirmModal.type === 'toggle') {
-                        const resp = await axios.put(`http://${mongoIp}:3001/api/coupons/${confirmModal.couponId}`, {
-                            isActive: !confirmModal.currentStatus,
-                            businessId: isFirebaseLegacy ? null : businessId,
-                            firebaseLegacy: isFirebaseLegacy,
-                            updatedAt: new Date().toISOString()
-                        }, { timeout: 3000 });
-                        if (resp.data.success) {
-                            savedLocally = true;
-                            setCoupons(prev => prev.map(c => c.id === confirmModal.couponId ? { ...c, isActive: !confirmModal.currentStatus } : c));
-                        }
-                    } else if (confirmModal.type === 'restart') {
-                        const resp = await axios.put(`http://${mongoIp}:3001/api/coupons/${confirmModal.couponId}`, {
-                            usedCount: 0,
-                            businessId: isFirebaseLegacy ? null : businessId,
-                            firebaseLegacy: isFirebaseLegacy,
-                            updatedAt: new Date().toISOString()
-                        }, { timeout: 3000 });
-                        if (resp.data.success) {
-                            savedLocally = true;
-                            setCoupons(prev => prev.map(c => c.id === confirmModal.couponId ? { ...c, usedCount: 0 } : c));
-                        }
+                // --- MONGO MODE: Direct MongoDB, NO Firebase fallback ---
+                if (confirmModal.type === 'delete') {
+                    const resp = await axios.delete(`http://${mongoIp}:3001/api/coupons/${confirmModal.couponId}`, { timeout: 5000 });
+                    if (resp.data.success) {
+                        setCoupons(prev => prev.filter(c => c.id !== confirmModal.couponId));
                     }
-                } catch (err) {
-                    console.error('Local coupon action failed, falling back to Firebase:', err);
+                } else if (confirmModal.type === 'toggle') {
+                    const resp = await axios.put(`http://${mongoIp}:3001/api/coupons/${confirmModal.couponId}`, {
+                        isActive: !confirmModal.currentStatus,
+                        businessId: isFirebaseLegacy ? null : businessId,
+                        firebaseLegacy: isFirebaseLegacy,
+                        updatedAt: new Date().toISOString()
+                    }, { timeout: 5000 });
+                    if (resp.data.success) {
+                        setCoupons(prev => prev.map(c => c.id === confirmModal.couponId ? { ...c, isActive: !confirmModal.currentStatus } : c));
+                    }
+                } else if (confirmModal.type === 'restart') {
+                    const resp = await axios.put(`http://${mongoIp}:3001/api/coupons/${confirmModal.couponId}`, {
+                        usedCount: 0,
+                        businessId: isFirebaseLegacy ? null : businessId,
+                        firebaseLegacy: isFirebaseLegacy,
+                        updatedAt: new Date().toISOString()
+                    }, { timeout: 5000 });
+                    if (resp.data.success) {
+                        setCoupons(prev => prev.map(c => c.id === confirmModal.couponId ? { ...c, usedCount: 0 } : c));
+                    }
                 }
-            }
-
-            if (!savedLocally) {
+            } else {
+                // --- CLOUD MODE: Firebase Direct ---
                 if (confirmModal.type === 'delete') {
                     await deleteDoc(doc(db, 'coupons', confirmModal.couponId));
                 } else if (confirmModal.type === 'toggle') {
@@ -258,6 +253,8 @@ export default function Coupons() {
             }
 
             setConfirmModal(prev => ({ ...prev, isOpen: false }));
+            // Immediately refresh from MongoDB for accuracy
+            await refreshCoupons();
         } catch (err) {
             console.error("Action error:", err);
             alert("Failed to perform action.");
@@ -324,6 +321,7 @@ export default function Coupons() {
                 <CouponModal
                     editingCoupon={editingCoupon}
                     onClose={() => setIsModalOpen(false)}
+                    onSaved={refreshCoupons}
                 />
             )}
 
@@ -454,7 +452,7 @@ function CouponCard({ coupon, onDelete, onEdit, onToggle, onRestart }: { coupon:
     );
 }
 
-function CouponModal({ editingCoupon, onClose }: { editingCoupon: any, onClose: () => void }) {
+function CouponModal({ editingCoupon, onClose, onSaved }: { editingCoupon: any, onClose: () => void, onSaved?: () => void }) {
     const { activeBranchId, role, branchAccess, businessId, isFirebaseLegacy } = useAuth();
     const isSuperAdmin = role === 'superadmin';
     const [loading, setLoading] = useState(false);
@@ -520,29 +518,23 @@ function CouponModal({ editingCoupon, onClose }: { editingCoupon: any, onClose: 
             delete (baseData as any).showOnAllBranches;
 
             const { isMongoLocalEnabled, mongoIp } = useLocalServerStore.getState();
-            let savedLocally = false;
 
             if (isMongoLocalEnabled && mongoIp) {
-                try {
-                    const localData = {
-                        ...baseData,
-                        id: editingCoupon?.id,
-                        usedCount: editingCoupon?.usedCount ?? 0,
-                        updatedAt: new Date().toISOString(),
-                        createdAt: editingCoupon?.createdAt || new Date().toISOString()
-                    };
+                // --- MONGO MODE: Direct MongoDB, NO Firebase fallback ---
+                const localData = {
+                    ...baseData,
+                    id: editingCoupon?.id,
+                    usedCount: editingCoupon?.usedCount ?? 0,
+                    updatedAt: new Date().toISOString(),
+                    createdAt: editingCoupon?.createdAt || new Date().toISOString()
+                };
 
-                    const response = await axios.post(`http://${mongoIp}:3001/api/coupons`, localData, { timeout: 3000 });
-                    if (response.data.success) {
-                        savedLocally = true;
-                        console.log('✅ Coupon saved to local MongoDB');
-                    }
-                } catch (err) {
-                    console.error('⚠️ Local coupon save failed, falling back to Firebase:', err);
+                const response = await axios.post(`http://${mongoIp}:3001/api/coupons`, localData, { timeout: 5000 });
+                if (response.data.success) {
+                    console.log('✅ Coupon saved to local MongoDB');
                 }
-            }
-
-            if (!savedLocally) {
+            } else {
+                // --- CLOUD MODE: Firebase Direct ---
                 const firestoreData = {
                     ...baseData,
                     updatedAt: serverTimestamp()
@@ -558,6 +550,8 @@ function CouponModal({ editingCoupon, onClose }: { editingCoupon: any, onClose: 
                     });
                 }
             }
+            // Instantly refresh coupons list from MongoDB before closing modal
+            if (onSaved) await onSaved();
             onClose();
         } catch (error) {
             console.error(error);
