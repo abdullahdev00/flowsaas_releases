@@ -513,24 +513,6 @@ export default function Settings() {
             }
         };
 
-        const fetchCounter = async () => {
-            try {
-                const counterRef = (!activeBranchId || activeBranchId === 'all')
-                    ? doc(db, 'settings', 'counters')
-                    : doc(db, 'branch_counters', activeBranchId);
-                
-                const counterSnap = await getDoc(counterRef);
-                if (counterSnap.exists()) {
-                    const data = counterSnap.data();
-                    setCurrentCounter(data.lastOrderNumber || 0);
-                } else {
-                    setCurrentCounter(0);
-                }
-            } catch (err) {
-                useNotificationStore.getState().addNotification({ title: 'Error', message: 'Error fetching counter.', type: 'error' });
-            }
-        };
-
         const fetchSecurity = async () => {
             if (role !== 'superadmin') return;
             try {
@@ -596,10 +578,41 @@ export default function Settings() {
         };
 
         fetchSettings();
-        fetchCounter();
         fetchSecurity();
         fetchBranding();
         fetchBranches();
+    }, [activeBranchId]);
+
+    useEffect(() => {
+        let unsubscribe: (() => void) | undefined;
+        if (activeBranchId === 'all') {
+            const countersCol = collection(db, 'branch_counters');
+            unsubscribe = onSnapshot(countersCol, (snapshot) => {
+                let total = 0;
+                snapshot.forEach(doc => {
+                    total += (doc.data().lastOrderNumber || 0);
+                });
+                setCurrentCounter(total);
+            }, (_err) => {
+                useNotificationStore.getState().addNotification({ title: 'Error', message: 'Error listening to branch counters.', type: 'error' });
+            });
+        } else if (activeBranchId) {
+            const counterRef = doc(db, 'branch_counters', activeBranchId);
+            unsubscribe = onSnapshot(counterRef, (snap) => {
+                if (snap.exists()) {
+                    setCurrentCounter(snap.data().lastOrderNumber || 0);
+                } else {
+                    setCurrentCounter(0);
+                }
+            }, (_err) => {
+                useNotificationStore.getState().addNotification({ title: 'Error', message: 'Error listening to branch counter.', type: 'error' });
+            });
+        } else {
+            setCurrentCounter(0);
+        }
+        return () => {
+            if (unsubscribe) unsubscribe();
+        };
     }, [activeBranchId]);
 
 
@@ -611,29 +624,24 @@ export default function Settings() {
             
             // 1. Determine targets
             const targetIds = isAllBranches 
-                ? ['all', ...branches.map(b => b.id)]
-                : [targetBranchId || 'all'];
+                ? branches.map(b => b.id)
+                : (targetBranchId && targetBranchId !== 'all' ? [targetBranchId] : []);
 
             const nowIso = new Date().toISOString();
 
             // 2. Reset Firebase Counters
             for (const id of targetIds) {
-                const isGlobal = id === 'all';
-                const counterPath = isGlobal 
-                    ? ['settings', 'counters'] 
-                    : ['branch_counters', id];
-                
-                const counterRef = doc(db, counterPath[0], counterPath[1]);
+                const counterRef = doc(db, 'branch_counters', id);
                 await setDoc(counterRef, { 
                     lastOrderNumber: 0, 
                     lastResetAt: serverTimestamp(),
                     localSessionStartDate: nowIso,
                     updatedAt: serverTimestamp()
                 }, { merge: true });
+            }
 
-                if (id === activeBranchId || (isAllBranches && id === 'all')) {
-                    setCurrentCounter(0);
-                }
+            if (isAllBranches || targetBranchId === activeBranchId) {
+                setCurrentCounter(0);
             }
 
             // 3. Reset Local Server Counter (if online and matches or in global mode)
@@ -653,9 +661,11 @@ export default function Settings() {
 
             // 4. Reset LocalStorage fallback counters
             for (const id of targetIds) {
-                const localKey = `pos_local_counter_${id || 'default'}`;
+                const localKey = `pos_local_counter_${id}`;
                 localStorage.setItem(localKey, '0');
-                if (id === 'all') localStorage.setItem('pos_local_counter', '0');
+            }
+            if (isAllBranches) {
+                localStorage.setItem('pos_local_counter', '0');
             }
 
             setMessage(`${isAllBranches ? 'All branches counters' : (branchName || 'Order sequence')} have been reset successfully!`);
@@ -935,13 +945,13 @@ export default function Settings() {
             // As per operational protocol, switching the business date usually implies a counter reset
             setMessage(`Resetting counters for ${isAllBranches ? 'All Branches' : (activeBranchName || 'Global')}...`);
             const nowIso = new Date().toISOString();
-            for (const id of targetBranchIds) {
-                const isGlobal = id === 'all';
-                const counterPath = isGlobal 
-                    ? ['settings', 'counters'] 
-                    : ['branch_counters', id];
-                
-                const counterRef = doc(db, counterPath[0], counterPath[1]);
+            
+            const resetIds = isAllBranches 
+                ? branches.map(b => b.id)
+                : (activeBranchId && activeBranchId !== 'all' ? [activeBranchId] : []);
+
+            for (const id of resetIds) {
+                const counterRef = doc(db, 'branch_counters', id);
                 await setDoc(counterRef, { 
                     lastOrderNumber: 0, 
                     lastResetAt: serverTimestamp(),
@@ -950,8 +960,10 @@ export default function Settings() {
                 }, { merge: true });
 
                 // Update local fallback
-                localStorage.setItem(`pos_local_counter_${id || 'default'}`, '0');
-                if (id === 'all') localStorage.setItem('pos_local_counter', '0');
+                localStorage.setItem(`pos_local_counter_${id}`, '0');
+            }
+            if (isAllBranches) {
+                localStorage.setItem('pos_local_counter', '0');
             }
             setCurrentCounter(0);
 

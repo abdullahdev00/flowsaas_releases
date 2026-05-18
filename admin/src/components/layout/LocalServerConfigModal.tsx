@@ -274,9 +274,9 @@ export default function LocalServerConfigModal({
             if (selectedSyncItems.counter) {
                 setSyncProgress({ current: stepIdx++, total: totalSteps, stage: 'Aligning Counters...' });
                 try {
-                    const counterPath = activeBranchId && activeBranchId !== 'all' ? ['branch_counters', activeBranchId] : ['settings', 'counters'];
+                    const targetBranchId = activeBranchId && activeBranchId !== 'all' ? activeBranchId : 'default';
                     const { getDoc } = await import('firebase/firestore');
-                    const counterRef = doc(db, counterPath[0], counterPath[1] || 'default');
+                    const counterRef = doc(db, 'branch_counters', targetBranchId);
                     const counterSnap = await getDoc(counterRef);
                     if (counterSnap.exists()) {
                         const cloudVal = counterSnap.data().lastOrderNumber || 0;

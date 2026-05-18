@@ -27,10 +27,10 @@ export default function OrderSyncFinalizer() {
 
             try {
                 const orderRef = doc(db, 'orders', order.id);
-                const counterPath = order.branchId && order.branchId !== 'all' 
-                    ? ['branch_counters', order.branchId] 
-                    : ['settings', 'counters'];
-                const counterRef = doc(db, counterPath[0], counterPath[1]);
+                const targetBranchId = (order.branchId && order.branchId !== 'all') 
+                    ? order.branchId 
+                    : 'default';
+                const counterRef = doc(db, 'branch_counters', targetBranchId);
 
                 await runTransaction(db, async (t) => {
                     const oSnap = await t.get(orderRef);

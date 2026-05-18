@@ -241,12 +241,15 @@ export default function FinanceHub() {
         startFinanceSync(activeBranchId, businessId, isFirebaseLegacy);
         startInventorySync(activeBranchId, businessId, isFirebaseLegacy);
 
-        const unsubSession = onSnapshot(doc(db, 'settings', 'counters'), (doc) => {
-            if (doc.exists()) {
-                const data = doc.data();
-                if (data.lastResetAt) {
-                    const dateObj = typeof data.lastResetAt.toDate === 'function' ? data.lastResetAt.toDate() : new Date(data.lastResetAt.seconds ? data.lastResetAt.seconds * 1000 : data.lastResetAt);
-                    const dateStr = dateObj.toISOString().split('T')[0];
+        const sessionRef = (!activeBranchId || activeBranchId === 'all')
+            ? doc(db, 'settings', 'restaurant')
+            : doc(db, 'branches', activeBranchId);
+
+        const unsubSession = onSnapshot(sessionRef, (snap) => {
+            if (snap.exists()) {
+                const data = snap.data();
+                if (data.businessDate) {
+                    const dateStr = data.businessDate;
                     setBusinessDate(dateStr);
                     setDateRange(prev => ({ ...prev, start: dateStr, end: dateStr }));
                     setFormData(prev => ({ ...prev, date: dateStr }));

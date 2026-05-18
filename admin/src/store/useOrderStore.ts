@@ -345,64 +345,61 @@ export const useOrderStore = create<OrderState>((set, get) => ({
         set({ _pollingInterval: interval, _currentPulseKey: pulseKey });
 
         // 1. Counter Listener (Branch-Aware Reset Detection)
-        const counterPath = activeBranchId && activeBranchId !== 'all' 
-            ? ['branch_counters', activeBranchId] 
-            : ['settings', 'counters'];
-        
-        const counterRef = doc(db, counterPath[0], counterPath[1]);
-
-        // If branch changed, we need a new counter listener
-        if (state._counterUnsubscribe && state._lastSyncParams?.activeBranchId !== activeBranchId) {
+        // If branch changed or went global, unsubscribe the old listener
+        if (state._counterUnsubscribe && (state._lastSyncParams?.activeBranchId !== activeBranchId || !activeBranchId || activeBranchId === 'all')) {
             state._counterUnsubscribe();
             set({ _counterUnsubscribe: null });
         }
 
-        if (!state._counterUnsubscribe || (state._lastSyncParams?.activeBranchId !== activeBranchId)) {
-            // Track last seen counter number for this branch in the store (volatile)
-            let lastCounterNum = 0;
+        if (activeBranchId && activeBranchId !== 'all') {
+            const counterRef = doc(db, 'branch_counters', activeBranchId);
 
-            const unsubCounter = onSnapshot(counterRef, (snap) => {
-                if (snap.exists()) {
-                    const data = snap.data();
-                    const state = get();
-                    const newNum = data.orderNumber || 0;
-                    const newTs = data.lastResetAt || null;
-                    const newLocalTs = data.localSessionStartDate || null;
-                    const oldTs = state.currentResetTimestamp;
-                    const oldLocalTs = state.localResetTimestamp;
+            if (!state._counterUnsubscribe || (state._lastSyncParams?.activeBranchId !== activeBranchId)) {
+                // Track last seen counter number for this branch in the store (volatile)
+                let lastCounterNum = 0;
 
-                    // 1. Update metadata in EVERY snapshot to keep filters accurate
-                    const newMillis = getTsMillis(newTs);
-                    const oldMillis = getTsMillis(oldTs);
-                    const newLocalMillis = getTsMillis(newLocalTs);
-                    const oldLocalMillis = getTsMillis(oldLocalTs);
+                const unsubCounter = onSnapshot(counterRef, (snap) => {
+                    if (snap.exists()) {
+                        const data = snap.data();
+                        const state = get();
+                        const newNum = data.lastOrderNumber || 0;
+                        const newTs = data.lastResetAt || null;
+                        const newLocalTs = data.localSessionStartDate || null;
+                        const oldTs = state.currentResetTimestamp;
+                        const oldLocalTs = state.localResetTimestamp;
 
-                    const tsChanged = (newMillis !== oldMillis) || (newLocalMillis !== oldLocalMillis);
-                    
-                    if (tsChanged) {
-                        set({ 
-                            currentResetTimestamp: newTs, 
-                            localResetTimestamp: newLocalTs 
-                        });
-                    }
+                        // 1. Update metadata in EVERY snapshot to keep filters accurate
+                        const newMillis = getTsMillis(newTs);
+                        const oldMillis = getTsMillis(oldTs);
+                        const newLocalMillis = getTsMillis(newLocalTs);
+                        const oldLocalMillis = getTsMillis(oldLocalTs);
 
-                    // 2. 🛡️ RESET DETECTION: Trigger re-sync only on actual sequence resets
-                    // A reset is: Counter is 0, OR counter decreased, OR it's our first time seeing it.
-                    const isRealReset = newNum === 0 || newNum < lastCounterNum || !oldTs;
-
-                    if (isRealReset && tsChanged) {
+                        const tsChanged = (newMillis !== oldMillis) || (newLocalMillis !== oldLocalMillis);
                         
-                        // If in 'Current' mode, trigger a re-sync
-                        if (state.pulseHours === 0 && state._activePages.size > 0 && state._lastSyncParams) {
-                            const firstPage = Array.from(state._activePages)[0];
-                            get().sync(firstPage, state._lastSyncParams);
+                        if (tsChanged) {
+                            set({ 
+                                currentResetTimestamp: newTs, 
+                                localResetTimestamp: newLocalTs 
+                            });
                         }
+
+                        // 2. 🛡️ RESET DETECTION: Trigger re-sync only on actual sequence resets
+                        // A reset is: Counter is 0, OR counter decreased, OR it's our first time seeing it.
+                        const isRealReset = newNum === 0 || newNum < lastCounterNum || !oldTs;
+
+                        if (isRealReset && tsChanged) {
+                            // If in 'Current' mode, trigger a re-sync
+                            if (state.pulseHours === 0 && state._activePages.size > 0 && state._lastSyncParams) {
+                                const firstPage = Array.from(state._activePages)[0];
+                                get().sync(firstPage, state._lastSyncParams);
+                            }
+                        }
+                        
+                        lastCounterNum = newNum;
                     }
-                    
-                    lastCounterNum = newNum;
-                }
-            });
-            set({ _counterUnsubscribe: unsubCounter });
+                });
+                set({ _counterUnsubscribe: unsubCounter });
+            }
         }
 
         // 2. Check if ANY page is already synced with THIS EXACT criteria

@@ -1816,11 +1816,11 @@ export default function OrderTaker() {
 
                 // Scenario 3: Regular Cloud (Firebase) with Atomic Transaction
                 try {
-                    const counterPath = activeBranchId && activeBranchId !== 'all' 
-                        ? ['branch_counters', activeBranchId] 
-                        : ['settings', 'counters'];
+                    const targetBranchId = (activeBranchId && activeBranchId !== 'all') 
+                        ? activeBranchId 
+                        : 'default';
                     
-                    const counterRef = doc(db, counterPath[0], counterPath[1]);
+                    const counterRef = doc(db, 'branch_counters', targetBranchId);
                     
                     return await Promise.race([
                         runTransaction(db, async (t) => {

@@ -16,7 +16,6 @@ import {
     writeBatch,
     type QuerySnapshot,
 } from 'firebase/firestore';
-import { encryptString } from '../../utils/encryption';
 import { useAuth } from '../../context/AuthContext';
 import { useNotificationStore } from '../../store/useNotificationStore';
 import { BrowserDataService } from '../../services/browserDb';
@@ -42,9 +41,9 @@ const isElectron = !!window.isElectron;
 export default function LocalServerWatcher() {
     const { products, categories, deals, tables, isSynced } = useMenuStore();
     const { 
-        localServerIp, setLocalServerIp, isServerOnline, setServerOnline, 
+        localServerIp, isServerOnline, setServerOnline, 
         mongoIp, setMongoOnline, isMongoLocalEnabled, isLocalServerEnabled,
-        autoSync, autoDiscover, 
+        autoSync,
         setBroadcastedIp, setLastBroadcastTime, setDetectedInterface, setDetectedIps,
         deviceRole, isLocalFirst
     } = useLocalServerStore();
@@ -57,14 +56,14 @@ export default function LocalServerWatcher() {
     const lastSyncHash = useRef(''); 
  
     const { activeBranchId } = useAuth();
-    
-    // 1. 🔍 IP Auto-Discovery Logic
+
+    // 1. 🔍 Local IP Discovery Logic (Electron Only - No Firebase)
     useEffect(() => {
         const { deviceRole } = useLocalServerStore.getState();
         
-        // A. If we are the MAIN HOST (Server), announce our IP to Firestore
-        if (deviceRole === 'server' && isElectron && window.electronAPI?.isMainHost() && activeBranchId && activeBranchId !== 'all') {
-            const broadcastIp = async () => {
+        // A. If we are the MAIN HOST (Server), discover our local IP for UI purposes
+        if (deviceRole === 'server' && isElectron && window.electronAPI?.isMainHost()) {
+            const discoverLocalIp = async () => {
                 const rawInterfaces = await window.electronAPI!.getLocalIP() as any;
                 const interfacesArray = Array.isArray(rawInterfaces) ? rawInterfaces : typeof rawInterfaces === 'string' ? [{ address: rawInterfaces, name: 'Local' }] : [];
                 
@@ -87,54 +86,18 @@ export default function LocalServerWatcher() {
                     
                     setDetectedInterface(bestIface.name);
                     setBroadcastedIp(myIp);
-                    
-                    // 1. Update Global Legacy IP (Optional but kept for compatibility)
-                    const encryptedIp = encryptString(myIp);
-                    const allEncryptedIps = processedInterfaces.map(i => encryptString(i.address));
-                    
-                    await setDoc(doc(db, 'settings', 'ip'), {
-                        mainIp: encryptedIp,
-                        allIps: allEncryptedIps,
-                        updatedAt: serverTimestamp(),
-                        hostName: 'main-pos',
-                        status: 'online',
-                        branchId: activeBranchId // Traceability
-                    }, { merge: true });
-
-                    // 2. Update Branch-Specific Document (The Source of Truth)
-                    await setDoc(doc(db, 'branches', activeBranchId), {
-                        ipAddress: myIp,
-                        updatedAt: serverTimestamp()
-                    }, { merge: true });
-                    
                     setLastBroadcastTime(new Date().toLocaleTimeString());
                 }
             };
-            broadcastIp();
-            const interval = setInterval(broadcastIp, 300000);
+            discoverLocalIp();
+            const interval = setInterval(discoverLocalIp, 300000); // Check every 5 mins
             return () => clearInterval(interval);
         }
 
-        // B. Listen for IP updates from Firestore (Discovery Mode)
-        // If we are a client, we listen to OUR branch's document for the IP
-        if (activeBranchId && activeBranchId !== 'all') {
-            const unsub = onSnapshot(doc(db, 'branches', activeBranchId), (snap) => {
-                const { deviceRole } = useLocalServerStore.getState();
-                
-                if (snap.exists() && deviceRole === 'client' && autoDiscover) {
-                    const data = snap.data();
-                    if (data.ipAddress && data.ipAddress !== localServerIp && data.ipAddress !== '127.0.0.1') {
-
-                        setLocalServerIp(data.ipAddress);
-                        setBroadcastedIp(data.ipAddress);
-                    }
-                }
-            });
-            return () => unsub();
-        }
-
         return () => {};
-    }, [localServerIp, setLocalServerIp, autoDiscover, activeBranchId]);
+    }, []);
+    
+
 
     // 1.5 🧊 Real-time Inventory Sync (Cloud -> Local)
     useEffect(() => {
