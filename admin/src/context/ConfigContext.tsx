@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
-import { doc, onSnapshot } from 'firebase/firestore';
+import { doc, onSnapshot, collection, query, where, limit, getDocs } from 'firebase/firestore';
 import { db } from '../firebase';
 import { useNotificationStore } from '../store/useNotificationStore';
 
@@ -102,7 +102,7 @@ const DEFAULT_FEATURES: Features = {
 import { useAuth } from './AuthContext';
 
 export function ConfigProvider({ children }: { children: React.ReactNode }) {
-    const { activeBranchId } = useAuth();
+    const { activeBranchId, businessId } = useAuth();
     const [features, setFeatures] = useState<Features>(DEFAULT_FEATURES);
     const [branding, setBranding] = useState({
         primaryColor: '#D4AF37',
@@ -162,57 +162,82 @@ export function ConfigProvider({ children }: { children: React.ReactNode }) {
             }
         });
 
-        let safetyTimeout: any = setTimeout(async () => {
+        // --- Receipt Settings Listener (new collection: receiptSettings, filtered by businessId) ---
+        let unsubReceipt: (() => void) | null = null;
+        let safetyTimeout: any = null;
+
+        const setupReceiptListener = () => {
+            // Build query: if businessId is available, filter by it; otherwise get first doc
+            const receiptQuery = businessId
+                ? query(collection(db, 'receiptSettings'), where('businessId', '==', businessId), limit(1))
+                : query(collection(db, 'receiptSettings'), limit(1));
+
+            unsubReceipt = onSnapshot(receiptQuery, async (snapshot) => {
+                if (safetyTimeout) clearTimeout(safetyTimeout);
+                if (!snapshot.empty) {
+                    const docData = snapshot.docs[0].data();
+                    setReceiptSettings({ ...docData, _docId: snapshot.docs[0].id });
+                } else {
+                    // Legacy fallback: try reading from old settings/receipt path
+                    try {
+                        const { getDoc } = await import('firebase/firestore');
+                        const legacySnap = await getDoc(doc(db, 'settings', 'receipt'));
+                        if (legacySnap.exists()) {
+                            setReceiptSettings(legacySnap.data());
+                        }
+                    } catch (_e) {
+                        // Ignore legacy read failure
+                    }
+                }
+                setLoading(false);
+            }, (_error: any) => {
+                if (safetyTimeout) clearTimeout(safetyTimeout);
+                if (_error.code !== 'permission-denied') {
+                    useNotificationStore.getState().addNotification({
+                        title: 'Configuration Error',
+                        message: 'Failed to load receipt settings. Please check your connection.',
+                        type: 'error',
+                        persistent: true
+                    });
+                }
+                setLoading(false);
+            });
+        };
+
+        safetyTimeout = setTimeout(async () => {
             const nextLoadingState = await new Promise<boolean>((resolve) => {
                 setLoading(prev => {
                     resolve(prev);
                     return prev;
                 });
             });
-
             if (nextLoadingState) {
+                // Attempt one-shot read as fallback
                 try {
-                    const { getDoc } = await import('firebase/firestore');
-                    const snap = await getDoc(doc(db, 'settings', 'receipt'));
-                    if (snap.exists()) {
-                        setReceiptSettings(snap.data());
+                    const receiptQuery = businessId
+                        ? query(collection(db, 'receiptSettings'), where('businessId', '==', businessId), limit(1))
+                        : query(collection(db, 'receiptSettings'), limit(1));
+                    const snap = await getDocs(receiptQuery);
+                    if (!snap.empty) {
+                        setReceiptSettings({ ...snap.docs[0].data(), _docId: snap.docs[0].id });
                     }
-                } catch (e) {
-                    // Ignore error
+                } catch (_e) {
+                    // Ignore
                 }
                 setLoading(false);
             }
         }, 5000);
 
-        // Listen to receipt settings
-        const unsubReceipt = onSnapshot(doc(db, 'settings', 'receipt'), (doc) => {
-            if (safetyTimeout) clearTimeout(safetyTimeout);
-            if (doc.exists()) {
-                setReceiptSettings(doc.data());
-            }
-            setLoading(false);
-        }, (_error: any) => {
-            if (safetyTimeout) clearTimeout(safetyTimeout);
-            // Silence permission errors when logged out
-            if (_error.code !== 'permission-denied') {
-                useNotificationStore.getState().addNotification({
-                    title: 'Configuration Error',
-                    message: 'Failed to load receipt settings. Please check your connection.',
-                    type: 'error',
-                    persistent: true
-                });
-            }
-            setLoading(false);
-        });
+        setupReceiptListener();
 
         return () => {
             if (safetyTimeout) clearTimeout(safetyTimeout);
             unsubConfig();
             unsubSettings();
-            unsubReceipt();
+            if (unsubReceipt) unsubReceipt();
             if (unsubBranch) unsubBranch();
         };
-    }, [activeBranchId]);
+    }, [activeBranchId, businessId]);
 
     return (
         <ConfigContext.Provider value={{ features, branding, settings, receiptSettings, loading }}>

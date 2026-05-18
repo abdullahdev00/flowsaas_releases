@@ -1,7 +1,8 @@
 import { useState, useEffect } from 'react';
 import { useConfig } from '../context/ConfigContext';
 import { db } from '../firebase';
-import { doc, setDoc } from 'firebase/firestore';
+import { doc, setDoc, addDoc, collection } from 'firebase/firestore';
+import { useAuth } from '../context/AuthContext';
 import { Printer, Save, RefreshCcw, Layout, Type, Italic, CaseUpper } from 'lucide-react';
 import OrderReceipts from '../components/orders/OrderReceipts';
 import ConfirmationModal from '../components/ui/ConfirmationModal';
@@ -183,6 +184,7 @@ const MOCK_ORDER = {
 
 export default function ReceiptSettings() {
     const { receiptSettings, settings: restaurantSettings } = useConfig();
+    const { businessId } = useAuth();
     const [localSettings, setLocalSettings] = useState<ReceiptSettingsData>(DEFAULT_SETTINGS);
     const [activeTab, setActiveTab] = useState<OrderType>('delivery');
     const [isSaving, setIsSaving] = useState(false);
@@ -213,7 +215,24 @@ export default function ReceiptSettings() {
     const handleSave = async () => {
         setIsSaving(true);
         try {
-            await setDoc(doc(db, 'settings', 'receipt'), localSettings);
+            const payload = {
+                ...localSettings,
+                businessId: businessId || null,
+                updatedAt: new Date().toISOString(),
+            };
+
+            // If we have an existing doc ID from the loaded receipt settings, update it
+            const existingDocId = receiptSettings?._docId;
+            if (existingDocId) {
+                await setDoc(doc(db, 'receiptSettings', existingDocId), payload, { merge: true });
+            } else {
+                // First time save — create new doc with auto-ID
+                await addDoc(collection(db, 'receiptSettings'), {
+                    ...payload,
+                    createdAt: new Date().toISOString(),
+                });
+            }
+
             localStorage.setItem('receipt_settings', JSON.stringify(localSettings));
             setHasChanges(false);
         } catch (error: any) {
