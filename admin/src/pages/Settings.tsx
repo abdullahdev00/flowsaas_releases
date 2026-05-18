@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import { db } from '../firebase';
 import { useAuth } from '../context/AuthContext';
-import { doc, getDoc, setDoc, serverTimestamp, collection, getDocs, onSnapshot, DocumentSnapshot, runTransaction, Transaction, query, where, limit } from 'firebase/firestore';
+import { doc, getDoc, setDoc, addDoc, serverTimestamp, collection, getDocs, onSnapshot, DocumentSnapshot, runTransaction, Transaction, query, where, limit } from 'firebase/firestore';
 import ConfirmationModal from '../components/ui/ConfirmationModal';
 import { hashSecurityPin } from '../utils/security';
 import { useLocalServerStore } from '../store/useLocalServerStore';
@@ -375,7 +375,7 @@ function BranchCounterCard({ branch, isActive, onReset, isSelectedView }: { bran
 }
 
 export default function Settings() {
-    const { role, activeBranchId } = useAuth();
+    const { role, activeBranchId, businessId } = useAuth();
     const { branding: globalBranding, features: globalFeatures } = useConfig();
     const { 
         isLocalFirst: storeIsLocalFirst, 
@@ -534,11 +534,22 @@ export default function Settings() {
         const fetchSecurity = async () => {
             if (role !== 'superadmin') return;
             try {
-                const secSnap = await getDoc(doc(db, 'settings', 'security'));
-                if (secSnap.exists()) {
-                    // Security exists, but we can't read hashed PIN
-                    // Just keep it empty for new input
+                if (!businessId) return;
+                
+                const q = query(
+                    collection(db, 'securityConfigs'),
+                    where('businessId', '==', businessId),
+                    limit(1)
+                );
+                const querySnap = await getDocs(q);
+                
+                if (!querySnap.empty) {
                     setMaintenancePin('');
+                } else {
+                    const secSnap = await getDoc(doc(db, 'settings', 'security'));
+                    if (secSnap.exists()) {
+                        setMaintenancePin('');
+                    }
                 }
             } catch (err) {
                 useNotificationStore.getState().addNotification({ title: 'Error', message: 'Error fetching security.', type: 'error' });
@@ -722,11 +733,27 @@ export default function Settings() {
             // Save PIN to private document - HASHED (Superadmin Only)
             if (maintenancePin && role === 'superadmin') {
                 const hashedPin = await hashSecurityPin(maintenancePin);
-                await setDoc(doc(db, 'settings', 'security'), {
+                if (!businessId) throw new Error("No business ID found");
+                
+                const q = query(
+                    collection(db, 'securityConfigs'),
+                    where('businessId', '==', businessId),
+                    limit(1)
+                );
+                const qSnap = await getDocs(q);
+
+                const securityData = {
+                    businessId,
                     pin: hashedPin,
                     updatedAt: serverTimestamp(),
                     isHashed: true
-                });
+                };
+
+                if (!qSnap.empty) {
+                    await setDoc(doc(db, 'securityConfigs', qSnap.docs[0].id), securityData, { merge: true });
+                } else {
+                    await addDoc(collection(db, 'securityConfigs'), securityData);
+                }
             }
 
             // Save Branding to config - Preserve logoUrl while updating color & name

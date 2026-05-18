@@ -53,7 +53,7 @@ export interface KitchenOrder {
 
 export default function Kitchen() {
     const { user, role, categoryAccess, permissions, deliveryMethodAccess, name, activeBranchId } = useAuth();
-    const { settings, features, receiptSettings } = useConfig();
+    const { settings, features, receiptSettings, securityConfig } = useConfig();
     const { searchQuery } = useSearch();
     const sync = useOrderStore(state => state.sync);
     const unsync = useOrderStore(state => state.unsync);
@@ -692,7 +692,7 @@ export default function Kitchen() {
                 </div>
             )}
 
-            <StationCalibrationModal isOpen={isCalibrating} onClose={() => setIsCalibrating(false)} sections={sections} selectedSectionId={selectedSectionId} onSelectSection={handleSelectSection} masterPin={settings?.maintenancePin || '1234'} />
+            <StationCalibrationModal isOpen={isCalibrating} onClose={() => setIsCalibrating(false)} sections={sections} selectedSectionId={selectedSectionId} onSelectSection={handleSelectSection} masterPin={securityConfig?.pin || settings?.maintenancePin || '1234'} isHashed={securityConfig?.isHashed || false} />
 
             <div className="flex flex-col lg:flex-row gap-8">
                 {showSummary && <div className="w-full lg:w-80 shrink-0"><KitchenSidebar productionSummary={productionSummary} /></div>}

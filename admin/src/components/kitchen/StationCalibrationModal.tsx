@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Layout, CheckCircle2, Shield, X, AlertCircle } from 'lucide-react';
+import { Layout, CheckCircle2, Shield, X, AlertCircle, Loader2 } from 'lucide-react';
 
 interface KitchenSection {
     id: string;
@@ -14,7 +14,10 @@ interface StationCalibrationModalProps {
     selectedSectionId: string | null;
     onSelectSection: (id: string | null) => void;
     masterPin: string;
+    isHashed?: boolean;
 }
+
+import { hashSecurityPin } from '../../utils/security';
 
 export const StationCalibrationModal: React.FC<StationCalibrationModalProps> = ({
     isOpen,
@@ -22,21 +25,42 @@ export const StationCalibrationModal: React.FC<StationCalibrationModalProps> = (
     sections,
     selectedSectionId,
     onSelectSection,
-    masterPin
+    masterPin,
+    isHashed
 }) => {
     const [pin, setPin] = useState('');
     const [isVerified, setIsVerified] = useState(false);
     const [error, setError] = useState('');
+    const [isVerifying, setIsVerifying] = useState(false);
 
     if (!isOpen) return null;
 
-    const handleVerifyPin = () => {
-        if (pin === masterPin) {
-            setIsVerified(true);
-            setError('');
-        } else {
-            setError('Invalid Master PIN. Contact Store Manager.');
+    const handleVerifyPin = async () => {
+        setIsVerifying(true);
+        setError('');
+        
+        try {
+            let isValid = false;
+            
+            if (isHashed) {
+                const hashedInput = await hashSecurityPin(pin);
+                isValid = hashedInput === masterPin;
+            } else {
+                isValid = pin === masterPin;
+            }
+
+            if (isValid) {
+                setIsVerified(true);
+                setError('');
+            } else {
+                setError('Invalid Master PIN. Contact Store Manager.');
+                setPin('');
+            }
+        } catch (err) {
+            setError('Verification failed. Try again.');
             setPin('');
+        } finally {
+            setIsVerifying(false);
         }
     };
 
@@ -111,10 +135,10 @@ export const StationCalibrationModal: React.FC<StationCalibrationModalProps> = (
                                 <button onClick={() => pin.length < 6 && setPin(prev => prev + '0')} className="py-5 bg-surface-light border border-border-subtle rounded-2xl text-xl font-black text-text-main cursor-pointer hover:bg-primary hover:text-black transition-all active:scale-95">0</button>
                                 <button
                                     onClick={handleVerifyPin}
-                                    disabled={pin.length < 4}
-                                    className="py-5 bg-primary text-black rounded-2xl text-[10px] font-black uppercase tracking-widest disabled:opacity-50 cursor-pointer"
+                                    disabled={pin.length < 4 || isVerifying}
+                                    className="py-5 bg-primary text-black rounded-2xl text-[10px] font-black uppercase tracking-widest disabled:opacity-50 cursor-pointer flex items-center justify-center"
                                 >
-                                    Enter
+                                    {isVerifying ? <Loader2 className="animate-spin size-4" /> : 'Enter'}
                                 </button>
                             </div>
                         </div>

@@ -72,6 +72,7 @@ interface ConfigContextType {
         deliveryPartners?: string[];
     } | null;
     receiptSettings: any;
+    securityConfig: any;
     loading: boolean;
 }
 
@@ -118,6 +119,7 @@ export function ConfigProvider({ children }: { children: React.ReactNode }) {
     });
     const [settings, setSettings] = useState<any>(null);
     const [receiptSettings, setReceiptSettings] = useState<any>(null);
+    const [securityConfig, setSecurityConfig] = useState<any>(null);
     const [loading, setLoading] = useState(true);
 
     useEffect(() => {
@@ -204,6 +206,25 @@ export function ConfigProvider({ children }: { children: React.ReactNode }) {
             });
         };
 
+        // --- Security Settings Listener (collection: securityConfigs, filtered by businessId) ---
+        let unsubSecurity: (() => void) | null = null;
+        
+        const setupSecurityListener = () => {
+            if (!businessId) return;
+            const securityQuery = query(collection(db, 'securityConfigs'), where('businessId', '==', businessId), limit(1));
+            
+            unsubSecurity = onSnapshot(securityQuery, (snapshot) => {
+                if (!snapshot.empty) {
+                    const docData = snapshot.docs[0].data();
+                    setSecurityConfig({ ...docData, _docId: snapshot.docs[0].id });
+                } else {
+                    setSecurityConfig(null);
+                }
+            }, (_error: any) => {
+                // Ignore permission denied or other errors silently for security
+            });
+        };
+
         safetyTimeout = setTimeout(async () => {
             const nextLoadingState = await new Promise<boolean>((resolve) => {
                 setLoading(prev => {
@@ -229,18 +250,20 @@ export function ConfigProvider({ children }: { children: React.ReactNode }) {
         }, 5000);
 
         setupReceiptListener();
+        setupSecurityListener();
 
         return () => {
             if (safetyTimeout) clearTimeout(safetyTimeout);
             unsubConfig();
             unsubSettings();
             if (unsubReceipt) unsubReceipt();
+            if (unsubSecurity) unsubSecurity();
             if (unsubBranch) unsubBranch();
         };
     }, [activeBranchId, businessId]);
 
     return (
-        <ConfigContext.Provider value={{ features, branding, settings, receiptSettings, loading }}>
+        <ConfigContext.Provider value={{ features, branding, settings, receiptSettings, securityConfig, loading }}>
             {children}
         </ConfigContext.Provider>
     );
