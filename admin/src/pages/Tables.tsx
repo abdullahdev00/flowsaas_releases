@@ -9,7 +9,11 @@ import {
     collection,
     serverTimestamp,
     setDoc,
-    getDoc
+    getDoc,
+    query,
+    where,
+    limit,
+    getDocs
 } from 'firebase/firestore';
 import ConfirmationModal from '../components/ui/ConfirmationModal';
 import type { Table, MockupConfig } from '../components/tables/types';
@@ -88,6 +92,21 @@ export default function Tables() {
     useEffect(() => {
         const fetchConfig = async () => {
             try {
+                // Try from new collection first
+                const q = businessId && !isFirebaseLegacy
+                    ? query(collection(db, 'qrMockups'), where('businessId', '==', businessId), limit(1))
+                    : query(collection(db, 'qrMockups'), limit(1));
+                    
+                const snap = await getDocs(q);
+                if (!snap.empty) {
+                    const data = { ...snap.docs[0].data(), _docId: snap.docs[0].id } as MockupConfig;
+                    setMockupConfig(data as any);
+                    localStorage.setItem('qr_mockup_cache', JSON.stringify(data));
+                    if (data.baseDomain) setBaseDomain(data.baseDomain);
+                    return;
+                }
+
+                // Fallback to legacy
                 const docRef = doc(db, 'settings', 'qr_mockup');
                 const docSnap = await getDoc(docRef);
                 if (docSnap.exists()) {
@@ -101,7 +120,7 @@ export default function Tables() {
             }
         };
         fetchConfig();
-    }, []);
+    }, [businessId, isFirebaseLegacy]);
 
     const filteredTables = useMemo(() => {
         if (!searchQuery.trim()) return tables;
@@ -525,6 +544,9 @@ export default function Tables() {
                         baseDomain={baseDomain}
                         setBaseDomain={setBaseDomain}
                         mockupConfig={mockupConfig}
+                        businessId={businessId}
+                        isFirebaseLegacy={isFirebaseLegacy}
+                        setMockupConfig={setMockupConfig}
                     />
 
                     <button
@@ -724,8 +746,17 @@ export default function Tables() {
                     onClose={() => setIsDesignModalOpen(false)}
                     config={mockupConfig}
                     onSave={async (newConfig: MockupConfig) => {
-                        await setDoc(doc(db, 'settings', 'qr_mockup'), newConfig, { merge: true });
-                        setMockupConfig(newConfig);
+                        const existingId = mockupConfig?._docId;
+                        if (existingId) {
+                            await setDoc(doc(db, 'qrMockups', existingId), newConfig, { merge: true });
+                            setMockupConfig({ ...newConfig, _docId: existingId });
+                        } else {
+                            const newDoc = await addDoc(collection(db, 'qrMockups'), {
+                                ...newConfig,
+                                businessId: isFirebaseLegacy ? null : businessId,
+                            });
+                            setMockupConfig({ ...newConfig, _docId: newDoc.id });
+                        }
                     }}
                 />
             )}

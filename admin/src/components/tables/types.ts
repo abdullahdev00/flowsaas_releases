@@ -4,6 +4,7 @@ export interface MockupConfig {
     qrX: number;
     qrY: number;
     baseDomain?: string;
+    _docId?: string;
 }
 
 export interface Table {

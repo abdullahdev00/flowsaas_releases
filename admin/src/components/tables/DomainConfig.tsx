@@ -8,15 +8,31 @@ interface DomainConfigProps {
     baseDomain: string;
     setBaseDomain: (val: string) => void;
     mockupConfig: MockupConfig | null;
+    businessId?: string | null;
+    isFirebaseLegacy?: boolean;
+    setMockupConfig: (config: MockupConfig) => void;
 }
 
-export default function DomainConfig({ baseDomain, setBaseDomain, mockupConfig }: DomainConfigProps) {
+export default function DomainConfig({ baseDomain, setBaseDomain, mockupConfig, businessId, isFirebaseLegacy, setMockupConfig }: DomainConfigProps) {
     const [isSaving, setIsSaving] = useState(false);
 
     const handleSaveDomain = async () => {
         setIsSaving(true);
         try {
-            await setDoc(doc(db, 'settings', 'qr_mockup'), { ...mockupConfig, baseDomain }, { merge: true });
+            const updateData = { ...mockupConfig, baseDomain } as MockupConfig;
+            const existingId = mockupConfig?._docId;
+            
+            if (existingId) {
+                await setDoc(doc(db, 'qrMockups', existingId), updateData, { merge: true });
+                setMockupConfig({ ...updateData, _docId: existingId });
+            } else {
+                const { addDoc, collection } = await import('firebase/firestore');
+                const newDoc = await addDoc(collection(db, 'qrMockups'), {
+                    ...updateData,
+                    businessId: isFirebaseLegacy ? null : businessId
+                });
+                setMockupConfig({ ...updateData, _docId: newDoc.id });
+            }
         } catch (err) {
             console.error(err);
         } finally {
