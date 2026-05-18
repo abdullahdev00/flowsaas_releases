@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
-import { Database, X, Zap, Cloud, Monitor, Wifi, RefreshCcw, CloudDownload, DatabaseBackup, Check, Package, ShoppingCart, Tag, Layers, UtensilsCrossed, Table2, Users, CalendarCheck, Wallet, ArrowLeftRight, Clock, Receipt, FileText, BarChart3, QrCode, ScanLine } from 'lucide-react';
+import { Database, X, Zap, Cloud, Monitor, Wifi, RefreshCcw, CloudDownload, DatabaseBackup, Check, Package, ShoppingCart, Tag, Layers, UtensilsCrossed, Table2, Users, CalendarCheck, Wallet, ArrowLeftRight, Clock, Receipt, FileText, BarChart3, QrCode, ScanLine, Printer } from 'lucide-react';
 import { QRCodeCanvas } from 'qrcode.react';
 import { Html5Qrcode } from 'html5-qrcode';
 import { collection, getDocs, query, where, orderBy, limit, doc, setDoc, serverTimestamp } from 'firebase/firestore';
@@ -76,7 +76,13 @@ export default function LocalServerConfigModal({
         isMongoOnline: storeMongoOnline, 
         isServerOnline: storeServerOnline,
         detectedIps: storeDetectedIps,
-        setBroadcastedIp
+        setBroadcastedIp,
+        isPrintBridgeEnabled,
+        printBridgeIp,
+        isPrintBridgeOnline,
+        setPrintBridgeEnabled,
+        setPrintBridgeIp,
+        setPrintBridgeOnline
     } = useLocalServerStore();
     const [isSyncingIp, setIsSyncingIp] = useState(false);
     const [isPerformingFullSync, setIsPerformingFullSync] = useState(false);
@@ -86,6 +92,8 @@ export default function LocalServerConfigModal({
     const [selectedQrIp, setSelectedQrIp] = useState<string>('');
     const [isValidatingMongo, setIsValidatingMongo] = useState(false);
     const [isValidatingBridge, setIsValidatingBridge] = useState(false);
+    const [tempPrintBridgeIp, setTempPrintBridgeIp] = useState(printBridgeIp);
+    const [isValidatingPrintBridge, setIsValidatingPrintBridge] = useState(false);
     const [showSyncSelector, setShowSyncSelector] = useState(false);
     const [showQrConnector, setShowQrConnector] = useState(false);
     const [qrMode, setQrMode] = useState<'show' | 'scan'>('show');
@@ -447,6 +455,20 @@ export default function LocalServerConfigModal({
                                 </div>
                             </div>
                         )}
+                        {isPrintBridgeEnabled && (
+                            <>
+                                <div className="h-px bg-border-subtle/50" />
+                                <div className="flex items-center justify-between">
+                                    <span className="text-[10px] font-black text-text-muted uppercase tracking-widest">Print Bridge</span>
+                                    <div className="flex items-center gap-2">
+                                        <div className={`size-2 rounded-full ${isPrintBridgeOnline ? 'bg-green-500' : 'bg-amber-500 animate-pulse'}`} />
+                                        <span className={`text-[10px] font-black uppercase ${isPrintBridgeOnline ? 'text-green-500' : 'text-amber-500'}`}>
+                                            {isPrintBridgeOnline ? 'Online' : 'Pending'}
+                                        </span>
+                                    </div>
+                                </div>
+                            </>
+                        )}
                     </div>
 
                     {/* Protocol Selector - The "Brain" */}
@@ -464,6 +486,12 @@ export default function LocalServerConfigModal({
                                     <div className="flex items-center gap-1 border-l border-border-subtle pl-2">
                                         <div className={`size-1.5 rounded-full ${storeServerOnline ? 'bg-green-500 animate-pulse' : 'bg-red-500'}`} />
                                         <span className="text-[8px] font-black uppercase text-text-muted">Electron</span>
+                                    </div>
+                                )}
+                                {isPrintBridgeEnabled && (
+                                    <div className="flex items-center gap-1 border-l border-border-subtle pl-2">
+                                        <div className={`size-1.5 rounded-full ${isPrintBridgeOnline ? 'bg-green-500 animate-pulse' : 'bg-amber-500'}`} />
+                                        <span className="text-[8px] font-black uppercase text-text-muted">Print</span>
                                     </div>
                                 )}
                             </div>
@@ -656,7 +684,87 @@ export default function LocalServerConfigModal({
                                 )}
                             </div>
 
-                            {/* 3. Cloud Mode Fallback */}
+                            {/* 3. Print Bridge Mode - Printing only via TechDine Server */}
+                            <div className={`p-3 rounded-2xl border transition-all ${isPrintBridgeEnabled ? 'bg-amber-500/5 border-amber-500/20' : 'bg-surface border-border-subtle'}`}>
+                                <div className="flex items-center justify-between">
+                                    <div className="flex items-center gap-3">
+                                        <div className={`size-8 rounded-xl flex items-center justify-center ${isPrintBridgeEnabled ? 'bg-amber-500 text-black' : 'bg-surface-light text-text-muted'}`}>
+                                            <Printer size={16} />
+                                        </div>
+                                        <div>
+                                            <h4 className="text-xs font-black uppercase tracking-tight text-text-main">Print Bridge</h4>
+                                            <p className="text-[9px] font-medium text-text-muted">TechDine Print Server Only</p>
+                                        </div>
+                                    </div>
+                                    <button
+                                        onClick={() => setPrintBridgeEnabled(!isPrintBridgeEnabled)}
+                                        className={`relative w-8 h-4 rounded-full transition-all cursor-pointer ${isPrintBridgeEnabled ? 'bg-amber-500' : 'bg-surface-light border border-border-subtle'}`}
+                                    >
+                                        <div className={`absolute top-[2px] transition-all size-3 rounded-full ${isPrintBridgeEnabled ? 'left-[1.1rem] bg-black' : 'left-[2px] bg-text-muted'}`} />
+                                    </button>
+                                </div>
+
+                                {isPrintBridgeEnabled && (
+                                    <div className="mt-3 pl-11 space-y-2 animate-in slide-in-from-top-2 duration-200">
+                                        <div className="flex items-center gap-2">
+                                            <div className="flex-1 bg-surface-lighter rounded-lg border border-border-subtle px-3 py-1.5 flex items-center gap-2">
+                                                <Printer size={10} className="text-text-muted" />
+                                                <input
+                                                    type="text"
+                                                    value={tempPrintBridgeIp}
+                                                    onChange={(e) => setTempPrintBridgeIp(e.target.value)}
+                                                    className="bg-transparent border-none outline-none text-[10px] font-mono font-bold text-text-main w-full"
+                                                    placeholder="Server IP (e.g. localhost)"
+                                                />
+                                            </div>
+                                            <button
+                                                disabled={isValidatingPrintBridge}
+                                                onClick={async () => {
+                                                    setIsValidatingPrintBridge(true);
+                                                    const targetIp = tempPrintBridgeIp || 'localhost';
+                                                    try {
+                                                        const res = await fetch(`http://${targetIp}:3001/api/system/info`, { signal: AbortSignal.timeout(5000) });
+                                                        if (res.ok) {
+                                                            setPrintBridgeIp(targetIp);
+                                                            setPrintBridgeOnline(true);
+                                                            addNotification({ 
+                                                                title: 'Print Bridge Linked', 
+                                                                message: `Connected to TechDine server at ${targetIp}. Go to Printer Config to scan & add printers.`, 
+                                                                type: 'success' 
+                                                            });
+                                                        } else {
+                                                            throw new Error();
+                                                        }
+                                                    } catch (e) {
+                                                        setPrintBridgeIp(targetIp);
+                                                        setPrintBridgeOnline(false);
+                                                        addNotification({ 
+                                                            title: 'Print Bridge Failed', 
+                                                            message: `Cannot reach print server at ${targetIp}:3001. Ensure TechDine server is running.`, 
+                                                            type: 'error' 
+                                                        });
+                                                    } finally {
+                                                        setIsValidatingPrintBridge(false);
+                                                    }
+                                                }}
+                                                title="Validate Print Bridge"
+                                                className={`px-3 py-1.5 bg-amber-500 text-black text-[9px] font-black uppercase rounded-lg hover:scale-105 active:scale-95 transition-all flex items-center gap-2 cursor-pointer ${isValidatingPrintBridge ? 'opacity-70' : ''}`}
+                                            >
+                                                {isValidatingPrintBridge ? <RefreshCcw size={10} className="animate-spin" /> : null}
+                                                {isValidatingPrintBridge ? 'Checking...' : 'Link'}
+                                            </button>
+                                        </div>
+                                        <div className="pl-1">
+                                            <p className="text-[7px] text-text-muted font-bold uppercase tracking-widest leading-relaxed">
+                                                Cloud data via Firebase • Printing via local TechDine server.
+                                                No MongoDB needed — print bridge only.
+                                            </p>
+                                        </div>
+                                    </div>
+                                )}
+                            </div>
+
+                            {/* 4. Cloud Mode Fallback */}
                             <div className={`p-3 rounded-2xl border transition-all ${!isLocalFirst ? 'bg-primary/5 border-primary/20' : 'bg-surface border-border-subtle'}`}>
                                 <div className="flex items-center justify-between">
                                     <div className="flex items-center gap-3">

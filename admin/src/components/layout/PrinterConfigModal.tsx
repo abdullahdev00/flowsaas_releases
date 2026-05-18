@@ -22,7 +22,8 @@ export const PrinterConfigModal: React.FC<PrinterConfigModalProps> = ({ isOpen, 
   const { savedPrinters, addPrinter, removePrinter, updatePrinter, toggleRole } = usePrinterStore();
   const { sync, unsync } = useMenuStore();
   const { addNotification } = useNotificationStore();
-  const { isServerOnline, localServerUrl } = useLocalServerStore();
+  const { isServerOnline, localServerUrl, isPrintBridgeEnabled, isPrintBridgeOnline } = useLocalServerStore();
+  const canScanLocalPrinters = isServerOnline || (isPrintBridgeEnabled && isPrintBridgeOnline);
   const printingService = PrintingService.getInstance();
 
   const [isScanningLocal, setIsScanningLocal] = useState(false);
@@ -83,8 +84,8 @@ export const PrinterConfigModal: React.FC<PrinterConfigModalProps> = ({ isOpen, 
   };
 
   const handleScanLocalPrinters = async () => {
-    if (!isServerOnline || !localServerUrl) {
-      addNotification({ title: 'Error', message: 'Local Server is not connected', type: 'error' });
+    if (!canScanLocalPrinters || !localServerUrl) {
+      addNotification({ title: 'Error', message: 'No print server connected. Enable Print Bridge or Electron Bridge first.', type: 'error' });
       return;
     }
 
@@ -339,11 +340,11 @@ export const PrinterConfigModal: React.FC<PrinterConfigModalProps> = ({ isOpen, 
               <div className="space-y-3">
                 <button 
                   onClick={handleScanLocalPrinters}
-                  disabled={isScanningLocal || !isServerOnline}
-                  className={`w-full py-4 rounded-2xl font-bold uppercase text-[10px] tracking-wider transition-all active:scale-[0.98] border border-border-subtle flex items-center justify-center gap-3 group ${isServerOnline ? 'bg-surface-light hover:bg-primary hover:text-black hover:border-primary' : 'bg-surface-light opacity-50 cursor-not-allowed'}`}
+                  disabled={isScanningLocal || !canScanLocalPrinters}
+                  className={`w-full py-4 rounded-2xl font-bold uppercase text-[10px] tracking-wider transition-all active:scale-[0.98] border border-border-subtle flex items-center justify-center gap-3 group ${canScanLocalPrinters ? 'bg-surface-light hover:bg-primary hover:text-black hover:border-primary' : 'bg-surface-light opacity-50 cursor-not-allowed'}`}
                 >
                   {isScanningLocal ? <RefreshCcw className="w-4 h-4 animate-spin" /> : <Printer className="w-4 h-4 text-primary" />}
-                  {!isServerOnline ? 'Local Server Offline' : isScanningLocal ? 'Scanning System...' : 'Scan Local Server Printers'}
+                  {!canScanLocalPrinters ? 'No Print Server Connected' : isScanningLocal ? 'Scanning System...' : 'Scan Local Server Printers'}
                 </button>
 
                 {localPrinters.length > 0 && (

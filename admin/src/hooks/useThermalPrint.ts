@@ -60,8 +60,16 @@ export const useThermalPrint = () => {
             });
         };
 
-        // Strategy A: Browser Fallback Printing (Direct Printing Disabled)
-        if (!features.directPrinting) {
+        // Check if Print Bridge has usable local printers (works even without directPrinting flag)
+        const { isPrintBridgeOnline, isServerOnline, isMongoLocalEnabled } = 
+            (await import('../store/useLocalServerStore')).useLocalServerStore.getState();
+        const allSavedPrinters = usePrinterStore.getState().savedPrinters;
+        const hasLocalPrinters = allSavedPrinters.some(p => p.type === 'local');
+        const isAnyServerReady = isPrintBridgeOnline || isServerOnline || isMongoLocalEnabled;
+        const canUsePrintBridge = hasLocalPrinters && isAnyServerReady;
+
+        // Strategy A: Browser Fallback (Direct Printing Disabled AND no Print Bridge available)
+        if (!features.directPrinting && !canUsePrintBridge) {
             await triggerBrowserPrint();
             return;
         }

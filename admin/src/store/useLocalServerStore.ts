@@ -1,5 +1,12 @@
 import { create } from 'zustand';
 
+// Helper to derive the correct server URL based on active mode priority
+function deriveServerUrl(mongoEnabled: boolean, mongoIp: string, printBridgeEnabled: boolean, printBridgeIp: string, localServerIp: string): string {
+    if (mongoEnabled) return `http://${mongoIp}:3001`;
+    if (printBridgeEnabled) return `http://${printBridgeIp}:3001`;
+    return `http://${localServerIp || 'localhost'}:3001`;
+}
+
 interface LocalServerState {
     isLocalFirst: boolean;
     localServerIp: string;
@@ -17,6 +24,10 @@ interface LocalServerState {
     isMongoOnline: boolean;
     mongoIp: string;
     localServerUrl: string;
+    // Print Bridge (print-only connection to TechDine server)
+    isPrintBridgeEnabled: boolean;
+    printBridgeIp: string;
+    isPrintBridgeOnline: boolean;
     setForceLocal: (enabled: boolean) => void;
     setLocalServerEnabled: (enabled: boolean) => void;
     setMongoLocalEnabled: (enabled: boolean) => void;
@@ -32,6 +43,9 @@ interface LocalServerState {
     setLastBroadcastTime: (time: string | null) => void;
     setDetectedInterface: (name: string | null) => void;
     setDetectedIps: (ips: { address: string; name: string }[]) => void;
+    setPrintBridgeEnabled: (enabled: boolean) => void;
+    setPrintBridgeIp: (ip: string) => void;
+    setPrintBridgeOnline: (online: boolean) => void;
 }
 
 export const useLocalServerStore = create<LocalServerState>((set, get) => ({
@@ -41,7 +55,13 @@ export const useLocalServerStore = create<LocalServerState>((set, get) => ({
     isMongoLocalEnabled: localStorage.getItem('mongo_local_enabled') === 'true',
     isMongoOnline: false,
     mongoIp: localStorage.getItem('mongo_ip') || 'localhost',
-    localServerUrl: `http://${localStorage.getItem('mongo_ip') || 'localhost'}:3001`,
+    localServerUrl: deriveServerUrl(
+        localStorage.getItem('mongo_local_enabled') === 'true',
+        localStorage.getItem('mongo_ip') || 'localhost',
+        localStorage.getItem('print_bridge_enabled') === 'true',
+        localStorage.getItem('print_bridge_ip') || 'localhost',
+        localStorage.getItem('local_server_ip') || 'localhost'
+    ),
     localServerIp: localStorage.getItem('local_server_ip') || 'localhost',
     broadcastedIp: localStorage.getItem('local_broadcasted_ip') || '',
     lastBroadcastTime: localStorage.getItem('local_last_broadcast_time') || null,
@@ -51,6 +71,10 @@ export const useLocalServerStore = create<LocalServerState>((set, get) => ({
     autoSync: localStorage.getItem('local_auto_sync') !== 'false',
     autoDiscover: localStorage.getItem('local_auto_discover') !== 'false',
     deviceRole: (localStorage.getItem('local_device_role') as 'server' | 'client') || (!!window.isElectron ? 'server' : 'client'),
+    // Print Bridge state
+    isPrintBridgeEnabled: localStorage.getItem('print_bridge_enabled') === 'true',
+    printBridgeIp: localStorage.getItem('print_bridge_ip') || 'localhost',
+    isPrintBridgeOnline: false,
     
     setLocalFirst: (enabled) => {
         if (get().isLocalFirst === enabled) return;
@@ -73,7 +97,11 @@ export const useLocalServerStore = create<LocalServerState>((set, get) => ({
     setMongoLocalEnabled: (enabled) => {
         if (get().isMongoLocalEnabled === enabled) return;
         localStorage.setItem('mongo_local_enabled', String(enabled));
-        set({ isMongoLocalEnabled: enabled });
+        const s = get();
+        set({ 
+            isMongoLocalEnabled: enabled,
+            localServerUrl: deriveServerUrl(enabled, s.mongoIp, s.isPrintBridgeEnabled, s.printBridgeIp, s.localServerIp)
+        });
     },
     
     setMongoOnline: (online) => {
@@ -84,7 +112,8 @@ export const useLocalServerStore = create<LocalServerState>((set, get) => ({
     setMongoIp: (ip) => {
         if (get().mongoIp === ip) return;
         localStorage.setItem('mongo_ip', ip);
-        set({ mongoIp: ip, localServerUrl: `http://${ip}:3001` });
+        const s = get();
+        set({ mongoIp: ip, localServerUrl: deriveServerUrl(s.isMongoLocalEnabled, ip, s.isPrintBridgeEnabled, s.printBridgeIp, s.localServerIp) });
     },
     
     setLocalServerIp: (ip) => {
@@ -135,5 +164,31 @@ export const useLocalServerStore = create<LocalServerState>((set, get) => ({
 
     setDetectedIps: (ips) => {
         set({ detectedIps: ips });
+    },
+
+    // Print Bridge setters
+    setPrintBridgeEnabled: (enabled) => {
+        if (get().isPrintBridgeEnabled === enabled) return;
+        localStorage.setItem('print_bridge_enabled', String(enabled));
+        const s = get();
+        set({ 
+            isPrintBridgeEnabled: enabled,
+            localServerUrl: deriveServerUrl(s.isMongoLocalEnabled, s.mongoIp, enabled, s.printBridgeIp, s.localServerIp)
+        });
+    },
+
+    setPrintBridgeIp: (ip) => {
+        if (get().printBridgeIp === ip) return;
+        localStorage.setItem('print_bridge_ip', ip);
+        const s = get();
+        set({ 
+            printBridgeIp: ip,
+            localServerUrl: deriveServerUrl(s.isMongoLocalEnabled, s.mongoIp, s.isPrintBridgeEnabled, ip, s.localServerIp)
+        });
+    },
+
+    setPrintBridgeOnline: (online) => {
+        if (get().isPrintBridgeOnline === online) return;
+        set({ isPrintBridgeOnline: online });
     },
 }));
