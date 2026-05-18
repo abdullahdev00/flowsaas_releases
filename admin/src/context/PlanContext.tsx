@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useState, useEffect, useRef } from 'react';
-import { doc, onSnapshot, Timestamp } from 'firebase/firestore';
+import { doc, onSnapshot, Timestamp, collection, query, where, limit, getDocs } from 'firebase/firestore';
 import { db } from '../firebase';
 import { useAuth } from './AuthContext';
 
@@ -17,6 +17,7 @@ export interface PlanDetails {
     updatedAt?: Date | Timestamp | any;
     updatedBy?: string;
     devNumber?: string;
+    _docId?: string;
 }
 
 interface PlanContextType {
@@ -36,7 +37,7 @@ function safeToDate(timestamp: any): Date | null {
 }
 
 export function PlanProvider({ children }: { children: React.ReactNode }) {
-    const { user } = useAuth();
+    const { user, businessId } = useAuth();
     const [plan, setPlan] = useState<PlanDetails | null>(null);
     const [isExpired, setIsExpired] = useState(false);
     const [loading, setLoading] = useState(true);
@@ -55,18 +56,30 @@ export function PlanProvider({ children }: { children: React.ReactNode }) {
         setLoading(true);
         retryCount.current = 0; // Reset retry count on user change or manual refresh
 
+        // Build query: if businessId is available, filter by it; otherwise get first doc
+        const planQuery = businessId
+            ? query(collection(db, 'clientPlans'), where('businessId', '==', businessId), limit(1))
+            : query(collection(db, 'clientPlans'), limit(1));
+
         // Safety Timeout: If loading takes more than 6 seconds, force it to false
         safetyTimeout = setTimeout(async () => {
             if (loading) {                
                 try {
-                    const { getDocFromServer } = await import('firebase/firestore');
-                    const snap = await getDocFromServer(doc(db, 'settings', 'plan'));
-                    if (snap.exists()) {
-                        setPlan(snap.data() as PlanDetails);
+                    const snap = await getDocs(planQuery);
+                    if (!snap.empty) {
+                        setPlan({ ...snap.docs[0].data() as PlanDetails, _docId: snap.docs[0].id });
                         setLoading(false);
                     } else {
-                        setLoading(false);
-                        setIsExpired(true);
+                        // Legacy fallback: try old settings/plan path
+                        const { getDocFromServer } = await import('firebase/firestore');
+                        const legacySnap = await getDocFromServer(doc(db, 'settings', 'plan'));
+                        if (legacySnap.exists()) {
+                            setPlan(legacySnap.data() as PlanDetails);
+                            setLoading(false);
+                        } else {
+                            setLoading(false);
+                            setIsExpired(true);
+                        }
                     }
                 } catch (e) {
                     console.error("Plan recovery failed:", e);
@@ -76,10 +89,11 @@ export function PlanProvider({ children }: { children: React.ReactNode }) {
             }
         }, 6000);
 
-        const unsub = onSnapshot(doc(db, 'settings', 'plan'), (docSnapshot) => {
-            if (docSnapshot.exists()) {
+        const unsub = onSnapshot(planQuery, async (snapshot) => {
+            if (!snapshot.empty) {
                 if (safetyTimeout) clearTimeout(safetyTimeout);
-                const data = docSnapshot.data() as PlanDetails;
+                const docData = snapshot.docs[0].data() as PlanDetails;
+                const data = { ...docData, _docId: snapshot.docs[0].id };
                 setPlan(data);
                 if (timeoutId) clearTimeout(timeoutId);
 
@@ -108,11 +122,25 @@ export function PlanProvider({ children }: { children: React.ReactNode }) {
                 setLoading(false);
                 retryCount.current = 0;
             } else {
-                if (retryCount.current < 2) {
-                    retryCount.current++;
-                } else {
-                    // Don't kill loading immediately, let safetyTimeout handle the fallback
+                // Try legacy fallback
+                try {
+                    const legacySnap = await getDocs(query(collection(db, 'clientPlans'), limit(1)));
+                    if (legacySnap.empty) {
+                        // Really no plan — try old settings/plan
+                        const { getDoc } = await import('firebase/firestore');
+                        const oldSnap = await getDoc(doc(db, 'settings', 'plan'));
+                        if (oldSnap.exists()) {
+                            if (safetyTimeout) clearTimeout(safetyTimeout);
+                            setPlan(oldSnap.data() as PlanDetails);
+                            setLoading(false);
+                        } else if (retryCount.current >= 2) {
+                            // No plan anywhere
+                        }
+                    }
+                } catch (_e) {
+                    // Ignore
                 }
+                retryCount.current++;
             }
         }, (error) => {
             console.error("Plan sync error:", error);
@@ -126,7 +154,7 @@ export function PlanProvider({ children }: { children: React.ReactNode }) {
             if (timeoutId) clearTimeout(timeoutId);
             if (safetyTimeout) clearTimeout(safetyTimeout);
         };
-    }, [refreshTrigger, user?.uid]);
+    }, [refreshTrigger, user?.uid, businessId]);
 
     const refreshPlan = () => {
         setLoading(true);

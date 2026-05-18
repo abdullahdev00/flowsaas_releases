@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { usePlan } from '../context/PlanContext';
 import { useAuth } from '../context/AuthContext';
 import { db } from '../firebase';
-import { doc, setDoc, serverTimestamp, Timestamp } from 'firebase/firestore';
+import { doc, setDoc, addDoc, collection, serverTimestamp, Timestamp } from 'firebase/firestore';
 import { 
     Calendar, 
     Infinity, 
@@ -48,7 +48,7 @@ const AVAILABLE_PERMISSIONS = [
 
 export default function PlanActivation() {
     const { plan, refreshPlan, loading: planLoading } = usePlan();
-    const { isDeveloper, role } = useAuth();
+    const { isDeveloper, role, businessId } = useAuth();
     const [loading, setLoading] = useState(false);
     const [success, setSuccess] = useState(false);
     const [error, setError] = useState<string | null>(null);
@@ -105,16 +105,27 @@ export default function PlanActivation() {
         setSuccess(false);
 
         try {
-            const planRef = doc(db, 'settings', 'plan');
             const updateData = {
                 ...formData,
+                businessId: businessId || null,
                 expiryDate: Timestamp.fromDate(new Date(formData.expiryDate)),
                 startDate: Timestamp.fromDate(new Date(formData.startDate)),
                 updatedAt: serverTimestamp(),
                 updatedBy: 'DevConsole'
             };
 
-            await setDoc(planRef, updateData, { merge: true });
+            // If we have an existing doc ID from the loaded plan, update it
+            const existingDocId = plan?._docId;
+            if (existingDocId) {
+                await setDoc(doc(db, 'clientPlans', existingDocId), updateData, { merge: true });
+            } else {
+                // First time save — create new doc with auto-ID
+                await addDoc(collection(db, 'clientPlans'), {
+                    ...updateData,
+                    createdAt: serverTimestamp(),
+                });
+            }
+
             await refreshPlan();
             setSuccess(true);
             window.scrollTo({ top: 0, behavior: 'smooth' });
