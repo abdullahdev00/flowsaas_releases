@@ -85,6 +85,10 @@ const ReceiptSetting = require('./models/ReceiptSetting');
 const Branch = require('./models/Branch');
 const Coupon = require('./models/Coupon');
 const KitchenSection = require('./models/KitchenSection');
+const LedgerSettlement = require('./models/LedgerSettlement');
+const ClientConfig = require('./models/ClientConfig');
+const RestaurantSetting = require('./models/RestaurantSetting');
+const SecurityConfig = require('./models/SecurityConfig');
 
 const app = express();
 
@@ -1091,6 +1095,120 @@ app.post('/api/sync/delivery-partners', async (req, res) => {
     }
 });
 
+// --- CLIENT CONFIGS & RESTAURANT SETTINGS ---
+
+app.post('/api/sync/client_configs', async (req, res) => {
+    console.log('🔄 [SYNC] Client Configs sync request received');
+    try {
+        const { configs } = req.body;
+        if (!configs || configs.length === 0) return res.json({ success: true, count: 0 });
+        const ops = configs.map(c => {
+            const { _id, ...data } = c;
+            return {
+                updateOne: {
+                    filter: { id: c.id },
+                    update: { $set: { ...data, isSynced: true } },
+                    upsert: true
+                }
+            };
+        });
+        await ClientConfig.bulkWrite(ops);
+        console.log(`⚙️ [SYNC] Success: Synced ${configs.length} client configs to Local MongoDB`);
+        res.json({ success: true, count: configs.length });
+    } catch (error) {
+        console.error('❌ Sync Client Configs Error:', error);
+        res.status(500).json({ success: false, error: error.message });
+    }
+});
+
+app.get('/api/client_configs', async (req, res) => {
+    try {
+        const configs = await ClientConfig.find();
+        res.json({ success: true, data: configs });
+    } catch (error) {
+        res.status(500).json({ success: false, error: error.message });
+    }
+});
+
+app.post('/api/client_configs', async (req, res) => {
+    try {
+        const newConfig = new ClientConfig({ ...req.body, id: req.body.id || `config_${Date.now()}`, isSynced: false });
+        await newConfig.save();
+        res.json({ success: true, data: newConfig });
+    } catch (error) {
+        res.status(500).json({ success: false, error: error.message });
+    }
+});
+
+app.put('/api/client_configs/:id', async (req, res) => {
+    try {
+        const updated = await ClientConfig.findOneAndUpdate(
+            { id: req.params.id },
+            { $set: { ...req.body, isSynced: false } },
+            { new: true, upsert: true }
+        );
+        res.json({ success: true, data: updated });
+    } catch (error) {
+        res.status(500).json({ success: false, error: error.message });
+    }
+});
+
+app.post('/api/sync/restaurant_settings', async (req, res) => {
+    console.log('🔄 [SYNC] Restaurant Settings sync request received');
+    try {
+        const { settings } = req.body;
+        if (!settings || settings.length === 0) return res.json({ success: true, count: 0 });
+        const ops = settings.map(s => {
+            const { _id, ...data } = s;
+            return {
+                updateOne: {
+                    filter: { id: s.id },
+                    update: { $set: { ...data, isSynced: true } },
+                    upsert: true
+                }
+            };
+        });
+        await RestaurantSetting.bulkWrite(ops);
+        console.log(`🏨 [SYNC] Success: Synced ${settings.length} restaurant settings to Local MongoDB`);
+        res.json({ success: true, count: settings.length });
+    } catch (error) {
+        console.error('❌ Sync Restaurant Settings Error:', error);
+        res.status(500).json({ success: false, error: error.message });
+    }
+});
+
+app.get('/api/restaurant_settings', async (req, res) => {
+    try {
+        const settings = await RestaurantSetting.find();
+        res.json({ success: true, data: settings });
+    } catch (error) {
+        res.status(500).json({ success: false, error: error.message });
+    }
+});
+
+app.post('/api/restaurant_settings', async (req, res) => {
+    try {
+        const newSetting = new RestaurantSetting({ ...req.body, id: req.body.id || `setting_${Date.now()}`, isSynced: false });
+        await newSetting.save();
+        res.json({ success: true, data: newSetting });
+    } catch (error) {
+        res.status(500).json({ success: false, error: error.message });
+    }
+});
+
+app.put('/api/restaurant_settings/:id', async (req, res) => {
+    try {
+        const updated = await RestaurantSetting.findOneAndUpdate(
+            { id: req.params.id },
+            { $set: { ...req.body, isSynced: false } },
+            { new: true, upsert: true }
+        );
+        res.json({ success: true, data: updated });
+    } catch (error) {
+        res.status(500).json({ success: false, error: error.message });
+    }
+});
+
 // --- RECEIPT SETTINGS ---
 
 app.post('/api/sync/receipt_settings', async (req, res) => {
@@ -1139,6 +1257,64 @@ app.post('/api/receipt_settings', async (req, res) => {
 app.put('/api/receipt_settings/:id', async (req, res) => {
     try {
         const updated = await ReceiptSetting.findOneAndUpdate(
+            { id: req.params.id },
+            { $set: { ...req.body, isSynced: false } },
+            { new: true, upsert: true }
+        );
+        res.json({ success: true, data: updated });
+    } catch (error) {
+        res.status(500).json({ success: false, error: error.message });
+    }
+});
+
+// --- SECURITY CONFIGS ---
+
+app.post('/api/sync/security_configs', async (req, res) => {
+    console.log('🔄 [SYNC] Security Configs sync request received');
+    try {
+        const { configs } = req.body;
+        if (!configs || configs.length === 0) return res.json({ success: true, count: 0 });
+        const ops = configs.map(c => {
+            const { _id, ...data } = c;
+            return {
+                updateOne: {
+                    filter: { id: c.id },
+                    update: { $set: { ...data, isSynced: true } },
+                    upsert: true
+                }
+            };
+        });
+        await SecurityConfig.bulkWrite(ops);
+        console.log(`🛡️ [SYNC] Success: Synced ${configs.length} security configs to Local MongoDB`);
+        res.json({ success: true, count: configs.length });
+    } catch (error) {
+        console.error('❌ Sync Security Configs Error:', error);
+        res.status(500).json({ success: false, error: error.message });
+    }
+});
+
+app.get('/api/security_configs', async (req, res) => {
+    try {
+        const configs = await SecurityConfig.find();
+        res.json({ success: true, data: configs });
+    } catch (error) {
+        res.status(500).json({ success: false, error: error.message });
+    }
+});
+
+app.post('/api/security_configs', async (req, res) => {
+    try {
+        const newConfig = new SecurityConfig({ ...req.body, id: req.body.id || `security_${Date.now()}`, isSynced: false });
+        await newConfig.save();
+        res.json({ success: true, data: newConfig });
+    } catch (error) {
+        res.status(500).json({ success: false, error: error.message });
+    }
+});
+
+app.put('/api/security_configs/:id', async (req, res) => {
+    try {
+        const updated = await SecurityConfig.findOneAndUpdate(
             { id: req.params.id },
             { $set: { ...req.body, isSynced: false } },
             { new: true, upsert: true }
@@ -1362,6 +1538,55 @@ app.post('/api/sync/kitchen_sections', async (req, res) => {
         res.status(500).json({ success: false, error: error.message });
     }
 });
+
+app.post('/api/sync/client_configs', async (req, res) => {
+    try {
+        const { configs } = req.body;
+        if (!configs || configs.length === 0) return res.json({ success: true, count: 0 });
+        const ops = configs.map(c => {
+            const { _id, ...data } = c;
+            return { updateOne: { filter: { id: c.id }, update: { $set: { ...data, isSynced: true } }, upsert: true } };
+        });
+        await ClientConfig.bulkWrite(ops);
+        console.log(`⚙️ [SYNC] Synced ${configs.length} client configs`);
+        res.json({ success: true, count: configs.length });
+    } catch (error) {
+        res.status(500).json({ success: false, error: error.message });
+    }
+});
+
+app.post('/api/sync/restaurant_settings', async (req, res) => {
+    try {
+        const { settings } = req.body;
+        if (!settings || settings.length === 0) return res.json({ success: true, count: 0 });
+        const ops = settings.map(s => {
+            const { _id, ...data } = s;
+            return { updateOne: { filter: { id: s.id }, update: { $set: { ...data, isSynced: true } }, upsert: true } };
+        });
+        await RestaurantSetting.bulkWrite(ops);
+        console.log(`🏪 [SYNC] Synced ${settings.length} restaurant settings`);
+        res.json({ success: true, count: settings.length });
+    } catch (error) {
+        res.status(500).json({ success: false, error: error.message });
+    }
+});
+
+app.post('/api/sync/security_configs', async (req, res) => {
+    try {
+        const { configs } = req.body;
+        if (!configs || configs.length === 0) return res.json({ success: true, count: 0 });
+        const ops = configs.map(c => {
+            const { _id, ...data } = c;
+            return { updateOne: { filter: { id: c.id }, update: { $set: { ...data, isSynced: true } }, upsert: true } };
+        });
+        await SecurityConfig.bulkWrite(ops);
+        console.log(`🔒 [SYNC] Synced ${configs.length} security configs`);
+        res.json({ success: true, count: configs.length });
+    } catch (error) {
+        res.status(500).json({ success: false, error: error.message });
+    }
+});
+
 
 // --- DELIVERY PARTNER CRUD ---
 
@@ -2649,6 +2874,160 @@ app.post('/api/sync/customers', async (req, res) => {
     }
 });
 
+// ========================
+// 2.20h LEDGER SETTLEMENTS
+// ========================
+
+// Get Ledger Settlements
+app.get('/api/ledger_settlements', async (req, res) => {
+    try {
+        const { customerId, limit = 50 } = req.query;
+        let query = {};
+        if (customerId) query.customerId = customerId;
+
+        const settlements = await LedgerSettlement.find(query)
+            .sort({ at: -1 })
+            .limit(parseInt(limit));
+
+        res.json({ success: true, data: settlements });
+    } catch (error) {
+        res.status(500).json({ success: false, error: error.message });
+    }
+});
+
+// Create Ledger Settlement
+app.post('/api/ledger_settlements', async (req, res) => {
+    try {
+        const data = req.body;
+        const { customerId, customerName, amount, orderIds, settledBy } = data;
+
+        if (!data.id) data.id = `ledg_${Date.now()}`;
+
+        // 1. Update Customer Balance
+        await Customer.findOneAndUpdate(
+            { id: customerId },
+            { 
+                $inc: { ledgerBalance: -amount },
+                $set: { isSynced: false, lastUpdated: new Date() }
+            }
+        );
+
+        // 2. Update Performer's Wallet (Admin) if provided & not superadmin
+        if (settledBy && settledBy.email) {
+            const adminEmail = settledBy.email.toLowerCase();
+            const admin = await Admin.findOne({ email: adminEmail });
+            if (admin && admin.role !== 'superadmin') {
+                await Admin.findOneAndUpdate(
+                    { email: adminEmail },
+                    {
+                        $inc: { walletBalance: amount },
+                        $set: { isSynced: false, lastUpdated: new Date() }
+                    }
+                );
+            }
+        }
+
+        // 3. Mark orders as paid if orderIds are provided
+        if (orderIds && orderIds.length > 0) {
+            await Order.updateMany(
+                { id: { $in: orderIds } },
+                { 
+                    $set: { 
+                        paymentStatus: 'paid',
+                        isSynced: false,
+                        lastUpdated: new Date()
+                    } 
+                }
+            );
+        }
+
+        // 4. Create Ledger Settlement Record
+        const settlement = new LedgerSettlement({
+            ...data,
+            at: new Date(),
+            isSynced: false,
+            lastUpdated: new Date()
+        });
+        await settlement.save();
+
+        res.status(201).json({ success: true, data: settlement });
+    } catch (error) {
+        console.error('❌ Ledger Settlement Error:', error.message);
+        res.status(500).json({ success: false, error: error.message });
+    }
+});
+
+// Delete specific ledger settlement
+app.delete('/api/ledger_settlements/:id', async (req, res) => {
+    try {
+        const { id } = req.params;
+        const settlement = await LedgerSettlement.findOneAndDelete({ id });
+        if (!settlement) return res.status(404).json({ success: false, error: 'Record not found' });
+
+        await DeletionLog.create({
+            itemId: id,
+            collectionName: 'ledger_settlements',
+            deletedAt: new Date(),
+            isSynced: false
+        });
+
+        res.json({ success: true, data: settlement });
+    } catch (error) {
+        res.status(500).json({ success: false, error: error.message });
+    }
+});
+
+// Clear Ledger Settlements History for a customer (Bulk Delete)
+app.delete('/api/ledger_settlements', async (req, res) => {
+    try {
+        const { customerId } = req.query;
+        let query = {};
+        if (customerId) query.customerId = customerId;
+
+        const settlements = await LedgerSettlement.find(query);
+        const ids = settlements.map(s => s.id);
+
+        await LedgerSettlement.deleteMany(query);
+
+        if (ids.length > 0) {
+            await DeletionLog.insertMany(ids.map(id => ({
+                itemId: id,
+                collectionName: 'ledger_settlements',
+                deletedAt: new Date(),
+                isSynced: false
+            })));
+        }
+
+        res.json({ success: true, message: 'History cleared' });
+    } catch (error) {
+        res.status(500).json({ success: false, error: error.message });
+    }
+});
+
+// Mass Sync Ledger Settlements from Cloud
+app.post('/api/sync/ledger_settlements', async (req, res) => {
+    try {
+        const { settlements } = req.body;
+        if (!settlements || settlements.length === 0) return res.json({ success: true, count: 0 });
+        const ops = settlements.map(s => {
+            const { _id, ...data } = s;
+            return {
+                updateOne: {
+                    filter: { id: s.id },
+                    update: { $set: { ...data, isSynced: true } },
+                    upsert: true
+                }
+            };
+        });
+        await LedgerSettlement.bulkWrite(ops);
+        console.log(`🧾 [SYNC] Synced ${settlements.length} ledger settlements`);
+        res.json({ success: true, count: settlements.length });
+    } catch (error) {
+        console.error('❌ Sync Ledger Settlements Error:', error.message);
+        res.status(500).json({ success: false, error: error.message });
+    }
+});
+
 // 3. Process Order Inventory
 app.post('/api/inventory/process-order', async (req, res) => {
     try {
@@ -2900,7 +3279,7 @@ app.post('/api/inventory/revert-order', async (req, res) => {
 // 3. Get All Local Orders with Filtering
 app.get('/api/orders', async (req, res) => {
   try {
-    const { branchId, businessDate, since, limit, uid, skip } = req.query;
+    const { branchId, businessDate, since, limit, uid, skip, paymentStatus, phoneNumber } = req.query;
     const query = {};
     
     if (branchId && branchId !== 'all') {
@@ -2917,6 +3296,18 @@ app.get('/api/orders', async (req, res) => {
 
     if (uid) {
       query.uid = uid;
+    }
+
+    if (paymentStatus) {
+      if (paymentStatus.includes(',')) {
+        query.paymentStatus = { $in: paymentStatus.split(',') };
+      } else {
+        query.paymentStatus = paymentStatus;
+      }
+    }
+
+    if (phoneNumber) {
+      query['contactInfo.phoneNumber'] = phoneNumber;
     }
 
     const maxLimit = parseInt(limit) || 100;

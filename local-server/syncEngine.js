@@ -20,6 +20,10 @@ const Branch = require('./models/Branch');
 const Counter = require('./models/Counter');
 const Coupon = require('./models/Coupon');
 const KitchenSection = require('./models/KitchenSection');
+const ClientConfig = require('./models/ClientConfig');
+const RestaurantSetting = require('./models/RestaurantSetting');
+const SecurityConfig = require('./models/SecurityConfig');
+const LedgerSettlement = require('./models/LedgerSettlement');
 const fs = require('fs');
 const path = require('path');
 
@@ -485,6 +489,71 @@ const syncKitchenSectionsToCloud = async () => {
   } catch (error) { console.error('❌ Kitchen Section Sync Error:', error.message); }
 };
 
+const syncClientConfigsToCloud = async () => {
+  if (!syncEnabled) return;
+  try {
+    const unsynced = await ClientConfig.find({ isSynced: false }).limit(10);
+    for (const item of unsynced) {
+      const data = item.toObject();
+      const id = data.id;
+      delete data._id; delete data.__v; delete data.isSynced;
+      await db.collection('clientConfigs').doc(id).set({ ...data, syncedAt: admin.firestore.FieldValue.serverTimestamp() }, { merge: true });
+      item.isSynced = true;
+      await item.save();
+      console.log(`✅ Synced Client Config: ${id}`);
+    }
+  } catch (error) { console.error('❌ Client Config Sync Error:', error.message); }
+};
+
+const syncRestaurantSettingsToCloud = async () => {
+  if (!syncEnabled) return;
+  try {
+    const unsynced = await RestaurantSetting.find({ isSynced: false }).limit(10);
+    for (const item of unsynced) {
+      const data = item.toObject();
+      const id = data.id;
+      delete data._id; delete data.__v; delete data.isSynced;
+      await db.collection('restaurantSettings').doc(id).set({ ...data, syncedAt: admin.firestore.FieldValue.serverTimestamp() }, { merge: true });
+      item.isSynced = true;
+      await item.save();
+      console.log(`✅ Synced Restaurant Setting: ${id}`);
+    }
+  } catch (error) { console.error('❌ Restaurant Setting Sync Error:', error.message); }
+};
+
+const syncSecurityConfigsToCloud = async () => {
+  if (!syncEnabled) return;
+  try {
+    const unsynced = await SecurityConfig.find({ isSynced: false }).limit(10);
+    for (const item of unsynced) {
+      const data = item.toObject();
+      const id = data.id;
+      delete data._id; delete data.__v; delete data.isSynced;
+      await db.collection('securityConfigs').doc(id).set({ ...data, syncedAt: admin.firestore.FieldValue.serverTimestamp() }, { merge: true });
+      item.isSynced = true;
+      await item.save();
+      console.log(`✅ Synced Security Config: ${id}`);
+    }
+  } catch (error) { console.error('❌ Security Config Sync Error:', error.message); }
+};
+
+const syncLedgerSettlementsToCloud = async () => {
+  if (!syncEnabled) return;
+  try {
+    const unsynced = await LedgerSettlement.find({ isSynced: false }).limit(10);
+    for (const item of unsynced) {
+      const data = item.toObject();
+      const id = data.id;
+      delete data._id; delete data.__v; delete data.isSynced;
+      await db.collection('ledger_settlements').doc(id).set({ ...data, syncedAt: admin.firestore.FieldValue.serverTimestamp() }, { merge: true });
+      item.isSynced = true;
+      await item.save();
+      console.log(`✅ Synced Ledger Settlement: ${id}`);
+    }
+  } catch (error) { console.error('❌ Ledger Settlement Sync Error:', error.message); }
+};
+
+
 const startSyncEngine = () => {
   console.log('⚡ Sync Engine Monitor Started...');
   setInterval(async () => {
@@ -509,6 +578,10 @@ const startSyncEngine = () => {
     await syncBranchCountersToCloud();
     await syncCouponsToCloud();
     await syncKitchenSectionsToCloud();
+    await syncClientConfigsToCloud();
+    await syncRestaurantSettingsToCloud();
+    await syncSecurityConfigsToCloud();
+    await syncLedgerSettlementsToCloud();
     await processDeletions();
   }, 10000); // 10 seconds interval
 };

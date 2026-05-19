@@ -5,6 +5,7 @@ import { db } from '../../firebase';
 import { useAuth } from '../../context/AuthContext';
 import { useConfig } from '../../context/ConfigContext';
 import { generateLedgerPDF } from '../../services/pdf/ledgerReport';
+import { useLocalServerStore } from '../../store/useLocalServerStore';
 import ConfirmationModal from '../ui/ConfirmationModal';
 
 interface LedgerSettlementModalProps {
@@ -25,7 +26,23 @@ export default function LedgerSettlementModal({ customer, onClose, onSuccess }: 
     const [isConfirmingClear, setIsConfirmingClear] = useState(false);
     const { user, role } = useAuth();
     const { branding, settings: siteSettings } = useConfig();
+    const { isMongoLocalEnabled, mongoIp } = useLocalServerStore();
+    
     const restaurantName = siteSettings?.restaurantName || branding.restaurantName || "Our Restaurant";
+
+    // Smart IP resolution
+    const getTargetIp = () => {
+        if (!mongoIp) return '127.0.0.1';
+        const host = window.location.hostname;
+        const isLocal = host === 'localhost' || host === '127.0.0.1' || host === '::1';
+        return isLocal ? '127.0.0.1' : mongoIp;
+    };
+
+    const parseDate = (val: any) => {
+        if (!val) return new Date();
+        if (val.seconds) return new Date(val.seconds * 1000);
+        return new Date(val);
+    };
 
     useEffect(() => {
         fetchData();
@@ -34,6 +51,43 @@ export default function LedgerSettlementModal({ customer, onClose, onSuccess }: 
     const fetchData = async () => {
         setFetchingData(true);
         try {
+            if (isMongoLocalEnabled) {
+                const ip = getTargetIp();
+                const baseUrl = `http://${ip}:3001/api`;
+
+                // 1. Fetch Unpaid Ledger Orders from local server
+                let ordersList: any[] = [];
+                const unpaidRes = await fetch(`${baseUrl}/orders?uid=${customer.id}&paymentStatus=ledger,partial_ledger`);
+                if (unpaidRes.ok) {
+                    const unpaidJson = await unpaidRes.json();
+                    if (unpaidJson.success && unpaidJson.data) {
+                        ordersList = unpaidJson.data;
+                    }
+                }
+
+                // If no orders found by UID, try by phone number
+                if (ordersList.length === 0 && customer.phoneNumber) {
+                    const phoneRes = await fetch(`${baseUrl}/orders?phoneNumber=${customer.phoneNumber}&paymentStatus=ledger,partial_ledger`);
+                    if (phoneRes.ok) {
+                        const phoneJson = await phoneRes.json();
+                        if (phoneJson.success && phoneJson.data) {
+                            ordersList = phoneJson.data;
+                        }
+                    }
+                }
+                setUnpaidOrders(ordersList);
+
+                // 2. Fetch Recent Settlements
+                const settlementsRes = await fetch(`${baseUrl}/ledger_settlements?customerId=${customer.id}`);
+                if (settlementsRes.ok) {
+                    const settlementsJson = await settlementsRes.json();
+                    if (settlementsJson.success && settlementsJson.data) {
+                        setSettlements(settlementsJson.data);
+                    }
+                }
+                return;
+            }
+
             // 1. Fetch Unpaid Ledger Orders
             // We search by UID first (most reliable) and fallback to phone if needed
             let ordersList: any[] = [];
@@ -87,6 +141,42 @@ export default function LedgerSettlementModal({ customer, onClose, onSuccess }: 
 
         setLoading(true);
         try {
+            if (isMongoLocalEnabled) {
+                const ip = getTargetIp();
+                const baseUrl = `http://${ip}:3001/api`;
+                const adminEmail = user?.email?.toLowerCase();
+
+                const response = await fetch(`${baseUrl}/ledger_settlements`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        customerId: customer.id,
+                        customerName: customer.displayName,
+                        amount: settleAmount,
+                        orderIds: orderIds || [],
+                        settledBy: {
+                            uid: user?.uid,
+                            name: user?.displayName || adminEmail,
+                            email: adminEmail
+                        },
+                        type: orderIds ? 'order_settlement' : 'manual_settlement',
+                        status: 'completed'
+                    })
+                });
+
+                if (!response.ok) {
+                    const errJson = await response.json();
+                    throw new Error(errJson.error || 'Failed to settle ledger locally');
+                }
+
+                setStatus('success');
+                setTimeout(() => {
+                    onSuccess(settleAmount);
+                    onClose();
+                }, 1500);
+                return;
+            }
+
             const customerRef = doc(db, 'users', customer.id);
             const adminEmail = user?.email?.toLowerCase();
             const settlementRef = doc(collection(db, 'ledger_settlements'));
@@ -152,6 +242,21 @@ export default function LedgerSettlementModal({ customer, onClose, onSuccess }: 
     const handleConfirmClear = async () => {
         setLoading(true);
         try {
+            if (isMongoLocalEnabled) {
+                const ip = getTargetIp();
+                const baseUrl = `http://${ip}:3001/api`;
+                const response = await fetch(`${baseUrl}/ledger_settlements?customerId=${customer.id}`, {
+                    method: 'DELETE'
+                });
+                if (!response.ok) {
+                    const errJson = await response.json();
+                    throw new Error(errJson.error || 'Failed to clear local ledger history');
+                }
+                setSettlements([]);
+                setIsConfirmingClear(false);
+                return;
+            }
+
             const batch = writeBatch(db);
             settlements.forEach(s => {
                 const ref = doc(db, 'ledger_settlements', s.id);
@@ -326,7 +431,7 @@ export default function LedgerSettlementModal({ customer, onClose, onSuccess }: 
                                 <div className="bg-surface-light p-3 md:p-4 rounded-xl md:rounded-2xl border border-border-subtle col-span-2 md:col-span-1">
                                     <p className="text-[7px] md:text-[8px] text-text-muted font-black uppercase tracking-widest mb-1">Last Settlement</p>
                                     <p className="text-[10px] md:text-xs font-bold text-text-main mt-1">
-                                        {settlements[0] ? new Date(settlements[0].at?.seconds * 1000).toLocaleDateString() : 'N/A'}
+                                        {settlements[0] ? parseDate(settlements[0].at).toLocaleDateString() : 'N/A'}
                                     </p>
                                 </div>
                             </div>
@@ -389,7 +494,7 @@ export default function LedgerSettlementModal({ customer, onClose, onSuccess }: 
                                                     <div>
                                                         <div className="flex items-center gap-2">
                                                             <span className="text-xs font-black text-text-main uppercase">#{order.orderNumber || order.id.slice(-6).toUpperCase()}</span>
-                                                            <span className="text-[8px] bg-dark px-1.5 py-0.5 rounded text-text-muted font-bold">{new Date(order.createdAt?.seconds * 1000).toLocaleDateString()}</span>
+                                                            <span className="text-[8px] bg-dark px-1.5 py-0.5 rounded text-text-muted font-bold">{parseDate(order.createdAt).toLocaleDateString()}</span>
                                                         </div>
                                                         <p className="text-[9px] text-text-muted mt-0.5 line-clamp-1">
                                                             {order.items?.map((i: any) => i.title).join(', ')}
@@ -442,7 +547,7 @@ export default function LedgerSettlementModal({ customer, onClose, onSuccess }: 
                                                         </div>
                                                         <div>
                                                             <p className="text-[10px] font-black text-text-main uppercase tracking-tight">{s.type === 'order_settlement' ? 'Order-Linked Settle' : 'Direct Cash Settle'}</p>
-                                                            <p className="text-[8px] text-text-muted uppercase font-bold tracking-widest mt-0.5">{new Date(s.at?.seconds * 1000).toLocaleDateString()} • {new Date(s.at?.seconds * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</p>
+                                                            <p className="text-[8px] text-text-muted uppercase font-bold tracking-widest mt-0.5">{parseDate(s.at).toLocaleDateString()} • {parseDate(s.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</p>
                                                         </div>
                                                     </div>
                                                     <p className="font-black text-green-500">-{s.amount?.toFixed(0)}</p>

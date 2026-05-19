@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
-import { Database, X, Zap, Cloud, Monitor, Wifi, RefreshCcw, CloudDownload, DatabaseBackup, Check, Package, ShoppingCart, Tag, Layers, UtensilsCrossed, Table2, Users, CalendarCheck, Wallet, ArrowLeftRight, Clock, Receipt, FileText, BarChart3, QrCode, ScanLine, Printer, Building2, Ticket, ChefHat } from 'lucide-react';
+import { Database, X, Zap, Cloud, Monitor, Wifi, RefreshCcw, CloudDownload, DatabaseBackup, Check, Package, ShoppingCart, Tag, Layers, UtensilsCrossed, Table2, Users, CalendarCheck, Wallet, ArrowLeftRight, Clock, Receipt, FileText, BarChart3, QrCode, ScanLine, Printer, Building2, Ticket, ChefHat, Sliders, Settings, Lock } from 'lucide-react';
 import { QRCodeCanvas } from 'qrcode.react';
 import { Html5Qrcode } from 'html5-qrcode';
 import { collection, getDocs, query, where, orderBy, limit,doc } from 'firebase/firestore';
@@ -132,10 +132,11 @@ export default function LocalServerConfigModal({
     const [selectedSyncItems, setSelectedSyncItems] = useState<Record<string, boolean>>({
         inventory: true, history: true, products: true, categories: true,
         deals: true, tables: true, orders: true, counter: true,
-        suppliers: true, supplier_transactions: true, expenses: true,
+        suppliers: true, supplier_transactions: true, ledger_settlements: true, expenses: true,
         admins: true, attendance: true, finance_accounts: true,
         finance_transactions: true, shifts: true, receipt_settings: true,
-        branches: true, coupons: true, kitchen_sections: true
+        branches: true, coupons: true, kitchen_sections: true,
+        client_configs: true, restaurant_settings: true, security_configs: true
     });
     const { addNotification } = useNotificationStore();
 
@@ -150,6 +151,7 @@ export default function LocalServerConfigModal({
         { key: 'counter', label: 'Order Counter', icon: BarChart3 },
         { key: 'suppliers', label: 'Suppliers', icon: Users },
         { key: 'supplier_transactions', label: 'Supplier Ledger', icon: ArrowLeftRight },
+        { key: 'ledger_settlements', label: 'Ledger Settlements', icon: ArrowLeftRight },
         { key: 'expenses', label: 'Expenses', icon: FileText },
         { key: 'admins', label: 'Staff / Admins', icon: Users },
         { key: 'attendance', label: 'Staff Attendance', icon: CalendarCheck },
@@ -160,6 +162,9 @@ export default function LocalServerConfigModal({
         { key: 'branches', label: 'Branches', icon: Building2 },
         { key: 'coupons', label: 'Coupons / Promos', icon: Ticket },
         { key: 'kitchen_sections', label: 'Kitchen Sections', icon: ChefHat },
+        { key: 'client_configs', label: 'Client Configs', icon: Sliders },
+        { key: 'restaurant_settings', label: 'Restaurant Settings', icon: Settings },
+        { key: 'security_configs', label: 'Security Configs', icon: Lock }
     ];
 
     const handleFullSync = async () => {
@@ -309,6 +314,26 @@ export default function LocalServerConfigModal({
                 }
             }
 
+            if (selectedSyncItems.ledger_settlements) {
+                setSyncProgress({ current: stepIdx++, total: totalSteps, stage: 'Syncing Ledger Settlements...' });
+                try {
+                    let lsSnap;
+                    try {
+                        lsSnap = await getDocs(query(collection(db, 'ledger_settlements'), orderBy('at', 'desc'), limit(500)));
+                    } catch (indexErr) {
+                        console.warn("Ledger settlements orderBy('at') failed, falling back to unordered query:", indexErr);
+                        lsSnap = await getDocs(query(collection(db, 'ledger_settlements'), limit(500)));
+                    }
+                    const settlements = lsSnap.docs.map(doc => ({ id: doc.id, ...processData(doc.data()) }));
+                    if (settlements.length > 0) {
+                        const res = await fetch(`${LOCAL_API}/sync/ledger_settlements`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ settlements }) });
+                        if (!res.ok) throw new Error(`Ledger Settlements sync failed: ${res.statusText}`);
+                    }
+                } catch (lsErr) {
+                    console.error("Ledger settlements sync skipped/failed:", lsErr);
+                }
+            }
+
             if (selectedSyncItems.expenses) {
                 setSyncProgress({ current: stepIdx++, total: totalSteps, stage: 'Syncing Expenses...' });
                 const expQ = activeBranchId === 'all' ? query(collection(db, 'expenses'), orderBy('date', 'desc'), limit(500)) : query(collection(db, 'expenses'), where('branchId', '==', activeBranchId), orderBy('date', 'desc'), limit(500));
@@ -412,6 +437,36 @@ export default function LocalServerConfigModal({
                 if (sections.length > 0) {
                     const res = await fetch(`${LOCAL_API}/sync/kitchen_sections`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sections }) });
                     if (!res.ok) throw new Error(`Kitchen sections sync failed: ${res.statusText}`);
+                }
+            }
+
+            if (selectedSyncItems.client_configs) {
+                setSyncProgress({ current: stepIdx++, total: totalSteps, stage: 'Syncing Client Configs...' });
+                const ccSnap = await getDocs(collection(db, 'clientConfigs'));
+                const configs = ccSnap.docs.map(doc => ({ id: doc.id, ...processData(doc.data()) }));
+                if (configs.length > 0) {
+                    const res = await fetch(`${LOCAL_API}/sync/client_configs`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ configs }) });
+                    if (!res.ok) throw new Error(`Client configs sync failed: ${res.statusText}`);
+                }
+            }
+
+            if (selectedSyncItems.restaurant_settings) {
+                setSyncProgress({ current: stepIdx++, total: totalSteps, stage: 'Syncing Restaurant Settings...' });
+                const rsSnap = await getDocs(collection(db, 'restaurantSettings'));
+                const settings = rsSnap.docs.map(doc => ({ id: doc.id, ...processData(doc.data()) }));
+                if (settings.length > 0) {
+                    const res = await fetch(`${LOCAL_API}/sync/restaurant_settings`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ settings }) });
+                    if (!res.ok) throw new Error(`Restaurant settings sync failed: ${res.statusText}`);
+                }
+            }
+
+            if (selectedSyncItems.security_configs) {
+                setSyncProgress({ current: stepIdx++, total: totalSteps, stage: 'Syncing Security Configs...' });
+                const scSnap = await getDocs(collection(db, 'securityConfigs'));
+                const configs = scSnap.docs.map(doc => ({ id: doc.id, ...processData(doc.data()) }));
+                if (configs.length > 0) {
+                    const res = await fetch(`${LOCAL_API}/sync/security_configs`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ configs }) });
+                    if (!res.ok) throw new Error(`Security configs sync failed: ${res.statusText}`);
                 }
             }
 

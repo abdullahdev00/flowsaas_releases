@@ -102,41 +102,41 @@ export default function DeliveryPartners() {
         ? partners.filter(p => p.name.toLowerCase().includes(searchQuery.toLowerCase()))
         : partners;
 
+    // Eager/manual refresh for delivery partners
+    const refreshDeliveryPartners = async () => {
+        if (!isMongoLocalEnabled) return;
+        try {
+            const ip = getTargetIp();
+            const res = await fetch(`http://${ip}:3001/api/delivery-partners?scope=${scopeKey}${!isFirebaseLegacy && businessId ? `&businessId=${businessId}` : ''}`);
+            if (!res.ok) throw new Error('Local server offline');
+            const { data } = await res.json();
+            
+            // Normalize for UI
+            let normalized = data.map((p: any) => ({
+                ...p,
+                isActive: p.isActive !== false,
+                createdAt: p.createdAt ? Timestamp.fromDate(new Date(p.createdAt)) : null,
+                updatedAt: p.updatedAt ? Timestamp.fromDate(new Date(p.updatedAt)) : null
+            }));
+
+            // Business filter
+            if (!isFirebaseLegacy && businessId) {
+                normalized = normalized.filter((p: any) => !p.businessId || p.businessId === businessId);
+            }
+            
+            setPartners(normalized);
+            localStorage.setItem(getCacheKey(scopeKey), serializePartners(normalized));
+        } catch (err) {
+            console.error("Local fetch error:", err);
+        }
+    };
+
     // ─── Load cache → then Firestore query for this branch only ──
     useEffect(() => {
         setLoading(true);
 
-        const fetchLocalPartners = async () => {
-            try {
-                const ip = getTargetIp();
-                const res = await fetch(`http://${ip}:3001/api/delivery-partners?scope=${scopeKey}${!isFirebaseLegacy && businessId ? `&businessId=${businessId}` : ''}`);
-                if (!res.ok) throw new Error('Local server offline');
-                const { data } = await res.json();
-                
-                // Normalize for UI
-                let normalized = data.map((p: any) => ({
-                    ...p,
-                    isActive: p.isActive !== false,
-                    createdAt: p.createdAt ? Timestamp.fromDate(new Date(p.createdAt)) : null,
-                    updatedAt: p.updatedAt ? Timestamp.fromDate(new Date(p.updatedAt)) : null
-                }));
-
-                // Business filter
-                if (!isFirebaseLegacy && businessId) {
-                    normalized = normalized.filter((p: any) => !p.businessId || p.businessId === businessId);
-                }
-                
-                setPartners(normalized);
-                setLoading(false);
-                localStorage.setItem(getCacheKey(scopeKey), serializePartners(normalized));
-            } catch (err) {
-                console.error("Local fetch error:", err);
-                setLoading(false);
-            }
-        };
-
         if (isMongoLocalEnabled) {
-            fetchLocalPartners();
+            refreshDeliveryPartners().finally(() => setLoading(false));
             return;
         }
 
@@ -222,7 +222,7 @@ export default function DeliveryPartners() {
                 });
                 if (!res.ok) throw new Error('Local server failed to save');
                 
-                // Refresh local list
+                // Refresh local list eagerly
                 const { data } = await res.json();
                 const newPartner = {
                     ...data,
@@ -231,6 +231,7 @@ export default function DeliveryPartners() {
                     updatedAt: Timestamp.now()
                 };
                 setPartners(prev => [...prev, newPartner]);
+                await refreshDeliveryPartners();
             } else {
                 await addDoc(collection(db, 'delivery_partners'), {
                     name: val,
@@ -291,6 +292,7 @@ export default function DeliveryPartners() {
                 setPartners(prev => prev.map(p => 
                     p.id === toggleTarget.id ? { ...p, isActive: !p.isActive, updatedAt: Timestamp.now() } : p
                 ));
+                await refreshDeliveryPartners();
             } else {
                 await updateDoc(doc(db, 'delivery_partners', toggleTarget.id), {
                     isActive: !toggleTarget.isActive,
@@ -352,6 +354,7 @@ export default function DeliveryPartners() {
                 setPartners(prev => prev.map(p => 
                     p.id === editingId ? { ...p, name: val, updatedAt: Timestamp.now() } : p
                 ));
+                await refreshDeliveryPartners();
             } else {
                 await updateDoc(doc(db, 'delivery_partners', editingId), {
                     name: val,
@@ -390,6 +393,7 @@ export default function DeliveryPartners() {
                 if (!res.ok) throw new Error('Local server failed to delete');
                 
                 setPartners(prev => prev.filter(p => p.id !== deleteTarget.id));
+                await refreshDeliveryPartners();
             } else {
                 await deleteDoc(doc(db, 'delivery_partners', deleteTarget.id));
             }
