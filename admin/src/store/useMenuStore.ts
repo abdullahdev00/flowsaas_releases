@@ -59,6 +59,7 @@ export const useMenuStore = create<MenuState>((set, get) => ({
     _currentPulseKey: null,
 
     sync: (pageId, branchId = null, businessId = null, isFirebaseLegacy = false) => {
+        if (!branchId) return;
         const state = get();
         const { isLocalFirst, isServerOnline, isMongoLocalEnabled, isMongoOnline } = useLocalServerStore.getState();
         const isLocal = (isLocalFirst && isServerOnline) || (isMongoLocalEnabled && isMongoOnline);

@@ -615,3 +615,42 @@ Access is denied.
 [2026-05-20T01:06:30.540Z] ERROR: ❌ MongoDB Connection Error: connect ECONNREFUSED 127.0.0.1:27017
 [2026-05-20T01:06:35.922Z] SLOW: GET /api/admins/superadmin@gmail.com took 10056ms
 [2026-05-20T01:06:39.679Z] SLOW: GET /api/admins/superadmin@gmail.com took 10018ms
+[2026-05-20T01:06:42.681Z] SLOW: GET /api/admins/superadmin@gmail.com took 10006ms
+[2026-05-20T01:06:45.697Z] SLOW: GET /api/admins/superadmin@gmail.com took 10011ms
+[2026-05-20T01:06:52.921Z] SLOW: GET /api/admins/superadmin@gmail.com took 10021ms
+[2026-05-20T01:06:59.684Z] WARN: [start-mongo] Direct net start failed, checking for permission issue... Error: Command failed: net start MongoDB
+System error 5 has occurred.
+
+Access is denied.
+
+
+    at genericNodeError (node:internal/errors:983:15)
+    at wrappedFn (node:internal/errors:537:14)
+    at ChildProcess.exithandler (node:child_process:415:12)
+    at ChildProcess.emit (node:events:518:28)
+    at maybeClose (node:internal/child_process:1101:16)
+    at ChildProcess._handle.onexit (node:internal/child_process:304:5)
+[2026-05-20T01:06:59.687Z] INFO: [start-mongo] Requesting Windows administrator elevation...
+[2026-05-20T01:07:02.948Z] SLOW: GET /api/admins/superadmin@gmail.com took 10021ms
+[2026-05-20T01:07:05.645Z] SLOW: POST /api/system/start-mongo took 6184ms
+[2026-05-20T01:07:08.353Z] SLOW: GET /api/admins/superadmin@gmail.com took 5400ms
+[2026-05-20T01:07:08.386Z] SLOW: GET /api/inventory took 2305ms
+[2026-05-20T01:07:08.387Z] SLOW: GET /api/tables took 2307ms
+[2026-05-20T01:07:08.406Z] SLOW: GET /api/categories took 2329ms
+[2026-05-20T01:07:08.408Z] SLOW: GET /api/deals took 2330ms
+[2026-05-20T01:07:08.457Z] SLOW: GET /api/products took 2696ms
+[2026-05-20T01:07:08.536Z] SLOW: GET /api/orders?branchId=branch_1772604440818&businessDate=2026-04-17&limit=100 took 2876ms
+[2026-05-20T01:09:04.661Z] ERROR: (node:12560) [MONGOOSE] Warning: mongoose: the `new` option for `findOneAndUpdate()` and `findOneAndReplace()` is deprecated. Use `returnDocument: 'after'` instead.
+(Use `node --trace-warnings ...` to show where the warning was created)
+[2026-05-20T01:09:04.695Z] INFO: 📦 Incoming Order: 11 (ID: oKQG9r7jAsLxgiYXGtK1) for Branch: branch_1772604440818
+[2026-05-20T01:09:04.710Z] ERROR: (node:12560) [MONGOOSE] Warning: mongoose: the `new` option for `findOneAndUpdate()` and `findOneAndReplace()` is deprecated. Use `returnDocument: 'after'` instead.
+[2026-05-20T01:14:50.556Z] 🎬 TechDine Server Starting...
+[2026-05-20T01:14:50.557Z] 📂 Root Directory: D:\hafizsons\local-server
+[2026-05-20T01:14:50.557Z] INFO: 🚀 Root Directory: D:\hafizsons\local-server
+[2026-05-20T01:14:50.563Z] INFO: ◇ injected env (4) from .env // tip: ⌘ multiple files { path: ['.env.local', '.env'] }
+[2026-05-20T01:14:50.663Z] INFO: 🚀 Attempting to connect to MongoDB at: mongodb://127.0.0.1:27017/techdine_local?retryWrites=false&directConnection=true
+[2026-05-20T01:14:50.814Z] WARN: ⚠️ serviceAccountKey.json not found at: D:\hafizsons\local-server\serviceAccountKey.json
+[2026-05-20T01:14:50.826Z] INFO: 🚀 Local Server running on port 3001 (0.0.0.0)
+[2026-05-20T01:14:50.826Z] INFO: ⚡ Sync Engine Monitor Started...
+[2026-05-20T01:14:50.827Z] INFO: 🔄 Sync Engine Started
+[2026-05-20T01:14:50.856Z] INFO: ✅ Connected to Local MongoDB
