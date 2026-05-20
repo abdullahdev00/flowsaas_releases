@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import { db } from '../../firebase';
+import { useLocalServerStore } from '../../store/useLocalServerStore';
 import {
     collection,
     query,
@@ -54,7 +55,30 @@ export default function StaffWalletHistory({ staff, onClose }: StaffWalletHistor
     const [hasMore, setHasMore] = useState(true);
     const [isFetchingMore, setIsFetchingMore] = useState(false);
 
+    const { isMongoLocalEnabled, mongoIp } = useLocalServerStore();
+
     useEffect(() => {
+        if (isMongoLocalEnabled) {
+            const fetchLocalLogs = async () => {
+                setLoading(true);
+                try {
+                    const targetIp = (mongoIp === 'localhost' || mongoIp === '127.0.0.1') ? '127.0.0.1' : mongoIp;
+                    const res = await fetch(`http://${targetIp}:3001/api/wallet_logs?staffId=${staff.id.toLowerCase()}&limit=100`);
+                    const json = await res.json();
+                    if (json.success) {
+                        setLogs(json.data);
+                        setHasMore(false); // Fetching 100 is plenty for local history view
+                    }
+                } catch (err) {
+                    console.error('Failed to fetch local wallet logs:', err);
+                } finally {
+                    setLoading(false);
+                }
+            };
+            fetchLocalLogs();
+            return;
+        }
+
         const q = query(
             collection(db, 'wallet_logs'),
             where('staffId', '==', staff.id.toLowerCase()),
@@ -74,10 +98,10 @@ export default function StaffWalletHistory({ staff, onClose }: StaffWalletHistor
         });
 
         return () => unsubscribe();
-    }, [staff.id]);
+    }, [staff.id, isMongoLocalEnabled, mongoIp]);
 
     const handleLoadMore = async () => {
-        if (!lastDoc || isFetchingMore) return;
+        if (isMongoLocalEnabled || !lastDoc || isFetchingMore) return;
         setIsFetchingMore(true);
 
         const q = query(

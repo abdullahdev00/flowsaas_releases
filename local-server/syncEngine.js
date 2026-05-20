@@ -24,6 +24,7 @@ const ClientConfig = require('./models/ClientConfig');
 const RestaurantSetting = require('./models/RestaurantSetting');
 const SecurityConfig = require('./models/SecurityConfig');
 const LedgerSettlement = require('./models/LedgerSettlement');
+const WalletLog = require('./models/WalletLog');
 const fs = require('fs');
 const path = require('path');
 
@@ -553,6 +554,24 @@ const syncLedgerSettlementsToCloud = async () => {
   } catch (error) { console.error('❌ Ledger Settlement Sync Error:', error.message); }
 };
 
+const syncWalletLogsToCloud = async () => {
+  if (!syncEnabled) return;
+  try {
+    const unsynced = await WalletLog.find({ isSynced: false }).limit(10);
+    for (const item of unsynced) {
+      const data = item.toObject();
+      const id = data.id || `wlog_${Date.now()}_${Math.random().toString(36).substr(2, 5)}`;
+      delete data._id; delete data.__v; delete data.isSynced;
+      // Convert timestamp to Date object if it is a string/number
+      if (data.timestamp) data.timestamp = new Date(data.timestamp);
+      await db.collection('wallet_logs').doc(id).set({ ...data, syncedAt: admin.firestore.FieldValue.serverTimestamp() }, { merge: true });
+      item.isSynced = true;
+      await item.save();
+      console.log(`✅ Synced Wallet Log: ${id}`);
+    }
+  } catch (error) { console.error('❌ Wallet Log Sync Error:', error.message); }
+};
+
 
 const startSyncEngine = () => {
   console.log('⚡ Sync Engine Monitor Started...');
@@ -582,6 +601,7 @@ const startSyncEngine = () => {
     await syncRestaurantSettingsToCloud();
     await syncSecurityConfigsToCloud();
     await syncLedgerSettlementsToCloud();
+    await syncWalletLogsToCloud();
     await processDeletions();
   }, 10000); // 10 seconds interval
 };

@@ -726,6 +726,7 @@ app.get('/api/sync/queue', async (req, res) => {
         const unsyncedInventory = await Inventory.countDocuments({ isSynced: false });
         const unsyncedHistory = await InventoryHistory.countDocuments({ isSynced: false });
         const unsyncedProducts = await Product.countDocuments({ isSynced: false });
+        const unsyncedWalletLogs = await WalletLog.countDocuments({ isSynced: false });
 
         res.json({ 
             success: true, 
@@ -734,7 +735,8 @@ app.get('/api/sync/queue', async (req, res) => {
                 inventory: unsyncedInventory,
                 history: unsyncedHistory,
                 products: unsyncedProducts,
-                total: unsyncedOrders + unsyncedInventory + unsyncedHistory + unsyncedProducts
+                walletLogs: unsyncedWalletLogs,
+                total: unsyncedOrders + unsyncedInventory + unsyncedHistory + unsyncedProducts + unsyncedWalletLogs
             }
         });
     } catch (error) {
