@@ -37,6 +37,7 @@ import StaffAnalytics from '../components/staff/StaffAnalytics';
 import StaffCashReconciliation from '../components/staff/StaffCashReconciliation';
 import ShiftManagement from '../components/staff/ShiftManagement';
 import CheckoutModal from '../components/staff/CheckoutModal';
+import StaffWalletHistory from '../components/staff/StaffWalletHistory';
 import type { CheckoutResult } from '../components/staff/CheckoutModal';
 import type { Staff, AttendanceRecord, Shift } from '../components/staff/types';
 import { Clock } from 'lucide-react';
@@ -83,6 +84,7 @@ export default function StaffManagement() {
     });
     const [analyticsStaff, setAnalyticsStaff] = useState<Staff | null>(null);
     const [checkoutStaff, setCheckoutStaff] = useState<Staff | null>(null);
+    const [walletHistoryStaff, setWalletHistoryStaff] = useState<Staff | null>(null);
 
     const { sync: syncMenu, unsync: unsyncMenu } = useMenuStore();
 
@@ -894,6 +896,7 @@ export default function StaffManagement() {
                     staffList={filteredStaff}
                     loading={loading}
                     onViewAnalytics={(staff) => setAnalyticsStaff(staff)}
+                    onViewWalletHistory={(staff) => setWalletHistoryStaff(staff)}
                     onEdit={handleEdit}
                     shifts={shifts}
                     onDelete={(staff) => setConfirmModal({
@@ -914,6 +917,13 @@ export default function StaffManagement() {
                 onTogglePaid={handleTogglePaidStatus}
                 onPayAll={handlePayAllPending}
             />
+
+            {walletHistoryStaff && (
+                <StaffWalletHistory
+                    staff={walletHistoryStaff}
+                    onClose={() => setWalletHistoryStaff(null)}
+                />
+            )}
 
             <CheckoutModal
                 isOpen={!!checkoutStaff}

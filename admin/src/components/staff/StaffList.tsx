@@ -1,4 +1,4 @@
-import { Edit2, Trash2, SearchX, TrendingUp } from 'lucide-react';
+import { Edit2, Trash2, SearchX, TrendingUp, History } from 'lucide-react';
 import type { Staff } from './types';
 import { useAuth } from '../../context/AuthContext';
 
@@ -8,10 +8,11 @@ interface StaffListProps {
     onEdit: (staff: Staff) => void;
     onDelete: (staff: Staff) => void;
     onViewAnalytics: (staff: Staff) => void;
+    onViewWalletHistory?: (staff: Staff) => void;
     shifts?: any[];
 }
 
-export default function StaffList({ staffList, loading, onEdit, onDelete, onViewAnalytics, shifts = [] }: StaffListProps) {
+export default function StaffList({ staffList, loading, onEdit, onDelete, onViewAnalytics, onViewWalletHistory, shifts = [] }: StaffListProps) {
     const { role } = useAuth();
     const isPrivileged = role === 'superadmin' || role === 'admin' || role === 'accountant';
     const canManageStaff = role === 'superadmin' || role === 'admin';
@@ -90,12 +91,15 @@ export default function StaffList({ staffList, loading, onEdit, onDelete, onView
                                 {isPrivileged && (
                                     <>
                                         <td className="p-6">
-                                            <div className="flex items-center gap-3">
-                                                <div className="flex flex-col">
-                                                    <span className={`text-sm font-black tracking-tighter ${member.walletBalance && member.walletBalance > 0 ? 'text-green-500' : 'text-text-muted'}`}>
-                                                        {(member.walletBalance || 0).toLocaleString()}
-                                                    </span>
-                                                </div>
+                                            <div 
+                                                onClick={() => onViewWalletHistory?.(member)}
+                                                className="flex items-center gap-2 group/wallet cursor-pointer hover:opacity-80 active:scale-95 transition-all w-fit"
+                                                title="View Wallet History"
+                                            >
+                                                <span className={`text-sm font-black tracking-tighter ${member.walletBalance && member.walletBalance > 0 ? 'text-green-500' : 'text-text-muted'} group-hover/wallet:text-primary transition-colors`}>
+                                                    {(member.walletBalance || 0).toLocaleString()}
+                                                </span>
+                                                <History className="size-3.5 text-text-muted opacity-0 group-hover/wallet:opacity-100 transition-opacity" />
                                             </div>
                                         </td>
                                         <td className="p-6">
@@ -190,11 +194,18 @@ export default function StaffList({ staffList, loading, onEdit, onDelete, onView
 
                         {isPrivileged && (
                             <div className="grid grid-cols-2 gap-2 mt-2">
-                                <div className="bg-dark/30 p-2.5 rounded-xl border border-border-subtle flex flex-col items-center relative group">
-                                    <span className="text-[8px] font-black text-text-muted uppercase tracking-widest mb-1">Cash in Hand</span>
-                                    <span className={`text-sm font-black tracking-tighter ${member.walletBalance && member.walletBalance > 0 ? 'text-green-500' : 'text-text-muted'}`}>
-                                        {(member.walletBalance || 0).toLocaleString()}
-                                    </span>
+                                <div 
+                                    onClick={() => onViewWalletHistory?.(member)}
+                                    className="bg-dark/30 p-2.5 rounded-xl border border-border-subtle flex flex-col items-center relative group/wallet cursor-pointer hover:border-primary/40 active:scale-95 transition-all"
+                                    title="View Wallet History"
+                                >
+                                    <span className="text-[8px] font-black text-text-muted uppercase tracking-widest mb-1 group-hover/wallet:text-primary transition-colors">Cash in Hand</span>
+                                    <div className="flex items-center gap-1">
+                                        <span className={`text-sm font-black tracking-tighter ${member.walletBalance && member.walletBalance > 0 ? 'text-green-500' : 'text-text-muted'}`}>
+                                            {(member.walletBalance || 0).toLocaleString()}
+                                        </span>
+                                        <History className="size-3 text-text-muted opacity-60 group-hover/wallet:opacity-100 transition-opacity" />
+                                    </div>
                                 </div>
                                 <div className="bg-dark/30 p-2.5 rounded-xl border border-border-subtle flex flex-col items-center">
                                     <span className="text-[8px] font-black text-text-muted uppercase tracking-widest mb-1">Personal Dues</span>
