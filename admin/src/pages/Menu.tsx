@@ -76,6 +76,8 @@ export default function Menu() {
         unsync: unsyncMenu
     } = useMenuStore();
 
+    const { isLocalFirst, isServerOnline, isMongoLocalEnabled, isMongoOnline } = useLocalServerStore();
+
     const [isAnalyticsMode, setIsAnalyticsMode] = useState(false);
     const [layout, setLayout] = useState<'grid' | 'table'>('grid');
     const loading = storeLoading;
@@ -112,7 +114,7 @@ export default function Menu() {
     useEffect(() => {
         syncMenu('menu-page', activeBranchId, businessId, isFirebaseLegacy);
         return () => unsyncMenu('menu-page');
-    }, [syncMenu, unsyncMenu, activeBranchId, businessId, isFirebaseLegacy]);
+    }, [syncMenu, unsyncMenu, activeBranchId, businessId, isFirebaseLegacy, isLocalFirst, isServerOnline, isMongoLocalEnabled, isMongoOnline]);
 
     const filteredItems = useMemo(() => {
         return menuItems.filter(item => {

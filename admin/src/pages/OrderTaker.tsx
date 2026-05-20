@@ -72,7 +72,7 @@ export default function OrderTaker() {
         unsync: unsyncMenu
     } = useMenuStore();
 
-    const { isLocalFirst: storeIsLocalFirst, localServerIp, isServerOnline, isLocalServerEnabled: storeIsLocalServerEnabled, isMongoLocalEnabled: storeIsMongoLocalEnabled, mongoIp } = useLocalServerStore();
+    const { isLocalFirst: storeIsLocalFirst, localServerIp, isServerOnline, isLocalServerEnabled: storeIsLocalServerEnabled, isMongoLocalEnabled: storeIsMongoLocalEnabled, mongoIp, isMongoOnline } = useLocalServerStore();
     
     // Force disable local features if the global feature flag is off
     const isLocalFirst = features.localServer && storeIsLocalFirst;
@@ -662,7 +662,7 @@ export default function OrderTaker() {
     useEffect(() => {
         syncMenu('order-taker', activeBranchId);
         return () => unsyncMenu('order-taker');
-    }, [syncMenu, unsyncMenu, activeBranchId]);
+    }, [syncMenu, unsyncMenu, activeBranchId, isLocalFirst, isServerOnline, isMongoLocalEnabled, isMongoOnline]);
 
     // SYNC DELIVERY PARTNERS
     useEffect(() => {

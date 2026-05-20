@@ -60,22 +60,37 @@ export const useMenuStore = create<MenuState>((set, get) => ({
 
     sync: (pageId, branchId = null, businessId = null, isFirebaseLegacy = false) => {
         const state = get();
+        const { isLocalFirst, isServerOnline, isMongoLocalEnabled, isMongoOnline } = useLocalServerStore.getState();
+        const isLocal = (isLocalFirst && isServerOnline) || (isMongoLocalEnabled && isMongoOnline);
+        const pulseKey = `${branchId}-${isLocal}`;
 
         // If branch changed, we must restart everything
         if (state.activeBranchId !== branchId && state.isSynced) {
             state._unsubs.forEach(unsub => unsub());
-            set({
-                _unsubs: [],
-                isSynced: false,
-                products: [],
-                deals: [],
-                categories: [],
-                tables: [],
-                inventory: [],
-                inventoryMap: {},
-                activeBranchId: branchId,
-                loading: true // Show skeleton when switching branch
-            });
+            
+            if (isLocal) {
+                // In local mode, do not wipe the current products/deals to prevent UI blankout/skeleton flash.
+                // Just update branch and key, and unsubscribe any old Firestore listeners.
+                set({
+                    _unsubs: [],
+                    activeBranchId: branchId,
+                    _currentPulseKey: pulseKey
+                });
+            } else {
+                // Cloud mode: clear states and show skeleton loading
+                set({
+                    _unsubs: [],
+                    isSynced: false,
+                    products: [],
+                    deals: [],
+                    categories: [],
+                    tables: [],
+                    inventory: [],
+                    inventoryMap: {},
+                    activeBranchId: branchId,
+                    loading: true // Show skeleton when switching branch
+                });
+            }
 
             useNotificationStore.getState().addNotification({
                 title: 'Updating Menu',
@@ -95,12 +110,12 @@ export const useMenuStore = create<MenuState>((set, get) => ({
             set({ _killTimeout: null });
         }
 
-        if (get().isSynced && state._currentPulseKey === `${branchId}-${useLocalServerStore.getState().isLocalFirst}`) {
+        if (get().isSynced && state._currentPulseKey === pulseKey) {
             return;
         }
 
         const currentActiveBranchId = branchId;
-        set({ activeBranchId: currentActiveBranchId, _currentPulseKey: `${branchId}-${useLocalServerStore.getState().isLocalFirst}` });
+        set({ activeBranchId: currentActiveBranchId, _currentPulseKey: pulseKey });
 
         // --- LOCAL DATA POLLING ---
         const pollLocalMenu = async () => {
@@ -172,11 +187,21 @@ export const useMenuStore = create<MenuState>((set, get) => ({
             }
         };
 
-        // Start Polling
-        if (state._pollingInterval) clearInterval(state._pollingInterval);
-        const interval = setInterval(pollLocalMenu, 10000); // 10 seconds for menu (less frequent than orders)
-        set({ _pollingInterval: interval });
-        pollLocalMenu();
+        if (isLocal) {
+            // Start Polling and do NOT register Firestore listeners!
+            if (state._pollingInterval) clearInterval(state._pollingInterval);
+            const interval = setInterval(pollLocalMenu, 10000); // 10 seconds for menu
+            set({ _pollingInterval: interval });
+            pollLocalMenu();
+            return;
+        }
+
+        // Otherwise (Cloud mode):
+        // Clear any local polling interval
+        if (state._pollingInterval) {
+            clearInterval(state._pollingInterval);
+            set({ _pollingInterval: null });
+        }
 
         let qProducts = query(collection(db, 'products'), orderBy('category', 'asc'));
         let qCategories = query(collection(db, 'categories'), orderBy('order', 'asc'));
