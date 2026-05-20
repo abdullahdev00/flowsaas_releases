@@ -406,3 +406,212 @@
 [2026-05-19T00:11:17.863Z] SLOW: GET /api/admins/superadmin@gmail.com took 5018ms
 [2026-05-19T00:11:18.160Z] SLOW: GET /api/admins/superadmin@gmail.com took 1527ms
 [2026-05-19T00:11:49.116Z] INFO: 🧾 [SYNC] Synced 11 ledger settlements
+[2026-05-19T05:12:13.731Z] 🎬 TechDine Server Starting...
+[2026-05-19T05:12:13.732Z] 📂 Root Directory: D:\hafizsons\local-server
+[2026-05-19T05:12:13.732Z] INFO: 🚀 Root Directory: D:\hafizsons\local-server
+[2026-05-19T05:12:13.737Z] INFO: ◇ injected env (4) from .env [2m// tip: ◈ encrypted .env [www.dotenvx.com][0m
+[2026-05-19T05:12:13.813Z] INFO: 🚀 Attempting to connect to MongoDB at: mongodb://127.0.0.1:27017/techdine_local?retryWrites=false&directConnection=true
+[2026-05-19T05:12:13.929Z] WARN: ⚠️ serviceAccountKey.json not found at: D:\hafizsons\local-server\serviceAccountKey.json
+[2026-05-19T05:12:13.935Z] INFO: 🚀 Local Server running on port 3001 (0.0.0.0)
+[2026-05-19T05:12:13.936Z] INFO: ⚡ Sync Engine Monitor Started...
+[2026-05-19T05:12:13.936Z] INFO: 🔄 Sync Engine Started
+[2026-05-19T05:12:13.952Z] INFO: ✅ Connected to Local MongoDB
+[2026-05-19T05:13:01.663Z] ERROR: (node:20348) [MONGOOSE] Warning: mongoose: the `new` option for `findOneAndUpdate()` and `findOneAndReplace()` is deprecated. Use `returnDocument: 'after'` instead.
+(Use `node --trace-warnings ...` to show where the warning was created)
+[2026-05-19T05:13:02.233Z] ERROR: (node:20348) [MONGOOSE] Warning: mongoose: the `new` option for `findOneAndUpdate()` and `findOneAndReplace()` is deprecated. Use `returnDocument: 'after'` instead.
+[2026-05-19T05:20:56.957Z] ERROR: (node:20348) [MONGOOSE] Warning: mongoose: the `new` option for `findOneAndUpdate()` and `findOneAndReplace()` is deprecated. Use `returnDocument: 'after'` instead.
+[2026-05-19T05:20:56.993Z] ERROR: (node:20348) [MONGOOSE] Warning: mongoose: the `new` option for `findOneAndUpdate()` and `findOneAndReplace()` is deprecated. Use `returnDocument: 'after'` instead.
+[2026-05-19T05:21:14.602Z] ERROR: (node:20348) [MONGOOSE] Warning: mongoose: the `new` option for `findOneAndUpdate()` and `findOneAndReplace()` is deprecated. Use `returnDocument: 'after'` instead.
+[2026-05-19T05:21:18.909Z] ERROR: (node:20348) [MONGOOSE] Warning: mongoose: the `new` option for `findOneAndUpdate()` and `findOneAndReplace()` is deprecated. Use `returnDocument: 'after'` instead.
+[2026-05-19T05:25:31.996Z] ERROR: (node:20348) [MONGOOSE] Warning: mongoose: the `new` option for `findOneAndUpdate()` and `findOneAndReplace()` is deprecated. Use `returnDocument: 'after'` instead.
+[2026-05-19T05:25:32.012Z] ERROR: (node:20348) [MONGOOSE] Warning: mongoose: the `new` option for `findOneAndUpdate()` and `findOneAndReplace()` is deprecated. Use `returnDocument: 'after'` instead.
+[2026-05-19T05:26:16.867Z] ERROR: (node:20348) [MONGOOSE] Warning: mongoose: the `new` option for `findOneAndUpdate()` and `findOneAndReplace()` is deprecated. Use `returnDocument: 'after'` instead.
+[2026-05-19T05:37:17.628Z] ERROR: (node:20348) [MONGOOSE] Warning: mongoose: the `new` option for `findOneAndUpdate()` and `findOneAndReplace()` is deprecated. Use `returnDocument: 'after'` instead.
+[2026-05-19T05:37:17.652Z] INFO: 📦 Incoming Order: 212 (ID: skcrqdhyM0Y52SLlxqeF) for Branch: branch_1772604440818
+[2026-05-19T05:37:17.657Z] ERROR: (node:20348) [MONGOOSE] Warning: mongoose: the `new` option for `findOneAndUpdate()` and `findOneAndReplace()` is deprecated. Use `returnDocument: 'after'` instead.
+[2026-05-19T05:37:29.948Z] ERROR: (node:20348) [MONGOOSE] Warning: mongoose: the `new` option for `findOneAndUpdate()` and `findOneAndReplace()` is deprecated. Use `returnDocument: 'after'` instead.
+[2026-05-19T05:37:29.963Z] INFO: 📦 Incoming Order: 213 (ID: EYkpKbdSC0CaMjqEBwxM) for Branch: branch_1772604440818
+[2026-05-19T05:37:29.967Z] ERROR: (node:20348) [MONGOOSE] Warning: mongoose: the `new` option for `findOneAndUpdate()` and `findOneAndReplace()` is deprecated. Use `returnDocument: 'after'` instead.
+[2026-05-19T05:37:40.753Z] ERROR: (node:20348) [MONGOOSE] Warning: mongoose: the `new` option for `findOneAndUpdate()` and `findOneAndReplace()` is deprecated. Use `returnDocument: 'after'` instead.
+[2026-05-19T05:37:40.768Z] INFO: 📦 Incoming Order: 214 (ID: 4J7N9wsdJbEpFJKsmkYB) for Branch: branch_1772604440818
+[2026-05-19T05:37:40.773Z] ERROR: (node:20348) [MONGOOSE] Warning: mongoose: the `new` option for `findOneAndUpdate()` and `findOneAndReplace()` is deprecated. Use `returnDocument: 'after'` instead.
+[2026-05-19T05:37:42.795Z] ERROR: (node:20348) [MONGOOSE] Warning: mongoose: the `new` option for `findOneAndUpdate()` and `findOneAndReplace()` is deprecated. Use `returnDocument: 'after'` instead.
+[2026-05-19T05:37:42.811Z] INFO: 📦 Incoming Order: 215 (ID: zQFAIDrpg1Z4LVKVCKJY) for Branch: branch_1772604440818
+[2026-05-19T05:37:42.816Z] ERROR: (node:20348) [MONGOOSE] Warning: mongoose: the `new` option for `findOneAndUpdate()` and `findOneAndReplace()` is deprecated. Use `returnDocument: 'after'` instead.
+[2026-05-19T05:37:44.317Z] ERROR: (node:20348) [MONGOOSE] Warning: mongoose: the `new` option for `findOneAndUpdate()` and `findOneAndReplace()` is deprecated. Use `returnDocument: 'after'` instead.
+[2026-05-19T05:37:44.333Z] INFO: 📦 Incoming Order: 216 (ID: bSfwL4iSDjnhmf0Ym4kq) for Branch: branch_1772604440818
+[2026-05-19T05:37:44.337Z] ERROR: (node:20348) [MONGOOSE] Warning: mongoose: the `new` option for `findOneAndUpdate()` and `findOneAndReplace()` is deprecated. Use `returnDocument: 'after'` instead.
+[2026-05-19T05:37:51.961Z] ERROR: (node:20348) [MONGOOSE] Warning: mongoose: the `new` option for `findOneAndUpdate()` and `findOneAndReplace()` is deprecated. Use `returnDocument: 'after'` instead.
+[2026-05-19T05:37:51.977Z] INFO: 📦 Incoming Order: 2 (ID: FoJVyAmQ6ve2KOHcTCYf) for Branch: branch_1774606495746
+[2026-05-19T05:37:51.981Z] ERROR: (node:20348) [MONGOOSE] Warning: mongoose: the `new` option for `findOneAndUpdate()` and `findOneAndReplace()` is deprecated. Use `returnDocument: 'after'` instead.
+[2026-05-19T05:37:54.254Z] ERROR: (node:20348) [MONGOOSE] Warning: mongoose: the `new` option for `findOneAndUpdate()` and `findOneAndReplace()` is deprecated. Use `returnDocument: 'after'` instead.
+[2026-05-19T05:37:54.268Z] INFO: 📦 Incoming Order: 3 (ID: 6Hr6ecit67bkubNPNOua) for Branch: branch_1774606495746
+[2026-05-19T05:37:54.271Z] ERROR: (node:20348) [MONGOOSE] Warning: mongoose: the `new` option for `findOneAndUpdate()` and `findOneAndReplace()` is deprecated. Use `returnDocument: 'after'` instead.
+[2026-05-19T05:37:55.743Z] ERROR: (node:20348) [MONGOOSE] Warning: mongoose: the `new` option for `findOneAndUpdate()` and `findOneAndReplace()` is deprecated. Use `returnDocument: 'after'` instead.
+[2026-05-19T05:37:55.759Z] INFO: 📦 Incoming Order: 4 (ID: RQa32Z3HRKIHtBTopyhK) for Branch: branch_1774606495746
+[2026-05-19T05:37:55.762Z] ERROR: (node:20348) [MONGOOSE] Warning: mongoose: the `new` option for `findOneAndUpdate()` and `findOneAndReplace()` is deprecated. Use `returnDocument: 'after'` instead.
+[2026-05-19T05:37:57.276Z] ERROR: (node:20348) [MONGOOSE] Warning: mongoose: the `new` option for `findOneAndUpdate()` and `findOneAndReplace()` is deprecated. Use `returnDocument: 'after'` instead.
+[2026-05-19T05:37:57.292Z] INFO: 📦 Incoming Order: 5 (ID: 6dybe423xyhcx8hPBZa6) for Branch: branch_1774606495746
+[2026-05-19T05:37:57.295Z] ERROR: (node:20348) [MONGOOSE] Warning: mongoose: the `new` option for `findOneAndUpdate()` and `findOneAndReplace()` is deprecated. Use `returnDocument: 'after'` instead.
+[2026-05-19T05:39:31.653Z] ERROR: (node:20348) [MONGOOSE] Warning: mongoose: the `new` option for `findOneAndUpdate()` and `findOneAndReplace()` is deprecated. Use `returnDocument: 'after'` instead.
+[2026-05-19T05:39:31.679Z] INFO: 📦 Incoming Order: 217 (ID: evI74AigVEZ6UM9CEsFo) for Branch: branch_1772604440818
+[2026-05-19T05:39:31.683Z] ERROR: (node:20348) [MONGOOSE] Warning: mongoose: the `new` option for `findOneAndUpdate()` and `findOneAndReplace()` is deprecated. Use `returnDocument: 'after'` instead.
+[2026-05-19T05:50:22.200Z] 🎬 TechDine Server Starting...
+[2026-05-19T05:50:22.201Z] 📂 Root Directory: D:\hafizsons\local-server
+[2026-05-19T05:50:22.201Z] INFO: 🚀 Root Directory: D:\hafizsons\local-server
+[2026-05-19T05:50:22.205Z] INFO: ◇ injected env (4) from .env [2m// tip: ⌁ auth for agents [www.vestauth.com][0m
+[2026-05-19T05:50:22.267Z] INFO: 🚀 Attempting to connect to MongoDB at: mongodb://127.0.0.1:27017/techdine_local?retryWrites=false&directConnection=true
+[2026-05-19T05:50:22.373Z] WARN: ⚠️ serviceAccountKey.json not found at: D:\hafizsons\local-server\serviceAccountKey.json
+[2026-05-19T05:50:22.380Z] INFO: 🚀 Local Server running on port 3001 (0.0.0.0)
+[2026-05-19T05:50:22.381Z] INFO: ⚡ Sync Engine Monitor Started...
+[2026-05-19T05:50:22.381Z] INFO: 🔄 Sync Engine Started
+[2026-05-19T05:50:22.396Z] INFO: ✅ Connected to Local MongoDB
+[2026-05-19T05:50:54.125Z] ERROR: (node:18328) [MONGOOSE] Warning: mongoose: the `new` option for `findOneAndUpdate()` and `findOneAndReplace()` is deprecated. Use `returnDocument: 'after'` instead.
+(Use `node --trace-warnings ...` to show where the warning was created)
+[2026-05-19T05:52:16.863Z] ERROR: (node:18328) [MONGOOSE] Warning: mongoose: the `new` option for `findOneAndUpdate()` and `findOneAndReplace()` is deprecated. Use `returnDocument: 'after'` instead.
+[2026-05-19T05:52:16.899Z] ERROR: (node:18328) [MONGOOSE] Warning: mongoose: the `new` option for `findOneAndUpdate()` and `findOneAndReplace()` is deprecated. Use `returnDocument: 'after'` instead.
+[2026-05-19T05:52:16.914Z] ERROR: (node:18328) [MONGOOSE] Warning: mongoose: the `new` option for `findOneAndUpdate()` and `findOneAndReplace()` is deprecated. Use `returnDocument: 'after'` instead.
+[2026-05-19T05:52:16.925Z] ERROR: (node:18328) [MONGOOSE] Warning: mongoose: the `new` option for `findOneAndUpdate()` and `findOneAndReplace()` is deprecated. Use `returnDocument: 'after'` instead.
+[2026-05-19T05:52:16.934Z] ERROR: (node:18328) [MONGOOSE] Warning: mongoose: the `new` option for `findOneAndUpdate()` and `findOneAndReplace()` is deprecated. Use `returnDocument: 'after'` instead.
+[2026-05-19T05:52:16.940Z] ERROR: (node:18328) [MONGOOSE] Warning: mongoose: the `new` option for `findOneAndUpdate()` and `findOneAndReplace()` is deprecated. Use `returnDocument: 'after'` instead.
+[2026-05-19T05:52:16.948Z] ERROR: (node:18328) [MONGOOSE] Warning: mongoose: the `new` option for `findOneAndUpdate()` and `findOneAndReplace()` is deprecated. Use `returnDocument: 'after'` instead.
+[2026-05-19T05:52:16.953Z] ERROR: (node:18328) [MONGOOSE] Warning: mongoose: the `new` option for `findOneAndUpdate()` and `findOneAndReplace()` is deprecated. Use `returnDocument: 'after'` instead.
+[2026-05-19T05:54:46.622Z] ERROR: (node:18328) [MONGOOSE] Warning: mongoose: the `new` option for `findOneAndUpdate()` and `findOneAndReplace()` is deprecated. Use `returnDocument: 'after'` instead.
+[2026-05-19T05:54:46.638Z] INFO: 📦 Incoming Order: 1 (ID: Yll0vspoCxxDrLd5PoEq) for Branch: branch_1772604440818
+[2026-05-19T05:54:46.644Z] ERROR: (node:18328) [MONGOOSE] Warning: mongoose: the `new` option for `findOneAndUpdate()` and `findOneAndReplace()` is deprecated. Use `returnDocument: 'after'` instead.
+[2026-05-19T05:54:48.732Z] ERROR: (node:18328) [MONGOOSE] Warning: mongoose: the `new` option for `findOneAndUpdate()` and `findOneAndReplace()` is deprecated. Use `returnDocument: 'after'` instead.
+[2026-05-19T05:54:48.750Z] INFO: 📦 Incoming Order: 2 (ID: SpW85DoAAaWMSzno0Rth) for Branch: branch_1772604440818
+[2026-05-19T05:54:48.754Z] ERROR: (node:18328) [MONGOOSE] Warning: mongoose: the `new` option for `findOneAndUpdate()` and `findOneAndReplace()` is deprecated. Use `returnDocument: 'after'` instead.
+[2026-05-19T05:54:51.647Z] ERROR: (node:18328) [MONGOOSE] Warning: mongoose: the `new` option for `findOneAndUpdate()` and `findOneAndReplace()` is deprecated. Use `returnDocument: 'after'` instead.
+[2026-05-19T05:54:51.663Z] INFO: 📦 Incoming Order: 3 (ID: VhoFyoMlwQKGSXGenRKD) for Branch: branch_1772604440818
+[2026-05-19T05:54:51.666Z] ERROR: (node:18328) [MONGOOSE] Warning: mongoose: the `new` option for `findOneAndUpdate()` and `findOneAndReplace()` is deprecated. Use `returnDocument: 'after'` instead.
+[2026-05-19T05:54:53.915Z] ERROR: (node:18328) [MONGOOSE] Warning: mongoose: the `new` option for `findOneAndUpdate()` and `findOneAndReplace()` is deprecated. Use `returnDocument: 'after'` instead.
+[2026-05-19T05:54:53.931Z] INFO: 📦 Incoming Order: 4 (ID: GiTg6EZiRJNvzKCv0ov0) for Branch: branch_1772604440818
+[2026-05-19T05:54:53.934Z] ERROR: (node:18328) [MONGOOSE] Warning: mongoose: the `new` option for `findOneAndUpdate()` and `findOneAndReplace()` is deprecated. Use `returnDocument: 'after'` instead.
+[2026-05-19T05:54:55.964Z] ERROR: (node:18328) [MONGOOSE] Warning: mongoose: the `new` option for `findOneAndUpdate()` and `findOneAndReplace()` is deprecated. Use `returnDocument: 'after'` instead.
+[2026-05-19T05:54:55.978Z] INFO: 📦 Incoming Order: 5 (ID: tal6DlgzCBLebqd9EVgy) for Branch: branch_1772604440818
+[2026-05-19T05:54:55.981Z] ERROR: (node:18328) [MONGOOSE] Warning: mongoose: the `new` option for `findOneAndUpdate()` and `findOneAndReplace()` is deprecated. Use `returnDocument: 'after'` instead.
+[2026-05-19T05:54:57.783Z] ERROR: (node:18328) [MONGOOSE] Warning: mongoose: the `new` option for `findOneAndUpdate()` and `findOneAndReplace()` is deprecated. Use `returnDocument: 'after'` instead.
+[2026-05-19T05:54:57.798Z] INFO: 📦 Incoming Order: 6 (ID: Egyg6bQzaE2vAEa8OLb9) for Branch: branch_1772604440818
+[2026-05-19T05:54:57.802Z] ERROR: (node:18328) [MONGOOSE] Warning: mongoose: the `new` option for `findOneAndUpdate()` and `findOneAndReplace()` is deprecated. Use `returnDocument: 'after'` instead.
+[2026-05-19T05:54:59.012Z] ERROR: (node:18328) [MONGOOSE] Warning: mongoose: the `new` option for `findOneAndUpdate()` and `findOneAndReplace()` is deprecated. Use `returnDocument: 'after'` instead.
+[2026-05-19T05:54:59.026Z] INFO: 📦 Incoming Order: 7 (ID: CjDCGDxN9oAEAEJ2IIZa) for Branch: branch_1772604440818
+[2026-05-19T05:54:59.029Z] ERROR: (node:18328) [MONGOOSE] Warning: mongoose: the `new` option for `findOneAndUpdate()` and `findOneAndReplace()` is deprecated. Use `returnDocument: 'after'` instead.
+[2026-05-19T05:55:01.637Z] ERROR: (node:18328) [MONGOOSE] Warning: mongoose: the `new` option for `findOneAndUpdate()` and `findOneAndReplace()` is deprecated. Use `returnDocument: 'after'` instead.
+[2026-05-19T05:55:01.651Z] INFO: 📦 Incoming Order: 8 (ID: H1kM3xBrYvZCwTBgnqiR) for Branch: branch_1772604440818
+[2026-05-19T05:55:01.656Z] ERROR: (node:18328) [MONGOOSE] Warning: mongoose: the `new` option for `findOneAndUpdate()` and `findOneAndReplace()` is deprecated. Use `returnDocument: 'after'` instead.
+[2026-05-19T05:57:12.211Z] INFO: 👥 Fetched 0 customers
+[2026-05-19T05:57:21.669Z] INFO: 👥 Fetched 6 customers
+[2026-05-19T05:57:27.881Z] INFO: 👥 Fetched 0 customers
+[2026-05-19T05:57:35.553Z] INFO: 👥 Fetched 5 customers
+[2026-05-20T00:41:22.531Z] 🎬 TechDine Server Starting...
+[2026-05-20T00:41:22.532Z] 📂 Root Directory: D:\hafizsons\local-server
+[2026-05-20T00:41:22.532Z] INFO: 🚀 Root Directory: D:\hafizsons\local-server
+[2026-05-20T00:41:22.540Z] INFO: ◇ injected env (4) from .env // tip: ⌁ auth for agents [www.vestauth.com]
+[2026-05-20T00:41:22.655Z] INFO: 🚀 Attempting to connect to MongoDB at: mongodb://127.0.0.1:27017/techdine_local?retryWrites=false&directConnection=true
+[2026-05-20T00:41:22.885Z] WARN: ⚠️ serviceAccountKey.json not found at: D:\hafizsons\local-server\serviceAccountKey.json
+[2026-05-20T00:41:22.898Z] INFO: 🚀 Local Server running on port 3001 (0.0.0.0)
+[2026-05-20T00:41:22.898Z] INFO: ⚡ Sync Engine Monitor Started...
+[2026-05-20T00:41:22.899Z] INFO: 🔄 Sync Engine Started
+[2026-05-20T00:41:22.943Z] INFO: ✅ Connected to Local MongoDB
+[2026-05-20T00:42:09.314Z] INFO: 👥 Fetched 5 customers
+[2026-05-20T00:42:18.751Z] INFO: 👥 Fetched 0 customers
+[2026-05-20T00:42:18.812Z] ERROR: (node:32140) [MONGOOSE] Warning: mongoose: the `new` option for `findOneAndUpdate()` and `findOneAndReplace()` is deprecated. Use `returnDocument: 'after'` instead.
+(Use `node --trace-warnings ...` to show where the warning was created)
+[2026-05-20T00:42:18.837Z] INFO: ✏️ Customer Updated: Muhammad Abdullah (b6UEcSzrjyO8wLZ6oZOV)
+[2026-05-20T00:42:35.367Z] INFO: 👥 Fetched 0 customers
+[2026-05-20T00:42:49.419Z] INFO: 👥 Fetched 2 customers
+[2026-05-20T00:43:02.388Z] INFO: 👥 Fetched 0 customers
+[2026-05-20T00:43:02.492Z] INFO: 👥 Fetched 0 customers
+[2026-05-20T00:43:02.528Z] ERROR: (node:32140) [MONGOOSE] Warning: mongoose: the `new` option for `findOneAndUpdate()` and `findOneAndReplace()` is deprecated. Use `returnDocument: 'after'` instead.
+[2026-05-20T00:43:02.537Z] INFO: ✏️ Customer Updated: Testing (WWIb2BY9BHaQdzBj6xGjBB4VV973)
+[2026-05-20T00:43:18.251Z] ERROR: (node:32140) [MONGOOSE] Warning: mongoose: the `new` option for `findOneAndUpdate()` and `findOneAndReplace()` is deprecated. Use `returnDocument: 'after'` instead.
+[2026-05-20T00:43:18.282Z] INFO: 📦 Incoming Order: 9 (ID: MKBOPMGO1Smz4JchcJjo) for Branch: branch_1772604440818
+[2026-05-20T00:43:18.298Z] ERROR: (node:32140) [MONGOOSE] Warning: mongoose: the `new` option for `findOneAndUpdate()` and `findOneAndReplace()` is deprecated. Use `returnDocument: 'after'` instead.
+[2026-05-20T00:56:49.572Z] ERROR: (node:32140) [MONGOOSE] Warning: mongoose: the `new` option for `findOneAndUpdate()` and `findOneAndReplace()` is deprecated. Use `returnDocument: 'after'` instead.
+[2026-05-20T00:56:49.594Z] INFO: 📦 Incoming Order: 10 (ID: YVFxYBlBcMB5eqSuRlx0) for Branch: branch_1772604440818
+[2026-05-20T00:56:49.601Z] ERROR: (node:32140) [MONGOOSE] Warning: mongoose: the `new` option for `findOneAndUpdate()` and `findOneAndReplace()` is deprecated. Use `returnDocument: 'after'` instead.
+[2026-05-20T01:04:35.959Z] 🎬 TechDine Server Starting...
+[2026-05-20T01:04:35.960Z] 📂 Root Directory: D:\hafizsons\local-server
+[2026-05-20T01:04:35.960Z] INFO: 🚀 Root Directory: D:\hafizsons\local-server
+[2026-05-20T01:04:35.971Z] INFO: ◇ injected env (4) from .env // tip: ⌘ suppress logs { quiet: true }
+[2026-05-20T01:04:36.164Z] INFO: 🚀 Attempting to connect to MongoDB at: mongodb://127.0.0.1:27017/techdine_local?retryWrites=false&directConnection=true
+[2026-05-20T01:04:36.419Z] WARN: ⚠️ serviceAccountKey.json not found at: D:\hafizsons\local-server\serviceAccountKey.json
+[2026-05-20T01:04:36.436Z] INFO: 🚀 Local Server running on port 3001 (0.0.0.0)
+[2026-05-20T01:04:36.437Z] INFO: ⚡ Sync Engine Monitor Started...
+[2026-05-20T01:04:36.438Z] INFO: 🔄 Sync Engine Started
+[2026-05-20T01:04:36.846Z] ERROR: [start-mongo] Failed to start MongoDB service: Error: Command failed: net start MongoDB
+System error 5 has occurred.
+
+Access is denied.
+
+
+    at genericNodeError (node:internal/errors:983:15)
+    at wrappedFn (node:internal/errors:537:14)
+    at ChildProcess.exithandler (node:child_process:415:12)
+    at ChildProcess.emit (node:events:518:28)
+    at maybeClose (node:internal/child_process:1101:16)
+    at ChildProcess._handle.onexit (node:internal/child_process:304:5)
+[2026-05-20T01:04:41.214Z] ERROR: ❌ MongoDB Connection Error: connect ECONNREFUSED 127.0.0.1:27017
+[2026-05-20T01:04:46.580Z] ERROR: [GET /api/orders] Error: MongooseError: Operation `orders.find()` buffering timed out after 10000ms
+    at Timeout._onTimeout (D:\hafizsons\local-server\node_modules\.pnpm\mongoose@9.6.1\node_modules\mongoose\lib\drivers\node-mongodb-native\collection.js:142:25)
+    at listOnTimeout (node:internal/timers:588:17)
+    at process.processTimers (node:internal/timers:523:7)
+[2026-05-20T01:04:46.584Z] SLOW: GET /api/orders?branchId=branch_1772604440818&businessDate=2026-04-17&limit=100 took 10038ms
+[2026-05-20T01:04:46.730Z] SLOW: GET /api/admins/superadmin@gmail.com took 10013ms
+[2026-05-20T01:04:46.763Z] SLOW: GET /api/products took 10010ms
+[2026-05-20T01:04:46.870Z] SLOW: GET /api/categories took 10011ms
+[2026-05-20T01:04:46.874Z] SLOW: GET /api/deals took 10012ms
+[2026-05-20T01:04:46.879Z] SLOW: GET /api/tables took 10015ms
+[2026-05-20T01:04:46.911Z] SLOW: GET /api/inventory took 10012ms
+[2026-05-20T01:04:56.605Z] ERROR: [GET /api/orders] Error: MongooseError: Operation `orders.find()` buffering timed out after 10000ms
+    at Timeout._onTimeout (D:\hafizsons\local-server\node_modules\.pnpm\mongoose@9.6.1\node_modules\mongoose\lib\drivers\node-mongodb-native\collection.js:142:25)
+    at listOnTimeout (node:internal/timers:588:17)
+    at process.processTimers (node:internal/timers:523:7)
+[2026-05-20T01:04:56.610Z] SLOW: GET /api/orders?branchId=branch_1772604440818&businessDate=2026-04-17&limit=100 took 10015ms
+[2026-05-20T01:04:56.755Z] SLOW: GET /api/admins/superadmin@gmail.com took 10021ms
+[2026-05-20T01:05:06.634Z] ERROR: [GET /api/orders] Error: MongooseError: Operation `orders.find()` buffering timed out after 10000ms
+    at Timeout._onTimeout (D:\hafizsons\local-server\node_modules\.pnpm\mongoose@9.6.1\node_modules\mongoose\lib\drivers\node-mongodb-native\collection.js:142:25)
+    at listOnTimeout (node:internal/timers:588:17)
+    at process.processTimers (node:internal/timers:523:7)
+[2026-05-20T01:05:06.637Z] SLOW: GET /api/orders?branchId=branch_1772604440818&businessDate=2026-04-17&limit=100 took 10020ms
+[2026-05-20T01:05:06.776Z] SLOW: GET /api/admins/superadmin@gmail.com took 10016ms
+[2026-05-20T01:05:15.670Z] SLOW: GET /api/admins/superadmin@gmail.com took 10012ms
+[2026-05-20T01:05:15.672Z] ERROR: [GET /api/orders] Error: MongooseError: Operation `orders.find()` buffering timed out after 10000ms
+    at Timeout._onTimeout (D:\hafizsons\local-server\node_modules\.pnpm\mongoose@9.6.1\node_modules\mongoose\lib\drivers\node-mongodb-native\collection.js:142:25)
+    at listOnTimeout (node:internal/timers:588:17)
+    at process.processTimers (node:internal/timers:523:7)
+[2026-05-20T01:05:15.675Z] SLOW: GET /api/orders?branchId=branch_1772604440818&businessDate=2026-04-17&limit=100 took 10015ms
+[2026-05-20T01:05:16.793Z] SLOW: GET /api/admins/superadmin@gmail.com took 10015ms
+[2026-05-20T01:05:21.672Z] SLOW: GET /api/admins/superadmin@gmail.com took 10004ms
+[2026-05-20T01:05:24.691Z] SLOW: GET /api/admins/superadmin@gmail.com took 10019ms
+[2026-05-20T01:05:26.808Z] SLOW: GET /api/admins/superadmin@gmail.com took 10009ms
+[2026-05-20T01:05:30.678Z] SLOW: GET /api/admins/superadmin@gmail.com took 10009ms
+[2026-05-20T01:05:33.668Z] SLOW: GET /api/admins/superadmin@gmail.com took 10004ms
+[2026-05-20T01:05:36.671Z] SLOW: GET /api/admins/superadmin@gmail.com took 10015ms
+[2026-05-20T01:05:36.822Z] SLOW: GET /api/admins/superadmin@gmail.com took 10010ms
+[2026-05-20T01:05:42.446Z] SLOW: GET /api/admins/superadmin@gmail.com took 10014ms
+[2026-05-20T01:05:45.453Z] SLOW: GET /api/admins/superadmin@gmail.com took 10022ms
+[2026-05-20T01:05:46.833Z] SLOW: GET /api/admins/superadmin@gmail.com took 10007ms
+[2026-05-20T01:05:51.684Z] SLOW: GET /api/admins/superadmin@gmail.com took 10009ms
+[2026-05-20T01:05:54.669Z] SLOW: GET /api/admins/superadmin@gmail.com took 10006ms
+[2026-05-20T01:05:56.847Z] SLOW: GET /api/admins/superadmin@gmail.com took 10009ms
+[2026-05-20T01:06:00.691Z] SLOW: GET /api/admins/superadmin@gmail.com took 10019ms
+[2026-05-20T01:06:03.672Z] SLOW: GET /api/admins/superadmin@gmail.com took 10015ms
+[2026-05-20T01:06:06.689Z] SLOW: GET /api/admins/superadmin@gmail.com took 10017ms
+[2026-05-20T01:06:06.863Z] SLOW: GET /api/admins/superadmin@gmail.com took 10013ms
+[2026-05-20T01:06:12.676Z] SLOW: GET /api/admins/superadmin@gmail.com took 10003ms
+[2026-05-20T01:06:15.684Z] SLOW: GET /api/admins/superadmin@gmail.com took 10017ms
+[2026-05-20T01:06:16.873Z] SLOW: GET /api/admins/superadmin@gmail.com took 10006ms
+[2026-05-20T01:06:25.404Z] 🎬 TechDine Server Starting...
+[2026-05-20T01:06:25.404Z] 📂 Root Directory: D:\hafizsons\local-server
+[2026-05-20T01:06:25.405Z] INFO: 🚀 Root Directory: D:\hafizsons\local-server
+[2026-05-20T01:06:25.409Z] INFO: ◇ injected env (4) from .env // tip: ⌘ enable debugging { debug: true }
+[2026-05-20T01:06:25.495Z] INFO: 🚀 Attempting to connect to MongoDB at: mongodb://127.0.0.1:27017/techdine_local?retryWrites=false&directConnection=true
+[2026-05-20T01:06:25.642Z] WARN: ⚠️ serviceAccountKey.json not found at: D:\hafizsons\local-server\serviceAccountKey.json
+[2026-05-20T01:06:25.654Z] INFO: 🚀 Local Server running on port 3001 (0.0.0.0)
+[2026-05-20T01:06:25.655Z] INFO: ⚡ Sync Engine Monitor Started...
+[2026-05-20T01:06:25.655Z] INFO: 🔄 Sync Engine Started
+[2026-05-20T01:06:30.540Z] ERROR: ❌ MongoDB Connection Error: connect ECONNREFUSED 127.0.0.1:27017
+[2026-05-20T01:06:35.922Z] SLOW: GET /api/admins/superadmin@gmail.com took 10056ms
+[2026-05-20T01:06:39.679Z] SLOW: GET /api/admins/superadmin@gmail.com took 10018ms

@@ -140,8 +140,9 @@ app.post('/api/system/start-mongo', (req, res) => {
     if (os.platform() === 'win32') {
         exec('net start MongoDB', (error, stdout, stderr) => {
             if (error) {
-                console.error('[start-mongo] Failed to start MongoDB service:', error);
+                console.warn('[start-mongo] Direct net start failed, checking for permission issue...', error);
                 const outStr = (stdout || '').toLowerCase() + ' ' + (stderr || '').toLowerCase();
+                
                 if (outStr.includes('already been started')) {
                     // Try to reconnect mongoose just in case
                     if (mongoose.connection.readyState !== 1) {
@@ -149,11 +150,42 @@ app.post('/api/system/start-mongo', (req, res) => {
                     }
                     return res.json({ success: true, message: 'MongoDB service is already running.' });
                 }
+
+                // If System error 5 / Access is denied, attempt elevated run via PowerShell
+                if (outStr.includes('access is denied') || outStr.includes('system error 5') || error.code === 5 || error.message.includes('5')) {
+                    const elevateCmd = `powershell -Command "Start-Process -FilePath 'net' -ArgumentList 'start', 'MongoDB' -Verb RunAs -WindowStyle Hidden"`;
+                    console.log('[start-mongo] Requesting Windows administrator elevation...');
+                    
+                    exec(elevateCmd, (elevErr, elevStdout, elevStderr) => {
+                        if (elevErr) {
+                            console.error('[start-mongo] UAC prompt spawn failed:', elevErr);
+                            return res.status(500).json({
+                                success: false,
+                                error: `Failed to request administrator privileges: ${elevStderr.trim() || elevErr.message}`
+                            });
+                        }
+                        
+                        // Set timeout to attempt reconnection in 2.5 seconds (gives user time to click Yes on UAC)
+                        setTimeout(() => {
+                            if (mongoose.connection.readyState !== 1) {
+                                mongoose.connect(MONGO_URI, { serverSelectionTimeoutMS: 5000 }).catch(() => {});
+                            }
+                        }, 2500);
+
+                        return res.json({ 
+                            success: true, 
+                            message: 'Administrator permission requested. Please click "Yes" on the Windows User Account Control (UAC) popup on your screen to start MongoDB.' 
+                        });
+                    });
+                    return;
+                }
+
                 return res.status(500).json({ 
                     success: false, 
-                    error: `Failed to start MongoDB service: ${stderr.trim() || error.message}. Please make sure local-server is running with Administrator privileges.`
+                    error: `Failed to start MongoDB service: ${stderr.trim() || error.message}`
                 });
             }
+            
             console.log('[start-mongo] MongoDB service started successfully:', stdout);
             
             // Reconnect mongoose immediately
