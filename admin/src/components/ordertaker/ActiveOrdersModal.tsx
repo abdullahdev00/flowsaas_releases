@@ -14,7 +14,8 @@ import {
     Check,
     Mic,
     MicOff,
-    SlidersHorizontal
+    SlidersHorizontal,
+    ArrowUpDown
 } from 'lucide-react';
 import { useConfig } from '../../context/ConfigContext';
 import { useSpeechToText } from '../../hooks/useSpeechToText';
@@ -44,6 +45,9 @@ const ActiveOrdersModal: FC<ActiveOrdersModalProps> = ({ orders, onClose, onEdit
     const [searchQuery, setSearchQuery] = useState('');
     const [isFilterOpen, setIsFilterOpen] = useState(false);
     const [isSettingsOpen, setIsSettingsOpen] = useState(false);
+    const [isSortOpen, setIsSortOpen] = useState(false);
+    const [sortBy, setSortBy] = useState<'time' | 'number'>('time');
+    const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('desc');
     const [selectedIndex, setSelectedIndex] = useState(0);
     const [selectedOrderDetail, setSelectedOrderDetail] = useState<any | null>(null);
     const searchInputRef = useRef<HTMLInputElement>(null);
@@ -63,7 +67,7 @@ const ActiveOrdersModal: FC<ActiveOrdersModalProps> = ({ orders, onClose, onEdit
     const { branding } = useConfig();
 
     const filteredOrders = useMemo(() => {
-        return orders.filter(order => {
+        const filtered = orders.filter(order => {
             const matchesFilter = filter === 'all' || order.deliveryMethod === filter;
             if (!matchesFilter) return false;
 
@@ -75,12 +79,44 @@ const ActiveOrdersModal: FC<ActiveOrdersModalProps> = ({ orders, onClose, onEdit
 
             return orderNum.includes(s) || customer.includes(s) || (table && `table ${table}`.includes(s)) || table.includes(s);
         });
-    }, [orders, filter, searchQuery]);
 
-    // Reset selection when filter/search changes
+        return [...filtered].sort((a: any, b: any) => {
+            // Prioritize provisional (offline) orders at the top
+            if (a.isProvisional && !b.isProvisional) return -1;
+            if (!a.isProvisional && b.isProvisional) return 1;
+
+            if (sortBy === 'number') {
+                const orderA = String(a.orderNumber || '');
+                const orderB = String(b.orderNumber || '');
+                if (sortOrder === 'desc') {
+                    return orderB.localeCompare(orderA, undefined, { numeric: true, sensitivity: 'base' });
+                } else {
+                    return orderA.localeCompare(orderB, undefined, { numeric: true, sensitivity: 'base' });
+                }
+            } else {
+                const getTime = (o: any) => {
+                    if (!o.createdAt) return 0;
+                    if (o.createdAt.seconds) return o.createdAt.seconds * 1000 + (o.createdAt.nanoseconds || 0) / 1000000;
+                    if (o.createdAt.toDate) return o.createdAt.toDate().getTime();
+                    return new Date(o.createdAt).getTime();
+                };
+
+                const timeA = getTime(a);
+                const timeB = getTime(b);
+
+                if (sortOrder === 'desc') {
+                    return timeB - timeA;
+                } else {
+                    return timeA - timeB;
+                }
+            }
+        });
+    }, [orders, filter, searchQuery, sortBy, sortOrder]);
+
+    // Reset selection when filter/search/sort changes
     useEffect(() => {
         setSelectedIndex(0);
-    }, [filter, searchQuery]);
+    }, [filter, searchQuery, sortBy, sortOrder]);
 
     // Auto-focus search and start voice on mount
     useEffect(() => {
@@ -188,25 +224,25 @@ const ActiveOrdersModal: FC<ActiveOrdersModalProps> = ({ orders, onClose, onEdit
             >
                 <div className="p-6 border-b border-border-subtle flex flex-col gap-4 bg-surface shrink-0">
                     <div className="flex justify-between items-center">
-                        <div>
-                            <h2 className="text-base sm:text-xl font-black text-text-main uppercase tracking-tighter flex items-center gap-1.5 sm:gap-2 leading-none">
-                                <History className="text-primary w-5 h-5 sm:w-6 sm:h-6" />
+                        <div className="min-w-0">
+                            <h2 className="text-[13px] sm:text-xl font-black text-text-main uppercase tracking-tighter flex items-center gap-1.5 sm:gap-2 leading-none whitespace-nowrap">
+                                <History className="text-primary w-4.5 h-4.5 sm:w-6 sm:h-6 shrink-0" />
                                 Active Orders
                             </h2>
-                            <p className="text-[8px] sm:text-[9px] text-text-muted font-bold uppercase tracking-widest mt-1 opacity-50">
+                            <p className="text-[8px] sm:text-[9px] text-text-muted font-bold uppercase tracking-widest mt-1 opacity-50 whitespace-nowrap">
                                 {canEditOrder ? 'You can Edit any Order' : 'View only mode'}
                             </p>
                         </div>
-                        <div className="flex items-center gap-2">
+                        <div className="flex items-center gap-2 shrink-0">
                             <button
-                                onClick={() => { setIsFilterOpen(!isFilterOpen); if (!isFilterOpen) setIsSettingsOpen(false); }}
+                                onClick={() => { setIsFilterOpen(!isFilterOpen); if (!isFilterOpen) { setIsSettingsOpen(false); setIsSortOpen(false); } }}
                                 className={`size-10 rounded-full flex items-center justify-center transition-all cursor-pointer ${isFilterOpen ? 'bg-primary text-black' : 'hover:bg-surface-light text-text-muted'}`}
                                 title="Toggle Filters (Ctrl+F)"
                             >
                                 <SlidersHorizontal size={18} />
                             </button>
                             <button
-                                onClick={() => { setIsSettingsOpen(!isSettingsOpen); if (!isSettingsOpen) setIsFilterOpen(false); }}
+                                onClick={() => { setIsSettingsOpen(!isSettingsOpen); if (!isSettingsOpen) { setIsFilterOpen(false); setIsSortOpen(false); } }}
                                 className={`size-10 rounded-full flex items-center justify-center transition-all cursor-pointer ${isSettingsOpen ? 'bg-primary text-black' : 'hover:bg-surface-light text-text-muted'}`}
                                 title="Active Order Settings"
                             >
@@ -227,27 +263,76 @@ const ActiveOrdersModal: FC<ActiveOrdersModalProps> = ({ orders, onClose, onEdit
                                 value={searchQuery}
                                 onChange={(e) => setSearchQuery(e.target.value)}
                                 placeholder="Search Name, Table or Order #..."
-                                className="w-full bg-dark/40 border border-border-subtle rounded-2xl py-3.5 pl-12 pr-20 text-xs font-bold text-text-main placeholder:text-text-muted/50 focus:ring-1 focus:ring-primary focus:border-primary outline-none transition-all shadow-inner"
+                                className="w-full bg-dark/40 border border-border-subtle rounded-2xl py-3.5 pl-12 pr-28 text-xs font-bold text-text-main placeholder:text-text-muted/50 focus:ring-1 focus:ring-primary focus:border-primary outline-none transition-all shadow-inner"
                             />
-                            <div className="absolute right-3 top-1/2 -translate-y-1/2 flex items-center gap-1">
+                            <div className="absolute right-3 top-1/2 -translate-y-1/2 flex items-center gap-1.5">
                                 {searchQuery && (
                                     <button
                                         onClick={() => { setSearchQuery(''); searchInputRef.current?.focus(); }}
-                                        className="p-1.5 rounded-lg text-text-muted hover:text-text-main hover:bg-surface-light transition-all"
+                                        className="p-1.5 rounded-lg text-text-muted hover:text-text-main hover:bg-surface-light transition-all cursor-pointer"
                                         title="Clear Search"
                                     >
                                         <X size={14} />
                                     </button>
                                 )}
+                                <button
+                                    onClick={() => { setIsSortOpen(!isSortOpen); if (!isSortOpen) { setIsFilterOpen(false); setIsSettingsOpen(false); } }}
+                                    className={`p-1.5 rounded-lg transition-all cursor-pointer ${isSortOpen ? 'bg-primary text-black' : 'text-text-muted hover:text-text-main hover:bg-surface-light'}`}
+                                    title="Sort Settings"
+                                >
+                                    <ArrowUpDown size={14} />
+                                </button>
                                 {isSupported && (
                                     <button
                                         onClick={() => isListening ? stopListening() : startListening()}
-                                        className={`p-1.5 rounded-lg transition-all ${isListening ? 'bg-primary text-black scale-110' : 'text-text-muted hover:text-text-main hover:bg-surface-light'}`}
+                                        className={`p-1.5 rounded-lg transition-all cursor-pointer ${isListening ? 'bg-primary text-black scale-110' : 'text-text-muted hover:text-text-main hover:bg-surface-light'}`}
                                         title={isListening ? 'Stop Listening' : 'Start Voice Search'}
                                     >
                                         {isListening ? <MicOff size={16} /> : <Mic size={16} />}
                                     </button>
                                 )}
+                            </div>
+                        </div>
+                    )}
+
+                    {!isSettingsOpen && isSortOpen && (
+                        <div className="flex flex-col sm:flex-row gap-2 bg-dark/40 p-2 rounded-2xl border border-border-subtle w-full animate-in slide-in-from-top-2 duration-300">
+                            {/* Sort By Field */}
+                            <div className="flex-1 flex bg-surface p-1 rounded-xl border border-border-subtle items-center">
+                                <span className="text-[8px] sm:text-[9px] font-black uppercase text-text-muted tracking-widest px-2 select-none">Sort By</span>
+                                <div className="flex-1 flex gap-1">
+                                    <button
+                                        onClick={() => setSortBy('time')}
+                                        className={`flex-1 py-1.5 rounded-lg text-[9px] font-black uppercase tracking-widest transition-all cursor-pointer ${sortBy === 'time' ? 'bg-primary text-black shadow-md shadow-primary/10' : 'text-text-muted hover:bg-surface-light'}`}
+                                    >
+                                        Time
+                                    </button>
+                                    <button
+                                        onClick={() => setSortBy('number')}
+                                        className={`flex-1 py-1.5 rounded-lg text-[9px] font-black uppercase tracking-widest transition-all cursor-pointer ${sortBy === 'number' ? 'bg-primary text-black shadow-md shadow-primary/10' : 'text-text-muted hover:bg-surface-light'}`}
+                                    >
+                                        Number
+                                    </button>
+                                </div>
+                            </div>
+
+                            {/* Sort Direction */}
+                            <div className="flex-1 flex bg-surface p-1 rounded-xl border border-border-subtle items-center">
+                                <span className="text-[8px] sm:text-[9px] font-black uppercase text-text-muted tracking-widest px-2 select-none">Order</span>
+                                <div className="flex-1 flex gap-1">
+                                    <button
+                                        onClick={() => setSortOrder('desc')}
+                                        className={`flex-1 py-1.5 rounded-lg text-[9px] font-black uppercase tracking-widest transition-all cursor-pointer ${sortOrder === 'desc' ? 'bg-primary text-black shadow-md shadow-primary/10' : 'text-text-muted hover:bg-surface-light'}`}
+                                    >
+                                        {sortBy === 'time' ? 'Latest' : 'Highest'}
+                                    </button>
+                                    <button
+                                        onClick={() => setSortOrder('asc')}
+                                        className={`flex-1 py-1.5 rounded-lg text-[9px] font-black uppercase tracking-widest transition-all cursor-pointer ${sortOrder === 'asc' ? 'bg-primary text-black shadow-md shadow-primary/10' : 'text-text-muted hover:bg-surface-light'}`}
+                                    >
+                                        {sortBy === 'time' ? 'Oldest' : 'Lowest'}
+                                    </button>
+                                </div>
                             </div>
                         </div>
                     )}
