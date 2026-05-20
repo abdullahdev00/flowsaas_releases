@@ -7,6 +7,7 @@ import TaxComplianceSettings, { type TaxConfig } from '../components/settings/Ta
 import type { Branch } from '../types/branch';
 import { useNotificationStore } from '../store/useNotificationStore';
 import { useAuth } from '../context/AuthContext';
+import { useLocalServerStore } from '../store/useLocalServerStore';
 
 const INITIAL_TAX_CONFIG: TaxConfig = {
     authority: 'NONE',
@@ -109,14 +110,39 @@ export default function TaxManagement() {
         setSaving(true);
         setMessage({ text: '', type: '' });
         try {
-            // 1. Save Tax Config to restaurant settings
+            const { isMongoLocalEnabled, localServerUrl } = useLocalServerStore.getState();
+
+            // ⚡ LOCAL-FIRST: When Mongo mode is ON, write ONLY to local MongoDB
+            if (isMongoLocalEnabled) {
+                const docId = businessId || 'default';
+                const now = new Date().toISOString();
+
+                // 1. Tax Config → local restaurant_settings
+                await fetch(`${localServerUrl}/api/restaurant_settings/${docId}`, {
+                    method: 'PUT',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ id: docId, businessId, taxConfig: config, updatedAt: now }),
+                });
+
+                // 2. Feature Toggle → local client_configs
+                await fetch(`${localServerUrl}/api/client_configs/${docId}`, {
+                    method: 'PUT',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ id: docId, businessId, features: { ...features, taxIntegration: features.taxIntegration }, updatedAt: now }),
+                });
+
+                setMessage({ text: 'Tax settings saved to local server. Will sync to cloud automatically.', type: 'success' });
+                setTimeout(() => setMessage({ text: '', type: '' }), 4000);
+                return;
+            }
+
+            // ☁️ FIREBASE PATH
             const restaurantRef = await getTenantOrLegacyRef('restaurantSettings', ['settings', 'restaurant']);
             await setDoc(restaurantRef, {
                 taxConfig: config,
                 updatedAt: serverTimestamp()
             }, { merge: true });
 
-            // 2. Save Feature Toggle to config
             const configRef = await getTenantOrLegacyRef('clientConfigs', ['settings', 'config']);
             await setDoc(configRef, {
                 features: {

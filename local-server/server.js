@@ -363,6 +363,32 @@ app.post('/api/orders/counter/sync', async (req, res) => {
     }
 });
 
+// 1.3.2 Reset Counter (Set to 0)
+app.post('/api/orders/counter/reset', async (req, res) => {
+    try {
+        const { branchId } = req.body;
+        const bId = branchId || 'default';
+        
+        await Counter.findOneAndUpdate(
+            { branchId: bId },
+            { 
+                $set: { 
+                    lastOrderNumber: 0,
+                    lastResetAt: new Date(),
+                    localSessionStartDate: new Date().toISOString(),
+                    updatedAt: new Date(),
+                    isSynced: false
+                } 
+            },
+            { upsert: true, new: true }
+        );
+        
+        res.json({ success: true, message: `Counter for ${bId} reset to 0` });
+    } catch (error) {
+        res.status(500).json({ success: false, error: error.message });
+    }
+});
+
 // 1.4 Update Order (Status, Timeline, etc.)
 app.patch('/api/orders/:id', async (req, res) => {
     try {

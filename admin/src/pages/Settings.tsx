@@ -209,23 +209,46 @@ function BranchCounterCard({ branch, isActive, onReset, isSelectedView }: { bran
     const { isServerOnline, localServerIp } = useLocalServerStore();
 
     useEffect(() => {
-        const counterRef = doc(db, 'branch_counters', branch.id);
-        const unsubscribe = onSnapshot(counterRef, (snap: DocumentSnapshot) => {
-            if (snap.exists()) {
-                setCount(snap.data().lastOrderNumber || 0);
-            } else {
-                setCount(0);
-            }
-        }, (err: Error) => {
-            useNotificationStore.getState().addNotification({
-                type: 'error',
-                title: 'Counter Sync Error',
-                message: `Error listening to counter for branch ${branch.id}: ${err.message}`,
-                persistent: true
+        const { isMongoLocalEnabled, localServerUrl } = useLocalServerStore.getState();
+        let unsubscribe: (() => void) | undefined;
+        let pollInterval: ReturnType<typeof setInterval> | undefined;
+
+        if (isMongoLocalEnabled) {
+            // ⚡ LOCAL-FIRST: Fetch counter from local MongoDB
+            const fetchLocal = async () => {
+                try {
+                    const res = await fetch(`${localServerUrl}/api/orders/counter/current?branchId=${branch.id}`);
+                    const data = await res.json();
+                    if (data.success) setCount(data.orderNumber || 0);
+                } catch { /* retry next poll */ }
+            };
+            fetchLocal();
+            pollInterval = setInterval(fetchLocal, 5000);
+        } else {
+            // ☁️ FIREBASE PATH
+            const counterRef = doc(db, 'branch_counters', branch.id);
+            unsubscribe = onSnapshot(counterRef, (snap: DocumentSnapshot) => {
+                if (snap.exists()) {
+                    setCount(snap.data().lastOrderNumber || 0);
+                } else {
+                    setCount(0);
+                }
+            }, (err: Error) => {
+                useNotificationStore.getState().addNotification({
+                    type: 'error',
+                    title: 'Counter Sync Error',
+                    message: `Error listening to counter for branch ${branch.id}: ${err.message}`,
+                    persistent: true
+                });
             });
-        });
-        return () => unsubscribe();
+        }
+
+        return () => {
+            if (unsubscribe) unsubscribe();
+            if (pollInterval) clearInterval(pollInterval);
+        };
     }, [branch.id]);
+
 
     const fetchOfflineCounter = async () => {
         if (!isServerOnline || !localServerIp) return;
@@ -416,6 +439,7 @@ export default function Settings() {
     const [branches, setBranches] = useState<Branch[]>([]);
     const [isResetting, setIsResetting] = useState(false);
     const [maintenancePin, setMaintenancePin] = useState('');
+    const [branchToReset, setBranchToReset] = useState<{ id: string; name: string } | null>(null);
 
     const getTenantOrLegacyRef = async (collectionName: string, legacyPath: [string, string]) => {
         if (businessId) {
@@ -639,36 +663,73 @@ export default function Settings() {
     }, [activeBranchId]);
 
     useEffect(() => {
+        const { isMongoLocalEnabled, localServerUrl } = useLocalServerStore.getState();
         let unsubscribe: (() => void) | undefined;
-        if (activeBranchId === 'all') {
-            const countersCol = collection(db, 'branch_counters');
-            unsubscribe = onSnapshot(countersCol, (snapshot) => {
-                let total = 0;
-                snapshot.forEach(doc => {
-                    total += (doc.data().lastOrderNumber || 0);
-                });
-                setCurrentCounter(total);
-            }, (_err) => {
-                useNotificationStore.getState().addNotification({ title: 'Error', message: 'Error listening to branch counters.', type: 'error' });
-            });
-        } else if (activeBranchId) {
-            const counterRef = doc(db, 'branch_counters', activeBranchId);
-            unsubscribe = onSnapshot(counterRef, (snap) => {
-                if (snap.exists()) {
-                    setCurrentCounter(snap.data().lastOrderNumber || 0);
-                } else {
-                    setCurrentCounter(0);
+        let pollInterval: ReturnType<typeof setInterval> | undefined;
+
+        // ⚡ LOCAL-FIRST: When Mongo mode is ON, fetch counter from local API
+        if (isMongoLocalEnabled) {
+            const fetchLocalCounter = async () => {
+                try {
+                    if (activeBranchId === 'all') {
+                        // Sum all branch counters
+                        let total = 0;
+                        for (const b of branches) {
+                            const res = await fetch(`${localServerUrl}/api/orders/counter/current?branchId=${b.id}`);
+                            const data = await res.json();
+                            if (data.success) total += (data.orderNumber || 0);
+                        }
+                        setCurrentCounter(total);
+                    } else if (activeBranchId) {
+                        const res = await fetch(`${localServerUrl}/api/orders/counter/current?branchId=${activeBranchId}`);
+                        const data = await res.json();
+                        if (data.success) {
+                            setCurrentCounter(data.orderNumber || 0);
+                        }
+                    } else {
+                        setCurrentCounter(0);
+                    }
+                } catch {
+                    // Silently fail — will retry on next poll
                 }
-            }, (_err) => {
-                useNotificationStore.getState().addNotification({ title: 'Error', message: 'Error listening to branch counter.', type: 'error' });
-            });
+            };
+            fetchLocalCounter();
+            pollInterval = setInterval(fetchLocalCounter, 10000); // Poll every 10s
         } else {
-            setCurrentCounter(0);
+            // ☁️ FIREBASE PATH: Use real-time listeners
+            if (activeBranchId === 'all') {
+                const countersCol = collection(db, 'branch_counters');
+                unsubscribe = onSnapshot(countersCol, (snapshot) => {
+                    let total = 0;
+                    snapshot.forEach(doc => {
+                        total += (doc.data().lastOrderNumber || 0);
+                    });
+                    setCurrentCounter(total);
+                }, (_err) => {
+                    useNotificationStore.getState().addNotification({ title: 'Error', message: 'Error listening to branch counters.', type: 'error' });
+                });
+            } else if (activeBranchId) {
+                const counterRef = doc(db, 'branch_counters', activeBranchId);
+                unsubscribe = onSnapshot(counterRef, (snap) => {
+                    if (snap.exists()) {
+                        setCurrentCounter(snap.data().lastOrderNumber || 0);
+                    } else {
+                        setCurrentCounter(0);
+                    }
+                }, (_err) => {
+                    useNotificationStore.getState().addNotification({ title: 'Error', message: 'Error listening to branch counter.', type: 'error' });
+                });
+            } else {
+                setCurrentCounter(0);
+            }
         }
+
         return () => {
             if (unsubscribe) unsubscribe();
+            if (pollInterval) clearInterval(pollInterval);
         };
-    }, [activeBranchId]);
+    }, [activeBranchId, branches]);
+
 
 
     const handleResetCounterFor = async (branchId?: string, branchName?: string) => {
@@ -683,41 +744,50 @@ export default function Settings() {
                 : (targetBranchId && targetBranchId !== 'all' ? [targetBranchId] : []);
 
             const nowIso = new Date().toISOString();
+            const { isMongoLocalEnabled, localServerUrl, localServerIp, isServerOnline } = useLocalServerStore.getState();
 
-            // 2. Reset Firebase Counters
-            for (const id of targetIds) {
-                const counterRef = doc(db, 'branch_counters', id);
-                await setDoc(counterRef, { 
-                    lastOrderNumber: 0, 
-                    lastResetAt: serverTimestamp(),
-                    localSessionStartDate: nowIso,
-                    updatedAt: serverTimestamp()
-                }, { merge: true });
+            // ⚡ LOCAL-FIRST: When Mongo mode is ON, reset via local API only
+            if (isMongoLocalEnabled) {
+                for (const id of targetIds) {
+                    await fetch(`${localServerUrl}/api/orders/counter/reset`, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ branchId: id })
+                    });
+                }
+            } else {
+                // ☁️ FIREBASE PATH
+                for (const id of targetIds) {
+                    const counterRef = doc(db, 'branch_counters', id);
+                    await setDoc(counterRef, { 
+                        lastOrderNumber: 0, 
+                        lastResetAt: serverTimestamp(),
+                        localSessionStartDate: nowIso,
+                        updatedAt: serverTimestamp()
+                    }, { merge: true });
+                }
+
+                // Also reset local server counter if online (background sync)
+                if (isServerOnline && localServerIp) {
+                    for (const id of targetIds) {
+                        try {
+                            await fetch(`http://${localServerIp}:3001/api/orders/counter/reset`, {
+                                method: 'POST',
+                                headers: { 'Content-Type': 'application/json' },
+                                body: JSON.stringify({ branchId: id })
+                            });
+                        } catch (_) { /* sync later */ }
+                    }
+                }
             }
 
             if (isAllBranches || targetBranchId === activeBranchId) {
                 setCurrentCounter(0);
             }
 
-            // 3. Reset Local Server Counter (if online and matches or in global mode)
-            // We only reset the current connected local server
-            const { localServerIp, isServerOnline } = useLocalServerStore.getState();
-            if (isServerOnline && localServerIp) {
-                try {
-                    await fetch(`http://${localServerIp}:3001/api/orders/counter/reset`, {
-                        method: 'POST',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({ branchId: targetBranchId || 'default' })
-                    });
-                } catch (err) {
-                    // Local reset failed - usually handled by sync later
-                }
-            }
-
-            // 4. Reset LocalStorage fallback counters
+            // Reset LocalStorage fallback counters
             for (const id of targetIds) {
-                const localKey = `pos_local_counter_${id}`;
-                localStorage.setItem(localKey, '0');
+                localStorage.setItem(`pos_local_counter_${id}`, '0');
             }
             if (isAllBranches) {
                 localStorage.setItem('pos_local_counter', '0');
@@ -738,11 +808,110 @@ export default function Settings() {
         }
     };
 
+
     const performSave = async () => {
         setSaving(true);
         setMessage('');
         setShowSaveConfirm(false);
         try {
+            const { isMongoLocalEnabled, localServerUrl } = useLocalServerStore.getState();
+
+            // ⚡ LOCAL-FIRST: When Mongo mode is ON, write ONLY to local MongoDB (fast path)
+            if (isMongoLocalEnabled) {
+                try {
+                    const docId = businessId || 'default';
+                    const now = new Date().toISOString();
+
+                    // 1. Restaurant Settings → local
+                    const settingsPayload = {
+                        ...settings,
+                        maintenancePin: maintenancePin,
+                        businessId,
+                        updatedAt: now
+                    };
+                    await fetch(`${localServerUrl}/api/restaurant_settings/${docId}`, {
+                        method: 'PUT',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ ...settingsPayload, id: docId }),
+                    });
+
+                    // 2. Branch overrides → local
+                    if (activeBranchId && activeBranchId !== 'all' && selectedBranch) {
+                        const branchUpdateRaw: Record<string, unknown> = {
+                            name: selectedBranch.name,
+                            address: selectedBranch.address,
+                            phone: selectedBranch.phone,
+                            phone2: selectedBranch.phone2 || '',
+                            ipAddress: selectedBranch.ipAddress || '',
+                            taxEnabled: selectedBranch.taxEnabled,
+                            taxPercentage: selectedBranch.taxPercentage,
+                            serviceChargeEnabled: selectedBranch.serviceChargeEnabled,
+                            serviceChargePercentage: selectedBranch.serviceChargePercentage,
+                            deliveryCharges: selectedBranch.deliveryCharges,
+                            packagingCharges: selectedBranch.packagingCharges,
+                            freeDeliveryMinOrder: selectedBranch.freeDeliveryMinOrder,
+                            minimumOrderAmount: selectedBranch.minimumOrderAmount,
+                            requireLocationGPS: selectedBranch.requireLocationGPS,
+                            orderCutoffMinutes: selectedBranch.orderCutoffMinutes,
+                            operatingDays: selectedBranch.operatingDays,
+                            orderMethods: selectedBranch.orderMethods,
+                            paymentTiming: selectedBranch.paymentTiming,
+                            orderVerification: selectedBranch.orderVerification,
+                            dispatchSettings: selectedBranch.dispatchSettings,
+                            isLocalFirst: selectedBranch.isLocalFirst,
+                            autoDiscover: selectedBranch.autoDiscover,
+                            taxConfig: selectedBranch.taxConfig,
+                            isOpen: selectedBranch.isOpen,
+                            businessDate: settings.businessDate,
+                            updatedAt: now
+                        };
+                        const branchUpdate = Object.fromEntries(
+                            Object.entries(branchUpdateRaw).filter(([_, v]) => v !== undefined)
+                        );
+                        await fetch(`${localServerUrl}/api/branches/${activeBranchId}`, {
+                            method: 'PUT',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({ ...branchUpdate, id: activeBranchId }),
+                        });
+                        setBranches(prev => prev.map(b => b.id === activeBranchId ? { ...b, ...branchUpdate } as Branch : b));
+                    }
+
+                    // 3. Security PIN → local
+                    if (maintenancePin && role === 'superadmin' && businessId) {
+                        const hashedPin = await hashSecurityPin(maintenancePin);
+                        await fetch(`${localServerUrl}/api/security_configs/${docId}`, {
+                            method: 'PUT',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({ id: docId, businessId, pin: hashedPin, isHashed: true, updatedAt: now }),
+                        });
+                    }
+
+                    // 4. Client Config (branding + features) → local
+                    await fetch(`${localServerUrl}/api/client_configs/${docId}`, {
+                        method: 'PUT',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({
+                            id: docId,
+                            businessId,
+                            branding: { ...globalBranding, ...branding, restaurantName: settings.restaurantName },
+                            features: { ...globalFeatures, ...features },
+                            updatedAt: now,
+                        }),
+                    });
+
+                    useNotificationStore.getState().addNotification({
+                        type: 'success',
+                        title: 'Settings Saved',
+                        message: 'All settings saved to local server. Will sync to cloud automatically.'
+                    });
+                    return; // ⚡ Done — skip Firebase
+                } catch (localErr) {
+                    console.warn('⚠️ Local save failed, falling back to Firebase', localErr);
+                    // Fall through to Firebase below
+                }
+            }
+
+            // ☁️ FIREBASE PATH (when Mongo mode is OFF, or local write failed)
             const settingsToSave = {
                 ...settings,
                 maintenancePin: maintenancePin,
@@ -785,14 +954,11 @@ export default function Settings() {
                     updatedAt: serverTimestamp() as any
                 };
 
-                // Remove undefined values to prevent Firestore errors
                 const branchUpdate = Object.fromEntries(
                     Object.entries(branchUpdateRaw).filter(([_, v]) => v !== undefined)
                 ) as Partial<Branch>;
 
                 await setDoc(branchRef, branchUpdate, { merge: true });
-                
-                // Update local branches state
                 setBranches(prev => prev.map(b => b.id === activeBranchId ? { ...b, ...branchUpdate } : b));
             }
 
@@ -854,7 +1020,10 @@ export default function Settings() {
         }
     };
 
+
     const confirmStatusToggle = async () => {
+        const { isMongoLocalEnabled, localServerUrl } = useLocalServerStore.getState();
+
         if (selectedBranch) {
             const updatedBranch = { ...selectedBranch, isOpen: tempStatusToggle };
             setSelectedBranch(updatedBranch);
@@ -862,15 +1031,23 @@ export default function Settings() {
 
             try {
                 setSaving(true);
-                const branchRef = doc(db, 'branches', selectedBranch.id);
-                await setDoc(branchRef, { 
-                    isOpen: tempStatusToggle,
-                    updatedAt: serverTimestamp() 
-                }, { merge: true });
-                
-                // Update local branches list
+
+                // ⚡ LOCAL-FIRST
+                if (isMongoLocalEnabled) {
+                    await fetch(`${localServerUrl}/api/branches/${selectedBranch.id}`, {
+                        method: 'PUT',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ id: selectedBranch.id, isOpen: tempStatusToggle, updatedAt: new Date().toISOString() }),
+                    });
+                } else {
+                    const branchRef = doc(db, 'branches', selectedBranch.id);
+                    await setDoc(branchRef, { 
+                        isOpen: tempStatusToggle,
+                        updatedAt: serverTimestamp() 
+                    }, { merge: true });
+                }
+
                 setBranches(prev => prev.map(b => b.id === selectedBranch.id ? { ...b, isOpen: tempStatusToggle } : b));
-                
                 setMessage(`${selectedBranch.name} is now ${tempStatusToggle ? 'OPEN' : 'CLOSED'}`);
                 setTimeout(() => setMessage(''), 3000);
             } catch (err) {
@@ -890,11 +1067,23 @@ export default function Settings() {
 
             try {
                 setSaving(true);
-                const restaurantRef = await getTenantOrLegacyRef('restaurantSettings', ['settings', 'restaurant']);
-                await setDoc(restaurantRef, {
-                    ...newSettings,
-                    updatedAt: serverTimestamp()
-                });
+
+                // ⚡ LOCAL-FIRST
+                if (isMongoLocalEnabled) {
+                    const docId = businessId || 'default';
+                    await fetch(`${localServerUrl}/api/restaurant_settings/${docId}`, {
+                        method: 'PUT',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ ...newSettings, id: docId, businessId, updatedAt: new Date().toISOString() }),
+                    });
+                } else {
+                    const restaurantRef = await getTenantOrLegacyRef('restaurantSettings', ['settings', 'restaurant']);
+                    await setDoc(restaurantRef, {
+                        ...newSettings,
+                        updatedAt: serverTimestamp()
+                    });
+                }
+
                 localStorage.setItem(SETTINGS_LS_KEY, JSON.stringify(newSettings));
                 setMessage(`Restaurant is now ${tempStatusToggle ? 'OPEN' : 'CLOSED'}`);
                 setTimeout(() => setMessage(''), 3000);
@@ -910,6 +1099,7 @@ export default function Settings() {
             }
         }
     };
+
 
     const applyMondayToAll = () => {
         const sourceDays = selectedBranch?.operatingDays || settings.operatingDays;
@@ -965,41 +1155,74 @@ export default function Settings() {
             };
             setSettings(updatedSettings);
 
-            // 3. Save to Firestore
-            if (isAllBranches) {
-                // Update Global
-                const restaurantRef = await getTenantOrLegacyRef('restaurantSettings', ['settings', 'restaurant']);
-                await setDoc(restaurantRef, {
-                    businessDate: targetNextDate,
-                    updatedAt: serverTimestamp()
-                }, { merge: true });
+            // 3. Save to storage (Local-First or Firebase)
+            const { isMongoLocalEnabled, localServerUrl } = useLocalServerStore.getState();
 
-                // Update All Branches
-                for (const b of branches) {
-                    await setDoc(doc(db, 'branches', b.id), { 
+            if (isMongoLocalEnabled) {
+                // ⚡ LOCAL-FIRST: Write to local MongoDB only
+                const now = new Date().toISOString();
+                const docId = businessId || 'default';
+
+                if (isAllBranches) {
+                    await fetch(`${localServerUrl}/api/restaurant_settings/${docId}`, {
+                        method: 'PUT',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ id: docId, businessId, businessDate: targetNextDate, updatedAt: now }),
+                    });
+                    for (const b of branches) {
+                        await fetch(`${localServerUrl}/api/branches/${b.id}`, {
+                            method: 'PUT',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({ id: b.id, businessDate: targetNextDate, updatedAt: now }),
+                        });
+                    }
+                    setBranches(prev => prev.map(b => ({ ...b, businessDate: targetNextDate })));
+                } else if (activeBranchId) {
+                    await fetch(`${localServerUrl}/api/branches/${activeBranchId}`, {
+                        method: 'PUT',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ id: activeBranchId, businessDate: targetNextDate, updatedAt: now }),
+                    });
+                    setBranches(prev => prev.map(b => b.id === activeBranchId ? { ...b, businessDate: targetNextDate } : b));
+                } else {
+                    await fetch(`${localServerUrl}/api/restaurant_settings/${docId}`, {
+                        method: 'PUT',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ id: docId, businessId, businessDate: targetNextDate, updatedAt: now }),
+                    });
+                }
+            } else {
+                // ☁️ FIREBASE PATH
+                if (isAllBranches) {
+                    const restaurantRef = await getTenantOrLegacyRef('restaurantSettings', ['settings', 'restaurant']);
+                    await setDoc(restaurantRef, {
+                        businessDate: targetNextDate,
+                        updatedAt: serverTimestamp()
+                    }, { merge: true });
+
+                    for (const b of branches) {
+                        await setDoc(doc(db, 'branches', b.id), { 
+                            businessDate: targetNextDate,
+                            updatedAt: serverTimestamp()
+                        }, { merge: true });
+                    }
+                    setBranches(prev => prev.map(b => ({ ...b, businessDate: targetNextDate })));
+                } else if (activeBranchId) {
+                    const branchRef = doc(db, 'branches', activeBranchId);
+                    await setDoc(branchRef, { 
+                        businessDate: targetNextDate,
+                        updatedAt: serverTimestamp()
+                    }, { merge: true });
+                    setBranches(prev => prev.map(b => b.id === activeBranchId ? { ...b, businessDate: targetNextDate } : b));
+                } else {
+                    const restaurantRef = await getTenantOrLegacyRef('restaurantSettings', ['settings', 'restaurant']);
+                    await setDoc(restaurantRef, {
                         businessDate: targetNextDate,
                         updatedAt: serverTimestamp()
                     }, { merge: true });
                 }
-                
-                // Update local branches list
-                setBranches(prev => prev.map(b => ({ ...b, businessDate: targetNextDate })));
-            } else if (activeBranchId) {
-                const branchRef = doc(db, 'branches', activeBranchId);
-                await setDoc(branchRef, { 
-                    businessDate: targetNextDate,
-                    updatedAt: serverTimestamp()
-                }, { merge: true });
-                
-                // Update local branches list
-                setBranches(prev => prev.map(b => b.id === activeBranchId ? { ...b, businessDate: targetNextDate } : b));
-            } else {
-                const restaurantRef = await getTenantOrLegacyRef('restaurantSettings', ['settings', 'restaurant']);
-                await setDoc(restaurantRef, {
-                    businessDate: targetNextDate,
-                    updatedAt: serverTimestamp()
-                }, { merge: true });
             }
+
             
             // 4. Reset Counters (Linked to Day End)
             // As per operational protocol, switching the business date usually implies a counter reset
@@ -1011,13 +1234,23 @@ export default function Settings() {
                 : (activeBranchId && activeBranchId !== 'all' ? [activeBranchId] : []);
 
             for (const id of resetIds) {
-                const counterRef = doc(db, 'branch_counters', id);
-                await setDoc(counterRef, { 
-                    lastOrderNumber: 0, 
-                    lastResetAt: serverTimestamp(),
-                    localSessionStartDate: nowIso,
-                    updatedAt: serverTimestamp()
-                }, { merge: true });
+                if (isMongoLocalEnabled) {
+                    // ⚡ LOCAL-FIRST
+                    await fetch(`${localServerUrl}/api/orders/counter/reset`, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ branchId: id })
+                    });
+                } else {
+                    // ☁️ FIREBASE
+                    const counterRef = doc(db, 'branch_counters', id);
+                    await setDoc(counterRef, { 
+                        lastOrderNumber: 0, 
+                        lastResetAt: serverTimestamp(),
+                        localSessionStartDate: nowIso,
+                        updatedAt: serverTimestamp()
+                    }, { merge: true });
+                }
 
                 // Update local fallback
                 localStorage.setItem(`pos_local_counter_${id}`, '0');
@@ -1026,6 +1259,7 @@ export default function Settings() {
                 localStorage.setItem('pos_local_counter', '0');
             }
             setCurrentCounter(0);
+
 
             // 5. Sync local storage for settings
             localStorage.setItem(SETTINGS_LS_KEY, JSON.stringify(updatedSettings));
@@ -2197,9 +2431,7 @@ export default function Settings() {
                                     branch={branch} 
                                     isActive={false} // Only relevant if 'all' is selected, otherwise we hide dashboard
                                     onReset={() => {
-                                        if (confirm(`Are you sure you want to reset the counter for ${branch.name}?`)) {
-                                            handleResetCounterFor(branch.id, branch.name);
-                                        }
+                                        setBranchToReset({ id: branch.id, name: branch.name });
                                     }}
                                 />
                             ))}
@@ -2471,6 +2703,23 @@ export default function Settings() {
                 currentCount={currentCounter}
                 branchName={activeBranchId === 'all' ? 'All Branches' : (selectedBranch?.name || 'Global')}
             />
+
+            <ConfirmationModal
+                isOpen={!!branchToReset}
+                onClose={() => setBranchToReset(null)}
+                onConfirm={() => {
+                    if (branchToReset) {
+                        handleResetCounterFor(branchToReset.id, branchToReset.name);
+                        setBranchToReset(null);
+                    }
+                }}
+                title={`Reset ${branchToReset?.name || 'Branch'} Counter?`}
+                message={`This will reset the order counter for ${branchToReset?.name || 'this branch'} back to 001. This action cannot be undone.`}
+                confirmText="Reset Counter"
+                variant="danger"
+                isLoading={isResetting}
+            />
         </div>
+
     );
 }

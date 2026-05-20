@@ -5,6 +5,7 @@ import { doc, setDoc, addDoc, collection, query, where, limit, getDocs, serverTi
 import { hashSecurityPin } from '../../utils/security';
 import { useAuth } from '../../context/AuthContext';
 import { useNotificationStore } from '../../store/useNotificationStore';
+import { useLocalServerStore } from '../../store/useLocalServerStore';
 
 interface MaintenanceProtocolProps {
     role: string;
@@ -42,25 +43,37 @@ const MaintenanceProtocol: React.FC<MaintenanceProtocolProps> = ({ role, mainten
         setIsSaving(true);
         try {
             const hashedPin = await hashSecurityPin(maintenancePin);
-            
-            const q = query(
-                collection(db, 'securityConfigs'),
-                where('businessId', '==', businessId),
-                limit(1)
-            );
-            const qSnap = await getDocs(q);
+            const { isMongoLocalEnabled, localServerUrl } = useLocalServerStore.getState();
 
-            const securityData = {
-                businessId,
-                pin: hashedPin,
-                updatedAt: serverTimestamp(),
-                isHashed: true
-            };
-
-            if (!qSnap.empty) {
-                await setDoc(doc(db, 'securityConfigs', qSnap.docs[0].id), securityData, { merge: true });
+            // ⚡ LOCAL-FIRST
+            if (isMongoLocalEnabled) {
+                const docId = businessId;
+                await fetch(`${localServerUrl}/api/security_configs/${docId}`, {
+                    method: 'PUT',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ id: docId, businessId, pin: hashedPin, isHashed: true, updatedAt: new Date().toISOString() }),
+                });
             } else {
-                await addDoc(collection(db, 'securityConfigs'), securityData);
+                // ☁️ FIREBASE PATH
+                const q = query(
+                    collection(db, 'securityConfigs'),
+                    where('businessId', '==', businessId),
+                    limit(1)
+                );
+                const qSnap = await getDocs(q);
+
+                const securityData = {
+                    businessId,
+                    pin: hashedPin,
+                    updatedAt: serverTimestamp(),
+                    isHashed: true
+                };
+
+                if (!qSnap.empty) {
+                    await setDoc(doc(db, 'securityConfigs', qSnap.docs[0].id), securityData, { merge: true });
+                } else {
+                    await addDoc(collection(db, 'securityConfigs'), securityData);
+                }
             }
 
             addNotification({

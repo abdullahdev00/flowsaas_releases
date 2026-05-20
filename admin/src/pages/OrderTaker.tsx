@@ -1219,8 +1219,8 @@ export default function OrderTaker() {
                 }
             }
 
-            // 2b. FIREBASE SEARCH (Fallback or Primary if not Mongo)
-            if (res.length === 0) {
+            // 2b. FIREBASE SEARCH (Primary if not Mongo)
+            if (!isMongoLocalEnabled && res.length === 0) {
                 const isNum = /^\+?[\d\s-]+$/.test(q);
                 if (isNum) {
                     let c = q.replace(/[\s-+]/g, ''); if (c.startsWith('92')) c = c.slice(2); if (c.startsWith('0')) c = c.slice(1);
@@ -1547,50 +1547,115 @@ export default function OrderTaker() {
             let cleanWhatsapp = (formData.whatsappNumber || formData.phoneNumber).replace(/[\s-+]/g, '');
             if (cleanWhatsapp.startsWith('92')) cleanWhatsapp = '0' + cleanWhatsapp.slice(2);
 
-            // Check if ANY user has this phone OR whatsapp
-            const searchValues = [cleanPhone, cleanWhatsapp];
-            const [phoneSnap, whatsappSnap] = await Promise.all([
-                getDocs(query(collection(db, 'users'), where('phoneNumber', 'in', searchValues), limit(1))),
-                getDocs(query(collection(db, 'users'), where('whatsappNumber', 'in', searchValues), limit(1)))
-            ]);
+            if (isMongoLocalEnabled) {
+                // ⚡ LOCAL-FIRST: MongoDB flow
+                const targetIp = (mongoIp === 'localhost' || mongoIp === '127.0.0.1') ? '127.0.0.1' : mongoIp;
+                const baseUrl = `http://${targetIp}:3001`;
 
-            if (!phoneSnap.empty || !whatsappSnap.empty) {
-                const conflict = phoneSnap.docs[0] || whatsappSnap.docs[0];
-                setAlertModal({ isOpen: true, title: 'Already Exists', message: `Number belongs to ${conflict.data().displayName || 'another user'}.`, type: 'warning' });
-                const existing = { id: conflict.id, ...conflict.data() } as Customer;
-                setSelectedCustomer(existing);
-                setCustomerActionStatus('error');
-                setTimeout(() => setCustomerActionStatus('idle'), 2000);
-                return;
+                // Check for uniqueness in Mongo
+                const searchValues = [cleanPhone, cleanWhatsapp];
+                let conflict: any = null;
+
+                for (const phoneVal of searchValues) {
+                    const response = await fetch(`${baseUrl}/api/customers?search=${encodeURIComponent(phoneVal)}&limit=5`);
+                    const data = await response.json();
+                    if (data.success && data.data && data.data.length > 0) {
+                        const exactMatch = data.data.find((c: any) => 
+                            c.phoneNumber === phoneVal || c.whatsappNumber === phoneVal ||
+                            c.phoneNumber === cleanPhone || c.whatsappNumber === cleanPhone ||
+                            c.phoneNumber === cleanWhatsapp || c.whatsappNumber === cleanWhatsapp
+                        );
+                        if (exactMatch) {
+                            conflict = exactMatch;
+                            break;
+                        }
+                    }
+                }
+
+                if (conflict) {
+                    setAlertModal({ isOpen: true, title: 'Already Exists', message: `Number belongs to ${conflict.displayName || 'another user'}.`, type: 'warning' });
+                    const existing = { id: conflict.id || conflict._id, ...conflict } as Customer;
+                    setSelectedCustomer(existing);
+                    setCustomerActionStatus('error');
+                    setTimeout(() => setCustomerActionStatus('idle'), 2000);
+                    return;
+                }
+
+                const generatedId = `cust_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
+                const customerData = {
+                    id: generatedId,
+                    displayName: formData.fullName,
+                    phoneNumber: cleanPhone,
+                    whatsappNumber: formData.whatsappNumber || cleanPhone,
+                    addresses: formData.address ? [{ address: formData.address, isDefault: true }] : [],
+                    searchKeywords: generateSearchKeywords(formData.fullName, cleanPhone, formData.whatsappNumber),
+                    createdAt: new Date().toISOString(),
+                    role: 'customer',
+                    source: 'order-taker-pos'
+                };
+
+                const createRes = await fetch(`${baseUrl}/api/customers`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(customerData)
+                });
+                const createData = await createRes.json();
+                if (createData.success) {
+                    const finalCustomer = { ...customerData, id: createData.data.id || createData.data._id || customerData.id };
+                    setSelectedCustomer(finalCustomer as Customer);
+                    setCustomerActionStatus('success');
+                    setTimeout(() => setCustomerActionStatus('idle'), 3000);
+                    setSearchCache({});
+                } else {
+                    throw new Error(createData.error || 'Failed to create customer in local server');
+                }
+            } else {
+                // ☁️ FIREBASE PATH
+                // Check if ANY user has this phone OR whatsapp
+                const searchValues = [cleanPhone, cleanWhatsapp];
+                const [phoneSnap, whatsappSnap] = await Promise.all([
+                    getDocs(query(collection(db, 'users'), where('phoneNumber', 'in', searchValues), limit(1))),
+                    getDocs(query(collection(db, 'users'), where('whatsappNumber', 'in', searchValues), limit(1)))
+                ]);
+
+                if (!phoneSnap.empty || !whatsappSnap.empty) {
+                    const conflict = phoneSnap.docs[0] || whatsappSnap.docs[0];
+                    setAlertModal({ isOpen: true, title: 'Already Exists', message: `Number belongs to ${conflict.data().displayName || 'another user'}.`, type: 'warning' });
+                    const existing = { id: conflict.id, ...conflict.data() } as Customer;
+                    setSelectedCustomer(existing);
+                    setCustomerActionStatus('error');
+                    setTimeout(() => setCustomerActionStatus('idle'), 2000);
+                    return;
+                }
+
+                const newUserRef = doc(collection(db, 'users'));
+                const customerData = {
+                    id: newUserRef.id,
+                    displayName: formData.fullName,
+                    phoneNumber: cleanPhone,
+                    whatsappNumber: formData.whatsappNumber || cleanPhone,
+                    addresses: formData.address ? [{ address: formData.address, isDefault: true }] : [],
+                    searchKeywords: generateSearchKeywords(formData.fullName, cleanPhone, formData.whatsappNumber),
+                    createdAt: serverTimestamp(),
+                    role: 'customer',
+                    source: 'order-taker-pos'
+                };
+
+                await setDoc(newUserRef, customerData);
+                setSelectedCustomer(customerData as Customer);
+                setCustomerActionStatus('success');
+                setTimeout(() => setCustomerActionStatus('idle'), 3000);
+                setSearchCache({});
             }
-
-            const newUserRef = doc(collection(db, 'users'));
-            const customerData = {
-                id: newUserRef.id,
-                displayName: formData.fullName,
-                phoneNumber: cleanPhone,
-                whatsappNumber: formData.whatsappNumber || cleanPhone,
-                addresses: formData.address ? [{ address: formData.address, isDefault: true }] : [],
-                searchKeywords: generateSearchKeywords(formData.fullName, cleanPhone, formData.whatsappNumber),
-                createdAt: serverTimestamp(),
-                role: 'customer',
-                source: 'order-taker-pos'
-            };
-
-
-            await setDoc(newUserRef, customerData);
-            setSelectedCustomer(customerData as Customer);
-            setCustomerActionStatus('success');
-            setTimeout(() => setCustomerActionStatus('idle'), 3000);
-            setSearchCache({});
-        } catch (e) {
-            addNotification({ title: 'Error', message: 'Failed to create customer.', type: 'error' });
+        } catch (e: any) {
+            console.error('Customer create error:', e);
+            addNotification({ title: 'Error', message: 'Failed to create customer: ' + (e.message || ''), type: 'error' });
             setCustomerActionStatus('error');
             setTimeout(() => setCustomerActionStatus('idle'), 3000);
         } finally {
             setIsCreatingCustomer(false);
         }
-    }, [formData, db, setSelectedCustomer, setCustomerActionStatus, setSearchCache, setIsCreatingCustomer]);
+    }, [formData, db, setSelectedCustomer, setCustomerActionStatus, setSearchCache, setIsCreatingCustomer, isMongoLocalEnabled, mongoIp, addNotification]);
 
     const handleUpdateCustomer = useCallback(async () => {
         if (!selectedCustomer) return;
@@ -1608,64 +1673,134 @@ export default function OrderTaker() {
             let cleanWhatsapp = (formData.whatsappNumber || formData.phoneNumber).replace(/[\s-+]/g, '');
             if (cleanWhatsapp.startsWith('92')) cleanWhatsapp = '0' + cleanWhatsapp.slice(2);
 
-            // Check for uniqueness if changed
-            if (cleanPhone !== selectedCustomer.phoneNumber || cleanWhatsapp !== selectedCustomer.whatsappNumber) {
-                const validations = [];
-                if (cleanPhone !== selectedCustomer.phoneNumber) validations.push({ val: cleanPhone, field: 'phoneNumber', label: 'Phone' });
-                if (cleanWhatsapp !== selectedCustomer.whatsappNumber) validations.push({ val: cleanWhatsapp, field: 'whatsappNumber', label: 'WhatsApp' });
+            if (isMongoLocalEnabled) {
+                // ⚡ LOCAL-FIRST: MongoDB flow
+                const targetIp = (mongoIp === 'localhost' || mongoIp === '127.0.0.1') ? '127.0.0.1' : mongoIp;
+                const baseUrl = `http://${targetIp}:3001`;
 
-                for (const validation of validations) {
-                    const qField = query(collection(db, 'users'), where(validation.field, '==', validation.val), limit(1));
-                    const snap = await getDocs(qField);
-                    const conflict = snap.docs.find(d => d.id !== selectedCustomer.id);
+                // Check for uniqueness if changed
+                if (cleanPhone !== selectedCustomer.phoneNumber || cleanWhatsapp !== selectedCustomer.whatsappNumber) {
+                    const validations = [];
+                    if (cleanPhone !== selectedCustomer.phoneNumber) validations.push({ val: cleanPhone, label: 'Phone' });
+                    if (cleanWhatsapp !== selectedCustomer.whatsappNumber) validations.push({ val: cleanWhatsapp, label: 'WhatsApp' });
 
-                    if (conflict) {
-                        const name = (conflict.data() as any).displayName || 'another user';
-                        setAlertModal({
-                            isOpen: true,
-                            title: 'Conflict',
-                            message: `${validation.label} Number (${validation.val}) is already used by "${name}".`,
-                            type: 'error'
-                        });
-                        setCustomerActionStatus('error');
-                        setTimeout(() => setCustomerActionStatus('idle'), 2000);
-                        return;
+                    for (const validation of validations) {
+                        const response = await fetch(`${baseUrl}/api/customers?search=${encodeURIComponent(validation.val)}&limit=5`);
+                        const data = await response.json();
+                        if (data.success && data.data && data.data.length > 0) {
+                            const conflict = data.data.find((d: any) => 
+                                (d.id !== selectedCustomer.id && d._id !== selectedCustomer.id) &&
+                                (d.phoneNumber === validation.val || d.whatsappNumber === validation.val)
+                            );
+
+                            if (conflict) {
+                                const name = conflict.displayName || 'another user';
+                                setAlertModal({
+                                    isOpen: true,
+                                    title: 'Conflict',
+                                    message: `${validation.label} Number (${validation.val}) is already used by "${name}".`,
+                                    type: 'error'
+                                });
+                                setCustomerActionStatus('error');
+                                setTimeout(() => setCustomerActionStatus('idle'), 2000);
+                                return;
+                            }
+                        }
                     }
                 }
-            }
 
-            const userRef = doc(db, 'users', selectedCustomer.id);
-            const updateData: any = {
-                displayName: formData.fullName,
-                phoneNumber: cleanPhone,
-                whatsappNumber: cleanWhatsapp,
-                searchKeywords: generateSearchKeywords(formData.fullName, cleanPhone, cleanWhatsapp),
-                updatedAt: serverTimestamp(),
-            };
+                const updateData: any = {
+                    displayName: formData.fullName,
+                    phoneNumber: cleanPhone,
+                    whatsappNumber: cleanWhatsapp,
+                    searchKeywords: generateSearchKeywords(formData.fullName, cleanPhone, cleanWhatsapp),
+                    updatedAt: new Date().toISOString(),
+                };
 
-
-            // Handle address update
-            if (formData.address) {
-                const currentAddresses = selectedCustomer.addresses || [];
-                const addressIndex = currentAddresses.findIndex((a: any) => a.address === formData.address);
-                if (addressIndex === -1) {
-                    updateData.addresses = [{ address: formData.address, isDefault: true }, ...currentAddresses.slice(0, 4)];
+                // Handle address update
+                if (formData.address) {
+                    const currentAddresses = selectedCustomer.addresses || [];
+                    const addressIndex = currentAddresses.findIndex((a: any) => a.address === formData.address);
+                    if (addressIndex === -1) {
+                        updateData.addresses = [{ address: formData.address, isDefault: true }, ...currentAddresses.slice(0, 4)];
+                    }
                 }
-            }
 
-            await updateDoc(userRef, updateData);
-            setSelectedCustomer(prev => prev ? ({ ...prev, ...updateData }) : null);
-            setCustomerActionStatus('success');
-            setTimeout(() => setCustomerActionStatus('idle'), 3000);
-            setSearchCache({});
-        } catch (e) {
-            addNotification({ title: 'Error', message: 'Failed to update customer.', type: 'error' });
+                const updateRes = await fetch(`${baseUrl}/api/customers/${selectedCustomer.id}`, {
+                    method: 'PUT',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(updateData)
+                });
+                const updateResData = await updateRes.json();
+                if (updateResData.success) {
+                    setSelectedCustomer(prev => prev ? ({ ...prev, ...updateData }) : null);
+                    setCustomerActionStatus('success');
+                    setTimeout(() => setCustomerActionStatus('idle'), 3000);
+                    setSearchCache({});
+                } else {
+                    throw new Error(updateResData.error || 'Failed to update customer on local server');
+                }
+            } else {
+                // ☁️ FIREBASE PATH
+                // Check for uniqueness if changed
+                if (cleanPhone !== selectedCustomer.phoneNumber || cleanWhatsapp !== selectedCustomer.whatsappNumber) {
+                    const validations = [];
+                    if (cleanPhone !== selectedCustomer.phoneNumber) validations.push({ val: cleanPhone, field: 'phoneNumber', label: 'Phone' });
+                    if (cleanWhatsapp !== selectedCustomer.whatsappNumber) validations.push({ val: cleanWhatsapp, field: 'whatsappNumber', label: 'WhatsApp' });
+
+                    for (const validation of validations) {
+                        const qField = query(collection(db, 'users'), where(validation.field, '==', validation.val), limit(1));
+                        const snap = await getDocs(qField);
+                        const conflict = snap.docs.find(d => d.id !== selectedCustomer.id);
+
+                        if (conflict) {
+                            const name = (conflict.data() as any).displayName || 'another user';
+                            setAlertModal({
+                                isOpen: true,
+                                title: 'Conflict',
+                                message: `${validation.label} Number (${validation.val}) is already used by "${name}".`,
+                                type: 'error'
+                            });
+                            setCustomerActionStatus('error');
+                            setTimeout(() => setCustomerActionStatus('idle'), 2000);
+                            return;
+                        }
+                    }
+                }
+
+                const userRef = doc(db, 'users', selectedCustomer.id);
+                const updateData: any = {
+                    displayName: formData.fullName,
+                    phoneNumber: cleanPhone,
+                    whatsappNumber: cleanWhatsapp,
+                    searchKeywords: generateSearchKeywords(formData.fullName, cleanPhone, cleanWhatsapp),
+                    updatedAt: serverTimestamp(),
+                };
+
+                // Handle address update
+                if (formData.address) {
+                    const currentAddresses = selectedCustomer.addresses || [];
+                    const addressIndex = currentAddresses.findIndex((a: any) => a.address === formData.address);
+                    if (addressIndex === -1) {
+                        updateData.addresses = [{ address: formData.address, isDefault: true }, ...currentAddresses.slice(0, 4)];
+                    }
+                }
+
+                await updateDoc(userRef, updateData);
+                setSelectedCustomer(prev => prev ? ({ ...prev, ...updateData }) : null);
+                setCustomerActionStatus('success');
+                setTimeout(() => setCustomerActionStatus('idle'), 3000);
+                setSearchCache({});
+            }
+        } catch (e: any) {
+            console.error('Customer update error:', e);
+            addNotification({ title: 'Error', message: 'Failed to update customer: ' + (e.message || ''), type: 'error' });
             setCustomerActionStatus('error');
             setTimeout(() => setCustomerActionStatus('idle'), 3000);
         } finally {
             setIsUpdatingCustomer(false);
         }
-    }, [selectedCustomer, formData, db, setSelectedCustomer, setCustomerActionStatus, setSearchCache, setIsUpdatingCustomer]);
+    }, [selectedCustomer, formData, db, setSelectedCustomer, setCustomerActionStatus, setSearchCache, setIsUpdatingCustomer, isMongoLocalEnabled, mongoIp, addNotification]);
 
     const handlePlaceOrder = useCallback(async (confirmedStaff?: any, skipShopCheck = false) => {
         if (cart.length === 0) return;
