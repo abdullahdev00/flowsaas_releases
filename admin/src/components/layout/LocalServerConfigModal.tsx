@@ -96,6 +96,39 @@ export default function LocalServerConfigModal({
     const [showSyncSelector, setShowSyncSelector] = useState(false);
     const [showQrConnector, setShowQrConnector] = useState(false);
     const [qrMode, setQrMode] = useState<'show' | 'scan'>('show');
+    const [isStartingMongo, setIsStartingMongo] = useState(false);
+
+    const handleStartMongoService = async () => {
+        if (isStartingMongo) return;
+        setIsStartingMongo(true);
+        const targetIp = tempMongoIp || 'localhost';
+        try {
+            const res = await fetch(`http://${targetIp}:3001/api/system/start-mongo`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' }
+            });
+            const data = await res.json();
+            if (data.success) {
+                addNotification({
+                    title: 'MongoDB Service Started ✅',
+                    message: data.message || 'MongoDB service has been started successfully.',
+                    type: 'success'
+                });
+                setMongoOnline(true);
+            } else {
+                throw new Error(data.error || 'Failed to start service');
+            }
+        } catch (err: any) {
+            console.error("Start Mongo Service Error:", err);
+            addNotification({
+                title: 'Start Service Failed ❌',
+                message: err.message || 'Could not connect to local server or permissions issue.',
+                type: 'error'
+            });
+        } finally {
+            setIsStartingMongo(false);
+        }
+    };
 
     // Fetch actual host IP from local server
     useEffect(() => {
@@ -674,6 +707,24 @@ export default function LocalServerConfigModal({
                                                     : <>Connected to <span className="text-primary">{tempMongoIp}</span></>}
                                             </p>
                                         </div>
+
+                                        {!isMongoOnline && isLocalServerOnline && (
+                                            <div className="mt-3 pl-11">
+                                                <button
+                                                    type="button"
+                                                    onClick={handleStartMongoService}
+                                                    disabled={isStartingMongo}
+                                                    className="px-3 py-2 bg-red-500/10 hover:bg-red-500/20 border border-red-500/20 text-red-500 text-[10px] font-black uppercase rounded-xl transition-all flex items-center gap-2 cursor-pointer hover:scale-[1.02] active:scale-[0.98] disabled:opacity-50"
+                                                >
+                                                    {isStartingMongo ? (
+                                                        <RefreshCcw size={12} className="animate-spin" />
+                                                    ) : (
+                                                        <Database size={12} />
+                                                    )}
+                                                    {isStartingMongo ? 'Starting MongoDB...' : 'Start MongoDB Service'}
+                                                </button>
+                                            </div>
+                                        )}
                                     </>
                                 )}
                             </div>

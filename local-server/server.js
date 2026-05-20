@@ -134,6 +134,50 @@ app.get('/api/system/info', (req, res) => {
     });
 });
 
+// Endpoint to start MongoDB service if it stops
+app.post('/api/system/start-mongo', (req, res) => {
+    const { exec } = require('child_process');
+    if (os.platform() === 'win32') {
+        exec('net start MongoDB', (error, stdout, stderr) => {
+            if (error) {
+                console.error('[start-mongo] Failed to start MongoDB service:', error);
+                const outStr = (stdout || '').toLowerCase() + ' ' + (stderr || '').toLowerCase();
+                if (outStr.includes('already been started')) {
+                    // Try to reconnect mongoose just in case
+                    if (mongoose.connection.readyState !== 1) {
+                        mongoose.connect(MONGO_URI, { serverSelectionTimeoutMS: 5000 }).catch(() => {});
+                    }
+                    return res.json({ success: true, message: 'MongoDB service is already running.' });
+                }
+                return res.status(500).json({ 
+                    success: false, 
+                    error: `Failed to start MongoDB service: ${stderr.trim() || error.message}. Please make sure local-server is running with Administrator privileges.`
+                });
+            }
+            console.log('[start-mongo] MongoDB service started successfully:', stdout);
+            
+            // Reconnect mongoose immediately
+            if (mongoose.connection.readyState !== 1) {
+                mongoose.connect(MONGO_URI, { serverSelectionTimeoutMS: 5000 }).catch(() => {});
+            }
+            
+            res.json({ success: true, message: 'MongoDB service started successfully.' });
+        });
+    } else {
+        // macOS / Linux fallbacks
+        exec('sudo systemctl start mongod || brew services start mongodb-community', (error, stdout, stderr) => {
+            if (error) {
+                return res.status(500).json({ success: false, error: stderr.trim() || error.message });
+            }
+            // Reconnect mongoose immediately
+            if (mongoose.connection.readyState !== 1) {
+                mongoose.connect(MONGO_URI, { serverSelectionTimeoutMS: 5000 }).catch(() => {});
+            }
+            res.json({ success: true, message: 'MongoDB service start triggered.' });
+        });
+    }
+});
+
 // MongoDB Connection
 if (!MONGO_URI) MONGO_URI = process.env.MONGO_URI || 'mongodb://127.0.0.1:27017/techdine_local';
 
