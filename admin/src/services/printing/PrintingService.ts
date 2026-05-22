@@ -1,9 +1,7 @@
 import { BleClient } from '@capacitor-community/bluetooth-le';
-import * as ThermalPrinterPlugin from 'capacitor-thermal-printer';
+import { CapacitorThermalPrinter } from 'capacitor-thermal-printer';
 import { Capacitor } from '@capacitor/core';
 import type { PrinterRole } from '../../store/usePrinterStore';
-
-const ThermalPrinter = (ThermalPrinterPlugin as any).ThermalPrinter || ThermalPrinterPlugin;
 
 export interface PrinterDevice {
   id: string;
@@ -129,18 +127,27 @@ export class PrintingService {
             success = true;
         } else {
             if (job.printer.type === 'bluetooth') {
-                await ThermalPrinter.printBluetooth({
-                    identifier: job.printer.address,
-                    data: job.data,
-                });
+                const isConnected = await CapacitorThermalPrinter.isConnected();
+                if (!isConnected) {
+                    await CapacitorThermalPrinter.connect({ address: job.printer.address });
+                }
+
+                // Convert ESC/POS binary string to Uint8Array to prevent UTF-8 corruption during transmission
+                const dataStr = job.data;
+                const bytes = new Uint8Array(dataStr.length);
+                for (let i = 0; i < dataStr.length; i++) {
+                    bytes[i] = dataStr.charCodeAt(i) & 0xff;
+                }
+
+                await CapacitorThermalPrinter.begin();
+                await CapacitorThermalPrinter.raw(bytes);
+                await CapacitorThermalPrinter.write();
+                await CapacitorThermalPrinter.disconnect();
+                success = true;
             } else if (job.printer.type === 'network') {
-                await ThermalPrinter.printTcp({
-                    ip: job.printer.address,
-                    port: 9100,
-                    data: job.data,
-                });
+                console.warn('Network printing (TCP/IP) is not supported natively by the current Capacitor plugin.');
+                success = false;
             }
-            success = true;
         }
         job.resolve(success);
     } catch (error) {
