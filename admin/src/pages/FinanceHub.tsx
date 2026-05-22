@@ -2,6 +2,7 @@ import { useState, useEffect, useMemo, useRef } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { useNotificationStore } from '../store/useNotificationStore';
 import { db } from '../firebase';
+import { useLocalServerStore } from '../store/useLocalServerStore';
 import { useConfig } from '../context/ConfigContext';
 import { useFinanceStore } from '../store/useFinanceStore';
 import { useInventoryStore } from '../store/useInventoryStore';
@@ -58,6 +59,7 @@ export default function FinanceHub() {
     const addNotification = useNotificationStore(state => state.addNotification);
     const { branding } = useConfig();
     const [activeTab, setActiveTab] = useState<'overview' | 'accounts' | 'ledger' | 'reports'>('overview');
+    const { isMongoLocalEnabled, mongoIp, localServerUrl } = useLocalServerStore();
 
     // Stores
     const {
@@ -310,6 +312,214 @@ export default function FinanceHub() {
 
         setIsSaving(true);
         try {
+            if (isMongoLocalEnabled) {
+                const getTargetIp = () => {
+                    if (!mongoIp) return '127.0.0.1';
+                    const host = window.location.hostname;
+                    const isLocal = host === 'localhost' || host === '127.0.0.1' || host === '::1';
+                    return isLocal ? '127.0.0.1' : mongoIp;
+                };
+                const getLocalUrl = () => {
+                    const ip = getTargetIp();
+                    return `http://${ip}:3001`;
+                };
+                const baseUrl = localServerUrl || getLocalUrl();
+
+                let balances: any = {};
+                if (editingTx && editingTx.status === 'posted') {
+                    if (editingTx.toAccountId) {
+                        const id = editingTx.toAccountId;
+                        const currentBalance = accounts.find(a => a.id === id)?.balance || 0;
+                        balances[id] = (balances[id] ?? currentBalance) - editingTx.amount;
+                    }
+                    if (editingTx.fromAccountId) {
+                        const id = editingTx.fromAccountId;
+                        const currentBalance = accounts.find(a => a.id === id)?.balance || 0;
+                        balances[id] = (balances[id] ?? currentBalance) + editingTx.amount;
+                    }
+                    if (editingTx.entityId && editingTx.entityType) {
+                        const prop = (editingTx.entityType === 'staff' || editingTx.entityType === 'partner') 
+                            ? (editingTx.staffBalanceType === 'loan' ? 'loanBalance' : 'walletBalance') 
+                            : (editingTx.entityType === 'supplier' ? 'currentBalance' : 'ledgerBalance');
+                        const id = editingTx.entityId;
+                        const ent = entities.find(e => e.id === id);
+                        const currentVal = ent ? ((ent as any)[prop] ?? (ent as any).balance ?? 0) : 0;
+
+                        // Reverse Logic
+                        let mod = 0;
+                        if (editingTx.entityType === 'staff' || editingTx.entityType === 'partner' || editingTx.entityType === 'customer') {
+                            mod = editingTx.type === 'expense' ? editingTx.amount : -editingTx.amount;
+                        } else if (editingTx.entityType === 'supplier') {
+                            mod = editingTx.type === 'expense' ? -editingTx.amount : editingTx.amount;
+                        }
+
+                        balances[id] = (balances[id] ?? currentVal) - mod;
+                    }
+                }
+
+                if (formData.status === 'posted') {
+                    if (txType === 'income' && formData.toAccountId) {
+                        const id = formData.toAccountId;
+                        const currentBalance = accounts.find(a => a.id === id)?.balance || 0;
+                        balances[id] = (balances[id] ?? currentBalance) + amount;
+                    }
+                    else if (txType === 'expense' && formData.fromAccountId) {
+                        const id = formData.fromAccountId;
+                        const currentBalance = accounts.find(a => a.id === id)?.balance || 0;
+                        balances[id] = (balances[id] ?? currentBalance) - amount;
+                    }
+                    else if (txType === 'transfer' && formData.fromAccountId && formData.toAccountId) {
+                        const idFrom = formData.fromAccountId;
+                        const currentBalanceFrom = accounts.find(a => a.id === idFrom)?.balance || 0;
+                        balances[idFrom] = (balances[idFrom] ?? currentBalanceFrom) - amount;
+
+                        const idTo = formData.toAccountId;
+                        const currentBalanceTo = accounts.find(a => a.id === idTo)?.balance || 0;
+                        balances[idTo] = (balances[idTo] ?? currentBalanceTo) + amount;
+                    }
+                    if (formData.entityId && formData.entityType) {
+                        const id = formData.entityId;
+                        const prop = (formData.entityType === 'staff' || formData.entityType === 'partner') 
+                            ? (formData.staffBalanceType === 'loan' ? 'loanBalance' : 'walletBalance') 
+                            : (formData.entityType === 'supplier' ? 'currentBalance' : 'ledgerBalance');
+                        const ent = entities.find(e => e.id === id);
+                        const currentVal = ent ? ((ent as any)[prop] ?? (ent as any).balance ?? 0) : 0;
+
+                        let mod = 0;
+                        if (formData.entityType === 'staff' || formData.entityType === 'partner' || formData.entityType === 'customer') {
+                            mod = txType === 'expense' ? amount : -amount;
+                        } else if (formData.entityType === 'supplier') {
+                            mod = txType === 'expense' ? -amount : amount;
+                        }
+
+                        balances[id] = (balances[id] ?? currentVal) + mod;
+                    }
+                }
+
+                // Balance safety logic: Prevent finance accounts from dropping below zero
+                const accountIds = Object.keys(balances).filter(id => accounts.some(a => a.id === id));
+                for (const id of accountIds) {
+                    if (balances[id] < 0) {
+                        const accName = accounts.find(a => a.id === id)?.name || "Account";
+                        throw new Error(`Insufficient Funds in ${accName}: Resulting balance (${balances[id]}) would be below zero.`);
+                    }
+                }
+
+                // Generate Voucher Number
+                let voucherNo = editingTx?.voucherNo;
+                if (!voucherNo) {
+                    const voucherRes = await fetch(`${baseUrl}/api/finance_transactions/next-voucher`);
+                    const voucherData = await voucherRes.json();
+                    if (!voucherData.success) throw new Error("Failed to generate voucher number offline");
+                    voucherNo = voucherData.voucherNo;
+                }
+
+                // Save Account/Entity balances
+                for (const id of Object.keys(balances)) {
+                    const isAccount = accounts.some(a => a.id === id);
+                    if (isAccount) {
+                        const acc = accounts.find(a => a.id === id);
+                        await fetch(`${baseUrl}/api/finance_accounts`, {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({
+                                ...acc,
+                                balance: balances[id],
+                                updatedAt: new Date().toISOString()
+                            })
+                        });
+                    } else {
+                        const type = formData.entityId === id ? formData.entityType : (editingTx?.entityId === id ? editingTx.entityType : null);
+                        const subType = formData.entityId === id ? formData.staffBalanceType : (editingTx?.entityId === id ? editingTx.staffBalanceType : null);
+                        if (type) {
+                            const collMap: any = { supplier: 'suppliers', staff: 'admins', customer: 'customers', partner: 'admins' };
+                            const prop = (type === 'staff' || type === 'partner') 
+                                ? (subType === 'loan' ? 'loanBalance' : 'walletBalance') 
+                                : (type === 'supplier' ? 'currentBalance' : 'ledgerBalance');
+                            
+                            const entRes = await fetch(`${baseUrl}/api/${collMap[type]}/${id}`);
+                            const entResult = await entRes.json();
+                            const existingEnt = entResult.success ? entResult.data : {};
+
+                            await fetch(`${baseUrl}/api/${collMap[type]}`, {
+                                method: 'POST',
+                                headers: { 'Content-Type': 'application/json' },
+                                body: JSON.stringify({
+                                    ...existingEnt,
+                                    id,
+                                    [prop]: balances[id],
+                                    updatedAt: new Date().toISOString()
+                                })
+                            });
+                        }
+                    }
+                }
+
+                const txId = editingTx ? editingTx.id : `ftx_${Date.now()}`;
+
+                // --- Supplier Ledger Integration ---
+                let sTxId = editingTx?.supplierTxId || null;
+
+                if (editingTx?.supplierTxId && (formData.entityType !== 'supplier' || formData.entityId !== editingTx.entityId || formData.status === 'pending')) {
+                    await fetch(`${baseUrl}/api/supplier_transactions/${editingTx.supplierTxId}`, {
+                        method: 'DELETE'
+                    });
+                    sTxId = null;
+                }
+
+                if (formData.entityType === 'supplier' && formData.entityId && formData.status === 'posted') {
+                    if (!sTxId) sTxId = `stx_${Date.now()}`;
+                    const sTxData = {
+                        id: sTxId,
+                        supplierId: formData.entityId,
+                        type: txType === 'expense' ? 'PAYMENT' : 'BILL',
+                        amount: amount,
+                        description: `Voucher ${voucherNo}: ${formData.description || formData.category}`,
+                        date: new Date(formData.date).toISOString(),
+                        reference: formData.reference || '',
+                        financeTxId: txId,
+                        ...(businessId && !isFirebaseLegacy ? { businessId } : {}),
+                    };
+                    await fetch(`${baseUrl}/api/supplier_transactions`, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(sTxData)
+                    });
+                }
+
+                const selectedEntity = entities.find(e => e.id === formData.entityId);
+                const txData: any = {
+                    id: txId,
+                    type: txType, amount, description: formData.description, reference: formData.reference,
+                    voucherNo, date: new Date(formData.date).toISOString(),
+                    category: formData.category, entityId: formData.entityId || null,
+                    entityType: formData.entityType || null, entityName: selectedEntity?.name || null,
+                    staffBalanceType: (formData.entityType === 'staff' || formData.entityType === 'partner') ? formData.staffBalanceType : null,
+                    status: formData.status, businessDate: formData.date,
+                    supplierTxId: sTxId,
+                    updatedAt: new Date().toISOString(),
+                    branchId: formData.showOnAllBranches ? 'all' : (formData.branchIds[0] || (activeBranchId === 'all' ? null : activeBranchId)),
+                    branchIds: formData.showOnAllBranches ? ['all'] : formData.branchIds,
+                    ...(businessId && !isFirebaseLegacy ? { businessId } : {}),
+                };
+                if (!editingTx) txData.createdAt = new Date().toISOString();
+                if (txType !== 'expense') txData.toAccountId = formData.toAccountId;
+                if (txType !== 'income') txData.fromAccountId = formData.fromAccountId;
+
+                await fetch(`${baseUrl}/api/finance_transactions`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(txData)
+                });
+
+                refreshAll(activeBranchId, businessId, isFirebaseLegacy);
+
+                setIsTxModalOpen(false);
+                resetTxForm();
+                setIsSaving(false);
+                return;
+            }
+
             await runTransaction(db, async (txn) => {
                 const counterRef = doc(db, 'metadata', 'finance_counters');
                 const toAccRef = formData.toAccountId ? doc(db, 'finance_accounts', formData.toAccountId) : null;
@@ -494,6 +704,111 @@ export default function FinanceHub() {
             async () => {
                 setIsSaving(true);
                 try {
+                    if (isMongoLocalEnabled) {
+                        const getTargetIp = () => {
+                            if (!mongoIp) return '127.0.0.1';
+                            const host = window.location.hostname;
+                            const isLocal = host === 'localhost' || host === '127.0.0.1' || host === '::1';
+                            return isLocal ? '127.0.0.1' : mongoIp;
+                        };
+                        const getLocalUrl = () => {
+                            const ip = getTargetIp();
+                            return `http://${ip}:3001`;
+                        };
+                        const baseUrl = localServerUrl || getLocalUrl();
+                        
+                        // 1. Calculate Reversed Balances
+                        let balances: any = {};
+                        if (editingTx.status === 'posted') {
+                            if (editingTx.toAccountId) {
+                                const id = editingTx.toAccountId;
+                                const currentBalance = accounts.find(a => a.id === id)?.balance || 0;
+                                balances[id] = currentBalance - editingTx.amount;
+                            }
+                            if (editingTx.fromAccountId) {
+                                const id = editingTx.fromAccountId;
+                                const currentBalance = accounts.find(a => a.id === id)?.balance || 0;
+                                balances[id] = currentBalance + editingTx.amount;
+                            }
+                            if (editingTx.entityId && editingTx.entityType) {
+                                const propName = (editingTx.entityType === 'staff' || editingTx.entityType === 'partner')
+                                    ? (editingTx.staffBalanceType === 'loan' ? 'loanBalance' : 'walletBalance')
+                                    : (editingTx.entityType === 'supplier' ? 'currentBalance' : 'ledgerBalance');
+                                const id = editingTx.entityId;
+                                const ent = entities.find(e => e.id === id);
+                                const cur = ent ? ((ent as any)[propName] ?? (ent as any).balance ?? 0) : 0;
+
+                                let mod = 0;
+                                if (editingTx.entityType === 'staff' || editingTx.entityType === 'partner' || editingTx.entityType === 'customer') {
+                                    mod = editingTx.type === 'expense' ? editingTx.amount : -editingTx.amount;
+                                } else if (editingTx.entityType === 'supplier') {
+                                    mod = editingTx.type === 'expense' ? -editingTx.amount : editingTx.amount;
+                                }
+                                balances[id] = cur - mod;
+                            }
+                        }
+
+                        // 2. Perform Account / Entity Updates
+                        for (const id of Object.keys(balances)) {
+                            const isAccount = accounts.some(a => a.id === id);
+                            if (isAccount) {
+                                const acc = accounts.find(a => a.id === id);
+                                await fetch(`${baseUrl}/api/finance_accounts`, {
+                                    method: 'POST',
+                                    headers: { 'Content-Type': 'application/json' },
+                                    body: JSON.stringify({
+                                        ...acc,
+                                        balance: balances[id],
+                                        updatedAt: new Date().toISOString()
+                                    })
+                                });
+                            } else {
+                                const type = editingTx.entityType;
+                                const subType = editingTx.staffBalanceType;
+                                if (type) {
+                                    const collMap: any = { supplier: 'suppliers', staff: 'admins', customer: 'customers', partner: 'admins' };
+                                    const prop = (type === 'staff' || type === 'partner') 
+                                        ? (subType === 'loan' ? 'loanBalance' : 'walletBalance') 
+                                        : (type === 'supplier' ? 'currentBalance' : 'ledgerBalance');
+
+                                    const entRes = await fetch(`${baseUrl}/api/${collMap[type]}/${id}`);
+                                    const entResult = await entRes.json();
+                                    const existingEnt = entResult.success ? entResult.data : {};
+
+                                    await fetch(`${baseUrl}/api/${collMap[type]}`, {
+                                        method: 'POST',
+                                        headers: { 'Content-Type': 'application/json' },
+                                        body: JSON.stringify({
+                                            ...existingEnt,
+                                            id,
+                                            [prop]: balances[id],
+                                            updatedAt: new Date().toISOString()
+                                        })
+                                    });
+                                }
+                            }
+                        }
+
+                        // 3. Delete Supplier Transaction
+                        if (editingTx.supplierTxId) {
+                            await fetch(`${baseUrl}/api/supplier_transactions/${editingTx.supplierTxId}`, {
+                                method: 'DELETE'
+                            });
+                        }
+
+                        // 4. Delete Finance Transaction
+                        await fetch(`${baseUrl}/api/finance_transactions/${editingTx.id}`, {
+                            method: 'DELETE'
+                        });
+
+                        refreshAll(activeBranchId, businessId, isFirebaseLegacy);
+
+                        setIsTxModalOpen(false);
+                        resetTxForm();
+                        setIsSaving(false);
+                        return;
+                    }
+
                     await runTransaction(db, async (txn) => {
                         const oldToAccRef = editingTx.toAccountId ? doc(db, 'finance_accounts', editingTx.toAccountId) : null;
                         const oldFromAccRef = editingTx.fromAccountId ? doc(db, 'finance_accounts', editingTx.fromAccountId) : null;
@@ -569,6 +884,91 @@ export default function FinanceHub() {
             async () => {
                 setIsSaving(true);
                 try {
+                    if (isMongoLocalEnabled) {
+                        const getTargetIp = () => {
+                            if (!mongoIp) return '127.0.0.1';
+                            const host = window.location.hostname;
+                            const isLocal = host === 'localhost' || host === '127.0.0.1' || host === '::1';
+                            return isLocal ? '127.0.0.1' : mongoIp;
+                        };
+                        const getLocalUrl = () => {
+                            const ip = getTargetIp();
+                            return `http://${ip}:3001`;
+                        };
+                        const baseUrl = localServerUrl || getLocalUrl();
+                        
+                        let balances: any = {};
+
+                        if (tx.type === 'income' && tx.toAccountId) {
+                            const currentBalance = accounts.find(a => a.id === tx.toAccountId)?.balance || 0;
+                            balances[tx.toAccountId] = currentBalance + tx.amount;
+                        } else if (tx.type === 'expense' && tx.fromAccountId) {
+                            const currentBalance = accounts.find(a => a.id === tx.fromAccountId)?.balance || 0;
+                            balances[tx.fromAccountId] = currentBalance - tx.amount;
+                        } else if (tx.type === 'transfer' && tx.fromAccountId && tx.toAccountId) {
+                            const currentBalanceFrom = accounts.find(a => a.id === tx.fromAccountId)?.balance || 0;
+                            balances[tx.fromAccountId] = currentBalanceFrom - tx.amount;
+
+                            const currentBalanceTo = accounts.find(a => a.id === tx.toAccountId)?.balance || 0;
+                            balances[tx.toAccountId] = currentBalanceTo + tx.amount;
+                        }
+
+                        // Balance safety logic
+                        const accountIds = Object.keys(balances).filter(id => accounts.some(a => a.id === id));
+                        for (const id of accountIds) {
+                            if (balances[id] < 0) {
+                                const accName = accounts.find(a => a.id === id)?.name || "Account";
+                                throw new Error(`Insufficient Funds in ${accName}: Resulting balance (${balances[id]}) would be below zero.`);
+                            }
+                        }
+
+                        // Generate Voucher Number
+                        let voucherNo = tx.voucherNo;
+                        if (!voucherNo) {
+                            const voucherRes = await fetch(`${baseUrl}/api/finance_transactions/next-voucher`);
+                            const voucherData = await voucherRes.json();
+                            if (!voucherData.success) throw new Error("Failed to generate voucher number offline");
+                            voucherNo = voucherData.voucherNo;
+                        }
+
+                        // Update Balances
+                        for (const id of Object.keys(balances)) {
+                            const acc = accounts.find(a => a.id === id);
+                            await fetch(`${baseUrl}/api/finance_accounts`, {
+                                method: 'POST',
+                                headers: { 'Content-Type': 'application/json' },
+                                body: JSON.stringify({
+                                    ...acc,
+                                    balance: balances[id],
+                                    updatedAt: new Date().toISOString()
+                                })
+                            });
+                        }
+
+                        // Update Transaction
+                        await fetch(`${baseUrl}/api/finance_transactions`, {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({
+                                ...tx,
+                                status: 'posted',
+                                voucherNo,
+                                updatedAt: new Date().toISOString(),
+                                verifiedBy: user?.displayName || user?.email || 'System'
+                            })
+                        });
+
+                        refreshAll(activeBranchId, businessId, isFirebaseLegacy);
+
+                        addNotification({
+                            type: 'success',
+                            message: `Voucher verified successfully`,
+                            title: 'Quick Verify'
+                        });
+                        setIsSaving(false);
+                        return;
+                    }
+
                     await runTransaction(db, async (txn) => {
                         const counterRef = doc(db, 'metadata', 'finance_counters');
                         const counterDoc = await txn.get(counterRef);
@@ -646,6 +1046,62 @@ export default function FinanceHub() {
         if (!newAccountData.name) return;
         setIsSaving(true);
         try {
+            if (isMongoLocalEnabled) {
+                const getTargetIp = () => {
+                    if (!mongoIp) return '127.0.0.1';
+                    const host = window.location.hostname;
+                    const isLocal = host === 'localhost' || host === '127.0.0.1' || host === '::1';
+                    return isLocal ? '127.0.0.1' : mongoIp;
+                };
+                const getLocalUrl = () => {
+                    const ip = getTargetIp();
+                    return `http://${ip}:3001`;
+                };
+                const baseUrl = localServerUrl || getLocalUrl();
+                if (editingAccount) {
+                    await fetch(`${baseUrl}/api/finance_accounts`, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({
+                            ...editingAccount,
+                            name: newAccountData.name,
+                            type: newAccountData.type,
+                            category: newAccountData.category,
+                            updatedAt: new Date().toISOString(),
+                            branchId: editingAccount.branchId || (activeBranchId === 'all' ? null : activeBranchId)
+                        })
+                    });
+                } else {
+                    if (activeBranchId === 'all') {
+                        showAlert("Action Restricted", "Please select a specific branch before creating an account.", "warning");
+                        setIsSaving(false);
+                        return;
+                    }
+                    const newId = `acc_${Date.now()}`;
+                    await fetch(`${baseUrl}/api/finance_accounts`, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({
+                            id: newId,
+                            name: newAccountData.name,
+                            type: newAccountData.type,
+                            category: newAccountData.category,
+                            balance: Number(newAccountData.initialBalance) || 0,
+                            status: 'active',
+                            updatedAt: new Date().toISOString(),
+                            createdAt: new Date().toISOString(),
+                            branchId: activeBranchId,
+                            ...(businessId && !isFirebaseLegacy ? { businessId } : {})
+                        })
+                    });
+                }
+                refreshAll(activeBranchId, businessId, isFirebaseLegacy);
+                setIsAccountModalOpen(false);
+                resetAccountForm();
+                setIsSaving(false);
+                return;
+            }
+
             if (editingAccount) {
                 await runTransaction(db, async (txn) => {
                     txn.update(doc(db, 'finance_accounts', editingAccount.id), {
@@ -686,6 +1142,27 @@ export default function FinanceHub() {
         confirmAction("Account Deletion", `Confirm Deletion of ${name}?`, async () => {
             setIsSaving(true);
             try {
+                if (isMongoLocalEnabled) {
+                    const getTargetIp = () => {
+                        if (!mongoIp) return '127.0.0.1';
+                        const host = window.location.hostname;
+                        const isLocal = host === 'localhost' || host === '127.0.0.1' || host === '::1';
+                        return isLocal ? '127.0.0.1' : mongoIp;
+                    };
+                    const getLocalUrl = () => {
+                        const ip = getTargetIp();
+                        return `http://${ip}:3001`;
+                    };
+                    const baseUrl = localServerUrl || getLocalUrl();
+                    await fetch(`${baseUrl}/api/finance_accounts/${id}`, {
+                        method: 'DELETE'
+                    });
+                    refreshAll(activeBranchId, businessId, isFirebaseLegacy);
+                    setIsAccountModalOpen(false);
+                    setIsSaving(false);
+                    return;
+                }
+
                 await runTransaction(db, async (txn) => { txn.delete(doc(db, 'finance_accounts', id)); });
                 setIsAccountModalOpen(false);
             } catch (error) {

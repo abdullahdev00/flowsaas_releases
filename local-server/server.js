@@ -2450,6 +2450,56 @@ app.post('/api/finance_transactions', async (req, res) => {
     }
 });
 
+app.delete('/api/finance_accounts/:id', async (req, res) => {
+    try {
+        const { id } = req.params;
+        const account = await FinanceAccount.findOneAndDelete({ id });
+        if (!account) return res.status(404).json({ success: false, error: 'Account not found' });
+        
+        // Log to DeletionLog for cloud sync
+        await DeletionLog.create({ itemId: id, collectionName: 'finance_accounts', isSynced: false });
+        
+        res.json({ success: true, message: 'Account deleted successfully' });
+    } catch (error) {
+        res.status(500).json({ success: false, error: error.message });
+    }
+});
+
+app.get('/api/finance_transactions/next-voucher', async (req, res) => {
+    try {
+        const txs = await FinanceTransaction.find({ voucherNo: { $exists: true } }, { voucherNo: 1 });
+        let maxCount = 0;
+        for (const tx of txs) {
+            if (tx.voucherNo) {
+                const match = tx.voucherNo.match(/V-(\d+)/);
+                if (match) {
+                    const val = parseInt(match[1], 10);
+                    if (val > maxCount) maxCount = val;
+                }
+            }
+        }
+        const voucherNo = `V-${String(maxCount + 1).padStart(4, '0')}`;
+        res.json({ success: true, voucherNo });
+    } catch (error) {
+        res.status(500).json({ success: false, error: error.message });
+    }
+});
+
+app.delete('/api/finance_transactions/:id', async (req, res) => {
+    try {
+        const { id } = req.params;
+        const tx = await FinanceTransaction.findOneAndDelete({ id });
+        if (!tx) return res.status(404).json({ success: false, error: 'Transaction not found' });
+        
+        // Log to DeletionLog for cloud sync
+        await DeletionLog.create({ itemId: id, collectionName: 'finance_transactions', isSynced: false });
+        
+        res.json({ success: true, message: 'Transaction deleted successfully' });
+    } catch (error) {
+        res.status(500).json({ success: false, error: error.message });
+    }
+});
+
 // 2.19 Shifts
 app.get('/api/shifts', async (req, res) => {
     try {

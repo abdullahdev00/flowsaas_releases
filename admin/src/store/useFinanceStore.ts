@@ -11,6 +11,7 @@ import {
     type Unsubscribe
 } from 'firebase/firestore';
 import type { FinanceAccount, FinanceTransaction, Entity } from '../types/finance';
+import { useLocalServerStore } from './useLocalServerStore';
 
 interface FinanceState {
     accounts: FinanceAccount[];
@@ -44,7 +45,196 @@ export const useFinanceStore = create<FinanceState>((set, get) => ({
         const { stopSync } = get();
         stopSync(); // Safety cleanup
 
-        set({ loading: true });
+        const localServerStore = useLocalServerStore.getState();
+        const isMongoLocal = localServerStore.isMongoLocalEnabled;
+
+        if (isMongoLocal) {
+            set({ loading: true });
+
+            const syncLocalData = async () => {
+                try {
+                    const baseUrl = localServerStore.localServerUrl;
+
+                    // 1. Fetch Accounts
+                    let accountsUrl = `${baseUrl}/api/finance_accounts`;
+                    if (branchId && branchId !== 'all') {
+                        accountsUrl += `?branchId=${branchId}`;
+                    }
+                    const accountsRes = await fetch(accountsUrl);
+                    const accountsData = await accountsRes.json();
+                    const rawAccounts = accountsData.success ? accountsData.data : [];
+                    const filteredAccounts = rawAccounts
+                        .map((acc: any) => ({
+                            id: acc.id || acc._id,
+                            name: acc.name,
+                            type: acc.type,
+                            category: acc.category,
+                            balance: acc.balance || 0,
+                            status: acc.status || 'active',
+                            branchId: acc.branchId,
+                            businessId: acc.businessId
+                        } as FinanceAccount))
+                        .filter((acc: any) => {
+                            if (isFirebaseLegacy) return true;
+                            if (!businessId) return true;
+                            return !acc.businessId || acc.businessId === businessId;
+                        });
+
+                    // 2. Fetch Transactions
+                    let txUrl = `${baseUrl}/api/finance_transactions`;
+                    if (branchId && branchId !== 'all') {
+                        txUrl += `?branchId=${branchId}`;
+                    }
+                    const txRes = await fetch(txUrl);
+                    const txData = await txRes.json();
+                    const rawTransactions = txData.success ? txData.data : [];
+                    const filteredTransactions = rawTransactions
+                        .map((tx: any) => ({
+                            id: tx.id || tx._id,
+                            type: tx.type,
+                            amount: tx.amount || 0,
+                            description: tx.description || '',
+                            reference: tx.reference || '',
+                            voucherNo: tx.voucherNo || '',
+                            date: tx.date ? {
+                                toDate: () => new Date(tx.date),
+                                seconds: Math.floor(new Date(tx.date).getTime() / 1000)
+                            } : null,
+                            category: tx.category,
+                            entityId: tx.entityId || null,
+                            entityType: tx.entityType || null,
+                            entityName: tx.entityName || null,
+                            staffBalanceType: tx.staffBalanceType || null,
+                            status: tx.status || 'posted',
+                            businessDate: tx.businessDate || '',
+                            supplierTxId: tx.supplierTxId || null,
+                            toAccountId: tx.toAccountId || '',
+                            fromAccountId: tx.fromAccountId || '',
+                            branchId: tx.branchId,
+                            branchIds: tx.branchIds,
+                            businessId: tx.businessId
+                        } as FinanceTransaction))
+                        .filter((tx: any) => {
+                            if (isFirebaseLegacy) return true;
+                            if (!businessId) return true;
+                            return !tx.businessId || tx.businessId === businessId;
+                        });
+
+                    // 3. Fetch Suppliers
+                    let supUrl = `${baseUrl}/api/suppliers`;
+                    if (branchId && branchId !== 'all') {
+                        supUrl += `?branchId=${branchId}`;
+                    }
+                    const supRes = await fetch(supUrl);
+                    const supData = await supRes.json();
+                    const rawSuppliers = supData.success ? supData.data : [];
+                    const filteredSuppliers = rawSuppliers
+                        .map((d: any) => ({
+                            id: d.id,
+                            name: d.name,
+                            type: 'supplier',
+                            balance: d.currentBalance || 0,
+                            businessId: d.businessId,
+                            branchId: d.branchId,
+                            branchIds: d.branchIds
+                        } as Entity))
+                        .filter(ent => {
+                            if (branchId && branchId !== 'all') {
+                                const belongsToBranch = 
+                                    ent.branchId === branchId || 
+                                    ent.branchId === 'all' ||
+                                    (ent.branchIds && (ent.branchIds.includes(branchId) || ent.branchIds.includes('all')));
+                                if (!belongsToBranch) return false;
+                            }
+                            if (isFirebaseLegacy) return true;
+                            if (!businessId) return true;
+                            return !ent.businessId || ent.businessId === businessId;
+                        });
+
+                    // 4. Fetch Staff/Admins
+                    let staffUrl = `${baseUrl}/api/admins`;
+                    if (branchId && branchId !== 'all') {
+                        staffUrl += `?branchId=${branchId}`;
+                    }
+                    const staffRes = await fetch(staffUrl);
+                    const staffData = await staffRes.json();
+                    const rawStaff = staffData.success ? staffData.data : [];
+                    const filteredStaff = rawStaff
+                        .filter((data: any) => 
+                            data.isDeveloper !== true && 
+                            String(data.isDeveloper).toLowerCase() !== 'true' &&
+                            data.isdeveloper !== true &&
+                            String(data.isdeveloper).toLowerCase() !== 'true'
+                        )
+                        .filter((data: any) => {
+                            if (branchId && branchId !== 'all') {
+                                const hasAccess = 
+                                    data.activeBranchId === branchId ||
+                                    data.activeBranchId === 'all' ||
+                                    (data.branchAccess && (data.branchAccess.includes(branchId) || data.branchAccess.includes('all')));
+                                if (!hasAccess) return false;
+                            }
+                            if (isFirebaseLegacy) return true;
+                            if (!businessId) return true;
+                            return !data.businessId || data.businessId === businessId;
+                        })
+                        .map((data: any) => ({
+                            id: data.id,
+                            name: data.displayName,
+                            type: (data.role === 'partner' ? 'partner' : 'staff'),
+                            balance: data.walletBalance || 0,
+                            loanBalance: data.loanBalance || 0,
+                            salary: data.salary,
+                            businessId: data.businessId
+                        } as Entity));
+
+                    // 5. Fetch Customers (Receivable)
+                    let custUrl = `${baseUrl}/api/customers`;
+                    const custRes = await fetch(custUrl);
+                    const custData = await custRes.json();
+                    const rawCusts = custData.success ? custData.data : [];
+                    const filteredCustomers = rawCusts
+                        .filter((d: any) => d.ledgerBalance > 0)
+                        .map((d: any) => ({
+                            id: d.id,
+                            name: d.displayName,
+                            type: 'customer',
+                            balance: d.ledgerBalance,
+                            businessId: d.businessId,
+                            branchId: d.branchId
+                        } as Entity))
+                        .filter((ent: any) => {
+                            if (branchId && branchId !== 'all') {
+                                if (ent.branchId !== branchId) return false;
+                            }
+                            if (isFirebaseLegacy) return true;
+                            if (!businessId) return true;
+                            return !ent.businessId || ent.businessId === businessId;
+                        });
+
+                    set({
+                        accounts: filteredAccounts,
+                        transactions: filteredTransactions.slice(0, 200),
+                        entities: [...filteredSuppliers, ...filteredStaff, ...filteredCustomers],
+                        vaultSnapshots: [],
+                        loading: false
+                    });
+                } catch (err: any) {
+                    set({ error: err.message, loading: false });
+                }
+            };
+
+            // Call immediately
+            syncLocalData();
+
+            // Set up a 5-second polling interval
+            const intervalId = setInterval(syncLocalData, 5000);
+
+            // Clean-up handler
+            const cleanUp = () => clearInterval(intervalId);
+            set({ _unsubscribers: [cleanUp] });
+            return;
+        }
 
         const unsubs: Unsubscribe[] = [];
 
@@ -198,6 +388,183 @@ export const useFinanceStore = create<FinanceState>((set, get) => ({
 
     refreshAll: async (branchId = null, businessId = null, isFirebaseLegacy = false) => {
         set({ loading: true });
+        const localServerStore = useLocalServerStore.getState();
+        const isMongoLocal = localServerStore.isMongoLocalEnabled;
+
+        if (isMongoLocal) {
+            try {
+                const baseUrl = localServerStore.localServerUrl;
+
+                // 1. Fetch Accounts
+                let accountsUrl = `${baseUrl}/api/finance_accounts`;
+                if (branchId && branchId !== 'all') {
+                    accountsUrl += `?branchId=${branchId}`;
+                }
+                const accountsRes = await fetch(accountsUrl);
+                const accountsData = await accountsRes.json();
+                const rawAccounts = accountsData.success ? accountsData.data : [];
+                const filteredAccounts = rawAccounts
+                    .map((acc: any) => ({
+                        id: acc.id || acc._id,
+                        name: acc.name,
+                        type: acc.type,
+                        category: acc.category,
+                        balance: acc.balance || 0,
+                        status: acc.status || 'active',
+                        branchId: acc.branchId,
+                        businessId: acc.businessId
+                    } as FinanceAccount))
+                    .filter((acc: any) => {
+                        if (isFirebaseLegacy) return true;
+                        if (!businessId) return true;
+                        return !acc.businessId || acc.businessId === businessId;
+                    });
+
+                // 2. Fetch Transactions
+                let txUrl = `${baseUrl}/api/finance_transactions`;
+                if (branchId && branchId !== 'all') {
+                    txUrl += `?branchId=${branchId}`;
+                }
+                const txRes = await fetch(txUrl);
+                const txData = await txRes.json();
+                const rawTransactions = txData.success ? txData.data : [];
+                const filteredTransactions = rawTransactions
+                    .map((tx: any) => ({
+                        id: tx.id || tx._id,
+                        type: tx.type,
+                        amount: tx.amount || 0,
+                        description: tx.description || '',
+                        reference: tx.reference || '',
+                        voucherNo: tx.voucherNo || '',
+                        date: tx.date ? {
+                            toDate: () => new Date(tx.date),
+                            seconds: Math.floor(new Date(tx.date).getTime() / 1000)
+                        } : null,
+                        category: tx.category,
+                        entityId: tx.entityId || null,
+                        entityType: tx.entityType || null,
+                        entityName: tx.entityName || null,
+                        staffBalanceType: tx.staffBalanceType || null,
+                        status: tx.status || 'posted',
+                        businessDate: tx.businessDate || '',
+                        supplierTxId: tx.supplierTxId || null,
+                        toAccountId: tx.toAccountId || '',
+                        fromAccountId: tx.fromAccountId || '',
+                        branchId: tx.branchId,
+                        branchIds: tx.branchIds,
+                        businessId: tx.businessId
+                    } as FinanceTransaction))
+                    .filter((tx: any) => {
+                        if (isFirebaseLegacy) return true;
+                        if (!businessId) return true;
+                        return !tx.businessId || tx.businessId === businessId;
+                    });
+
+                // 3. Fetch Suppliers
+                let supUrl = `${baseUrl}/api/suppliers`;
+                if (branchId && branchId !== 'all') {
+                    supUrl += `?branchId=${branchId}`;
+                }
+                const supRes = await fetch(supUrl);
+                const supData = await supRes.json();
+                const rawSuppliers = supData.success ? supData.data : [];
+                const filteredSuppliers = rawSuppliers
+                    .map((d: any) => ({
+                        id: d.id,
+                        name: d.name,
+                        type: 'supplier',
+                        balance: d.currentBalance || 0,
+                        businessId: d.businessId,
+                        branchId: d.branchId,
+                        branchIds: d.branchIds
+                    } as Entity))
+                    .filter(ent => {
+                        if (branchId && branchId !== 'all') {
+                            const belongsToBranch = 
+                                ent.branchId === branchId || 
+                                ent.branchId === 'all' ||
+                                (ent.branchIds && (ent.branchIds.includes(branchId) || ent.branchIds.includes('all')));
+                            if (!belongsToBranch) return false;
+                        }
+                        if (isFirebaseLegacy) return true;
+                        if (!businessId) return true;
+                        return !ent.businessId || ent.businessId === businessId;
+                    });
+
+                // 4. Fetch Staff/Admins
+                let staffUrl = `${baseUrl}/api/admins`;
+                if (branchId && branchId !== 'all') {
+                    staffUrl += `?branchId=${branchId}`;
+                }
+                const staffRes = await fetch(staffUrl);
+                const staffData = await staffRes.json();
+                const rawStaff = staffData.success ? staffData.data : [];
+                const filteredStaff = rawStaff
+                    .filter((data: any) => 
+                        data.isDeveloper !== true && 
+                        String(data.isDeveloper).toLowerCase() !== 'true' &&
+                        data.isdeveloper !== true &&
+                        String(data.isdeveloper).toLowerCase() !== 'true'
+                    )
+                    .filter((data: any) => {
+                        if (branchId && branchId !== 'all') {
+                            const hasAccess = 
+                                data.activeBranchId === branchId ||
+                                data.activeBranchId === 'all' ||
+                                (data.branchAccess && (data.branchAccess.includes(branchId) || data.branchAccess.includes('all')));
+                            if (!hasAccess) return false;
+                        }
+                        if (isFirebaseLegacy) return true;
+                        if (!businessId) return true;
+                        return !data.businessId || data.businessId === businessId;
+                    })
+                    .map((data: any) => ({
+                        id: data.id,
+                        name: data.displayName,
+                        type: (data.role === 'partner' ? 'partner' : 'staff'),
+                        balance: data.walletBalance || 0,
+                        loanBalance: data.loanBalance || 0,
+                        salary: data.salary,
+                        businessId: data.businessId
+                    } as Entity));
+
+                // 5. Fetch Customers (Receivable)
+                let custUrl = `${baseUrl}/api/customers`;
+                const custRes = await fetch(custUrl);
+                const custData = await custRes.json();
+                const rawCusts = custData.success ? custData.data : [];
+                const filteredCustomers = rawCusts
+                    .filter((d: any) => d.ledgerBalance > 0)
+                    .map((d: any) => ({
+                        id: d.id,
+                        name: d.displayName,
+                        type: 'customer',
+                        balance: d.ledgerBalance,
+                        businessId: d.businessId,
+                        branchId: d.branchId
+                    } as Entity))
+                    .filter((ent: any) => {
+                        if (branchId && branchId !== 'all') {
+                            if (ent.branchId !== branchId) return false;
+                        }
+                        if (isFirebaseLegacy) return true;
+                        if (!businessId) return true;
+                        return !ent.businessId || ent.businessId === businessId;
+                    });
+
+                set({
+                    accounts: filteredAccounts,
+                    transactions: filteredTransactions.slice(0, 200),
+                    entities: [...filteredSuppliers, ...filteredStaff, ...filteredCustomers],
+                    vaultSnapshots: [],
+                    loading: false
+                });
+            } catch (err: any) {
+                set({ error: err.message, loading: false });
+            }
+            return;
+        }
+
         try {
             const thirtyDaysAgoIso = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString().split('T')[0];
 

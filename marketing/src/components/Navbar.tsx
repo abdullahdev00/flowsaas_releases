@@ -25,9 +25,10 @@ export const Navbar = () => {
     });
 
     const navLinks = [
-        { name: "Solution", href: "#solution" },
-        { name: "Infrastructure", href: "#infrastructure" },
-        { name: "Book Demo", href: "#demo" },
+        { name: "Solution", href: "/#solution" },
+        { name: "Infrastructure", href: "/#infrastructure" },
+        { name: "Downloads", href: "/downloads" },
+        { name: "Book Demo", href: "/#demo" },
     ];
 
     return (

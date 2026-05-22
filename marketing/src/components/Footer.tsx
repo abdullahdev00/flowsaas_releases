@@ -24,18 +24,18 @@ export const Footer = () => {
                     <div>
                         <h4 className="text-black font-black text-[10px] uppercase tracking-[0.3em] mb-8">Ecosystem</h4>
                         <ul className="space-y-4 text-[var(--color-brand-text-muted)] font-bold text-xs uppercase tracking-widest">
-                            <li><Link href="#solution" className="hover:text-brand-accent transition-colors">Admin Hub</Link></li>
-                            <li><Link href="#solution" className="hover:text-brand-accent transition-colors">Customer App</Link></li>
-                            <li><Link href="#solution" className="hover:text-brand-accent transition-colors">Kitchen Display</Link></li>
-                            <li><Link href="#solution" className="hover:text-brand-accent transition-colors">Dispatch Sync</Link></li>
+                            <li><Link href="/#solution" className="hover:text-brand-accent transition-colors">Admin Hub</Link></li>
+                            <li><Link href="/#solution" className="hover:text-brand-accent transition-colors">Customer App</Link></li>
+                            <li><Link href="/#solution" className="hover:text-brand-accent transition-colors">Kitchen Display</Link></li>
+                            <li><Link href="/downloads" className="hover:text-brand-accent transition-colors text-brand-accent font-black">Downloads</Link></li>
                         </ul>
                     </div>
 
                     <div>
                         <h4 className="text-black font-black text-[10px] uppercase tracking-[0.3em] mb-8">Node Governance</h4>
                         <ul className="space-y-4 text-[var(--color-brand-text-muted)] font-bold text-xs uppercase tracking-widest">
-                            <li><Link href="#about" className="hover:text-brand-accent transition-colors">About Registry</Link></li>
-                            <li><Link href="#pricing" className="hover:text-brand-accent transition-colors">Pricing Protocol</Link></li>
+                            <li><Link href="/#about" className="hover:text-brand-accent transition-colors">About Registry</Link></li>
+                            <li><Link href="/#pricing" className="hover:text-brand-accent transition-colors">Pricing Protocol</Link></li>
                             <li><Link href="#" className="hover:text-brand-accent transition-colors">Privacy Shield</Link></li>
                             <li><Link href="#" className="hover:text-brand-accent transition-colors">Terms of Ops</Link></li>
                         </ul>

@@ -104,9 +104,11 @@ const DEFAULT_FEATURES: Features = {
 };
 
 import { useAuth } from './AuthContext';
+import { useLocalServerStore } from '../store/useLocalServerStore';
 
 export function ConfigProvider({ children }: { children: React.ReactNode }) {
     const { activeBranchId, businessId } = useAuth();
+    const { isMongoLocalEnabled, mongoIp } = useLocalServerStore();
     const [features, setFeatures] = useState<Features>(DEFAULT_FEATURES);
     const [branding, setBranding] = useState({
         primaryColor: '#D4AF37',
@@ -126,6 +128,8 @@ export function ConfigProvider({ children }: { children: React.ReactNode }) {
     const [loading, setLoading] = useState(true);
 
     useEffect(() => {
+        if (isMongoLocalEnabled) return; // Skip Firestore listeners in local MongoDB mode
+
         let unsubConfig: (() => void) | null = null;
         let unsubSettings: (() => void) | null = null;
         let unsubBranch: (() => void) | null = null;
@@ -310,7 +314,104 @@ export function ConfigProvider({ children }: { children: React.ReactNode }) {
             if (unsubSecurity) unsubSecurity();
             if (unsubBranch) unsubBranch();
         };
-    }, [activeBranchId, businessId]);
+    }, [activeBranchId, businessId, isMongoLocalEnabled]);
+
+    // Local MongoDB Settings Polling Effect
+    useEffect(() => {
+        if (!isMongoLocalEnabled || !mongoIp) return;
+
+        let active = true;
+        const targetIp = (mongoIp === 'localhost' || mongoIp === '127.0.0.1') ? '127.0.0.1' : mongoIp;
+        const baseUrl = `http://${targetIp}:3001`;
+
+        const fetchLocalConfigs = async () => {
+            try {
+                // Fetch all configurations in parallel from local server
+                const [ccRes, rsRes, rcRes, scRes, bRes] = await Promise.all([
+                    fetch(`${baseUrl}/api/client_configs`),
+                    fetch(`${baseUrl}/api/restaurant_settings`),
+                    fetch(`${baseUrl}/api/receipt_settings`),
+                    fetch(`${baseUrl}/api/security_configs`),
+                    fetch(`${baseUrl}/api/branches`)
+                ]);
+
+                if (!active) return;
+
+                const [ccData, rsData, rcData, scData, bData] = await Promise.all([
+                    ccRes.ok ? ccRes.json() : { data: [] },
+                    rsRes.ok ? rsRes.json() : { data: [] },
+                    rcRes.ok ? rcRes.json() : { data: [] },
+                    scRes.ok ? scRes.json() : { data: [] },
+                    bRes.ok ? bRes.json() : { data: [] }
+                ]);
+
+                if (!active) return;
+
+                // 1. Process Client Config
+                const configs = ccData.data || [];
+                const clientConfig = businessId 
+                    ? configs.find((c: any) => c.businessId === businessId) || configs[0]
+                    : configs[0];
+                if (clientConfig) {
+                    if (clientConfig.features) setFeatures({ ...DEFAULT_FEATURES, ...clientConfig.features });
+                    if (clientConfig.branding) setBranding(prev => ({ ...prev, ...clientConfig.branding }));
+                }
+
+                // 2. Process Restaurant Settings and Merge Branch Overrides
+                const allSettings = rsData.data || [];
+                const globalSettings = businessId
+                    ? allSettings.find((s: any) => s.businessId === businessId) || allSettings[0]
+                    : allSettings[0];
+
+                if (globalSettings) {
+                    const branches = bData.data || [];
+                    const branchData = (activeBranchId && activeBranchId !== 'all')
+                        ? branches.find((b: any) => b.id === activeBranchId)
+                        : null;
+
+                    if (branchData) {
+                        setSettings({
+                            ...globalSettings,
+                            ...branchData,
+                            businessDate: branchData.businessDate || globalSettings.businessDate
+                        });
+                    } else {
+                        setSettings(globalSettings);
+                    }
+                }
+
+                // 3. Process Receipt Settings
+                const allReceiptSettings = rcData.data || [];
+                const localReceipt = businessId
+                    ? allReceiptSettings.find((r: any) => r.businessId === businessId) || allReceiptSettings[0]
+                    : allReceiptSettings[0];
+                if (localReceipt) {
+                    setReceiptSettings(localReceipt);
+                }
+
+                // 4. Process Security Config
+                const allSecurityConfigs = scData.data || [];
+                const localSecurity = businessId
+                    ? allSecurityConfigs.find((s: any) => s.businessId === businessId) || allSecurityConfigs[0]
+                    : allSecurityConfigs[0];
+                if (localSecurity) {
+                    setSecurityConfig(localSecurity);
+                }
+
+                setLoading(false);
+            } catch (err) {
+                console.warn('[ConfigContext] Failed to fetch config from local MongoDB:', err);
+            }
+        };
+
+        fetchLocalConfigs();
+        const intervalId = setInterval(fetchLocalConfigs, 1500); // Poll every 1.5 seconds
+
+        return () => {
+            active = false;
+            clearInterval(intervalId);
+        };
+    }, [isMongoLocalEnabled, mongoIp, activeBranchId, businessId]);
 
     return (
         <ConfigContext.Provider value={{ features, branding, settings, receiptSettings, securityConfig, loading }}>

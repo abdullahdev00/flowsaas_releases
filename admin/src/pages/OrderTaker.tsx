@@ -134,6 +134,39 @@ export default function OrderTaker() {
 
     const [isPartial, setIsPartial] = useState(false);
     const [partialAmounts, setPartialAmounts] = useState({ cash: 0, card: 0, ledger: 0 });
+    const [localBusinessDate, setLocalBusinessDate] = useState<string | null>(null);
+
+    // Fetch Local Branch Business Date from MongoDB local server
+    useEffect(() => {
+        if (!isMongoLocalEnabled || !mongoIp || !activeBranchId || activeBranchId === 'all') {
+            setLocalBusinessDate(null);
+            return;
+        }
+
+        let active = true;
+        const fetchBranchSettings = async () => {
+            try {
+                const targetIp = (mongoIp === 'localhost' || mongoIp === '127.0.0.1') ? '127.0.0.1' : mongoIp;
+                const response = await fetch(`http://${targetIp}:3001/api/branches`);
+                const data = await response.json();
+                if (data.success && active) {
+                    const currentBranch = data.data.find((b: any) => b.id === activeBranchId);
+                    if (currentBranch && currentBranch.businessDate) {
+                        setLocalBusinessDate(currentBranch.businessDate);
+                    }
+                }
+            } catch (err) {
+                console.error('Failed to fetch local branch settings:', err);
+            }
+        };
+
+        fetchBranchSettings();
+        const intervalId = setInterval(fetchBranchSettings, 1500);
+        return () => {
+            active = false;
+            clearInterval(intervalId);
+        };
+    }, [activeBranchId, isMongoLocalEnabled, mongoIp]);
 
     // Reset payment method if permission is revoked
     useEffect(() => {
@@ -373,37 +406,95 @@ export default function OrderTaker() {
     // SYNC FINANCE ACCOUNTS
     useEffect(() => {
         if (!user) return;
-        const q = query(
-            collection(db, 'finance_accounts')
-        );
-        const unsub = onSnapshot(q, (snap) => {
-            const accs = snap.docs.map(d => ({ id: d.id, ...d.data() } as FinanceAccount));
-            const filtered = accs.filter(acc => {
-                const isOnlineAcc = acc.type === 'bank' || (acc.type === 'cash' && (
-                    acc.name.toLowerCase().includes('online') ||
-                    acc.name.toLowerCase().includes('jazz') ||
-                    acc.name.toLowerCase().includes('paisa') ||
-                    acc.name.toLowerCase().includes('bank') ||
-                    acc.name.toLowerCase().includes('card')
-                ));
 
-                // Superadmins bypass all filters and see all accounts
-                if (role === 'superadmin') {
-                    return true;
+        let active = true;
+
+        if (isMongoLocalEnabled && mongoIp) {
+            const fetchLocalAccounts = async () => {
+                try {
+                    const targetIp = (mongoIp === 'localhost' || mongoIp === '127.0.0.1') ? '127.0.0.1' : mongoIp;
+                    const response = await fetch(`http://${targetIp}:3001/api/finance_accounts`);
+                    const data = await response.json();
+                    if (data.success && active) {
+                        const rawAccounts = data.data || [];
+                        const mappedAccounts = rawAccounts.map((acc: any) => ({
+                            id: acc.id || acc._id,
+                            name: acc.name,
+                            type: acc.type,
+                            category: acc.category,
+                            balance: acc.balance || 0,
+                            status: acc.status || 'active',
+                            branchId: acc.branchId,
+                            businessId: acc.businessId
+                        } as FinanceAccount));
+
+                        const filtered = mappedAccounts.filter((acc: FinanceAccount) => {
+                            // 1. Branch Filter (strictly match selected branch)
+                            const matchesBranch = !activeBranchId || activeBranchId === 'all' || acc.branchId === activeBranchId || (acc.branchIds && acc.branchIds.includes(activeBranchId));
+                            if (!matchesBranch) return false;
+
+                            // 2. Role / Access Filter
+                            const isOnlineAcc = acc.type === 'bank' || (acc.type === 'cash' && (
+                                acc.name.toLowerCase().includes('online') ||
+                                acc.name.toLowerCase().includes('jazz') ||
+                                acc.name.toLowerCase().includes('paisa') ||
+                                acc.name.toLowerCase().includes('bank') ||
+                                acc.name.toLowerCase().includes('card')
+                            ));
+
+                            if (role === 'superadmin') return true;
+                            if (role === 'admin') return isOnlineAcc;
+                            return financeAccountAccess && financeAccountAccess.includes(acc.id);
+                        });
+
+                        setFinanceAccounts(filtered);
+                    }
+                } catch (err) {
+                    console.error('Local accounts fetch failed:', err);
                 }
+            };
 
-                // Admins see all online-compatible accounts
-                if (role === 'admin') {
-                    return isOnlineAcc;
-                }
+            fetchLocalAccounts();
+            
+            // Set up a 1.5-second polling for local mode
+            const intervalId = setInterval(fetchLocalAccounts, 1500);
+            return () => {
+                active = false;
+                clearInterval(intervalId);
+            };
+        } else {
+            const q = query(
+                collection(db, 'finance_accounts')
+            );
+            const unsub = onSnapshot(q, (snap) => {
+                if (!active) return;
+                const accs = snap.docs.map(d => ({ id: d.id, ...d.data() } as FinanceAccount));
+                const filtered = accs.filter(acc => {
+                    // 1. Branch Filter (strictly match selected branch)
+                    const matchesBranch = !activeBranchId || activeBranchId === 'all' || acc.branchId === activeBranchId || (acc.branchIds && acc.branchIds.includes(activeBranchId));
+                    if (!matchesBranch) return false;
 
-                // Others see ONLY the accounts they have been explicitly granted access to
-                return financeAccountAccess && financeAccountAccess.includes(acc.id);
+                    // 2. Role / Access Filter
+                    const isOnlineAcc = acc.type === 'bank' || (acc.type === 'cash' && (
+                        acc.name.toLowerCase().includes('online') ||
+                        acc.name.toLowerCase().includes('jazz') ||
+                        acc.name.toLowerCase().includes('paisa') ||
+                        acc.name.toLowerCase().includes('bank') ||
+                        acc.name.toLowerCase().includes('card')
+                    ));
+
+                    if (role === 'superadmin') return true;
+                    if (role === 'admin') return isOnlineAcc;
+                    return financeAccountAccess && financeAccountAccess.includes(acc.id);
+                });
+                setFinanceAccounts(filtered);
             });
-            setFinanceAccounts(filtered);
-        });
-        return () => unsub();
-    }, [user, db, role, financeAccountAccess]);
+            return () => {
+                active = false;
+                unsub();
+            };
+        }
+    }, [user, db, role, financeAccountAccess, isMongoLocalEnabled, mongoIp, activeBranchId]);
 
     // Auto-select first/default account if none selected
     useEffect(() => {
@@ -2078,7 +2169,7 @@ export default function OrderTaker() {
                 isProvisional: String(confirmedNumber).includes('-'),
                 offlineRef: String(confirmedNumber).includes('-') ? confirmedNumber : null,
                 branchId: activeBranchId,
-                businessDate: globalSettings?.businessDate || new Date().toISOString().split('T')[0],
+                businessDate: localBusinessDate || globalSettings?.businessDate || new Date().toISOString().split('T')[0],
                 isPrinted: !!printSettings.receipt[orderType as keyof typeof printSettings.receipt],
                 isKotPrinted: !!printSettings.kot[orderType as keyof typeof printSettings.kot],
                 deliveryPartnerId: selectedPartner?.id || null,
@@ -2252,6 +2343,102 @@ export default function OrderTaker() {
                             }
                         };
                         runInventoryProcess(); // Execute without await
+
+                        // --- NEW: Process Finance/Voucher locally (Background/Non-blocking) ---
+                        const cardAmount = isPartial ? partialAmounts.card : (paymentMethod === 'card' && isPaid ? baseOrderData.total : 0);
+                        const paymentChanged = originalOrder
+                            ? (originalOrder.paymentMethod !== baseOrderData.paymentMethod ||
+                               originalOrder.paymentStatus !== baseOrderData.paymentStatus ||
+                               originalOrder.total !== baseOrderData.total ||
+                               JSON.stringify(originalOrder.paymentSplits) !== JSON.stringify(baseOrderData.paymentSplits))
+                            : true;
+                        const isTerminalNow = (tempStatus || baseOrderData.status || localOrderData.status) === 'cancelled' || (tempStatus || baseOrderData.status || localOrderData.status) === 'void';
+
+                        if ((!editingOrderId || paymentChanged) && cardAmount > 0 && onlineAccountId && !isTerminalNow) {
+                            const runFinanceProcess = async () => {
+                                try {
+                                    const selectedAcc = financeAccounts.find(a => a.id === onlineAccountId);
+                                    
+                                    // Calculate target business date (prioritize active business date from config)
+                                    const targetBusinessDate = localBusinessDate || globalSettings?.businessDate || (currentResetTimestamp
+                                        ? (typeof (currentResetTimestamp as any).toDate === 'function'
+                                            ? (currentResetTimestamp as any).toDate().toISOString().split('T')[0]
+                                            : new Date(currentResetTimestamp as any).toISOString().split('T')[0])
+                                        : new Date().toISOString().split('T')[0]);
+
+                                    const localTxId = `ftx_op_${Date.now()}`;
+                                    const txPayload = {
+                                        id: localTxId,
+                                        type: 'income',
+                                        voucherNo: `OP-${confirmedNumber}`,
+                                        category: 'Order Payment (Online)',
+                                        amount: cardAmount,
+                                        toAccountId: onlineAccountId,
+                                        accountName: selectedAcc?.name || 'Unknown',
+                                        date: new Date().toISOString(),
+                                        businessDate: targetBusinessDate,
+                                        description: `Online payment for Order #${confirmedNumber}`,
+                                        reference: `ORDER-${confirmedNumber} | ${finalId}`,
+                                        relatedOrderId: finalId,
+                                        orderNumber: confirmedNumber,
+                                        customerName: finalFullName,
+                                        status: requireOnlineVerification ? 'pending_verification' : 'posted',
+                                        createdBy: name || 'POS System',
+                                        source: 'pos',
+                                        branchId: activeBranchId || 'all',
+                                        branchIds: activeBranchId ? [activeBranchId] : ['all']
+                                    };
+
+                                    // Save transaction locally to MongoDB
+                                    await fetch(`http://${savedViaIp}:3001/api/finance_transactions`, {
+                                        method: 'POST',
+                                        headers: { 'Content-Type': 'application/json' },
+                                        body: JSON.stringify(txPayload)
+                                    });
+
+                                    if (requireOnlineVerification) {
+                                        addNotification({
+                                            title: 'Finance Notification',
+                                            message: `Online payment of Rs. ${cardAmount} sent to Finance for verification.`,
+                                            type: 'info'
+                                        });
+                                    } else {
+                                        // Update account balance locally in MongoDB
+                                        try {
+                                            const accRes = await fetch(`http://${savedViaIp}:3001/api/finance_accounts`);
+                                            const accData = await accRes.json();
+                                            if (accData.success) {
+                                                const currentAcc = accData.data.find((a: any) => (a.id || a._id) === onlineAccountId);
+                                                if (currentAcc) {
+                                                    const updatedBalance = (currentAcc.balance || 0) + cardAmount;
+                                                    await fetch(`http://${savedViaIp}:3001/api/finance_accounts`, {
+                                                        method: 'POST',
+                                                        headers: { 'Content-Type': 'application/json' },
+                                                        body: JSON.stringify({
+                                                            ...currentAcc,
+                                                            id: onlineAccountId,
+                                                            balance: updatedBalance,
+                                                            updatedAt: new Date().toISOString()
+                                                        })
+                                                    });
+                                                }
+                                            }
+                                        } catch (accErr) {
+                                            console.error('Failed to update local finance account balance:', accErr);
+                                        }
+
+                                        addNotification({
+                                            title: 'Payment Verified',
+                                            message: `Online payment of Rs. ${cardAmount} recorded and ledger updated.`,
+                                            type: 'success'
+                                        });
+                                    }
+                                } catch (financeErr) {
+                                    console.error('[Finance] Local Transaction Process Failed:', financeErr);
+                                }
+                            };
+                            runFinanceProcess(); // Execute without await
+                        }
                     }
                     // UI Reset & Clean-up
                     setCart([]); setOrderSuccess(true); setTimeout(() => setOrderSuccess(false), 2000);
@@ -2578,7 +2765,7 @@ export default function OrderTaker() {
                                                     fromAccountId: tData.toAccountId,
                                                     accountName: tData.accountName,
                                                     date: serverTimestamp(),
-                                                    businessDate: new Date().toISOString().split('T')[0],
+                                                    businessDate: localBusinessDate || globalSettings?.businessDate || new Date().toISOString().split('T')[0],
                                                     description: `[Order Incomplete - Voucher Wasted] Auto-reversal for Order #${originalOrder?.orderNumber} (${nextStatus.toUpperCase()})`,
                                                     reference: `REV-ORDER-${originalOrder?.orderNumber}`,
                                                     relatedOrderId: originalOrder?.id,
@@ -2677,7 +2864,7 @@ export default function OrderTaker() {
                                                 fromAccountId: tData.toAccountId,
                                                 accountName: tData.accountName,
                                                 date: serverTimestamp(),
-                                                businessDate: new Date().toISOString().split('T')[0],
+                                                businessDate: localBusinessDate || globalSettings?.businessDate || new Date().toISOString().split('T')[0],
                                                 description: `[Order Incomplete - Voucher Wasted] Auto-reversal for Order #${originalOrder?.orderNumber} (Modified)`,
                                                 reference: `REV-ORDER-${originalOrder?.orderNumber}`,
                                                 relatedOrderId: originalOrder?.id,
@@ -2712,10 +2899,12 @@ export default function OrderTaker() {
                         const voucherRef = doc(collection(db, 'finance_transactions'));
                         const selectedAcc = financeAccounts.find(a => a.id === onlineAccountId);
 
-                        // Calculate target business date from counter reset timestamp
-                        const targetBusinessDate = currentResetTimestamp
-                            ? currentResetTimestamp.toDate().toISOString().split('T')[0]
-                            : new Date().toISOString().split('T')[0];
+                        // Calculate target business date (prioritize active business date from config)
+                        const targetBusinessDate = localBusinessDate || globalSettings?.businessDate || (currentResetTimestamp
+                            ? (typeof (currentResetTimestamp as any).toDate === 'function'
+                                ? (currentResetTimestamp as any).toDate().toISOString().split('T')[0]
+                                : new Date(currentResetTimestamp as any).toISOString().split('T')[0])
+                            : new Date().toISOString().split('T')[0]);
 
                         await setDoc(voucherRef, {
                             id: voucherRef.id,
