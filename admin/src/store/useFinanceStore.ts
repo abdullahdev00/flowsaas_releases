@@ -138,7 +138,7 @@ export const useFinanceStore = create<FinanceState>((set, get) => ({
                             branchId: d.branchId,
                             branchIds: d.branchIds
                         } as Entity))
-                        .filter(ent => {
+                        .filter((ent: Entity) => {
                             if (branchId && branchId !== 'all') {
                                 const belongsToBranch = 
                                     ent.branchId === branchId || 
@@ -478,7 +478,7 @@ export const useFinanceStore = create<FinanceState>((set, get) => ({
                         branchId: d.branchId,
                         branchIds: d.branchIds
                     } as Entity))
-                    .filter(ent => {
+                    .filter((ent: Entity) => {
                         if (branchId && branchId !== 'all') {
                             const belongsToBranch = 
                                 ent.branchId === branchId || 

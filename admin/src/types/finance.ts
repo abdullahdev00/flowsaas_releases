@@ -6,8 +6,9 @@ export interface FinanceAccount {
     type: 'cash' | 'bank' | 'vault' | 'ledger';
     category: 'asset' | 'liability' | 'equity' | 'income' | 'expense';
     balance: number;
-    updatedAt: any;
+    updatedAt?: any;
     branchId?: string | null;
+    branchIds?: string[];
     businessId?: string;
 }
 
