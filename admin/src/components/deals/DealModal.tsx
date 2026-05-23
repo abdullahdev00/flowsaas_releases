@@ -345,13 +345,25 @@ export default function DealModal({ onClose, editingDeal }: DealModalProps) {
                             }
                         });
                         success = true;
+
+                        // Force immediate sync
+                        useMenuStore.getState().sync('deals-page', activeBranchId, businessId, isFirebaseLegacy, true);
                     }
-                } catch (e) {
-                    console.warn("Mongo Mode failed, falling back to Firebase:", e);
+                } catch (e: any) {
+                    console.error("⚠️ Failed to save to local MongoDB:", e);
+                    alert(`Failed to save deal locally: ${e.message || 'Local server offline'}`);
+                    setLoading(false);
+                    return;
+                }
+
+                if (!success) {
+                    alert("Local server returned failure.");
+                    setLoading(false);
+                    return;
                 }
             }
 
-            if (!success) {
+            if (!isMongoLocalEnabled) {
                 if (editingDeal) {
                     await updateDoc(doc(db, 'deals', editingDeal.id), dealData);
                 } else {

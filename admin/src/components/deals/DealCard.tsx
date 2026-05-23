@@ -6,7 +6,7 @@ interface DealCardProps {
     onToggle: (id: string, isActive: boolean) => void;
 }
 
-import { Gift, Trash2, Edit2 } from 'lucide-react';
+import { Gift, Trash2, Edit2, Server } from 'lucide-react';
 
 export default function DealCard({ deal, onDelete, onEdit, onToggle }: DealCardProps) {
     const { title, price, originalPrice, description, imageUrl, isActive, items } = deal;
@@ -74,17 +74,29 @@ export default function DealCard({ deal, onDelete, onEdit, onToggle }: DealCardP
 
                 {/* Card Actions */}
                 <div className="flex items-center gap-3 pt-4 border-t border-border-subtle mt-auto">
-                    <label className="inline-flex items-center cursor-pointer">
-                        <input
-                            className="sr-only peer"
-                            type="checkbox"
-                            checked={isActive}
-                            onChange={() => onToggle(deal.id, isActive)}
-                        />
-                        <div className="relative w-9 h-5 bg-gray-300 dark:bg-gray-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:start-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-green-600"></div>
-                        <span className="ms-2 text-[10px] font-bold text-text-muted uppercase tracking-wider">{isActive ? 'Active' : 'Hidden'}</span>
-                    </label>
-                    <div className="flex-1"></div>
+                    <div className="flex items-center gap-2">
+                        <label className="inline-flex items-center cursor-pointer">
+                            <input
+                                className="sr-only peer"
+                                type="checkbox"
+                                checked={isActive}
+                                onChange={() => onToggle(deal.id, isActive)}
+                            />
+                            <div className="relative w-9 h-5 bg-gray-300 dark:bg-gray-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:start-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-green-600"></div>
+                            <span className="ms-2 text-[10px] font-bold text-text-muted uppercase tracking-wider">{isActive ? 'Active' : 'Hidden'}</span>
+                        </label>
+                        {(() => {
+                            const isSynced = (deal as any).isSynced !== false && (deal as any).sync !== false && (deal as any).synced !== false;
+                            return (
+                                <span
+                                    title={isSynced ? 'Synced' : 'Sync Pending'}
+                                    className={`shrink-0 ${isSynced ? 'text-green-500' : 'text-red-500 animate-pulse'}`}
+                                >
+                                    <Server size={12} />
+                                </span>
+                            );
+                        })()}
+                    </div>
                     <button
                         onClick={() => onEdit(deal)}
                         className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-border-subtle bg-surface-lighter hover:bg-surface-light hover:border-primary/50 text-xs font-bold text-text-muted hover:text-text-main transition-all cursor-pointer"

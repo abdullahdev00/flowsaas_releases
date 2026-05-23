@@ -169,13 +169,25 @@ export default function Deals() {
                             }));
                         }
                         success = true;
+
+                        // Force immediate sync
+                        syncMenu('deals-page', activeBranchId, businessId, isFirebaseLegacy, true);
                     }
-                } catch (e) {
-                    console.warn("Mongo Mode failed, falling back to Firebase:", e);
+                } catch (e: any) {
+                    console.error("Local deal action failed:", e);
+                    alert(`Failed to perform local action: ${e.message || 'Local server offline'}`);
+                    setConfirmModal(prev => ({ ...prev, isOpen: false }));
+                    return;
+                }
+
+                if (!success) {
+                    alert("Local server returned failure.");
+                    setConfirmModal(prev => ({ ...prev, isOpen: false }));
+                    return;
                 }
             }
 
-            if (!success) {
+            if (!isMongoLocalEnabled) {
                 if (confirmModal.type === 'delete') {
                     await deleteDoc(doc(db, 'deals', dealId));
                 } else {

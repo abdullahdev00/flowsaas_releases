@@ -15,7 +15,7 @@ import {
 } from 'firebase/firestore';
 import { useSearch } from '../context/SearchContext';
 import ConfirmationModal from '../components/ui/ConfirmationModal';
-import { Plus, Ticket, RotateCcw, Edit2, Trash2, CheckCircle2, PauseCircle, X, Zap, Globe, Store } from 'lucide-react';
+import { Plus, Ticket, RotateCcw, Edit2, Trash2, CheckCircle2, PauseCircle, X, Zap, Globe, Store, Server } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useMenuStore } from '../store/useMenuStore';
 import { useLocalServerStore } from '../store/useLocalServerStore';
@@ -429,19 +429,32 @@ function CouponCard({ coupon, onDelete, onEdit, onToggle, onRestart }: { coupon:
             </div>
 
             <div className="pt-3 border-t border-border-subtle flex items-center justify-between z-10">
-                <div className="flex items-center gap-2 group/toggle">
-                    <label className="relative inline-flex items-center cursor-pointer">
-                        <input
-                            type="checkbox"
-                            className="sr-only peer"
-                            checked={coupon.isActive}
-                            onChange={() => onToggle(coupon.id, coupon.isActive)}
-                        />
-                        <div className="w-8 h-4.5 bg-surface-lighter rounded-full peer peer-checked:bg-primary/20 transition-all border border-border-subtle peer-checked:border-primary/30 after:content-[''] after:absolute after:top-[3px] after:left-[3px] after:size-2.5 after:bg-gray-400 dark:after:bg-gray-600 after:rounded-full after:transition-all peer-checked:after:translate-x-3.5 peer-checked:after:bg-primary"></div>
-                    </label>
-                    <span className={`text-[8px] font-black uppercase tracking-widest ${coupon.isActive ? 'text-primary' : 'text-text-muted italic'}`}>
-                        {coupon.isActive ? 'Live' : 'Paused'}
-                    </span>
+                <div className="flex items-center gap-2.5">
+                    <div className="flex items-center gap-2 group/toggle">
+                        <label className="relative inline-flex items-center cursor-pointer">
+                            <input
+                                type="checkbox"
+                                className="sr-only peer"
+                                checked={coupon.isActive}
+                                onChange={() => onToggle(coupon.id, coupon.isActive)}
+                            />
+                            <div className="w-8 h-4.5 bg-surface-lighter rounded-full peer peer-checked:bg-primary/20 transition-all border border-border-subtle peer-checked:border-primary/30 after:content-[''] after:absolute after:top-[3px] after:left-[3px] after:size-2.5 after:bg-gray-400 dark:after:bg-gray-600 after:rounded-full after:transition-all peer-checked:after:translate-x-3.5 peer-checked:after:bg-primary"></div>
+                        </label>
+                        <span className={`text-[8px] font-black uppercase tracking-widest ${coupon.isActive ? 'text-primary' : 'text-text-muted italic'}`}>
+                            {coupon.isActive ? 'Live' : 'Paused'}
+                        </span>
+                    </div>
+                    {(() => {
+                        const isSynced = (coupon as any).isSynced !== false && (coupon as any).sync !== false && (coupon as any).synced !== false;
+                        return (
+                            <span
+                                title={isSynced ? 'Synced' : 'Sync Pending'}
+                                className={`shrink-0 ${isSynced ? 'text-green-500' : 'text-red-500 animate-pulse'}`}
+                            >
+                                <Server size={12} />
+                            </span>
+                        );
+                    })()}
                 </div>
                 <div className="flex items-center gap-1.5 px-2.5 py-1 bg-primary/5 rounded-full border border-primary/20 shadow-sm">
                     <CheckCircle2 size={10} className="text-primary" />
