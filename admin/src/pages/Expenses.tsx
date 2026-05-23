@@ -14,7 +14,7 @@ import {
 import { useSearch } from '../context/SearchContext';
 import { useAuth } from '../context/AuthContext';
 import ConfirmationModal from '../components/ui/ConfirmationModal';
-import { Clock, Filter, PlusCircle, Wallet, Package, TrendingDown, Edit2, Trash2, X, Users, Building2 } from 'lucide-react';
+import { Clock, Filter, PlusCircle, Wallet, Package, TrendingDown, Edit2, Trash2, X, Users, Building2, Server } from 'lucide-react';
 import { useMenuStore } from '../store/useMenuStore';
 import { useLocalServerStore } from '../store/useLocalServerStore';
 import axios from 'axios';
@@ -123,72 +123,71 @@ export default function Expenses() {
         branchId: (currentActiveBranchId === 'all' || !currentActiveBranchId) ? '' : currentActiveBranchId
     });
 
+    const fetchLocalData = async () => {
+        if (!isMongoLocalEnabled) return;
+        try {
+            const params = new URLSearchParams();
+            if (currentActiveBranchId && currentActiveBranchId !== 'all') {
+                params.append('branchId', currentActiveBranchId);
+            }
+
+            // Fetch Expenses
+            const expRes = await axios.get(`${localServerUrl}/api/expenses`, { params });
+            if (expRes.status === 200 && expRes.data.success) {
+                const data = expRes.data.data.map((exp: any) => ({
+                    ...exp,
+                    id: exp.id || exp._id
+                }));
+                setExpenses(data);
+                localStorage.setItem('expenses_cache', JSON.stringify(data));
+            }
+
+            // Fetch Inventory
+            const invRes = await axios.get(`${localServerUrl}/api/inventory`, { params });
+            if (invRes.status === 200 && invRes.data.success && Array.isArray(invRes.data.data)) {
+                setInventoryItems(invRes.data.data.map((item: any) => ({
+                    ...item,
+                    id: item.id || item._id
+                })));
+            }
+
+            // Fetch Suppliers
+            const supRes = await axios.get(`${localServerUrl}/api/suppliers`, { params });
+            if (supRes.status === 200 && supRes.data.success && Array.isArray(supRes.data.data)) {
+                setSuppliers(supRes.data.data.map((sup: any) => ({
+                    ...sup,
+                    id: sup.id || sup._id
+                })));
+            }
+
+            // Fetch Staff (Admins)
+            const staffRes = await axios.get(`${localServerUrl}/api/admins`, { params });
+            if (staffRes.status === 200 && staffRes.data.success && Array.isArray(staffRes.data.data)) {
+                const allAdmins = staffRes.data.data;
+                const filteredStaff = allAdmins.filter((data: any) => 
+                    (data.displayName || data.name) && 
+                    data.isDeveloper !== true && 
+                    String(data.isDeveloper).toLowerCase() !== 'true' &&
+                    data.isdeveloper !== true &&
+                    String(data.isdeveloper).toLowerCase() !== 'true'
+                ).map((data: any) => ({
+                    id: data.id || data._id,
+                    displayName: data.displayName || data.name,
+                    salary: data.salary,
+                    role: data.role,
+                    branchAccess: data.branchAccess
+                })) as Staff[];
+                setStaffList(filteredStaff);
+            }
+        } catch (err) {
+            console.error("Local fetch error:", err);
+        } finally {
+            setLoading(false);
+        }
+    };
+
     useEffect(() => {
         if (isMongoLocalEnabled) {
-            const fetchLocalData = async () => {
-                try {
-                    setLoading(true);
-                    
-                    const params = new URLSearchParams();
-                    if (currentActiveBranchId && currentActiveBranchId !== 'all') {
-                        params.append('branchId', currentActiveBranchId);
-                    }
-
-                    // Fetch Expenses
-                    const expRes = await axios.get(`${localServerUrl}/api/expenses`, { params });
-                    if (expRes.status === 200 && expRes.data.success) {
-                        const data = expRes.data.data.map((exp: any) => ({
-                            ...exp,
-                            id: exp.id || exp._id
-                        }));
-                        setExpenses(data);
-                        localStorage.setItem('expenses_cache', JSON.stringify(data));
-                    }
-
-                    // Fetch Inventory
-                    const invRes = await axios.get(`${localServerUrl}/api/inventory`, { params });
-                    if (invRes.status === 200 && invRes.data.success && Array.isArray(invRes.data.data)) {
-                        setInventoryItems(invRes.data.data.map((item: any) => ({
-                            ...item,
-                            id: item.id || item._id
-                        })));
-                    }
-
-                    // Fetch Suppliers
-                    const supRes = await axios.get(`${localServerUrl}/api/suppliers`, { params });
-                    if (supRes.status === 200 && supRes.data.success && Array.isArray(supRes.data.data)) {
-                        setSuppliers(supRes.data.data.map((sup: any) => ({
-                            ...sup,
-                            id: sup.id || sup._id
-                        })));
-                    }
-
-                    // Fetch Staff (Admins)
-                    const staffRes = await axios.get(`${localServerUrl}/api/admins`, { params });
-                    if (staffRes.status === 200 && staffRes.data.success && Array.isArray(staffRes.data.data)) {
-                        const allAdmins = staffRes.data.data;
-                        const filteredStaff = allAdmins.filter((data: any) => 
-                            (data.displayName || data.name) && 
-                            data.isDeveloper !== true && 
-                            String(data.isDeveloper).toLowerCase() !== 'true' &&
-                            data.isdeveloper !== true &&
-                            String(data.isdeveloper).toLowerCase() !== 'true'
-                        ).map((data: any) => ({
-                            id: data.id || data._id,
-                            displayName: data.displayName || data.name,
-                            salary: data.salary,
-                            role: data.role,
-                            branchAccess: data.branchAccess
-                        })) as Staff[];
-                        setStaffList(filteredStaff);
-                    }
-                } catch (err) {
-                    console.error("Local fetch error:", err);
-                } finally {
-                    setLoading(false);
-                }
-            };
-
             fetchLocalData();
             const interval = setInterval(fetchLocalData, 10000); // Polling for updates
             return () => clearInterval(interval);
@@ -419,6 +418,7 @@ export default function Expenses() {
                     })));
                 }
 
+                await fetchLocalData();
                 resetForm();
             } catch (err) {
                 console.error("Local save error:", err);
@@ -536,6 +536,7 @@ export default function Expenses() {
             try {
                 const res = await axios.delete(`${localServerUrl}/api/expenses/${deletedId}`);
                 if (res.status !== 200 && res.status !== 204) throw new Error('Failed to delete from local server');
+                await fetchLocalData();
             } catch (err) {
                 console.error("Local delete error:", err);
                 alert("Failed to delete from local server. Rolling back...");
@@ -731,7 +732,17 @@ export default function Expenses() {
                                                     {exp.linkedInventoryId ? <Package className="size-5" /> : exp.linkedStaffId ? <Users className="size-5" /> : <TrendingDown className="size-5" />}
                                                 </div>
                                                 <div className="flex flex-col">
-                                                    <span className="font-black text-text-main text-sm uppercase tracking-tight group-hover:text-primary transition-colors">{exp.title}</span>
+                                                    <span className="font-black text-text-main text-sm uppercase tracking-tight group-hover:text-primary transition-colors flex items-center gap-1.5">
+                                                        <span>{exp.title}</span>
+                                                        {isMongoLocalEnabled && (
+                                                            <span
+                                                                title={((exp as any).isSynced !== false && (exp as any).sync !== false && (exp as any).synced !== false) ? 'Synced to Cloud' : 'Sync Pending'}
+                                                                className={`shrink-0 ${((exp as any).isSynced !== false && (exp as any).sync !== false && (exp as any).synced !== false) ? 'text-green-500' : 'text-red-500 animate-pulse'}`}
+                                                            >
+                                                                <Server size={12} />
+                                                            </span>
+                                                        )}
+                                                    </span>
                                                     <span className="text-[10px] text-text-muted font-medium truncate max-w-[200px]">{exp.description || 'No description'}</span>
                                                 </div>
                                             </div>
@@ -819,7 +830,17 @@ export default function Expenses() {
                                             {exp.linkedInventoryId ? <Package className="size-5" /> : exp.linkedStaffId ? <Users className="size-5" /> : <TrendingDown className="size-5" />}
                                         </div>
                                         <div className="flex flex-col min-w-0">
-                                            <span className="font-black text-text-main text-sm uppercase tracking-tight truncate">{exp.title}</span>
+                                            <span className="font-black text-text-main text-sm uppercase tracking-tight truncate flex items-center gap-1.5">
+                                                <span>{exp.title}</span>
+                                                {isMongoLocalEnabled && (
+                                                    <span
+                                                        title={((exp as any).isSynced !== false && (exp as any).sync !== false && (exp as any).synced !== false) ? 'Synced to Cloud' : 'Sync Pending'}
+                                                        className={`shrink-0 ${((exp as any).isSynced !== false && (exp as any).sync !== false && (exp as any).synced !== false) ? 'text-green-500' : 'text-red-500 animate-pulse'}`}
+                                                    >
+                                                        <Server size={10} />
+                                                    </span>
+                                                )}
+                                            </span>
                                             <span className="text-[8px] text-text-muted font-bold uppercase tracking-widest">
                                                 {safeToDate(exp.date)?.toLocaleDateString('en-GB', { day: '2-digit', month: 'short' })}
                                             </span>
