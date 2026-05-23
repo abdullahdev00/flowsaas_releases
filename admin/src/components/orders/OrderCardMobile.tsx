@@ -164,11 +164,21 @@ const OrderCardMobile = memo(({ order, onStatusChange, onViewDetails }: OrderCar
                                     <Cloud size={10} />
                                 </div>
                             )}
-                            {(order._source === 'local' || order._source === 'both') && (
-                                <div title="Local Server" className="p-1 rounded-lg bg-amber-500/10 text-amber-500 border border-amber-500/20">
-                                    <Server size={10} />
-                                </div>
-                            )}
+                            {(order._source === 'local' || order._source === 'both' || order._source === 'mongo_local' || order._source === 'local_server') && (() => {
+                                const isSynced = order.sync === true || order.synced === true || order._source === 'both';
+                                return (
+                                    <div 
+                                        title={isSynced ? "Local Server (Synced)" : "Local Server (Unsynced)"} 
+                                        className={`p-1 rounded-lg border transition-colors ${
+                                            isSynced 
+                                                ? 'bg-green-500/10 text-green-500 border-green-500/20' 
+                                                : 'bg-red-500/10 text-red-400 border-red-500/20'
+                                        }`}
+                                    >
+                                        <Server size={10} />
+                                    </div>
+                                );
+                            })()}
                         </div>
                     )}
                 </div>
