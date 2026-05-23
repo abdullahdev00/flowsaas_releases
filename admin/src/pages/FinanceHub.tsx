@@ -57,7 +57,7 @@ export default function FinanceHub() {
     const { user, activeBranchId, branchAccess, role, businessId, isFirebaseLegacy } = useAuth();
     const isSuperAdmin = role === 'superadmin';
     const addNotification = useNotificationStore(state => state.addNotification);
-    const { branding } = useConfig();
+    const { branding, settings } = useConfig();
     const [activeTab, setActiveTab] = useState<'overview' | 'accounts' | 'ledger' | 'reports'>('overview');
     const { isMongoLocalEnabled, mongoIp, localServerUrl } = useLocalServerStore();
 
@@ -80,11 +80,16 @@ export default function FinanceHub() {
     const storeLoading = financeLoading || inventoryLoading;
 
     const [searchTerm, setSearchTerm] = useState('');
-    const [businessDate, setBusinessDate] = useState<string>(new Date().toISOString().split('T')[0]);
+    const [businessDate, setBusinessDate] = useState<string>(() => {
+        return settings?.businessDate || new Date().toISOString().split('T')[0];
+    });
     const [filterMode, setFilterMode] = useState<'single' | 'range'>('single');
-    const [dateRange, setDateRange] = useState({
-        start: new Date().toISOString().split('T')[0],
-        end: new Date().toISOString().split('T')[0]
+    const [dateRange, setDateRange] = useState(() => {
+        const defaultDate = settings?.businessDate || new Date().toISOString().split('T')[0];
+        return {
+            start: defaultDate,
+            end: defaultDate
+        };
     });
     const [txTypeFilter, setTxTypeFilter] = useState<'all' | 'income' | 'expense' | 'transfer'>('all');
     const [isLedgerFilterOpen, setIsLedgerFilterOpen] = useState(false);
@@ -191,6 +196,16 @@ export default function FinanceHub() {
         branchIds: [] as string[],
         showOnAllBranches: activeBranchId === 'all'
     });
+
+    // Sync business date reactively when settings loads or changes
+    useEffect(() => {
+        const currentBusinessDate = settings?.businessDate;
+        if (currentBusinessDate) {
+            setBusinessDate(currentBusinessDate);
+            setDateRange(prev => ({ ...prev, start: currentBusinessDate, end: currentBusinessDate }));
+            setFormData(prev => ({ ...prev, date: currentBusinessDate }));
+        }
+    }, [settings?.businessDate]);
 
     const resetTxForm = (overrides?: Partial<typeof formData>) => {
         setEditingTx(null);
