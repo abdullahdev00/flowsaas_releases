@@ -92,25 +92,50 @@ export default function SupplierTransactionModal({
             }
 
             if (isMongoLocalEnabled) {
-                const txData: any = {
-                    id: editingTransaction?.id || `tx_${Date.now()}`,
-                    supplierId: supplier.id,
-                    type,
-                    amount: val,
-                    description: description || (type === 'BILL' ? 'New Bill' : type === 'PAYMENT' ? 'Payment' : 'Entry'),
-                    date: fullDate,
-                    attachmentUrl: attachmentUrl || '',
-                    fileName: fileName || '',
-                    attachmentType,
-                    lastUpdated: new Date()
-                };
+                try {
+                    const txData: any = {
+                        id: editingTransaction?.id || `tx_${Date.now()}`,
+                        supplierId: supplier.id,
+                        type,
+                        amount: val,
+                        description: description || (type === 'BILL' ? 'New Bill' : type === 'PAYMENT' ? 'Payment' : 'Entry'),
+                        date: fullDate,
+                        attachmentUrl: attachmentUrl || '',
+                        fileName: fileName || '',
+                        attachmentType,
+                        lastUpdated: new Date()
+                    };
 
-                if (!isFirebaseLegacy && businessId) {
-                    txData.businessId = businessId;
+                    if (!isFirebaseLegacy && businessId) {
+                        txData.businessId = businessId;
+                    }
+
+                    const res = await axios.post(`${localServerUrl}/api/supplier_transactions`, txData);
+                    if (!res.data.success) throw new Error(res.data.error || "Failed to save to local server");
+
+                    // 🗑️ Cleanup Old Attachment if replaced during Edit
+                    if (selectedFile && editingTransaction?.attachmentUrl) {
+                        try {
+                            const oldRef = ref(storage, editingTransaction.attachmentUrl);
+                            await deleteObject(oldRef);
+                        } catch (e) {
+                            try {
+                                const path = decodeURIComponent(editingTransaction.attachmentUrl).split('/o/')[1]?.split('?')[0];
+                                if (path) await deleteObject(ref(storage, path));
+                            } catch (e2) {}
+                        }
+                    }
+
+                    if (onSuccess) onSuccess();
+                    onClose();
+                } catch (err: any) {
+                    console.error("Local transaction write error:", err);
+                    alert(`Failed to save transaction to local server: ${err.response?.data?.error || err.message || err}`);
+                } finally {
+                    setIsSubmitting(false);
+                    setIsUploading(false);
                 }
-
-                const res = await axios.post(`${localServerUrl}/api/supplier_transactions`, txData);
-                if (!res.data.success) throw new Error(res.data.error || "Failed to save to local server");
+                return;
             } else {
                 await runTransaction(db, async (transaction) => {
                     const supplierRef = doc(db, 'suppliers', supplier.id);

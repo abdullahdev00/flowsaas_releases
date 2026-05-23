@@ -134,15 +134,25 @@ export default function SupplierFormModal({ onClose, onSuccess, editingSupplier 
             }
 
             if (isMongoLocalEnabled) {
-                if (editingSupplier) {
-                    await axios.put(`${localServerUrl}/api/suppliers/${editingSupplier.id}`, dataToSave);
-                } else {
-                    await axios.post(`${localServerUrl}/api/suppliers`, {
-                        ...dataToSave,
-                        currentBalance: Number(formData.initialBalance),
-                        createdAt: new Date().toISOString()
-                    });
+                try {
+                    if (editingSupplier) {
+                        await axios.put(`${localServerUrl}/api/suppliers/${editingSupplier.id}`, dataToSave);
+                    } else {
+                        await axios.post(`${localServerUrl}/api/suppliers`, {
+                            ...dataToSave,
+                            currentBalance: Number(formData.initialBalance),
+                            createdAt: new Date().toISOString()
+                        });
+                    }
+                    onSuccess();
+                    onClose();
+                } catch (err: any) {
+                    console.error("Local supplier write error:", err);
+                    alert(`Failed to save supplier to local server: ${err.response?.data?.error || err.message || err}`);
+                } finally {
+                    setIsSubmitting(false);
                 }
+                return;
             } else {
                 if (editingSupplier) {
                     await updateDoc(doc(db, 'suppliers', editingSupplier.id), dataToSave);

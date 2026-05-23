@@ -249,7 +249,7 @@ export default function Suppliers() {
             {isFormOpen && (
                 <SupplierFormModal
                     onClose={handleFormClose}
-                    onSuccess={() => {/* Toast? */ }}
+                    onSuccess={fetchLocalSuppliers}
                     editingSupplier={editingSupplier}
                 />
             )}

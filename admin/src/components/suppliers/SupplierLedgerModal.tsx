@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import { db, storage } from '../../firebase';
 import { collection, query, where, onSnapshot, runTransaction, doc, Timestamp } from 'firebase/firestore';
 import { ref, deleteObject } from 'firebase/storage';
-import { X, TrendingUp, ArrowDownLeft, ArrowUpRight, Edit2, Trash2, Paperclip } from 'lucide-react';
+import { X, TrendingUp, ArrowDownLeft, ArrowUpRight, Edit2, Trash2, Paperclip, Server } from 'lucide-react';
 import ConfirmationModal from '../ui/ConfirmationModal';
 import SupplierTransactionModal from './SupplierTransactionModal';
 import { useLocalServerStore } from '../../store/useLocalServerStore';
@@ -148,10 +148,36 @@ export default function SupplierLedgerModal({ supplier, onClose, onRefresh }: Su
         setIsDeletingTx(true);
         try {
             if (isMongoLocalEnabled) {
-                await axios.delete(`${localServerUrl}/api/supplier_transactions/${tx.id}?adjustBalance=${adjustBalanceOnDelete}`);
-                // Refresh data manually for local server
-                await fetchLocalData(false);
-                if (onRefresh) onRefresh();
+                try {
+                    await axios.delete(`${localServerUrl}/api/supplier_transactions/${tx.id}?adjustBalance=${adjustBalanceOnDelete}`);
+                    
+                    // 🗑️ Delete attachment from storage BEFORE closing modal
+                    if (tx.attachmentUrl && tx.attachmentUrl.trim().length > 10) {
+                        try {
+                            const attachmentRef = ref(storage, tx.attachmentUrl);
+                            await deleteObject(attachmentRef);
+                        } catch (storageError) {
+                            try {
+                                const decodedUrl = decodeURIComponent(tx.attachmentUrl);
+                                const pathPart = decodedUrl.split('/o/')[1]?.split('?')[0];
+                                if (pathPart) {
+                                    await deleteObject(ref(storage, pathPart));
+                                }
+                            } catch (fallbackError) {}
+                        }
+                    }
+
+                    // Refresh data manually for local server
+                    await fetchLocalData(false);
+                    if (onRefresh) onRefresh();
+                    setConfirmDeleteTx({ isOpen: false, transaction: null });
+                } catch (err: any) {
+                    console.error("Local transaction delete error:", err);
+                    alert(`Failed to delete transaction: ${err.response?.data?.error || err.message || err}`);
+                } finally {
+                    setIsDeletingTx(false);
+                }
+                return;
             } else {
                 await runTransaction(db, async (transaction) => {
                     const supplierRef = doc(db, 'suppliers', supplier.id);
@@ -309,6 +335,17 @@ export default function SupplierLedgerModal({ supplier, onClose, onRefresh }: Su
                                                                     {tx.date?.toDate().toLocaleDateString(undefined, { day: 'numeric', month: 'short' })} • {tx.date?.toDate().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                                                                 </p>
                                                                 {tx.attachmentUrl && <Paperclip size={10} className="text-primary animate-pulse" />}
+                                                                {(() => {
+                                                                    const txSynced = (tx as any).isSynced !== false && (tx as any).sync !== false && (tx as any).synced !== false;
+                                                                    return isMongoLocalEnabled && (
+                                                                        <span
+                                                                            title={txSynced ? 'Synced to Cloud' : 'Sync Pending'}
+                                                                            className={`shrink-0 ${txSynced ? 'text-green-500' : 'text-red-500 animate-pulse'}`}
+                                                                        >
+                                                                            <Server size={10} />
+                                                                        </span>
+                                                                    );
+                                                                })()}
                                                             </div>
                                                         </div>
                                                     </div>
