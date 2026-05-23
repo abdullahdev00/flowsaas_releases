@@ -127,20 +127,22 @@ export const useMenuStore = create<MenuState>((set, get) => ({
                     const targetIp = (isMongoLocalEnabled && isMongoOnline) ? (mongoIp || localServerIp) : localServerIp;
                     
                     // Fetch all in parallel
-                    const [pRes, cRes, dRes, tRes, iRes] = await Promise.all([
+                    const [pRes, cRes, dRes, tRes, iRes, bRes] = await Promise.all([
                         fetch(`http://${targetIp}:3001/api/products`),
                         fetch(`http://${targetIp}:3001/api/categories`),
                         fetch(`http://${targetIp}:3001/api/deals`),
                         fetch(`http://${targetIp}:3001/api/tables`),
-                        fetch(`http://${targetIp}:3001/api/inventory`)
+                        fetch(`http://${targetIp}:3001/api/inventory`),
+                        fetch(`http://${targetIp}:3001/api/branches`)
                     ]);
 
-                    const [pData, cData, dData, tData, iData] = await Promise.all([
+                    const [pData, cData, dData, tData, iData, bData] = await Promise.all([
                         pRes.ok ? pRes.json() : { data: [] },
                         cRes.ok ? cRes.json() : { data: [] },
                         dRes.ok ? dRes.json() : { data: [] },
                         tRes.ok ? tRes.json() : { data: [] },
-                        iRes.ok ? iRes.json() : { data: [] }
+                        iRes.ok ? iRes.json() : { data: [] },
+                        bRes.ok ? bRes.json() : { data: [] }
                     ]);
 
                     set(() => {
@@ -178,6 +180,10 @@ export const useMenuStore = create<MenuState>((set, get) => ({
                                 return true;
                             }),
                             inventory: filterByBranchAndBusiness(iData.data || []),
+                            branches: (bData.data || []).filter((b: any) => {
+                                if (!isFirebaseLegacy && businessId) return !b.businessId || b.businessId === businessId;
+                                return true;
+                            }),
                             loading: false,
                             isSynced: true
                         };

@@ -137,7 +137,8 @@ export default function DeliveryPartners() {
 
         if (isMongoLocalEnabled) {
             refreshDeliveryPartners().finally(() => setLoading(false));
-            return;
+            const interval = setInterval(refreshDeliveryPartners, 5000);
+            return () => clearInterval(interval);
         }
 
         // Load from cache immediately
