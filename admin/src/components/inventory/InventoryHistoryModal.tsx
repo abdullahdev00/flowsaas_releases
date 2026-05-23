@@ -9,7 +9,7 @@ import {
     onSnapshot,
     limit
 } from 'firebase/firestore';
-import { X, Search, Calendar, Package, ArrowUpRight, ArrowDownLeft, RefreshCw, Filter, User, Hash, History, Store, Globe, Server } from 'lucide-react';
+import { X, Search, Calendar, Package, ArrowUpRight, ArrowDownLeft, RefreshCw, Filter, User, Hash, History, Store, Globe, Server, ChevronDown } from 'lucide-react';
 import { type InventoryLog } from '../../utils/inventory_control';
 import { useMenuStore } from '../../store/useMenuStore';
 import UserProfilePopover from '../ui/UserProfilePopover';
@@ -29,6 +29,14 @@ export default function InventoryHistoryModal({ isOpen, onClose, activeBranchId,
     const [loading, setLoading] = useState(true);
     const [filterType, setFilterType] = useState<string>('all');
     const [searchTerm, setSearchTerm] = useState(initialSearch);
+    const [expandedLogs, setExpandedLogs] = useState<Record<string, boolean>>({});
+
+    const toggleExpand = (logId: string) => {
+        setExpandedLogs(prev => ({
+            ...prev,
+            [logId]: !prev[logId]
+        }));
+    };
     
     const { isLocalFirst, localServerIp, isServerOnline, isMongoLocalEnabled, mongoIp, isMongoOnline } = useLocalServerStore();
     const isAnyLocalMode = isLocalFirst || isMongoLocalEnabled;
@@ -309,100 +317,119 @@ export default function InventoryHistoryModal({ isOpen, onClose, activeBranchId,
                         </div>
                     ) : (
                         <div className="space-y-3">
-                            {filteredHistory.map((log) => {
+                            {filteredHistory.map((log, index) => {
+                                const logId = log.id || `log-${index}`;
                                 const branchName = log.branchId === 'all' 
                                     ? 'Global' 
                                     : branches.find(b => b.id === log.branchId)?.name || 'Unknown Branch';
 
                                 return (
-                                    <div key={log.id} className="group p-4 bg-surface border border-border-subtle rounded-2xl hover:border-primary/30 hover:shadow-lg hover:shadow-primary/5 transition-all flex flex-col md:flex-row md:items-center justify-between gap-4">
-                                        <div className="flex items-center gap-4 min-w-0">
-                                            <div className={`size-12 rounded-xl border flex items-center justify-center shrink-0 ${getTypeColor(log.type)}`}>
-                                                {getTypeIcon(log.type)}
-                                            </div>
-                                            <div className="flex flex-col min-w-0">
-                                                <div className="flex items-center gap-2 mb-1 flex-wrap">
-                                                    <span className="text-sm font-black text-text-main uppercase tracking-tight truncate">{log.itemName || 'Unknown Item'}</span>
-                                                    <span className={`px-2 py-0.5 rounded-full text-[8px] font-black uppercase tracking-widest border shrink-0 ${getTypeColor(log.type)}`}>
-                                                        {log.type.replace('_', ' ')}
-                                                    </span>
-                                                    
-                                                    {isAnyLocalMode && (
-                                                        <span
-                                                            title={((log as any).isSynced !== false && (log as any).sync !== false && (log as any).synced !== false) ? 'Synced to Cloud' : 'Sync Pending'}
-                                                            className={`shrink-0 ${((log as any).isSynced !== false && (log as any).sync !== false && (log as any).synced !== false) ? 'text-green-500' : 'text-red-500 animate-pulse'}`}
-                                                        >
-                                                            <Server size={10} />
+                                    <div 
+                                        key={logId} 
+                                        onClick={() => toggleExpand(logId)}
+                                        className="group p-4 bg-surface border border-border-subtle rounded-2xl hover:border-primary/30 hover:shadow-lg hover:shadow-primary/5 transition-all cursor-pointer select-none flex flex-col"
+                                    >
+                                        {/* Top Row: Main info (always visible) */}
+                                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                                            <div className="flex items-center gap-4 min-w-0">
+                                                <div className={`size-12 rounded-xl border flex items-center justify-center shrink-0 ${getTypeColor(log.type)}`}>
+                                                    {getTypeIcon(log.type)}
+                                                </div>
+                                                <div className="flex flex-col min-w-0">
+                                                    <div className="flex items-center gap-2 flex-wrap">
+                                                        <span className="text-sm font-black text-text-main uppercase tracking-tight truncate">{log.itemName || 'Unknown Item'}</span>
+                                                        <span className={`px-2 py-0.5 rounded-full text-[8px] font-black uppercase tracking-widest border shrink-0 ${getTypeColor(log.type)}`}>
+                                                            {log.type.replace('_', ' ')}
                                                         </span>
-                                                    )}
-                                                    
+                                                        
+                                                        {isAnyLocalMode && (
+                                                            <span
+                                                                title={((log as any).isSynced !== false && (log as any).sync !== false && (log as any).synced !== false) ? 'Synced to Cloud' : 'Sync Pending'}
+                                                                className={`shrink-0 ${((log as any).isSynced !== false && (log as any).sync !== false && (log as any).synced !== false) ? 'text-green-500' : 'text-red-500 animate-pulse'}`}
+                                                            >
+                                                                <Server size={10} />
+                                                            </span>
+                                                        )}
+                                                    </div>
+                                                </div>
+                                            </div>
+
+                                            <div className="flex items-center justify-between sm:justify-end gap-4 pl-16 sm:pl-0">
+                                                {/* Status Box */}
+                                                <div className="flex items-center bg-dark/30 rounded-xl border border-border-subtle/50 divide-x divide-border-subtle/50 overflow-hidden shrink-0">
+                                                    <div className="flex flex-col items-center px-3 py-1.5">
+                                                        <span className="text-[8px] font-bold uppercase tracking-widest text-text-muted mb-0.5">Prev Bal.</span>
+                                                        <span className="text-xs font-black leading-none text-text-main opacity-80">
+                                                            {(log.newQuantity || 0) - (log.quantity || 0)}
+                                                        </span>
+                                                    </div>
+                                                    <div className="flex flex-col items-center px-3 py-1.5 bg-dark/20">
+                                                        <span className="text-[8px] font-bold uppercase tracking-widest text-text-muted mb-0.5">Change</span>
+                                                        <span className={`text-xs font-black leading-none ${(log.quantity || 0) > 0 ? 'text-green-500' : 'text-red-500'}`}>
+                                                            {(log.quantity || 0) > 0 ? '+' : ''}{log.quantity || 0}
+                                                        </span>
+                                                    </div>
+                                                    <div className="flex flex-col items-center px-3 py-1.5">
+                                                        <span className="text-[8px] font-bold uppercase tracking-widest text-text-muted mb-0.5">New Bal.</span>
+                                                        <span className="text-xs font-black leading-none text-text-main underline decoration-primary/50 decoration-2 underline-offset-4">
+                                                            {log.newQuantity || 0}
+                                                        </span>
+                                                    </div>
+                                                </div>
+
+                                                {/* Expand Arrow */}
+                                                <div className="text-text-muted hover:text-primary transition-colors p-1">
+                                                    <ChevronDown 
+                                                        size={16} 
+                                                        className={`transition-transform duration-200 ${expandedLogs[logId] ? 'rotate-180 text-primary' : 'opacity-60'}`} 
+                                                    />
+                                                </div>
+                                            </div>
+                                        </div>
+
+                                        {/* Bottom Row: Detail Drawer (only visible when expanded) */}
+                                        {expandedLogs[logId] && (
+                                            <div className="border-t border-border-subtle/50 pt-3 mt-3 flex flex-col md:flex-row md:items-center justify-between gap-4 text-[10px] font-bold text-text-muted animate-in fade-in slide-in-from-top-2 duration-200">
+                                                <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
                                                     {log.userName && (
                                                         <UserProfilePopover userId={log.userId} fallbackName={log.userName}>
-                                                            <div className="flex items-center gap-1.5 text-text-muted hover:text-primary transition-colors ml-1 md:ml-3">
+                                                            <div className="flex items-center gap-1.5 text-text-muted hover:text-primary transition-colors cursor-pointer">
                                                                 <User size={12} className="opacity-60" />
-                                                                <span className="text-[10px] font-bold uppercase tracking-wider">{log.userName}</span>
+                                                                <span className="uppercase tracking-wider">User: {log.userName}</span>
                                                             </div>
                                                         </UserProfilePopover>
                                                     )}
                                                     
                                                     {branchName && (
                                                         <div className="flex items-center gap-1.5 text-text-muted">
-                                                            <div className="w-1 h-1 rounded-full bg-border-subtle mx-0.5"></div>
                                                             {log.branchId === 'all' ? <Globe size={12} className="opacity-60 text-primary" /> : <Store size={12} className="opacity-60 text-primary" />}
-                                                            <span className="text-[10px] font-bold uppercase tracking-wider text-text-main/80">{branchName}</span>
+                                                            <span className="uppercase tracking-wider">Branch: {branchName}</span>
                                                         </div>
                                                     )}
-                                                </div>
-                                                <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+
                                                     <div className="flex items-center gap-1.5 text-text-muted">
                                                         <Calendar size={12} className="opacity-60" />
-                                                        <span className="text-[10px] font-bold uppercase tracking-wider">{formatTimestamp(log.timestamp)}</span>
+                                                        <span className="uppercase tracking-wider">Real Time: {formatTimestamp(log.timestamp)}</span>
                                                     </div>
 
                                                     {log.businessDate && (
                                                         <div className="flex items-center gap-1.5 text-text-muted">
-                                                            <div className="w-1 h-1 rounded-full bg-border-subtle"></div>
                                                             <Calendar size={12} className="opacity-60 text-primary" />
-                                                            <span className="text-[10px] font-black uppercase tracking-wider text-primary">{log.businessDate}</span>
+                                                            <span className="uppercase tracking-wider text-primary">Session: {log.businessDate}</span>
                                                         </div>
                                                     )}
                                                 </div>
-                                            </div>
-                                        </div>
 
-                                        <div className="flex items-center justify-between md:justify-end gap-6 pl-16 md:pl-0">
-                                            {/* Details like Order # */}
-                                            {log.notes && (
-                                                <div className="flex flex-col items-start md:items-end">
-                                                    <span className="text-[9px] font-bold text-text-muted uppercase tracking-widest mb-0.5 opacity-70">Reference</span>
-                                                    <span className="text-[11px] text-text-main font-bold capitalize max-w-[200px] truncate">
-                                                        {log.notes}
-                                                    </span>
-                                                </div>
-                                            )}
-                                            
-                                            {/* Status Box */}
-                                            <div className="flex items-center bg-dark/30 rounded-xl border border-border-subtle/50 divide-x divide-border-subtle/50 overflow-hidden">
-                                                <div className="flex flex-col items-center px-3 py-2">
-                                                    <span className="text-[8px] font-bold uppercase tracking-widest text-text-muted mb-0.5">Prev Bal.</span>
-                                                    <span className="text-sm font-black leading-none text-text-main opacity-80">
-                                                        {(log.newQuantity || 0) - (log.quantity || 0)}
-                                                    </span>
-                                                </div>
-                                                <div className="flex flex-col items-center px-3 py-2 bg-dark/20">
-                                                    <span className="text-[8px] font-bold uppercase tracking-widest text-text-muted mb-0.5">Change</span>
-                                                    <span className={`text-base font-black leading-none ${(log.quantity || 0) > 0 ? 'text-green-500' : 'text-red-500'}`}>
-                                                        {(log.quantity || 0) > 0 ? '+' : ''}{log.quantity || 0}
-                                                    </span>
-                                                </div>
-                                                <div className="flex flex-col items-center px-3 py-2">
-                                                    <span className="text-[8px] font-bold uppercase tracking-widest text-text-muted mb-0.5">New Bal.</span>
-                                                    <span className="text-sm font-black leading-none text-text-main underline decoration-primary/50 decoration-2 underline-offset-4">
-                                                        {log.newQuantity || 0}
-                                                    </span>
-                                                </div>
+                                                {log.notes && (
+                                                    <div className="flex flex-col items-start md:items-end min-w-[150px]">
+                                                        <span className="text-[8px] font-bold text-text-muted uppercase tracking-widest mb-0.5 opacity-60">Reference / Notes</span>
+                                                        <span className="text-[10px] text-text-main font-bold capitalize">
+                                                            {log.notes}
+                                                        </span>
+                                                    </div>
+                                                )}
                                             </div>
-                                        </div>
+                                        )}
                                     </div>
                                 );
                             })}
