@@ -47,7 +47,7 @@ interface Branch {
 
 export default function Branches() {
     const { branches, loading, sync, unsync, refresh } = useBranchStore();
-    const { isMongoLocalEnabled } = useLocalServerStore();
+    const { isMongoLocalEnabled, mongoIp } = useLocalServerStore();
     const { plan } = usePlan();
     const { businessId, isFirebaseLegacy } = useAuth();
     const [isModalOpen, setIsModalOpen] = useState(false);
@@ -92,7 +92,7 @@ export default function Branches() {
     useEffect(() => {
         sync('branches_page', businessId, isFirebaseLegacy);
         return () => unsync('branches_page');
-    }, [businessId, isFirebaseLegacy]);
+    }, [businessId, isFirebaseLegacy, isMongoLocalEnabled, mongoIp]);
 
     const handleOpenModal = (branch?: Branch) => {
         if (branch) {
@@ -346,7 +346,7 @@ export default function Branches() {
                                 </div>
 
                                 <div className="space-y-2">
-                                    <div className="flex items-center gap-2 flex-wrap">
+                                    <div className="flex items-center gap-2 min-w-0">
                                         <h3 className="text-xl font-black text-text-main uppercase tracking-tight truncate">
                                             {branch.name}
                                         </h3>
@@ -355,7 +355,7 @@ export default function Branches() {
                                                 title={(branch as any).isSynced !== false && (branch as any).sync !== false && (branch as any).synced !== false ? 'Synced to Cloud' : 'Sync Pending'}
                                                 className={`shrink-0 ${(branch as any).isSynced !== false && (branch as any).sync !== false && (branch as any).synced !== false ? 'text-green-500' : 'text-red-500 animate-pulse'}`}
                                             >
-                                                <Server size={10} />
+                                                <Server size={12} className="ml-1" />
                                             </span>
                                         )}
                                     </div>
