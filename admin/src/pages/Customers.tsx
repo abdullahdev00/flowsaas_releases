@@ -9,7 +9,7 @@ import { useLocalServerStore } from '../store/useLocalServerStore';
 import CustomerDetailsModal from '../components/customers/CustomerDetailsModal';
 import CustomerEditModal from '../components/customers/CustomerEditModal';
 import CustomerAddModal from '../components/customers/CustomerAddModal';
-import { Users, Crown, UserPlus, Wallet, UserX, Star, Eye, AtSign, Phone, Edit2, Trash2, Loader2, BookOpen, DollarSign, ChevronUp, ChevronDown, FileDown, FileText, CloudDownload } from 'lucide-react';
+import { Users, Crown, UserPlus, Wallet, UserX, Star, Eye, AtSign, Phone, Edit2, Trash2, Loader2, BookOpen, DollarSign, ChevronUp, ChevronDown, FileDown, FileText, CloudDownload, Server } from 'lucide-react';
 import LedgerSettlementModal from '../components/customers/LedgerSettlementModal';
 import { generateCustomerListPDF } from '../services/pdf/customerListReport';
 
@@ -652,6 +652,7 @@ export default function Customers() {
                                     isLedgerEnabled={customer.isLedgerEnabled}
                                     status={customer.status}
                                     statusType={customer.statusType}
+                                    isSynced={customer.isSynced !== false && customer.sync !== false && customer.synced !== false}
                                     onView={() => setSelectedCustomer(customer)}
                                     onEdit={() => setEditingCustomer(customer)}
                                     onDelete={() => setConfirmDelete({ isOpen: true, id: customer.id, name: customer.displayName || 'Anonymous Customer' })}
@@ -704,7 +705,17 @@ export default function Customers() {
                                             )}
                                         </div>
                                         <div className="min-w-0">
-                                            <p className="text-text-main font-black text-sm uppercase truncate tracking-tight">{customer.displayName || 'Anonymous Customer'}</p>
+                                            <div className="flex items-center gap-2 flex-wrap">
+                                                <p className="text-text-main font-black text-sm uppercase truncate tracking-tight">{customer.displayName || 'Anonymous Customer'}</p>
+                                                {isMongoLocalEnabled && (
+                                                    <span
+                                                        title={customer.isSynced !== false && customer.sync !== false && customer.synced !== false ? 'Synced to Cloud' : 'Sync Pending'}
+                                                        className={`shrink-0 ${customer.isSynced !== false && customer.sync !== false && customer.synced !== false ? 'text-green-500' : 'text-red-500 animate-pulse'}`}
+                                                    >
+                                                        <Server size={10} />
+                                                    </span>
+                                                )}
+                                            </div>
                                             <p className="text-text-muted text-[8px] font-black uppercase tracking-widest mt-1">Joined: {customer.createdAt?.seconds ? new Date(customer.createdAt.seconds * 1000).toLocaleDateString() : 'N/A'}</p>
                                         </div>
                                     </div>
@@ -931,8 +942,9 @@ function CustomerStatCard({ icon, iconSmall, label, value, trend, isPrimaryValue
 }
 
 function CustomerRow({
-    initials, image, name, joinDate, email, phone, orders, lastOrder, spent, ledgerBalance, isLedgerEnabled, status, statusType, onView, onEdit, onDelete, onSettle
+    initials, image, name, joinDate, email, phone, orders, lastOrder, spent, ledgerBalance, isLedgerEnabled, status, statusType, onView, onEdit, onDelete, onSettle, isSynced
 }: any) {
+    const { isMongoLocalEnabled } = useLocalServerStore();
     const statusClasses: any = {
         vip: 'bg-primary/10 text-primary border-primary/20',
         active: 'bg-green-500/10 text-green-500 border-green-500/20',
@@ -959,7 +971,17 @@ function CustomerRow({
                         <div className="absolute inset-0 bg-primary/5 opacity-0 group-hover:opacity-100 transition-opacity"></div>
                     </div>
                     <div className="min-w-0">
-                        <p className="text-text-main font-black text-sm uppercase tracking-tight group-hover:text-primary transition-colors truncate">{name}</p>
+                        <div className="flex items-center gap-2 flex-wrap">
+                            <p className="text-text-main font-black text-sm uppercase tracking-tight group-hover:text-primary transition-colors truncate">{name}</p>
+                            {isMongoLocalEnabled && (
+                                <span
+                                    title={isSynced ? 'Synced to Cloud' : 'Sync Pending'}
+                                    className={`shrink-0 ${isSynced ? 'text-green-500' : 'text-red-500 animate-pulse'}`}
+                                >
+                                    <Server size={10} />
+                                </span>
+                            )}
+                        </div>
                         <p className="text-text-body text-[9px] font-black uppercase tracking-widest mt-1">{joinDate}</p>
                     </div>
                 </div>
