@@ -14,7 +14,8 @@ import {
     Package,
     Pencil,
     Check,
-    Clock
+    Clock,
+    Server
 } from 'lucide-react';
 import ConfirmationModal from '../components/ui/ConfirmationModal';
 import DeliveryPartnerFormModal from '../components/delivery-partners/DeliveryPartnerFormModal';
@@ -503,9 +504,19 @@ export default function DeliveryPartners() {
                                                 </div>
 
                                                 <div className="flex flex-col min-w-0">
-                                                    <span className={`text-xs md:text-sm font-black uppercase tracking-wider truncate ${!partner.isActive ? 'text-text-muted line-through opacity-50' : 'text-text-main'}`}>
-                                                        {partner.name}
-                                                    </span>
+                                                    <div className="flex items-center gap-2 flex-wrap">
+                                                        <span className={`text-xs md:text-sm font-black uppercase tracking-wider truncate ${!partner.isActive ? 'text-text-muted line-through opacity-50' : 'text-text-main'}`}>
+                                                            {partner.name}
+                                                        </span>
+                                                        {isMongoLocalEnabled && (
+                                                            <span
+                                                                title={(partner as any).isSynced !== false && (partner as any).sync !== false && (partner as any).synced !== false ? 'Synced to Cloud' : 'Sync Pending'}
+                                                                className={`shrink-0 ${(partner as any).isSynced !== false && (partner as any).sync !== false && (partner as any).synced !== false ? 'text-green-500' : 'text-red-500 animate-pulse'}`}
+                                                            >
+                                                                <Server size={10} />
+                                                            </span>
+                                                        )}
+                                                    </div>
                                                     {!partner.isActive && (
                                                         <span className="text-[8px] font-black text-red-500 uppercase tracking-tighter">Inactive</span>
                                                     )}

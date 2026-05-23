@@ -20,7 +20,8 @@ import {
     CheckCircle2,
     XCircle,
     Loader2,
-    Store
+    Store,
+    Server
 } from 'lucide-react';
 import ConfirmationModal from '../components/ui/ConfirmationModal';
 import { usePlan } from '../context/PlanContext';
@@ -46,6 +47,7 @@ interface Branch {
 
 export default function Branches() {
     const { branches, loading, sync, unsync, refresh } = useBranchStore();
+    const { isMongoLocalEnabled } = useLocalServerStore();
     const { plan } = usePlan();
     const { businessId, isFirebaseLegacy } = useAuth();
     const [isModalOpen, setIsModalOpen] = useState(false);
@@ -344,9 +346,19 @@ export default function Branches() {
                                 </div>
 
                                 <div className="space-y-2">
-                                    <h3 className="text-xl font-black text-text-main uppercase tracking-tight truncate">
-                                        {branch.name}
-                                    </h3>
+                                    <div className="flex items-center gap-2 flex-wrap">
+                                        <h3 className="text-xl font-black text-text-main uppercase tracking-tight truncate">
+                                            {branch.name}
+                                        </h3>
+                                        {isMongoLocalEnabled && (
+                                            <span
+                                                title={(branch as any).isSynced !== false && (branch as any).sync !== false && (branch as any).synced !== false ? 'Synced to Cloud' : 'Sync Pending'}
+                                                className={`shrink-0 ${(branch as any).isSynced !== false && (branch as any).sync !== false && (branch as any).synced !== false ? 'text-green-500' : 'text-red-500 animate-pulse'}`}
+                                            >
+                                                <Server size={10} />
+                                            </span>
+                                        )}
+                                    </div>
                                     <div className="space-y-2">
                                         <div className="flex items-center gap-2 text-text-muted text-xs font-bold leading-relaxed">
                                             <MapPin size={14} className="shrink-0 text-primary" />
