@@ -286,21 +286,102 @@ app.post('/api/system/print', async (req, res) => {
         return res.status(400).json({ success: false, error: 'printerName and content are required' });
     }
 
-    // Create a temporary file to print
     const tempDir = os.tmpdir();
-    const tempFile = path.join(tempDir, `print_${Date.now()}.txt`);
-    
-    try {
-        fs.writeFileSync(tempFile, content, 'utf8');
+    const tempBinFile = path.join(tempDir, `print_${Date.now()}.bin`);
+    const tempPs1File = path.join(tempDir, `print_${Date.now()}.ps1`);
 
-        // PowerShell command to send file to specific printer
-        // We use -Raw to preserve formatting if needed, though for thermal usually basic pipe works
-        const cmd = `powershell -Command "Get-Content -Path '${tempFile}' -Raw | Out-Printer -Name '${printerName}'"`;
-        
-        exec(cmd, (error) => {
-            // Cleanup temp file
-            if (fs.existsSync(tempFile)) fs.unlinkSync(tempFile);
+    try {
+        // Write content as binary to preserve raw ESC/POS byte values (0-255)
+        fs.writeFileSync(tempBinFile, content, 'binary');
+
+        const escapedPrinterName = printerName.replace(/'/g, "''");
+        const escapedBinPath = tempBinFile.replace(/'/g, "''");
+        const escapedDocName = (title || 'Print Job').replace(/'/g, "''");
+
+        // Self-contained PowerShell script using winspool.drv API to send raw bytes directly to printer spooler
+        const ps1Content = `$code = @'
+using System;
+using System.Runtime.InteropServices;
+
+public class RawPrinterHelper {
+    [DllImport("winspool.Drv", EntryPoint = "OpenPrinterA", SetLastError = true, CharSet = CharSet.Ansi, ExactSpelling = true, CallingConvention = CallingConvention.StdCall)]
+    public static extern bool OpenPrinter([MarshalAs(UnmanagedType.LPStr)] string szPrinter, out IntPtr hPrinter, IntPtr pd);
+
+    [DllImport("winspool.Drv", EntryPoint = "ClosePrinter", SetLastError = true, ExactSpelling = true, CallingConvention = CallingConvention.StdCall)]
+    public static extern bool ClosePrinter(IntPtr hPrinter);
+
+    [DllImport("winspool.Drv", EntryPoint = "StartDocPrinterA", SetLastError = true, CharSet = CharSet.Ansi, ExactSpelling = true, CallingConvention = CallingConvention.StdCall)]
+    public static extern bool StartDocPrinter(IntPtr hPrinter, int level, [In, MarshalAs(UnmanagedType.LPStruct)] DOCINFOA di);
+
+    [DllImport("winspool.Drv", EntryPoint = "EndDocPrinter", SetLastError = true, ExactSpelling = true, CallingConvention = CallingConvention.StdCall)]
+    public static extern bool EndDocPrinter(IntPtr hPrinter);
+
+    [DllImport("winspool.Drv", EntryPoint = "StartPagePrinter", SetLastError = true, ExactSpelling = true, CallingConvention = CallingConvention.StdCall)]
+    public static extern bool StartPagePrinter(IntPtr hPrinter);
+
+    [DllImport("winspool.Drv", EntryPoint = "EndPagePrinter", SetLastError = true, ExactSpelling = true, CallingConvention = CallingConvention.StdCall)]
+    public static extern bool EndPagePrinter(IntPtr hPrinter);
+
+    [DllImport("winspool.Drv", EntryPoint = "WritePrinter", SetLastError = true, ExactSpelling = true, CallingConvention = CallingConvention.StdCall)]
+    public static extern bool WritePrinter(IntPtr hPrinter, IntPtr pBytes, int dwCount, out int dwWritten);
+
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Ansi)]
+    public class DOCINFOA {
+        [MarshalAs(UnmanagedType.LPStr)] public string pDocName;
+        [MarshalAs(UnmanagedType.LPStr)] public string pOutputFile;
+        [MarshalAs(UnmanagedType.LPStr)] public string pDatatype;
+    }
+}
+'@
+
+try {
+    Add-Type -TypeDefinition $code -ErrorAction SilentlyContinue
+} catch {}
+
+$PrinterName = '${escapedPrinterName}'
+$BinPath = '${escapedBinPath}'
+$DocName = '${escapedDocName}'
+
+if (Test-Path $BinPath) {
+    $Bytes = [System.IO.File]::ReadAllBytes($BinPath)
+    if ($Bytes.Length -gt 0) {
+        $hPrinter = [IntPtr]::Zero
+        if ([RawPrinterHelper]::OpenPrinter($PrinterName, [ref]$hPrinter, [IntPtr]::Zero)) {
+            $di = New-Object RawPrinterHelper+DOCINFOA
+            $di.pDocName = $DocName
+            $di.pDatatype = "RAW"
             
+            if ([RawPrinterHelper]::StartDocPrinter($hPrinter, 1, $di)) {
+                [RawPrinterHelper]::StartPagePrinter($hPrinter)
+                
+                $pBytes = [System.Runtime.InteropServices.Marshal]::AllocHGlobal($Bytes.Length)
+                [System.Runtime.InteropServices.Marshal]::Copy($Bytes, 0, $pBytes, $Bytes.Length)
+                
+                $dwWritten = 0
+                [RawPrinterHelper]::WritePrinter($hPrinter, $pBytes, $Bytes.Length, [ref]$dwWritten)
+                
+                [System.Runtime.InteropServices.Marshal]::FreeHGlobal($pBytes)
+                [RawPrinterHelper]::EndPagePrinter($hPrinter)
+                [RawPrinterHelper]::EndDocPrinter($hPrinter)
+            }
+            [RawPrinterHelper]::ClosePrinter($hPrinter)
+        } else {
+            throw "Failed to open printer: $PrinterName"
+        }
+    }
+}
+`;
+
+        fs.writeFileSync(tempPs1File, ps1Content, 'utf8');
+
+        // Execute powershell command passing the ps1 script file path
+        const cmd = `powershell -ExecutionPolicy Bypass -File "${tempPs1File}"`;
+
+        exec(cmd, (error) => {
+            // Cleanup temp files
+            if (fs.existsSync(tempBinFile)) fs.unlinkSync(tempBinFile);
+            if (fs.existsSync(tempPs1File)) fs.unlinkSync(tempPs1File);
+
             if (error) {
                 console.error(`❌ Print Error for ${printerName}:`, error.message);
                 return res.status(500).json({ success: false, error: error.message });
@@ -309,7 +390,9 @@ app.post('/api/system/print', async (req, res) => {
             res.json({ success: true, message: `Job sent to ${printerName}` });
         });
     } catch (e) {
-        if (fs.existsSync(tempFile)) fs.unlinkSync(tempFile);
+        if (fs.existsSync(tempBinFile)) fs.unlinkSync(tempBinFile);
+        if (fs.existsSync(tempPs1File)) fs.unlinkSync(tempPs1File);
+        console.error(`❌ Sync Print Error:`, e.message);
         res.status(500).json({ success: false, error: e.message });
     }
 });
