@@ -70,8 +70,8 @@ export default function InventoryHistoryModal({ isOpen, onClose, activeBranchId,
                         if (doc.items && Array.isArray(doc.items)) {
                             doc.items.forEach((item: any, idx: number) => {
                                 logs.push({
-                                    id: `${doc._id}_${idx}`,
                                     ...doc,
+                                    id: `${doc._id || doc.id}_${idx}`,
                                     items: undefined,
                                     itemId: item.itemId,
                                     itemName: item.itemName,
@@ -81,7 +81,7 @@ export default function InventoryHistoryModal({ isOpen, onClose, activeBranchId,
                                 } as InventoryLog);
                             });
                         } else {
-                            logs.push({ id: doc._id, ...doc } as InventoryLog);
+                            logs.push({ ...doc, id: doc._id || doc.id } as InventoryLog);
                         }
                     });
 
@@ -142,8 +142,8 @@ export default function InventoryHistoryModal({ isOpen, onClose, activeBranchId,
                     // Flatten bulk operations
                     docData.items.forEach((item: any, idx: number) => {
                         data.push({
-                            id: `${doc.id}_${idx}`,
                             ...docData,
+                            id: `${doc.id}_${idx}`,
                             items: undefined,
                             itemId: item.itemId,
                             itemName: item.itemName,
@@ -154,8 +154,8 @@ export default function InventoryHistoryModal({ isOpen, onClose, activeBranchId,
                     });
                 } else {
                     data.push({
-                        id: doc.id,
-                        ...docData
+                        ...docData,
+                        id: doc.id
                     } as InventoryLog);
                 }
             });
