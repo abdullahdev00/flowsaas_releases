@@ -12,9 +12,10 @@ interface StockAdjustModalProps {
     onClose: () => void;
     item: any | null;
     activeBranchId: string;
+    onSuccess?: () => void;
 }
 
-export default function StockAdjustModal({ isOpen, onClose, item, activeBranchId }: StockAdjustModalProps) {
+export default function StockAdjustModal({ isOpen, onClose, item, activeBranchId, onSuccess }: StockAdjustModalProps) {
     const { name: userName } = useAuth();
     const { settings } = useConfig();
     const [type, setType] = useState<'add' | 'deduct'>('add');
@@ -88,6 +89,7 @@ export default function StockAdjustModal({ isOpen, onClose, item, activeBranchId
                         throw new Error(errData.error || `Server returned ${res.status}`);
                     }
 
+                    if (onSuccess) onSuccess();
                     onClose();
                     return; // Exit here on success, no Firebase fallback
                 } catch (mongoErr: any) {
@@ -107,6 +109,7 @@ export default function StockAdjustModal({ isOpen, onClose, item, activeBranchId
                     });
 
                     if (res.ok) {
+                        if (onSuccess) onSuccess();
                         onClose();
                         return;
                     }
@@ -144,6 +147,7 @@ export default function StockAdjustModal({ isOpen, onClose, item, activeBranchId
                 businessDate: adjustPayload.businessDate
             });
 
+            if (onSuccess) onSuccess();
             onClose();
         } catch (error) {
             console.error('Error adjusting stock:', error);

@@ -9,7 +9,7 @@ import {
     onSnapshot,
     limit
 } from 'firebase/firestore';
-import { X, Search, Calendar, Package, ArrowUpRight, ArrowDownLeft, RefreshCw, Filter, User, Hash, History, Store, Globe } from 'lucide-react';
+import { X, Search, Calendar, Package, ArrowUpRight, ArrowDownLeft, RefreshCw, Filter, User, Hash, History, Store, Globe, Server } from 'lucide-react';
 import { type InventoryLog } from '../../utils/inventory_control';
 import { useMenuStore } from '../../store/useMenuStore';
 import UserProfilePopover from '../ui/UserProfilePopover';
@@ -326,6 +326,15 @@ export default function InventoryHistoryModal({ isOpen, onClose, activeBranchId,
                                                     <span className={`px-2 py-0.5 rounded-full text-[8px] font-black uppercase tracking-widest border shrink-0 ${getTypeColor(log.type)}`}>
                                                         {log.type.replace('_', ' ')}
                                                     </span>
+                                                    
+                                                    {isAnyLocalMode && (
+                                                        <span
+                                                            title={((log as any).isSynced !== false && (log as any).sync !== false && (log as any).synced !== false) ? 'Synced to Cloud' : 'Sync Pending'}
+                                                            className={`shrink-0 ${((log as any).isSynced !== false && (log as any).sync !== false && (log as any).synced !== false) ? 'text-green-500' : 'text-red-500 animate-pulse'}`}
+                                                        >
+                                                            <Server size={10} />
+                                                        </span>
+                                                    )}
                                                     
                                                     {log.userName && (
                                                         <UserProfilePopover userId={log.userId} fallbackName={log.userName}>

@@ -46,7 +46,10 @@ export async function logInventoryTransaction(transaction: Omit<InventoryLog, 'i
         const activeIp = isMongoLocalEnabled ? mongoIp : localServerIp;
         const isAnyOnline = isMongoLocalEnabled ? isMongoOnline : isServerOnline;
 
-        if (isAnyLocalMode && isAnyOnline) {
+        if (isAnyLocalMode) {
+            if (!isAnyOnline) {
+                throw new Error('Local server is offline. Cannot record inventory transaction.');
+            }
             // Push history log to local MongoDB server
             const res = await fetch(`http://${activeIp}:3001/api/inventory/history`, {
                 method: 'POST',
