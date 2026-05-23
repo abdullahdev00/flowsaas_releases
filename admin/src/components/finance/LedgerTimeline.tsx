@@ -1,8 +1,9 @@
 import {
     Search, AlertCircle,
-    Download, Landmark, CheckCircle2, Globe, Store
+    Download, Landmark, CheckCircle2, Globe, Store, Server
 } from 'lucide-react';
 import type { FinanceTransaction } from '../../types/finance';
+import { useLocalServerStore } from '../../store/useLocalServerStore';
 
 interface LedgerTimelineProps {
     transactions: FinanceTransaction[];
@@ -37,6 +38,7 @@ export default function LedgerTimeline({
     formatValue,
     branches
 }: LedgerTimelineProps) {
+    const { isMongoLocalEnabled } = useLocalServerStore();
 
     const filteredTransactions = transactions.filter(tx => {
         const matchesSearch =
@@ -95,6 +97,14 @@ export default function LedgerTimeline({
                                 <td className="px-6 py-4">
                                     <div className="flex items-center gap-2">
                                         <span className="px-3 py-1.5 bg-surface-light border border-border-subtle rounded-lg text-[9px] font-black text-primary tracking-widest">{tx.voucherNo}</span>
+                                        {isMongoLocalEnabled && (
+                                            <span
+                                                title={tx.isSynced !== false ? 'Synced to Cloud' : 'Sync Pending'}
+                                                className={`shrink-0 ${tx.isSynced !== false ? 'text-green-500' : 'text-red-500 animate-pulse'}`}
+                                            >
+                                                <Server size={10} />
+                                            </span>
+                                        )}
                                         {tx.status === 'pending' && (
                                             <span className="px-2 py-1 bg-orange-500/5 border border-orange-500/20 text-orange-600 text-[6px] font-black uppercase tracking-tighter rounded-md animate-pulse">Draft</span>
                                         )}
@@ -165,6 +175,14 @@ export default function LedgerTimeline({
                             <div className="flex items-center justify-between">
                                 <div className="flex items-center gap-2">
                                     <span className="px-2.5 py-1 bg-surface-dark border border-border-subtle rounded-lg text-[9px] font-black text-primary tracking-widest">#{tx.voucherNo}</span>
+                                    {isMongoLocalEnabled && (
+                                        <span
+                                            title={tx.isSynced !== false ? 'Synced to Cloud' : 'Sync Pending'}
+                                            className={`shrink-0 ${tx.isSynced !== false ? 'text-green-500' : 'text-red-500 animate-pulse'}`}
+                                        >
+                                            <Server size={10} />
+                                        </span>
+                                    )}
                                     {tx.status !== 'posted' && (
                                         <span className={`px-2 py-0.5 text-[7px] font-black uppercase rounded border ${tx.status === 'pending' ? 'bg-orange-500/10 border-orange-500/20 text-orange-500' : 'bg-yellow-500/10 border-yellow-500/20 text-yellow-500'
                                             }`}>

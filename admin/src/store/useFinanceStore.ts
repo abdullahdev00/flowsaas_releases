@@ -72,7 +72,8 @@ export const useFinanceStore = create<FinanceState>((set, get) => ({
                             balance: acc.balance || 0,
                             status: acc.status || 'active',
                             branchId: acc.branchId,
-                            businessId: acc.businessId
+                            businessId: acc.businessId,
+                            isSynced: acc.isSynced
                         } as FinanceAccount))
                         .filter((acc: any) => {
                             if (isFirebaseLegacy) return true;
@@ -112,7 +113,8 @@ export const useFinanceStore = create<FinanceState>((set, get) => ({
                             fromAccountId: tx.fromAccountId || '',
                             branchId: tx.branchId,
                             branchIds: tx.branchIds,
-                            businessId: tx.businessId
+                            businessId: tx.businessId,
+                            isSynced: tx.isSynced
                         } as FinanceTransaction))
                         .filter((tx: any) => {
                             if (isFirebaseLegacy) return true;
@@ -412,7 +414,8 @@ export const useFinanceStore = create<FinanceState>((set, get) => ({
                         balance: acc.balance || 0,
                         status: acc.status || 'active',
                         branchId: acc.branchId,
-                        businessId: acc.businessId
+                        businessId: acc.businessId,
+                        isSynced: acc.isSynced
                     } as FinanceAccount))
                     .filter((acc: any) => {
                         if (isFirebaseLegacy) return true;
@@ -452,7 +455,8 @@ export const useFinanceStore = create<FinanceState>((set, get) => ({
                         fromAccountId: tx.fromAccountId || '',
                         branchId: tx.branchId,
                         branchIds: tx.branchIds,
-                        businessId: tx.businessId
+                        businessId: tx.businessId,
+                        isSynced: tx.isSynced
                     } as FinanceTransaction))
                     .filter((tx: any) => {
                         if (isFirebaseLegacy) return true;
