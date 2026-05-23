@@ -35,7 +35,7 @@ interface MenuState {
     _currentPulseKey: string | null;
 
     // Actions
-    sync: (pageId: string, branchId?: string | null, businessId?: string | null, isFirebaseLegacy?: boolean) => void;
+    sync: (pageId: string, branchId?: string | null, businessId?: string | null, isFirebaseLegacy?: boolean, force?: boolean) => void;
     unsync: (pageId: string) => void;
 }
 
@@ -58,7 +58,7 @@ export const useMenuStore = create<MenuState>((set, get) => ({
     _pollingInterval: null,
     _currentPulseKey: null,
 
-    sync: (pageId, branchId = null, businessId = null, isFirebaseLegacy = false) => {
+    sync: (pageId, branchId = null, businessId = null, isFirebaseLegacy = false, force = false) => {
         if (!branchId) return;
         const state = get();
         const { isLocalFirst, isServerOnline, isMongoLocalEnabled, isMongoOnline } = useLocalServerStore.getState();
@@ -111,7 +111,7 @@ export const useMenuStore = create<MenuState>((set, get) => ({
             set({ _killTimeout: null });
         }
 
-        if (get().isSynced && state._currentPulseKey === pulseKey) {
+        if (get().isSynced && state._currentPulseKey === pulseKey && !force) {
             return;
         }
 

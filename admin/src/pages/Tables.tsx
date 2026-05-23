@@ -182,7 +182,7 @@ export default function Tables() {
                 }
                 
                 // Trigger an immediate refetch to sync UI
-                refetchMenu('tables-page', activeBranchId, businessId, isFirebaseLegacy);
+                refetchMenu('tables-page', activeBranchId, businessId, isFirebaseLegacy, true);
                 
                 setIsModalOpen(false);
                 addNotification({ 
@@ -255,7 +255,7 @@ export default function Tables() {
                     }
                     
                     // Trigger refetch
-                    refetchMenu('tables-page', activeBranchId, businessId, isFirebaseLegacy);
+                    refetchMenu('tables-page', activeBranchId, businessId, isFirebaseLegacy, true);
                     setConfirmModal({ ...confirmModal, isOpen: false });
                     return;
                 } catch (err: any) {

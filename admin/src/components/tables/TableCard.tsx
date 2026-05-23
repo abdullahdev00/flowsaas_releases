@@ -54,18 +54,21 @@ export default function TableCard({
                                 {isGlobal ? <Globe size={8} /> : <Store size={8} />}
                                 {branchName}
                             </span>
-                            {/* Local Server Sync Status Badge */}
+                        </div>
+                        <div className="flex items-center gap-1.5">
+                            <span className="text-[8px] font-bold text-text-muted uppercase tracking-tight">{table.capacity} Guests Max</span>
                             {(() => {
                                 const isSynced = (table as any).isSynced !== false && (table as any).sync !== false && (table as any).synced !== false;
                                 return (
-                                    <span className={`flex items-center gap-0.5 px-1.5 py-0.5 rounded text-[7px] font-black uppercase border ${isSynced ? 'bg-green-500/10 text-green-500 border-green-500/20' : 'bg-red-500/10 text-red-500 border-red-500/20'}`}>
-                                        <Server size={8} />
-                                        {isSynced ? 'Synced' : 'Pending'}
+                                    <span
+                                        title={isSynced ? 'Synced' : 'Sync Pending'}
+                                        className={isSynced ? 'text-green-500' : 'text-red-500 animate-pulse'}
+                                    >
+                                        <Server size={10} />
                                     </span>
                                 );
                             })()}
                         </div>
-                        <span className="text-[8px] font-bold text-text-muted uppercase tracking-tight">{table.capacity} Guests Max</span>
                     </div>
                 </div>
 
