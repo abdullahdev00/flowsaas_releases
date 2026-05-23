@@ -226,12 +226,26 @@ export default function Menu() {
                             if (selectedCategory === categoryId) setSelectedCategory('all');
                         }
                     }
-                } catch (err) {
-                    console.error("Local product action failed, falling back to Firebase:", err);
+
+                    if (savedLocally) {
+                        // Trigger immediate sync
+                        syncMenu('menu-page', activeBranchId, businessId, isFirebaseLegacy, true);
+                    }
+                } catch (err: any) {
+                    console.error("Local product/category action failed:", err);
+                    alert(`Failed to perform local action: ${err.message || 'Local server offline'}`);
+                    setConfirmModal(prev => ({ ...prev, isOpen: false }));
+                    return;
+                }
+
+                if (!savedLocally) {
+                    alert("Local server returned failure.");
+                    setConfirmModal(prev => ({ ...prev, isOpen: false }));
+                    return;
                 }
             }
 
-            if (!savedLocally) {
+            if (!isMongoLocalEnabled) {
                 if (confirmModal.type === 'delete') {
                     await deleteDoc(doc(db, 'products', confirmModal.itemId));
                 } else if (confirmModal.type === 'toggle') {

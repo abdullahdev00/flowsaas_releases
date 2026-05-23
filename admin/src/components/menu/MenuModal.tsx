@@ -338,13 +338,25 @@ export default function MenuModal({ onClose, editingItem, categories, menuItems 
                                 products: [...products, savedProduct].sort((a, b) => (a.order || 0) - (b.order || 0)) 
                             });
                         }
+
+                        // Trigger immediate sync
+                        useMenuStore.getState().sync('menu-page', activeBranchId, businessId, isFirebaseLegacy, true);
                     }
-                } catch (err) {
-                    console.error("⚠️ Failed to save to local MongoDB, falling back to Firebase:", err);
+                } catch (err: any) {
+                    console.error("⚠️ Failed to save to local MongoDB:", err);
+                    alert(`Failed to save menu item locally: ${err.message || 'Local server offline'}`);
+                    setLoading(false);
+                    return;
+                }
+
+                if (!savedLocally) {
+                    alert("Local server returned failure.");
+                    setLoading(false);
+                    return;
                 }
             }
 
-            if (!savedLocally) {
+            if (!isMongoLocalEnabled) {
                 if (editingItem) {
                     await updateDoc(doc(db, 'products', editingItem.id), itemData);
                 } else {

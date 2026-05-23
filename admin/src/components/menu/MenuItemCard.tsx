@@ -1,4 +1,4 @@
-import { Trash2, Edit2, BarChart3, ChevronDown, TrendingUp } from 'lucide-react';
+import { Trash2, Edit2, BarChart3, ChevronDown, TrendingUp, Server } from 'lucide-react';
 import { useState } from 'react';
 
 interface MenuItemCardProps {
@@ -68,6 +68,17 @@ export default function MenuItemCard({ item, categoryLabel, inventory, onDelete,
                                 <span className="text-[9px] font-black text-text-muted uppercase tracking-[0.15em] leading-none shrink-0">
                                     {categoryLabel}
                                 </span>
+                                {(() => {
+                                    const isSynced = (item as any).isSynced !== false && (item as any).sync !== false && (item as any).synced !== false;
+                                    return (
+                                        <span
+                                            title={isSynced ? 'Synced' : 'Sync Pending'}
+                                            className={isSynced ? 'text-green-500' : 'text-red-500 animate-pulse'}
+                                        >
+                                            <Server size={10} />
+                                        </span>
+                                    );
+                                })()}
                                 {variants && variants.length > 0 && (
                                     <span className="text-[8px] font-black bg-primary/10 text-primary px-1.5 py-0.5 rounded uppercase leading-none">
                                         {variants.length} Variants
@@ -154,6 +165,17 @@ export default function MenuItemCard({ item, categoryLabel, inventory, onDelete,
                                 <h3 className="text-[13px] font-black text-text-main leading-tight uppercase tracking-tight break-words">{title}</h3>
                                 <div className="flex items-center gap-2 mt-0.5">
                                     <span className={`text-[12px] font-black ${priceColor}`}>{price}</span>
+                                    {(() => {
+                                        const isSynced = (item as any).isSynced !== false && (item as any).sync !== false && (item as any).synced !== false;
+                                        return (
+                                            <span
+                                                title={isSynced ? 'Synced' : 'Sync Pending'}
+                                                className={isSynced ? 'text-green-500' : 'text-red-500 animate-pulse'}
+                                            >
+                                                <Server size={10} />
+                                            </span>
+                                        );
+                                    })()}
                                     <div className={`flex items-center gap-1 text-[9px] font-black ${mainStock.color} uppercase tracking-tighter`}>
                                         <div className={`size-1 rounded-full ${mainStock.isLimited ? (mainStock.qty && mainStock.qty > 0 ? 'bg-orange-500' : 'bg-red-500') : 'bg-green-500'}`} />
                                         {mainStock.label}
@@ -324,18 +346,31 @@ export default function MenuItemCard({ item, categoryLabel, inventory, onDelete,
 
                 {/* Footer and Toggle */}
                 <div className="mt-auto flex items-center justify-between gap-3 pt-3 md:pt-4 border-t border-border-subtle">
-                    <label className="flex items-center gap-2 cursor-pointer group/toggle">
-                        <input
-                            type="checkbox"
-                            className="sr-only peer"
-                            checked={isAvailable}
-                            onChange={() => onToggle(item.id, isAvailable)}
-                        />
-                        <div className="relative w-8 h-4 bg-border-subtle rounded-full peer peer-checked:bg-primary/20 transition-all border border-border peer-checked:border-primary/30 after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:size-2.5 after:bg-text-muted after:rounded-full after:transition-all peer-checked:after:translate-x-4 peer-checked:after:bg-primary"></div>
-                        <span className={`text-[8px] md:text-[9px] font-black uppercase tracking-widest ${isAvailable ? 'text-primary' : 'text-text-muted'}`}>
-                            {isAvailable ? 'Live' : 'Off'}
-                        </span>
-                    </label>
+                    <div className="flex items-center gap-2.5">
+                        <label className="flex items-center gap-2 cursor-pointer group/toggle">
+                            <input
+                                type="checkbox"
+                                className="sr-only peer"
+                                checked={isAvailable}
+                                onChange={() => onToggle(item.id, isAvailable)}
+                            />
+                            <div className="relative w-8 h-4 bg-border-subtle rounded-full peer peer-checked:bg-primary/20 transition-all border border-border peer-checked:border-primary/30 after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:size-2.5 after:bg-text-muted after:rounded-full after:transition-all peer-checked:after:translate-x-4 peer-checked:after:bg-primary"></div>
+                            <span className={`text-[8px] md:text-[9px] font-black uppercase tracking-widest ${isAvailable ? 'text-primary' : 'text-text-muted'}`}>
+                                {isAvailable ? 'Live' : 'Off'}
+                            </span>
+                        </label>
+                        {(() => {
+                            const isSynced = (item as any).isSynced !== false && (item as any).sync !== false && (item as any).synced !== false;
+                            return (
+                                <span
+                                    title={isSynced ? 'Synced' : 'Sync Pending'}
+                                    className={`shrink-0 ${isSynced ? 'text-green-500' : 'text-red-500 animate-pulse'}`}
+                                >
+                                    <Server size={12} />
+                                </span>
+                            );
+                        })()}
+                    </div>
 
                     <div className="flex items-center gap-1.5 md:gap-2">
                         <button

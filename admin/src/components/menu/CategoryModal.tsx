@@ -139,13 +139,25 @@ export default function CategoryModal({ onClose, editingCategory, categories }: 
                         }
 
                         useMenuStore.setState({ categories: newCategories });
+
+                        // Trigger immediate sync
+                        useMenuStore.getState().sync('menu-page', activeBranchId, businessId, isFirebaseLegacy, true);
                     }
-                } catch (err) {
-                    console.error("Local category save failed, falling back to Firebase:", err);
+                } catch (err: any) {
+                    console.error("Local category save failed:", err);
+                    alert(`Failed to save category locally: ${err.message || 'Local server offline'}`);
+                    setLoading(false);
+                    return;
+                }
+
+                if (!savedLocally) {
+                    alert("Local server returned failure.");
+                    setLoading(false);
+                    return;
                 }
             }
 
-            if (!savedLocally) {
+            if (!isMongoLocalEnabled) {
                 // If conflict exists, swap the other category first
                 if (conflictData) {
                     await updateDoc(doc(db, 'categories', conflictData.target.id), {

@@ -1,5 +1,5 @@
 
-import { LayoutGrid, PlusSquare, PlusCircle, Edit2, Trash2 } from 'lucide-react';
+import { LayoutGrid, PlusSquare, PlusCircle, Edit2, Trash2, Server } from 'lucide-react';
 
 interface MenuFiltersProps {
     categories: any[];
@@ -46,6 +46,7 @@ export default function MenuFilters({
                                 onClick={() => onCategoryChange(cat.id)}
                                 onEdit={() => onEditCategory(cat)}
                                 onDelete={() => onDeleteCategory(cat)}
+                                isSynced={cat.isSynced !== false && cat.sync !== false && cat.synced !== false}
                             />
                         ))}
                     </div>
@@ -74,7 +75,7 @@ export default function MenuFilters({
     );
 }
 
-function FilterButton({ label, active, onClick, icon, onEdit, onDelete }: any) {
+function FilterButton({ label, active, onClick, icon, onEdit, onDelete, isSynced }: any) {
     return (
         <div className={`shrink-0 flex items-center rounded-xl border transition-all duration-300 group/pill ${active
             ? 'bg-primary text-black border-primary shadow-[0_4px_12px_rgba(212,175,55,0.25)]'
@@ -88,6 +89,11 @@ function FilterButton({ label, active, onClick, icon, onEdit, onDelete }: any) {
                 <span className={`text-[10px] sm:text-xs font-black uppercase tracking-widest whitespace-nowrap ${active ? 'text-black' : 'group-hover/pill:text-text-main'}`}>
                     {label}
                 </span>
+                {isSynced !== undefined && (
+                    <span className={isSynced ? 'text-green-500 flex items-center' : 'text-red-500 animate-pulse flex items-center'}>
+                        <Server size={10} className={active ? 'text-black' : ''} />
+                    </span>
+                )}
             </button>
 
             {onEdit && onDelete && (
