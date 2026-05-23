@@ -600,14 +600,17 @@ app.get('/api/inventory/history', async (req, res) => {
     try {
         const { branchId, date, limit } = req.query;
         const query = {};
+        const andConditions = [];
         
         if (branchId && branchId !== 'all') {
-            query.$or = [
-                { branchId: branchId },
-                { branchId: 'all' },
-                { branchIds: branchId },
-                { branchIds: 'all' }
-            ];
+            andConditions.push({
+                $or: [
+                    { branchId: branchId },
+                    { branchId: 'all' },
+                    { branchIds: branchId },
+                    { branchIds: 'all' }
+                ]
+            });
         }
         
         if (date) {
@@ -615,7 +618,17 @@ app.get('/api/inventory/history', async (req, res) => {
             startDate.setHours(0, 0, 0, 0);
             const endDate = new Date(date);
             endDate.setHours(23, 59, 59, 999);
-            query.createdAt = { $gte: startDate, $lte: endDate };
+            
+            andConditions.push({
+                $or: [
+                    { businessDate: date },
+                    { createdAt: { $gte: startDate, $lte: endDate } }
+                ]
+            });
+        }
+
+        if (andConditions.length > 0) {
+            query.$and = andConditions;
         }
 
         const maxLimit = parseInt(limit) || 20;

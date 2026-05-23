@@ -14,6 +14,7 @@ import { type InventoryLog } from '../../utils/inventory_control';
 import { useMenuStore } from '../../store/useMenuStore';
 import UserProfilePopover from '../ui/UserProfilePopover';
 import { useLocalServerStore } from '../../store/useLocalServerStore';
+import { useConfig } from '../../context/ConfigContext';
 
 interface InventoryHistoryModalProps {
     isOpen: boolean;
@@ -21,36 +22,35 @@ interface InventoryHistoryModalProps {
     activeBranchId: string;
     initialSearch?: string;
 }
-
 export default function InventoryHistoryModal({ isOpen, onClose, activeBranchId, initialSearch = '' }: InventoryHistoryModalProps) {
+    const { settings } = useConfig();
     const { branches } = useMenuStore();
     const [history, setHistory] = useState<InventoryLog[]>([]);
     const [loading, setLoading] = useState(true);
     const [filterType, setFilterType] = useState<string>('all');
     const [searchTerm, setSearchTerm] = useState(initialSearch);
-    // Improved Date Initialization
-    const [selectedDate, setSelectedDate] = useState(() => {
-        const currentActiveBranchId = activeBranchId;
-        const branch = useMenuStore.getState().branches.find(b => b.id === currentActiveBranchId);
-        return branch?.businessDate || new Date().toLocaleDateString('en-CA');
-    });
-    const [draftDate, setDraftDate] = useState(selectedDate);
-    const [queryLimit, setQueryLimit] = useState<number | 'all'>(20);
     
     const { isLocalFirst, localServerIp, isServerOnline, isMongoLocalEnabled, mongoIp, isMongoOnline } = useLocalServerStore();
     const isAnyLocalMode = isLocalFirst || isMongoLocalEnabled;
     const activeIp = isMongoLocalEnabled ? mongoIp : localServerIp;
     const isAnyOnline = isMongoLocalEnabled ? isMongoOnline : isServerOnline;
+
+    // Improved Date Initialization
+    const [selectedDate, setSelectedDate] = useState(() => {
+        return settings?.businessDate || new Date().toLocaleDateString('en-CA');
+    });
+    const [draftDate, setDraftDate] = useState(selectedDate);
+    const [queryLimit, setQueryLimit] = useState<number | 'all'>(20);
     
-    // Separated state update for branch changes
+    // Separated state update for branch changes / businessDate updates
     useEffect(() => {
         if (!isOpen) return;
-        const branch = branches.find(b => b.id === activeBranchId);
-        if (branch?.businessDate && branch.businessDate !== selectedDate) {
-            setSelectedDate(branch.businessDate);
-            setDraftDate(branch.businessDate);
+        const currentBusinessDate = settings?.businessDate;
+        if (currentBusinessDate && currentBusinessDate !== selectedDate) {
+            setSelectedDate(currentBusinessDate);
+            setDraftDate(currentBusinessDate);
         }
-    }, [activeBranchId, isOpen, branches]);
+    }, [isOpen, settings?.businessDate]);
 
     useEffect(() => {
         if (!isOpen) return;
