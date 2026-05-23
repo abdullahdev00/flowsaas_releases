@@ -191,8 +191,14 @@ export default function Tables() {
                     type: 'success' 
                 });
                 return;
-            } catch (err) {
-                console.warn("Local server table save failed, falling back to Firebase", err);
+            } catch (err: any) {
+                console.error("Local server table save failed:", err);
+                addNotification({ 
+                    title: 'Local Save Failed', 
+                    message: `Failed to save table locally: ${err.message || 'Server offline'}`, 
+                    type: 'error' 
+                });
+                return;
             }
         }
 
@@ -252,8 +258,15 @@ export default function Tables() {
                     refetchMenu('tables-page', activeBranchId, businessId, isFirebaseLegacy);
                     setConfirmModal({ ...confirmModal, isOpen: false });
                     return;
-                } catch (err) {
-                    console.warn("Local server table action failed, falling back to Firebase", err);
+                } catch (err: any) {
+                    console.error("Local server table action failed:", err);
+                    addNotification({ 
+                        title: 'Local Action Failed', 
+                        message: `Failed to execute table action locally: ${err.message || 'Server offline'}`, 
+                        type: 'error' 
+                    });
+                    setConfirmModal({ ...confirmModal, isOpen: false });
+                    return;
                 }
             }
 
