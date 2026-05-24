@@ -5,7 +5,6 @@ import {
     query,
     onSnapshot,
     orderBy,
-    where,
     type Unsubscribe
 } from 'firebase/firestore';
 import axios from 'axios';
@@ -100,24 +99,21 @@ export const useBranchStore = create<BranchState>((set, get) => ({
             set({ _pollingInterval: interval, _syncKey: newSyncKey });
         } else {
             // --- CLOUD MODE: Firestore Listener ---
-            let q;
             console.log(`[useBranchStore] sync called with businessId: ${businessId}, isFirebaseLegacy: ${isFirebaseLegacy}`);
             
-            if (!isFirebaseLegacy && businessId) {
-                // Strict query: Requires composite index
-                console.log(`[useBranchStore] Using strict query with businessId: ${businessId}`);
-                q = query(collection(db, 'branches'), where('businessId', '==', businessId), orderBy('name', 'asc'));
-            } else {
-                // Legacy query: Fetch all, then filter in memory because Firestore cannot query missing fields
-                console.log(`[useBranchStore] Using legacy query (fetching all branches)`);
-                q = query(collection(db, 'branches'), orderBy('name', 'asc'));
-            }
+            // Fetch all branches to support both legacy and multi-tenant setups and handle missing fields
+            const q = query(collection(db, 'branches'), orderBy('name', 'asc'));
 
             const unsub = onSnapshot(q, (snapshot) => {
-                const list = snapshot.docs.map(doc => ({
+                let list = snapshot.docs.map(doc => ({
                     id: doc.id,
                     ...doc.data()
                 })) as Branch[];
+                
+                // Filter in memory for businessId if not in legacy mode (keeping legacy branches that have no businessId)
+                if (!isFirebaseLegacy && businessId) {
+                    list = list.filter(b => !b.businessId || b.businessId === businessId);
+                }
                 
                 set({ branches: list, loading: false, isSynced: true, _syncKey: newSyncKey });
             }, (error) => {

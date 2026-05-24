@@ -856,6 +856,18 @@ export default function LocalServerConfigModal({
                                                     className="bg-transparent border-none outline-none text-[10px] font-mono font-bold text-text-main w-full"
                                                     placeholder="Server IP (e.g. localhost)"
                                                 />
+                                                <button 
+                                                    type="button"
+                                                    onClick={() => {
+                                                        const isLinked = isLocalServerOnline || isMongoOnline || isPrintBridgeOnline;
+                                                        setQrMode(isLinked ? 'show' : 'scan');
+                                                        setShowQrConnector(true);
+                                                    }}
+                                                    className="p-1.5 rounded-lg hover:bg-amber-500/10 text-text-muted hover:text-amber-500 transition-all cursor-pointer"
+                                                    title="Connect via QR"
+                                                >
+                                                    <QrCode size={14} />
+                                                </button>
                                             </div>
                                             <button
                                                 disabled={isValidatingPrintBridge}
@@ -1243,6 +1255,7 @@ export default function LocalServerConfigModal({
                                             onScan={(result) => {
                                                 setTempMongoIp(result);
                                                 setTempIp(result);
+                                                setTempPrintBridgeIp(result);
                                                 setShowQrConnector(false);
                                                 addNotification({ title: 'QR Linked', message: `Target IP: ${result}`, type: 'success' });
                                             }} 

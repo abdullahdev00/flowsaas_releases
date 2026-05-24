@@ -51,7 +51,9 @@ interface LocalServerState {
 export const useLocalServerStore = create<LocalServerState>((set, get) => ({
     isLocalFirst: localStorage.getItem('local_first_mode') === 'true',
     isForceLocal: localStorage.getItem('local_force_mode') === 'true',
-    isLocalServerEnabled: localStorage.getItem('local_server_enabled') !== 'false',
+    isLocalServerEnabled: localStorage.getItem('local_server_enabled') !== null
+        ? localStorage.getItem('local_server_enabled') === 'true'
+        : (typeof window !== 'undefined' && !!(window as any).isElectron),
     isMongoLocalEnabled: localStorage.getItem('mongo_local_enabled') === 'true',
     isMongoOnline: false,
     mongoIp: localStorage.getItem('mongo_ip') || 'localhost',

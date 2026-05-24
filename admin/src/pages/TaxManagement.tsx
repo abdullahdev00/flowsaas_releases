@@ -39,24 +39,7 @@ export default function TaxManagement() {
         setFeatures(globalFeatures);
     }, [globalFeatures]);
 
-    const getTenantOrLegacyRef = async (collectionName: string, legacyPath: [string, string]) => {
-        if (businessId && !isFirebaseLegacy) {
-            const q = query(
-                collection(db, collectionName),
-                where('businessId', '==', businessId),
-                limit(1)
-            );
-            const snap = await getDocs(q);
-            if (!snap.empty) {
-                return doc(db, collectionName, snap.docs[0].id);
-            } else {
-                const newRef = doc(collection(db, collectionName));
-                await setDoc(newRef, { businessId });
-                return newRef;
-            }
-        }
-        return doc(db, legacyPath[0], legacyPath[1]);
-    };
+
 
     useEffect(() => {
         const fetchInitialData = async () => {
@@ -137,20 +120,69 @@ export default function TaxManagement() {
             }
 
             // ☁️ FIREBASE PATH
-            const restaurantRef = await getTenantOrLegacyRef('restaurantSettings', ['settings', 'restaurant']);
-            await setDoc(restaurantRef, {
+            // Resolve businessId using fallback businesses collection if context businessId is falsy
+            let resolvedBusinessId = businessId;
+            if (!resolvedBusinessId) {
+                try {
+                    const busSnap = await getDocs(collection(db, 'businesses'));
+                    if (!busSnap.empty) {
+                        resolvedBusinessId = busSnap.docs[0].id;
+                    }
+                } catch (err) {
+                    console.error("Error querying businesses collection fallback:", err);
+                }
+            }
+
+            const restaurantTaxData = {
                 taxConfig: config,
                 updatedAt: serverTimestamp()
-            }, { merge: true });
+            };
 
-            const configRef = await getTenantOrLegacyRef('clientConfigs', ['settings', 'config']);
-            await setDoc(configRef, {
+            if (resolvedBusinessId) {
+                const q = query(
+                    collection(db, 'restaurantSettings'),
+                    where('businessId', '==', resolvedBusinessId),
+                    limit(1)
+                );
+                const snap = await getDocs(q);
+                let restaurantRef;
+                if (!snap.empty) {
+                    restaurantRef = doc(db, 'restaurantSettings', snap.docs[0].id);
+                } else {
+                    restaurantRef = doc(collection(db, 'restaurantSettings'));
+                    await setDoc(restaurantRef, { businessId: resolvedBusinessId });
+                }
+                await setDoc(restaurantRef, restaurantTaxData, { merge: true });
+            }
+            // Always update legacy settings/restaurant
+            await setDoc(doc(db, 'settings', 'restaurant'), restaurantTaxData, { merge: true });
+
+            const clientConfigData = {
                 features: {
                     ...features,
                     taxIntegration: features.taxIntegration
                 },
                 updatedAt: serverTimestamp()
-            }, { merge: true });
+            };
+
+            if (resolvedBusinessId) {
+                const q = query(
+                    collection(db, 'clientConfigs'),
+                    where('businessId', '==', resolvedBusinessId),
+                    limit(1)
+                );
+                const snap = await getDocs(q);
+                let configRef;
+                if (!snap.empty) {
+                    configRef = doc(db, 'clientConfigs', snap.docs[0].id);
+                } else {
+                    configRef = doc(collection(db, 'clientConfigs'));
+                    await setDoc(configRef, { businessId: resolvedBusinessId });
+                }
+                await setDoc(configRef, clientConfigData, { merge: true });
+            }
+            // Always update legacy settings/config
+            await setDoc(doc(db, 'settings', 'config'), clientConfigData, { merge: true });
 
             setMessage({ text: 'Tax compliance configuration and feature settings saved!', type: 'success' });
             setTimeout(() => setMessage({ text: '', type: '' }), 4000);

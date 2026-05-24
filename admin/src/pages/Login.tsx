@@ -108,7 +108,10 @@ export default function Login() {
             // Force refresh token to get latest claims
             const idTokenResult = await user.getIdTokenResult(true);
 
-            const adminDoc = await getDoc(doc(db, 'admins', user.email!));
+            let adminDoc = await getDoc(doc(db, 'admins', user.email!));
+            if (!adminDoc.exists()) {
+                adminDoc = await getDoc(doc(db, 'admins', user.email!.toLowerCase()));
+            }
 
             if (!idTokenResult.claims.admin && !adminDoc.exists()) {
                 await auth.signOut();

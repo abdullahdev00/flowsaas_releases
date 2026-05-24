@@ -918,9 +918,38 @@ export default function Settings() {
                 updatedAt: serverTimestamp()
             };
 
+            // Resolve businessId using fallback businesses collection if context businessId is falsy
+            let resolvedBusinessId = businessId;
+            if (!resolvedBusinessId) {
+                try {
+                    const busSnap = await getDocs(collection(db, 'businesses'));
+                    if (!busSnap.empty) {
+                        resolvedBusinessId = busSnap.docs[0].id;
+                    }
+                } catch (err) {
+                    console.error("Error querying businesses collection fallback:", err);
+                }
+            }
+
             // 1. Save Global Settings
-            const restaurantRef = await getTenantOrLegacyRef('restaurantSettings', ['settings', 'restaurant']);
-            await setDoc(restaurantRef, settingsToSave, { merge: true });
+            if (resolvedBusinessId) {
+                const q = query(
+                    collection(db, 'restaurantSettings'),
+                    where('businessId', '==', resolvedBusinessId),
+                    limit(1)
+                );
+                const snap = await getDocs(q);
+                let restaurantRef;
+                if (!snap.empty) {
+                    restaurantRef = doc(db, 'restaurantSettings', snap.docs[0].id);
+                } else {
+                    restaurantRef = doc(collection(db, 'restaurantSettings'));
+                    await setDoc(restaurantRef, { businessId: resolvedBusinessId });
+                }
+                await setDoc(restaurantRef, settingsToSave, { merge: true });
+            }
+            // Always update legacy settings/restaurant
+            await setDoc(doc(db, 'settings', 'restaurant'), settingsToSave, { merge: true });
 
             // 2. If a specific branch is selected, save branch-specific overrides
             if (activeBranchId && activeBranchId !== 'all' && selectedBranch) {
@@ -965,32 +994,37 @@ export default function Settings() {
             // Save PIN to private document - HASHED (Superadmin Only)
             if (maintenancePin && role === 'superadmin') {
                 const hashedPin = await hashSecurityPin(maintenancePin);
-                if (!businessId) throw new Error("No business ID found");
-                
-                const q = query(
-                    collection(db, 'securityConfigs'),
-                    where('businessId', '==', businessId),
-                    limit(1)
-                );
-                const qSnap = await getDocs(q);
-
                 const securityData = {
-                    businessId,
                     pin: hashedPin,
                     updatedAt: serverTimestamp(),
                     isHashed: true
                 };
 
-                if (!qSnap.empty) {
-                    await setDoc(doc(db, 'securityConfigs', qSnap.docs[0].id), securityData, { merge: true });
-                } else {
-                    await addDoc(collection(db, 'securityConfigs'), securityData);
+                if (resolvedBusinessId) {
+                    const q = query(
+                        collection(db, 'securityConfigs'),
+                        where('businessId', '==', resolvedBusinessId),
+                        limit(1)
+                    );
+                    const qSnap = await getDocs(q);
+
+                    const securityTenantData = {
+                        ...securityData,
+                        businessId: resolvedBusinessId
+                    };
+
+                    if (!qSnap.empty) {
+                        await setDoc(doc(db, 'securityConfigs', qSnap.docs[0].id), securityTenantData, { merge: true });
+                    } else {
+                        await addDoc(collection(db, 'securityConfigs'), securityTenantData);
+                    }
                 }
+                // Always update legacy settings/security path
+                await setDoc(doc(db, 'settings', 'security'), securityData, { merge: true });
             }
 
             // Save Branding to config - Preserve logoUrl while updating color & name
-            const configRef = await getTenantOrLegacyRef('clientConfigs', ['settings', 'config']);
-            await setDoc(configRef, {
+            const configData = {
                 branding: {
                     ...globalBranding,
                     ...branding,
@@ -1001,7 +1035,26 @@ export default function Settings() {
                     ...features
                 },
                 updatedAt: serverTimestamp()
-            }, { merge: true });
+            };
+
+            if (resolvedBusinessId) {
+                const q = query(
+                    collection(db, 'clientConfigs'),
+                    where('businessId', '==', resolvedBusinessId),
+                    limit(1)
+                );
+                const snap = await getDocs(q);
+                let configRef;
+                if (!snap.empty) {
+                    configRef = doc(db, 'clientConfigs', snap.docs[0].id);
+                } else {
+                    configRef = doc(collection(db, 'clientConfigs'));
+                    await setDoc(configRef, { businessId: resolvedBusinessId });
+                }
+                await setDoc(configRef, configData, { merge: true });
+            }
+            // Always update legacy settings/config
+            await setDoc(doc(db, 'settings', 'config'), configData, { merge: true });
 
             useNotificationStore.getState().addNotification({
                 type: 'success',

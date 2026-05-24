@@ -124,8 +124,22 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
             setUser(currentUser);
 
             if (currentUser && currentUser.email) {
-                // Listen to the admin document for real-time updates (like walletBalance)
-                const docRef = doc(db, 'admins', currentUser.email.toLowerCase());
+                // Determine the correct casing for the document ID in Firestore
+                const emailOriginal = currentUser.email;
+                const emailLower = currentUser.email.toLowerCase();
+                let docRef = doc(db, 'admins', emailLower);
+
+                try {
+                    // Try exact casing first to handle clients with Capitalized emails in Firestore
+                    const { getDoc } = await import('firebase/firestore');
+                    const originalRef = doc(db, 'admins', emailOriginal);
+                    const originalSnap = await getDoc(originalRef);
+                    if (originalSnap.exists()) {
+                        docRef = originalRef;
+                    }
+                } catch (e) {
+                    console.warn('[AuthContext] Error checking original email casing:', e);
+                }
                 
                 // Safety Timeout: If loading takes more than 6 seconds, force it to false
                 // Proactively check claims AND try getDoc while waiting for doc, as a fallback
@@ -163,7 +177,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
                     }
                 }, 6000);
 
-                docUnsubscribe = onSnapshot(docRef, (docSnap) => {
+                docUnsubscribe = onSnapshot(docRef, async (docSnap) => {
                     if (safetyTimeout) clearTimeout(safetyTimeout);
                     if (docSnap.exists()) {
                         const data = docSnap.data();
@@ -176,7 +190,31 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
                         const nextRole = data.role || 'staff';
                         if (role !== nextRole) setRole(nextRole);
 
-                        const nextBusinessId = data.businessId || null;
+                        let nextBusinessId = data.businessId || null;
+                        if (nextBusinessId) {
+                            try {
+                                const { getDoc, doc } = await import('firebase/firestore');
+                                const busDoc = await getDoc(doc(db, 'businesses', nextBusinessId));
+                                if (!busDoc.exists()) {
+                                    nextBusinessId = null;
+                                }
+                            } catch (e) {
+                                // Ignore
+                            }
+                        }
+
+                        if (!nextBusinessId) {
+                            try {
+                                const { getDocs, collection } = await import('firebase/firestore');
+                                const busSnap = await getDocs(collection(db, 'businesses'));
+                                if (!busSnap.empty) {
+                                    nextBusinessId = busSnap.docs[0].id;
+                                }
+                            } catch (e) {
+                                console.warn('[AuthContext] Error getting fallback businessId:', e);
+                            }
+                        }
+
                         if (businessId !== nextBusinessId) setBusinessId(nextBusinessId);
 
                         const nextPermissions = data.permissions || [];
@@ -197,7 +235,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
                         // Use ref to get the LATEST value (avoids stale closure from useEffect([]))
                         const currentBranch = activeBranchIdRef.current;
                         if (nextRole === 'superadmin') {
-                            if (!currentBranch && nextBranchAccess.length > 0) {
+                            if (!currentBranch) {
                                 setActiveBranchId('all');
                             }
                         } else {
@@ -256,7 +294,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
                         if (isFirebaseLegacy !== nextFirebaseLegacy) setIsFirebaseLegacy(nextFirebaseLegacy);
                     } else {
                         // Fallback to claims if document doesn't exist
-                        currentUser.getIdTokenResult(true).then(token => {
+                        currentUser.getIdTokenResult(true).then(async (token) => {
                             if (token.claims.admin) {
                                 setIsAdmin(true);
                                 setRole('superadmin');
@@ -280,6 +318,23 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
                                 setWebsiteOrdersOnly(false);
                                 setIsDeveloper(false);
                                 setIsFirebaseLegacy(false);
+
+                                // Fallback businessId query
+                                let nextBusinessId = null;
+                                try {
+                                    const { getDocs, collection } = await import('firebase/firestore');
+                                    const busSnap = await getDocs(collection(db, 'businesses'));
+                                    if (!busSnap.empty) {
+                                        nextBusinessId = busSnap.docs[0].id;
+                                    }
+                                } catch (e) {
+                                    console.warn('[AuthContext] Error getting fallback businessId in claims:', e);
+                                }
+                                setBusinessId(nextBusinessId);
+
+                                if (!activeBranchIdRef.current) {
+                                    setActiveBranchId('all');
+                                }
                             } else {
                                 setIsAdmin(false);
                                 setRole(null);

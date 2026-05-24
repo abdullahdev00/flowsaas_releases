@@ -125,7 +125,22 @@ export function PlanProvider({ children }: { children: React.ReactNode }) {
                 // Try legacy fallback
                 try {
                     const legacySnap = await getDocs(query(collection(db, 'clientPlans'), limit(1)));
-                    if (legacySnap.empty) {
+                    if (!legacySnap.empty) {
+                        if (safetyTimeout) clearTimeout(safetyTimeout);
+                        const docData = legacySnap.docs[0].data() as PlanDetails;
+                        setPlan({ ...docData, _docId: legacySnap.docs[0].id });
+                        if (docData.isLifetime) {
+                            setIsExpired(false);
+                        } else {
+                            const expiryDate = safeToDate(docData.expiryDate);
+                            if (expiryDate) {
+                                setIsExpired(expiryDate.getTime() <= new Date().getTime() || docData.status === 'expired');
+                            } else {
+                                setIsExpired(docData.status === 'expired');
+                            }
+                        }
+                        setLoading(false);
+                    } else {
                         // Really no plan — try old settings/plan
                         const { getDoc } = await import('firebase/firestore');
                         const oldSnap = await getDoc(doc(db, 'settings', 'plan'));
@@ -133,12 +148,15 @@ export function PlanProvider({ children }: { children: React.ReactNode }) {
                             if (safetyTimeout) clearTimeout(safetyTimeout);
                             setPlan(oldSnap.data() as PlanDetails);
                             setLoading(false);
-                        } else if (retryCount.current >= 2) {
-                            // No plan anywhere
+                        } else {
+                            setLoading(false);
+                            setIsExpired(true);
                         }
                     }
                 } catch (_e) {
-                    // Ignore
+                    console.error("Error in fallback plan fetch:", _e);
+                    setLoading(false);
+                    setIsExpired(true);
                 }
                 retryCount.current++;
             }

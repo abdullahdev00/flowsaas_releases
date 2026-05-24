@@ -53,6 +53,143 @@ logToFile('🎬 TechDine Server Starting...');
 logToFile(`📂 Root Directory: ${rootDir}`);
 console.log('🚀 Root Directory:', rootDir);
 
+// --- AUTO-COMPILE RAW PRINTER HELPER (Windows Only) ---
+if (process.platform === 'win32') {
+    const exePath = path.join(rootDir, 'RawPrinterHelper.exe');
+    if (!fs.existsSync(exePath)) {
+        console.log('⚡ RawPrinterHelper.exe not found, attempting to compile...');
+        const csPath = path.join(rootDir, 'RawPrinterHelper.cs');
+        const csCode = `using System;
+using System.IO;
+using System.Runtime.InteropServices;
+
+public class RawPrinterHelper {
+    [DllImport("winspool.Drv", EntryPoint = "OpenPrinterA", SetLastError = true, CharSet = CharSet.Ansi, ExactSpelling = true, CallingConvention = CallingConvention.StdCall)]
+    public static extern bool OpenPrinter([MarshalAs(UnmanagedType.LPStr)] string szPrinter, out IntPtr hPrinter, IntPtr pd);
+
+    [DllImport("winspool.Drv", EntryPoint = "ClosePrinter", SetLastError = true, ExactSpelling = true, CallingConvention = CallingConvention.StdCall)]
+    public static extern bool ClosePrinter(IntPtr hPrinter);
+
+    [DllImport("winspool.Drv", EntryPoint = "StartDocPrinterA", SetLastError = true, CharSet = CharSet.Ansi, ExactSpelling = true, CallingConvention = CallingConvention.StdCall)]
+    public static extern bool StartDocPrinter(IntPtr hPrinter, int level, [In, MarshalAs(UnmanagedType.LPStruct)] DOCINFOA di);
+
+    [DllImport("winspool.Drv", EntryPoint = "EndDocPrinter", SetLastError = true, ExactSpelling = true, CallingConvention = CallingConvention.StdCall)]
+    public static extern bool EndDocPrinter(IntPtr hPrinter);
+
+    [DllImport("winspool.Drv", EntryPoint = "StartPagePrinter", SetLastError = true, ExactSpelling = true, CallingConvention = CallingConvention.StdCall)]
+    public static extern bool StartPagePrinter(IntPtr hPrinter);
+
+    [DllImport("winspool.Drv", EntryPoint = "EndPagePrinter", SetLastError = true, ExactSpelling = true, CallingConvention = CallingConvention.StdCall)]
+    public static extern bool EndPagePrinter(IntPtr hPrinter);
+
+    [DllImport("winspool.Drv", EntryPoint = "WritePrinter", SetLastError = true, ExactSpelling = true, CallingConvention = CallingConvention.StdCall)]
+    public static extern bool WritePrinter(IntPtr hPrinter, IntPtr pBytes, int dwCount, out int dwWritten);
+
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Ansi)]
+    public class DOCINFOA {
+        [MarshalAs(UnmanagedType.LPStr)] public string pDocName;
+        [MarshalAs(UnmanagedType.LPStr)] public string pOutputFile;
+        [MarshalAs(UnmanagedType.LPStr)] public string pDatatype;
+    }
+
+    public static bool SendBytesToPrinter(string szPrinterName, byte[] bytes, string szDocName) {
+        IntPtr hPrinter = IntPtr.Zero;
+        DOCINFOA di = new DOCINFOA();
+        bool bSuccess = false;
+
+        di.pDocName = szDocName;
+        di.pDatatype = "RAW";
+
+        if (OpenPrinter(szPrinterName, out hPrinter, IntPtr.Zero)) {
+            if (StartDocPrinter(hPrinter, 1, di)) {
+                if (StartPagePrinter(hPrinter)) {
+                    IntPtr pBytes = Marshal.AllocHGlobal(bytes.Length);
+                    Marshal.Copy(bytes, 0, pBytes, bytes.Length);
+                    int dwWritten = 0;
+                    bSuccess = WritePrinter(hPrinter, pBytes, bytes.Length, out dwWritten);
+                    Marshal.FreeHGlobal(pBytes);
+                    EndPagePrinter(hPrinter);
+                }
+                EndDocPrinter(hPrinter);
+            }
+            ClosePrinter(hPrinter);
+        }
+        return bSuccess;
+    }
+
+    public static int Main(string[] args) {
+        if (args.Length < 2) {
+            Console.WriteLine("Usage: RawPrinterHelper.exe <printerName> <filePath> [docTitle]");
+            return 1;
+        }
+
+        string printerName = args[0];
+        string filePath = args[1];
+        string docTitle = args.Length > 2 ? args[2] : "Raw Print Job";
+
+        if (!File.Exists(filePath)) {
+            Console.WriteLine("Error: File not found: " + filePath);
+            return 2;
+        }
+
+        try {
+            byte[] bytes = File.ReadAllBytes(filePath);
+            if (SendBytesToPrinter(printerName, bytes, docTitle)) {
+                Console.WriteLine("Success: Raw bytes sent to " + printerName);
+                return 0;
+            } else {
+                Console.WriteLine("Error: Failed to print raw bytes.");
+                return 3;
+            }
+        } catch (Exception ex) {
+            Console.WriteLine("Exception: " + ex.Message);
+            return 4;
+        }
+    }
+}
+`;
+
+        try {
+            fs.writeFileSync(csPath, csCode, 'utf8');
+            const compilers = [
+                'C:\\Windows\\Microsoft.NET\\Framework64\\v4.0.30319\\csc.exe',
+                'C:\\Windows\\Microsoft.NET\\Framework\\v4.0.30319\\csc.exe'
+            ];
+            let csc = null;
+            for (const p of compilers) {
+                if (fs.existsSync(p)) {
+                    csc = p;
+                    break;
+                }
+            }
+
+            if (csc) {
+                const { exec } = require('child_process');
+                const compileCmd = `"${csc}" /out:"${exePath}" /target:exe "${csPath}"`;
+                exec(compileCmd, (err, stdout, stderr) => {
+                    if (fs.existsSync(csPath)) {
+                        try { fs.unlinkSync(csPath); } catch (e) {}
+                    }
+                    if (err) {
+                        console.error('❌ RawPrinterHelper compilation failed:', stderr || stdout);
+                    } else {
+                        console.log('⚡ RawPrinterHelper.exe compiled successfully!');
+                    }
+                });
+            } else {
+                console.warn('⚠️ csc.exe compiler not found, using PowerShell fallback.');
+                if (fs.existsSync(csPath)) {
+                    try { fs.unlinkSync(csPath); } catch (e) {}
+                }
+            }
+        } catch (e) {
+            console.error('❌ RawPrinterHelper auto-compilation setup error:', e.message);
+        }
+    } else {
+        console.log('⚡ RawPrinterHelper.exe exists, direct binary spooling ready.');
+    }
+}
+
 // Load .env from the correct location
 require('dotenv').config({ path: path.join(rootDir, '.env') });
 
@@ -294,11 +431,44 @@ app.post('/api/system/print', async (req, res) => {
         // Write content as binary to preserve raw ESC/POS byte values (0-255)
         fs.writeFileSync(tempBinFile, content, 'binary');
 
+        const exePath = path.join(rootDir, 'RawPrinterHelper.exe');
+        if (fs.existsSync(exePath) && process.platform === 'win32') {
+            // Run compiled C# helper for instant spooling (under 50ms)
+            const { execFile } = require('child_process');
+            execFile(exePath, [printerName, tempBinFile, title || 'Print Job'], (error, stdout, stderr) => {
+                if (fs.existsSync(tempBinFile)) {
+                    try { fs.unlinkSync(tempBinFile); } catch (e) {}
+                }
+                if (error) {
+                    console.error(`❌ RawPrinterHelper Error for ${printerName}:`, error.message, stderr);
+                    // Fallback to traditional PowerShell method on helper failure
+                    console.log(`⚠️ Falling back to PowerShell method for ${printerName}...`);
+                    // Rewrite bin file for the fallback since it was deleted
+                    fs.writeFileSync(tempBinFile, content, 'binary');
+                    printWithPowerShell(printerName, content, title, tempBinFile, tempPs1File, res);
+                } else {
+                    console.log(`✅ Print Job Sent Successfully (Fast Path): ${title || 'Unnamed Job'} -> ${printerName}`);
+                    res.json({ success: true, message: `Fast job sent to ${printerName}` });
+                }
+            });
+        } else {
+            // Fallback to traditional powershell method if RawPrinterHelper.exe is missing
+            printWithPowerShell(printerName, content, title, tempBinFile, tempPs1File, res);
+        }
+    } catch (e) {
+        if (fs.existsSync(tempBinFile)) fs.unlinkSync(tempBinFile);
+        if (fs.existsSync(tempPs1File)) fs.unlinkSync(tempPs1File);
+        console.error(`❌ Sync Print Error:`, e.message);
+        res.status(500).json({ success: false, error: e.message });
+    }
+});
+
+function printWithPowerShell(printerName, content, title, tempBinFile, tempPs1File, res) {
+    try {
         const escapedPrinterName = printerName.replace(/'/g, "''");
         const escapedBinPath = tempBinFile.replace(/'/g, "''");
         const escapedDocName = (title || 'Print Job').replace(/'/g, "''");
 
-        // Self-contained PowerShell script using winspool.drv API to send raw bytes directly to printer spooler
         const ps1Content = `$code = @'
 using System;
 using System.Runtime.InteropServices;
@@ -374,28 +544,27 @@ if (Test-Path $BinPath) {
 
         fs.writeFileSync(tempPs1File, ps1Content, 'utf8');
 
-        // Execute powershell command passing the ps1 script file path
+        const { exec } = require('child_process');
         const cmd = `powershell -ExecutionPolicy Bypass -File "${tempPs1File}"`;
 
         exec(cmd, (error) => {
-            // Cleanup temp files
             if (fs.existsSync(tempBinFile)) fs.unlinkSync(tempBinFile);
             if (fs.existsSync(tempPs1File)) fs.unlinkSync(tempPs1File);
 
             if (error) {
-                console.error(`❌ Print Error for ${printerName}:`, error.message);
+                console.error(`❌ Print Error (PowerShell Fallback) for ${printerName}:`, error.message);
                 return res.status(500).json({ success: false, error: error.message });
             }
-            console.log(`✅ Print Job Sent Successfully: ${title || 'Unnamed Job'} -> ${printerName}`);
-            res.json({ success: true, message: `Job sent to ${printerName}` });
+            console.log(`✅ Print Job Sent Successfully (PowerShell Fallback): ${title || 'Unnamed Job'} -> ${printerName}`);
+            res.json({ success: true, message: `Job sent via PowerShell to ${printerName}` });
         });
     } catch (e) {
         if (fs.existsSync(tempBinFile)) fs.unlinkSync(tempBinFile);
         if (fs.existsSync(tempPs1File)) fs.unlinkSync(tempPs1File);
-        console.error(`❌ Sync Print Error:`, e.message);
+        console.error(`❌ Sync Print Error (PowerShell Fallback):`, e.message);
         res.status(500).json({ success: false, error: e.message });
     }
-});
+}
 
 // 0.2 Get Next Order Number (Atomic Increment)
 app.get('/api/orders/next-number', async (req, res) => {

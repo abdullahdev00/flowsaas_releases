@@ -163,7 +163,7 @@ export class PrintingService {
    * Test a printer connection
    */
   public async testPrinter(printer: PrinterDevice): Promise<boolean> {
-      const testData = `\x1b\x40\x1b\x61\x01TEST PRINT\n${printer.name}\n${printer.address}\n\x1b\x61\x00Role: ${printer.roles.join(', ')}\nWidth: ${printer.width}mm\n\n\n\n\x1d\x56\x41`;
+      const testData = `\x1b\x40\x1b\x61\x01TEST PRINT\n${printer.name}\n${printer.address}\n\x1b\x61\x00Role: ${printer.roles.join(', ')}\nWidth: ${printer.width}mm\n\n\n\n\x1d\x56\x41\x00`;
       return this.printRaw(testData, printer);
   }
 }

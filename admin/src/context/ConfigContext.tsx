@@ -142,6 +142,15 @@ export function ConfigProvider({ children }: { children: React.ReactNode }) {
                     const data = snapshot.docs[0].data();
                     if (data.features) setFeatures({ ...DEFAULT_FEATURES, ...data.features });
                     if (data.branding) setBranding(prev => ({ ...prev, ...data.branding }));
+                } else {
+                    // True legacy fallback: read from settings/config path
+                    onSnapshot(doc(db, 'settings', 'config'), (snap) => {
+                        if (snap.exists()) {
+                            const data = snap.data();
+                            if (data.features) setFeatures({ ...DEFAULT_FEATURES, ...data.features });
+                            if (data.branding) setBranding(prev => ({ ...prev, ...data.branding }));
+                        }
+                    });
                 }
             });
         };
@@ -194,6 +203,13 @@ export function ConfigProvider({ children }: { children: React.ReactNode }) {
             unsubSettings = onSnapshot(settingsQueryFallback, (snapshot) => {
                 if (!snapshot.empty) {
                     mergeBranchOverrides(snapshot.docs[0].data());
+                } else {
+                    // True legacy fallback: read from settings/restaurant path
+                    onSnapshot(doc(db, 'settings', 'restaurant'), (snap) => {
+                        if (snap.exists()) {
+                            mergeBranchOverrides(snap.data());
+                        }
+                    });
                 }
             });
         };

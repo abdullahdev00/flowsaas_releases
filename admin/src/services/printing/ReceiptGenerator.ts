@@ -1,3 +1,5 @@
+import { useMenuStore } from '../../store/useMenuStore';
+
 export interface ReceiptOptions {
   width: 58 | 80;
   showQR?: boolean;
@@ -17,7 +19,7 @@ export class ReceiptGenerator {
     DOUBLE_WIDTH: '\x1b\x21\x20',
     LARGE_TEXT: '\x1b\x21\x30',
     NORMAL_TEXT: '\x1b\x21\x00',
-    CUT: '\x1d\x56\x41',
+    CUT: '\x1d\x56\x41\x00',
     QR_CODE: {
       MODEL: '\x1d\x28\x6b\x04\x00\x31\x41\x32\x00',
       SIZE: '\x1d\x28\x6b\x03\x00\x31\x43\x06', // Size 6
@@ -57,8 +59,37 @@ export class ReceiptGenerator {
     return row + '\n';
   }
 
+  private static formatTwoCols(left: string, right: string, chars: number): string {
+    const spaces = chars - left.length - right.length;
+    if (spaces <= 0) {
+      return left + '\n' + right.padStart(chars) + '\n';
+    }
+    return left + ' '.repeat(spaces) + right + '\n';
+  }
+
+  private static groupSubItems(items: any[]): { item: any; quantity: number; key: string }[] {
+    const groups: { item: any; quantity: number; key: string }[] = [];
+    if (!items) return groups;
+    items.forEach((item) => {
+      const id = item.id || item.productId;
+      const title = item.title || item.productTitle;
+      const price = item.price || 0;
+      const variant = item.variantId || item.variantLabel || '';
+      const flavor = item.flavorId || item.flavorLabel || '';
+      
+      const groupKey = `${id}-${title}-${price}-${variant}-${flavor}`;
+      const existing = groups.find(g => g.key === groupKey);
+      if (existing) {
+        existing.quantity += 1;
+      } else {
+        groups.push({ item, quantity: 1, key: groupKey });
+      }
+    });
+    return groups;
+  }
+
   /**
-   * Generates a professional Customer Receipt
+   * Generates a professional Customer Receipt aligned with browser print layout
    */
   public static generateOrderReceipt(order: any, settings: any, branding: any, options: ReceiptOptions = { width: 80, showQR: true }): string {
     const chars = this.getWidthChars(options.width);
@@ -68,112 +99,336 @@ export class ReceiptGenerator {
     const orderType = (order.deliveryMethod || 'default').toLowerCase();
     const typeSettings = options.receiptSettings?.types?.[orderType] || options.receiptSettings?.types?.default;
 
-    const restaurantName = settings?.restaurantName || branding?.restaurantName || 'Hafizsons';
-    const address = settings?.address || '';
-    const phone = settings?.phone || '';
+    // Resolve Branch Info
+    const branches = useMenuStore.getState().branches || [];
+    const branch = (order.branchId && order.branchId !== 'all') 
+        ? branches.find((b: any) => b.id === order.branchId)
+        : null;
 
-    // Header / Branding
-    if (typeSettings?.showRestaurantInfo !== false) {
-      res += this.CMD.CENTER + this.CMD.LARGE_TEXT + this.CMD.BOLD_ON + restaurantName.toUpperCase() + '\n';
+    const restaurantInfo = {
+        restaurantName: settings?.restaurantName || branding?.restaurantName || 'Restaurant',
+        branchName: branch?.name || '',
+        address: branch?.address || settings?.address || '',
+        phone: branch?.phone || settings?.phone || '',
+        phone2: branch?.phone2 || settings?.phone2 || ''
+    };
+
+    const displayPhone = restaurantInfo.phone2 
+        ? `${restaurantInfo.phone} / ${restaurantInfo.phone2}` 
+        : restaurantInfo.phone;
+
+    const addressLine = restaurantInfo.branchName 
+        ? `${restaurantInfo.branchName.toUpperCase()} : ${restaurantInfo.address}` 
+        : restaurantInfo.address;
+
+    // Helper to resolve flag with proper fallback hierarchy
+    const getFlag = (key: string, defaultValue: boolean = true) => {
+      if (typeSettings?.[key] !== undefined) return typeSettings[key];
+      if (options.receiptSettings?.[key] !== undefined) return options.receiptSettings[key];
+      return defaultValue;
+    };
+
+    const s = {
+      showRestaurantInfo: getFlag('showRestaurantInfo'),
+      showOrderNumber: getFlag('showOrderNumber'),
+      showOrderInfo: getFlag('showOrderInfo'),
+      showCustomerDetails: getFlag('showCustomerDetails'),
+      showItems: getFlag('showItems'),
+      showTotals: getFlag('showTotals'),
+      showFooter: getFlag('showFooter'),
+      showQRCode: getFlag('showQRCode'),
+      showCashierName: getFlag('showCashierName'),
+      showRiderName: getFlag('showRiderName'),
+      design: typeSettings?.receiptDesign || options.receiptSettings?.receiptDesign || 'classic',
+      footerMessage: typeSettings?.footerMessage || options.receiptSettings?.showFooterMessage || options.receiptSettings?.footerMessage || options.receiptSettings?.common?.footerMessage || 'Thank you! Visit again.'
+    };
+
+    // 1. Restaurant Branding - Controlled by showRestaurantInfo
+    if (s.showRestaurantInfo) {
+      res += this.CMD.CENTER + this.CMD.LARGE_TEXT + this.CMD.BOLD_ON + restaurantInfo.restaurantName.toUpperCase() + '\n';
       res += this.CMD.NORMAL_TEXT + this.CMD.BOLD_OFF;
-      if (address) res += address.substring(0, chars) + '\n';
-      if (phone) res += 'Tel: ' + phone + '\n';
-      res += this.drawLine(options.width, '=');
+      if (addressLine) res += addressLine.substring(0, chars) + '\n';
+      if (displayPhone) {
+        res += (s.design === 'classic' ? 'Tel: ' : '') + displayPhone + '\n';
+      }
+      res += this.drawLine(options.width, '-');
     }
 
-    // Order Info
-    if (typeSettings?.showOrderNumber !== false || typeSettings?.showOrderInfo !== false) {
-      res += this.CMD.LEFT;
-      if (typeSettings?.showOrderNumber !== false) {
-        res += `ORDER  : #${order.orderNumber || order.id?.substring(0, 6)}\n`;
-      }
-      if (typeSettings?.showOrderInfo !== false) {
-        res += `DATE   : ${new Date().toLocaleString()}\n`;
-        res += `TYPE   : ${(order.deliveryMethod || 'Walk-in').toUpperCase()}\n`;
-        if (order.tableNumber) res += `TABLE  : ${order.tableNumber}\n`;
-      }
-      
-      if (typeSettings?.showCustomerDetails !== false) {
-        if (order.customerName || order.contactInfo?.fullName) res += `CUST   : ${order.customerName || order.contactInfo?.fullName}\n`;
-        if (order.contactInfo?.phone) res += `PHONE  : ${order.contactInfo.phone}\n`;
-      }
-      res += this.drawLine(options.width);
-    }
+    // 2. Order Number (Tight Spacing / Centered)
+    if (s.showOrderNumber) {
+      const displayOrderNo = order.orderNumber || order.id?.substring(0, 6) || '000';
+      const lastPart = displayOrderNo.toString().split('-').pop();
+      const hasDash = String(displayOrderNo).includes('-');
+      const orderNumText = `#${lastPart}${hasDash ? '.' : ''}`;
 
-    // Table Header
-    if (typeSettings?.showItems !== false) {
-      if (options.width === 80) {
-          res += this.formatRow([
-              { text: 'ITEM', width: 24, align: 'left' },
-              { text: 'QTY', width: 6, align: 'right' },
-              { text: 'PRICE', width: 8, align: 'right' },
-              { text: 'TOTAL', width: 10, align: 'right' }
-          ]);
+      if (s.design === 'classic') {
+        res += this.CMD.CENTER + this.CMD.LARGE_TEXT + this.CMD.BOLD_ON + orderNumText + '\n';
+        res += this.CMD.NORMAL_TEXT + this.CMD.BOLD_OFF;
+        res += this.drawLine(options.width, '-');
       } else {
-          res += this.formatRow([
-              { text: 'ITEM', width: 14, align: 'left' },
-              { text: 'QTY', width: 4, align: 'right' },
-              { text: 'TOTAL', width: 14, align: 'right' }
-          ]);
+        // Modern design (no lines around, simple spacing)
+        res += '\n' + this.CMD.CENTER + this.CMD.LARGE_TEXT + this.CMD.BOLD_ON + orderNumText + '\n';
+        res += this.CMD.NORMAL_TEXT + this.CMD.BOLD_OFF + '\n';
       }
-      res += this.drawLine(options.width);
-
-      // Items
-      order.items?.forEach((item: any) => {
-        const title = item.title || item.name || 'Item';
-        if (options.width === 80) {
-            res += this.formatRow([
-                { text: title, width: 24, align: 'left' },
-                { text: (item.quantity || 1).toString(), width: 6, align: 'right' },
-                { text: (item.price || 0).toFixed(0), width: 8, align: 'right' },
-                { text: ((item.price || 0) * (item.quantity || 1)).toFixed(0), width: 10, align: 'right' }
-            ]);
-        } else {
-            res += this.formatRow([
-                { text: title, width: 14, align: 'left' },
-                { text: (item.quantity || 1).toString(), width: 4, align: 'right' },
-                { text: ((item.price || 0) * (item.quantity || 1)).toFixed(0), width: 14, align: 'right' }
-            ]);
-        }
-        
-        if (item.selectedVariant) {
-          res += `  - ${item.selectedVariant.label}\n`;
-        }
-      });
-      res += this.drawLine(options.width);
     }
 
-    // Totals
-    if (typeSettings?.showTotals !== false) {
-      res += this.CMD.BOLD_ON;
-      res += this.formatRow([
-          { text: 'SUBTOTAL', width: options.width === 80 ? 38 : 18, align: 'left' },
-          { text: (order.subtotal || 0).toFixed(0), width: options.width === 80 ? 10 : 14, align: 'right' }
-      ]);
-      if (order.tax > 0) {
-          res += this.formatRow([
-              { text: 'TAX', width: options.width === 80 ? 38 : 18, align: 'left' },
-              { text: (order.tax || 0).toFixed(0), width: options.width === 80 ? 10 : 14, align: 'right' }
-          ]);
+    // 3. Order Metadata (Left Aligned / Clean)
+    if (s.showOrderInfo) {
+      res += this.CMD.LEFT;
+      
+      const orderDate = order.createdAt ? (order.createdAt.seconds ? new Date(order.createdAt.seconds * 1000) : new Date(order.createdAt)) : new Date();
+      const formattedOrderDate = new Intl.DateTimeFormat('en-GB', {
+          day: '2-digit',
+          month: '2-digit',
+          year: 'numeric',
+          hour: '2-digit',
+          minute: '2-digit',
+          hour12: true
+      }).format(orderDate);
+
+      const paymentMethod = order.paymentMethod === 'split' ? 'SPLIT (MIXED)' : (order.paymentMethod === 'ledger' || order.paymentStatus === 'ledger'
+          ? (order.paymentStatus === 'paid' ? 'PAID (KHATA)' : 'UNPAID (KHATA)')
+          : (order.paymentStatus === 'paid' ? 'PAID' : 'UNPAID'));
+          
+      const deliveryMethodStr = (order.deliveryMethod || 'Walk-in').replace('_', ' ').toUpperCase() + 
+          (order.deliveryMethod === 'dine_in' && order.tableNumber ? ` (T${order.tableNumber})` : '');
+
+      if (s.design === 'modern') {
+        res += this.drawLine(options.width, '-');
+        res += this.formatTwoCols('Date & Time:', formattedOrderDate, chars);
+        res += this.formatTwoCols('Payment:', paymentMethod, chars);
+        if (order.paymentMethod === 'split' && order.paymentSplits) {
+          let splitStr = '';
+          if (order.paymentSplits.cash > 0) splitStr += `Cash:${order.paymentSplits.cash} `;
+          if (order.paymentSplits.card > 0) splitStr += `Card:${order.paymentSplits.card} `;
+          if (order.paymentSplits.ledger > 0) splitStr += `Khata:${order.paymentSplits.ledger}`;
+          res += this.formatTwoCols('  Split Breakdown:', splitStr.trim(), chars);
+        }
+        res += this.formatTwoCols('Type:', deliveryMethodStr, chars);
+        if (order.deliveryPartnerName) {
+          res += this.formatTwoCols('Order Source:', order.deliveryPartnerName.toUpperCase(), chars);
+        }
+        res += this.formatTwoCols('Receipt No.:', (order.orderNumber || order.id?.substring(0, 6) || '000').toString().split('-').pop()?.padStart(3, '0') || '000', chars);
+        if (String(order.orderNumber).includes('-')) {
+          res += this.formatTwoCols('Local Counter:', String(order.orderNumber).split('-')[0].toUpperCase(), chars);
+        }
+        if (s.showCashierName) {
+          res += this.formatTwoCols('Cashier:', order.processedBy?.name || order.assignedByName || 'Counter', chars);
+        }
+        if (s.showRiderName && order.riderName) {
+          res += this.formatTwoCols('Rider:', order.riderName, chars);
+        }
+        res += this.drawLine(options.width, '-');
+      } else {
+        // Classic design metadata
+        res += this.formatTwoCols('Date:', formattedOrderDate, chars);
+        res += this.formatTwoCols('Payment:', paymentMethod, chars);
+        if (order.paymentMethod === 'split' && order.paymentSplits) {
+          let splitStr = '';
+          if (order.paymentSplits.cash > 0) splitStr += `Cash:${order.paymentSplits.cash} `;
+          if (order.paymentSplits.card > 0) splitStr += `Card:${order.paymentSplits.card} `;
+          if (order.paymentSplits.ledger > 0) splitStr += `Khata:${order.paymentSplits.ledger}`;
+          res += this.formatTwoCols('  Splits:', splitStr.trim(), chars);
+        }
+        res += this.formatTwoCols('Type:', deliveryMethodStr, chars);
+        if (order.deliveryPartnerName) {
+          res += this.formatTwoCols('Order Source:', order.deliveryPartnerName.toUpperCase(), chars);
+        }
+        if (String(order.orderNumber).includes('-')) {
+          res += this.formatTwoCols('Local Counter:', String(order.orderNumber).split('-')[0].toUpperCase(), chars);
+        }
+        if (s.showCashierName) {
+          res += this.formatTwoCols('Cashier:', order.processedBy?.name || order.assignedByName || 'Counter', chars);
+        }
+        if (s.showRiderName && order.riderName) {
+          res += this.formatTwoCols('Rider:', order.riderName, chars);
+        }
+        res += this.drawLine(options.width, '-');
       }
-      if (order.discount > 0) {
-          res += this.formatRow([
-              { text: 'DISCOUNT', width: options.width === 80 ? 38 : 18, align: 'left' },
-              { text: `-${(order.discount || 0).toFixed(0)}`, width: options.width === 80 ? 10 : 14, align: 'right' }
-          ]);
+    }
+
+    // 4. Customer Details
+    if (s.showCustomerDetails) {
+      res += this.CMD.LEFT;
+      const custName = order.customerName || order.contactInfo?.fullName;
+      const custPhone = order.contactInfo?.phone || order.contactInfo?.phoneNumber;
+      
+      if (custName || custPhone || (order.deliveryMethod === 'delivery' && order.shippingAddress)) {
+        if (custName) res += custName + '\n';
+        if (custPhone) res += custPhone + '\n';
+        if (order.deliveryMethod === 'delivery' && order.shippingAddress) {
+            res += order.shippingAddress + '\n';
+        }
+        res += this.drawLine(options.width, '-');
       }
-      res += this.CMD.DOUBLE_HEIGHT;
-      res += this.formatRow([
-          { text: 'TOTAL', width: options.width === 80 ? 38 : 18, align: 'left' },
-          { text: (order.total || 0).toFixed(0), width: options.width === 80 ? 10 : 14, align: 'right' }
-      ]);
+    }
+
+    // 5. Items
+    if (s.showItems) {
+      if (s.design === 'modern') {
+          order.items?.forEach((item: any) => {
+              const title = (item.title || item.name || 'Item');
+              res += this.CMD.LEFT + title + '\n';
+              
+              const effectiveUnitPrice = item.price + (item.subItems?.reduce((acc: number, si: any) => acc + (si.price || 0), 0) || 0);
+              const qtyText = `${item.quantity || 1}x ${effectiveUnitPrice.toFixed(0)}`;
+              const totalText = (effectiveUnitPrice * (item.quantity || 1)).toFixed(0);
+              res += this.formatTwoCols('  ' + qtyText, totalText, chars);
+
+              // Customizations
+              if (item.selectedVariant) {
+                  res += `    - ${item.selectedVariant.label}\n`;
+              }
+              if (item.selectedFlavor) {
+                  res += `    - ${item.selectedFlavor.label}\n`;
+              }
+              // Deal contents
+              if (item.category === 'deals' && item.items) {
+                  item.items.forEach((sub: any) => {
+                      res += `    + ${sub.productTitle || sub.title} (x${sub.quantity})\n`;
+                  });
+              }
+              // Dynamic selections
+              if (item.selectedSelections && item.selectedSelections.length > 0) {
+                  this.groupSubItems(item.selectedSelections).forEach((group) => {
+                      const selItem = group.item;
+                      let selLabel = `+ ${group.quantity > 1 ? `${group.quantity}x ` : ''}${selItem.productTitle || selItem.title}`;
+                      if (selItem.selectedVariant) selLabel += ` - ${selItem.selectedVariant.label}`;
+                      if (selItem.selectedFlavor) selLabel += ` / ${selItem.selectedFlavor.label}`;
+                      res += `    ${selLabel}\n`;
+                  });
+              }
+              // Bundled items
+              if (item.subItems && item.subItems.length > 0) {
+                  this.groupSubItems(item.subItems).forEach((group) => {
+                      const priceAdd = group.item.price > 0 ? ` (+${(group.item.price * group.quantity).toFixed(0)})` : '';
+                      res += `    + ${group.quantity > 1 ? `${group.quantity}x ` : ''}${group.item.title}${priceAdd}\n`;
+                  });
+              }
+          });
+      } else {
+          // Classic layout
+          if (options.width === 80) {
+              res += this.formatRow([
+                  { text: 'ITEM', width: 24, align: 'left' },
+                  { text: 'QTY', width: 6, align: 'right' },
+                  { text: 'PRICE', width: 8, align: 'right' },
+                  { text: 'TOTAL', width: 10, align: 'right' }
+              ]);
+          } else {
+              res += this.formatRow([
+                  { text: 'ITEM', width: 14, align: 'left' },
+                  { text: 'QTY', width: 4, align: 'right' },
+                  { text: 'TOTAL', width: 14, align: 'right' }
+              ]);
+          }
+          res += this.drawLine(options.width, '-');
+
+          order.items?.forEach((item: any) => {
+              const title = item.title || item.name || 'Item';
+              const effectiveUnitPrice = item.price + (item.subItems?.reduce((acc: number, si: any) => acc + (si.price || 0), 0) || 0);
+              if (options.width === 80) {
+                  res += this.formatRow([
+                      { text: title, width: 24, align: 'left' },
+                      { text: (item.quantity || 1).toString(), width: 6, align: 'right' },
+                      { text: effectiveUnitPrice.toFixed(0), width: 8, align: 'right' },
+                      { text: (effectiveUnitPrice * (item.quantity || 1)).toFixed(0), width: 10, align: 'right' }
+                  ]);
+              } else {
+                  res += this.formatRow([
+                      { text: title, width: 14, align: 'left' },
+                      { text: (item.quantity || 1).toString(), width: 4, align: 'right' },
+                      { text: (effectiveUnitPrice * (item.quantity || 1)).toFixed(0), width: 14, align: 'right' }
+                  ]);
+              }
+              
+              if (item.selectedVariant) {
+                  res += `  - SIZE: ${item.selectedVariant.label}\n`;
+              }
+              if (item.selectedFlavor) {
+                  res += `  - FLAVOR: ${item.selectedFlavor.label}\n`;
+              }
+              // Deal contents
+              if (item.category === 'deals' && item.items) {
+                  item.items.forEach((sub: any) => {
+                      res += `  + ${sub.productTitle || sub.title} (x${sub.quantity})\n`;
+                  });
+              }
+              // Dynamic selections
+              if (item.selectedSelections && item.selectedSelections.length > 0) {
+                  this.groupSubItems(item.selectedSelections).forEach((group) => {
+                      const selItem = group.item;
+                      let selLabel = `+ ${group.quantity > 1 ? `${group.quantity}x ` : ''}${selItem.productTitle || selItem.title}`;
+                      if (selItem.selectedVariant) selLabel += ` - ${selItem.selectedVariant.label}`;
+                      if (selItem.selectedFlavor) selLabel += ` / ${selItem.selectedFlavor.label}`;
+                      res += `  ${selLabel}\n`;
+                  });
+              }
+              // Bundled items
+              if (item.subItems && item.subItems.length > 0) {
+                  this.groupSubItems(item.subItems).forEach((group) => {
+                      const priceAdd = group.item.price > 0 ? ` (+${(group.item.price * group.quantity).toFixed(0)})` : '';
+                      res += `  + ${group.quantity > 1 ? `${group.quantity}x ` : ''}${group.item.title}${priceAdd}\n`;
+                  });
+              }
+          });
+      }
+      res += this.drawLine(options.width, '-');
+    }
+
+    // 6. Totals
+    if (s.showTotals) {
+      if (s.design === 'modern') {
+        res += this.formatTwoCols('Subtotal:', (order.subtotal || 0).toFixed(0), chars);
+        if (order.discount > 0) {
+            res += this.formatTwoCols('Discount:', `-${(order.discount || 0).toFixed(0)}`, chars);
+        }
+        if (order.tax > 0) {
+            res += this.formatTwoCols('Tax:', (order.tax || 0).toFixed(0), chars);
+        }
+        if (order.deliveryFee > 0) {
+            res += this.formatTwoCols('Delivery Fee:', (order.deliveryFee || 0).toFixed(0), chars);
+        }
+        if (order.packagingCharges > 0) {
+            res += this.formatTwoCols('Service Charge:', (order.packagingCharges || 0).toFixed(0), chars);
+        }
+        res += this.drawLine(options.width, '-');
+        res += this.CMD.DOUBLE_HEIGHT + this.CMD.BOLD_ON;
+        res += this.formatTwoCols('Total:', (order.total || 0).toFixed(0), chars);
+      } else {
+        res += this.formatTwoCols('SUBTOTAL:', (order.subtotal || 0).toFixed(0), chars);
+        if (order.discount > 0) {
+            res += this.formatTwoCols('Discount:', `-${(order.discount || 0).toFixed(0)}`, chars);
+        }
+        if (order.deliveryFee > 0) {
+            res += this.formatTwoCols('DELIVERY FEE:', (order.deliveryFee || 0).toFixed(0), chars);
+        }
+        if (order.packagingCharges > 0) {
+            res += this.formatTwoCols('PACKAGING:', (order.packagingCharges || 0).toFixed(0), chars);
+        }
+        if (order.tax > 0) {
+            res += this.formatTwoCols('TAX:', (order.tax || 0).toFixed(0), chars);
+        }
+        res += this.drawLine(options.width, '-');
+        res += this.CMD.DOUBLE_HEIGHT + this.CMD.BOLD_ON;
+        res += this.formatTwoCols('TOTAL:', (order.total || 0).toFixed(0), chars);
+      }
       res += this.CMD.NORMAL_TEXT + this.CMD.BOLD_OFF;
       res += this.drawLine(options.width, '=');
     }
 
-    // QR Code for tracking
-    const showQR = typeSettings?.showQRCode !== false && options.showQR !== false;
-    if (showQR && order.id) {
+    // Customer Note (Delivery Instructions)
+    if (order.deliveryInstructions) {
+      res += '\n' + this.drawLine(options.width, '*');
+      res += this.CMD.BOLD_ON;
+      res += 'CUSTOMER NOTE:\n';
+      res += order.deliveryInstructions.toUpperCase() + '\n';
+      res += this.CMD.BOLD_OFF;
+      res += this.drawLine(options.width, '*');
+    }
+
+    // 7. QR Code for tracking
+    if (s.showQRCode && order.id) {
         res += '\n' + this.CMD.CENTER;
         res += this.CMD.QR_CODE.MODEL;
         res += this.CMD.QR_CODE.SIZE;
@@ -183,12 +438,10 @@ export class ReceiptGenerator {
         res += '\nScan to track order\n';
     }
 
-    // Footer
-    if (typeSettings?.showFooter !== false) {
+    // 8. Footer
+    if (s.showFooter) {
       res += '\n' + this.CMD.CENTER;
-      const footerMsg = typeSettings?.footerMessage || options.receiptSettings?.common?.footerMessage || 'Thank you for your visit!';
-      res += footerMsg + '\n';
-      res += 'Software by Hafizsons\n';
+      res += s.footerMessage + '\n';
     }
 
     res += '\n\n\n\n';
