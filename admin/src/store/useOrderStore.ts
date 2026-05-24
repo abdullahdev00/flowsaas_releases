@@ -18,6 +18,7 @@ import {
 import { useNotificationStore } from './useNotificationStore';
 import { BrowserDataService } from '../services/browserDb';
 
+const getNumeric = (val: any) => parseInt(String(val).replace(/\D/g, ''), 10) || 0;
 
 interface OrderState {
     orders: any[];
@@ -184,8 +185,8 @@ export const useOrderStore = create<OrderState>((set, get) => ({
                 const { sortType, sortDirection } = get();
                 
                 if (sortType === 'number') {
-                    const numA = Number(a.orderNumber) || 0;
-                    const numB = Number(b.orderNumber) || 0;
+                    const numA = getNumeric(a.orderNumber);
+                    const numB = getNumeric(b.orderNumber);
                     if (numA !== numB) {
                         return sortDirection === 'asc' ? numA - numB : numB - numA;
                     }

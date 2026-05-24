@@ -45,6 +45,8 @@ import { arrayUnion } from 'firebase/firestore';
 import { useOrderStore } from '../store/useOrderStore';
 import { useNotificationStore } from '../store/useNotificationStore';
 
+const getNumeric = (val: any) => parseInt(String(val).replace(/\D/g, ''), 10) || 0;
+
 // --- LAZY COMPONENTS ---
 const OrderAnalytics = lazy(() => import('../components/orders/OrderAnalytics'));
 
@@ -511,8 +513,8 @@ export default function Orders() {
         if (!searchQuery && sourceFilter === 'all' && selectedMethod === 'All' && selectedStatus === 'All' && selectedPaymentStatus === 'All' && selectedDiscountFilter === 'All') {
             return [...effectiveOrders].sort((a, b) => {
                 if (sortType === 'number') {
-                    const orderA = Number(a.orderNumber) || 0;
-                    const orderB = Number(b.orderNumber) || 0;
+                    const orderA = getNumeric(a.orderNumber);
+                    const orderB = getNumeric(b.orderNumber);
                     if (orderA !== orderB) {
                         return sortDirection === 'asc' ? orderA - orderB : orderB - orderA;
                     }
@@ -591,10 +593,10 @@ export default function Orders() {
             );
         }).sort((a, b) => {
             if (sortType === 'number') {
-                const orderA = Number(a.orderNumber) || 0;
-                const orderB = Number(b.orderNumber) || 0;
+                const orderA = getNumeric(a.orderNumber);
+                const orderB = getNumeric(b.orderNumber);
 
-                if (orderA && orderB && orderA !== orderB) {
+                if (orderA !== orderB) {
                     return sortDirection === 'asc' ? orderA - orderB : orderB - orderA;
                 }
             }

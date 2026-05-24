@@ -2062,7 +2062,7 @@ export default function OrderTaker() {
                             }, { merge: true });
                             return n.toString();
                         }),
-                        new Promise<string>((_, reject) => setTimeout(() => reject(new Error('TIMEOUT')), 6000))
+                        new Promise<string>((_, reject) => setTimeout(() => reject(new Error('TIMEOUT')), 15000))
                     ]);
                 } catch (_err) {
                     addNotification({ title: 'Cloud Sync Issue', message: 'Cloud counter failed. Falling back to local server for order numbering.', type: 'warning' });
@@ -2612,6 +2612,60 @@ export default function OrderTaker() {
                 }
             }
 
+            // SMART STATUS LOGIC: 
+            // If editing and items haven't changed, keep the previous status.
+            let targetStatus = settings?.defaultOrderStatus || (settings?.orderVerification?.staff ? 'verifying' : 'pending');
+
+            if (editingOrderId && originalOrder) {
+                targetStatus = tempStatus || originalOrder.status;
+                
+                // If user didn't manually change status, check if items changed to potentially reset status
+                if (!tempStatus) {
+                    const itemsStructure = (list: any[]) => JSON.stringify(list.map(i => ({ id: i.id, q: i.quantity, v: i.selectedVariant?.id, f: i.selectedFlavor?.id })));
+                    const itemsChanged = itemsStructure(baseOrderData.items) !== itemsStructure(originalOrder.items || []);
+                    
+                    if (itemsChanged) {
+                        targetStatus = settings?.defaultOrderStatus || (settings?.orderVerification?.staff ? 'verifying' : 'pending');
+                    }
+                }
+            }
+
+            // Write local backup for Cloud Mode (to prevent losing orders if page is refreshed/closed)
+            if (!isLocalFirst && !isMongoLocalEnabled) {
+                try {
+                    const cleanDate = (val: any) => {
+                        if (!val) return new Date().toISOString();
+                        if (typeof val === 'string') return val;
+                        if (typeof val.toDate === 'function') return val.toDate().toISOString();
+                        if (val.seconds) return new Date(val.seconds * 1000).toISOString();
+                        return new Date(val).toISOString();
+                    };
+                    const backupOrderData = {
+                        ...baseOrderData,
+                        orderNumber: confirmedNumber,
+                        status: targetStatus,
+                        source: 'order-taker-pos',
+                        processedBy: staff,
+                        createdAt: cleanDate(editingOrderId ? originalOrder?.createdAt : null),
+                        sessionStartDate: baseOrderData.sessionStartDate ? cleanDate(baseOrderData.sessionStartDate) : null,
+                        updatedAt: new Date().toISOString(),
+                        isFallback: true,
+                        syncedToCloud: false,
+                        storedAt: new Date().toISOString()
+                    };
+                    if (onlineAccountId) {
+                        const selectedAcc = financeAccounts.find(a => a.id === onlineAccountId);
+                        if (selectedAcc) {
+                            (backupOrderData as any).receivingAccountId = onlineAccountId;
+                            (backupOrderData as any).receivingAccountName = selectedAcc.name;
+                        }
+                    }
+                    await BrowserDataService.saveOrder(backupOrderData);
+                } catch (err) {
+                    console.warn('Cloud mode local PouchDB backup failed:', err);
+                }
+            }
+
             // UI Reset & Clean-up
             setCart([]); setOrderSuccess(true); setTimeout(() => setOrderSuccess(false), 2000);
             setEditingOrderId(null); setOriginalOrder(null); setTableNumber('');
@@ -2634,24 +2688,6 @@ export default function OrderTaker() {
                 try {
                     const orderRef = doc(db, 'orders', finalId);
                     const orderSnapshot = orderRef;
-
-                    // SMART STATUS LOGIC: 
-                    // If editing and items haven't changed, keep the previous status.
-                    let targetStatus = settings?.defaultOrderStatus || (settings?.orderVerification?.staff ? 'verifying' : 'pending');
-
-                    if (editingOrderId && originalOrder) {
-                        targetStatus = tempStatus || originalOrder.status;
-                        
-                        // If user didn't manually change status, check if items changed to potentially reset status
-                        if (!tempStatus) {
-                            const itemsStructure = (list: any[]) => JSON.stringify(list.map(i => ({ id: i.id, q: i.quantity, v: i.selectedVariant?.id, f: i.selectedFlavor?.id })));
-                            const itemsChanged = itemsStructure(baseOrderData.items) !== itemsStructure(originalOrder.items || []);
-                            
-                            if (itemsChanged) {
-                                targetStatus = settings?.defaultOrderStatus || (settings?.orderVerification?.staff ? 'verifying' : 'pending');
-                            }
-                        }
-                    }
 
                     const finalOrderData: any = { ...baseOrderData, orderNumber: confirmedNumber, status: targetStatus, source: 'order-taker-pos', processedBy: staff };
 
