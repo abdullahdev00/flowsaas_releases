@@ -8,6 +8,27 @@ import {
     QRCode,
 } from 'react-thermal-printer';
 
+const groupSubItems = (items: any[]): { item: any; quantity: number; key: string }[] => {
+    const groups: { item: any; quantity: number; key: string }[] = [];
+    if (!items) return groups;
+    items.forEach((item) => {
+        const id = item.id || item.productId;
+        const title = item.title || item.productTitle;
+        const price = item.price || 0;
+        const variant = item.variantId || item.variantLabel || '';
+        const flavor = item.flavorId || item.flavorLabel || '';
+        
+        const groupKey = `${id}-${title}-${price}-${variant}-${flavor}`;
+        const existing = groups.find(g => g.key === groupKey);
+        if (existing) {
+            existing.quantity += 1;
+        } else {
+            groups.push({ item, quantity: 1, key: groupKey });
+        }
+    });
+    return groups;
+};
+
 /**
  * Generates the ESC/POS binary data for a thermal receipt.
  */
@@ -141,9 +162,22 @@ export const generateThermalReceiptData = async (
                                     {item.selectedVariant && (
                                         <Text>  {'>'} {item.selectedVariant.label || item.selectedVariant.name}</Text>
                                     )}
-                                    {item.category === 'deals' && item.items && item.items.map((sub: any, sIdx: number) => (
-                                        <Text key={sIdx}>  - {sub.quantity}x {sub.productTitle}</Text>
-                                    ))}
+                                    {item.category === 'deals' && item.items && item.items
+                                        .filter((sub: any) => sub.selectionType !== 'category' && !sub.isFlavorDynamic)
+                                        .map((sub: any, sIdx: number) => (
+                                            <Text key={sIdx}>  - {sub.quantity}x {sub.productTitle}</Text>
+                                        ))
+                                    }
+                                    {item.category === 'deals' && item.selectedSelections && item.selectedSelections.length > 0 && 
+                                        groupSubItems(item.selectedSelections).map((group: any, sIdx: number) => {
+                                            const variantText = group.item.selectedVariant?.label || group.item.variantLabel;
+                                            const flavorText = group.item.selectedFlavor?.label || group.item.flavorLabel;
+                                            let label = `  - ${group.quantity}x ${group.item.productTitle || group.item.title}`;
+                                            if (variantText) label += ` - ${variantText}`;
+                                            if (flavorText) label += ` / ${flavorText}`;
+                                            return <Text key={`sel-${sIdx}`}>{label}</Text>;
+                                        })
+                                    }
                                     <Br />
                                 </div>
                             ))}
@@ -338,11 +372,24 @@ export const generateThermalReceiptData = async (
                             )}
 
                             {/* Deal Contents Breakdown */}
-                            {item.category === 'deals' && item.items && (
+                            {item.category === 'deals' && (
                                 <div className="pl-4">
-                                    {item.items.map((sub: any, sIdx: number) => (
-                                        <Text key={sIdx}>  + {sub.quantity}x {sub.productTitle}</Text>
-                                    ))}
+                                    {item.items && item.items
+                                        .filter((sub: any) => sub.selectionType !== 'category' && !sub.isFlavorDynamic)
+                                        .map((sub: any, sIdx: number) => (
+                                            <Text key={sIdx}>  + {sub.quantity}x {sub.productTitle}</Text>
+                                        ))
+                                    }
+                                    {item.selectedSelections && item.selectedSelections.length > 0 && 
+                                        groupSubItems(item.selectedSelections).map((group: any, sIdx: number) => {
+                                            const variantText = group.item.selectedVariant?.label || group.item.variantLabel;
+                                            const flavorText = group.item.selectedFlavor?.label || group.item.flavorLabel;
+                                            let label = `  + ${group.quantity}x ${group.item.productTitle || group.item.title}`;
+                                            if (variantText) label += ` - ${variantText}`;
+                                            if (flavorText) label += ` / ${flavorText}`;
+                                            return <Text key={`sel-${sIdx}`}>{label}</Text>;
+                                        })
+                                    }
                                 </div>
                             )}
 

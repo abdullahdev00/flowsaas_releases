@@ -262,19 +262,25 @@ export default function OrderReceipts({ order, settings, receiptSettings, printT
                                                     </div>
                                                     <span style={getTypoStyle('modern', 'itemContent')} className="text-black">{(effectiveUnitPrice * item.quantity).toFixed(0)}</span>
                                                 </div>
-                                                 {item.category === 'deals' && item.items && item.items.map((sub: any, sIdx: number) => (
+                                                 {item.category === 'deals' && item.items && item.items
+                                             .filter((sub: any) => sub.selectionType !== 'category' && !sub.isFlavorDynamic)
+                                             .map((sub: any, sIdx: number) => (
                                                     <div key={sIdx} style={getTypoStyle('modern', 'itemSubContent')} className="pl-3 text-black">
                                                         + {sub.productTitle} (x{sub.quantity})
                                                     </div>
                                                 ))}
                                                 {/* [Dynamic Deal Selections] */}
-                                                {item.selectedSelections && item.selectedSelections.length > 0 && groupSubItems(item.selectedSelections).map((group, sIdx) => (
-                                                    <div key={`sel-${sIdx}`} style={getTypoStyle('modern', 'itemSubContent')} className="pl-3 text-black">
-                                                        + {group.quantity > 1 ? `${group.quantity}x ` : ''}{group.item.productTitle || group.item.title}
-                                                        {group.item.selectedVariant && <span className="ml-1">- {group.item.selectedVariant.label}</span>}
-                                                        {group.item.selectedFlavor && <span className="ml-1">/ {group.item.selectedFlavor.label}</span>}
-                                                    </div>
-                                                ))}
+                                                {item.selectedSelections && item.selectedSelections.length > 0 && groupSubItems(item.selectedSelections).map((group, sIdx) => {
+                                                     const variantText = group.item.selectedVariant?.label || group.item.variantLabel;
+                                                     const flavorText = group.item.selectedFlavor?.label || group.item.flavorLabel;
+                                                     return (
+                                                         <div key={`sel-${sIdx}`} style={getTypoStyle('modern', 'itemSubContent')} className="pl-3 text-black">
+                                                             + {group.item.productTitle || group.item.title} (x{group.quantity})
+                                                             {variantText && <span className="ml-1">- {variantText}</span>}
+                                                             {flavorText && <span className="ml-1">/ {flavorText}</span>}
+                                                         </div>
+                                                     );
+                                                 })}
                                                 {/* [Bundled Sub-Items] */}
                                                 {item.subItems && item.subItems.length > 0 && groupSubItems(item.subItems).map((group, sIdx) => (
                                                     <div key={sIdx} style={getTypoStyle('modern', 'itemSubContent')} className="pl-3 tracking-tight leading-tight mt-0.5">
@@ -486,7 +492,9 @@ export default function OrderReceipts({ order, settings, receiptSettings, printT
                                                                      <div style={getTypoStyle('classic', 'itemContent')} className="text-right">{(effectiveUnitPrice * item.quantity).toFixed(0)}</div>
                                                                  </td>
                                                             </tr>
-                                                            {item.category === 'deals' && item.items && item.items.map((sub: any, sIdx: number) => (
+                                                            {item.category === 'deals' && item.items && item.items
+                                                                .filter((sub: any) => sub.selectionType !== 'category' && !sub.isFlavorDynamic)
+                                                                .map((sub: any, sIdx: number) => (
                                                                 <tr key={`sub-${sIdx}`} className="bg-white">
                                                                     <td colSpan={4} style={getTypoStyle('classic', 'itemSubContent')} className="py-1 pl-4">
                                                                         + {sub.productTitle} (x{sub.quantity})
@@ -494,15 +502,19 @@ export default function OrderReceipts({ order, settings, receiptSettings, printT
                                                                 </tr>
                                                             ))}
                                                             {/* [Dynamic Deal Selections] */}
-                                                            {item.selectedSelections && item.selectedSelections.length > 0 && groupSubItems(item.selectedSelections).map((group, sIdx) => (
+                                                            {item.selectedSelections && item.selectedSelections.length > 0 && groupSubItems(item.selectedSelections).map((group, sIdx) => {
+                                                                 const variantText = group.item.selectedVariant?.label || group.item.variantLabel;
+                                                                 const flavorText = group.item.selectedFlavor?.label || group.item.flavorLabel;
+                                                                 return (
                                                                 <tr key={`sel-${sIdx}`} className="bg-white">
                                                                     <td colSpan={4} style={getTypoStyle('classic', 'itemSubContent')} className="py-1 pl-4">
-                                                                        + {group.quantity > 1 ? `${group.quantity}x ` : ''}{group.item.productTitle || group.item.title}
-                                                                        {group.item.selectedVariant && <span className="ml-1">- {group.item.selectedVariant.label}</span>}
-                                                                        {group.item.selectedFlavor && <span className="ml-1">/ {group.item.selectedFlavor.label}</span>}
+                                                                        + {group.item.productTitle || group.item.title} (x{group.quantity})
+                                                                        {variantText && <span className="ml-1">- {variantText}</span>}
+                                                                        {flavorText && <span className="ml-1">/ {flavorText}</span>}
                                                                     </td>
                                                                 </tr>
-                                                            ))}
+                                                                );
+                                                            })}
                                                             {/* [Bundled Sub-Items] */}
                                                             {item.subItems && item.subItems.length > 0 && groupSubItems(item.subItems).map((group, sIdx) => (
                                                                 <tr key={`sub-bundled-${sIdx}`} className="bg-white">
@@ -649,30 +661,33 @@ export default function OrderReceipts({ order, settings, receiptSettings, printT
                                                 )}
                                             </td>
                                         </tr>
-                                        {item.category === 'deals' && item.items && item.items.map((sub: any, sIdx: number) => (
-                                            <tr key={`kot-sub-${sIdx}`} className="border-b border-black">
-                                                <td></td>
-                                                <td style={getTypoStyle('kot', 'itemSubContent')} className="py-1 pl-6">
-                                                    + {sub.productTitle} (x{sub.quantity})
-                                                </td>
-                                            </tr>
-                                        ))}
+                                        {item.category === 'deals' && item.items && item.items
+                                            .filter((sub: any) => sub.selectionType !== 'category' && !sub.isFlavorDynamic)
+                                            .map((sub: any, sIdx: number) => (
+                                                <tr key={`kot-sub-${sIdx}`} className="border-b border-black">
+                                                    <td colSpan={2} style={getTypoStyle('kot', 'itemSubContent')} className="py-1 pl-3">
+                                                        + {sub.productTitle} (x{sub.quantity})
+                                                    </td>
+                                                </tr>
+                                            ))}
                                         {/* [Dynamic Deal Selections] */}
-                                        {item.selectedSelections && item.selectedSelections.length > 0 && groupSubItems(item.selectedSelections).map((group, sIdx) => (
-                                            <tr key={`kot-sel-${sIdx}`} className="border-b border-black">
-                                                <td></td>
-                                                <td style={getTypoStyle('kot', 'itemSubContent')} className="py-1 pl-6">
-                                                    + {group.quantity > 1 ? `${group.quantity}x ` : ''}{group.item.productTitle || group.item.title}
-                                                    {group.item.selectedVariant && <span className="ml-1">- {group.item.selectedVariant.label}</span>}
-                                                    {group.item.selectedFlavor && <span className="ml-1">/ {group.item.selectedFlavor.label}</span>}
-                                                </td>
-                                            </tr>
-                                        ))}
+                                        {item.selectedSelections && item.selectedSelections.length > 0 && groupSubItems(item.selectedSelections).map((group, sIdx) => {
+                                            const variantText = group.item.selectedVariant?.label || group.item.variantLabel;
+                                            const flavorText = group.item.selectedFlavor?.label || group.item.flavorLabel;
+                                            return (
+                                                <tr key={`kot-sel-${sIdx}`} className="border-b border-black">
+                                                    <td colSpan={2} style={getTypoStyle('kot', 'itemSubContent')} className="py-1 pl-3">
+                                                        + {group.item.productTitle || group.item.title} (x{group.quantity})
+                                                        {variantText && <span className="ml-1">- {variantText}</span>}
+                                                        {flavorText && <span className="ml-1">/ {flavorText}</span>}
+                                                    </td>
+                                                </tr>
+                                            );
+                                        })}
                                         {/* [Bundled Sub-Items] */}
                                         {item.subItems && item.subItems.length > 0 && groupSubItems(item.subItems).map((group, sIdx) => (
                                             <tr key={`kot-bundled-${sIdx}`} className="border-b border-black">
-                                                <td></td>
-                                                <td style={getTypoStyle('kot', 'itemSubContent')} className="py-1 pl-6 leading-none">
+                                                <td colSpan={2} style={getTypoStyle('kot', 'itemSubContent')} className="py-1 pl-3 leading-none">
                                                     + {group.quantity > 1 ? `${group.quantity}x ` : ''}{group.item.title}
                                                 </td>
                                             </tr>

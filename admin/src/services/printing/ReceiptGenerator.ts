@@ -284,17 +284,21 @@ export class ReceiptGenerator {
               }
               // Deal contents
               if (item.category === 'deals' && item.items) {
-                  item.items.forEach((sub: any) => {
-                      res += `    + ${sub.productTitle || sub.title} (x${sub.quantity})\n`;
-                  });
+                  item.items
+                      .filter((sub: any) => sub.selectionType !== 'category' && !sub.isFlavorDynamic)
+                      .forEach((sub: any) => {
+                          res += `    + ${sub.productTitle || sub.title} (x${sub.quantity})\n`;
+                      });
               }
               // Dynamic selections
               if (item.selectedSelections && item.selectedSelections.length > 0) {
                   this.groupSubItems(item.selectedSelections).forEach((group) => {
                       const selItem = group.item;
-                      let selLabel = `+ ${group.quantity > 1 ? `${group.quantity}x ` : ''}${selItem.productTitle || selItem.title}`;
-                      if (selItem.selectedVariant) selLabel += ` - ${selItem.selectedVariant.label}`;
-                      if (selItem.selectedFlavor) selLabel += ` / ${selItem.selectedFlavor.label}`;
+                      const variantText = selItem.selectedVariant?.label || selItem.variantLabel;
+                      const flavorText = selItem.selectedFlavor?.label || selItem.flavorLabel;
+                      let selLabel = `+ ${selItem.productTitle || selItem.title} (x${group.quantity})`;
+                      if (variantText) selLabel += ` - ${variantText}`;
+                      if (flavorText) selLabel += ` / ${flavorText}`;
                       res += `    ${selLabel}\n`;
                   });
               }
@@ -350,17 +354,21 @@ export class ReceiptGenerator {
               }
               // Deal contents
               if (item.category === 'deals' && item.items) {
-                  item.items.forEach((sub: any) => {
-                      res += `  + ${sub.productTitle || sub.title} (x${sub.quantity})\n`;
-                  });
+                  item.items
+                      .filter((sub: any) => sub.selectionType !== 'category' && !sub.isFlavorDynamic)
+                      .forEach((sub: any) => {
+                          res += `  + ${sub.productTitle || sub.title} (x${sub.quantity})\n`;
+                      });
               }
               // Dynamic selections
               if (item.selectedSelections && item.selectedSelections.length > 0) {
                   this.groupSubItems(item.selectedSelections).forEach((group) => {
                       const selItem = group.item;
-                      let selLabel = `+ ${group.quantity > 1 ? `${group.quantity}x ` : ''}${selItem.productTitle || selItem.title}`;
-                      if (selItem.selectedVariant) selLabel += ` - ${selItem.selectedVariant.label}`;
-                      if (selItem.selectedFlavor) selLabel += ` / ${selItem.selectedFlavor.label}`;
+                      const variantText = selItem.selectedVariant?.label || selItem.variantLabel;
+                      const flavorText = selItem.selectedFlavor?.label || selItem.flavorLabel;
+                      let selLabel = `+ ${selItem.productTitle || selItem.title} (x${group.quantity})`;
+                      if (variantText) selLabel += ` - ${variantText}`;
+                      if (flavorText) selLabel += ` / ${flavorText}`;
                       res += `  ${selLabel}\n`;
                   });
               }
@@ -516,6 +524,39 @@ export class ReceiptGenerator {
         if (item.selectedFlavor) res += `   > ${item.selectedFlavor.label}\n`;
         if (item.instructions) res += `   * NOTE: ${item.instructions}\n`;
         res += this.CMD.DOUBLE_HEIGHT;
+      }
+
+      // Deal contents
+      if (item.category === 'deals') {
+          res += this.CMD.NORMAL_TEXT + this.CMD.BOLD_ON;
+          if (item.items) {
+              item.items
+                  .filter((sub: any) => sub.selectionType !== 'category' && !sub.isFlavorDynamic)
+                  .forEach((sub: any) => {
+                      res += `   + ${sub.quantity}x ${sub.productTitle || sub.title}\n`;
+                  });
+          }
+          if (item.selectedSelections && item.selectedSelections.length > 0) {
+              this.groupSubItems(item.selectedSelections).forEach((group) => {
+                  const selItem = group.item;
+                  const variantText = selItem.selectedVariant?.label || selItem.variantLabel;
+                  const flavorText = selItem.selectedFlavor?.label || selItem.flavorLabel;
+                  let label = `   + ${group.quantity}x ${selItem.productTitle || selItem.title}`;
+                  if (variantText) label += ` - ${variantText}`;
+                  if (flavorText) label += ` / ${flavorText}`;
+                  res += `${label}\n`;
+              });
+          }
+          res += this.CMD.DOUBLE_HEIGHT;
+      }
+
+      // Bundled items
+      if (item.subItems && item.subItems.length > 0) {
+          res += this.CMD.NORMAL_TEXT + this.CMD.BOLD_ON;
+          this.groupSubItems(item.subItems).forEach((group) => {
+              res += `   + ${group.quantity}x ${group.item.title}\n`;
+          });
+          res += this.CMD.DOUBLE_HEIGHT;
       }
       res += '\n';
     });
