@@ -57,6 +57,7 @@ export default function PlanActivation() {
 
     // Form State
     const [formData, setFormData] = useState({
+        businessId: '',
         planId: '',
         name: '',
         isLifetime: false,
@@ -71,6 +72,7 @@ export default function PlanActivation() {
     useEffect(() => {
         if (plan) {
             setFormData({
+                businessId: plan.businessId || businessId || '',
                 planId: plan.planId || '',
                 name: plan.name || '',
                 isLifetime: plan.isLifetime || false,
@@ -82,7 +84,7 @@ export default function PlanActivation() {
                 devNumber: plan.devNumber || '+92 000 0000000'
             });
         }
-    }, [plan]);
+    }, [plan, businessId]);
 
     if (!isDeveloper && !isSuperAdmin) {
         return (
@@ -107,7 +109,6 @@ export default function PlanActivation() {
         try {
             const updateData = {
                 ...formData,
-                businessId: businessId || null,
                 expiryDate: Timestamp.fromDate(new Date(formData.expiryDate)),
                 startDate: Timestamp.fromDate(new Date(formData.startDate)),
                 updatedAt: serverTimestamp(),
@@ -124,6 +125,47 @@ export default function PlanActivation() {
                     ...updateData,
                     createdAt: serverTimestamp(),
                 });
+            }
+
+            // --- AUTO INITIALIZE/UPDATE clientConfigs COLLECTION ---
+            if (formData.businessId) {
+                const { getDocs, query, collection, where, limit, doc, setDoc } = await import('firebase/firestore');
+                const configQ = query(
+                    collection(db, 'clientConfigs'),
+                    where('businessId', '==', formData.businessId),
+                    limit(1)
+                );
+                const configSnap = await getDocs(configQ);
+                let configRef;
+                if (!configSnap.empty) {
+                    configRef = doc(db, 'clientConfigs', configSnap.docs[0].id);
+                } else {
+                    configRef = doc(collection(db, 'clientConfigs'));
+                }
+
+                const configData = {
+                    businessId: formData.businessId,
+                    branding: {
+                        restaurantName: formData.name || 'New Restaurant',
+                        primaryColor: '#D4AF37'
+                    },
+                    features: {
+                        onlinePayment: false,
+                        loyaltyPoints: false,
+                        tableOrdering: false,
+                        advancedAnalytics: true,
+                        inventoryManagement: true,
+                        expenseTracking: true,
+                        advancedAccounting: true,
+                        marketplace: false
+                    },
+                    updatedAt: serverTimestamp()
+                };
+
+                await setDoc(configRef, configData, { merge: true });
+
+                // Also update legacy settings/config for backward compatibility
+                await setDoc(doc(db, 'settings', 'config'), configData, { merge: true });
             }
 
             await refreshPlan();
@@ -213,6 +255,17 @@ export default function PlanActivation() {
                             </div>
                             
                             <div className="space-y-4">
+                                <div className="space-y-1.5">
+                                    <label className="text-[10px] font-bold uppercase text-text-muted ml-1 tracking-widest text-primary/70">Business Unique ID</label>
+                                    <input
+                                        type="text"
+                                        required
+                                        value={formData.businessId}
+                                        onChange={e => setFormData({ ...formData, businessId: e.target.value.toLowerCase().replace(/\s+/g, '-') })}
+                                        className="w-full h-11 px-4 bg-surface-light border border-border-subtle rounded-lg text-xs font-medium text-text-main focus:border-primary/50 outline-none transition-all placeholder:text-text-muted/20"
+                                        placeholder="e.g., ip-italian-pizza"
+                                    />
+                                </div>
                                 <div className="space-y-1.5">
                                     <label className="text-[10px] font-bold uppercase text-text-muted ml-1 tracking-widest">Plan Unique ID</label>
                                     <input

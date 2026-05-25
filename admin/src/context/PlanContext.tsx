@@ -5,6 +5,7 @@ import { useAuth } from './AuthContext';
 
 export interface PlanDetails {
     planId?: string;
+    businessId?: string;
     name: string;
     startDate: Timestamp;
     expiryDate: Timestamp;
