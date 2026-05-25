@@ -69,7 +69,7 @@ export default function Sidebar({ isCollapsed, setIsCollapsed, isMobileOpen, set
             return false;
         }
 
-        if ((item as any).developerOnly) return isDeveloper && isSuperAdmin;
+        if ((item as any).developerOnly) return isDeveloper;
         if (isSuperAdmin) return true;
         const requiredPermission = (item as any).permission || item.id;
         return permissions.includes(requiredPermission);

@@ -84,7 +84,7 @@ export default function PlanActivation() {
         }
     }, [plan]);
 
-    if (!isDeveloper || !isSuperAdmin) {
+    if (!isDeveloper && !isSuperAdmin) {
         return (
             <div className="flex flex-col items-center justify-center min-h-[60vh] p-6 text-center animate-in fade-in duration-500">
                 <div className="size-16 rounded-2xl bg-red-500/10 border border-red-500/20 flex items-center justify-center text-red-500 mb-6 shadow-lg shadow-red-500/5">

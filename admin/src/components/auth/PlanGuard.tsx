@@ -7,7 +7,7 @@ import { auth } from '../../firebase';
 
 export default function PlanGuard({ children }: { children: React.ReactNode }) {
     const { isExpired, loading: planLoading, plan, refreshPlan } = usePlan();
-    const { loading: authLoading, role } = useAuth();
+    const { loading: authLoading, role, isDeveloper } = useAuth();
     const { loading: configLoading } = useConfig();
     const [isRetrying, setIsRetrying] = useState(false);
 
@@ -95,8 +95,8 @@ export default function PlanGuard({ children }: { children: React.ReactNode }) {
         );
     }
 
-    // SuperAdmin bypasses the global block to allow plan fixing
-    if (isExpired && role !== 'superadmin') {
+    // SuperAdmin and Developer bypasses the global block to allow plan fixing
+    if (isExpired && role !== 'superadmin' && !isDeveloper) {
         return (
             <div className="min-h-screen bg-dark flex items-center justify-center p-6 sm:p-10 relative overflow-hidden">
                 {/* Background Decor */}

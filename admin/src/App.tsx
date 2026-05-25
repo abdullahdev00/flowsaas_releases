@@ -68,8 +68,8 @@ const ColorInjector = () => {
 };
 
 const HomeRedirect = () => {
-  const { role, permissions } = useAuth();
-  if (role === 'superadmin' || permissions.includes('dashboard')) {
+  const { role, permissions, isDeveloper } = useAuth();
+  if (role === 'superadmin' || isDeveloper || permissions.includes('dashboard')) {
     return <Dashboard />;
   }
 
@@ -106,12 +106,12 @@ const HomeRedirect = () => {
 };
 
 const RouteGuard = ({ children, permission, feature }: { children: React.ReactNode, permission: string, feature?: any }) => {
-  const { role, permissions } = useAuth();
+  const { role, permissions, isDeveloper } = useAuth();
   const { features } = useConfig();
   const { plan } = usePlan();
 
-  // 1. Check Subscription Plan Permissions (HARD LOCK - Even for SuperAdmin)
-  if (plan?.allowedPermissions && !plan.allowedPermissions.includes(permission)) {
+  // 1. Check Subscription Plan Permissions (HARD LOCK - Even for SuperAdmin, except Developer)
+  if (plan?.allowedPermissions && !plan.allowedPermissions.includes(permission) && !isDeveloper) {
     return (
       <div className="min-h-[60vh] flex flex-col items-center justify-center p-10 text-center">
         <div className="w-20 h-20 bg-primary/10 text-primary rounded-full flex items-center justify-center mb-6">
@@ -126,11 +126,11 @@ const RouteGuard = ({ children, permission, feature }: { children: React.ReactNo
     );
   }
 
-  // 2. SuperAdmin has bypass for Role-based permissions, but NOT for the Plan
-  if (role === 'superadmin') return <>{children}</>;
+  // 2. SuperAdmin and Developer have bypass for Role-based permissions, but NOT for the Plan (unless Developer)
+  if (role === 'superadmin' || isDeveloper) return <>{children}</>;
 
-  // 3. Check Global Feature Toggles (Client Config)
-  if (feature && !features[feature as keyof typeof features]) {
+  // 3. Check Global Feature Toggles (Client Config, except Developer)
+  if (feature && !features[feature as keyof typeof features] && !isDeveloper) {
     return (
       <div className="min-h-[60vh] flex flex-col items-center justify-center p-10 text-center text-gray-500">
         <div className="font-bold uppercase tracking-widest bg-yellow-500/5 px-6 py-4 rounded-3xl border border-yellow-500/10">
