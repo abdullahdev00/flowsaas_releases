@@ -58,6 +58,13 @@
           "wow-icecream-parlour-admin"
         ]
       }
+    },
+    "pizza-venue": {
+      "hosting": {
+        "admin-app": [
+          "pizzavenueadmin"
+        ]
+      }
     }
   },
   "etags": {}

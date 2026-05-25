@@ -62,6 +62,10 @@ export default function Sidebar({ isCollapsed, setIsCollapsed, isMobileOpen, set
 
 
     const filteredNavItems = navItems.filter(item => {
+        const isLocalMode = typeof window !== 'undefined' && 
+            (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
+        if (isLocalMode) return true;
+
         const isSuperAdmin = role?.toLowerCase() === 'superadmin';
         
         // Check Feature Toggle First

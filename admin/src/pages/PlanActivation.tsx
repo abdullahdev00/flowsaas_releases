@@ -2,11 +2,21 @@ import React, { useState, useEffect } from 'react';
 import { usePlan } from '../context/PlanContext';
 import { useAuth } from '../context/AuthContext';
 import { db } from '../firebase';
-import { doc, setDoc, addDoc, collection, serverTimestamp, Timestamp } from 'firebase/firestore';
 import { 
-    Calendar, 
+    doc, 
+    setDoc, 
+    addDoc, 
+    getDoc,
+    collection, 
+    serverTimestamp, 
+    Timestamp,
+    getDocs,
+    query,
+    where,
+    limit
+} from 'firebase/firestore';
+import { 
     Infinity, 
-    Lock, 
     Save, 
     RefreshCw, 
     AlertCircle,
@@ -16,7 +26,10 @@ import {
     Key,
     Activity,
     ToggleRight,
-    Database
+    Building,
+    Palette,
+    Check,
+    Search
 } from 'lucide-react';
 import { format } from 'date-fns';
 
@@ -47,17 +60,45 @@ const AVAILABLE_PERMISSIONS = [
 ];
 
 export default function PlanActivation() {
-    const { plan, refreshPlan, loading: planLoading } = usePlan();
-    const { isDeveloper, role, businessId } = useAuth();
-    const [loading, setLoading] = useState(false);
-    const [success, setSuccess] = useState(false);
-    const [error, setError] = useState<string | null>(null);
+    const { refreshPlan } = usePlan();
+    const { businessId: authBusinessId } = useAuth();
 
-    const isSuperAdmin = role?.toLowerCase() === 'superadmin';
+    // 1. Search/Target state
+    const [inputBusinessId, setInputBusinessId] = useState('');
+    const [searchBusinessId, setSearchBusinessId] = useState('');
+    const [searchLoading, setSearchLoading] = useState(false);
 
-    // Form State
-    const [formData, setFormData] = useState({
-        businessId: '',
+    // Document IDs / Existence Trackers
+    const [planDocId, setPlanDocId] = useState<string | null>(null);
+    const [configDocId, setConfigDocId] = useState<string | null>(null);
+    const [businessExists, setBusinessExists] = useState(false);
+
+    // Independent loading states
+    const [planLoading, setPlanLoading] = useState(false);
+    const [configLoading, setConfigLoading] = useState(false);
+    const [businessLoading, setBusinessLoading] = useState(false);
+
+    // Independent success states
+    const [planSuccess, setPlanSuccess] = useState<string | null>(null);
+    const [configSuccess, setConfigSuccess] = useState<string | null>(null);
+    const [businessSuccess, setBusinessSuccess] = useState<string | null>(null);
+
+    // Independent error states
+    const [planError, setPlanError] = useState<string | null>(null);
+    const [configError, setConfigError] = useState<string | null>(null);
+    const [businessError, setBusinessError] = useState<string | null>(null);
+
+    // 2. Card 1 Form State (businesses)
+    const [businessForm, setBusinessForm] = useState({
+        name: '',
+        ownerEmail: '',
+        slug: '',
+        status: 'active' as 'active' | 'inactive',
+        firebaseLegacy: false
+    });
+
+    // 3. Card 2 Form State (clientPlans)
+    const [planForm, setPlanForm] = useState({
         planId: '',
         name: '',
         isLifetime: false,
@@ -66,121 +107,342 @@ export default function PlanActivation() {
         status: 'active' as 'active' | 'expired' | 'warning',
         allowedPermissions: [] as string[],
         maxBranches: 1,
-        devNumber: '+92 000 0000000'
+        devNumber: '+92 300 0000000'
     });
 
+    // 4. Card 3 Form State (clientConfigs)
+    const [configForm, setConfigForm] = useState({
+        restaurantName: '',
+        primaryColor: '#D4AF37',
+        onlinePayment: false,
+        loyaltyPoints: false,
+        tableOrdering: false,
+        advancedAnalytics: true,
+        inventoryManagement: true,
+        expenseTracking: true,
+        advancedAccounting: true,
+        marketplace: false,
+        onlineOrders: true,
+        orderTaker: true,
+        kitchenDisplay: true,
+        dispatchPanel: true,
+        directPrinting: true,
+        kitchenSections: true,
+        speechSearch: true,
+        menuGridMode: true,
+        taxIntegration: false,
+        promoSystems: true,
+        vipProtocol: true,
+        orderCutoff: true,
+        localServer: true
+    });
+
+
+
+    // Pre-populate with auth business ID on load and trigger search
     useEffect(() => {
-        if (plan) {
-            setFormData({
-                businessId: plan.businessId || businessId || '',
-                planId: plan.planId || '',
-                name: plan.name || '',
-                isLifetime: plan.isLifetime || false,
-                expiryDate: plan.expiryDate ? format(plan.expiryDate.toDate(), "yyyy-MM-dd'T'HH:mm") : format(new Date(), "yyyy-MM-dd'T'HH:mm"),
-                startDate: plan.startDate ? format(plan.startDate.toDate(), "yyyy-MM-dd'T'HH:mm") : format(new Date(), "yyyy-MM-dd'T'HH:mm"),
-                status: plan.status || 'active',
-                allowedPermissions: plan.allowedPermissions || [],
-                maxBranches: plan.maxBranches || 1,
-                devNumber: plan.devNumber || '+92 000 0000000'
-            });
+        if (authBusinessId && !inputBusinessId) {
+            setInputBusinessId(authBusinessId);
+            setSearchBusinessId(authBusinessId);
+            executeSearch(authBusinessId);
         }
-    }, [plan, businessId]);
+    }, [authBusinessId]);
 
-    if (!isDeveloper && !isSuperAdmin) {
-        return (
-            <div className="flex flex-col items-center justify-center min-h-[60vh] p-6 text-center animate-in fade-in duration-500">
-                <div className="size-16 rounded-2xl bg-red-500/10 border border-red-500/20 flex items-center justify-center text-red-500 mb-6 shadow-lg shadow-red-500/5">
-                    <Lock size={32} strokeWidth={1.5} />
-                </div>
-                <h2 className="text-xl font-bold text-text-main uppercase tracking-tight mb-2">Access Restricted</h2>
-                <p className="text-text-muted text-xs max-w-xs font-medium">
-                    This terminal is only accessible by verified system developers with superadmin clearance.
-                </p>
-            </div>
-        );
-    }
+    const executeSearch = async (targetId: string) => {
+        const cleanId = targetId.trim().toLowerCase();
+        if (!cleanId) return;
 
-    const handleSave = async (e: React.FormEvent) => {
-        e.preventDefault();
-        setLoading(true);
-        setError(null);
-        setSuccess(false);
+        setSearchLoading(true);
+        
+        // Reset success and errors
+        setPlanSuccess(null); setPlanError(null);
+        setConfigSuccess(null); setConfigError(null);
+        setBusinessSuccess(null); setBusinessError(null);
 
         try {
-            const updateData = {
-                ...formData,
-                expiryDate: Timestamp.fromDate(new Date(formData.expiryDate)),
-                startDate: Timestamp.fromDate(new Date(formData.startDate)),
+            // A. Fetch Business Registry from businesses
+            const businessSnap = await getDoc(doc(db, 'businesses', cleanId));
+            if (businessSnap.exists()) {
+                const bData = businessSnap.data() as any;
+                setBusinessExists(true);
+                setBusinessForm({
+                    name: bData.name || '',
+                    ownerEmail: bData.ownerEmail || '',
+                    slug: bData.slug || '',
+                    status: bData.status || 'active',
+                    firebaseLegacy: bData.firebaseLegacy || false
+                });
+            } else {
+                setBusinessExists(false);
+                setBusinessForm({
+                    name: '',
+                    ownerEmail: '',
+                    slug: cleanId.replace(/^biz_/, '').replace(/^biz-/, ''),
+                    status: 'active',
+                    firebaseLegacy: false
+                });
+            }
+
+            // B. Fetch Plan from clientPlans
+            const planQ = query(
+                collection(db, 'clientPlans'),
+                where('businessId', '==', cleanId),
+                limit(1)
+            );
+            const planSnap = await getDocs(planQ);
+            if (!planSnap.empty) {
+                const planData = planSnap.docs[0].data() as any;
+                setPlanDocId(planSnap.docs[0].id);
+                setPlanForm({
+                    planId: planData.planId || '',
+                    name: planData.name || '',
+                    isLifetime: planData.isLifetime || false,
+                    expiryDate: planData.expiryDate ? format(planData.expiryDate.toDate(), "yyyy-MM-dd'T'HH:mm") : format(new Date(), "yyyy-MM-dd'T'HH:mm"),
+                    startDate: planData.startDate ? format(planData.startDate.toDate(), "yyyy-MM-dd'T'HH:mm") : format(new Date(), "yyyy-MM-dd'T'HH:mm"),
+                    status: planData.status || 'active',
+                    allowedPermissions: planData.allowedPermissions || [],
+                    maxBranches: planData.maxBranches || 1,
+                    devNumber: planData.devNumber || '+92 300 0000000'
+                });
+            } else {
+                setPlanDocId(null);
+                setPlanForm({
+                    planId: '',
+                    name: '',
+                    isLifetime: false,
+                    expiryDate: format(new Date(), "yyyy-MM-dd'T'HH:mm"),
+                    startDate: format(new Date(), "yyyy-MM-dd'T'HH:mm"),
+                    status: 'active',
+                    allowedPermissions: [],
+                    maxBranches: 1,
+                    devNumber: '+92 300 0000000'
+                });
+            }
+
+            // C. Fetch Configuration from clientConfigs
+            const configQ = query(
+                collection(db, 'clientConfigs'),
+                where('businessId', '==', cleanId),
+                limit(1)
+            );
+            const configSnap = await getDocs(configQ);
+            if (!configSnap.empty) {
+                const configData = configSnap.docs[0].data() as any;
+                setConfigDocId(configSnap.docs[0].id);
+                setConfigForm({
+                    restaurantName: configData.branding?.restaurantName || '',
+                    primaryColor: configData.branding?.primaryColor || '#D4AF37',
+                    onlinePayment: configData.features?.onlinePayment || false,
+                    loyaltyPoints: configData.features?.loyaltyPoints || false,
+                    tableOrdering: configData.features?.tableOrdering || false,
+                    advancedAnalytics: configData.features?.advancedAnalytics ?? true,
+                    inventoryManagement: configData.features?.inventoryManagement ?? true,
+                    expenseTracking: configData.features?.expenseTracking ?? true,
+                    advancedAccounting: configData.features?.advancedAccounting ?? true,
+                    marketplace: configData.features?.marketplace || false,
+                    onlineOrders: configData.features?.onlineOrders ?? true,
+                    orderTaker: configData.features?.orderTaker ?? true,
+                    kitchenDisplay: configData.features?.kitchenDisplay ?? true,
+                    dispatchPanel: configData.features?.dispatchPanel ?? true,
+                    directPrinting: configData.features?.directPrinting ?? true,
+                    kitchenSections: configData.features?.kitchenSections ?? true,
+                    speechSearch: configData.features?.speechSearch ?? true,
+                    menuGridMode: configData.features?.menuGridMode ?? true,
+                    taxIntegration: configData.features?.taxIntegration ?? false,
+                    promoSystems: configForm.promoSystems ?? true,
+                    vipProtocol: configData.features?.vipProtocol ?? true,
+                    orderCutoff: configData.features?.orderCutoff ?? true,
+                    localServer: configData.features?.localServer ?? true
+                });
+            } else {
+                setConfigDocId(null);
+                setConfigForm({
+                    restaurantName: '',
+                    primaryColor: '#D4AF37',
+                    onlinePayment: false,
+                    loyaltyPoints: false,
+                    tableOrdering: false,
+                    advancedAnalytics: true,
+                    inventoryManagement: true,
+                    expenseTracking: true,
+                    advancedAccounting: true,
+                    marketplace: false,
+                    onlineOrders: true,
+                    orderTaker: true,
+                    kitchenDisplay: true,
+                    dispatchPanel: true,
+                    directPrinting: true,
+                    kitchenSections: true,
+                    speechSearch: true,
+                    menuGridMode: true,
+                    taxIntegration: false,
+                    promoSystems: true,
+                    vipProtocol: true,
+                    orderCutoff: true,
+                    localServer: true
+                });
+            }
+        } catch (err: any) {
+            setPlanError('Error fetching tenant details: ' + err.message);
+        } finally {
+            setSearchLoading(false);
+        }
+    };
+
+    const handleSearchSubmit = (e: React.FormEvent) => {
+        e.preventDefault();
+        const targetId = inputBusinessId.trim().toLowerCase();
+        if (targetId) {
+            setSearchBusinessId(targetId);
+            executeSearch(targetId);
+        }
+    };
+
+    // Save Card 1: Business Registry (businesses)
+    const handleSaveBusiness = async (e: React.FormEvent) => {
+        e.preventDefault();
+        if (!searchBusinessId) {
+            setBusinessError('Business Unique ID is required.');
+            return;
+        }
+        setBusinessLoading(true);
+        setBusinessError(null);
+        setBusinessSuccess(null);
+
+        try {
+            const businessData = {
+                name: businessForm.name,
+                ownerEmail: businessForm.ownerEmail,
+                slug: businessForm.slug,
+                status: businessForm.status,
+                firebaseLegacy: businessForm.firebaseLegacy,
+                updatedAt: serverTimestamp()
+            };
+
+            await setDoc(doc(db, 'businesses', searchBusinessId), {
+                ...businessData,
+                createdAt: serverTimestamp()
+            }, { merge: true });
+
+            setBusinessExists(true);
+            setBusinessSuccess('Business registry saved successfully!');
+        } catch (err: any) {
+            setBusinessError('Failed to save business registry: ' + err.message);
+        } finally {
+            setBusinessLoading(false);
+        }
+    };
+
+    // Save Card 2: Subscription Plan (clientPlans)
+    const handleSavePlan = async (e: React.FormEvent) => {
+        e.preventDefault();
+        if (!searchBusinessId) {
+            setPlanError('Business Unique ID is required.');
+            return;
+        }
+        setPlanLoading(true);
+        setPlanError(null);
+        setPlanSuccess(null);
+
+        try {
+            const planData = {
+                businessId: searchBusinessId,
+                planId: planForm.planId,
+                name: planForm.name,
+                isLifetime: planForm.isLifetime,
+                expiryDate: Timestamp.fromDate(new Date(planForm.expiryDate)),
+                startDate: Timestamp.fromDate(new Date(planForm.startDate)),
+                status: planForm.status,
+                allowedPermissions: planForm.allowedPermissions,
+                maxBranches: planForm.maxBranches,
+                devNumber: planForm.devNumber,
                 updatedAt: serverTimestamp(),
                 updatedBy: 'DevConsole'
             };
 
-            // If we have an existing doc ID from the loaded plan, update it
-            const existingDocId = plan?._docId;
-            if (existingDocId) {
-                await setDoc(doc(db, 'clientPlans', existingDocId), updateData, { merge: true });
+            if (planDocId) {
+                await setDoc(doc(db, 'clientPlans', planDocId), planData, { merge: true });
             } else {
-                // First time save — create new doc with auto-ID
-                await addDoc(collection(db, 'clientPlans'), {
-                    ...updateData,
-                    createdAt: serverTimestamp(),
+                const newDocRef = await addDoc(collection(db, 'clientPlans'), {
+                    ...planData,
+                    createdAt: serverTimestamp()
                 });
+                setPlanDocId(newDocRef.id);
             }
 
-            // --- AUTO INITIALIZE/UPDATE clientConfigs COLLECTION ---
-            if (formData.businessId) {
-                const { getDocs, query, collection, where, limit, doc, setDoc } = await import('firebase/firestore');
-                const configQ = query(
-                    collection(db, 'clientConfigs'),
-                    where('businessId', '==', formData.businessId),
-                    limit(1)
-                );
-                const configSnap = await getDocs(configQ);
-                let configRef;
-                if (!configSnap.empty) {
-                    configRef = doc(db, 'clientConfigs', configSnap.docs[0].id);
-                } else {
-                    configRef = doc(collection(db, 'clientConfigs'));
-                }
-
-                const configData = {
-                    businessId: formData.businessId,
-                    branding: {
-                        restaurantName: formData.name || 'New Restaurant',
-                        primaryColor: '#D4AF37'
-                    },
-                    features: {
-                        onlinePayment: false,
-                        loyaltyPoints: false,
-                        tableOrdering: false,
-                        advancedAnalytics: true,
-                        inventoryManagement: true,
-                        expenseTracking: true,
-                        advancedAccounting: true,
-                        marketplace: false
-                    },
-                    updatedAt: serverTimestamp()
-                };
-
-                await setDoc(configRef, configData, { merge: true });
-
-                // Also update legacy settings/config for backward compatibility
-                await setDoc(doc(db, 'settings', 'config'), configData, { merge: true });
-            }
-
-            await refreshPlan();
-            setSuccess(true);
-            window.scrollTo({ top: 0, behavior: 'smooth' });
-            setTimeout(() => setSuccess(false), 5000);
+            setPlanSuccess('Subscription plan updated successfully!');
+            refreshPlan();
         } catch (err: any) {
-            setError(err.message || 'Operation Failed');
+            setPlanError('Failed to save subscription plan: ' + err.message);
         } finally {
-            setLoading(false);
+            setPlanLoading(false);
+        }
+    };
+
+    // Save Card 3: Client Config (clientConfigs)
+    const handleSaveConfig = async (e: React.FormEvent) => {
+        e.preventDefault();
+        if (!searchBusinessId) {
+            setConfigError('Business Unique ID is required.');
+            return;
+        }
+        setConfigLoading(true);
+        setConfigError(null);
+        setConfigSuccess(null);
+
+        try {
+            const configData = {
+                businessId: searchBusinessId,
+                branding: {
+                    restaurantName: configForm.restaurantName,
+                    primaryColor: configForm.primaryColor
+                },
+                features: {
+                    onlinePayment: configForm.onlinePayment,
+                    loyaltyPoints: configForm.loyaltyPoints,
+                    tableOrdering: configForm.tableOrdering,
+                    advancedAnalytics: configForm.advancedAnalytics,
+                    inventoryManagement: configForm.inventoryManagement,
+                    expenseTracking: configForm.expenseTracking,
+                    advancedAccounting: configForm.advancedAccounting,
+                    marketplace: configForm.marketplace,
+                    onlineOrders: configForm.onlineOrders,
+                    orderTaker: configForm.orderTaker,
+                    kitchenDisplay: configForm.kitchenDisplay,
+                    dispatchPanel: configForm.dispatchPanel,
+                    directPrinting: configForm.directPrinting,
+                    kitchenSections: configForm.kitchenSections,
+                    speechSearch: configForm.speechSearch,
+                    menuGridMode: configForm.menuGridMode,
+                    taxIntegration: configForm.taxIntegration,
+                    promoSystems: configForm.promoSystems,
+                    vipProtocol: configForm.vipProtocol,
+                    orderCutoff: configForm.orderCutoff,
+                    localServer: configForm.localServer
+                },
+                updatedAt: serverTimestamp()
+            };
+
+            if (configDocId) {
+                await setDoc(doc(db, 'clientConfigs', configDocId), configData, { merge: true });
+            } else {
+                const newDocRef = await addDoc(collection(db, 'clientConfigs'), {
+                    ...configData,
+                    createdAt: serverTimestamp()
+                });
+                setConfigDocId(newDocRef.id);
+            }
+
+            setConfigSuccess('Client configurations updated successfully!');
+        } catch (err: any) {
+            setConfigError('Failed to save client configs: ' + err.message);
+        } finally {
+            setConfigLoading(false);
         }
     };
 
     const togglePermission = (perm: string) => {
-        setFormData(prev => ({
+        setPlanForm(prev => ({
             ...prev,
             allowedPermissions: prev.allowedPermissions.includes(perm)
                 ? prev.allowedPermissions.filter(p => p !== perm)
@@ -189,269 +451,475 @@ export default function PlanActivation() {
     };
 
     const selectAllPermissions = () => {
-        setFormData(prev => ({ ...prev, allowedPermissions: [...AVAILABLE_PERMISSIONS] }));
+        setPlanForm(prev => ({ ...prev, allowedPermissions: [...AVAILABLE_PERMISSIONS] }));
     };
 
     const deselectAllPermissions = () => {
-        setFormData(prev => ({ ...prev, allowedPermissions: [] }));
+        setPlanForm(prev => ({ ...prev, allowedPermissions: [] }));
     };
 
     return (
-        <div className="max-w-7xl mx-auto p-4 md:p-6 lg:p-8 animate-in fade-in duration-500 shadow-2xl">
-            {/* Minimal Header */}
-            <div className="flex items-center justify-between gap-4 mb-6 pb-4 border-b border-border-subtle">
+        <div className="max-w-7xl mx-auto p-4 md:p-6 lg:p-8 animate-in fade-in duration-500">
+            {/* Main Header */}
+            <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 mb-8 pb-4 border-b border-b-border-subtle">
                 <div className="flex items-center gap-3">
                     <div className="size-10 rounded-lg bg-primary/10 border border-primary/20 flex items-center justify-center text-primary shadow-sm">
                         <Terminal size={20} />
                     </div>
                     <div>
                         <div className="flex flex-wrap items-center gap-2">
-                            <h1 className="text-base font-black text-text-main tracking-tight uppercase leading-none">Developer Terminal</h1>
-                            <span className="px-1.5 py-0.5 rounded bg-text-main/5 border border-text-main/10 text-[9px] font-black text-text-muted uppercase tracking-tighter">v4.0.2</span>
+                            <h1 className="text-base font-black text-text-main tracking-tight uppercase leading-none">Developer Dashboard</h1>
+                            <span className="px-1.5 py-0.5 rounded bg-text-main/5 border border-text-main/10 text-[9px] font-black text-text-muted uppercase tracking-tighter">Multi-Tenant Console</span>
                         </div>
-                        <p className="text-[10px] text-text-muted font-bold mt-1 uppercase tracking-tight opacity-60">System Configuration & Feature Management</p>
+                        <p className="text-[10px] text-text-muted font-bold mt-1 uppercase tracking-tight opacity-60">Initialize & edit tenant plans & configs separately</p>
                     </div>
                 </div>
-                
-                <div className="flex items-center gap-2">
-                    <div className="hidden sm:flex items-center gap-2 px-2 py-1 rounded bg-text-main/[0.02] border border-text-main/5">
-                        <Activity size={10} className="text-green-500 animate-pulse" />
-                        <span className="text-[9px] font-black text-text-muted uppercase tracking-tighter">Live Sync</span>
+
+                <form onSubmit={handleSearchSubmit} className="flex items-center gap-3 w-full sm:w-auto">
+                    {/* Target Business ID Search Box */}
+                    <div className="flex-1 sm:w-64 relative">
+                        <label className="absolute -top-1.5 left-2 px-1 text-[8px] font-black uppercase bg-surface text-primary tracking-widest leading-none">Target Tenant (Business ID)</label>
+                        <input
+                            type="text"
+                            required
+                            value={inputBusinessId}
+                            onChange={e => setInputBusinessId(e.target.value.toLowerCase())}
+                            className="w-full h-10 pl-3 pr-10 bg-surface-light border border-border-subtle rounded-xl text-xs font-black text-primary focus:border-primary/50 outline-none transition-all placeholder:text-text-muted/20"
+                            placeholder="e.g. biz_hafizsons"
+                        />
+                        <button 
+                            type="submit" 
+                            className="absolute right-2 top-2 p-1 text-text-muted hover:text-primary transition-colors cursor-pointer"
+                        >
+                            <Search size={16} />
+                        </button>
                     </div>
-                    <button
-                        onClick={refreshPlan}
-                        disabled={planLoading || loading}
-                        className="p-2 rounded-lg bg-surface-light border border-border-subtle text-text-muted hover:text-primary transition-all cursor-pointer group active:scale-95 shadow-sm"
-                        title="Refresh Plan Configuration"
-                    >
-                        <RefreshCw size={16} className={`${planLoading ? 'animate-spin' : ''}`} />
-                    </button>
-                </div>
+
+                    <div className="hidden md:flex items-center gap-2 px-2 py-1 rounded bg-text-main/[0.02] border border-text-main/5">
+                        <Activity size={10} className={`${searchLoading ? 'text-primary animate-spin' : 'text-green-500 animate-pulse'}`} />
+                        <span className="text-[9px] font-black text-text-muted uppercase tracking-tighter">{searchLoading ? 'Syncing...' : 'Ready'}</span>
+                    </div>
+                </form>
             </div>
 
-            <form onSubmit={handleSave} className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-                {/* Left: Configuration Grid */}
-                <div className="lg:col-span-8 space-y-6">
-                    {/* Status & Alerts */}
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                        {success && (
-                            <div className="sm:col-span-2 p-3 rounded-xl bg-green-500/10 border border-green-500/20 text-green-500 text-xs font-bold flex items-center gap-3 animate-in slide-in-from-top-2">
-                                <CheckCircle2 size={16} /> Configuration synced successfully.
-                            </div>
-                        )}
-                        {error && (
-                            <div className="sm:col-span-2 p-3 rounded-xl bg-red-500/10 border border-red-500/20 text-red-500 text-xs font-bold flex items-center gap-3 animate-in slide-in-from-top-2">
-                                <AlertCircle size={16} /> {error}
-                            </div>
-                        )}
-                    </div>
+            {/* Error and Success Notifications Global */}
+            {searchLoading && (
+                <div className="p-4 rounded-2xl bg-primary/10 border border-primary/20 text-primary text-xs font-bold flex items-center justify-center gap-3 mb-6 animate-pulse">
+                    <RefreshCw size={16} className="animate-spin" /> Fetching tenant configuration from Firestore...
+                </div>
+            )}
 
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                        {/* Plan Architecture Card */}
-                        <div className="bg-surface border border-border-subtle rounded-2xl p-5 space-y-5 shadow-sm">
-                            <div className="flex items-center gap-3 pb-3 border-b border-text-main/5">
-                                <Settings2 size={16} className="text-primary" />
-                                <h3 className="text-xs font-bold text-text-main uppercase tracking-wider">Core Architecture</h3>
-                            </div>
-                            
-                            <div className="space-y-4">
-                                <div className="space-y-1.5">
-                                    <label className="text-[10px] font-bold uppercase text-text-muted ml-1 tracking-widest text-primary/70">Business Unique ID</label>
-                                    <input
-                                        type="text"
-                                        required
-                                        value={formData.businessId}
-                                        onChange={e => setFormData({ ...formData, businessId: e.target.value.toLowerCase().replace(/\s+/g, '-') })}
-                                        className="w-full h-11 px-4 bg-surface-light border border-border-subtle rounded-lg text-xs font-medium text-text-main focus:border-primary/50 outline-none transition-all placeholder:text-text-muted/20"
-                                        placeholder="e.g., ip-italian-pizza"
-                                    />
-                                </div>
-                                <div className="space-y-1.5">
-                                    <label className="text-[10px] font-bold uppercase text-text-muted ml-1 tracking-widest">Plan Unique ID</label>
-                                    <input
-                                        type="text"
-                                        required
-                                        value={formData.planId}
-                                        onChange={e => setFormData({ ...formData, planId: e.target.value })}
-                                        className="w-full h-11 px-4 bg-surface-light border border-border-subtle rounded-lg text-xs font-medium text-text-main focus:border-primary/50 outline-none transition-all placeholder:text-text-muted/20"
-                                        placeholder="e.g., enterprise-platinum"
-                                    />
-                                </div>
-                                <div className="space-y-1.5">
-                                    <label className="text-[10px] font-bold uppercase text-text-muted ml-1 tracking-widest">Display Alias</label>
-                                    <input
-                                        type="text"
-                                        required
-                                        value={formData.name}
-                                        onChange={e => setFormData({ ...formData, name: e.target.value })}
-                                        className="w-full h-11 px-4 bg-surface-light border border-border-subtle rounded-lg text-xs font-medium text-text-main focus:border-primary/50 outline-none transition-all placeholder:text-text-muted/20"
-                                        placeholder="e.g., Annual Pro"
-                                    />
-                                </div>
-                                <div className="space-y-1.5">
-                                    <label className="text-[10px] font-bold uppercase text-text-muted ml-1 tracking-widest">Max Allowed Branches</label>
-                                    <input
-                                        type="number"
-                                        min={1}
-                                        required
-                                        value={formData.maxBranches}
-                                        onChange={e => setFormData({ ...formData, maxBranches: parseInt(e.target.value) || 1 })}
-                                        className="w-full h-11 px-4 bg-surface-light border border-border-subtle rounded-lg text-xs font-medium text-text-main focus:border-primary/50 outline-none transition-all placeholder:text-text-muted/20"
-                                        placeholder="No. of branches"
-                                    />
-                                </div>
-                                <div className="space-y-1.5">
-                                    <label className="text-[10px] font-bold uppercase text-text-muted ml-1 tracking-widest text-primary/70">Support Contact (WA)</label>
-                                    <input
-                                        type="text"
-                                        required
-                                        value={formData.devNumber}
-                                        onChange={e => setFormData({ ...formData, devNumber: e.target.value })}
-                                        className="w-full h-11 px-4 bg-surface-light border border-border-subtle rounded-lg text-xs font-medium text-text-main focus:border-primary/50 outline-none transition-all placeholder:text-text-muted/20"
-                                        placeholder="e.g., +92 300 1234567"
-                                    />
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 items-start">
+                
+                {/* CARD 1: Business Registry (businesses) */}
+                <form onSubmit={handleSaveBusiness} className="bg-surface border border-border-subtle rounded-3xl p-5 md:p-6 space-y-6 shadow-xl flex flex-col justify-between min-h-[420px]">
+                    <div className="space-y-6">
+                        <div className="flex items-center justify-between pb-3 border-b border-text-main/5">
+                            <div className="flex items-center gap-3">
+                                <Building size={18} className="text-indigo-400" />
+                                <div>
+                                    <h3 className="text-xs font-black text-text-main uppercase tracking-wider">1. Business Registry (`businesses`)</h3>
+                                    <span className="text-[8px] text-text-muted font-bold uppercase tracking-widest">
+                                        {businessExists ? `Document Found: businesses/${searchBusinessId}` : 'Document Not Registered'}
+                                    </span>
                                 </div>
                             </div>
                         </div>
 
-                        {/* Lifecycle Card */}
-                        <div className="bg-surface border border-border-subtle rounded-2xl p-5 space-y-5 shadow-sm">
-                            <div className="flex items-center gap-3 pb-3 border-b border-text-main/5">
-                                <Calendar size={16} className="text-secondary" />
-                                <h3 className="text-xs font-bold text-text-main uppercase tracking-wider">Plan Lifecycle</h3>
+                        {businessSuccess && (
+                            <div className="p-3 rounded-xl bg-green-500/10 border border-green-500/20 text-green-500 text-xs font-bold flex items-center gap-2">
+                                <CheckCircle2 size={14} /> {businessSuccess}
+                            </div>
+                        )}
+                        {businessError && (
+                            <div className="p-3 rounded-xl bg-red-500/10 border border-red-500/20 text-red-500 text-xs font-bold flex items-center gap-2">
+                                <AlertCircle size={14} /> {businessError}
+                            </div>
+                        )}
+
+                        {!businessExists && searchBusinessId && (
+                            <div className="p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/20 text-amber-500 text-[10px] font-bold uppercase flex items-center gap-2">
+                                <AlertCircle size={14} /> Warning: Business registry document does not exist yet. Please fill fields below and save to create registry.
+                            </div>
+                        )}
+
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                            <div className="space-y-1">
+                                <label className="text-[9px] font-black uppercase text-text-muted tracking-widest">Business Display Name</label>
+                                <input
+                                    type="text"
+                                    required
+                                    value={businessForm.name}
+                                    onChange={e => setBusinessForm({ ...businessForm, name: e.target.value })}
+                                    className="w-full h-11 px-4 bg-surface-light border border-border-subtle rounded-xl text-xs font-semibold text-text-main focus:border-primary/50 outline-none transition-all"
+                                    placeholder="e.g. Hafiz Sons"
+                                />
                             </div>
 
-                            <div className="space-y-4">
-                                <div className="space-y-1.5">
-                                    <label className="text-[10px] font-bold uppercase text-text-muted ml-1 tracking-widest text-green-500/70">Activation Date</label>
-                                    <input
-                                        type="datetime-local"
-                                        required
-                                        value={formData.startDate}
-                                        onChange={e => setFormData({ ...formData, startDate: e.target.value })}
-                                        className="w-full h-11 px-4 bg-surface-light border border-border-subtle rounded-lg text-xs font-medium text-text-main focus:border-primary/50 outline-none transition-all"
-                                    />
-                                </div>
-                                <div className="space-y-1.5">
-                                    <label className="text-[10px] font-bold uppercase text-text-muted ml-1 tracking-widest text-red-500/70">Termination Date</label>
-                                    <input
-                                        type="datetime-local"
-                                        required={!formData.isLifetime}
-                                        disabled={formData.isLifetime}
-                                        value={formData.expiryDate}
-                                        onChange={e => setFormData({ ...formData, expiryDate: e.target.value })}
-                                        className={`w-full h-11 px-4 border rounded-lg text-xs font-medium transition-all ${formData.isLifetime ? 'bg-text-main/5 border-text-main/5 text-text-muted/30 cursor-not-allowed' : 'bg-surface-light border-border-subtle text-text-main focus:border-red-500/50'}`}
-                                    />
-                                </div>
+                            <div className="space-y-1">
+                                <label className="text-[9px] font-black uppercase text-text-muted tracking-widest">Owner Email</label>
+                                <input
+                                    type="email"
+                                    required
+                                    value={businessForm.ownerEmail}
+                                    onChange={e => setBusinessForm({ ...businessForm, ownerEmail: e.target.value })}
+                                    className="w-full h-11 px-4 bg-surface-light border border-border-subtle rounded-xl text-xs font-semibold text-text-main focus:border-primary/50 outline-none transition-all"
+                                    placeholder="owner@domain.com"
+                                />
+                            </div>
+
+                            <div className="space-y-1">
+                                <label className="text-[9px] font-black uppercase text-text-muted tracking-widest">Slug</label>
+                                <input
+                                    type="text"
+                                    required
+                                    value={businessForm.slug}
+                                    onChange={e => setBusinessForm({ ...businessForm, slug: e.target.value.toLowerCase().replace(/\s+/g, '') })}
+                                    className="w-full h-11 px-4 bg-surface-light border border-border-subtle rounded-xl text-xs font-semibold text-text-main focus:border-primary/50 outline-none transition-all"
+                                    placeholder="e.g. hafizsons"
+                                />
+                            </div>
+
+                            <div className="space-y-1">
+                                <label className="text-[9px] font-black uppercase text-text-muted tracking-widest">Status</label>
+                                <select
+                                    value={businessForm.status}
+                                    onChange={e => setBusinessForm({ ...businessForm, status: e.target.value as any })}
+                                    className="w-full h-11 px-4 bg-surface-light border border-border-subtle rounded-xl text-xs font-semibold text-text-main focus:border-primary/50 outline-none transition-all cursor-pointer"
+                                >
+                                    <option value="active">Active</option>
+                                    <option value="inactive">Inactive</option>
+                                </select>
                             </div>
                         </div>
-                    </div>
 
-                    {/* Operational Toggles */}
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                         <button
                             type="button"
-                            onClick={() => setFormData({ ...formData, isLifetime: !formData.isLifetime })}
-                            className={`flex items-center justify-between px-5 py-4 rounded-xl border transition-all cursor-pointer active:scale-98 ${formData.isLifetime ? 'bg-secondary/10 border-secondary/30 text-secondary' : 'bg-surface border-border-subtle text-text-muted hover:border-text-main/20'}`}
+                            onClick={() => setBusinessForm(prev => ({ ...prev, firebaseLegacy: !prev.firebaseLegacy }))}
+                            className={`w-full flex items-center justify-between px-4 py-3 rounded-xl border transition-all cursor-pointer ${businessForm.firebaseLegacy ? 'bg-primary/10 border-primary/30 text-primary' : 'bg-transparent border-border-subtle text-text-muted'}`}
                         >
                             <div className="flex items-center gap-3">
-                                <Infinity size={18} />
-                                <div className="text-left leading-none">
-                                    <p className="text-[10px] font-black uppercase tracking-widest">Lifetime Mode</p>
-                                    <p className="text-[9px] font-medium opacity-50 mt-1 uppercase">Unlimited access override</p>
+                                <Building size={16} />
+                                <div className="text-left">
+                                    <p className="text-[9px] font-black uppercase tracking-widest">Firebase Legacy Mode</p>
+                                    <p className="text-[7px] font-medium opacity-50 uppercase">Use old database structure layout</p>
                                 </div>
                             </div>
-                            <ToggleRight size={20} className={formData.isLifetime ? 'text-secondary' : 'opacity-10'} />
+                            <ToggleRight size={18} className={businessForm.firebaseLegacy ? 'text-primary' : 'opacity-10'} />
                         </button>
-
-                        <div className="flex items-center justify-between px-5 py-4 bg-surface border border-border-subtle rounded-xl group focus-within:border-primary/40 transition-all">
-                            <div className="flex items-center gap-3">
-                                <Database size={18} className="text-primary/70" />
-                                <div className="text-left leading-none">
-                                    <p className="text-[10px] font-black uppercase tracking-widest text-text-muted">Global Status</p>
-                                    <select
-                                        value={formData.status}
-                                        onChange={e => setFormData({ ...formData, status: e.target.value as any })}
-                                        className="bg-transparent text-[10px] font-bold uppercase tracking-tighter text-text-main outline-none cursor-pointer mt-1"
-                                    >
-                                        <option value="active" className="bg-surface text-text-main">Operational</option>
-                                        <option value="warning" className="bg-surface text-yellow-500 underline">Grace Period</option>
-                                        <option value="expired" className="bg-surface text-red-500">Suspended</option>
-                                    </select>
-                                </div>
-                            </div>
-                            <div className={`size-2 rounded-full shadow-sm animate-pulse ${formData.status === 'active' ? 'bg-green-500' : formData.status === 'warning' ? 'bg-yellow-500' : 'bg-red-500'}`} />
-                        </div>
                     </div>
 
-                    {/* Footer Commit */}
-                    <div className="pt-4 flex items-center justify-end border-t border-border-subtle mt-4">
-                         <button
+                    <div className="pt-4 flex items-center justify-end border-t border-border-subtle mt-6">
+                        <button
                             type="submit"
-                            disabled={loading}
-                            className={`flex items-center gap-3 px-8 py-3.5 rounded-xl bg-primary text-black font-bold uppercase text-[11px] tracking-widest transition-all hover:bg-primary/90 hover:scale-105 active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed shadow-lg shadow-primary/10 cursor-pointer ${loading ? 'animate-pulse' : ''}`}
+                            disabled={businessLoading || !searchBusinessId}
+                            className="flex items-center gap-2 px-6 py-3 rounded-xl bg-primary text-black font-black uppercase text-[10px] tracking-widest hover:scale-105 active:scale-95 transition-all shadow-md cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                         >
-                            {loading ? <RefreshCw className="animate-spin" size={14} /> : <Save size={14} />}
-                            Broadcast Configuration
+                            {businessLoading ? <RefreshCw size={12} className="animate-spin" /> : <Save size={12} />}
+                            {businessExists ? 'Update Business' : 'Create Business'}
                         </button>
                     </div>
-                </div>
+                </form>
 
-                {/* Right: Permission Matrix */}
-                <div className="lg:col-span-4 flex flex-col h-full bg-surface border border-border-subtle rounded-2xl overflow-hidden shadow-xl">
-                    <div className="p-5 border-b border-text-main/5 bg-text-main/[0.02] space-y-4">
-                        <div className="flex items-center justify-between">
-                            <div className="flex items-center gap-2">
-                                <Key size={14} className="text-primary/70" />
-                                <h3 className="text-xs font-bold text-text-main uppercase tracking-widest">Feature Locks</h3>
+                {/* CARD 2: Subscription Plan Manager (clientPlans) */}
+                <form onSubmit={handleSavePlan} className="bg-surface border border-border-subtle rounded-3xl p-5 md:p-6 space-y-6 shadow-xl flex flex-col justify-between min-h-[420px]">
+                    <div className="space-y-6">
+                        <div className="flex items-center justify-between pb-3 border-b border-text-main/5">
+                            <div className="flex items-center gap-3">
+                                <Settings2 size={18} className="text-primary animate-pulse" />
+                                <div>
+                                    <h3 className="text-xs font-black text-text-main uppercase tracking-wider">2. Subscription Plan (`clientPlans`)</h3>
+                                    <span className="text-[8px] text-text-muted font-bold uppercase tracking-widest">{planDocId ? `Document Found: ${planDocId}` : 'Document Not Initialized'}</span>
+                                </div>
                             </div>
-                            <span className="text-[9px] font-black text-text-muted bg-text-main/5 px-2 py-0.5 rounded uppercase tracking-tighter">
-                                {formData.allowedPermissions.length}/{AVAILABLE_PERMISSIONS.length}
-                            </span>
                         </div>
-                        
-                        <div className="flex items-center gap-2">
+
+                        {planSuccess && (
+                            <div className="p-3 rounded-xl bg-green-500/10 border border-green-500/20 text-green-500 text-xs font-bold flex items-center gap-2">
+                                <CheckCircle2 size={14} /> {planSuccess}
+                            </div>
+                        )}
+                        {planError && (
+                            <div className="p-3 rounded-xl bg-red-500/10 border border-red-500/20 text-red-500 text-xs font-bold flex items-center gap-2">
+                                <AlertCircle size={14} /> {planError}
+                            </div>
+                        )}
+
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                            <div className="space-y-1">
+                                <label className="text-[9px] font-black uppercase text-text-muted tracking-widest">Plan Unique ID</label>
+                                <input
+                                    type="text"
+                                    required
+                                    value={planForm.planId}
+                                    onChange={e => setPlanForm({ ...planForm, planId: e.target.value })}
+                                    className="w-full h-11 px-4 bg-surface-light border border-border-subtle rounded-xl text-xs font-semibold text-text-main focus:border-primary/50 outline-none transition-all placeholder:text-text-muted/10"
+                                    placeholder="e.g. enterprise-gold"
+                                />
+                            </div>
+
+                            <div className="space-y-1">
+                                <label className="text-[9px] font-black uppercase text-text-muted tracking-widest">Display Alias</label>
+                                <input
+                                    type="text"
+                                    required
+                                    value={planForm.name}
+                                    onChange={e => setPlanForm({ ...planForm, name: e.target.value })}
+                                    className="w-full h-11 px-4 bg-surface-light border border-border-subtle rounded-xl text-xs font-semibold text-text-main focus:border-primary/50 outline-none transition-all placeholder:text-text-muted/10"
+                                    placeholder="e.g. Premium Plan"
+                                />
+                            </div>
+
+                            <div className="space-y-1">
+                                <label className="text-[9px] font-black uppercase text-text-muted tracking-widest">Max Allowed Branches</label>
+                                <input
+                                    type="number"
+                                    min={1}
+                                    required
+                                    value={planForm.maxBranches}
+                                    onChange={e => setPlanForm({ ...planForm, maxBranches: parseInt(e.target.value) || 1 })}
+                                    className="w-full h-11 px-4 bg-surface-light border border-border-subtle rounded-xl text-xs font-semibold text-text-main focus:border-primary/50 outline-none transition-all"
+                                />
+                            </div>
+
+                            <div className="space-y-1">
+                                <label className="text-[9px] font-black uppercase text-primary/70 tracking-widest">Developer WA Support</label>
+                                <input
+                                    type="text"
+                                    required
+                                    value={planForm.devNumber}
+                                    onChange={e => setPlanForm({ ...planForm, devNumber: e.target.value })}
+                                    className="w-full h-11 px-4 bg-surface-light border border-border-subtle rounded-xl text-xs font-semibold text-text-main focus:border-primary/50 outline-none transition-all"
+                                />
+                            </div>
+
+                            <div className="space-y-1">
+                                <label className="text-[9px] font-black uppercase text-green-500/70 tracking-widest">Activation Start Date</label>
+                                <input
+                                    type="datetime-local"
+                                    required
+                                    value={planForm.startDate}
+                                    onChange={e => setPlanForm({ ...planForm, startDate: e.target.value })}
+                                    className="w-full h-11 px-4 bg-surface-light border border-border-subtle rounded-xl text-xs font-semibold text-text-main focus:border-primary/50 outline-none transition-all"
+                                />
+                            </div>
+
+                            <div className="space-y-1">
+                                <label className="text-[9px] font-black uppercase text-red-500/70 tracking-widest">Termination Expiry Date</label>
+                                <input
+                                    type="datetime-local"
+                                    required={!planForm.isLifetime}
+                                    disabled={planForm.isLifetime}
+                                    value={planForm.expiryDate}
+                                    onChange={e => setPlanForm({ ...planForm, expiryDate: e.target.value })}
+                                    className={`w-full h-11 px-4 border rounded-xl text-xs font-semibold transition-all ${planForm.isLifetime ? 'bg-text-main/5 border-text-main/5 text-text-muted/30 cursor-not-allowed' : 'bg-surface-light border-border-subtle text-text-main focus:border-red-500/50'}`}
+                                />
+                            </div>
+                        </div>
+
+                        {/* Plan Toggle controls */}
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                             <button
                                 type="button"
-                                onClick={selectAllPermissions}
-                                className="flex-1 py-2 px-3 rounded-lg bg-primary/10 border border-primary/20 text-primary text-[10px] font-black uppercase tracking-tighter hover:bg-primary/20 transition-all cursor-pointer active:scale-95"
+                                onClick={() => setPlanForm({ ...planForm, isLifetime: !planForm.isLifetime })}
+                                className={`flex items-center justify-between px-4 py-3 rounded-xl border transition-all cursor-pointer active:scale-98 ${planForm.isLifetime ? 'bg-primary/10 border-primary/30 text-primary shadow-sm' : 'bg-transparent border-border-subtle text-text-muted hover:border-text-main/20'}`}
                             >
-                                Select All
-                            </button>
-                            <button
-                                type="button"
-                                onClick={deselectAllPermissions}
-                                className="flex-1 py-2 px-3 rounded-lg bg-text-main/5 border border-text-main/10 text-text-muted text-[10px] font-black uppercase tracking-tighter hover:bg-text-main/10 transition-all cursor-pointer active:scale-95"
-                            >
-                                Deselect All
-                            </button>
-                        </div>
-                    </div>
-                    <div className="flex-1 overflow-y-auto p-4 space-y-2 max-h-[520px] scrollbar-thin scrollbar-thumb-text-main/10">
-                        {AVAILABLE_PERMISSIONS.map(perm => {
-                            const isSelected = formData.allowedPermissions.includes(perm);
-                            return (
-                                <button
-                                    key={perm}
-                                    type="button"
-                                    onClick={() => togglePermission(perm)}
-                                    className={`w-full group flex items-center justify-between p-3 rounded-lg border transition-all duration-200 cursor-pointer ${isSelected ? 'bg-primary/5 border-primary/20 text-primary shadow-[inset_0_0_20px_rgba(var(--primary),0.02)]' : 'bg-transparent border-transparent text-text-muted hover:bg-text-main/[0.02] hover:border-text-main/10'}`}
-                                >
-                                    <span className="text-[10px] font-bold uppercase tracking-tight">{perm.replace('-', ' ')}</span>
-                                    <div className={`size-4 rounded border transition-all flex items-center justify-center ${isSelected ? 'bg-primary border-primary text-black' : 'border-text-main/10 group-hover:border-text-main/30'}`}>
-                                        {isSelected && <CheckCircle2 size={10} strokeWidth={4} />}
+                                <div className="flex items-center gap-3">
+                                    <Infinity size={16} />
+                                    <div className="text-left">
+                                        <p className="text-[9px] font-black uppercase tracking-widest">Lifetime Override</p>
+                                        <p className="text-[7px] font-medium opacity-50 uppercase">Bypass expiration system</p>
                                     </div>
-                                </button>
-                            );
-                        })}
+                                </div>
+                                <ToggleRight size={18} className={planForm.isLifetime ? 'text-primary' : 'opacity-10'} />
+                            </button>
+
+                            <div className="flex items-center justify-between px-4 py-3 bg-surface-light/30 border border-border-subtle rounded-xl group focus-within:border-primary/40 transition-all">
+                                <div className="flex items-center gap-3">
+                                    <Activity size={16} className="text-primary/70" />
+                                    <div className="text-left">
+                                        <p className="text-[9px] font-black uppercase tracking-widest text-text-muted">Subscription Status</p>
+                                        <select
+                                            value={planForm.status}
+                                            onChange={e => setPlanForm({ ...planForm, status: e.target.value as any })}
+                                            className="bg-transparent text-[10px] font-black uppercase tracking-tighter text-text-main outline-none cursor-pointer mt-0.5"
+                                        >
+                                            <option value="active" className="bg-surface text-text-main">Operational</option>
+                                            <option value="warning" className="bg-surface text-yellow-500">Grace Period</option>
+                                            <option value="expired" className="bg-surface text-red-500">Suspended</option>
+                                        </select>
+                                    </div>
+                                </div>
+                                <div className={`size-2.5 rounded-full shadow-sm ${planForm.status === 'active' ? 'bg-green-500 shadow-green-500/20' : planForm.status === 'warning' ? 'bg-yellow-500' : 'bg-red-500'}`} />
+                            </div>
+                        </div>
+
+                        {/* Permission Lock checklist */}
+                        <div className="space-y-2">
+                            <div className="flex items-center justify-between pb-2 border-b border-text-main/5">
+                                <label className="text-[9px] font-black uppercase text-text-muted tracking-widest flex items-center gap-1.5">
+                                    <Key size={12} /> Plan Permission Keys ({planForm.allowedPermissions.length}/{AVAILABLE_PERMISSIONS.length})
+                                </label>
+                                <div className="flex gap-2 text-[8px] font-black uppercase">
+                                    <button type="button" onClick={selectAllPermissions} className="text-primary hover:underline cursor-pointer">All</button>
+                                    <span className="text-text-muted">|</span>
+                                    <button type="button" onClick={deselectAllPermissions} className="text-text-muted hover:underline cursor-pointer">None</button>
+                                </div>
+                            </div>
+
+                            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 max-h-[180px] overflow-y-auto no-scrollbar border border-border-subtle rounded-xl p-3 bg-surface-light/10">
+                                {AVAILABLE_PERMISSIONS.map(perm => {
+                                    const isSelected = planForm.allowedPermissions.includes(perm);
+                                    return (
+                                        <button
+                                            key={perm}
+                                            type="button"
+                                            onClick={() => togglePermission(perm)}
+                                            className={`flex items-center justify-between p-2 rounded-lg border text-left transition-all cursor-pointer ${isSelected ? 'bg-primary/10 border-primary/30 text-primary shadow-[inset_0_0_15px_rgba(var(--primary),0.02)]' : 'bg-transparent border-transparent text-text-muted hover:bg-text-main/[0.02]'}`}
+                                        >
+                                            <span className="text-[9px] font-bold uppercase tracking-tighter truncate">{perm.replace('-', ' ')}</span>
+                                            <div className={`size-3.5 rounded border transition-all flex items-center justify-center shrink-0 ${isSelected ? 'bg-primary border-primary text-black' : 'border-text-main/10'}`}>
+                                                {isSelected && <Check size={8} strokeWidth={4} />}
+                                            </div>
+                                        </button>
+                                    );
+                                })}
+                            </div>
+                        </div>
                     </div>
-                    <div className="p-4 bg-text-main/[0.02] border-t border-text-main/5">
-                        <p className="text-[9px] text-text-muted font-medium text-center italic tracking-tight leading-relaxed opacity-40">
-                            * Changes apply to all active branches immediately.
-                        </p>
+
+                    <div className="pt-4 flex items-center justify-end border-t border-border-subtle mt-6">
+                        <button
+                            type="submit"
+                            disabled={planLoading || !searchBusinessId}
+                            className="flex items-center gap-2 px-6 py-3 rounded-xl bg-primary text-black font-black uppercase text-[10px] tracking-widest hover:scale-105 active:scale-95 transition-all shadow-md cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                        >
+                            {planLoading ? <RefreshCw size={12} className="animate-spin" /> : <Save size={12} />}
+                            Save Plan Settings
+                        </button>
                     </div>
-                </div>
-            </form>
+                </form>
+
+                {/* CARD 3: Client Config Manager (clientConfigs) */}
+                <form onSubmit={handleSaveConfig} className="bg-surface border border-border-subtle rounded-3xl p-5 md:p-6 space-y-6 shadow-xl flex flex-col justify-between min-h-[420px] lg:col-span-2">
+                    <div className="space-y-6">
+                        <div className="flex items-center justify-between pb-3 border-b border-text-main/5">
+                            <div className="flex items-center gap-3">
+                                <Palette size={18} className="text-secondary animate-pulse" />
+                                <div>
+                                    <h3 className="text-xs font-black text-text-main uppercase tracking-wider">3. Client Configuration (`clientConfigs`)</h3>
+                                    <span className="text-[8px] text-text-muted font-bold uppercase tracking-widest">{configDocId ? `Document Found: ${configDocId}` : 'Document Not Initialized'}</span>
+                                </div>
+                            </div>
+                        </div>
+
+                        {configSuccess && (
+                            <div className="p-3 rounded-xl bg-green-500/10 border border-green-500/20 text-green-500 text-xs font-bold flex items-center gap-2">
+                                <CheckCircle2 size={14} /> {configSuccess}
+                            </div>
+                        )}
+                        {configError && (
+                            <div className="p-3 rounded-xl bg-red-500/10 border border-red-500/20 text-red-500 text-xs font-bold flex items-center gap-2">
+                                <AlertCircle size={14} /> {configError}
+                            </div>
+                        )}
+
+                        {/* Branding Options */}
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                            <div className="space-y-4">
+                                <h4 className="text-[9px] font-black uppercase tracking-widest text-text-muted pb-1 border-b border-text-main/5">Brand Parameters</h4>
+                                
+                                <div className="space-y-1.5">
+                                    <label className="text-[9px] font-black uppercase text-text-muted tracking-widest">Restaurant Display Name</label>
+                                    <input
+                                        type="text"
+                                        required
+                                        value={configForm.restaurantName}
+                                        onChange={e => setConfigForm({ ...configForm, restaurantName: e.target.value })}
+                                        className="w-full h-11 px-4 bg-surface-light border border-border-subtle rounded-xl text-xs font-semibold text-text-main focus:border-primary/50 outline-none transition-all placeholder:text-text-muted/10"
+                                        placeholder="e.g. IP Italian Pizza"
+                                    />
+                                </div>
+
+                                <div className="space-y-1.5">
+                                    <label className="text-[9px] font-black uppercase text-text-muted tracking-widest">Primary Brand Color (Hex)</label>
+                                    <div className="flex gap-2">
+                                        <div className="size-11 border border-border-subtle rounded-xl transition-all shadow-inner" style={{ backgroundColor: configForm.primaryColor }} />
+                                        <input
+                                            type="text"
+                                            required
+                                            value={configForm.primaryColor}
+                                            onChange={e => setConfigForm({ ...configForm, primaryColor: e.target.value })}
+                                            className="flex-1 h-11 px-4 bg-surface-light border border-border-subtle rounded-xl text-xs font-semibold text-text-main focus:border-primary/50 outline-none transition-all"
+                                            placeholder="e.g. #D4AF37"
+                                        />
+                                    </div>
+                                </div>
+                            </div>
+
+                            {/* Feature Toggles */}
+                            <div className="space-y-4">
+                                <h4 className="text-[9px] font-black uppercase tracking-widest text-text-muted pb-1 border-b border-text-main/5">Core Feature Overrides</h4>
+
+                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-[300px] overflow-y-auto no-scrollbar border border-border-subtle rounded-xl p-3 bg-surface-light/10">
+                                    {[
+                                        { id: 'onlinePayment', label: 'Online Payment Gateway', desc: 'Accept credit cards/ledger split payments' },
+                                        { id: 'loyaltyPoints', label: 'Loyalty Points Module', desc: 'Allow reward system calculations' },
+                                        { id: 'tableOrdering', label: 'Table Ordering (Dine In)', desc: 'Allow customer menu QR scans' },
+                                        { id: 'advancedAnalytics', label: 'Advanced Analytics Dashboard', desc: 'Realtime vault calculations' },
+                                        { id: 'inventoryManagement', label: 'Inventory & Ingredient Control', desc: 'Auto stock deduction pipeline' },
+                                        { id: 'expenseTracking', label: 'Expense & Supplier logs', desc: 'Raw ledger updates' },
+                                        { id: 'advancedAccounting', label: 'Advanced Financial Accounting', desc: 'Voucher and income accounts logging' },
+                                        { id: 'marketplace', label: 'Delivery Partner Marketplace', desc: 'Integration with thirdparty dispatchers' },
+                                        { id: 'onlineOrders', label: 'Online Orders Intake', desc: 'Receive orders from web page' },
+                                        { id: 'orderTaker', label: 'Order Taker Panel', desc: 'Staff counter app panel access' },
+                                        { id: 'kitchenDisplay', label: 'Kitchen Display System (KDS)', desc: 'Interactive order prep lists' },
+                                        { id: 'dispatchPanel', label: 'Rider Dispatch Panel', desc: 'Manage rider logs and deliveries' },
+                                        { id: 'directPrinting', label: 'Direct printing helper', desc: 'Raw printer ESC/POS socket connection' },
+                                        { id: 'kitchenSections', label: 'Multi-kitchen sections', desc: 'Route items based on categories' },
+                                        { id: 'speechSearch', label: 'Voice / Speech searching', desc: 'Microphone voice processing' },
+                                        { id: 'menuGridMode', label: 'Grid UI View for Menu', desc: 'Denser products layout' },
+                                        { id: 'taxIntegration', label: 'FBR/PRA Tax integrations', desc: 'Direct government syncs' },
+                                        { id: 'promoSystems', label: 'Promos and coupon engines', desc: 'Process discounts and codes' },
+                                        { id: 'vipProtocol', label: 'VIP tier management', desc: 'Unlock special discounts on spend limit' },
+                                        { id: 'orderCutoff', label: 'Operating times cutoff limits', desc: 'Restrict orders before close' },
+                                        { id: 'localServer', label: 'Local server replication', desc: 'MongoDB offline replication support' }
+                                    ].map(f => {
+                                        const isSelected = configForm[f.id as keyof typeof configForm] === true;
+                                        return (
+                                            <button
+                                                key={f.id}
+                                                type="button"
+                                                onClick={() => setConfigForm({ ...configForm, [f.id]: !isSelected })}
+                                                className={`flex items-center justify-between p-2.5 rounded-lg border text-left transition-all cursor-pointer ${isSelected ? 'bg-primary/10 border-primary/30 text-primary shadow-[inset_0_0_15px_rgba(var(--primary),0.02)]' : 'bg-transparent border-transparent text-text-muted hover:bg-text-main/[0.02]'}`}
+                                            >
+                                                <div className="max-w-[80%]">
+                                                    <p className="text-[10px] font-black uppercase tracking-tight">{f.label}</p>
+                                                    <p className="text-[8px] font-medium opacity-50 truncate">{f.desc}</p>
+                                                </div>
+                                                <div className={`size-4 rounded-md border transition-all flex items-center justify-center shrink-0 ${isSelected ? 'bg-primary border-primary text-black' : 'border-text-main/10'}`}>
+                                                    {isSelected && <Check size={10} strokeWidth={4} />}
+                                                </div>
+                                            </button>
+                                        );
+                                    })}
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div className="pt-4 flex items-center justify-end border-t border-border-subtle mt-6">
+                        <button
+                            type="submit"
+                            disabled={configLoading || !searchBusinessId}
+                            className="flex items-center gap-2 px-6 py-3 rounded-xl bg-primary text-black font-black uppercase text-[10px] tracking-widest hover:scale-105 active:scale-95 transition-all shadow-md cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                        >
+                            {configLoading ? <RefreshCw size={12} className="animate-spin" /> : <Save size={12} />}
+                            Save Config Settings
+                        </button>
+                    </div>
+                </form>
+            </div>
         </div>
     );
 }

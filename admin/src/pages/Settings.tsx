@@ -948,8 +948,7 @@ export default function Settings() {
                 }
                 await setDoc(restaurantRef, settingsToSave, { merge: true });
             }
-            // Always update legacy settings/restaurant
-            await setDoc(doc(db, 'settings', 'restaurant'), settingsToSave, { merge: true });
+
 
             // 2. If a specific branch is selected, save branch-specific overrides
             if (activeBranchId && activeBranchId !== 'all' && selectedBranch) {
@@ -1019,8 +1018,7 @@ export default function Settings() {
                         await addDoc(collection(db, 'securityConfigs'), securityTenantData);
                     }
                 }
-                // Always update legacy settings/security path
-                await setDoc(doc(db, 'settings', 'security'), securityData, { merge: true });
+
             }
 
             // Save Branding to config - Preserve logoUrl while updating color & name
@@ -1053,8 +1051,7 @@ export default function Settings() {
                 }
                 await setDoc(configRef, configData, { merge: true });
             }
-            // Always update legacy settings/config
-            await setDoc(doc(db, 'settings', 'config'), configData, { merge: true });
+
 
             useNotificationStore.getState().addNotification({
                 type: 'success',

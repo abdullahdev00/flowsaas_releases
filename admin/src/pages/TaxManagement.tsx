@@ -153,9 +153,10 @@ export default function TaxManagement() {
                     await setDoc(restaurantRef, { businessId: resolvedBusinessId });
                 }
                 await setDoc(restaurantRef, restaurantTaxData, { merge: true });
+            } else {
+                // Only update legacy settings/restaurant if not multi-tenant
+                await setDoc(doc(db, 'settings', 'restaurant'), restaurantTaxData, { merge: true });
             }
-            // Always update legacy settings/restaurant
-            await setDoc(doc(db, 'settings', 'restaurant'), restaurantTaxData, { merge: true });
 
             const clientConfigData = {
                 features: {
@@ -181,8 +182,7 @@ export default function TaxManagement() {
                 }
                 await setDoc(configRef, clientConfigData, { merge: true });
             }
-            // Always update legacy settings/config
-            await setDoc(doc(db, 'settings', 'config'), clientConfigData, { merge: true });
+
 
             setMessage({ text: 'Tax compliance configuration and feature settings saved!', type: 'success' });
             setTimeout(() => setMessage({ text: '', type: '' }), 4000);
