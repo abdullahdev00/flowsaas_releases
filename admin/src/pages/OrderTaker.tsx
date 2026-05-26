@@ -2084,6 +2084,76 @@ export default function OrderTaker() {
             const cloudTimestamp = serverTimestamp();
             const finalTimestamp = cloudTimestamp;
 
+            // Calculate editHistory if we are editing an order
+            let editHistory: any[] = originalOrder?.editHistory ? [...originalOrder.editHistory] : [];
+            if (editingOrderId && originalOrder) {
+                // If it's the first edit (editHistory is empty), add the original state first
+                if (editHistory.length === 0) {
+                    editHistory.push({
+                        editedAt: originalOrder.createdAt 
+                            ? (typeof originalOrder.createdAt === 'string' ? originalOrder.createdAt : ((originalOrder.createdAt as any).toDate?.()?.toISOString() || new Date(((originalOrder.createdAt as any).seconds || Date.now() / 1000) * 1000).toISOString()))
+                            : new Date().toISOString(),
+                        editedBy: originalOrder.processedBy || { name: 'Original Order' },
+                        items: JSON.parse(JSON.stringify(originalOrder.items || [])),
+                        total: originalOrder.total || 0,
+                        subtotal: originalOrder.subtotal || 0,
+                        discount: originalOrder.discount || 0
+                    });
+                }
+                
+                // Add the current edit state
+                const currentMappedItems = cart.map(i => {
+                    const originalItem = originalOrder?.items?.find((oi: any) =>
+                        oi.id === i.id &&
+                        (oi.selectedVariant?.id === i.selectedVariant?.id) &&
+                        (oi.selectedFlavor?.id === i.selectedFlavor?.id)
+                    );
+                    const newQty = i.quantity;
+                    const oldQty = originalItem?.quantity || 0;
+                    const wasReady = originalItem?.isReady === true;
+                    const wasServed = originalItem?.isServed === true;
+                    const finalIsReady = newQty > oldQty ? false : (i.isReady || false);
+                    const finalIsServed = newQty > oldQty ? false : (i.isServed || false);
+                    const alreadyReady = originalItem?.readyQuantity || (wasReady ? oldQty : 0);
+                    const alreadyServed = originalItem?.servedQuantity || (wasServed ? oldQty : 0);
+                    return {
+                        id: i.id,
+                        title: i.title,
+                        price: i.price,
+                        quantity: newQty,
+                        costPrice: (i.costPrice || 0) + (i.subItems?.reduce((sum, si) => sum + (si.costPrice || 0), 0) || 0),
+                        imageUrl: i.imageUrl || "",
+                        category: i.category || "",
+                        selectedVariant: i.selectedVariant || null,
+                        selectedFlavor: i.selectedFlavor || null,
+                        sentToKitchenQty: originalItem?.sentToKitchenQty || 0,
+                        isReady: finalIsReady,
+                        readyQuantity: alreadyReady,
+                        inventoryDeducted: (editingOrderId && originalOrder?.inventoryProcessed) ? (i.inventoryDeducted || false) : false,
+                        deductedQuantity: (editingOrderId && originalOrder?.inventoryProcessed) ? (i.deductedQuantity ?? oldQty) : 0,
+                        isServed: finalIsServed,
+                        servedQuantity: alreadyServed,
+                        subItems: i.subItems ? JSON.parse(JSON.stringify(i.subItems)) : null,
+                        items: i.items ? JSON.parse(JSON.stringify(i.items)) : null,
+                        selectedSelections: i.selectedSelections ? JSON.parse(JSON.stringify(i.selectedSelections)) : null
+                    };
+                });
+
+                editHistory.push({
+                    editedAt: new Date().toISOString(),
+                    editedBy: {
+                        uid: staff.uid,
+                        name: staff.name,
+                        email: user?.email || '',
+                        role: role || 'staff'
+                    },
+                    items: currentMappedItems,
+                    total: total,
+                    subtotal: subtotal,
+                    discount: discount
+                });
+            }
+
             const baseOrderData = {
                 id: finalId,
                 contactInfo: { fullName: finalFullName, phoneNumber: finalPhone, whatsappNumber: finalWhatsapp },
@@ -2117,6 +2187,7 @@ export default function OrderTaker() {
                         category: i.category || "",
                         selectedVariant: i.selectedVariant || null,
                         selectedFlavor: i.selectedFlavor || null,
+                        sentToKitchenQty: originalItem?.sentToKitchenQty || 0,
                         isReady: finalIsReady,
                         readyQuantity: alreadyReady,
                         inventoryDeducted: (editingOrderId && originalOrder?.inventoryProcessed) ? (i.inventoryDeducted || false) : false,
@@ -2174,7 +2245,8 @@ export default function OrderTaker() {
                 isKotPrinted: !!printSettings.kot[orderType as keyof typeof printSettings.kot],
                 deliveryPartnerId: selectedPartner?.id || null,
                 deliveryPartnerName: selectedPartner?.name || null,
-                status: tempStatus || originalOrder?.status || 'pending'
+                status: tempStatus || originalOrder?.status || 'pending',
+                editHistory: editingOrderId ? editHistory : (originalOrder?.editHistory || null)
             };
 
             // Staff Assignment (Automatic or Manual)

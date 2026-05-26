@@ -34,6 +34,7 @@ import { useMenuStore } from '../../store/useMenuStore';
 import { syncOrderWithTaxAuthority } from '../../services/taxSync';
 import { useKeyboardShortcuts } from '../../hooks/useKeyboardShortcuts';
 import OrderReceipts from './OrderReceipts';
+import { OrderEditHistoryModal } from './OrderEditHistoryModal';
 import { groupSubItems } from '../../utils/orderUtils';
 import { useLocalServerStore } from '../../store/useLocalServerStore';
 
@@ -52,6 +53,7 @@ export default function OrderDetailsModal({ order: initialOrder, onClose, canAdd
     if (!order) return null;
     const { printOrder, activePrintType, isPrinting } = useThermalPrint();
     const [isUpdatingPayment, setIsUpdatingPayment] = useState(false);
+    const [isHistoryModalOpen, setIsHistoryModalOpen] = useState(false);
     const [isSyncingTax, setIsSyncingTax] = useState(false);
     const [feedbackModal, setFeedbackModal] = useState<{
         isOpen: boolean;
@@ -753,10 +755,19 @@ export default function OrderDetailsModal({ order: initialOrder, onClose, canAdd
                             {/* Operations Audit */}
                             {timeline && timeline.length > 0 && (
                                 <section>
-                                    <h3 className="text-[10px] font-black text-blue-500 uppercase tracking-widest mb-3 flex items-center gap-2">
-                                        <span className="size-1 bg-blue-500 rounded-full"></span>
-                                        Operations Audit
-                                    </h3>
+                                    <div className="flex items-center justify-between mb-3">
+                                        <h3 className="text-[10px] font-black text-blue-500 uppercase tracking-widest flex items-center gap-2 mb-0">
+                                            <span className="size-1 bg-blue-500 rounded-full"></span>
+                                            Operations Audit
+                                        </h3>
+                                        <button 
+                                            onClick={() => setIsHistoryModalOpen(true)}
+                                            className="h-6 px-2.5 flex items-center gap-1.5 hover:bg-surface-lighter rounded-lg text-text-muted hover:text-amber-500 transition-colors cursor-pointer text-[9px] font-black uppercase tracking-wider border border-border-subtle bg-surface-light shadow-sm"
+                                        >
+                                            <HistoryIcon className="w-3 h-3" />
+                                            Edit History
+                                        </button>
+                                    </div>
                                     <div className="bg-surface-light rounded-2xl border border-border-subtle overflow-hidden">
                                         {timeline.map((entry: any, tIdx: number) => {
                                             const rawDate = entry.at || entry.timestamp || entry.timestampAt;
@@ -835,6 +846,8 @@ export default function OrderDetailsModal({ order: initialOrder, onClose, canAdd
                                     </div>
                                 </section>
                             )}
+
+
                         </div>
 
                         {/* Right Column: Order Items & Summary */}
@@ -1043,6 +1056,13 @@ export default function OrderDetailsModal({ order: initialOrder, onClose, canAdd
                 variant={feedbackModal.variant}
                 confirmText="Okay"
                 cancelText="Close"
+            />
+
+            <OrderEditHistoryModal
+                isOpen={isHistoryModalOpen}
+                onClose={() => setIsHistoryModalOpen(false)}
+                orderNumber={order.orderNumber ? order.orderNumber.toString() : id.slice(-6).toUpperCase()}
+                editHistory={order.editHistory || []}
             />
         </div >
     );
