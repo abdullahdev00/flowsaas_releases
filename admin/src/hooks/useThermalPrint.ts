@@ -108,7 +108,7 @@ export const useThermalPrint = () => {
                     for (const printer of printers) {
                         const printData = ReceiptGenerator.generateKOT(
                             order, 
-                            { width: printer.width }, 
+                            { width: printer.width, receiptSettings }, 
                             role,
                             usePrinterStore.getState().categoryMappings
                         );

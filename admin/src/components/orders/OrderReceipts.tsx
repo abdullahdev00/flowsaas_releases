@@ -116,6 +116,97 @@ export default function OrderReceipts({ order, settings, receiptSettings, printT
         return groups;
     };
 
+    const getKOTItems = () => {
+        const editHistory = order.editHistory || [];
+        const currentItems = order.items || [];
+        const kotPrintMode = receiptSettings?.kotPrintMode || 'consolidated';
+
+        const getItemKey = (item: any) => {
+            return `${item.id}-${item.selectedVariant?.id || item.selectedVariant?.label || ''}-${item.selectedFlavor?.id || item.selectedFlavor?.label || ''}`;
+        };
+
+        if (editHistory.length <= 1) {
+            return currentItems.map((item: any) => ({
+                ...item,
+                changeType: 'added' as const,
+                diffQty: item.quantity,
+                displayQty: item.quantity,
+            }));
+        }
+
+        const currentEdit = editHistory[editHistory.length - 1];
+        const prevEdit = editHistory[editHistory.length - 2];
+
+        const currentEditItems = currentEdit?.items || currentItems;
+        const prevEditItems = prevEdit?.items || [];
+
+        const prevItemsMap = new Map<string, any>();
+        prevEditItems.forEach((item: any) => {
+            prevItemsMap.set(getItemKey(item), item);
+        });
+
+        const printedItems: any[] = [];
+        const processedKeys = new Set<string>();
+
+        currentEditItems.forEach((item: any) => {
+            const key = getItemKey(item);
+            processedKeys.add(key);
+
+            const prevItem = prevItemsMap.get(key);
+            if (prevItem) {
+                const diff = item.quantity - prevItem.quantity;
+                if (diff > 0) {
+                    printedItems.push({
+                        ...item,
+                        changeType: 'increased' as const,
+                        diffQty: diff,
+                        displayQty: item.quantity,
+                    });
+                } else if (diff < 0) {
+                    printedItems.push({
+                        ...item,
+                        changeType: 'decreased' as const,
+                        diffQty: diff,
+                        displayQty: item.quantity,
+                    });
+                } else {
+                    printedItems.push({
+                        ...item,
+                        changeType: 'unchanged' as const,
+                        diffQty: 0,
+                        displayQty: item.quantity,
+                    });
+                }
+            } else {
+                printedItems.push({
+                    ...item,
+                    changeType: 'added' as const,
+                    diffQty: item.quantity,
+                    displayQty: item.quantity,
+                });
+            }
+        });
+
+        prevEditItems.forEach((prevItem: any) => {
+            const key = getItemKey(prevItem);
+            if (!processedKeys.has(key)) {
+                printedItems.push({
+                    ...prevItem,
+                    changeType: 'deleted' as const,
+                    diffQty: -prevItem.quantity,
+                    displayQty: 0,
+                });
+            }
+        });
+
+        if (kotPrintMode === 'incremental') {
+            return printedItems.filter(item => item.changeType !== 'unchanged');
+        }
+        return printedItems;
+    };
+
+    const kotItems = getKOTItems();
+
     const getTypoStyle = (design: 'modern' | 'classic' | 'kot', element: string) => {
         const typo = receiptSettings?.typography?.[design]?.[element];
         if (!typo) return {};
@@ -199,7 +290,7 @@ export default function OrderReceipts({ order, settings, receiptSettings, printT
                                         <span style={getTypoStyle('modern', 'orderInfo')}>Type:</span>
                                         <span style={getTypoStyle('modern', 'orderInfo')} className="tracking-tight">
                                             {deliveryMethod?.replace('_', ' ')}
-                                        {deliveryMethod === 'dine_in' && order.tableNumber ? ` (T${order.tableNumber})` : ''}
+                                        {deliveryMethod === 'dine_in' && order.tableNumber ? ` (Table: ${order.tableNumber})` : ''}
                                         </span>
                                     </div>
                                     {order.deliveryPartnerName && (
@@ -610,12 +701,11 @@ export default function OrderReceipts({ order, settings, receiptSettings, printT
 
             {/* 2. KOT (KITCHEN ORDER TICKET) */}
             {showKot && (
-                <div className="p-1 px-2 mt-0">
+                <div className="p-1 px-2 mt-0 text-black">
                     {/* Simple Header: Order Type & # */}
                     <div className="flex justify-between items-center border-b-2 border-black pb-1 mb-1">
                         <span style={getTypoStyle('kot', 'header')}>
                             {deliveryMethod?.replace('_', ' ')}
-                            {order.tableNumber ? ` (T${order.tableNumber})` : ''}
                         </span>
                         <span style={getTypoStyle('kot', 'orderNumber')} className="tracking-tighter">#{orderNumber ? orderNumber.toString().split('-').pop()?.padStart(3, '0') : id?.slice(-6)?.toUpperCase() || '000'}</span>
                     </div>
@@ -644,56 +734,92 @@ export default function OrderReceipts({ order, settings, receiptSettings, printT
                                 </tr>
                             </thead>
                             <tbody>
-                                {items.map((item: any, idx: number) => (
-                                    <React.Fragment key={idx}>
-                                        <tr className="border-b border-black">
-                                            <td style={getTypoStyle('kot', 'itemQty')} className="py-2 text-center align-top leading-none">{item.quantity}</td>
-                                            <td className="py-2 pl-3 leading-tight break-words">
-                                                <span style={getTypoStyle('kot', 'itemDescription')}>{item.title}</span>
-                                                <div className="flex flex-wrap gap-x-2 mt-0.5">
-                                                    {item.selectedVariant && <span style={getTypoStyle('kot', 'itemSubContent')}>- {item.selectedVariant.label}</span>}
-                                                    {item.selectedFlavor && <span style={getTypoStyle('kot', 'itemSubContent')}>- {item.selectedFlavor.label}</span>}
-                                                </div>
-                                                {item.notes && (
-                                                    <div className="mt-1 text-xs font-black uppercase">
-                                                        NOTE: {item.notes}
+                                {kotItems.map((item: any, idx: number) => {
+                                    const isAdded = item.changeType === 'added';
+                                    const isDeleted = item.changeType === 'deleted';
+                                    const isIncreased = item.changeType === 'increased';
+                                    const isDecreased = item.changeType === 'decreased';
+                                    
+                                    const kotPrintMode = receiptSettings?.kotPrintMode || 'consolidated';
+                                    
+                                    let qtyDisplay = '';
+                                    if (kotPrintMode === 'incremental') {
+                                        if (isAdded) qtyDisplay = `+${item.diffQty}`;
+                                        else if (isIncreased) qtyDisplay = `+${item.diffQty}`;
+                                        else if (isDecreased) qtyDisplay = `${item.diffQty}`;
+                                        else if (isDeleted) qtyDisplay = `${item.diffQty}`;
+                                    } else {
+                                        qtyDisplay = `${item.displayQty}`;
+                                    }
+
+                                    let suffix = '';
+                                    if (order.editHistory && order.editHistory.length > 1) {
+                                        if (isAdded) suffix = ' (ADDED)';
+                                        else if (isDeleted) suffix = ' (DELETED)';
+                                        else if (isIncreased) suffix = ` (+${item.diffQty})`;
+                                        else if (isDecreased) suffix = ` (${item.diffQty})`;
+                                    }
+
+                                    return (
+                                        <React.Fragment key={idx}>
+                                            <tr className="border-b border-black text-black">
+                                                <td style={getTypoStyle('kot', 'itemQty')} className="py-2 text-center align-top leading-none font-black text-black">
+                                                    {qtyDisplay}
+                                                </td>
+                                                <td className="py-2 pl-3 leading-tight break-words">
+                                                    <span style={getTypoStyle('kot', 'itemDescription')} className="text-black">
+                                                        {item.title}
+                                                        {suffix && (
+                                                            <span className="ml-1 text-[9px] font-black tracking-tight text-black">
+                                                                {suffix}
+                                                            </span>
+                                                        )}
+                                                    </span>
+                                                    <div className="flex flex-wrap gap-x-2 mt-0.5">
+                                                        {item.selectedVariant && <span style={getTypoStyle('kot', 'itemSubContent')}>- {item.selectedVariant.label}</span>}
+                                                        {item.selectedFlavor && <span style={getTypoStyle('kot', 'itemSubContent')}>- {item.selectedFlavor.label}</span>}
                                                     </div>
-                                                )}
-                                            </td>
-                                        </tr>
-                                        {item.category === 'deals' && item.items && item.items
-                                            .filter((sub: any) => sub.selectionType !== 'category' && !sub.isFlavorDynamic)
-                                            .map((sub: any, sIdx: number) => (
-                                                <tr key={`kot-sub-${sIdx}`} className="border-b border-black">
-                                                    <td colSpan={2} style={getTypoStyle('kot', 'itemSubContent')} className="py-1 pl-3">
-                                                        + {sub.productTitle} (x{sub.quantity})
+                                                    {item.notes && (
+                                                        <div className="mt-1 text-xs font-black uppercase">
+                                                            NOTE: {item.notes}
+                                                        </div>
+                                                    )}
+                                                </td>
+                                            </tr>
+                                            {item.category === 'deals' && item.items && item.items
+                                                .filter((sub: any) => sub.selectionType !== 'category' && !sub.isFlavorDynamic)
+                                                .map((sub: any, sIdx: number) => (
+                                                    <tr key={`kot-sub-${sIdx}`} className="border-b border-black">
+                                                        <td colSpan={2} style={getTypoStyle('kot', 'itemSubContent')} className="py-1 pl-3">
+                                                            + {sub.productTitle} (x{sub.quantity})
+                                                        </td>
+                                                    </tr>
+                                                ))}
+                                            {/* [Dynamic Deal Selections] */}
+                                            {item.selectedSelections && item.selectedSelections.length > 0 && groupSubItems(item.selectedSelections).map((group, sIdx) => {
+                                                const variantText = group.item.selectedVariant?.label || group.item.variantLabel;
+                                                const flavorText = group.item.selectedFlavor?.label || group.item.flavorLabel;
+                                                return (
+                                                    <tr key={`kot-sel-${sIdx}`} className="border-b border-black">
+                                                        <td colSpan={2} style={getTypoStyle('kot', 'itemSubContent')} className="py-1 pl-3">
+                                                            + {group.item.productTitle || group.item.title} (x{group.quantity})
+                                                            {variantText && <span className="ml-1">- {variantText}</span>}
+                                                            {flavorText && <span className="ml-1">/ {flavorText}</span>}
+                                                        </td>
+                                                    </tr>
+                                                );
+                                            })}
+                                            {/* [Bundled Sub-Items] */}
+                                            {item.subItems && item.subItems.length > 0 && groupSubItems(item.subItems).map((group, sIdx) => (
+                                                <tr key={`kot-bundled-${sIdx}`} className="border-b border-black">
+                                                    <td colSpan={2} style={getTypoStyle('kot', 'itemSubContent')} className="py-1 pl-3 leading-none">
+                                                        + {group.quantity > 1 ? `${group.quantity}x ` : ''}{group.item.title}
                                                     </td>
                                                 </tr>
                                             ))}
-                                        {/* [Dynamic Deal Selections] */}
-                                        {item.selectedSelections && item.selectedSelections.length > 0 && groupSubItems(item.selectedSelections).map((group, sIdx) => {
-                                            const variantText = group.item.selectedVariant?.label || group.item.variantLabel;
-                                            const flavorText = group.item.selectedFlavor?.label || group.item.flavorLabel;
-                                            return (
-                                                <tr key={`kot-sel-${sIdx}`} className="border-b border-black">
-                                                    <td colSpan={2} style={getTypoStyle('kot', 'itemSubContent')} className="py-1 pl-3">
-                                                        + {group.item.productTitle || group.item.title} (x{group.quantity})
-                                                        {variantText && <span className="ml-1">- {variantText}</span>}
-                                                        {flavorText && <span className="ml-1">/ {flavorText}</span>}
-                                                    </td>
-                                                </tr>
-                                            );
-                                        })}
-                                        {/* [Bundled Sub-Items] */}
-                                        {item.subItems && item.subItems.length > 0 && groupSubItems(item.subItems).map((group, sIdx) => (
-                                            <tr key={`kot-bundled-${sIdx}`} className="border-b border-black">
-                                                <td colSpan={2} style={getTypoStyle('kot', 'itemSubContent')} className="py-1 pl-3 leading-none">
-                                                    + {group.quantity > 1 ? `${group.quantity}x ` : ''}{group.item.title}
-                                                </td>
-                                            </tr>
-                                        ))}
-                                    </React.Fragment>
-                                ))}
+                                        </React.Fragment>
+                                    );
+                                })}
                             </tbody>
                         </table>
                     </div>

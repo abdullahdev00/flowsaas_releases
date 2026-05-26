@@ -71,6 +71,7 @@ interface ReceiptSettingsData {
         kot: KOTTypography;
     };
     pagePadding?: number;
+    kotPrintMode?: 'consolidated' | 'incremental';
 }
 
 const DEFAULT_TYPO = (size: number, weight: 'normal' | 'medium' | 'bold' | 'black' = 'bold', up: boolean = true, lh: number = 1.2, sp: number = 0): TypographySettings => ({
@@ -137,6 +138,7 @@ const DEFAULT_SECTION_SETTINGS: ReceiptSectionSettings = {
 const DEFAULT_SETTINGS: ReceiptSettingsData = {
     printWidth: '80mm',
     receiptDesign: 'classic',
+    kotPrintMode: 'consolidated',
     common: {
         footerMessage: 'Thank you! Visit again.',
     },
@@ -195,10 +197,10 @@ export default function ReceiptSettings() {
 
     useEffect(() => {
         if (receiptSettings) {
-            // Merge defaults in case new fields were added
-            setLocalSettings(() => ({
+            setLocalSettings({
                 ...DEFAULT_SETTINGS,
                 ...receiptSettings,
+                kotPrintMode: receiptSettings.kotPrintMode || 'consolidated',
                 types: {
                     ...DEFAULT_SETTINGS.types,
                     ...(receiptSettings.types || {})
@@ -208,7 +210,7 @@ export default function ReceiptSettings() {
                     classic: { ...DEFAULT_CLASSIC_TYPO, ...receiptSettings.typography?.classic },
                     kot: { ...DEFAULT_KOT_TYPO, ...receiptSettings.typography?.kot },
                 }
-            }));
+            });
         }
     }, [receiptSettings]);
 
@@ -362,6 +364,30 @@ export default function ReceiptSettings() {
                                     </button>
                                 ))}
                             </div>
+                            
+                            <h3 className="text-[10px] font-black text-text-muted uppercase tracking-widest mt-4 mb-3 flex items-center gap-2">
+                                <Layout className="w-3 h-3 text-orange-500" />
+                                Kitchen Order Ticket (KOT) Mode
+                            </h3>
+                            <div className="grid grid-cols-2 gap-3 mb-4">
+                                {([
+                                    { key: 'consolidated', label: 'Consolidated', desc: 'Full active item list' },
+                                    { key: 'incremental', label: 'Incremental', desc: 'Edits only (+ / - / cancel)' }
+                                ] as const).map(mode => (
+                                    <button
+                                        key={mode.key}
+                                        onClick={() => {
+                                            setLocalSettings(prev => ({ ...prev, kotPrintMode: mode.key }));
+                                            setHasChanges(true);
+                                        }}
+                                        className={`p-3 rounded-2xl border-2 flex flex-col items-center justify-center gap-1 transition-all cursor-pointer font-black text-center ${localSettings.kotPrintMode === mode.key || (!localSettings.kotPrintMode && mode.key === 'consolidated') ? 'border-primary bg-primary/5 text-text-main' : 'border-border-subtle bg-surface-light text-text-muted hover:bg-surface'}`}
+                                    >
+                                        <span className="uppercase text-[10px]">{mode.label}</span>
+                                        <span className="text-[7px] text-text-muted font-medium lowercase tracking-normal">{mode.desc}</span>
+                                    </button>
+                                ))}
+                            </div>
+
                             <div className="flex p-1 bg-surface-lighter rounded-xl border border-border-subtle overflow-x-auto gap-1">
                                 {(['delivery', 'dine_in', 'pickup', 'kiosk'] as OrderType[]).map(type => (
                                     <button key={type} onClick={() => setActiveTab(type)} className={`flex-1 py-2 px-3 rounded-lg text-[9px] font-black uppercase transition-all whitespace-nowrap ${activeTab === type ? 'bg-primary text-black' : 'text-text-muted hover:bg-surface'}`}>{type.replace('_', ' ')}</button>

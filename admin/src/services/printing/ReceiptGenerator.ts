@@ -191,7 +191,7 @@ export class ReceiptGenerator {
           : (order.paymentStatus === 'paid' ? 'PAID' : 'UNPAID'));
           
       const deliveryMethodStr = (order.deliveryMethod || 'Walk-in').replace('_', ' ').toUpperCase() + 
-          (order.deliveryMethod === 'dine_in' && order.tableNumber ? ` (T${order.tableNumber})` : '');
+          (order.deliveryMethod === 'dine_in' && order.tableNumber ? ` (Table: ${order.tableNumber})` : '');
 
       if (s.design === 'modern') {
         res += this.drawLine(options.width, '-');
@@ -469,8 +469,101 @@ export class ReceiptGenerator {
     targetRole: string = 'kitchen',
     categoryMappings: Record<string, string> = {}
   ): string {
+    const kotPrintMode = options.receiptSettings?.kotPrintMode || 'consolidated';
+    
+    // Helper to generate item keys consistently
+    const getItemKey = (item: any) => {
+        return `${item.id}-${item.selectedVariant?.id || item.selectedVariant?.label || ''}-${item.selectedFlavor?.id || item.selectedFlavor?.label || ''}`;
+    };
+
+    const editHistory = order.editHistory || [];
+    const currentItems = order.items || [];
+
+    let rawKOTItems: any[] = [];
+
+    // If it's a new order (no edit history, or only 1 history entry which is the original placement)
+    if (editHistory.length <= 1) {
+        rawKOTItems = currentItems.map((item: any) => ({
+            ...item,
+            changeType: 'added' as const,
+            diffQty: item.quantity,
+            displayQty: item.quantity,
+        }));
+    } else {
+        const currentEdit = editHistory[editHistory.length - 1];
+        const prevEdit = editHistory[editHistory.length - 2];
+
+        const currentEditItems = currentEdit?.items || currentItems;
+        const prevEditItems = prevEdit?.items || [];
+
+        const prevItemsMap = new Map<string, any>();
+        prevEditItems.forEach((item: any) => {
+            prevItemsMap.set(getItemKey(item), item);
+        });
+
+        const printedItems: any[] = [];
+        const processedKeys = new Set<string>();
+
+        currentEditItems.forEach((item: any) => {
+            const key = getItemKey(item);
+            processedKeys.add(key);
+
+            const prevItem = prevItemsMap.get(key);
+            if (prevItem) {
+                const diff = item.quantity - prevItem.quantity;
+                if (diff > 0) {
+                    printedItems.push({
+                        ...item,
+                        changeType: 'increased' as const,
+                        diffQty: diff,
+                        displayQty: item.quantity,
+                    });
+                } else if (diff < 0) {
+                    printedItems.push({
+                        ...item,
+                        changeType: 'decreased' as const,
+                        diffQty: diff,
+                        displayQty: item.quantity,
+                    });
+                } else {
+                    printedItems.push({
+                        ...item,
+                        changeType: 'unchanged' as const,
+                        diffQty: 0,
+                        displayQty: item.quantity,
+                    });
+                }
+            } else {
+                printedItems.push({
+                    ...item,
+                    changeType: 'added' as const,
+                    diffQty: item.quantity,
+                    displayQty: item.quantity,
+                });
+            }
+        });
+
+        prevEditItems.forEach((prevItem: any) => {
+            const key = getItemKey(prevItem);
+            if (!processedKeys.has(key)) {
+                printedItems.push({
+                    ...prevItem,
+                    changeType: 'deleted' as const,
+                    diffQty: -prevItem.quantity,
+                    displayQty: 0,
+                });
+            }
+        });
+
+        if (kotPrintMode === 'incremental') {
+            rawKOTItems = printedItems.filter(item => item.changeType !== 'unchanged');
+        } else {
+            rawKOTItems = printedItems;
+        }
+    }
+
     // Filter items based on role
-    const filteredItems = order.items?.filter((item: any) => {
+    const filteredItems = rawKOTItems.filter((item: any) => {
         const itemCategory = (item.category || item.categoryName || 'General').toLowerCase();
         
         // Find mapped role for this category
@@ -492,7 +585,7 @@ export class ReceiptGenerator {
         }
         
         return mappedRole === targetRole;
-    }) || [];
+    });
 
     if (filteredItems.length === 0) return '';
 
@@ -516,7 +609,30 @@ export class ReceiptGenerator {
     // Items (Big and Clear)
     res += this.CMD.BOLD_ON + this.CMD.DOUBLE_HEIGHT;
     filteredItems.forEach((item: any) => {
-      res += `${item.quantity}x ${item.title || item.name}\n`;
+      const isAdded = item.changeType === 'added';
+      const isDeleted = item.changeType === 'deleted';
+      const isIncreased = item.changeType === 'increased';
+      const isDecreased = item.changeType === 'decreased';
+
+      let qtyStr = '';
+      if (kotPrintMode === 'incremental') {
+        if (isAdded) qtyStr = `+${item.diffQty}`;
+        else if (isIncreased) qtyStr = `+${item.diffQty}`;
+        else if (isDecreased) qtyStr = `${item.diffQty}`;
+        else if (isDeleted) qtyStr = `${item.diffQty}`;
+      } else {
+        qtyStr = `${item.displayQty}`;
+      }
+
+      let titleSuffix = '';
+      if (editHistory.length > 1) {
+        if (isAdded) titleSuffix = ' (ADDED)';
+        else if (isDeleted) titleSuffix = ' (DELETED)';
+        else if (isIncreased) titleSuffix = ` (+${item.diffQty})`;
+        else if (isDecreased) titleSuffix = ` (${item.diffQty})`;
+      }
+
+      res += `${qtyStr}x ${item.title || item.name}${titleSuffix}\n`;
       
       if (item.selectedVariant || item.selectedFlavor || item.instructions) {
         res += this.CMD.NORMAL_TEXT + this.CMD.BOLD_ON;

@@ -456,13 +456,21 @@ export default function OrderDetailsModal({ order: initialOrder, onClose, canAdd
     };
 
     useKeyboardShortcuts({
-        'escape': onClose,
+        'escape': () => {
+            if (feedbackModal.isOpen) {
+                setFeedbackModal(prev => ({ ...prev, isOpen: false }));
+            } else if (isHistoryModalOpen) {
+                setIsHistoryModalOpen(false);
+            } else {
+                onClose();
+            }
+        },
         'ctrl+p': () => handlePrint('customer'),
         'ctrl+k': () => handlePrint('kot')
     });
 
     return (
-        <div className="fixed inset-0 z-[150] flex items-center justify-center p-4 print:block print:p-0">
+        <div className="fixed inset-0 z-[150] flex items-center justify-center p-4 print:block print:p-0" onClick={(e) => e.stopPropagation()}>
             {/* Print Friendly Component - Only render when actively printing to avoid duplication */}
             {isPrinting && <OrderReceipts order={order} settings={settings} receiptSettings={receiptSettings} printType={activePrintType} />}
 
