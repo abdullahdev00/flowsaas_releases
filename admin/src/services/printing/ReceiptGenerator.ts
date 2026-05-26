@@ -4,6 +4,7 @@ export interface ReceiptOptions {
   width: 58 | 80;
   showQR?: boolean;
   receiptSettings?: any; // The full settings object from ReceiptSettings.tsx
+  features?: any;
 }
 
 export class ReceiptGenerator {
@@ -435,15 +436,28 @@ export class ReceiptGenerator {
       res += this.drawLine(options.width, '*');
     }
 
-    // 7. QR Code for tracking
+    // 7. QR Code for tracking / payment
     if (s.showQRCode && order.id) {
         res += '\n' + this.CMD.CENTER;
         res += this.CMD.QR_CODE.MODEL;
         res += this.CMD.QR_CODE.SIZE;
         res += this.CMD.QR_CODE.ERROR_CORRECTION;
-        res += this.CMD.QR_CODE.STORE(order.id);
+
+        let qrData = order.id;
+        let qrLabel = 'Scan to track order';
+
+        if (options.features?.receiptQrPayment) {
+            const upiId = 'merchant@upi';
+            const restaurantName = encodeURIComponent(branding?.restaurantName || 'TechDine');
+            const totalAmount = order.total || 0;
+            const transactionNote = encodeURIComponent(`Order #${order.orderNumber || order.id.slice(-6).toUpperCase()}`);
+            qrData = `upi://pay?pa=${upiId}&pn=${restaurantName}&am=${totalAmount}&tn=${transactionNote}`;
+            qrLabel = `Scan to Pay: Rs. ${totalAmount}`;
+        }
+
+        res += this.CMD.QR_CODE.STORE(qrData);
         res += this.CMD.QR_CODE.PRINT;
-        res += '\nScan to track order\n';
+        res += `\n${qrLabel}\n`;
     }
 
     // 8. Footer

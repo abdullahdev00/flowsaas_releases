@@ -1,9 +1,10 @@
 import { useState, useEffect } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { useConfig } from '../context/ConfigContext';
 import { db } from '../firebase';
 import { doc, setDoc, addDoc, collection } from 'firebase/firestore';
 import { useAuth } from '../context/AuthContext';
-import { Printer, Save, RefreshCcw, Layout, Type, Italic, CaseUpper } from 'lucide-react';
+import { Printer, Save, RefreshCcw, Layout, Type, Italic, CaseUpper, Lock } from 'lucide-react';
 import OrderReceipts from '../components/orders/OrderReceipts';
 import ConfirmationModal from '../components/ui/ConfirmationModal';
 
@@ -185,8 +186,10 @@ const MOCK_ORDER = {
 };
 
 export default function ReceiptSettings() {
-    const { receiptSettings, settings: restaurantSettings } = useConfig();
+    const { receiptSettings, settings: restaurantSettings, features } = useConfig();
     const { businessId } = useAuth();
+    const navigate = useNavigate();
+    const [showUpgradeModal, setShowUpgradeModal] = useState(false);
     const [localSettings, setLocalSettings] = useState<ReceiptSettingsData>(DEFAULT_SETTINGS);
     const [activeTab, setActiveTab] = useState<OrderType>('delivery');
     const [isSaving, setIsSaving] = useState(false);
@@ -416,11 +419,28 @@ export default function ReceiptSettings() {
                                 ].map((item) => (
                                     <button
                                         key={item.id}
-                                        onClick={() => toggleTypeSetting(item.id as keyof ReceiptSectionSettings)}
-                                        className={`p-2.5 rounded-xl border flex items-center justify-between gap-2 transition-all cursor-pointer ${localSettings.types[activeTab][item.id as keyof ReceiptSectionSettings] ? 'border-primary/50 bg-primary/5' : 'border-border-subtle bg-surface-light opacity-60'}`}
+                                        onClick={() => {
+                                            if (item.id === 'showQRCode' && !features.receiptQrPayment) {
+                                                setShowUpgradeModal(true);
+                                                return;
+                                            }
+                                            toggleTypeSetting(item.id as keyof ReceiptSectionSettings);
+                                        }}
+                                        className={`p-2.5 rounded-xl border flex items-center justify-between gap-2 transition-all cursor-pointer ${
+                                            localSettings.types[activeTab][item.id as keyof ReceiptSectionSettings] 
+                                                ? 'border-primary/50 bg-primary/5' 
+                                                : 'border-border-subtle bg-surface-light opacity-60'
+                                        } ${item.id === 'showQRCode' && !features.receiptQrPayment ? 'border-amber-500/20 bg-amber-500/5' : ''}`}
                                     >
-                                        <span className="text-[9px] font-bold text-text-main uppercase">{item.label}</span>
-                                        <div className={`size-2 rounded-full ${localSettings.types[activeTab][item.id as keyof ReceiptSectionSettings] ? 'bg-primary shadow-[0_0_8px_rgba(255,193,7,0.5)]' : 'bg-text-muted'}`} />
+                                        <span className="text-[9px] font-bold text-text-main uppercase flex items-center gap-1.5">
+                                            {item.id === 'showQRCode' && !features.receiptQrPayment && <Lock size={10} className="text-primary animate-pulse" />}
+                                            {item.label}
+                                        </span>
+                                        <div className={`size-2 rounded-full ${
+                                            item.id === 'showQRCode' && !features.receiptQrPayment 
+                                                ? 'bg-amber-500/40' 
+                                                : (localSettings.types[activeTab][item.id as keyof ReceiptSectionSettings] ? 'bg-primary shadow-[0_0_8px_rgba(255,193,7,0.5)]' : 'bg-text-muted')
+                                        }`} />
                                     </button>
                                 ))}
                             </div>
@@ -613,6 +633,20 @@ export default function ReceiptSettings() {
                 confirmText="Reset Now"
                 cancelText="Keep My Changes"
                 variant="danger"
+            />
+
+            <ConfirmationModal
+                isOpen={showUpgradeModal}
+                onClose={() => setShowUpgradeModal(false)}
+                onConfirm={() => {
+                    setShowUpgradeModal(false);
+                    navigate('/plugins');
+                }}
+                title="Unlock Premium Feature"
+                message="Instant QR Payments printed directly on receipts is gated behind the QR Code Payments Plugin. Would you like to go to the Plugins Store to unlock it for this branch?"
+                confirmText="Go to Plugins Store"
+                cancelText="Not Now"
+                variant="primary"
             />
         </div>
     );

@@ -23,9 +23,11 @@ import {
     Truck,
     CheckCheck,
     XCircle,
-    History as HistoryIcon
+    History as HistoryIcon,
+    Lock
 } from 'lucide-react';
 import { doc, serverTimestamp, arrayUnion, increment, collection, writeBatch } from 'firebase/firestore';
+import { useNavigate } from 'react-router-dom';
 import ConfirmationModal from '../ui/ConfirmationModal';
 import { useAuth } from '../../context/AuthContext';
 import { useConfig } from '../../context/ConfigContext';
@@ -54,6 +56,8 @@ export default function OrderDetailsModal({ order: initialOrder, onClose, canAdd
     const { printOrder, activePrintType, isPrinting } = useThermalPrint();
     const [isUpdatingPayment, setIsUpdatingPayment] = useState(false);
     const [isHistoryModalOpen, setIsHistoryModalOpen] = useState(false);
+    const [showUpgradeModal, setShowUpgradeModal] = useState(false);
+    const navigate = useNavigate();
     const [isSyncingTax, setIsSyncingTax] = useState(false);
     const [feedbackModal, setFeedbackModal] = useState<{
         isOpen: boolean;
@@ -459,6 +463,8 @@ export default function OrderDetailsModal({ order: initialOrder, onClose, canAdd
         'escape': () => {
             if (feedbackModal.isOpen) {
                 setFeedbackModal(prev => ({ ...prev, isOpen: false }));
+            } else if (showUpgradeModal) {
+                setShowUpgradeModal(false);
             } else if (isHistoryModalOpen) {
                 setIsHistoryModalOpen(false);
             } else {
@@ -769,10 +775,14 @@ export default function OrderDetailsModal({ order: initialOrder, onClose, canAdd
                                             Operations Audit
                                         </h3>
                                         <button 
-                                            onClick={() => setIsHistoryModalOpen(true)}
-                                            className="h-6 px-2.5 flex items-center gap-1.5 hover:bg-surface-lighter rounded-lg text-text-muted hover:text-amber-500 transition-colors cursor-pointer text-[9px] font-black uppercase tracking-wider border border-border-subtle bg-surface-light shadow-sm"
+                                            onClick={features.advancedSecurity ? () => setIsHistoryModalOpen(true) : () => setShowUpgradeModal(true)}
+                                            className={`h-6 px-2.5 flex items-center gap-1.5 hover:bg-surface-lighter rounded-lg transition-colors cursor-pointer text-[9px] font-black uppercase tracking-wider border border-border-subtle bg-surface-light shadow-sm ${features.advancedSecurity ? 'text-text-muted hover:text-amber-500' : 'text-text-muted/40 hover:text-primary'}`}
                                         >
-                                            <HistoryIcon className="w-3 h-3" />
+                                            {features.advancedSecurity ? (
+                                                <HistoryIcon className="w-3 h-3" />
+                                            ) : (
+                                                <Lock className="w-3 h-3 text-primary animate-pulse" />
+                                            )}
                                             Edit History
                                         </button>
                                     </div>
@@ -1071,6 +1081,21 @@ export default function OrderDetailsModal({ order: initialOrder, onClose, canAdd
                 onClose={() => setIsHistoryModalOpen(false)}
                 orderNumber={order.orderNumber ? order.orderNumber.toString() : id.slice(-6).toUpperCase()}
                 editHistory={order.editHistory || []}
+            />
+
+            <ConfirmationModal
+                isOpen={showUpgradeModal}
+                onClose={() => setShowUpgradeModal(false)}
+                onConfirm={() => {
+                    setShowUpgradeModal(false);
+                    onClose();
+                    navigate('/plugins');
+                }}
+                title="Unlock Premium Feature"
+                message="Viewing the order edit history timeline is gated behind the Advanced Security & Audit Plugin. Would you like to go to the Plugins Store to unlock it for this branch?"
+                confirmText="Go to Plugins Store"
+                cancelText="Not Now"
+                variant="primary"
             />
         </div >
     );

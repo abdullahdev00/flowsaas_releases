@@ -23,6 +23,8 @@ export interface Features {
     orderCutoff: boolean;
     marketplace: boolean;
     localServer: boolean;
+    advancedSecurity: boolean;
+    receiptQrPayment: boolean;
 }
 
 interface ConfigContextType {
@@ -101,6 +103,8 @@ const DEFAULT_FEATURES: Features = {
     orderCutoff: true,
     marketplace: true,
     localServer: true,
+    advancedSecurity: false,
+    receiptQrPayment: false,
 };
 
 import { useAuth } from './AuthContext';
@@ -109,6 +113,8 @@ import { useLocalServerStore } from '../store/useLocalServerStore';
 export function ConfigProvider({ children }: { children: React.ReactNode }) {
     const { activeBranchId, businessId } = useAuth();
     const { isMongoLocalEnabled, mongoIp } = useLocalServerStore();
+    const [baseFeatures, setBaseFeatures] = useState<Features>(DEFAULT_FEATURES);
+    const [branchFeatures, setBranchFeatures] = useState<Partial<Features>>({});
     const [features, setFeatures] = useState<Features>(DEFAULT_FEATURES);
     const [branding, setBranding] = useState({
         primaryColor: '#D4AF37',
@@ -140,14 +146,14 @@ export function ConfigProvider({ children }: { children: React.ReactNode }) {
             unsubConfig = onSnapshot(configQueryFallback, (snapshot) => {
                 if (!snapshot.empty) {
                     const data = snapshot.docs[0].data();
-                    if (data.features) setFeatures({ ...DEFAULT_FEATURES, ...data.features });
+                    if (data.features) setBaseFeatures({ ...DEFAULT_FEATURES, ...data.features });
                     if (data.branding) setBranding(prev => ({ ...prev, ...data.branding }));
                 } else {
                     // True legacy fallback: read from settings/config path
                     onSnapshot(doc(db, 'settings', 'config'), (snap) => {
                         if (snap.exists()) {
                             const data = snap.data();
-                            if (data.features) setFeatures({ ...DEFAULT_FEATURES, ...data.features });
+                            if (data.features) setBaseFeatures({ ...DEFAULT_FEATURES, ...data.features });
                             if (data.branding) setBranding(prev => ({ ...prev, ...data.branding }));
                         }
                     });
@@ -164,7 +170,7 @@ export function ConfigProvider({ children }: { children: React.ReactNode }) {
             unsubConfig = onSnapshot(configQuery, (snapshot) => {
                 if (!snapshot.empty) {
                     const data = snapshot.docs[0].data();
-                    if (data.features) setFeatures({ ...DEFAULT_FEATURES, ...data.features });
+                    if (data.features) setBaseFeatures({ ...DEFAULT_FEATURES, ...data.features });
                     if (data.branding) setBranding(prev => ({ ...prev, ...data.branding }));
                 } else {
                     triggerConfigLegacyFallback();
@@ -369,7 +375,7 @@ export function ConfigProvider({ children }: { children: React.ReactNode }) {
                     ? configs.find((c: any) => c.businessId === businessId) || configs[0]
                     : configs[0];
                 if (clientConfig) {
-                    if (clientConfig.features) setFeatures({ ...DEFAULT_FEATURES, ...clientConfig.features });
+                    if (clientConfig.features) setBaseFeatures({ ...DEFAULT_FEATURES, ...clientConfig.features });
                     if (clientConfig.branding) setBranding(prev => ({ ...prev, ...clientConfig.branding }));
                 }
 
@@ -391,8 +397,10 @@ export function ConfigProvider({ children }: { children: React.ReactNode }) {
                             ...branchData,
                             businessDate: branchData.businessDate || globalSettings.businessDate
                         });
+                        setBranchFeatures(branchData.features || {});
                     } else {
                         setSettings(globalSettings);
+                        setBranchFeatures({});
                     }
                 }
 
@@ -428,6 +436,35 @@ export function ConfigProvider({ children }: { children: React.ReactNode }) {
             clearInterval(intervalId);
         };
     }, [isMongoLocalEnabled, mongoIp, activeBranchId, businessId]);
+
+    // Listen to branch-specific features/overrides
+    useEffect(() => {
+        if (isMongoLocalEnabled) return; // Managed by polling in local mode
+        if (!activeBranchId || activeBranchId === 'all') {
+            setBranchFeatures({});
+            return;
+        }
+        const unsubBranch = onSnapshot(doc(db, 'branches', activeBranchId), (branchSnap) => {
+            if (branchSnap.exists()) {
+                const branchData = branchSnap.data();
+                setBranchFeatures(branchData.features || {});
+            } else {
+                setBranchFeatures({});
+            }
+        }, (error) => {
+            console.error("Error listening to branch features:", error);
+            setBranchFeatures({});
+        });
+        return () => unsubBranch();
+    }, [activeBranchId, isMongoLocalEnabled]);
+
+    // Merge base features and branch overrides
+    useEffect(() => {
+        setFeatures({
+            ...baseFeatures,
+            ...branchFeatures
+        });
+    }, [baseFeatures, branchFeatures]);
 
     return (
         <ConfigContext.Provider value={{ features, branding, settings, receiptSettings, securityConfig, loading }}>

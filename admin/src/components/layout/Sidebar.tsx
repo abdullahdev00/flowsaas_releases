@@ -6,7 +6,7 @@ import {
     LayoutDashboard, ScrollText, ChefHat, Truck, MonitorSmartphone, Armchair,
     UtensilsCrossed, Package2, Wallet, Tag, Ticket, Users,
     UserCog, LineChart, Settings, Tv, Database, ShieldCheck,
-    X, Download, ChevronRight, BookUser, Receipt, Landmark, Building2, Terminal
+    X, Download, ChevronRight, BookUser, Receipt, Landmark, Building2, Terminal, Puzzle
 } from 'lucide-react';
 
 
@@ -57,6 +57,7 @@ export default function Sidebar({ isCollapsed, setIsCollapsed, isMobileOpen, set
          { id: 'receipt-settings', label: 'Receipt Settings', path: '/receipt-settings', icon: <Receipt size={24} /> },
          { id: 'branches', label: 'Branches', path: '/branches', icon: <Building2 size={24} /> },
         { id: 'health', label: 'DB Health', path: '/health', icon: <Database size={24} /> },
+        { id: 'plugins', label: 'Plugins Store', path: '/plugins', icon: <Puzzle size={24} />, permission: 'settings' },
         { id: 'plan-activation', label: 'Plan Activation', path: '/plan-activation', icon: <Terminal size={24} />, developerOnly: true },
     ];
 

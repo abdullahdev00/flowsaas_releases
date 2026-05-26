@@ -2,6 +2,7 @@ import React from 'react';
 import { createPortal } from 'react-dom';
 import { QRCodeSVG } from 'qrcode.react';
 import { useMenuStore } from '../../store/useMenuStore';
+import { useConfig } from '../../context/ConfigContext';
 
 interface OrderReceiptsProps {
     order: any;
@@ -15,6 +16,7 @@ interface OrderReceiptsProps {
 
 export default function OrderReceipts({ order, settings, receiptSettings, printType, preview }: OrderReceiptsProps) {
     const branches = useMenuStore(state => state.branches);
+    const { features } = useConfig();
 
     if (!order) return null;
 
@@ -435,7 +437,11 @@ export default function OrderReceipts({ order, settings, receiptSettings, printT
                                 <div className="flex justify-center mt-6">
                                     <div className="bg-white p-1.5 border border-black inline-block">
                                         <QRCodeSVG
-                                            value={id || orderNumber?.toString() || '000'}
+                                            value={
+                                                features.receiptQrPayment 
+                                                    ? `upi://pay?pa=merchant@upi&pn=${encodeURIComponent(settings?.restaurantName || 'TechDine')}&am=${order.total || 0}&tn=${encodeURIComponent(`Order #${order.orderNumber || order.id.slice(-6).toUpperCase()}`)}`
+                                                    : (id || order.orderNumber?.toString() || '000')
+                                            }
                                             size={70}
                                             level="L"
                                             includeMargin={false}
@@ -673,7 +679,11 @@ export default function OrderReceipts({ order, settings, receiptSettings, printT
                                     {s.showQRCode && (
                                         <div className="bg-white p-2 border-2 border-black inline-block">
                                             <QRCodeSVG
-                                                value={id || orderNumber?.toString() || '000'}
+                                                value={
+                                                    features.receiptQrPayment 
+                                                        ? `upi://pay?pa=merchant@upi&pn=${encodeURIComponent(settings?.restaurantName || 'TechDine')}&am=${order.total || 0}&tn=${encodeURIComponent(`Order #${order.orderNumber || order.id.slice(-6).toUpperCase()}`)}`
+                                                        : (id || order.orderNumber?.toString() || '000')
+                                                }
                                                 size={80}
                                                 level="L"
                                                 includeMargin={false}

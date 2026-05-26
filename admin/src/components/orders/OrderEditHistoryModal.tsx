@@ -163,9 +163,9 @@ export const OrderEditHistoryModal: React.FC<OrderEditHistoryModalProps> = ({
                                             <div className="space-y-1 bg-surface rounded-xl p-3 border border-border-subtle/50">
                                                 {changes}
                                                 <div className="text-[9px] text-text-muted font-bold mt-2 pt-2 border-t border-border-subtle/30 flex justify-between">
-                                                    <span>Subtotal: Rs. {entry.subtotal || entry.total}</span>
-                                                    {entry.discount > 0 && <span>Discount: Rs. {entry.discount}</span>}
-                                                    <span>Total: Rs. {entry.total}</span>
+                                                    <span>Subtotal: PKR {entry.subtotal || entry.total}</span>
+                                                    {entry.discount > 0 && <span>Discount: PKR {entry.discount}</span>}
+                                                    <span>Total: PKR {entry.total}</span>
                                                 </div>
                                             </div>
                                         </div>
