@@ -23,8 +23,7 @@ import {
     Truck,
     CheckCheck,
     XCircle,
-    History as HistoryIcon,
-    Lock
+    History as HistoryIcon
 } from 'lucide-react';
 import { doc, serverTimestamp, arrayUnion, increment, collection, writeBatch } from 'firebase/firestore';
 import { useNavigate } from 'react-router-dom';
@@ -775,14 +774,18 @@ export default function OrderDetailsModal({ order: initialOrder, onClose, canAdd
                                             Operations Audit
                                         </h3>
                                         <button 
-                                            onClick={features.advancedSecurity ? () => setIsHistoryModalOpen(true) : () => setShowUpgradeModal(true)}
-                                            className={`h-6 px-2.5 flex items-center gap-1.5 hover:bg-surface-lighter rounded-lg transition-colors cursor-pointer text-[9px] font-black uppercase tracking-wider border border-border-subtle bg-surface-light shadow-sm ${features.advancedSecurity ? 'text-text-muted hover:text-amber-500' : 'text-text-muted/40 hover:text-primary'}`}
+                                            onClick={() => {
+                                                setFeedbackModal({
+                                                    isOpen: true,
+                                                    title: 'Coming Soon',
+                                                    message: 'The Edit History feature is coming soon!',
+                                                    variant: 'primary',
+                                                    onConfirm: () => setFeedbackModal(prev => ({ ...prev, isOpen: false }))
+                                                });
+                                            }}
+                                            className="h-6 px-2.5 flex items-center gap-1.5 hover:bg-surface-lighter rounded-lg transition-colors cursor-pointer text-[9px] font-black uppercase tracking-wider border border-border-subtle bg-surface-light shadow-sm text-text-muted hover:text-primary"
                                         >
-                                            {features.advancedSecurity ? (
-                                                <HistoryIcon className="w-3 h-3" />
-                                            ) : (
-                                                <Lock className="w-3 h-3 text-primary animate-pulse" />
-                                            )}
+                                            <HistoryIcon className="w-3 h-3" />
                                             Edit History
                                         </button>
                                     </div>
