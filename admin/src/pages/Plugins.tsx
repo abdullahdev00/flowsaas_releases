@@ -1,8 +1,9 @@
 import { useState, useEffect } from 'react';
 import { db } from '../firebase';
-import { doc, updateDoc, onSnapshot } from 'firebase/firestore';
+import { doc, onSnapshot } from 'firebase/firestore';
 import { useAuth } from '../context/AuthContext';
 import { useBranchStore } from '../store/useBranchStore';
+import { usePlan } from '../context/PlanContext';
 import {
     ShieldAlert,
     QrCode,
@@ -10,12 +11,12 @@ import {
     X,
     Lock,
     Sparkles,
-    Loader2,
-    CreditCard,
-    ArrowRight,
     Star,
     Zap,
-    ChevronDown
+    MessageCircle,
+    Phone,
+    HelpCircle,
+    ArrowRight
 } from 'lucide-react';
 
 interface Plugin {
@@ -84,6 +85,7 @@ interface CheckoutState {
 export default function Plugins() {
     const { businessId, isFirebaseLegacy } = useAuth();
     const { branches, sync, unsync } = useBranchStore();
+    const { plan } = usePlan();
 
     // Track features per branch (map of branchId -> features object)
     const [allBranchFeatures, setAllBranchFeatures] = useState<Record<string, Record<string, boolean>>>({});
@@ -125,6 +127,14 @@ export default function Plugins() {
         return () => unsubs.forEach(u => u());
     }, [branches]);
 
+    const getWhatsAppUrl = (num: string) => {
+        let clean = num.replace(/\D/g, '');
+        if (clean.startsWith('0')) {
+            clean = '92' + clean.slice(1);
+        }
+        return `https://wa.me/${clean}`;
+    };
+
     const handleUnlockClick = (plugin: Plugin) => {
         setCheckout(prev => ({
             ...prev,
@@ -135,27 +145,6 @@ export default function Plugins() {
             selectedBranchId: prev.selectedBranchId || (branches[0]?.id ?? ''),
         }));
     };
-
-    const handleConfirmUnlock = async () => {
-        if (!checkout.selectedBranchId || !checkout.plugin) return;
-        setCheckout(prev => ({ ...prev, isLoading: true }));
-        try {
-            const branchRef = doc(db, 'branches', checkout.selectedBranchId);
-            await updateDoc(branchRef, {
-                [`features.${checkout.plugin.id}`]: true,
-            });
-            setCheckout(prev => ({ ...prev, isLoading: false, isDone: true }));
-            setTimeout(() => {
-                setCheckout(prev => ({ ...prev, isOpen: false, isDone: false }));
-            }, 1800);
-        } catch (error) {
-            console.error('Error unlocking plugin:', error);
-            setCheckout(prev => ({ ...prev, isLoading: false }));
-        }
-    };
-
-    const selectedBranchFeatures = allBranchFeatures[checkout.selectedBranchId] || {};
-    const isSelectedPluginActive = checkout.plugin ? !!selectedBranchFeatures[checkout.plugin.id] : false;
 
     // Count how many branches have each plugin active
     const getActiveCount = (pluginId: string) =>
@@ -294,153 +283,122 @@ export default function Plugins() {
 
             {/* Checkout / Branch Unlock Modal */}
             {checkout.isOpen && checkout.plugin && (
-                <div className="fixed inset-0 z-[100] flex items-center justify-center p-4">
+                <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 animate-in fade-in duration-200">
                     <div
                         className="absolute inset-0 bg-black/75 backdrop-blur-sm"
-                        onClick={() => !checkout.isLoading && !checkout.isDone && setCheckout(prev => ({ ...prev, isOpen: false }))}
+                        onClick={() => setCheckout(prev => ({ ...prev, isOpen: false }))}
                     />
 
-                    <div className="relative bg-surface border border-border-subtle w-full max-w-sm rounded-2xl overflow-hidden shadow-2xl animate-in zoom-in-95 duration-200">
-
-                        {/* Done screen */}
-                        {checkout.isDone ? (
-                            <div className="p-8 flex flex-col items-center gap-4 text-center">
-                                <div className="size-16 rounded-full bg-green-500/10 border border-green-500/20 flex items-center justify-center animate-in zoom-in-50 duration-300">
-                                    <CheckCircle2 size={32} className="text-green-500" />
+                    <div className="relative bg-surface border border-border-subtle w-full max-w-md rounded-2xl overflow-hidden shadow-2xl animate-in zoom-in-95 duration-200">
+                        {/* Header */}
+                        <div className="px-5 py-4 border-b border-border-subtle flex items-center justify-between">
+                            <div className="flex items-center gap-3">
+                                <div className={`size-9 rounded-lg flex items-center justify-center border ${checkout.plugin.bgAccent} ${checkout.plugin.textColor}`}>
+                                    {checkout.plugin.icon}
                                 </div>
                                 <div>
-                                    <p className="text-sm font-black text-text-main uppercase tracking-tight">Plugin Activated!</p>
-                                    <p className="text-[10px] text-text-muted font-medium mt-1">
-                                        {checkout.plugin.title} is now active on{' '}
-                                        <span className="text-primary font-black">
-                                            {branches.find(b => b.id === checkout.selectedBranchId)?.name}
-                                        </span>
-                                    </p>
+                                    <p className="text-[11px] font-black text-text-main uppercase tracking-tight">{checkout.plugin.title}</p>
+                                    <p className="text-[9px] text-text-muted font-bold uppercase tracking-wider">Unlock Plugin Info</p>
                                 </div>
                             </div>
-                        ) : (
-                            <>
-                                {/* Header */}
-                                <div className="px-5 py-4 border-b border-border-subtle flex items-center justify-between">
-                                    <div className="flex items-center gap-3">
-                                        <div className={`size-9 rounded-lg flex items-center justify-center border ${checkout.plugin.bgAccent} ${checkout.plugin.textColor}`}>
-                                            {checkout.plugin.icon}
-                                        </div>
-                                        <div>
-                                            <p className="text-[11px] font-black text-text-main uppercase tracking-tight">{checkout.plugin.title}</p>
-                                            <p className="text-[9px] text-text-muted font-bold uppercase tracking-wider">Unlock for branch</p>
-                                        </div>
-                                    </div>
-                                    <button
-                                        onClick={() => setCheckout(prev => ({ ...prev, isOpen: false }))}
-                                        disabled={checkout.isLoading}
-                                        className="size-7 flex items-center justify-center rounded-full hover:bg-surface-lighter text-text-muted transition-colors cursor-pointer disabled:opacity-40"
-                                    >
-                                        <X size={16} />
-                                    </button>
+                            <button
+                                onClick={() => setCheckout(prev => ({ ...prev, isOpen: false }))}
+                                className="size-7 flex items-center justify-center rounded-full hover:bg-surface-lighter text-text-muted transition-colors cursor-pointer"
+                            >
+                                <X size={16} />
+                            </button>
+                        </div>
+
+                        {/* Body */}
+                        <div className="p-5 space-y-4">
+                            {/* Price summary */}
+                            <div className="bg-surface-light border border-border-subtle rounded-xl p-3.5 flex justify-between items-center">
+                                <div>
+                                    <p className="text-[10px] font-black text-text-main uppercase">Monthly Subscription</p>
+                                    <p className="text-[9px] text-text-muted font-medium mt-0.5">
+                                        Per branch · Recurring
+                                    </p>
                                 </div>
+                                <div className="text-right">
+                                    <p className="text-base font-black text-text-main">PKR 500</p>
+                                    <p className="text-[8px] text-text-muted uppercase tracking-wider">/ month</p>
+                                </div>
+                            </div>
 
-                                {/* Body */}
-                                <div className="p-5 space-y-4">
-                                    {/* Branch selector */}
-                                    <div className="space-y-1.5">
-                                        <label className="text-[9px] font-black uppercase tracking-widest text-text-muted block">
-                                            Select Branch
-                                        </label>
-                                        <div className="relative">
-                                            <select
-                                                value={checkout.selectedBranchId}
-                                                onChange={(e) => setCheckout(prev => ({ ...prev, selectedBranchId: e.target.value }))}
-                                                className="w-full appearance-none bg-surface-light border border-border-subtle rounded-xl px-4 py-2.5 text-xs font-black text-text-main uppercase tracking-tight outline-none cursor-pointer pr-8"
-                                            >
-                                                {branches.map(b => (
-                                                    <option key={b.id} value={b.id} className="bg-surface text-text-main normal-case font-normal">
-                                                        {b.name}
-                                                    </option>
-                                                ))}
-                                            </select>
-                                            <ChevronDown size={14} className="absolute right-3 top-1/2 -translate-y-1/2 text-text-muted pointer-events-none" />
-                                        </div>
-
-                                        {/* Already active warning */}
-                                        {isSelectedPluginActive && (
-                                            <div className="flex items-center gap-1.5 text-green-500 text-[9px] font-black uppercase tracking-wider mt-1">
-                                                <CheckCircle2 size={10} />
-                                                Already active on this branch
-                                            </div>
-                                        )}
-                                    </div>
-
-                                    {/* Price summary */}
-                                    <div className="bg-surface-light border border-border-subtle rounded-xl p-3.5 flex justify-between items-center">
-                                        <div>
-                                            <p className="text-[10px] font-black text-text-main uppercase">Monthly Subscription</p>
-                                            <p className="text-[9px] text-text-muted font-medium mt-0.5">
-                                                Per branch · Recurring
-                                            </p>
-                                        </div>
-                                        <div className="text-right">
-                                            <p className="text-base font-black text-text-main">PKR 500</p>
-                                            <p className="text-[8px] text-text-muted uppercase tracking-wider">/ month</p>
-                                        </div>
-                                    </div>
-
-                                    {/* QR stunt */}
-                                    <div className="space-y-2">
-                                        <div className="flex items-center gap-2 text-[9px] font-black uppercase tracking-widest text-text-muted">
-                                            <CreditCard size={12} className={checkout.plugin.textColor} />
-                                            <span>Scan to pay & activate</span>
-                                        </div>
-                                        <div className="bg-white rounded-xl p-4 flex flex-col items-center gap-2 max-w-[140px] mx-auto">
-                                            <div className="relative size-[100px] bg-gray-100 rounded-lg border-2 border-gray-900 flex items-center justify-center overflow-hidden">
-                                                <div className="grid grid-cols-5 gap-[3px] p-1.5">
-                                                    {[...Array(25)].map((_, i) => (
-                                                        <div
-                                                            key={i}
-                                                            className={`size-[14px] rounded-[2px] ${[0,1,2,5,10,14,15,16,20,24,23,22].includes(i) ? 'bg-gray-900' : 'bg-gray-200'}`}
-                                                        />
-                                                    ))}
+                            {/* Branch Status List */}
+                            <div className="space-y-1.5">
+                                <label className="text-[9px] font-black uppercase tracking-widest text-text-muted block">
+                                    Branch Activation Status
+                                </label>
+                                {branches.length === 0 ? (
+                                    <p className="text-[10px] text-text-muted italic">No branches available.</p>
+                                ) : (
+                                    <div className="max-h-[140px] overflow-y-auto border border-border-subtle rounded-xl p-3 bg-surface-light/25 space-y-2 no-scrollbar">
+                                        {branches.map(b => {
+                                            const isPluginActive = !!allBranchFeatures[b.id]?.[checkout.plugin!.id];
+                                            return (
+                                                <div key={b.id} className="flex items-center justify-between text-[11px] py-1 border-b border-border-subtle/30 last:border-0 last:pb-0">
+                                                    <span className="font-semibold text-text-main truncate max-w-[65%]">{b.name}</span>
+                                                    {isPluginActive ? (
+                                                        <span className="px-2 py-0.5 rounded bg-green-500/10 border border-green-500/20 text-green-500 text-[8px] font-black uppercase tracking-wider flex items-center gap-1 shrink-0">
+                                                            <CheckCircle2 size={8} /> Active
+                                                        </span>
+                                                    ) : (
+                                                        <span className="px-2 py-0.5 rounded bg-text-main/5 border border-text-main/10 text-text-muted text-[8px] font-black uppercase tracking-wider flex items-center gap-1 shrink-0">
+                                                            <Lock size={8} /> Locked
+                                                        </span>
+                                                    )}
                                                 </div>
-                                            </div>
-                                            <span className="text-[7px] text-gray-700 font-bold uppercase tracking-wider">TechDine Pay</span>
-                                        </div>
+                                            );
+                                        })}
+                                    </div>
+                                )}
+                            </div>
+
+                            {/* Support Activation Card */}
+                            <div className="bg-surface-light border border-border-subtle rounded-xl p-4 space-y-3.5">
+                                <div className="flex items-start gap-3">
+                                    <div className="size-8 rounded-lg bg-primary/10 border border-primary/20 flex items-center justify-center text-primary shrink-0">
+                                        <HelpCircle size={18} />
+                                    </div>
+                                    <div className="space-y-0.5">
+                                        <p className="text-[10px] font-black text-text-main uppercase">Contact to Unlock</p>
+                                        <p className="text-[9px] text-text-muted font-medium leading-relaxed">
+                                            Premium plugins must be enabled by the developer. Please contact support with your Business ID: <span className="font-mono text-primary font-bold">{businessId}</span>
+                                        </p>
                                     </div>
                                 </div>
 
-                                {/* Footer */}
-                                <div className="px-5 py-4 border-t border-border-subtle flex gap-2.5">
-                                    <button
-                                        onClick={() => setCheckout(prev => ({ ...prev, isOpen: false }))}
-                                        disabled={checkout.isLoading}
-                                        className="flex-1 py-2.5 rounded-xl border border-border-subtle bg-surface-light hover:bg-surface-lighter text-[10px] font-black uppercase tracking-wider text-text-main transition-colors cursor-pointer disabled:opacity-40"
+                                <div className="grid grid-cols-2 gap-2 pt-1">
+                                    <a
+                                        href={getWhatsAppUrl(plan?.devNumber || '+92 300 0000000')}
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        className="flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl bg-green-500 hover:bg-green-600 text-black font-black uppercase text-[9px] tracking-wider transition-all cursor-pointer text-center hover:scale-[1.02] active:scale-[0.98]"
                                     >
-                                        Cancel
-                                    </button>
-                                    <button
-                                        onClick={handleConfirmUnlock}
-                                        disabled={checkout.isLoading || isSelectedPluginActive}
-                                        className="flex-1 py-2.5 rounded-xl bg-primary text-black font-black uppercase text-[10px] tracking-widest hover:opacity-90 active:scale-[0.98] transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                                        <MessageCircle size={12} className="fill-black" />
+                                        <span>WhatsApp</span>
+                                    </a>
+                                    <a
+                                        href={`tel:${plan?.devNumber || '+923000000000'}`}
+                                        className="flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl bg-surface-lighter hover:bg-surface-strong border border-border-subtle text-text-main font-black uppercase text-[9px] tracking-wider transition-all cursor-pointer text-center hover:scale-[1.02] active:scale-[0.98]"
                                     >
-                                        {checkout.isLoading ? (
-                                            <>
-                                                <Loader2 size={12} className="animate-spin" />
-                                                <span>Processing</span>
-                                            </>
-                                        ) : isSelectedPluginActive ? (
-                                            <>
-                                                <CheckCircle2 size={12} />
-                                                <span>Active</span>
-                                            </>
-                                        ) : (
-                                            <>
-                                                <span>Unlock Demo</span>
-                                                <ArrowRight size={12} />
-                                            </>
-                                        )}
-                                    </button>
+                                        <Phone size={12} />
+                                        <span>Call Support</span>
+                                    </a>
                                 </div>
-                            </>
-                        )}
+                            </div>
+                        </div>
+
+                        {/* Footer */}
+                        <div className="px-5 py-4 border-t border-border-subtle bg-surface-light/10 flex justify-end">
+                            <button
+                                onClick={() => setCheckout(prev => ({ ...prev, isOpen: false }))}
+                                className="px-4 py-2 rounded-xl border border-border-subtle bg-surface-light hover:bg-surface-lighter text-[10px] font-black uppercase tracking-wider text-text-main transition-colors cursor-pointer"
+                            >
+                                Close
+                            </button>
+                        </div>
                     </div>
                 </div>
             )}

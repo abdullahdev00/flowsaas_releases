@@ -134,8 +134,15 @@ export default function PlanActivation() {
         promoSystems: true,
         vipProtocol: true,
         orderCutoff: true,
-        localServer: true
+        localServer: true,
     });
+
+    // 5. Branch Plugins State
+    const [branchesList, setBranchesList] = useState<any[]>([]);
+    const [branchesLoading, setBranchesLoading] = useState(false);
+    const [branchesError, setBranchesError] = useState<string | null>(null);
+    const [branchesSuccess, setBranchesSuccess] = useState<string | null>(null);
+
 
 
 
@@ -249,7 +256,7 @@ export default function PlanActivation() {
                     speechSearch: configData.features?.speechSearch ?? true,
                     menuGridMode: configData.features?.menuGridMode ?? true,
                     taxIntegration: configData.features?.taxIntegration ?? false,
-                    promoSystems: configForm.promoSystems ?? true,
+                    promoSystems: configData.features?.promoSystems ?? true,
                     vipProtocol: configData.features?.vipProtocol ?? true,
                     orderCutoff: configData.features?.orderCutoff ?? true,
                     localServer: configData.features?.localServer ?? true
@@ -281,6 +288,40 @@ export default function PlanActivation() {
                     orderCutoff: true,
                     localServer: true
                 });
+            }
+
+            // D. Fetch branches for this business ID to configure plugins
+            setBranchesLoading(true);
+            setBranchesError(null);
+            setBranchesSuccess(null);
+            try {
+                const branchQ = query(collection(db, 'branches'), where('businessId', '==', cleanId));
+                const branchSnap = await getDocs(branchQ);
+                let list = branchSnap.docs.map(doc => ({
+                    id: doc.id,
+                    name: doc.data().name || 'Unnamed Branch',
+                    features: doc.data().features || {}
+                }));
+                
+                // Fallback: If empty, fetch all and filter in memory (safeguard for indexes or older data)
+                if (list.length === 0) {
+                    const allBranchSnap = await getDocs(collection(db, 'branches'));
+                    list = allBranchSnap.docs
+                        .map(doc => ({ id: doc.id, ...doc.data() as any }))
+                        .filter(b => b.businessId === cleanId)
+                        .map(b => ({
+                            id: b.id,
+                            name: b.name || 'Unnamed Branch',
+                            features: b.features || {}
+                        }));
+                }
+
+                setBranchesList(list);
+            } catch (branchErr: any) {
+                console.error("Error loading branches for config manager:", branchErr);
+                setBranchesError("Failed to load branches list: " + branchErr.message);
+            } finally {
+                setBranchesLoading(false);
             }
         } catch (err: any) {
             setPlanError('Error fetching tenant details: ' + err.message);
@@ -438,6 +479,33 @@ export default function PlanActivation() {
             setConfigError('Failed to save client configs: ' + err.message);
         } finally {
             setConfigLoading(false);
+        }
+    };
+
+    const handleToggleBranchFeature = (branchId: string, featureKey: string) => {
+        setBranchesList(prev => prev.map(b => {
+            if (b.id !== branchId) return b;
+            return {
+                ...b,
+                features: {
+                    ...b.features,
+                    [featureKey]: !b.features[featureKey]
+                }
+            };
+        }));
+    };
+
+    const handleSaveBranchPlugins = async (branchId: string, features: Record<string, boolean>) => {
+        setBranchesError(null);
+        setBranchesSuccess(null);
+        try {
+            const branchRef = doc(db, 'branches', branchId);
+            await setDoc(branchRef, { features }, { merge: true });
+            setBranchesSuccess(`Branch plugins configuration saved successfully!`);
+            setTimeout(() => setBranchesSuccess(null), 3000);
+        } catch (err: any) {
+            console.error("Failed to save branch plugins:", err);
+            setBranchesError(`Failed to save branch plugins: ${err.message}`);
         }
     };
 
@@ -919,6 +987,89 @@ export default function PlanActivation() {
                         </button>
                     </div>
                 </form>
+
+                {/* CARD 4: Branch Specific Plugins Manager */}
+                {searchBusinessId && (
+                    <div className="bg-surface border border-border-subtle rounded-3xl p-5 md:p-6 space-y-6 shadow-xl lg:col-span-2">
+                        <div className="flex items-center justify-between pb-3 border-b border-text-main/5">
+                            <div className="flex items-center gap-3">
+                                <Settings2 size={18} className="text-primary animate-pulse" />
+                                <div>
+                                    <h3 className="text-xs font-black text-text-main uppercase tracking-wider">4. Branch Specific Plugins Manager</h3>
+                                    <span className="text-[8px] text-text-muted font-bold uppercase tracking-widest">Enable premium features per branch</span>
+                                </div>
+                            </div>
+                        </div>
+
+                        {branchesSuccess && (
+                            <div className="p-3 rounded-xl bg-green-500/10 border border-green-500/20 text-green-500 text-xs font-bold flex items-center gap-2">
+                                <CheckCircle2 size={14} /> {branchesSuccess}
+                            </div>
+                        )}
+                        {branchesError && (
+                            <div className="p-3 rounded-xl bg-red-500/10 border border-red-500/20 text-red-500 text-xs font-bold flex items-center gap-2">
+                                <AlertCircle size={14} /> {branchesError}
+                            </div>
+                        )}
+
+                        {branchesLoading ? (
+                            <div className="flex items-center justify-center py-6 gap-2 text-xs font-bold text-text-muted uppercase">
+                                <RefreshCw size={14} className="animate-spin text-primary" /> Loading branches...
+                            </div>
+                        ) : branchesList.length === 0 ? (
+                            <div className="text-center py-8 text-xs font-black uppercase text-text-muted">
+                                No branches found for this business. Create branches first.
+                            </div>
+                        ) : (
+                            <div className="divide-y divide-border-subtle/45">
+                                {branchesList.map(b => (
+                                    <div key={b.id} className="py-4 first:pt-0 last:pb-0 flex flex-col md:flex-row md:items-center justify-between gap-4">
+                                        <div>
+                                            <p className="text-xs font-black text-text-main uppercase">{b.name}</p>
+                                            <p className="text-[8px] text-text-muted font-bold tracking-widest mt-0.5">ID: {b.id}</p>
+                                        </div>
+
+                                        <div className="flex flex-wrap items-center gap-3">
+                                            {/* Advanced Security Toggle */}
+                                            <button
+                                                type="button"
+                                                onClick={() => handleToggleBranchFeature(b.id, 'advancedSecurity')}
+                                                className={`flex items-center gap-2 px-3 py-2 rounded-xl border text-[9px] font-black uppercase tracking-wider transition-all cursor-pointer ${b.features?.advancedSecurity ? 'bg-amber-500/15 border-amber-500/35 text-amber-500' : 'bg-transparent border-border-subtle text-text-muted'}`}
+                                            >
+                                                <span>Security Plugin</span>
+                                                <div className={`size-3 rounded flex items-center justify-center ${b.features?.advancedSecurity ? 'bg-amber-500 text-black' : 'border border-text-main/10'}`}>
+                                                    {b.features?.advancedSecurity && <Check size={8} strokeWidth={5} />}
+                                                </div>
+                                            </button>
+
+                                            {/* Receipt QR Payment Toggle */}
+                                            <button
+                                                type="button"
+                                                onClick={() => handleToggleBranchFeature(b.id, 'receiptQrPayment')}
+                                                className={`flex items-center gap-2 px-3 py-2 rounded-xl border text-[9px] font-black uppercase tracking-wider transition-all cursor-pointer ${b.features?.receiptQrPayment ? 'bg-blue-500/15 border-blue-500/35 text-blue-400' : 'bg-transparent border-border-subtle text-text-muted'}`}
+                                            >
+                                                <span>QR Payment Plugin</span>
+                                                <div className={`size-3 rounded flex items-center justify-center ${b.features?.receiptQrPayment ? 'bg-blue-500 text-black' : 'border border-text-main/10'}`}>
+                                                    {b.features?.receiptQrPayment && <Check size={8} strokeWidth={5} />}
+                                                </div>
+                                            </button>
+
+                                            {/* Save Button for this branch */}
+                                            <button
+                                                type="button"
+                                                onClick={() => handleSaveBranchPlugins(b.id, b.features)}
+                                                className="px-3.5 py-2 bg-primary text-black font-black uppercase text-[9px] tracking-widest rounded-xl hover:scale-105 active:scale-95 transition-all flex items-center gap-1.5 cursor-pointer"
+                                            >
+                                                <Save size={10} />
+                                                <span>Save</span>
+                                            </button>
+                                        </div>
+                                    </div>
+                                ))}
+                            </div>
+                        )}
+                    </div>
+                )}
             </div>
         </div>
     );
