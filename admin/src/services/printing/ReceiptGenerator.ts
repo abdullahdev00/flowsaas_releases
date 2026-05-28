@@ -36,7 +36,7 @@ export class ReceiptGenerator {
   };
 
   private static getWidthChars(width: 58 | 80): number {
-    return width === 58 ? 32 : 48;
+    return width === 58 ? 32 : 42;
   }
 
   private static drawLine(width: 58 | 80, char: string = '-'): string {
@@ -315,10 +315,10 @@ export class ReceiptGenerator {
           // Classic layout
           if (options.width === 80) {
               res += this.formatRow([
-                  { text: 'ITEM', width: 24, align: 'left' },
-                  { text: 'QTY', width: 6, align: 'right' },
-                  { text: 'PRICE', width: 8, align: 'right' },
-                  { text: 'TOTAL', width: 10, align: 'right' }
+                  { text: 'ITEM', width: 22, align: 'left' },
+                  { text: 'QTY', width: 4, align: 'right' },
+                  { text: 'PRICE', width: 7, align: 'right' },
+                  { text: 'TOTAL', width: 9, align: 'right' }
               ]);
           } else {
               res += this.formatRow([
@@ -328,16 +328,16 @@ export class ReceiptGenerator {
               ]);
           }
           res += this.drawLine(options.width, '-');
-
+ 
           order.items?.forEach((item: any) => {
               const title = item.title || item.name || 'Item';
               const effectiveUnitPrice = item.price + (item.subItems?.reduce((acc: number, si: any) => acc + (si.price || 0), 0) || 0);
               if (options.width === 80) {
                   res += this.formatRow([
-                      { text: title, width: 24, align: 'left' },
-                      { text: (item.quantity || 1).toString(), width: 6, align: 'right' },
-                      { text: effectiveUnitPrice.toFixed(0), width: 8, align: 'right' },
-                      { text: (effectiveUnitPrice * (item.quantity || 1)).toFixed(0), width: 10, align: 'right' }
+                      { text: title, width: 22, align: 'left' },
+                      { text: (item.quantity || 1).toString(), width: 4, align: 'right' },
+                      { text: effectiveUnitPrice.toFixed(0), width: 7, align: 'right' },
+                      { text: (effectiveUnitPrice * (item.quantity || 1)).toFixed(0), width: 9, align: 'right' }
                   ]);
               } else {
                   res += this.formatRow([
