@@ -107,7 +107,10 @@ export default function PlanActivation() {
         status: 'active' as 'active' | 'expired' | 'warning',
         allowedPermissions: [] as string[],
         maxBranches: 1,
-        devNumber: '+92 300 0000000'
+        devNumber: '+92 300 0000000',
+        features: {
+            cloudBackup: false
+        }
     });
 
     // 4. Card 3 Form State (clientConfigs)
@@ -134,7 +137,7 @@ export default function PlanActivation() {
         promoSystems: true,
         vipProtocol: true,
         orderCutoff: true,
-        localServer: true,
+        localServer: true
     });
 
     // 5. Branch Plugins State
@@ -209,7 +212,8 @@ export default function PlanActivation() {
                     status: planData.status || 'active',
                     allowedPermissions: planData.allowedPermissions || [],
                     maxBranches: planData.maxBranches || 1,
-                    devNumber: planData.devNumber || '+92 300 0000000'
+                    devNumber: planData.devNumber || '+92 300 0000000',
+                    features: planData.features || { cloudBackup: false }
                 });
             } else {
                 setPlanDocId(null);
@@ -222,7 +226,8 @@ export default function PlanActivation() {
                     status: 'active',
                     allowedPermissions: [],
                     maxBranches: 1,
-                    devNumber: '+92 300 0000000'
+                    devNumber: '+92 300 0000000',
+                    features: { cloudBackup: false }
                 });
             }
 
@@ -397,6 +402,7 @@ export default function PlanActivation() {
                 allowedPermissions: planForm.allowedPermissions,
                 maxBranches: planForm.maxBranches,
                 devNumber: planForm.devNumber,
+                features: planForm.features,
                 updatedAt: serverTimestamp(),
                 updatedBy: 'DevConsole'
             };
@@ -819,6 +825,36 @@ export default function PlanActivation() {
                                     </div>
                                 </div>
                                 <div className={`size-2.5 rounded-full shadow-sm ${planForm.status === 'active' ? 'bg-green-500 shadow-green-500/20' : planForm.status === 'warning' ? 'bg-yellow-500' : 'bg-red-500'}`} />
+                            </div>
+                        </div>
+
+                        {/* Plan Feature Locks */}
+                        <div className="space-y-2">
+                            <div className="flex items-center justify-between pb-2 border-b border-text-main/5">
+                                <label className="text-[9px] font-black uppercase text-text-muted tracking-widest flex items-center gap-1.5">
+                                    <Settings2 size={12} className="text-primary" /> Plan Feature Locks
+                                </label>
+                            </div>
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pb-4">
+                                <button
+                                    type="button"
+                                    onClick={() => setPlanForm(prev => ({
+                                        ...prev,
+                                        features: {
+                                            ...prev.features,
+                                            cloudBackup: !prev.features?.cloudBackup
+                                        }
+                                    }))}
+                                    className={`flex items-center justify-between p-2.5 rounded-lg border text-left transition-all cursor-pointer ${planForm.features?.cloudBackup ? 'bg-primary/10 border-primary/30 text-primary shadow-[inset_0_0_15px_rgba(var(--primary),0.02)]' : 'bg-transparent border-transparent text-text-muted hover:bg-text-main/[0.02]'}`}
+                                >
+                                    <div className="max-w-[85%]">
+                                        <p className="text-[9px] font-black uppercase tracking-tight">Firebase Cloud Backup</p>
+                                        <p className="text-[7px] font-medium opacity-50 truncate">Real-time sync and cloud data mirror</p>
+                                    </div>
+                                    <div className={`size-3.5 rounded border transition-all flex items-center justify-center shrink-0 ${planForm.features?.cloudBackup ? 'bg-primary border-primary text-black' : 'border-text-main/10'}`}>
+                                        {planForm.features?.cloudBackup && <Check size={8} strokeWidth={4} />}
+                                    </div>
+                                </button>
                             </div>
                         </div>
 

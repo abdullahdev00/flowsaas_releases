@@ -3,6 +3,52 @@ if (typeof globalThis.crypto === 'undefined') {
     globalThis.crypto = nodeCrypto.webcrypto || nodeCrypto;
 }
 const mongoose = require('mongoose');
+
+// --- Server-Sent Events (SSE) Client Storage & Broadcast ---
+const sseClients = new Set();
+
+function broadcastSyncNeeded() {
+    console.log(`[SSE] Broadcasting 'sync-needed' to ${sseClients.size} clients`);
+    const data = JSON.stringify({ type: 'sync-needed', timestamp: Date.now() });
+    for (const res of sseClients) {
+        try {
+            res.write(`data: ${data}\n\n`);
+        } catch (e) {
+            console.error('[SSE] Failed to write to client, removing:', e.message);
+            sseClients.delete(res);
+        }
+    }
+}
+
+// Register a global plugin to intercept database mutations and broadcast SSE notifications
+mongoose.plugin((schema) => {
+    // Intercept single document saves
+    schema.post('save', function() {
+        broadcastSyncNeeded();
+    });
+
+    // Intercept bulk insertions
+    schema.post('insertMany', function() {
+        broadcastSyncNeeded();
+    });
+
+    // Intercept queries that update or delete
+    const queryHooks = [
+        'updateOne',
+        'updateMany',
+        'findOneAndUpdate',
+        'findOneAndDelete',
+        'deleteOne',
+        'deleteMany',
+        'remove'
+    ];
+    queryHooks.forEach((hook) => {
+        schema.post(hook, function() {
+            broadcastSyncNeeded();
+        });
+    });
+});
+
 const express = require('express');
 const cors = require('cors');
 const path = require('path');
@@ -984,27 +1030,260 @@ app.post('/api/inventory/adjust', async (req, res) => {
     }
 });
 
-// 2.1 Get Sync Queue Status
+// SSE endpoint to broadcast real-time sync needs to the client watchers
+app.get('/api/sync/events', (req, res) => {
+    res.setHeader('Content-Type', 'text/event-stream');
+    res.setHeader('Cache-Control', 'no-cache');
+    res.setHeader('Connection', 'keep-alive');
+    res.setHeader('x-no-compression', 'true');
+    res.flushHeaders(); // Establish connection immediately
+
+    sseClients.add(res);
+    console.log(`[SSE] Client connected. Total clients: ${sseClients.size}`);
+
+    // Send handshake keepalive
+    res.write(`data: ${JSON.stringify({ type: 'handshake', timestamp: Date.now() })}\n\n`);
+
+    req.on('close', () => {
+        sseClients.delete(res);
+        console.log(`[SSE] Client disconnected. Total clients: ${sseClients.size}`);
+    });
+});
+
+// 2.1 Get Sync Queue for Frontend Client-Side Upload
 app.get('/api/sync/queue', async (req, res) => {
     try {
-        const unsyncedOrders = await Order.countDocuments({ isSynced: false });
-        const unsyncedInventory = await Inventory.countDocuments({ isSynced: false });
-        const unsyncedHistory = await InventoryHistory.countDocuments({ isSynced: false });
-        const unsyncedProducts = await Product.countDocuments({ isSynced: false });
-        const unsyncedWalletLogs = await WalletLog.countDocuments({ isSynced: false });
+        const limit = parseInt(req.query.limit) || 100;
+        const branchId = req.query.branchId;
+        const type = req.query.type;
+        const queue = [];
 
-        res.json({ 
-            success: true, 
-            summary: {
-                orders: unsyncedOrders,
-                inventory: unsyncedInventory,
-                history: unsyncedHistory,
-                products: unsyncedProducts,
-                walletLogs: unsyncedWalletLogs,
-                total: unsyncedOrders + unsyncedInventory + unsyncedHistory + unsyncedProducts + unsyncedWalletLogs
+        // Define all models and their Firestore entity type mapping
+        const syncModels = [
+            { model: DeletionLog, type: 'deletions' },
+            { model: Order, type: 'orders' },
+            { model: Inventory, type: 'inventory' },
+            { model: InventoryHistory, type: 'inventory_history' },
+            { model: Product, type: 'products' },
+            { model: Category, type: 'categories' },
+            { model: Deal, type: 'deals' },
+            { model: Table, type: 'tables' },
+            { model: Expense, type: 'expenses' },
+            { model: Supplier, type: 'suppliers' },
+            { model: SupplierTransaction, type: 'supplier_transactions' },
+            { model: Admin, type: 'admins' },
+            { model: StaffAttendance, type: 'staff_attendance' },
+            { model: FinanceAccount, type: 'finance_accounts' },
+            { model: FinanceTransaction, type: 'finance_transactions' },
+            { model: Shift, type: 'shifts' },
+            { model: CashSettlement, type: 'cash_settlements' },
+            { model: WalletLog, type: 'wallet_logs' },
+            { model: Customer, type: 'customers' },
+            { model: DeliveryPartner, type: 'delivery-partners' },
+            { model: ReceiptSetting, type: 'receiptSettings' },
+            { model: Branch, type: 'branches' },
+            { model: Coupon, type: 'coupons' },
+            { model: KitchenSection, type: 'kitchen_sections' },
+            { model: LedgerSettlement, type: 'ledger_settlements' },
+            { model: ClientConfig, type: 'clientConfigs' },
+            { model: RestaurantSetting, type: 'restaurantSettings' },
+            { model: SecurityConfig, type: 'securityConfigs' }
+        ];
+
+        const modelsToProcess = type
+            ? syncModels.filter(item => item.type === type)
+            : syncModels;
+
+        for (const item of modelsToProcess) {
+            if (queue.length >= limit) break;
+            const remainingLimit = limit - queue.length;
+            
+            let query = { isSynced: false };
+            // Apply branch filter if relevant to the model and branchId is provided
+            if (branchId && branchId !== 'all' && ['Order', 'Inventory', 'InventoryHistory', 'Expense', 'Supplier', 'StaffAttendance', 'FinanceAccount', 'FinanceTransaction', 'Shift', 'Table'].includes(item.model.modelName)) {
+                query.branchId = branchId;
             }
+
+            const docs = await item.model.find(query).limit(remainingLimit);
+            
+            for (const doc of docs) {
+                const docObj = doc.toObject();
+                const entityId = docObj.id || docObj._id.toString();
+                
+                if (item.type === 'deletions') {
+                    queue.push({
+                        _id: docObj._id.toString(),
+                        entityId: docObj.itemId,
+                        entityType: 'deletions',
+                        data: {
+                            itemId: docObj.itemId,
+                            collectionName: docObj.collectionName
+                        }
+                    });
+                } else {
+                    delete docObj._id;
+                    delete docObj.__v;
+                    delete docObj.isSynced;
+                    
+                    queue.push({
+                        _id: doc._id.toString(), // Internal mongo _id to refer back to for done-batch
+                        entityId: entityId,
+                        entityType: item.type,
+                        data: docObj
+                    });
+                }
+            }
+        }
+
+        res.json({ success: true, queue });
+    } catch (error) {
+        console.error('❌ [SYNC QUEUE] Error:', error.message);
+        res.status(500).json({ success: false, error: error.message });
+    }
+});
+
+// 2.1b Mark Unsynced Queue Items as Done
+app.post('/api/sync/done-batch', async (req, res) => {
+    try {
+        const { syncIds } = req.body;
+        if (!syncIds || !Array.isArray(syncIds)) {
+            return res.status(400).json({ success: false, error: 'syncIds array is required' });
+        }
+
+        const syncModels = [
+            DeletionLog, Order, Inventory, InventoryHistory, Product, Category, Deal, Table, 
+            Expense, Supplier, SupplierTransaction, Admin, StaffAttendance, FinanceAccount, 
+            FinanceTransaction, Shift, CashSettlement, WalletLog, Customer, DeliveryPartner, 
+            ReceiptSetting, Branch, Coupon, KitchenSection, LedgerSettlement, ClientConfig, 
+            RestaurantSetting, SecurityConfig
+        ];
+
+        let updatedCount = 0;
+        for (const model of syncModels) {
+            const result = await model.updateMany(
+                { _id: { $in: syncIds }, isSynced: false },
+                { $set: { isSynced: true, lastUpdated: new Date() } }
+            );
+            updatedCount += result.modifiedCount;
+        }
+
+        console.log(`✅ [SYNC DONE-BATCH] Marked ${updatedCount} items as synced.`);
+        res.json({ success: true, count: updatedCount });
+    } catch (error) {
+        console.error('❌ [SYNC DONE-BATCH] Error:', error.message);
+        res.status(500).json({ success: false, error: error.message });
+    }
+});
+
+// 2.1c Get Storage & Sync Status for POS Settings Dashboard
+app.get('/api/sync/status', async (req, res) => {
+    try {
+        const branchId = req.query.branchId;
+
+        const syncModels = [
+            { model: Order, name: 'orders' },
+            { model: Inventory, name: 'inventory' },
+            { model: InventoryHistory, name: 'inventory_history' },
+            { model: Product, name: 'products' },
+            { model: Category, name: 'categories' },
+            { model: Deal, name: 'deals' },
+            { model: Table, name: 'tables' },
+            { model: Expense, name: 'expenses' },
+            { model: Supplier, name: 'suppliers' },
+            { model: SupplierTransaction, name: 'supplier_transactions' },
+            { model: Admin, name: 'admins' },
+            { model: StaffAttendance, name: 'staff_attendance' },
+            { model: FinanceAccount, name: 'finance_accounts' },
+            { model: FinanceTransaction, name: 'finance_transactions' },
+            { model: Shift, name: 'shifts' },
+            { model: CashSettlement, name: 'cash_settlements' },
+            { model: WalletLog, name: 'wallet_logs' },
+            { model: Customer, name: 'customers' },
+            { model: DeliveryPartner, name: 'delivery-partners' },
+            { model: ReceiptSetting, name: 'receiptSettings' },
+            { model: Branch, name: 'branches' },
+            { model: Coupon, name: 'coupons' },
+            { model: KitchenSection, name: 'kitchen_sections' },
+            { model: LedgerSettlement, name: 'ledger_settlements' },
+            { model: ClientConfig, name: 'clientConfigs' },
+            { model: RestaurantSetting, name: 'restaurantSettings' },
+            { model: SecurityConfig, name: 'securityConfigs' }
+        ];
+
+        let localOrders = 0;
+        let syncedOrders = 0;
+        let pendingSync = 0;
+        const collections = [];
+
+        for (const item of syncModels) {
+            let totalQuery = {};
+            let syncedQuery = { isSynced: true };
+            let pendingQuery = { isSynced: false };
+
+            if (branchId && branchId !== 'all' && ['Order', 'Inventory', 'InventoryHistory', 'Expense', 'Supplier', 'StaffAttendance', 'FinanceAccount', 'FinanceTransaction', 'Shift', 'Table'].includes(item.model.modelName)) {
+                totalQuery.branchId = branchId;
+                syncedQuery.branchId = branchId;
+                pendingQuery.branchId = branchId;
+            }
+
+            const total = await item.model.countDocuments(totalQuery);
+            const synced = await item.model.countDocuments(syncedQuery);
+            const pending = await item.model.countDocuments(pendingQuery);
+
+            if (item.name === 'orders') {
+                localOrders = total;
+                syncedOrders = synced;
+            }
+            pendingSync += pending;
+
+            collections.push({
+                name: item.name,
+                modelName: item.model.modelName,
+                total,
+                synced,
+                pending
+            });
+        }
+
+        // Add pending deletions to pendingSync and collections list
+        const pendingDeletions = await DeletionLog.countDocuments({ isSynced: false });
+        pendingSync += pendingDeletions;
+
+        collections.push({
+            name: 'deletions',
+            modelName: 'DeletionLog',
+            total: pendingDeletions,
+            synced: 0,
+            pending: pendingDeletions
+        });
+
+        res.json({
+            success: true,
+            localOrders,
+            syncedOrders,
+            pendingSync,
+            collections
         });
     } catch (error) {
+        console.error('❌ [SYNC STATUS] Error:', error.message);
+        res.status(500).json({ success: false, error: error.message });
+    }
+});
+
+// 2.1d Purge Synced Orders from Local Server Storage
+app.post('/api/sync/purge', async (req, res) => {
+    try {
+        const { branchId } = req.query;
+        let query = { isSynced: true };
+        if (branchId && branchId !== 'all') {
+            query.branchId = branchId;
+        }
+
+        const result = await Order.deleteMany(query);
+        console.log(`🧹 [PURGE] Purged ${result.deletedCount} synced orders from local MongoDB.`);
+        res.json({ success: true, count: result.deletedCount });
+    } catch (error) {
+        console.error('❌ [PURGE] Error:', error.message);
         res.status(500).json({ success: false, error: error.message });
     }
 });

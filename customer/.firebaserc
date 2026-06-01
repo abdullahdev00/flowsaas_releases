@@ -49,6 +49,13 @@
           "wow-ice-cream-parlour"
         ]
       }
+    },
+    "pizza-venue": {
+      "hosting": {
+        "customer-app": [
+          "pizza-venue"
+        ]
+      }
     }
   },
   "etags": {}

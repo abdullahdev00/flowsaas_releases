@@ -13,7 +13,12 @@ interface OrderSettingsModalProps {
 }
 
 export default function OrderSettingsModal({ isOpen, onClose }: OrderSettingsModalProps) {
-    const { isLocalFirst, autoSync, setAutoSync, localServerIp, isServerOnline } = useLocalServerStore();
+    const { 
+        isLocalFirst, autoSync, setAutoSync, localServerIp, isServerOnline,
+        isMongoLocalEnabled, mongoIp, isMongoOnline
+    } = useLocalServerStore();
+    const activeLocalIp = isMongoLocalEnabled ? (mongoIp || 'localhost') : (localServerIp || 'localhost');
+    const isLocalServerAvailable = isMongoLocalEnabled ? isMongoOnline : isServerOnline;
     const sourceFilter = useOrderStore(state => state.sourceFilter);
     const setSourceFilter = useOrderStore(state => state.setSourceFilter);
     const sortType = useOrderStore(state => state.sortType);
@@ -41,7 +46,7 @@ export default function OrderSettingsModal({ isOpen, onClose }: OrderSettingsMod
 
         try {
             // 1. Get total pending count for accurate progress tracking
-            const statusRes = await fetch(`http://${localServerIp}:3001/api/sync/status?branchId=${activeBranchId || 'all'}&t=${Date.now()}`, { signal });
+            const statusRes = await fetch(`http://${activeLocalIp}:3001/api/sync/status?branchId=${activeBranchId || 'all'}&t=${Date.now()}`, { signal });
             if (!statusRes.ok) throw new Error('Could not reach local server sync status');
             const statusData = await statusRes.json();
             const totalToSync = statusData.pendingSync || 0;
@@ -59,7 +64,7 @@ export default function OrderSettingsModal({ isOpen, onClose }: OrderSettingsMod
                 if (signal.aborted) throw new Error('AbortError');
 
                 // Fetch next chunk
-                const res = await fetch(`http://${localServerIp}:3001/api/sync/queue?limit=500&branchId=${activeBranchId || 'all'}`, { signal });
+                const res = await fetch(`http://${activeLocalIp}:3001/api/sync/queue?limit=500&branchId=${activeBranchId || 'all'}`, { signal });
                 if (!res.ok) throw new Error('Failed to fetch sync chunk');
                 const data = await res.json();
                 
@@ -73,15 +78,21 @@ export default function OrderSettingsModal({ isOpen, onClose }: OrderSettingsMod
                 // Prepare Firestore updates in RAM
                 for (const item of data.queue) {
                     try {
-                        const { _id, _rev, ...firestoreData } = item.data;
-                        const entityType = item.entityType || 'orders'; // Default to orders for backward compatibility
+                        const entityType = item.entityType || 'orders';
                         
-                        // Determine target collection
-                        let collectionName = 'orders';
-                        if (entityType === 'inventory') collectionName = 'inventory';
-                        if (entityType === 'inventory_history') collectionName = 'inventory_history';
+                        // Handle deletion sync
+                        if (entityType === 'deletions') {
+                            const deleteRef = doc(db, item.data.collectionName, item.data.itemId);
+                            batch.delete(deleteRef);
+                            syncIds.push(item._id);
+                            continue;
+                        }
+
+                        let collectionName = entityType;
+                        if (entityType === 'counter') collectionName = 'branch_counters';
 
                         const docRef = doc(db, collectionName, item.entityId);
+                        const { _id, _rev, ...firestoreData } = item.data;
                         
                         // Add to Firestore Atomic Batch
                         batch.set(docRef, { ...firestoreData, updatedAt: serverTimestamp() }, { merge: true });
@@ -118,7 +129,7 @@ export default function OrderSettingsModal({ isOpen, onClose }: OrderSettingsMod
                 }
 
                 // Mark processed items as synced locally in ONE call
-                await fetch(`http://${localServerIp}:3001/api/sync/done-batch?branchId=${activeBranchId || 'all'}`, {
+                await fetch(`http://${activeLocalIp}:3001/api/sync/done-batch?branchId=${activeBranchId || 'all'}`, {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({ syncIds }),
@@ -132,7 +143,7 @@ export default function OrderSettingsModal({ isOpen, onClose }: OrderSettingsMod
             
             if (!signal.aborted) {
                 // Garbage collect locally synced terminal orders
-                await fetch(`http://${localServerIp}:3001/api/sync/purge?branchId=${activeBranchId || 'all'}`, { method: 'POST', signal });
+                await fetch(`http://${activeLocalIp}:3001/api/sync/purge?branchId=${activeBranchId || 'all'}`, { method: 'POST', signal });
             }
         } catch (error: any) {
             if (error.name === 'AbortError' || error.message === 'AbortError') {
@@ -153,10 +164,10 @@ export default function OrderSettingsModal({ isOpen, onClose }: OrderSettingsMod
     };
 
     const fetchStorageStatus = async () => {
-        if (!isServerOnline) return;
+        if (!isLocalServerAvailable) return;
         setIsCheckingStorage(true);
         try {
-            const res = await fetch(`http://${localServerIp}:3001/api/sync/status?branchId=${activeBranchId || 'all'}&t=${Date.now()}`);
+            const res = await fetch(`http://${activeLocalIp}:3001/api/sync/status?branchId=${activeBranchId || 'all'}&t=${Date.now()}`);
             if (res.ok) {
                 const data = await res.json();
                 setStorageStats({
@@ -176,7 +187,7 @@ export default function OrderSettingsModal({ isOpen, onClose }: OrderSettingsMod
         setIsConfirmingPurge(false);
         setIsPurging(true);
         try {
-            const res = await fetch(`http://${localServerIp}:3001/api/sync/purge?branchId=${activeBranchId || 'all'}`, { method: 'POST' });
+            const res = await fetch(`http://${activeLocalIp}:3001/api/sync/purge?branchId=${activeBranchId || 'all'}`, { method: 'POST' });
             if (res.ok) {
                 // Give the server a moment to complete the purge operation and update indexes
                 await new Promise(resolve => setTimeout(resolve, 800));
@@ -354,7 +365,7 @@ export default function OrderSettingsModal({ isOpen, onClose }: OrderSettingsMod
                         </div>
 
                         {/* Manual Sync Button / Local Storage Health */}
-                        {isLocalFirst && (
+                        {(isLocalFirst || isMongoLocalEnabled) && (
                             <div className="space-y-4">
                                 {!autoSync && (
                                     <div className="p-4 border border-dashed border-border-subtle rounded-xl bg-dark/10 flex flex-col items-center justify-center gap-3">
@@ -365,7 +376,7 @@ export default function OrderSettingsModal({ isOpen, onClose }: OrderSettingsMod
                                         <div className="flex items-center gap-2 w-full">
                                             <button
                                                 onClick={handleManualSync}
-                                                disabled={!isServerOnline || isSyncing}
+                                                disabled={!isLocalServerAvailable || isSyncing}
                                                 className={`relative flex-1 py-3 px-4 font-black uppercase tracking-widest rounded-lg flex items-center justify-center gap-2 overflow-hidden transition-all shadow-lg cursor-pointer ${
                                                     isSyncing 
                                                     ? 'bg-surface border border-border-subtle cursor-wait' 

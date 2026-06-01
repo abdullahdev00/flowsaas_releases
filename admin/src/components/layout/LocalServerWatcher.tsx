@@ -19,6 +19,7 @@ import {
 import { useAuth } from '../../context/AuthContext';
 import { useNotificationStore } from '../../store/useNotificationStore';
 import { BrowserDataService } from '../../services/browserDb';
+import { useConfig } from '../../context/ConfigContext';
 
 
 declare global {
@@ -45,9 +46,13 @@ export default function LocalServerWatcher() {
         mongoIp, setMongoOnline, isMongoLocalEnabled, isLocalServerEnabled,
         autoSync,
         setBroadcastedIp, setLastBroadcastTime, setDetectedInterface, setDetectedIps,
-        deviceRole, isLocalFirst
+        deviceRole, isLocalFirst,
+        printBridgeIp, isPrintBridgeEnabled, setPrintBridgeOnline
     } = useLocalServerStore();
-    const LOCAL_API = `http://${localServerIp}:3001/api`;
+    const activeLocalIp = isMongoLocalEnabled 
+        ? (mongoIp || 'localhost')
+        : (localServerIp || 'localhost');
+    const LOCAL_API = `http://${activeLocalIp}:3001/api`;
     
     // Status: 'checking' | 'offline' | 'syncing' | 'synced' | 'error'
     const [status, setStatus] = useState<'checking' | 'offline' | 'syncing' | 'synced' | 'error'>('checking');
@@ -56,6 +61,7 @@ export default function LocalServerWatcher() {
     const lastSyncHash = useRef(''); 
  
     const { activeBranchId } = useAuth();
+    const { features } = useConfig();
 
     // 1. 🔍 Local IP Discovery Logic (Electron Only - No Firebase)
     useEffect(() => {
@@ -103,7 +109,7 @@ export default function LocalServerWatcher() {
     useEffect(() => {
         const { deviceRole } = useLocalServerStore.getState();
         // Allow sync if status is checking OR synced (don't block during initial check)
-        if (deviceRole !== 'server' || !activeBranchId || status === 'offline' || !autoSync) return;
+        if (!features?.cloudBackup || deviceRole !== 'server' || !activeBranchId || status === 'offline' || !autoSync) return;
 
         const q = activeBranchId === 'all'
             ? query(collection(db, 'inventory'))
@@ -137,71 +143,120 @@ export default function LocalServerWatcher() {
         });
 
         return () => unsub();
-    }, [deviceRole, status, LOCAL_API, autoSync, activeBranchId]);
+    }, [deviceRole, status, LOCAL_API, autoSync, activeBranchId, features]);
 
-    // 2. 🔌 Server Health Connection Check
+    // 2. 🔌 Server & Service Health Connection Check (Mongoose, Electron, Print Bridge)
     useEffect(() => {
-        if (!localServerIp || (!isLocalServerEnabled && !isMongoLocalEnabled)) {
+        if (!isLocalServerEnabled && !isMongoLocalEnabled && !isPrintBridgeEnabled) {
             setServerOnline(false);
             setMongoOnline(false);
+            setPrintBridgeOnline(false);
             return;
         }
 
-        const checkServer = async () => {
-            try {
-                const controller = new AbortController();
-                const timeoutId = setTimeout(() => controller.abort(), 3000);
+        const checkHealth = async () => {
+            let serverReachable = false;
 
-                const activeIp = isMongoLocalEnabled ? mongoIp : localServerIp;
-                const targetIp = (activeIp === 'localhost' || activeIp === '127.0.0.1')
-                    ? 'localhost'
-                    : activeIp;
+            // A. Electron Bridge
+            if (isLocalServerEnabled && localServerIp) {
+                try {
+                    const controller = new AbortController();
+                    const timeoutId = setTimeout(() => controller.abort(), 3000);
+                    const targetIp = (localServerIp === 'localhost' || localServerIp === '127.0.0.1')
+                        ? 'localhost'
+                        : localServerIp;
+                    const res = await fetch(`http://${targetIp}:3001/status`, { signal: controller.signal });
+                    clearTimeout(timeoutId);
+                    if (res.ok) {
+                        serverReachable = true;
+                        if (!isMongoLocalEnabled) {
+                            setStatus('synced');
+                        }
+                    } else {
+                        if (!isMongoLocalEnabled) {
+                            setStatus('offline');
+                        }
+                    }
+                } catch (_) {
+                    if (!isMongoLocalEnabled) {
+                        setStatus('offline');
+                    }
+                }
+            }
 
-                const res = await fetch(`http://${targetIp}:3001/status`, { signal: controller.signal });
-                clearTimeout(timeoutId);
-                
-                if (res.ok) {
-                    const data = await res.json();
-                    const mongoConnected = data.mongo === 'connected';
-                    setServerOnline(true);
-                    
-                    if (isMongoLocalEnabled) {
+            // B. MongoDB
+            if (isMongoLocalEnabled && mongoIp) {
+                try {
+                    const controller = new AbortController();
+                    const timeoutId = setTimeout(() => controller.abort(), 3000);
+                    const targetIp = (mongoIp === 'localhost' || mongoIp === '127.0.0.1')
+                        ? 'localhost'
+                        : mongoIp;
+                    const res = await fetch(`http://${targetIp}:3001/status`, { signal: controller.signal });
+                    clearTimeout(timeoutId);
+                    if (res.ok) {
+                        serverReachable = true;
+                        const data = await res.json();
+                        const mongoConnected = data.mongo === 'connected';
                         setMongoOnline(mongoConnected);
                         if (mongoConnected) {
                             setStatus('synced');
                         } else {
                             setStatus('error');
-                            console.warn('⚠️ Local server is online but MongoDB is disconnected (state:', data.mongoState, ')');
                         }
                     } else {
-                        // Pure printer/bridge mode: MongoDB state is bypassed!
                         setMongoOnline(false);
-                        setStatus('synced');
+                        setStatus('offline');
                     }
-                } else {
-                    setServerOnline(false);
+                } catch (_) {
                     setMongoOnline(false);
                     setStatus('offline');
                 }
-            } catch (_err) {
-                setStatus('offline');
-                setServerOnline(false);
+            } else {
                 setMongoOnline(false);
             }
+
+            // C. Print Bridge
+            if (isPrintBridgeEnabled && printBridgeIp) {
+                try {
+                    const controller = new AbortController();
+                    const timeoutId = setTimeout(() => controller.abort(), 3000);
+                    const targetIp = (printBridgeIp === 'localhost' || printBridgeIp === '127.0.0.1')
+                        ? 'localhost'
+                        : printBridgeIp;
+                    const res = await fetch(`http://${targetIp}:3001/api/system/info`, { signal: controller.signal });
+                    clearTimeout(timeoutId);
+                    if (res.ok) {
+                        serverReachable = true;
+                        setPrintBridgeOnline(true);
+                    } else {
+                        setPrintBridgeOnline(false);
+                    }
+                } catch (_) {
+                    setPrintBridgeOnline(false);
+                }
+            } else {
+                setPrintBridgeOnline(false);
+            }
+
+            // D. Set overall Server Online status
+            setServerOnline(serverReachable);
         };
 
-        checkServer();
-        const interval = setInterval(checkServer, 8000); // Check every 8s
+        checkHealth();
+        const interval = setInterval(checkHealth, 8000); // Check every 8s
         return () => clearInterval(interval);
-    }, [localServerIp, mongoIp, isLocalServerEnabled, isMongoLocalEnabled, setServerOnline, setMongoOnline]);
-    
-    // 2.1 MongoDB Status is already handled in the main checkServer pulse above.
-    // It updates setMongoOnline based on the server response.
-    useEffect(() => {
-        if (!isServerOnline) {
-            setMongoOnline(false);
-        }
-    }, [isServerOnline, setMongoOnline]);
+    }, [
+        localServerIp,
+        mongoIp,
+        printBridgeIp,
+        isLocalServerEnabled,
+        isMongoLocalEnabled,
+        isPrintBridgeEnabled,
+        setServerOnline,
+        setMongoOnline,
+        setPrintBridgeOnline
+    ]);
 
     // 3. 🔄 Auto-Sync Logic (Firebase -> Local PouchDB)
     useEffect(() => {
@@ -210,7 +265,7 @@ export default function LocalServerWatcher() {
         if (deviceRole !== 'server') return;
 
         // Stop if auto-sync is OFF or server is unavailable
-        if (!autoSync || !isSynced || status === 'offline' || status === 'checking') return;
+        if (!features?.cloudBackup || !autoSync || !isSynced || status === 'offline' || status === 'checking') return;
 
         const currentHash = `${products.length}-${categories.length}-${deals.length}-${tables.length}`;
         if (currentHash === '0-0-0-0' || lastSyncHash.current === currentHash) return;
@@ -243,21 +298,93 @@ export default function LocalServerWatcher() {
 
         syncToLocal();
 
-    }, [products, categories, deals, tables, isSynced, status, LOCAL_API, autoSync]);
+    }, [products, categories, deals, tables, isSynced, status, LOCAL_API, autoSync, features]);
     
     // 🔄 EFFECT: Monitor Sync Queue and push Local Orders to Firestore
+    // SSE EventSource connection to listen for real-time local DB updates
     useEffect(() => {
+        const { isMongoLocalEnabled, isLocalServerEnabled, isPrintBridgeEnabled } = useLocalServerStore.getState();
+        const hasLocalServer = isMongoLocalEnabled || isLocalServerEnabled || isPrintBridgeEnabled;
+        console.warn('[SSE-GUARD] cloudBackup:', features?.cloudBackup, '| hasLocalServer:', hasLocalServer, '| status:', status, '| autoSync:', autoSync);
+        if (!features?.cloudBackup || !hasLocalServer || status === 'offline' || !autoSync) {
+            console.warn('[SSE-GUARD] ❌ BLOCKED — one of the conditions failed');
+            return;
+        }
+        console.warn('[SSE-GUARD] ✅ PASSED — connecting SSE');
+
+        let eventSource: EventSource | null = null;
+        let reconnectTimeout: any = null;
+
+        const connectSSE = () => {
+            if (eventSource) {
+                eventSource.close();
+            }
+
+            console.log(`[SSE] Connecting to ${LOCAL_API}/sync/events...`);
+            eventSource = new EventSource(`${LOCAL_API}/sync/events`);
+
+            eventSource.addEventListener('message', (event) => {
+                try {
+                    const data = JSON.parse(event.data);
+                    if (data.type === 'sync-needed') {
+                        console.log('[SSE] Database updated, dispatching sync-needed event');
+                        window.dispatchEvent(new CustomEvent('mongo-sync-needed'));
+                    }
+                } catch (e) {
+                    // Ignore parse errors
+                }
+            });
+
+            eventSource.onerror = (err) => {
+                console.warn('[SSE] EventSource error, reconnecting in 5s...', err);
+                eventSource?.close();
+                eventSource = null;
+                
+                if (reconnectTimeout) clearTimeout(reconnectTimeout);
+                reconnectTimeout = setTimeout(connectSSE, 5000);
+            };
+        };
+
+        connectSSE();
+
+        return () => {
+            if (eventSource) {
+                eventSource.close();
+            }
+            if (reconnectTimeout) {
+                clearTimeout(reconnectTimeout);
+            }
+        };
+    }, [deviceRole, status, LOCAL_API, autoSync, features]);
+
+    // 🔄 EFFECT: Monitor Sync Queue and push Local Orders to Firestore
+    useEffect(() => {
+        let isSyncing = false;
+
         const processSyncQueue = async () => {
-            const { deviceRole } = useLocalServerStore.getState();
-            if (deviceRole !== 'server' || status === 'offline' || !navigator.onLine || !autoSync) return;
+            const { isMongoLocalEnabled, isLocalServerEnabled, isPrintBridgeEnabled } = useLocalServerStore.getState();
+            const hasLocalServer = isMongoLocalEnabled || isLocalServerEnabled || isPrintBridgeEnabled;
+            console.warn('[SYNC-QUEUE-GUARD] cloudBackup:', features?.cloudBackup, '| hasLocalServer:', hasLocalServer, '| status:', status, '| online:', navigator.onLine, '| autoSync:', autoSync);
+            if (!features?.cloudBackup || !hasLocalServer || status === 'offline' || !navigator.onLine || !autoSync) {
+                console.warn('[SYNC-QUEUE-GUARD] ❌ BLOCKED');
+                return;
+            }
+            if (isSyncing) return;
+            isSyncing = true;
 
             try {
                 // Fetch more items in a batch (up to 500 for maximum throughput)
                 const res = await fetch(`${LOCAL_API}/sync/queue?limit=500`);
-                if (!res.ok) return;
+                if (!res.ok) {
+                    isSyncing = false;
+                    return;
+                }
                 
                 const data = await res.json();
-                if (!data.success || !data.queue?.length) return;
+                if (!data.success || !data.queue?.length) {
+                    isSyncing = false;
+                    return;
+                }
 
 
                 
@@ -269,10 +396,17 @@ export default function LocalServerWatcher() {
                     try {
                         const entityType = item.entityType || 'orders';
                         
-                        // Determine Target Collection
-                        let collectionName = 'orders';
-                        if (entityType === 'inventory') collectionName = 'inventory';
-                        if (entityType === 'inventory_history') collectionName = 'inventory_history';
+                        // A. Special Case: Deletion sync
+                        if (entityType === 'deletions') {
+                            const deleteRef = doc(db, item.data.collectionName, item.data.itemId);
+                            batch.delete(deleteRef);
+                            syncIds.push(item._id);
+                            continue;
+                        }
+
+                        // B. Determine Target Firestore Collection
+                        let collectionName = entityType;
+                        if (entityType === 'counter') collectionName = 'branch_counters';
 
                         const targetRef = doc(db, collectionName, item.entityId);
                         const { _id, _rev, ...firestoreData } = item.data;
@@ -289,14 +423,14 @@ export default function LocalServerWatcher() {
                         };
 
                         // 🔥 CONVERT ALL DATE FIELDS TO FIRESTORE TIMESTAMPS
-                        const dateFields = ['createdAt', 'sessionStartDate', 'updatedAt', 'lastSyncAt', 'lastResetAt', 'timestamp', 'date'];
+                        const dateFields = ['createdAt', 'sessionStartDate', 'updatedAt', 'lastSyncAt', 'lastResetAt', 'timestamp', 'date', 'settledAt'];
                         dateFields.forEach(field => {
                             if (firestoreData[field]) {
                                 firestoreData[field] = convertToTimestamp(firestoreData[field]);
                             }
                         });
 
-                        // Special case: businessDate is usually just a YYYY-MM-DD string, but if it's a full ISO, convert it
+                        // Special case: businessDate is usually just a YYYY-MM-DD string, but if it's a full ISO date, convert it
                         if (firestoreData.businessDate && typeof firestoreData.businessDate === 'string' && firestoreData.businessDate.includes('T')) {
                             firestoreData.businessDate = convertToTimestamp(firestoreData.businessDate);
                         }
@@ -346,14 +480,15 @@ export default function LocalServerWatcher() {
                     body: JSON.stringify({ syncIds })
                 });
 
+                isSyncing = false;
 
-                
                 // 5. If we synced a full batch, call ourselves again immediately to clear the queue faster
                 if (syncIds.length === 500) {
                     processSyncQueue();
                 }
 
              } catch (_err) { 
+                isSyncing = false;
                 useNotificationStore.getState().addNotification({
                     id: 'batch-sync-err',
                     title: 'Cloud Uplink Error',
@@ -364,16 +499,27 @@ export default function LocalServerWatcher() {
             }
         };
 
-        const interval = setInterval(processSyncQueue, 3000); // Pulse every 3s
+        const handleSyncNeeded = () => {
+            console.log('[Watcher] Triggering manual sync queue process from SSE event');
+            processSyncQueue();
+        };
+
+        window.addEventListener('mongo-sync-needed', handleSyncNeeded);
+
+        const interval = setInterval(processSyncQueue, 3000); // Pulse every 3s as fallback
         processSyncQueue(); 
-        return () => clearInterval(interval);
-    }, [status, LOCAL_API, autoSync, activeBranchId]);
+        
+        return () => {
+            clearInterval(interval);
+            window.removeEventListener('mongo-sync-needed', handleSyncNeeded);
+        };
+    }, [status, LOCAL_API, autoSync, activeBranchId, features]);
 
     // 5. ☁️ Cloud -> Local Sync (Incoming Cloud Orders)
     // ONLY the server (Boss PC) pulls from Firestore and pushes to Local PouchDB.
     // It strictly pulls only orders matching the activeBranchId.
     useEffect(() => {
-        if (deviceRole !== 'server' || !activeBranchId || activeBranchId === 'all' || status === 'offline' || !autoSync) return;
+        if (!features?.cloudBackup || deviceRole !== 'server' || !activeBranchId || activeBranchId === 'all' || status === 'offline' || !autoSync) return;
 
         // Pull orders from the last 2 days to catch up with any gaps
         const twoDaysAgo = new Date();
@@ -418,7 +564,7 @@ export default function LocalServerWatcher() {
         });
 
         return () => unsub();
-    }, [deviceRole, status, LOCAL_API, autoSync, activeBranchId]);
+    }, [deviceRole, status, LOCAL_API, autoSync, activeBranchId, features]);
 
     // 5c. 🖥️ Browser -> Cloud/Local Sync (Fallback Recovery)
     // Periodically checks for orders stuck in Browser Storage and pushes them to Firestore/Local Server
@@ -490,7 +636,7 @@ export default function LocalServerWatcher() {
     // 6. 🕒 Cloud -> Local Counter Sync
     useEffect(() => {
         // We check role inside the listener to be reactive to store changes
-        if (!activeBranchId || activeBranchId === 'all' || status === 'offline' || !autoSync) return;
+        if (!features?.cloudBackup || !activeBranchId || activeBranchId === 'all' || status === 'offline' || !autoSync) return;
 
         const counterRef = doc(db, 'branch_counters', activeBranchId);
         // FORCE Firestore to check metadata changes to bypass stale local cache

@@ -25,6 +25,7 @@ export interface Features {
     localServer: boolean;
     advancedSecurity: boolean;
     receiptQrPayment: boolean;
+    cloudBackup: boolean;
 }
 
 interface ConfigContextType {
@@ -105,13 +106,16 @@ const DEFAULT_FEATURES: Features = {
     localServer: true,
     advancedSecurity: false,
     receiptQrPayment: false,
+    cloudBackup: false,
 };
 
 import { useAuth } from './AuthContext';
+import { usePlan } from './PlanContext';
 import { useLocalServerStore } from '../store/useLocalServerStore';
 
 export function ConfigProvider({ children }: { children: React.ReactNode }) {
     const { activeBranchId, businessId } = useAuth();
+    const { plan } = usePlan();
     const { isMongoLocalEnabled, mongoIp } = useLocalServerStore();
     const [baseFeatures, setBaseFeatures] = useState<Features>(DEFAULT_FEATURES);
     const [branchFeatures, setBranchFeatures] = useState<Partial<Features>>({});
@@ -375,8 +379,20 @@ export function ConfigProvider({ children }: { children: React.ReactNode }) {
                     ? configs.find((c: any) => c.businessId === businessId) || configs[0]
                     : configs[0];
                 if (clientConfig) {
-                    if (clientConfig.features) setBaseFeatures({ ...DEFAULT_FEATURES, ...clientConfig.features });
-                    if (clientConfig.branding) setBranding(prev => ({ ...prev, ...clientConfig.branding }));
+                    if (clientConfig.features) {
+                        const newFeatures = { ...DEFAULT_FEATURES, ...clientConfig.features };
+                        setBaseFeatures(prev => {
+                            if (JSON.stringify(prev) === JSON.stringify(newFeatures)) return prev;
+                            return newFeatures;
+                        });
+                    }
+                    if (clientConfig.branding) {
+                        setBranding(prev => {
+                            const merged = { ...prev, ...clientConfig.branding };
+                            if (JSON.stringify(prev) === JSON.stringify(merged)) return prev;
+                            return merged;
+                        });
+                    }
                 }
 
                 // 2. Process Restaurant Settings and Merge Branch Overrides
@@ -392,15 +408,29 @@ export function ConfigProvider({ children }: { children: React.ReactNode }) {
                         : null;
 
                     if (branchData) {
-                        setSettings({
+                        const newSettings = {
                             ...globalSettings,
                             ...branchData,
                             businessDate: branchData.businessDate || globalSettings.businessDate
+                        };
+                        setSettings(prev => {
+                            if (JSON.stringify(prev) === JSON.stringify(newSettings)) return prev;
+                            return newSettings;
                         });
-                        setBranchFeatures(branchData.features || {});
+                        const newBranchFeatures = branchData.features || {};
+                        setBranchFeatures(prev => {
+                            if (JSON.stringify(prev) === JSON.stringify(newBranchFeatures)) return prev;
+                            return newBranchFeatures;
+                        });
                     } else {
-                        setSettings(globalSettings);
-                        setBranchFeatures({});
+                        setSettings(prev => {
+                            if (JSON.stringify(prev) === JSON.stringify(globalSettings)) return prev;
+                            return globalSettings;
+                        });
+                        setBranchFeatures(prev => {
+                            if (Object.keys(prev).length === 0) return prev;
+                            return {};
+                        });
                     }
                 }
 
@@ -410,7 +440,10 @@ export function ConfigProvider({ children }: { children: React.ReactNode }) {
                     ? allReceiptSettings.find((r: any) => r.businessId === businessId) || allReceiptSettings[0]
                     : allReceiptSettings[0];
                 if (localReceipt) {
-                    setReceiptSettings(localReceipt);
+                    setReceiptSettings(prev => {
+                        if (JSON.stringify(prev) === JSON.stringify(localReceipt)) return prev;
+                        return localReceipt;
+                    });
                 }
 
                 // 4. Process Security Config
@@ -419,7 +452,10 @@ export function ConfigProvider({ children }: { children: React.ReactNode }) {
                     ? allSecurityConfigs.find((s: any) => s.businessId === businessId) || allSecurityConfigs[0]
                     : allSecurityConfigs[0];
                 if (localSecurity) {
-                    setSecurityConfig(localSecurity);
+                    setSecurityConfig(prev => {
+                        if (JSON.stringify(prev) === JSON.stringify(localSecurity)) return prev;
+                        return localSecurity;
+                    });
                 }
 
                 setLoading(false);
@@ -458,13 +494,18 @@ export function ConfigProvider({ children }: { children: React.ReactNode }) {
         return () => unsubBranch();
     }, [activeBranchId, isMongoLocalEnabled]);
 
-    // Merge base features and branch overrides
+    // Merge base features, plan features, and branch overrides
     useEffect(() => {
-        setFeatures({
+        const mergedFeatures = {
             ...baseFeatures,
+            ...plan?.features,
             ...branchFeatures
+        };
+        setFeatures(prev => {
+            if (JSON.stringify(prev) === JSON.stringify(mergedFeatures)) return prev;
+            return mergedFeatures;
         });
-    }, [baseFeatures, branchFeatures]);
+    }, [baseFeatures, plan?.features, branchFeatures]);
 
     return (
         <ConfigContext.Provider value={{ features, branding, settings, receiptSettings, securityConfig, loading }}>

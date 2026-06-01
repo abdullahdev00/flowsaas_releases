@@ -13,7 +13,8 @@ import {
     Server, 
     Loader2, 
     AlertCircle, 
-    Info
+    Info,
+    Database
 } from "lucide-react";
 
 interface AppMetadata {
@@ -26,6 +27,7 @@ export default function DownloadsPage() {
     // File Metadata State
     const [apkMetadata, setApkMetadata] = useState<AppMetadata>({ size: "Loading...", updatedAt: "Loading...", exists: false });
     const [exeMetadata, setExeMetadata] = useState<AppMetadata>({ size: "Loading...", updatedAt: "Loading...", exists: false });
+    const [mongoMetadata, setMongoMetadata] = useState<AppMetadata>({ size: "Loading...", updatedAt: "Loading...", exists: false });
     const [metadataLoading, setMetadataLoading] = useState(true);
 
     // Download States
@@ -36,6 +38,7 @@ export default function DownloadsPage() {
         try {
             const apkRef = ref(storage, "downloads/flowSaas.apk");
             const exeRef = ref(storage, "downloads/tecdineserver.exe");
+            const mongoRef = ref(storage, "downloads/mongodb.msi");
 
             // Fetch APK Meta
             try {
@@ -60,6 +63,22 @@ export default function DownloadsPage() {
             } catch (err) {
                 setExeMetadata({ size: "Not available", updatedAt: "Never uploaded", exists: false });
             }
+
+            // Fetch MongoDB Meta
+            try {
+                const meta = await getMetadata(mongoRef);
+                setMongoMetadata({
+                    size: (meta.size / (1024 * 1024)).toFixed(2) + " MB",
+                    updatedAt: new Date(meta.updated).toLocaleDateString() + " " + new Date(meta.updated).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+                    exists: true
+                });
+            } catch (err) {
+                setMongoMetadata({
+                    size: "72.4 MB",
+                    updatedAt: "Official Mirror (v4.4.29)",
+                    exists: false
+                });
+            }
         } catch (e) {
             console.error("Error fetching storage metadata:", e);
         } finally {
@@ -71,9 +90,13 @@ export default function DownloadsPage() {
         fetchFileMetadata();
     }, []);
 
-    const handleDownload = async (type: "apk" | "exe", path: string) => {
+    const handleDownload = async (type: "apk" | "exe" | "mongo", path: string) => {
         setDownloadingFile(type);
         try {
+            if (type === "mongo" && !mongoMetadata.exists) {
+                window.open("https://fastdl.mongodb.org/windows/mongodb-windows-x86_64-4.4.29-signed.msi", "_blank");
+                return;
+            }
             const fileRef = ref(storage, path);
             const url = await getDownloadURL(fileRef);
             window.open(url, "_blank");
@@ -110,7 +133,7 @@ export default function DownloadsPage() {
                 </p>
 
                 {/* Main Downloads Grid */}
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-8 w-full max-w-5xl mb-16">
+                <div className="grid grid-cols-1 lg:grid-cols-3 gap-8 w-full max-w-6xl mb-16">
                     
                     {/* flowSaas Mobile App */}
                     <div className="relative rounded-[2rem] bg-[var(--surface)] border border-[var(--border)] p-8 md:p-10 flex flex-col justify-between transition-all duration-300 hover:border-brand-accent/20 group shadow-sm hover:shadow-lg">
@@ -240,10 +263,69 @@ export default function DownloadsPage() {
                         </Button>
                     </div>
 
+                    {/* MongoDB Community Server */}
+                    <div className="relative rounded-[2rem] bg-[var(--surface)] border border-[var(--border)] p-8 md:p-10 flex flex-col justify-between transition-all duration-300 hover:border-emerald-500/20 group shadow-sm hover:shadow-lg">
+                        <div className="absolute -top-4 -right-4 w-24 h-24 bg-emerald-500/[0.03] blur-xl rounded-full group-hover:bg-emerald-500/[0.07] transition-all" />
+
+                        <div>
+                            <div className="w-14 h-14 bg-emerald-500/[0.06] rounded-2xl flex items-center justify-center mb-8 border border-emerald-500/10 transition-transform group-hover:scale-110 duration-300">
+                                <Database className="text-emerald-600 w-7 h-7" />
+                            </div>
+
+                            <h2 className="text-2xl font-black uppercase tracking-tight mb-4 flex items-center gap-3">
+                                MongoDB Community Server
+                                <span className="text-[10px] bg-emerald-500/10 text-emerald-600 px-2 py-0.5 rounded font-black uppercase">Win 10 v4.4</span>
+                            </h2>
+
+                            <p className="text-[var(--color-brand-text-muted)] font-medium text-sm leading-relaxed mb-8">
+                                Production-grade document database required for local-first sync systems. Runs as a background service on the main Server/Boss computer to manage branch transactions.
+                            </p>
+
+                            {/* Details List */}
+                            <div className="space-y-3 border-t border-[var(--border)] pt-6 mb-8 text-xs font-semibold">
+                                <div className="flex justify-between">
+                                    <span className="text-black/40">FILE TYPE:</span>
+                                    <span className="text-[var(--foreground)] font-bold">MSI (Windows Installer)</span>
+                                </div>
+                                <div className="flex justify-between">
+                                    <span className="text-black/40">FILE SIZE:</span>
+                                    <span className="text-[var(--foreground)] font-bold">
+                                        {metadataLoading ? <Loader2 className="w-3.5 h-3.5 animate-spin inline" /> : mongoMetadata.size}
+                                    </span>
+                                </div>
+                                <div className="flex justify-between">
+                                    <span className="text-black/40">LAST UPDATED:</span>
+                                    <span className="text-[var(--foreground)] font-bold">
+                                        {mongoMetadata.updatedAt}
+                                    </span>
+                                </div>
+                            </div>
+                        </div>
+
+                        <Button
+                            variant="secondary"
+                            onClick={() => handleDownload("mongo", "downloads/mongodb.msi")}
+                            disabled={downloadingFile !== null}
+                            className="w-full h-14 rounded-2xl font-black uppercase tracking-wider text-[11px] flex items-center justify-center gap-2 group/btn border-emerald-500/20 hover:bg-emerald-500/5 hover:text-emerald-700"
+                        >
+                            {downloadingFile === "mongo" ? (
+                                <>
+                                    <Loader2 className="w-4 h-4 animate-spin text-emerald-600" />
+                                    Fetching URL...
+                                </>
+                            ) : (
+                                <>
+                                    <Download className="w-4 h-4 group-hover:-translate-y-0.5 group-hover:translate-x-0.5 transition-transform text-emerald-600" />
+                                    Download MongoDB 4.4
+                                </>
+                            )}
+                        </Button>
+                    </div>
+
                 </div>
 
                 {/* Installation Guidelines */}
-                <div className="w-full max-w-5xl rounded-3xl bg-[var(--surface)] border border-[var(--border)] p-6 md:p-8 flex flex-col md:flex-row gap-6 items-start md:items-center justify-between">
+                <div className="w-full max-w-6xl rounded-3xl bg-[var(--surface)] border border-[var(--border)] p-6 md:p-8 flex flex-col md:flex-row gap-6 items-start md:items-center justify-between">
                     <div className="flex items-start gap-4">
                         <div className="p-3 bg-brand-accent/5 rounded-2xl mt-1 md:mt-0">
                             <Info className="text-brand-accent w-5 h-5" />

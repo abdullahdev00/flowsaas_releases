@@ -165,7 +165,7 @@ const OrderCardMobile = memo(({ order, onStatusChange, onViewDetails }: OrderCar
                                 </div>
                             )}
                             {(order._source === 'local' || order._source === 'both' || order._source === 'mongo_local' || order._source === 'local_server') && (() => {
-                                const isSynced = order.sync === true || order.synced === true || order._source === 'both';
+                                const isSynced = order.sync === true || order.synced === true || order.isSynced === true || order._source === 'both';
                                 return (
                                     <div 
                                         title={isSynced ? "Local Server (Synced)" : "Local Server (Unsynced)"} 

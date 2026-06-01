@@ -15,6 +15,10 @@ export interface PlanDetails {
     billingCycle?: string;
     maxBranches?: number;
     allowedPermissions?: string[];
+    features?: {
+        cloudBackup?: boolean;
+        [key: string]: any;
+    };
     updatedAt?: Date | Timestamp | any;
     updatedBy?: string;
     devNumber?: string;

@@ -6,6 +6,8 @@ import { collection, getDocs, query, where, orderBy, limit,doc } from 'firebase/
 import { db } from '../../firebase';
 import { useNotificationStore } from '../../store/useNotificationStore';
 import { useLocalServerStore } from '../../store/useLocalServerStore';
+import { useConfig } from '../../context/ConfigContext';
+import LocalServerSyncModal from './LocalServerSyncModal';
 
 // Global utility: Kill ALL active camera tracks in the browser
 function killAllCameraTracks() {
@@ -83,6 +85,8 @@ export default function LocalServerConfigModal({
         setPrintBridgeIp,
         setPrintBridgeOnline
     } = useLocalServerStore();
+    const { features } = useConfig();
+    const [showSyncViewer, setShowSyncViewer] = useState(false);
     const [isSyncingIp, setIsSyncingIp] = useState(false);
     const [isPerformingFullSync, setIsPerformingFullSync] = useState(false);
     const [syncProgress, setSyncProgress] = useState({ current: 0, total: 0, stage: '' });
@@ -988,30 +992,58 @@ export default function LocalServerConfigModal({
                                 <span className="text-[9px] font-black text-text-muted uppercase tracking-widest">Protocol Operations</span>
                             </div>
 
-                            <div className="grid grid-cols-1 gap-2">
-                                <button
-                                    disabled={isPerformingFullSync}
-                                    onClick={() => setShowSyncSelector(true)}
-                                    className={`w-full flex items-center justify-between p-3 rounded-2xl transition-all group border ${isPerformingFullSync
-                                            ? 'bg-primary/10 border-primary/20 cursor-wait'
-                                            : 'bg-surface-lighter border-border-subtle hover:border-primary/50'
-                                        }`}
-                                >
-                                    <div className="flex items-center gap-3">
-                                        <div className={`size-8 rounded-xl flex items-center justify-center transition-all ${isPerformingFullSync ? 'bg-primary text-black animate-spin' : 'bg-primary/10 text-primary'
-                                            }`}>
-                                            {isPerformingFullSync ? <RefreshCcw size={16} /> : <CloudDownload size={16} />}
+                            {features?.cloudBackup ? (
+                                <div className="grid grid-cols-1 gap-2">
+                                    <button
+                                        disabled={isPerformingFullSync}
+                                        onClick={() => setShowSyncSelector(true)}
+                                        className={`w-full flex items-center justify-between p-3 rounded-2xl transition-all group border ${isPerformingFullSync
+                                                ? 'bg-primary/10 border-primary/20 cursor-wait'
+                                                : 'bg-surface-lighter border-border-subtle hover:border-primary/50'
+                                            }`}
+                                    >
+                                        <div className="flex items-center gap-3">
+                                            <div className={`size-8 rounded-xl flex items-center justify-center transition-all ${isPerformingFullSync ? 'bg-primary text-black animate-spin' : 'bg-primary/10 text-primary'
+                                                }`}>
+                                                {isPerformingFullSync ? <RefreshCcw size={16} /> : <CloudDownload size={16} />}
+                                            </div>
+                                            <div className="text-left">
+                                                <h4 className="text-xs font-black uppercase tracking-tight text-text-main">Push Cloud to Local</h4>
+                                                <p className="text-[9px] font-medium text-text-muted">
+                                                    {isPerformingFullSync ? `Step ${syncProgress.current + 1} of ${syncProgress.total}...` : 'Select collections to sync'}
+                                                </p>
+                                            </div>
                                         </div>
-                                        <div className="text-left">
-                                            <h4 className="text-xs font-black uppercase tracking-tight text-text-main">Push Cloud to Local</h4>
-                                            <p className="text-[9px] font-medium text-text-muted">
-                                                {isPerformingFullSync ? `Step ${syncProgress.current + 1} of ${syncProgress.total}...` : 'Select collections to sync'}
-                                            </p>
-                                        </div>
-                                    </div>
-                                    <DatabaseBackup size={12} className="text-primary opacity-50" />
-                                </button>
-                            </div>
+                                        <DatabaseBackup size={12} className="text-primary opacity-50" />
+                                    </button>
+
+                                    {features?.localServer && (
+                                        <button
+                                            type="button"
+                                            onClick={() => setShowSyncViewer(true)}
+                                            className="w-full flex items-center justify-between p-3 rounded-2xl transition-all group border bg-surface-lighter border-border-subtle hover:border-primary/50 cursor-pointer"
+                                        >
+                                            <div className="flex items-center gap-3">
+                                                <div className="size-8 rounded-xl flex items-center justify-center bg-primary/10 text-primary group-hover:bg-primary group-hover:text-black transition-all">
+                                                    <Database size={16} />
+                                                </div>
+                                                <div className="text-left">
+                                                    <h4 className="text-xs font-black uppercase tracking-tight text-text-main">Database Sync Viewer</h4>
+                                                    <p className="text-[9px] font-medium text-text-muted">
+                                                        Check total, synced & unsynced counts per collection
+                                                    </p>
+                                                </div>
+                                            </div>
+                                            <ArrowLeftRight size={12} className="text-primary opacity-50 group-hover:opacity-100 transition-all" />
+                                        </button>
+                                    )}
+                                </div>
+                            ) : (
+                                <div className="p-4 rounded-2xl bg-amber-500/5 border border-amber-500/10 text-amber-500 text-[10px] font-black uppercase tracking-widest flex items-center gap-3 leading-normal">
+                                    <Lock size={14} className="shrink-0 animate-pulse" />
+                                    <span>Cloud Backup Protocol is disabled for this tenant. Contact administration to activate cloud mirroring.</span>
+                                </div>
+                            )}
                         </div>
                     )}
 
@@ -1273,6 +1305,13 @@ export default function LocalServerConfigModal({
                     </div>
                 </div>
             )}
+
+            {/* Sync Viewer Sub-Modal */}
+            <LocalServerSyncModal
+                isOpen={showSyncViewer}
+                onClose={() => setShowSyncViewer(false)}
+                activeBranchId={activeBranchId}
+            />
         </div>
     );
 }
