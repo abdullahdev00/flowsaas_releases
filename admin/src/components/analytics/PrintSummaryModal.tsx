@@ -175,7 +175,7 @@ const PrintSummaryModal: FC<PrintSummaryModalProps> = ({
                         className="flex-[2] px-4 py-3 rounded-2xl bg-primary text-black font-black uppercase text-[10px] tracking-widest hover:scale-[1.02] active:scale-[0.98] transition-all shadow-xl shadow-primary/20 flex items-center justify-center gap-2 cursor-pointer"
                     >
                         <Printer className="size-4" />
-                        Print Document
+                        Print
                     </button>
                 </div>
 

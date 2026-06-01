@@ -1368,7 +1368,7 @@ export default function Analytics() {
                             title="Print Daily Sales Summary (Z-Report)"
                         >
                             <Printer size={16} />
-                            Print Summary
+                            Print
                         </button>
 
                         <div className="relative w-full sm:w-56">
