@@ -265,7 +265,11 @@ export default function OrderReceipts({ order, settings, receiptSettings, printT
 
                             {/* 3. Order Metadata (Fully Black) */}
                             {s.showOrderInfo && (
-                                <div className="space-y-1 mt-0 mb-3 border-y border-black py-2">
+                                <div className={`space-y-1 mt-0 mb-3 py-2 border-black ${
+                                    s.showRestaurantInfo && !s.showOrderNumber 
+                                        ? 'border-b' 
+                                        : 'border-y'
+                                }`}>
                                     <div className="flex justify-between">
                                         <span style={getTypoStyle('modern', 'orderInfo')}>Date & Time:</span>
                                         <span style={getTypoStyle('modern', 'orderInfo')}>{formattedDate}</span>

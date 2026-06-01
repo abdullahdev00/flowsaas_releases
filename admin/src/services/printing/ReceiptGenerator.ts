@@ -195,7 +195,9 @@ export class ReceiptGenerator {
           (order.deliveryMethod === 'dine_in' && order.tableNumber ? ` (Table: ${order.tableNumber})` : '');
 
       if (s.design === 'modern') {
-        res += this.drawLine(options.width, '-');
+        if (s.showOrderNumber || !s.showRestaurantInfo) {
+          res += this.drawLine(options.width, '-');
+        }
         res += this.formatTwoCols('Date & Time:', formattedOrderDate, chars);
         res += this.formatTwoCols('Payment:', paymentMethod, chars);
         if (order.paymentMethod === 'split' && order.paymentSplits) {

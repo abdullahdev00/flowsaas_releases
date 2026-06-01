@@ -185,6 +185,7 @@ export const generateThermalReceiptData = async (
                             {addressLine && <Text align="center" size={{ width: 1, height: 1 }}>{addressLine}</Text>}
                             {displayPhone && <Text align="center" size={{ width: 1, height: 1 }}>{displayPhone}</Text>}
                             <Br />
+                            <Line />
                         </>
                     )}
 
@@ -203,7 +204,7 @@ export const generateThermalReceiptData = async (
                     {/* 3. Order Metadata */}
                     {showOrderInfo && (
                         <>
-                            <Line />
+                            {(showOrderNumber || !showRestaurantInfo) && <Line />}
                             <Row left="DATE/TIME:" right={`${new Date().toLocaleDateString()} ${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`} />
                             <Row left="PAYMENT:" right={order.paymentMethod === 'split' ? 'SPLIT (MIXED)' : (order.paymentMethod || 'Cash').toUpperCase()} />
                             {order.paymentMethod === 'split' && order.paymentSplits && (
@@ -366,13 +367,14 @@ export const generateThermalReceiptData = async (
                                 </>
                             )}
                             {showOrderNumber && (
-                                <>
-                                    <Text align="center" size={{ width: 2, height: 2 }} bold>
-                                        #{order.orderNumber ? order.orderNumber.toString().padStart(3, '0') : order.id.slice(-6).toUpperCase()}
-                                    </Text>
-                                    <Br />
-                                </>
-                            )}
+                                 <>
+                                     <Text align="center" size={{ width: 2, height: 2 }} bold>
+                                         #{order.orderNumber ? order.orderNumber.toString().padStart(3, '0') : order.id.slice(-6).toUpperCase()}
+                                     </Text>
+                                     <Br />
+                                     <Line />
+                                 </>
+                             )}
                         </>
                     )}
 
