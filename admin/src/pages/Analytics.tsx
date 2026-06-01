@@ -9,16 +9,76 @@ import {
     LineChart as LucideLineChart, Activity, TrendingUp,
     TrendingDown, Package, ArrowRight, ChevronUp, Package2, BarChart3,
     BookOpen, CreditCard, DollarSign, Tag, Ticket, HelpCircle, Boxes,
-    PieChart
+    PieChart, Printer
 } from 'lucide-react';
 import RevenueLineChart from '../components/analytics/RevenueLineChart';
 import { useConfig } from '../context/ConfigContext';
 import { useLocalServerStore } from '../store/useLocalServerStore';
+import { useThermalPrint } from '../hooks/useThermalPrint';
+import SalesSummaryReceipt from '../components/analytics/SalesSummaryReceipt';
+import PrintSummaryModal, { type PrintConfig } from '../components/analytics/PrintSummaryModal';
+
 
 
 export default function Analytics() {
+    const { printSalesSummary, isPrintingSummary, lastSummary } = useThermalPrint();
     const [orders, setOrders] = useState<any[]>([]);
-    const [snapshots, setSnapshots] = useState<any[]>([]); 
+    const [snapshots, setSnapshots] = useState<any[]>([]);
+    const [isPrintModalOpen, setIsPrintModalOpen] = useState(false);
+    const [printConfig, setPrintConfig] = useState<PrintConfig>(() => {
+        try {
+            const saved = localStorage.getItem('sales_summary_print_config');
+            return saved ? JSON.parse(saved) : {
+                showBranding: true,
+                showFinancialStats: true,
+                showPaymentsBreakdown: true,
+                showOrderTypeBreakdown: true,
+                showCategoryRevenue: true,
+                showTopItems: true,
+            };
+        } catch {
+            return {
+                showBranding: true,
+                showFinancialStats: true,
+                showPaymentsBreakdown: true,
+                showOrderTypeBreakdown: true,
+                showCategoryRevenue: true,
+                showTopItems: true,
+            };
+        }
+    });
+
+    useEffect(() => {
+        try {
+            localStorage.setItem('sales_summary_print_config', JSON.stringify(printConfig));
+        } catch (e) {
+            console.error('Failed to save print config to localStorage', e);
+        }
+    }, [printConfig]);
+
+    const handlePrint = (config: PrintConfig) => {
+        setPrintConfig(config);
+        setIsPrintModalOpen(false);
+        const allItems = [...itemsSummary.regular, ...itemsSummary.bundles].sort((a, b) => b.sold - a.sold);
+        const summaryPayload = {
+            businessDate: branchBusinessDate || settings?.businessDate || new Date().toISOString().split('T')[0],
+            timeRange: selectedTimeRange,
+            revenue: stats.revenue,
+            profit: stats.profit,
+            discounts: stats.discounts,
+            orders: stats.orders,
+            avgValue: stats.avgValue,
+            paid: chartTotals.paid.toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 0 }),
+            unpaid: chartTotals.unpaid.toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 0 }),
+            paymentBreakdown: stats.paymentBreakdown,
+            deliveryBreakdown: stats.deliveryBreakdown,
+            categoryStats: categoryStats,
+            items: allItems,
+            config
+        };
+        printSalesSummary(summaryPayload);
+    };
+ 
     const [developers, setDevelopers] = useState<Set<string>>(new Set()); // UIDs to exclude from analysis
     const [loading, setLoading] = useState(true);
     const [selectedTimeRange, setSelectedTimeRange] = useState(() => {
@@ -1302,6 +1362,15 @@ export default function Analytics() {
                         </div>
                     )}
                     <div className="flex items-center gap-2">
+                        <button
+                            onClick={() => setIsPrintModalOpen(true)}
+                            className="bg-primary hover:bg-primary-light text-black px-5 py-3 rounded-2xl text-[10px] md:text-xs font-black uppercase tracking-[0.1em] transition-all active:scale-95 flex items-center gap-2 shadow-xl cursor-pointer"
+                            title="Print Daily Sales Summary (Z-Report)"
+                        >
+                            <Printer size={16} />
+                            Print Summary
+                        </button>
+
                         <div className="relative w-full sm:w-56">
                             <Calendar className="absolute left-4 top-1/2 -translate-y-1/2 text-primary text-lg z-10" size={18} />
                             <select
@@ -1756,6 +1825,13 @@ export default function Analytics() {
                     </div>
                 </div>
             </div>
+            {isPrintingSummary && lastSummary && <SalesSummaryReceipt summary={lastSummary} settings={settings} />}
+            <PrintSummaryModal
+                isOpen={isPrintModalOpen}
+                onClose={() => setIsPrintModalOpen(false)}
+                onPrint={handlePrint}
+                initialConfig={printConfig}
+            />
         </div>
     );
 }

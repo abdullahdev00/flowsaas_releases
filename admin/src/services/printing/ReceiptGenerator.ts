@@ -704,4 +704,94 @@ export class ReceiptGenerator {
 
     return res;
   }
+
+  /**
+   * Generates raw ESC/POS sales summary receipt (Z-Report)
+   */
+  public static generateSalesSummary(summary: any, settings: any, branding: any, options: ReceiptOptions = { width: 80 }): string {
+    const chars = this.getWidthChars(options.width);
+    let res = this.CMD.RESET;
+    const config = summary.config || {
+      showBranding: true,
+      showFinancialStats: true,
+      showPaymentsBreakdown: true,
+      showOrderTypeBreakdown: true,
+      showCategoryRevenue: true,
+      showTopItems: true,
+    };
+
+    // Header
+    if (config.showBranding !== false) {
+      res += this.CMD.CENTER + this.CMD.LARGE_TEXT + this.CMD.BOLD_ON + (settings?.restaurantName || branding?.restaurantName || 'RESTAURANT').toUpperCase() + '\n';
+      res += this.CMD.NORMAL_TEXT + this.CMD.BOLD_OFF;
+      res += 'DAILY SALES SUMMARY\n';
+      res += this.drawLine(options.width, '-');
+    }
+    
+    // Metadata - Always printed for identification
+    res += this.CMD.LEFT;
+    res += this.formatTwoCols('Date/Time:', new Date().toLocaleString(), chars);
+    res += this.formatTwoCols('Business Date:', summary.businessDate || 'N/A', chars);
+    res += this.formatTwoCols('Time Range:', summary.timeRange || 'N/A', chars);
+    res += this.drawLine(options.width, '-');
+    
+    // Statistics
+    if (config.showFinancialStats !== false) {
+      res += this.CMD.BOLD_ON + 'FINANCIAL STATS\n' + this.CMD.BOLD_OFF;
+      res += this.formatTwoCols('Total Revenue:', `${summary.revenue}`, chars);
+      res += this.formatTwoCols('Settled (Paid):', `${summary.paid || '0'}`, chars);
+      res += this.formatTwoCols('Pending (Unpaid):', `${summary.unpaid || '0'}`, chars);
+      res += this.formatTwoCols('Est. Net Profit:', `${summary.profit}`, chars);
+      res += this.formatTwoCols('Total Discounts:', `${summary.discounts}`, chars);
+      res += this.formatTwoCols('Attempted Orders:', summary.orders?.toString(), chars);
+      res += this.formatTwoCols('Avg Order Value:', `${summary.avgValue}`, chars);
+      res += this.drawLine(options.width, '-');
+    }
+    
+    // Payments Breakdown
+    if (config.showPaymentsBreakdown !== false && summary.paymentBreakdown) {
+      res += this.CMD.BOLD_ON + 'PAYMENTS BREAKDOWN\n' + this.CMD.BOLD_OFF;
+      summary.paymentBreakdown.forEach((p: any) => {
+        res += this.formatTwoCols(`${p.label}:`, `${Math.round(p.amount)} (${p.percent.toFixed(1)}%)`, chars);
+      });
+      res += this.drawLine(options.width, '-');
+    }
+    
+    // Order Type Breakdown
+    if (config.showOrderTypeBreakdown !== false && summary.deliveryBreakdown) {
+      res += this.CMD.BOLD_ON + 'ORDER TYPE BREAKDOWN\n' + this.CMD.BOLD_OFF;
+      summary.deliveryBreakdown.forEach((d: any) => {
+        res += this.formatTwoCols(`${d.label}:`, `${d.count} ord. / ${Math.round(d.revenue)}`, chars);
+      });
+      res += this.drawLine(options.width, '-');
+    }
+    
+    // Category Breakdown
+    if (config.showCategoryRevenue !== false && summary.categoryStats) {
+      res += this.CMD.BOLD_ON + 'CATEGORY REVENUE\n' + this.CMD.BOLD_OFF;
+      summary.categoryStats.forEach((c: any) => {
+        res += this.formatTwoCols(`${c.label}:`, `${Math.round(c.revenue)} (${c.percent.toFixed(1)}%)`, chars);
+      });
+      res += this.drawLine(options.width, '-');
+    }
+    
+    // Top Items Breakdown
+    if (config.showTopItems !== false && summary.items && summary.items.length > 0) {
+      res += this.CMD.BOLD_ON + 'TOP ITEMS SOLD\n' + this.CMD.BOLD_OFF;
+      // Show top 10 items
+      summary.items.slice(0, 10).forEach((item: any) => {
+        const qtyName = `${item.sold}x ${item.name}`;
+        res += this.formatTwoCols(qtyName.substring(0, chars - 12), `${Math.round(item.revenue)}`, chars);
+        if (item.variantLabel) {
+          res += `  - ${item.variantLabel}\n`;
+        }
+      });
+      res += this.drawLine(options.width, '-');
+    }
+    
+    res += '\n' + this.CMD.CENTER + '--- END OF REPORT ---\n\n\n\n';
+    res += this.CMD.CUT;
+    
+    return res;
+  }
 }
