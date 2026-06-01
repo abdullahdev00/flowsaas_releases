@@ -4,7 +4,7 @@ import { useConfig } from '../context/ConfigContext';
 import { db } from '../firebase';
 import { doc, setDoc, addDoc, collection } from 'firebase/firestore';
 import { useAuth } from '../context/AuthContext';
-import { Printer, Save, RefreshCcw, Layout, Type, Italic, CaseUpper, Lock } from 'lucide-react';
+import { Printer, Save, RefreshCcw, Layout, Type, Italic, CaseUpper } from 'lucide-react';
 import OrderReceipts from '../components/orders/OrderReceipts';
 import ConfirmationModal from '../components/ui/ConfirmationModal';
 
@@ -186,7 +186,7 @@ const MOCK_ORDER = {
 };
 
 export default function ReceiptSettings() {
-    const { receiptSettings, settings: restaurantSettings, features } = useConfig();
+    const { receiptSettings, settings: restaurantSettings } = useConfig();
     const { businessId } = useAuth();
     const navigate = useNavigate();
     const [showUpgradeModal, setShowUpgradeModal] = useState(false);
@@ -420,26 +420,19 @@ export default function ReceiptSettings() {
                                     <button
                                         key={item.id}
                                         onClick={() => {
-                                            if (item.id === 'showQRCode' && !features.receiptQrPayment) {
-                                                setShowUpgradeModal(true);
-                                                return;
-                                            }
                                             toggleTypeSetting(item.id as keyof ReceiptSectionSettings);
                                         }}
                                         className={`p-2.5 rounded-xl border flex items-center justify-between gap-2 transition-all cursor-pointer ${
                                             localSettings.types[activeTab][item.id as keyof ReceiptSectionSettings] 
                                                 ? 'border-primary/50 bg-primary/5' 
                                                 : 'border-border-subtle bg-surface-light opacity-60'
-                                        } ${item.id === 'showQRCode' && !features.receiptQrPayment ? 'border-amber-500/20 bg-amber-500/5' : ''}`}
+                                        }`}
                                     >
                                         <span className="text-[9px] font-bold text-text-main uppercase flex items-center gap-1.5">
-                                            {item.id === 'showQRCode' && !features.receiptQrPayment && <Lock size={10} className="text-primary animate-pulse" />}
                                             {item.label}
                                         </span>
                                         <div className={`size-2 rounded-full ${
-                                            item.id === 'showQRCode' && !features.receiptQrPayment 
-                                                ? 'bg-amber-500/40' 
-                                                : (localSettings.types[activeTab][item.id as keyof ReceiptSectionSettings] ? 'bg-primary shadow-[0_0_8px_rgba(255,193,7,0.5)]' : 'bg-text-muted')
+                                            localSettings.types[activeTab][item.id as keyof ReceiptSectionSettings] ? 'bg-primary shadow-[0_0_8px_rgba(255,193,7,0.5)]' : 'bg-text-muted'
                                         }`} />
                                     </button>
                                 ))}
