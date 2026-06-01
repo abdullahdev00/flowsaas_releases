@@ -66,7 +66,7 @@ export default function Dispatch() {
             return () => unsyncStaff('dispatch');
         } else {
         }
-    }, [syncStaff, unsyncStaff, canAssignStaff, staffRoleAccess, activeBranchId]);
+    }, [syncStaff, unsyncStaff, canAssignStaff, JSON.stringify(staffRoleAccess || []), activeBranchId]);
 
     // GLOBAL STORE SYNC
     useEffect(() => {

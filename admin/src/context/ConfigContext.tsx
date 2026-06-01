@@ -413,7 +413,7 @@ export function ConfigProvider({ children }: { children: React.ReactNode }) {
                             ...branchData,
                             businessDate: branchData.businessDate || globalSettings.businessDate
                         };
-                        setSettings(prev => {
+                        setSettings((prev: any) => {
                             if (JSON.stringify(prev) === JSON.stringify(newSettings)) return prev;
                             return newSettings;
                         });
@@ -423,7 +423,7 @@ export function ConfigProvider({ children }: { children: React.ReactNode }) {
                             return newBranchFeatures;
                         });
                     } else {
-                        setSettings(prev => {
+                        setSettings((prev: any) => {
                             if (JSON.stringify(prev) === JSON.stringify(globalSettings)) return prev;
                             return globalSettings;
                         });
@@ -440,7 +440,7 @@ export function ConfigProvider({ children }: { children: React.ReactNode }) {
                     ? allReceiptSettings.find((r: any) => r.businessId === businessId) || allReceiptSettings[0]
                     : allReceiptSettings[0];
                 if (localReceipt) {
-                    setReceiptSettings(prev => {
+                    setReceiptSettings((prev: any) => {
                         if (JSON.stringify(prev) === JSON.stringify(localReceipt)) return prev;
                         return localReceipt;
                     });
@@ -452,7 +452,7 @@ export function ConfigProvider({ children }: { children: React.ReactNode }) {
                     ? allSecurityConfigs.find((s: any) => s.businessId === businessId) || allSecurityConfigs[0]
                     : allSecurityConfigs[0];
                 if (localSecurity) {
-                    setSecurityConfig(prev => {
+                    setSecurityConfig((prev: any) => {
                         if (JSON.stringify(prev) === JSON.stringify(localSecurity)) return prev;
                         return localSecurity;
                     });

@@ -112,7 +112,7 @@ export default function Analytics() {
         categoryAccess: categoryAccess || [],
         deliveryMethodAccess: deliveryMethodAccess || [],
         activeBranchId
-    }), [user, role, permissions, categoryAccess, deliveryMethodAccess, activeBranchId]);
+    }), [user, role, JSON.stringify(permissions || []), JSON.stringify(categoryAccess || []), JSON.stringify(deliveryMethodAccess || []), activeBranchId]);
 
     // 🚀 Fetch branch-specific business date
     useEffect(() => {

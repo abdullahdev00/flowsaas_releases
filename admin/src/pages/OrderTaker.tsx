@@ -494,7 +494,7 @@ export default function OrderTaker() {
                 unsub();
             };
         }
-    }, [user, db, role, financeAccountAccess, isMongoLocalEnabled, mongoIp, activeBranchId]);
+    }, [user, db, role, JSON.stringify(financeAccountAccess || []), isMongoLocalEnabled, mongoIp, activeBranchId]);
 
     // Auto-select first/default account if none selected
     useEffect(() => {
@@ -1022,7 +1022,7 @@ export default function OrderTaker() {
             businessDate: globalSettings?.businessDate
         }); // FORCE Business Date pulse for POS terminal consistency
         return () => unsync('order-taker');
-    }, [user, role, permissions, categoryAccess, deliveryMethodAccess, sync, unsync, activeBranchId, globalSettings?.businessDate]);
+    }, [user?.uid, role, JSON.stringify(permissions || []), JSON.stringify(categoryAccess || []), JSON.stringify(deliveryMethodAccess || []), sync, unsync, activeBranchId, globalSettings?.businessDate]);
 
     // 🌐 Staff Sync Logic
     useEffect(() => {
@@ -1036,7 +1036,7 @@ export default function OrderTaker() {
         }
     }, [
         canAssignStaff,
-        staffRoleAccess,
+        JSON.stringify(staffRoleAccess || []),
         syncStaff,
         unsyncStaff,
         stationConfig.assignStaffDineIn,
