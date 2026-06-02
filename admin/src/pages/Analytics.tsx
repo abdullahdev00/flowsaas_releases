@@ -78,7 +78,7 @@ export default function Analytics() {
         };
         printSalesSummary(summaryPayload);
     };
- 
+
     const [developers, setDevelopers] = useState<Set<string>>(new Set()); // UIDs to exclude from analysis
     const [loading, setLoading] = useState(true);
     const [selectedTimeRange, setSelectedTimeRange] = useState(() => {
@@ -130,10 +130,10 @@ export default function Analytics() {
 
     const effectiveOrders = useMemo(() => {
         const base = isWithinPulseRange ? storeOrders : orders;
-        
+
         // System-wide filter: Exclude orders placed/prepared by developers
-        return base.filter(o => 
-            !developers.has(o.createdBy || '') && 
+        return base.filter(o =>
+            !developers.has(o.createdBy || '') &&
             !developers.has(o.preparedBy || '') &&
             !developers.has(o.staffId || '')
         );
@@ -196,10 +196,10 @@ export default function Analytics() {
             const devIds = snap.docs
                 .filter(doc => {
                     const data = doc.data();
-                    return data.isDeveloper === true || 
-                           String(data.isDeveloper).toLowerCase() === 'true' || 
-                           data.isdeveloper === true || 
-                           String(data.isdeveloper).toLowerCase() === 'true';
+                    return data.isDeveloper === true ||
+                        String(data.isDeveloper).toLowerCase() === 'true' ||
+                        data.isdeveloper === true ||
+                        String(data.isdeveloper).toLowerCase() === 'true';
                 })
                 .map(doc => doc.id);
             setDevelopers(new Set(devIds));
@@ -360,7 +360,7 @@ export default function Analytics() {
 
             const name = o.deliveryPartnerName || 'Direct';
             if (!partners[name]) partners[name] = { count: 0, revenue: 0, profit: 0 };
-            
+
             const total = o.total || 0;
             const orderCost = o.items?.reduce((iSum: number, item: any) => {
                 const cp = item.selectedVariant?.costPrice || item.costPrice || 0;
@@ -561,7 +561,7 @@ export default function Analytics() {
             if (!isAccounted) return;
             const processItem = (item: any, parentQty: number = 1, isRecursive: boolean = false, parentKey?: string) => {
                 const qty = (item.quantity || 1) * parentQty;
-                
+
                 const itemRevenue = isRecursive ? (item.price || 0) * qty : (item.price || 0) * (item.quantity || 1);
                 const cp = item.selectedVariant?.costPrice || item.costPrice || 0;
                 const itemCost = isRecursive ? cp * qty : cp * (item.quantity || 1);
@@ -669,7 +669,7 @@ export default function Analytics() {
             const processForCategory = (item: any, parentQty: number = 1, isRecursive: boolean = false) => {
                 const cat = item.category || 'General';
                 const qty = item.quantity || 1;
-                
+
                 // Financials at top level, or at sub-item if price exists
                 const rev = isRecursive ? (item.price || 0) * qty * parentQty : (item.price || 0) * qty;
                 const cp = item.selectedVariant?.costPrice || item.costPrice || 0;
@@ -813,11 +813,11 @@ export default function Analytics() {
                         const rawDate = o.createdAt;
                         if (!rawDate) return false;
                         const d = rawDate.toDate ? rawDate.toDate() : (rawDate instanceof Date ? rawDate : new Date(rawDate));
-                        
+
                         // Check if order matches this specific hour bucket
                         const sameHour = d && d.getHours() === date.getHours();
                         const sameDay = d && d.toDateString() === date.toDateString();
-                        
+
                         // In Pulse mode, we show any order from the current session that matches the hour
                         // In Single Date mode, we only show orders from that specific calendar day
                         return sameHour && (isSingleDate ? sameDay : true);
@@ -1616,8 +1616,8 @@ export default function Analytics() {
                                         <img src={bundle.img} className="size-full object-cover grayscale-[0.5] group-hover/bundle:grayscale-0 transition-all" alt="" />
                                     </div>
                                     <div className="flex-1">
-                                        <CategoryProgress 
-                                            label={bundle.name} 
+                                        <CategoryProgress
+                                            label={bundle.name}
                                             percent={(bundle.sold / itemsSummary.bundles[0].sold) * 100}
                                             color="secondary"
                                         />
@@ -1722,105 +1722,105 @@ export default function Analytics() {
                     </div>
                 </div>
 
-            {/* High-Velocity Assets (Items) */}
-            <div className="lg:col-span-3 bg-surface border border-border-subtle rounded-[2rem] md:rounded-[2.5rem] flex flex-col overflow-hidden shadow-2xl">
-                <div className="p-6 md:p-8 border-b border-border-subtle flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 bg-dark/20">
-                    <div className="flex items-center gap-3">
-                        <div className="size-8 rounded-lg bg-primary/10 border border-primary/20 flex items-center justify-center">
-                            <Package2 className="text-primary text-sm font-black" size={16} />
-                        </div>
-                        <h3 className="text-lg font-black text-text-main uppercase tracking-tight">
-                            {showFullPortfolio ? `Full Asset Portfolio (${itemsSummary.regular.length})` : 'Top Performance Assets'}
-                        </h3>
-                    </div>
-                    <button
-                        onClick={() => setShowFullPortfolio(!showFullPortfolio)}
-                        className="flex items-center gap-2 text-[9px] font-black text-primary hover:text-white uppercase tracking-[0.2em] transition-all group cursor-pointer"
-                    >
-                        {showFullPortfolio ? 'Collapse Portfolio' : 'Full Portfolio Analysis'}
-                        <span className={`text-xs group-hover:translate-x-1 transition-transform ${showFullPortfolio ? 'rotate-90' : ''}`}>
-                            {showFullPortfolio ? <ChevronUp size={16} /> : <ArrowRight size={16} />}
-                        </span>
-                    </button>
-                </div>
-
-                {/* Desktop Items Table */}
-                <div className="hidden md:block overflow-x-auto no-scrollbar">
-                    <table className="w-full text-left border-collapse">
-                        <thead>
-                            <tr className="text-text-muted text-[9px] font-black uppercase tracking-[0.2em] border-b border-border-subtle bg-dark/10">
-                                <th className="p-6 pl-8">Asset Profile</th>
-                                <th className="p-6">Classification</th>
-                                <th className="p-6">Valuation</th>
-                                <th className="p-6">Velocity</th>
-                                <th className="p-6 text-right pr-8">Total Yield</th>
-                            </tr>
-                        </thead>
-                        <tbody className="divide-y border-border-subtle">
-                            {itemsSummary.regular.slice(0, showFullPortfolio ? undefined : 8).map((item: any) => (
-                                <TopItemRow
-                                    key={item.id || item.name}
-                                    name={item.name}
-                                    variantLabel={item.variantLabel}
-                                    category={item.category}
-                                    price={item.price.toFixed(2)}
-                                    sold={item.sold.toString()}
-                                    revenue={item.revenue}
-                                    profit={item.profit}
-                                    img={item.img}
-                                />
-                            ))}
-                            {itemsSummary.regular.length === 0 && (
-                                <tr>
-                                    <td colSpan={5} className="p-20 text-center opacity-40">
-                                        <div className="flex flex-col items-center gap-4">
-                                            <Package className="text-4xl text-text-muted" size={48} />
-                                            <p className="text-[10px] font-black uppercase tracking-[0.2em] text-text-muted">Zero Transaction Data</p>
-                                        </div>
-                                    </td>
-                                </tr>
-                            )}
-                        </tbody>
-                    </table>
-                </div>
-
-                {/* Mobile Items Cards */}
-                <div className="md:hidden divide-y border-border-subtle">
-                    {itemsSummary.regular.slice(0, showFullPortfolio ? undefined : 8).map((item: any) => (
-                        <div key={item.id || item.name} className="p-5 flex items-center gap-4 hover:bg-surface-light transition-colors">
-                            <div className="size-14 rounded-[1.2rem] bg-dark/40 border border-border-subtle shrink-0 overflow-hidden">
-                                <img src={item.img} alt={item.name} className="size-full object-cover grayscale-[0.2] hover:grayscale-0 transition-all" />
+                {/* High-Velocity Assets (Items) */}
+                <div className="lg:col-span-3 bg-surface border border-border-subtle rounded-[2rem] md:rounded-[2.5rem] flex flex-col overflow-hidden shadow-2xl">
+                    <div className="p-6 md:p-8 border-b border-border-subtle flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 bg-dark/20">
+                        <div className="flex items-center gap-3">
+                            <div className="size-8 rounded-lg bg-primary/10 border border-primary/20 flex items-center justify-center">
+                                <Package2 className="text-primary text-sm font-black" size={16} />
                             </div>
-                            <div className="flex-1 min-w-0 overflow-hidden">
-                                <p className="text-text-main font-black text-sm uppercase truncate tracking-tight flex items-center gap-2" title={`${item.name} ${item.variantLabel ? `[${item.variantLabel}]` : ''}`}>
-                                    {item.name}
-                                    {item.variantLabel && <span className="text-primary text-[10px] opacity-80 bg-primary/10 px-1.5 py-0.5 rounded border border-primary/10">[{item.variantLabel}]</span>}
-                                </p>
-                                <p className="text-text-muted text-[8px] font-black uppercase tracking-widest mt-0.5 truncate bg-dark/20 px-2 py-0.5 rounded w-fit border border-border-subtle">{item.category}</p>
-                                <div className="flex flex-col gap-2 mt-3">
-                                    <div className="flex items-center justify-between">
-                                        <div className="flex flex-col">
-                                            <span className="text-text-muted text-[7px] uppercase font-black tracking-widest leading-none">Yield (Revenue)</span>
-                                            <span className="text-primary font-black text-xs tracking-tight">{item.revenue.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
+                            <h3 className="text-lg font-black text-text-main uppercase tracking-tight">
+                                {showFullPortfolio ? `Full Asset Portfolio (${itemsSummary.regular.length})` : 'Top Performance Assets'}
+                            </h3>
+                        </div>
+                        <button
+                            onClick={() => setShowFullPortfolio(!showFullPortfolio)}
+                            className="flex items-center gap-2 text-[9px] font-black text-primary hover:text-white uppercase tracking-[0.2em] transition-all group cursor-pointer"
+                        >
+                            {showFullPortfolio ? 'Collapse Portfolio' : 'Full Portfolio Analysis'}
+                            <span className={`text-xs group-hover:translate-x-1 transition-transform ${showFullPortfolio ? 'rotate-90' : ''}`}>
+                                {showFullPortfolio ? <ChevronUp size={16} /> : <ArrowRight size={16} />}
+                            </span>
+                        </button>
+                    </div>
+
+                    {/* Desktop Items Table */}
+                    <div className="hidden md:block overflow-x-auto no-scrollbar">
+                        <table className="w-full text-left border-collapse">
+                            <thead>
+                                <tr className="text-text-muted text-[9px] font-black uppercase tracking-[0.2em] border-b border-border-subtle bg-dark/10">
+                                    <th className="p-6 pl-8">Asset Profile</th>
+                                    <th className="p-6">Classification</th>
+                                    <th className="p-6">Valuation</th>
+                                    <th className="p-6">Velocity</th>
+                                    <th className="p-6 text-right pr-8">Total Yield</th>
+                                </tr>
+                            </thead>
+                            <tbody className="divide-y border-border-subtle">
+                                {itemsSummary.regular.slice(0, showFullPortfolio ? undefined : 8).map((item: any) => (
+                                    <TopItemRow
+                                        key={item.id || item.name}
+                                        name={item.name}
+                                        variantLabel={item.variantLabel}
+                                        category={item.category}
+                                        price={item.price.toFixed(2)}
+                                        sold={item.sold.toString()}
+                                        revenue={item.revenue}
+                                        profit={item.profit}
+                                        img={item.img}
+                                    />
+                                ))}
+                                {itemsSummary.regular.length === 0 && (
+                                    <tr>
+                                        <td colSpan={5} className="p-20 text-center opacity-40">
+                                            <div className="flex flex-col items-center gap-4">
+                                                <Package className="text-4xl text-text-muted" size={48} />
+                                                <p className="text-[10px] font-black uppercase tracking-[0.2em] text-text-muted">Zero Transaction Data</p>
+                                            </div>
+                                        </td>
+                                    </tr>
+                                )}
+                            </tbody>
+                        </table>
+                    </div>
+
+                    {/* Mobile Items Cards */}
+                    <div className="md:hidden divide-y border-border-subtle">
+                        {itemsSummary.regular.slice(0, showFullPortfolio ? undefined : 8).map((item: any) => (
+                            <div key={item.id || item.name} className="p-5 flex items-center gap-4 hover:bg-surface-light transition-colors">
+                                <div className="size-14 rounded-[1.2rem] bg-dark/40 border border-border-subtle shrink-0 overflow-hidden">
+                                    <img src={item.img} alt={item.name} className="size-full object-cover grayscale-[0.2] hover:grayscale-0 transition-all" />
+                                </div>
+                                <div className="flex-1 min-w-0 overflow-hidden">
+                                    <p className="text-text-main font-black text-sm uppercase truncate tracking-tight flex items-center gap-2" title={`${item.name} ${item.variantLabel ? `[${item.variantLabel}]` : ''}`}>
+                                        {item.name}
+                                        {item.variantLabel && <span className="text-primary text-[10px] opacity-80 bg-primary/10 px-1.5 py-0.5 rounded border border-primary/10">[{item.variantLabel}]</span>}
+                                    </p>
+                                    <p className="text-text-muted text-[8px] font-black uppercase tracking-widest mt-0.5 truncate bg-dark/20 px-2 py-0.5 rounded w-fit border border-border-subtle">{item.category}</p>
+                                    <div className="flex flex-col gap-2 mt-3">
+                                        <div className="flex items-center justify-between">
+                                            <div className="flex flex-col">
+                                                <span className="text-text-muted text-[7px] uppercase font-black tracking-widest leading-none">Yield (Revenue)</span>
+                                                <span className="text-primary font-black text-xs tracking-tight">{item.revenue.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
+                                            </div>
+                                            <div className="flex flex-col items-end">
+                                                <span className="text-text-muted text-[7px] uppercase font-black tracking-widest leading-none">Efficiency (Profit)</span>
+                                                <span className={`font-black text-xs tracking-tight ${item.profit >= 0 ? 'text-green-500' : 'text-red-500'}`}>
+                                                    {item.profit >= 0 ? '+' : ''}{item.profit.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                                                </span>
+                                            </div>
                                         </div>
-                                        <div className="flex flex-col items-end">
-                                            <span className="text-text-muted text-[7px] uppercase font-black tracking-widest leading-none">Efficiency (Profit)</span>
-                                            <span className={`font-black text-xs tracking-tight ${item.profit >= 0 ? 'text-green-500' : 'text-red-500'}`}>
-                                                {item.profit >= 0 ? '+' : ''}{item.profit.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                                        <div className="flex items-center justify-between pt-2 border-t border-border-subtle/40">
+                                            <span className="text-text-muted font-bold text-[8px] uppercase tracking-widest px-2 py-1 bg-dark border border-border-subtle rounded-lg">
+                                                {item.sold} Units Moved
+                                            </span>
+                                            <span className={`text-[8px] font-black uppercase tracking-widest ${item.profit >= 0 ? 'text-green-500/80' : 'text-red-500/80'}`}>
+                                                {item.revenue > 0 ? ((item.profit / item.revenue) * 100).toFixed(1) : 0}% Margin
                                             </span>
                                         </div>
                                     </div>
-                                    <div className="flex items-center justify-between pt-2 border-t border-border-subtle/40">
-                                        <span className="text-text-muted font-bold text-[8px] uppercase tracking-widest px-2 py-1 bg-dark border border-border-subtle rounded-lg">
-                                            {item.sold} Units Moved
-                                        </span>
-                                        <span className={`text-[8px] font-black uppercase tracking-widest ${item.profit >= 0 ? 'text-green-500/80' : 'text-red-500/80'}`}>
-                                            {item.revenue > 0 ? ((item.profit / item.revenue) * 100).toFixed(1) : 0}% Margin
-                                        </span>
-                                    </div>
                                 </div>
                             </div>
-                        </div>
                         ))}
                     </div>
                 </div>

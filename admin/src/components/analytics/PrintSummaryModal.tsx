@@ -97,7 +97,6 @@ const PrintSummaryModal: FC<PrintSummaryModalProps> = ({
     return createPortal(
         <div className="fixed inset-0 z-[200] flex items-center justify-center p-4 bg-black/90 backdrop-blur-md animate-in fade-in duration-300">
             <div className="bg-surface border border-border-subtle w-full max-w-lg rounded-[2rem] overflow-hidden shadow-2xl flex flex-col animate-in zoom-in-95 duration-300 max-h-[90vh]">
-                
                 {/* Header */}
                 <div className="p-6 border-b border-border-subtle bg-primary/5 shrink-0 flex items-center justify-between">
                     <div className="flex items-center gap-3">
@@ -111,7 +110,7 @@ const PrintSummaryModal: FC<PrintSummaryModalProps> = ({
                             </p>
                         </div>
                     </div>
-                    <button 
+                    <button
                         onClick={onClose}
                         className="text-text-muted hover:text-text-main transition-colors p-2 hover:bg-surface-lighter rounded-xl cursor-pointer"
                         title="Close Customizer"
@@ -125,35 +124,32 @@ const PrintSummaryModal: FC<PrintSummaryModalProps> = ({
                     <p className="text-[10px] font-black uppercase tracking-wider text-text-muted mb-2 px-1">
                         Select sections to include in receipt
                     </p>
-                    
+
                     <div className="space-y-2">
                         {optionsList.map(opt => {
                             const isActive = config[opt.key];
                             return (
-                                <div 
+                                <div
                                     key={opt.key}
                                     onClick={() => toggleOption(opt.key)}
-                                    className={`flex items-center justify-between p-4 rounded-2xl border transition-all duration-200 cursor-pointer select-none ${
-                                        isActive 
-                                            ? 'bg-primary/5 border-primary/30 text-text-main hover:bg-primary/10' 
-                                            : 'bg-surface-lighter/30 border-border-subtle/50 text-text-muted hover:bg-surface-lighter/50'
-                                    }`}
+                                    className={`flex items-center justify-between p-4 rounded-2xl border transition-all duration-200 cursor-pointer select-none ${isActive
+                                        ? 'bg-primary/5 border-primary/30 text-text-main hover:bg-primary/10'
+                                        : 'bg-surface-lighter/30 border-border-subtle/50 text-text-muted hover:bg-surface-lighter/50'
+                                        }`}
                                 >
                                     <div className="flex-1 pr-4">
-                                        <h4 className={`text-xs font-black uppercase tracking-wide transition-colors ${
-                                            isActive ? 'text-primary' : 'text-text-muted'
-                                        }`}>
+                                        <h4 className={`text-xs font-black uppercase tracking-wide transition-colors ${isActive ? 'text-primary' : 'text-text-muted'
+                                            }`}>
                                             {opt.label}
                                         </h4>
                                         <p className="text-[9px] font-medium text-text-muted/80 mt-1 uppercase tracking-wider leading-relaxed">
                                             {opt.desc}
                                         </p>
                                     </div>
-                                    <div className={`size-8 rounded-xl flex items-center justify-center transition-all ${
-                                        isActive 
-                                            ? 'bg-primary text-black' 
-                                            : 'bg-surface border border-border-subtle text-text-muted/40'
-                                    }`}>
+                                    <div className={`size-8 rounded-xl flex items-center justify-center transition-all ${isActive
+                                        ? 'bg-primary text-black'
+                                        : 'bg-surface border border-border-subtle text-text-muted/40'
+                                        }`}>
                                         {isActive ? <Eye className="size-4" /> : <EyeOff className="size-4" />}
                                     </div>
                                 </div>
@@ -175,7 +171,7 @@ const PrintSummaryModal: FC<PrintSummaryModalProps> = ({
                         className="flex-[2] px-4 py-3 rounded-2xl bg-primary text-black font-black uppercase text-[10px] tracking-widest hover:scale-[1.02] active:scale-[0.98] transition-all shadow-xl shadow-primary/20 flex items-center justify-center gap-2 cursor-pointer"
                     >
                         <Printer className="size-4" />
-                        Print
+                        Print Document
                     </button>
                 </div>
 
