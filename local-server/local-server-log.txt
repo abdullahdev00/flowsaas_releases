@@ -19,3 +19,176 @@
 [2026-05-24T12:19:10.239Z] INFO: ⚡ Sync Engine Monitor Started...
 [2026-05-24T12:19:10.240Z] INFO: 🔄 Sync Engine Started
 [2026-05-24T12:19:10.287Z] INFO: ✅ Connected to Local MongoDB
+[2026-06-02T08:15:02.932Z] 🎬 TechDine Server Starting...
+[2026-06-02T08:15:02.932Z] 📂 Root Directory: D:\hafizsons\local-server
+[2026-06-02T08:15:02.933Z] INFO: 🚀 Root Directory: D:\hafizsons\local-server
+[2026-06-02T08:15:02.934Z] INFO: ⚡ RawPrinterHelper.exe exists, direct binary spooling ready.
+[2026-06-02T08:15:02.938Z] INFO: ◇ injected env (4) from .env [2m// tip: ⌘ multiple files { path: ['.env.local', '.env'] }[0m
+[2026-06-02T08:15:03.026Z] INFO: 🚀 Attempting to connect to MongoDB at: mongodb://127.0.0.1:27017/techdine_local?retryWrites=false&directConnection=true
+[2026-06-02T08:15:03.165Z] WARN: ⚠️ serviceAccountKey.json not found at: D:\hafizsons\local-server\serviceAccountKey.json
+[2026-06-02T08:15:03.172Z] INFO: 🚀 Local Server running on port 3001 (0.0.0.0)
+[2026-06-02T08:15:03.172Z] INFO: ⚡ Sync Engine Monitor Started...
+[2026-06-02T08:15:03.173Z] INFO: 🔄 Sync Engine Started
+[2026-06-02T08:15:03.199Z] INFO: ✅ Connected to Local MongoDB
+[2026-06-02T08:15:10.245Z] INFO: [SSE] Client connected. Total clients: 1
+[2026-06-02T08:16:09.782Z] ERROR: (node:13376) [MONGOOSE] Warning: mongoose: the `new` option for `findOneAndUpdate()` and `findOneAndReplace()` is deprecated. Use `returnDocument: 'after'` instead.
+(Use `node --trace-warnings ...` to show where the warning was created)
+[2026-06-02T08:16:09.789Z] INFO: [SSE] Broadcasting 'sync-needed' to 1 clients
+[2026-06-02T08:16:09.789Z] INFO: 🍔 Product Created/Updated: Crispy roll (ID: FLgkwdywxA9oX45FfLlC)
+[2026-06-02T08:16:12.311Z] INFO: [SSE] Broadcasting 'sync-needed' to 1 clients
+[2026-06-02T08:16:12.318Z] INFO: [SSE] Broadcasting 'sync-needed' to 1 clients
+[2026-06-02T08:16:12.326Z] INFO: [SSE] Broadcasting 'sync-needed' to 1 clients
+[2026-06-02T08:16:12.333Z] INFO: [SSE] Broadcasting 'sync-needed' to 1 clients
+[2026-06-02T08:16:12.340Z] INFO: [SSE] Broadcasting 'sync-needed' to 1 clients
+[2026-06-02T08:16:12.344Z] INFO: [SSE] Broadcasting 'sync-needed' to 1 clients
+[2026-06-02T08:16:12.346Z] INFO: [SSE] Broadcasting 'sync-needed' to 1 clients
+[2026-06-02T08:16:12.350Z] INFO: [SSE] Broadcasting 'sync-needed' to 1 clients
+[2026-06-02T08:16:12.353Z] INFO: [SSE] Broadcasting 'sync-needed' to 1 clients
+[2026-06-02T08:16:12.355Z] INFO: [SSE] Broadcasting 'sync-needed' to 1 clients
+[2026-06-02T08:16:12.357Z] INFO: [SSE] Broadcasting 'sync-needed' to 1 clients
+[2026-06-02T08:16:12.360Z] INFO: [SSE] Broadcasting 'sync-needed' to 1 clients
+[2026-06-02T08:16:12.362Z] INFO: [SSE] Broadcasting 'sync-needed' to 1 clients
+[2026-06-02T08:16:12.364Z] INFO: [SSE] Broadcasting 'sync-needed' to 1 clients
+[2026-06-02T08:16:12.366Z] INFO: [SSE] Broadcasting 'sync-needed' to 1 clients
+[2026-06-02T08:16:12.367Z] INFO: [SSE] Broadcasting 'sync-needed' to 1 clients
+[2026-06-02T08:16:12.369Z] INFO: [SSE] Broadcasting 'sync-needed' to 1 clients
+[2026-06-02T08:16:12.371Z] INFO: [SSE] Broadcasting 'sync-needed' to 1 clients
+[2026-06-02T08:16:12.373Z] INFO: [SSE] Broadcasting 'sync-needed' to 1 clients
+[2026-06-02T08:16:12.375Z] INFO: [SSE] Broadcasting 'sync-needed' to 1 clients
+[2026-06-02T08:16:12.377Z] INFO: [SSE] Broadcasting 'sync-needed' to 1 clients
+[2026-06-02T08:16:12.378Z] INFO: [SSE] Broadcasting 'sync-needed' to 1 clients
+[2026-06-02T08:16:12.380Z] INFO: [SSE] Broadcasting 'sync-needed' to 1 clients
+[2026-06-02T08:16:12.381Z] INFO: [SSE] Broadcasting 'sync-needed' to 1 clients
+[2026-06-02T08:16:12.383Z] INFO: [SSE] Broadcasting 'sync-needed' to 1 clients
+[2026-06-02T08:16:12.384Z] INFO: [SSE] Broadcasting 'sync-needed' to 1 clients
+[2026-06-02T08:16:12.386Z] INFO: [SSE] Broadcasting 'sync-needed' to 1 clients
+[2026-06-02T08:16:12.388Z] INFO: [SSE] Broadcasting 'sync-needed' to 1 clients
+[2026-06-02T08:16:12.389Z] INFO: ✅ [SYNC DONE-BATCH] Marked 1 items as synced.
+[2026-06-02T08:16:45.202Z] ERROR: (node:13376) [MONGOOSE] Warning: mongoose: the `new` option for `findOneAndUpdate()` and `findOneAndReplace()` is deprecated. Use `returnDocument: 'after'` instead.
+[2026-06-02T08:16:45.206Z] INFO: [SSE] Broadcasting 'sync-needed' to 1 clients
+[2026-06-02T08:16:45.207Z] INFO: 🍔 Product Created/Updated: Beef burger  (ID: 21z6Iz4P1mWiwYCgRC6I)
+[2026-06-02T08:16:46.932Z] INFO: [SSE] Broadcasting 'sync-needed' to 1 clients
+[2026-06-02T08:16:46.934Z] INFO: [SSE] Broadcasting 'sync-needed' to 1 clients
+[2026-06-02T08:16:46.935Z] INFO: [SSE] Broadcasting 'sync-needed' to 1 clients
+[2026-06-02T08:16:46.937Z] INFO: [SSE] Broadcasting 'sync-needed' to 1 clients
+[2026-06-02T08:16:46.939Z] INFO: [SSE] Broadcasting 'sync-needed' to 1 clients
+[2026-06-02T08:16:46.940Z] INFO: [SSE] Broadcasting 'sync-needed' to 1 clients
+[2026-06-02T08:16:46.941Z] INFO: [SSE] Broadcasting 'sync-needed' to 1 clients
+[2026-06-02T08:16:46.943Z] INFO: [SSE] Broadcasting 'sync-needed' to 1 clients
+[2026-06-02T08:16:46.944Z] INFO: [SSE] Broadcasting 'sync-needed' to 1 clients
+[2026-06-02T08:16:46.945Z] INFO: [SSE] Broadcasting 'sync-needed' to 1 clients
+[2026-06-02T08:16:46.946Z] INFO: [SSE] Broadcasting 'sync-needed' to 1 clients
+[2026-06-02T08:16:46.948Z] INFO: [SSE] Broadcasting 'sync-needed' to 1 clients
+[2026-06-02T08:16:46.950Z] INFO: [SSE] Broadcasting 'sync-needed' to 1 clients
+[2026-06-02T08:16:46.952Z] INFO: [SSE] Broadcasting 'sync-needed' to 1 clients
+[2026-06-02T08:16:46.953Z] INFO: [SSE] Broadcasting 'sync-needed' to 1 clients
+[2026-06-02T08:16:46.954Z] INFO: [SSE] Broadcasting 'sync-needed' to 1 clients
+[2026-06-02T08:16:46.955Z] INFO: [SSE] Broadcasting 'sync-needed' to 1 clients
+[2026-06-02T08:16:46.956Z] INFO: [SSE] Broadcasting 'sync-needed' to 1 clients
+[2026-06-02T08:16:46.957Z] INFO: [SSE] Broadcasting 'sync-needed' to 1 clients
+[2026-06-02T08:16:46.958Z] INFO: [SSE] Broadcasting 'sync-needed' to 1 clients
+[2026-06-02T08:16:46.959Z] INFO: [SSE] Broadcasting 'sync-needed' to 1 clients
+[2026-06-02T08:16:46.961Z] INFO: [SSE] Broadcasting 'sync-needed' to 1 clients
+[2026-06-02T08:16:46.962Z] INFO: [SSE] Broadcasting 'sync-needed' to 1 clients
+[2026-06-02T08:16:46.963Z] INFO: [SSE] Broadcasting 'sync-needed' to 1 clients
+[2026-06-02T08:16:46.965Z] INFO: [SSE] Broadcasting 'sync-needed' to 1 clients
+[2026-06-02T08:16:46.967Z] INFO: [SSE] Broadcasting 'sync-needed' to 1 clients
+[2026-06-02T08:16:46.968Z] INFO: [SSE] Broadcasting 'sync-needed' to 1 clients
+[2026-06-02T08:16:46.970Z] INFO: [SSE] Broadcasting 'sync-needed' to 1 clients
+[2026-06-02T08:16:46.970Z] INFO: ✅ [SYNC DONE-BATCH] Marked 1 items as synced.
+[2026-06-02T08:17:16.765Z] ERROR: (node:13376) [MONGOOSE] Warning: mongoose: the `new` option for `findOneAndUpdate()` and `findOneAndReplace()` is deprecated. Use `returnDocument: 'after'` instead.
+[2026-06-02T08:17:16.768Z] INFO: [SSE] Broadcasting 'sync-needed' to 1 clients
+[2026-06-02T08:17:16.770Z] INFO: 🍔 Product Created/Updated: Abd burger (ID: AyL6GvSe3TrYGlBRNYXS)
+[2026-06-02T08:17:19.788Z] INFO: [SSE] Broadcasting 'sync-needed' to 1 clients
+[2026-06-02T08:17:19.796Z] INFO: [SSE] Broadcasting 'sync-needed' to 1 clients
+[2026-06-02T08:17:19.800Z] INFO: [SSE] Broadcasting 'sync-needed' to 1 clients
+[2026-06-02T08:17:19.804Z] INFO: [SSE] Broadcasting 'sync-needed' to 1 clients
+[2026-06-02T08:17:19.808Z] INFO: [SSE] Broadcasting 'sync-needed' to 1 clients
+[2026-06-02T08:17:19.811Z] INFO: [SSE] Broadcasting 'sync-needed' to 1 clients
+[2026-06-02T08:17:19.814Z] INFO: [SSE] Broadcasting 'sync-needed' to 1 clients
+[2026-06-02T08:17:19.815Z] INFO: [SSE] Broadcasting 'sync-needed' to 1 clients
+[2026-06-02T08:17:19.817Z] INFO: [SSE] Broadcasting 'sync-needed' to 1 clients
+[2026-06-02T08:17:19.819Z] INFO: [SSE] Broadcasting 'sync-needed' to 1 clients
+[2026-06-02T08:17:19.822Z] INFO: [SSE] Broadcasting 'sync-needed' to 1 clients
+[2026-06-02T08:17:19.824Z] INFO: [SSE] Broadcasting 'sync-needed' to 1 clients
+[2026-06-02T08:17:19.828Z] INFO: [SSE] Broadcasting 'sync-needed' to 1 clients
+[2026-06-02T08:17:19.830Z] INFO: [SSE] Broadcasting 'sync-needed' to 1 clients
+[2026-06-02T08:17:19.832Z] INFO: [SSE] Broadcasting 'sync-needed' to 1 clients
+[2026-06-02T08:17:19.833Z] INFO: [SSE] Broadcasting 'sync-needed' to 1 clients
+[2026-06-02T08:17:19.835Z] INFO: [SSE] Broadcasting 'sync-needed' to 1 clients
+[2026-06-02T08:17:19.837Z] INFO: [SSE] Broadcasting 'sync-needed' to 1 clients
+[2026-06-02T08:17:19.838Z] INFO: [SSE] Broadcasting 'sync-needed' to 1 clients
+[2026-06-02T08:17:19.839Z] INFO: [SSE] Broadcasting 'sync-needed' to 1 clients
+[2026-06-02T08:17:19.840Z] INFO: [SSE] Broadcasting 'sync-needed' to 1 clients
+[2026-06-02T08:17:19.843Z] INFO: [SSE] Broadcasting 'sync-needed' to 1 clients
+[2026-06-02T08:17:19.845Z] INFO: [SSE] Broadcasting 'sync-needed' to 1 clients
+[2026-06-02T08:17:19.846Z] INFO: [SSE] Broadcasting 'sync-needed' to 1 clients
+[2026-06-02T08:17:19.848Z] INFO: [SSE] Broadcasting 'sync-needed' to 1 clients
+[2026-06-02T08:17:19.848Z] INFO: [SSE] Broadcasting 'sync-needed' to 1 clients
+[2026-06-02T08:17:19.849Z] INFO: [SSE] Broadcasting 'sync-needed' to 1 clients
+[2026-06-02T08:17:19.850Z] INFO: [SSE] Broadcasting 'sync-needed' to 1 clients
+[2026-06-02T08:17:19.851Z] INFO: ✅ [SYNC DONE-BATCH] Marked 1 items as synced.
+[2026-06-02T08:19:26.065Z] ERROR: (node:13376) [MONGOOSE] Warning: mongoose: the `new` option for `findOneAndUpdate()` and `findOneAndReplace()` is deprecated. Use `returnDocument: 'after'` instead.
+[2026-06-02T08:19:26.068Z] INFO: [SSE] Broadcasting 'sync-needed' to 1 clients
+[2026-06-02T08:19:26.069Z] INFO: 🍔 Product Created/Updated: Wagyu Beef Carpaccio (ID: tIHTIUq1jMDsHeRDdUoI)
+[2026-06-02T08:19:32.271Z] INFO: [SSE] Broadcasting 'sync-needed' to 1 clients
+[2026-06-02T08:19:32.274Z] INFO: [SSE] Broadcasting 'sync-needed' to 1 clients
+[2026-06-02T08:19:32.276Z] INFO: [SSE] Broadcasting 'sync-needed' to 1 clients
+[2026-06-02T08:19:32.279Z] INFO: [SSE] Broadcasting 'sync-needed' to 1 clients
+[2026-06-02T08:19:32.281Z] INFO: [SSE] Broadcasting 'sync-needed' to 1 clients
+[2026-06-02T08:19:32.283Z] INFO: [SSE] Broadcasting 'sync-needed' to 1 clients
+[2026-06-02T08:19:32.284Z] INFO: [SSE] Broadcasting 'sync-needed' to 1 clients
+[2026-06-02T08:19:32.286Z] INFO: [SSE] Broadcasting 'sync-needed' to 1 clients
+[2026-06-02T08:19:32.288Z] INFO: [SSE] Broadcasting 'sync-needed' to 1 clients
+[2026-06-02T08:19:32.290Z] INFO: [SSE] Broadcasting 'sync-needed' to 1 clients
+[2026-06-02T08:19:32.292Z] INFO: [SSE] Broadcasting 'sync-needed' to 1 clients
+[2026-06-02T08:19:32.294Z] INFO: [SSE] Broadcasting 'sync-needed' to 1 clients
+[2026-06-02T08:19:32.296Z] INFO: [SSE] Broadcasting 'sync-needed' to 1 clients
+[2026-06-02T08:19:32.298Z] INFO: [SSE] Broadcasting 'sync-needed' to 1 clients
+[2026-06-02T08:19:32.300Z] INFO: [SSE] Broadcasting 'sync-needed' to 1 clients
+[2026-06-02T08:19:32.303Z] INFO: [SSE] Broadcasting 'sync-needed' to 1 clients
+[2026-06-02T08:19:32.306Z] INFO: [SSE] Broadcasting 'sync-needed' to 1 clients
+[2026-06-02T08:19:32.308Z] INFO: [SSE] Broadcasting 'sync-needed' to 1 clients
+[2026-06-02T08:19:32.310Z] INFO: [SSE] Broadcasting 'sync-needed' to 1 clients
+[2026-06-02T08:19:32.312Z] INFO: [SSE] Broadcasting 'sync-needed' to 1 clients
+[2026-06-02T08:19:32.313Z] INFO: [SSE] Broadcasting 'sync-needed' to 1 clients
+[2026-06-02T08:19:32.315Z] INFO: [SSE] Broadcasting 'sync-needed' to 1 clients
+[2026-06-02T08:19:32.317Z] INFO: [SSE] Broadcasting 'sync-needed' to 1 clients
+[2026-06-02T08:19:32.319Z] INFO: [SSE] Broadcasting 'sync-needed' to 1 clients
+[2026-06-02T08:19:32.321Z] INFO: [SSE] Broadcasting 'sync-needed' to 1 clients
+[2026-06-02T08:19:32.324Z] INFO: [SSE] Broadcasting 'sync-needed' to 1 clients
+[2026-06-02T08:19:32.328Z] INFO: [SSE] Broadcasting 'sync-needed' to 1 clients
+[2026-06-02T08:19:32.330Z] INFO: [SSE] Broadcasting 'sync-needed' to 1 clients
+[2026-06-02T08:19:32.331Z] INFO: ✅ [SYNC DONE-BATCH] Marked 1 items as synced.
+[2026-06-02T08:19:49.472Z] ERROR: (node:13376) [MONGOOSE] Warning: mongoose: the `new` option for `findOneAndUpdate()` and `findOneAndReplace()` is deprecated. Use `returnDocument: 'after'` instead.
+[2026-06-02T08:19:49.474Z] INFO: [SSE] Broadcasting 'sync-needed' to 1 clients
+[2026-06-02T08:19:49.474Z] INFO: 🍔 Product Created/Updated: Burrata & Heirloom (ID: xer2aiInad1Pl33hnDcv)
+[2026-06-02T08:19:52.770Z] INFO: [SSE] Broadcasting 'sync-needed' to 1 clients
+[2026-06-02T08:19:52.774Z] INFO: [SSE] Broadcasting 'sync-needed' to 1 clients
+[2026-06-02T08:19:52.778Z] INFO: [SSE] Broadcasting 'sync-needed' to 1 clients
+[2026-06-02T08:19:52.784Z] INFO: [SSE] Broadcasting 'sync-needed' to 1 clients
+[2026-06-02T08:19:52.787Z] INFO: [SSE] Broadcasting 'sync-needed' to 1 clients
+[2026-06-02T08:19:52.789Z] INFO: [SSE] Broadcasting 'sync-needed' to 1 clients
+[2026-06-02T08:19:52.790Z] INFO: [SSE] Broadcasting 'sync-needed' to 1 clients
+[2026-06-02T08:19:52.792Z] INFO: [SSE] Broadcasting 'sync-needed' to 1 clients
+[2026-06-02T08:19:52.794Z] INFO: [SSE] Broadcasting 'sync-needed' to 1 clients
+[2026-06-02T08:19:52.797Z] INFO: [SSE] Broadcasting 'sync-needed' to 1 clients
+[2026-06-02T08:19:52.799Z] INFO: [SSE] Broadcasting 'sync-needed' to 1 clients
+[2026-06-02T08:19:52.800Z] INFO: [SSE] Broadcasting 'sync-needed' to 1 clients
+[2026-06-02T08:19:52.802Z] INFO: [SSE] Broadcasting 'sync-needed' to 1 clients
+[2026-06-02T08:19:52.804Z] INFO: [SSE] Broadcasting 'sync-needed' to 1 clients
+[2026-06-02T08:19:52.805Z] INFO: [SSE] Broadcasting 'sync-needed' to 1 clients
+[2026-06-02T08:19:52.806Z] INFO: [SSE] Broadcasting 'sync-needed' to 1 clients
+[2026-06-02T08:19:52.808Z] INFO: [SSE] Broadcasting 'sync-needed' to 1 clients
+[2026-06-02T08:19:52.810Z] INFO: [SSE] Broadcasting 'sync-needed' to 1 clients
+[2026-06-02T08:19:52.813Z] INFO: [SSE] Broadcasting 'sync-needed' to 1 clients
+[2026-06-02T08:19:52.814Z] INFO: [SSE] Broadcasting 'sync-needed' to 1 clients
+[2026-06-02T08:19:52.815Z] INFO: [SSE] Broadcasting 'sync-needed' to 1 clients
+[2026-06-02T08:19:52.817Z] INFO: [SSE] Broadcasting 'sync-needed' to 1 clients
+[2026-06-02T08:19:52.818Z] INFO: [SSE] Broadcasting 'sync-needed' to 1 clients
+[2026-06-02T08:19:52.819Z] INFO: [SSE] Broadcasting 'sync-needed' to 1 clients
+[2026-06-02T08:19:52.819Z] INFO: [SSE] Broadcasting 'sync-needed' to 1 clients
+[2026-06-02T08:19:52.820Z] INFO: [SSE] Broadcasting 'sync-needed' to 1 clients
+[2026-06-02T08:19:52.821Z] INFO: [SSE] Broadcasting 'sync-needed' to 1 clients
+[2026-06-02T08:19:52.822Z] INFO: [SSE] Broadcasting 'sync-needed' to 1 clients
+[2026-06-02T08:19:52.823Z] INFO: ✅ [SYNC DONE-BATCH] Marked 1 items as synced.

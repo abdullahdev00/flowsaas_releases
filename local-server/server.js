@@ -23,12 +23,20 @@ function broadcastSyncNeeded() {
 // Register a global plugin to intercept database mutations and broadcast SSE notifications
 mongoose.plugin((schema) => {
     // Intercept single document saves
-    schema.post('save', function() {
+    schema.post('save', function(doc) {
+        // If the document is marked as synced (isSynced: true), do not trigger another sync cycle
+        if (doc && doc.isSynced === true) {
+            return;
+        }
         broadcastSyncNeeded();
     });
 
     // Intercept bulk insertions
-    schema.post('insertMany', function() {
+    schema.post('insertMany', function(docs) {
+        // If all docs are already synced (e.g., pulled from cloud), don't trigger sync-needed
+        if (Array.isArray(docs) && docs.every(d => d && d.isSynced === true)) {
+            return;
+        }
         broadcastSyncNeeded();
     });
 
@@ -44,6 +52,16 @@ mongoose.plugin((schema) => {
     ];
     queryHooks.forEach((hook) => {
         schema.post(hook, function() {
+            const update = typeof this.getUpdate === 'function' ? this.getUpdate() : null;
+            if (update) {
+                // If it is setting isSynced to true, do not broadcast sync-needed
+                if (update.$set && update.$set.isSynced === true) {
+                    return;
+                }
+                if (update.isSynced === true) {
+                    return;
+                }
+            }
             broadcastSyncNeeded();
         });
     });
@@ -2743,6 +2761,41 @@ app.post('/api/suppliers', async (req, res) => {
         );
         res.status(201).json({ success: true, data: supplier });
     } catch (error) {
+        res.status(500).json({ success: false, error: error.message });
+    }
+});
+
+app.put('/api/suppliers/:id', async (req, res) => {
+    try {
+        const { id } = req.params;
+        const data = req.body;
+        const supplier = await Supplier.findOneAndUpdate(
+            { id },
+            { ...data, isSynced: false, lastUpdated: new Date() },
+            { new: true }
+        );
+        if (!supplier) return res.status(404).json({ success: false, error: 'Supplier not found' });
+        console.log(`✏️ Supplier Updated: ${supplier.name} (ID: ${supplier.id})`);
+        res.json({ success: true, data: supplier });
+    } catch (error) {
+        console.error('❌ Supplier Update Error:', error.message);
+        res.status(500).json({ success: false, error: error.message });
+    }
+});
+
+app.delete('/api/suppliers/:id', async (req, res) => {
+    try {
+        const { id } = req.params;
+        const supplier = await Supplier.findOneAndDelete({ id });
+        if (!supplier) return res.status(404).json({ success: false, error: 'Supplier not found' });
+        console.log(`🗑️ Supplier Deleted: ${supplier.name} (ID: ${supplier.id})`);
+        
+        // Log deletion for sync engine
+        await DeletionLog.create({ itemId: id, collectionName: 'suppliers' });
+
+        res.json({ success: true, data: supplier });
+    } catch (error) {
+        console.error('❌ Supplier Delete Error:', error.message);
         res.status(500).json({ success: false, error: error.message });
     }
 });

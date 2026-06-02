@@ -66,6 +66,12 @@ export default function Expenses() {
     const { activeBranchId: currentActiveBranchId } = useAuth();
     const { isMongoLocalEnabled, localServerUrl } = useLocalServerStore();
     const { branches } = useMenuStore();
+
+    const activeBusinessDate = useMemo(() => {
+        const activeBranch = branches.find(b => b.id === currentActiveBranchId);
+        return activeBranch?.businessDate || new Date().toISOString().split('T')[0];
+    }, [branches, currentActiveBranchId]);
+
     const [expenses, setExpenses] = useState<Expense[]>(() => {
         const cached = localStorage.getItem('expenses_cache');
         return cached ? JSON.parse(cached) : [];
@@ -80,7 +86,7 @@ export default function Expenses() {
     const [isModalOpen, setIsModalOpen] = useState(false);
     const [editingExpense, setEditingExpense] = useState<Expense | null>(null);
     const [categoryFilter, setCategoryFilter] = useState('All');
-    const [timeRange, setTimeRange] = useState('This Month');
+    const [timeRange, setTimeRange] = useState('Today');
 
     // Helper to safely convert Firebase Timestamp to Date (handles serialized objects from cache)
     const safeToDate = (timestamp: any): Date | null => {
@@ -109,7 +115,7 @@ export default function Expenses() {
         title: '',
         amount: 0,
         category: 'Supplies',
-        date: new Date().toISOString().split('T')[0],
+        date: activeBusinessDate,
         description: '',
         paymentMethod: 'Cash',
         reference: '',
@@ -302,7 +308,11 @@ export default function Expenses() {
             let matchesTime = true;
 
             if (timeRange === 'Today') {
-                matchesTime = dateObj.toDateString() === now.toDateString();
+                const year = dateObj.getFullYear();
+                const month = String(dateObj.getMonth() + 1).padStart(2, '0');
+                const day = String(dateObj.getDate()).padStart(2, '0');
+                const dateStr = `${year}-${month}-${day}`;
+                matchesTime = dateStr === activeBusinessDate;
             } else if (timeRange === 'This Week') {
                 const weekAgo = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
                 matchesTime = dateObj >= weekAgo;
@@ -318,7 +328,7 @@ export default function Expenses() {
 
             return matchesTime && matchesSearch && matchesCategory;
         });
-    }, [expenses, searchQuery, categoryFilter, timeRange]);
+    }, [expenses, searchQuery, categoryFilter, timeRange, activeBusinessDate]);
 
     const totalExpenses = useMemo(() => {
         return filteredExpenses.reduce((sum, exp) => sum + exp.amount, 0);
@@ -564,7 +574,7 @@ export default function Expenses() {
             title: '',
             amount: 0,
             category: 'Supplies',
-            date: new Date().toISOString().split('T')[0],
+            date: activeBusinessDate,
             description: '',
             paymentMethod: 'Cash',
             reference: '',
