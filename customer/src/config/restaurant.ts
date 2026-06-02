@@ -31,7 +31,7 @@ export const RESTAURANT_CONFIG = {
     },
     testimonials: [
         {
-            name: 'Sarah Jenkins',
+            name: 'Sarah Khan',
             role: 'Culinary Critic',
             quote: 'An absolute triumph of taste and aesthetics. The black truffle burger redefines comfort food, served with an elegance unmatched in the city.',
             image: 'https://lh3.googleusercontent.com/aida-public/AB6AXuApk_g9vrpipNhEU554cVO-qgxE8LlIOmP_7nP2Iv20SD3jyRs0JPa2qX4sOPusZRPoElHY-C6827_PdV4fWQXqT4yP-nuxwHNcBPHCr0xhfgJIQsKBmqhXfBHUOM8I_ZUwBbpvGIBrB4Sm-WGI_ycQiboVDzWE9FzRVpN1AB5LON8tA1Qe206hXwzlo-M7EvTekA_pD2WGWrYcCBKTjPLpbIN5F704fnCbf255XEDls3HXuAt5Y5hEeTL_DRCbi_FhDK2cVZAFFz4',

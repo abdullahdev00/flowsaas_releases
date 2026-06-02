@@ -79,7 +79,7 @@ export default function LocalServerSyncModal({
         shifts: { name: 'shifts', label: 'Shifts', icon: Clock, firestoreCol: 'shifts', localEndpoint: '/sync/shifts', bodyKey: 'shifts', canPull: true, canPush: true },
         cash_settlements: { name: 'cash_settlements', label: 'Cash Settlements', icon: Wallet, firestoreCol: 'cash_settlements', canPull: false, canPush: true },
         wallet_logs: { name: 'wallet_logs', label: 'Wallet Logs', icon: FileText, firestoreCol: 'wallet_logs', canPull: false, canPush: true },
-        customers: { name: 'customers', label: 'Customers', icon: Users, firestoreCol: 'customers', localEndpoint: '/sync/customers', bodyKey: 'customers', canPull: true, canPush: true },
+        customers: { name: 'customers', label: 'Customers', icon: Users, firestoreCol: 'users', localEndpoint: '/sync/customers', bodyKey: 'customers', canPull: true, canPush: true },
         'delivery-partners': { name: 'delivery-partners', label: 'Delivery Partners', icon: Users, firestoreCol: 'delivery-partners', localEndpoint: '/sync/delivery-partners', bodyKey: 'partners', canPull: true, canPush: true },
         receiptSettings: { name: 'receiptSettings', label: 'Receipt Settings', icon: Receipt, firestoreCol: 'receiptSettings', localEndpoint: '/sync/receipt_settings', bodyKey: 'settings', canPull: true, canPush: true },
         branches: { name: 'branches', label: 'Branches', icon: Building2, firestoreCol: 'branches', localEndpoint: '/sync/branches', bodyKey: 'branches', canPull: true, canPush: true },

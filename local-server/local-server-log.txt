@@ -192,3 +192,1335 @@
 [2026-06-02T08:19:52.821Z] INFO: [SSE] Broadcasting 'sync-needed' to 1 clients
 [2026-06-02T08:19:52.822Z] INFO: [SSE] Broadcasting 'sync-needed' to 1 clients
 [2026-06-02T08:19:52.823Z] INFO: ✅ [SYNC DONE-BATCH] Marked 1 items as synced.
+[2026-06-02T09:00:31.034Z] INFO: 👥 Fetched 16 customers
+[2026-06-02T09:00:31.041Z] INFO: 👥 Fetched 16 customers
+[2026-06-02T09:00:46.344Z] INFO: 👥 Fetched 16 customers
+[2026-06-02T09:00:46.350Z] INFO: 👥 Fetched 16 customers
+[2026-06-02T09:00:56.217Z] INFO: [SSE] Client connected. Total clients: 2
+[2026-06-02T09:00:56.255Z] INFO: [SSE] Client disconnected. Total clients: 1
+[2026-06-02T09:00:56.259Z] INFO: [SSE] Client connected. Total clients: 2
+[2026-06-02T09:03:21.115Z] ERROR: (node:41092) [MONGOOSE] Warning: mongoose: the `new` option for `findOneAndUpdate()` and `findOneAndReplace()` is deprecated. Use `returnDocument: 'after'` instead.
+[2026-06-02T09:03:21.118Z] INFO: [SSE] Broadcasting 'sync-needed' to 2 clients
+[2026-06-02T09:03:21.120Z] INFO: ➕ Customer Created: Testing (randuwRwsUsIA8p0xvgH)
+[2026-06-02T09:03:23.917Z] INFO: ✅ [SYNC DONE-BATCH] Marked 1 items as synced.
+[2026-06-02T09:03:23.975Z] INFO: ✅ [SYNC DONE-BATCH] Marked 0 items as synced.
+[2026-06-02T09:04:00.565Z] INFO: [SSE] Client disconnected. Total clients: 1
+[2026-06-02T09:04:03.456Z] INFO: [SSE] Client disconnected. Total clients: 0
+[2026-06-02T09:04:05.574Z] SLOW: GET /api/receipt_settings took 5013ms
+[2026-06-02T09:04:05.577Z] SLOW: GET /api/security_configs took 5015ms
+[2026-06-02T09:04:05.579Z] SLOW: GET /api/branches took 5017ms
+[2026-06-02T09:04:05.580Z] SLOW: GET /api/client_configs took 5017ms
+[2026-06-02T09:04:05.581Z] SLOW: GET /api/admins/superadmin@gmail.com took 5018ms
+[2026-06-02T09:04:05.582Z] SLOW: GET /api/restaurant_settings took 5019ms
+[2026-06-02T09:04:05.865Z] SLOW: GET /api/inventory took 5005ms
+[2026-06-02T09:04:05.867Z] SLOW: GET /api/branches took 5006ms
+[2026-06-02T09:04:05.869Z] SLOW: GET /api/categories took 5008ms
+[2026-06-02T09:04:05.870Z] SLOW: GET /api/deals took 5009ms
+[2026-06-02T09:04:05.881Z] SLOW: GET /api/tables took 5006ms
+[2026-06-02T09:04:08.782Z] SLOW: GET /api/admins took 5013ms
+[2026-06-02T09:04:10.594Z] SLOW: GET /api/receipt_settings took 5011ms
+[2026-06-02T09:04:10.599Z] SLOW: GET /api/security_configs took 5016ms
+[2026-06-02T09:04:10.602Z] SLOW: GET /api/branches took 5018ms
+[2026-06-02T09:04:10.605Z] SLOW: GET /api/client_configs took 5021ms
+[2026-06-02T09:04:10.610Z] SLOW: GET /api/admins/superadmin@gmail.com took 5026ms
+[2026-06-02T09:04:10.615Z] SLOW: GET /api/restaurant_settings took 5030ms
+[2026-06-02T09:04:10.882Z] SLOW: GET /api/staff_attendance?date=2026-06-02 took 5012ms
+[2026-06-02T09:04:10.884Z] SLOW: GET /api/products took 5013ms
+[2026-06-02T09:04:10.885Z] ERROR: ❌ [SYNC QUEUE] Error: connect ECONNREFUSED 127.0.0.1:27017
+[2026-06-02T09:04:10.887Z] SLOW: GET /api/sync/queue?limit=500 took 5016ms
+[2026-06-02T09:04:10.888Z] SLOW: GET /api/inventory took 5016ms
+[2026-06-02T09:04:10.892Z] INFO: [SSE] Client connected. Total clients: 1
+[2026-06-02T09:04:10.894Z] SLOW: GET /api/branches took 5012ms
+[2026-06-02T09:04:13.803Z] SLOW: GET /api/categories took 5016ms
+[2026-06-02T09:04:15.626Z] SLOW: GET /api/receipt_settings took 5010ms
+[2026-06-02T09:04:15.629Z] SLOW: GET /api/security_configs took 5012ms
+[2026-06-02T09:04:15.630Z] SLOW: GET /api/branches took 5012ms
+[2026-06-02T09:04:15.631Z] SLOW: GET /api/client_configs took 5011ms
+[2026-06-02T09:04:15.632Z] SLOW: GET /api/admins/superadmin@gmail.com took 5011ms
+[2026-06-02T09:04:15.633Z] SLOW: GET /api/restaurant_settings took 5011ms
+[2026-06-02T09:04:15.894Z] SLOW: GET /api/deals took 5005ms
+[2026-06-02T09:04:15.896Z] SLOW: GET /api/tables took 5006ms
+[2026-06-02T09:04:15.897Z] INFO: [SSE] Client connected. Total clients: 2
+[2026-06-02T09:04:15.900Z] SLOW: GET /api/admins took 5004ms
+[2026-06-02T09:04:15.901Z] SLOW: GET /api/staff_attendance?date=2026-06-02 took 5004ms
+[2026-06-02T09:04:18.821Z] ERROR: ❌ [SYNC QUEUE] Error: connect ECONNREFUSED 127.0.0.1:27017
+[2026-06-02T09:04:18.822Z] SLOW: GET /api/sync/queue?limit=500 took 5012ms
+[2026-06-02T09:04:20.465Z] INFO: [SSE] Client disconnected. Total clients: 1
+[2026-06-02T09:04:20.638Z] SLOW: GET /api/receipt_settings took 5005ms
+[2026-06-02T09:04:20.640Z] SLOW: GET /api/security_configs took 5006ms
+[2026-06-02T09:04:20.641Z] SLOW: GET /api/branches took 5007ms
+[2026-06-02T09:04:20.643Z] SLOW: GET /api/client_configs took 5009ms
+[2026-06-02T09:04:20.644Z] SLOW: GET /api/admins/superadmin@gmail.com took 5009ms
+[2026-06-02T09:04:20.645Z] SLOW: GET /api/restaurant_settings took 5010ms
+[2026-06-02T09:04:20.907Z] SLOW: GET /api/categories took 5004ms
+[2026-06-02T09:04:20.909Z] SLOW: GET /api/finance_accounts took 5005ms
+[2026-06-02T09:04:20.912Z] SLOW: GET /api/admins took 5007ms
+[2026-06-02T09:04:23.836Z] SLOW: GET /api/staff_attendance?date=2026-06-02 took 5012ms
+[2026-06-02T09:04:25.651Z] SLOW: GET /api/receipt_settings took 5006ms
+[2026-06-02T09:04:25.652Z] SLOW: GET /api/security_configs took 5006ms
+[2026-06-02T09:04:25.654Z] SLOW: GET /api/branches took 5008ms
+[2026-06-02T09:04:25.655Z] SLOW: GET /api/client_configs took 5009ms
+[2026-06-02T09:04:25.656Z] SLOW: GET /api/restaurant_settings took 5009ms
+[2026-06-02T09:04:25.657Z] SLOW: GET /api/receipt_settings took 5010ms
+[2026-06-02T09:04:25.786Z] ERROR: ❌ [SYNC QUEUE] Error: connect ECONNREFUSED 127.0.0.1:27017
+[2026-06-02T09:04:25.788Z] SLOW: GET /api/sync/queue?limit=500 took 5016ms
+[2026-06-02T09:04:25.932Z] SLOW: GET /api/categories took 5017ms
+[2026-06-02T09:04:25.936Z] SLOW: GET /api/admins took 5020ms
+[2026-06-02T09:04:25.939Z] SLOW: GET /api/staff_attendance?date=2026-06-02 took 5023ms
+[2026-06-02T09:04:28.855Z] SLOW: GET /api/admins took 5018ms
+[2026-06-02T09:04:30.665Z] SLOW: GET /api/security_configs took 5007ms
+[2026-06-02T09:04:30.666Z] SLOW: GET /api/branches took 5007ms
+[2026-06-02T09:04:30.667Z] SLOW: GET /api/client_configs took 5008ms
+[2026-06-02T09:04:30.668Z] SLOW: GET /api/restaurant_settings took 5009ms
+[2026-06-02T09:04:30.669Z] SLOW: GET /api/receipt_settings took 5010ms
+[2026-06-02T09:04:30.670Z] SLOW: GET /api/security_configs took 5010ms
+[2026-06-02T09:04:30.793Z] SLOW: GET /api/staff_attendance?date=2026-06-02 took 5004ms
+[2026-06-02T09:04:30.948Z] SLOW: GET /api/admins took 5008ms
+[2026-06-02T09:04:30.949Z] SLOW: GET /api/staff_attendance?date=2026-06-02 took 5008ms
+[2026-06-02T09:04:30.950Z] SLOW: GET /api/admins took 5008ms
+[2026-06-02T09:04:31.476Z] INFO: [SSE] Client disconnected. Total clients: 0
+[2026-06-02T09:04:33.863Z] SLOW: GET /api/staff_attendance?date=2026-06-02 took 5004ms
+[2026-06-02T09:04:35.678Z] SLOW: GET /api/branches took 5007ms
+[2026-06-02T09:04:35.680Z] SLOW: GET /api/client_configs took 5009ms
+[2026-06-02T09:04:35.681Z] SLOW: GET /api/restaurant_settings took 5009ms
+[2026-06-02T09:04:35.683Z] SLOW: GET /api/receipt_settings took 5011ms
+[2026-06-02T09:04:35.684Z] SLOW: GET /api/security_configs took 5012ms
+[2026-06-02T09:04:35.685Z] SLOW: GET /api/branches took 5013ms
+[2026-06-02T09:04:35.795Z] SLOW: GET /api/categories took 5001ms
+[2026-06-02T09:04:35.960Z] SLOW: GET /api/finance_accounts took 5010ms
+[2026-06-02T09:04:35.960Z] SLOW: GET /api/admins took 5009ms
+[2026-06-02T09:04:35.961Z] SLOW: GET /api/shifts took 5010ms
+[2026-06-02T09:04:36.794Z] SLOW: GET /api/staff_attendance?date=2026-06-02 took 5012ms
+[2026-06-02T09:04:38.865Z] SLOW: GET /api/admins took 5001ms
+[2026-06-02T09:04:40.690Z] SLOW: GET /api/client_configs took 5005ms
+[2026-06-02T09:04:40.693Z] SLOW: GET /api/restaurant_settings took 5007ms
+[2026-06-02T09:04:40.694Z] SLOW: GET /api/receipt_settings took 5008ms
+[2026-06-02T09:04:40.695Z] SLOW: GET /api/security_configs took 5009ms
+[2026-06-02T09:04:40.696Z] SLOW: GET /api/branches took 5010ms
+[2026-06-02T09:04:40.696Z] SLOW: GET /api/receipt_settings took 5010ms
+[2026-06-02T09:04:40.803Z] SLOW: GET /api/staff_attendance?date=2026-06-02 took 5007ms
+[2026-06-02T09:04:40.975Z] SLOW: GET /api/admins took 5013ms
+[2026-06-02T09:04:40.978Z] SLOW: GET /api/staff_attendance?date=2026-06-02 took 5016ms
+[2026-06-02T09:04:40.979Z] SLOW: GET /api/staff_attendance?date=2026-06-02 took 5016ms
+[2026-06-02T09:04:41.798Z] SLOW: GET /api/admins took 5002ms
+[2026-06-02T09:04:43.874Z] SLOW: GET /api/admins took 5008ms
+[2026-06-02T09:04:45.698Z] SLOW: GET /api/security_configs took 5001ms
+[2026-06-02T09:04:45.700Z] SLOW: GET /api/branches took 5003ms
+[2026-06-02T09:04:45.702Z] SLOW: GET /api/client_configs took 5004ms
+[2026-06-02T09:04:45.703Z] SLOW: GET /api/admins/superadmin@gmail.com took 5005ms
+[2026-06-02T09:04:45.705Z] SLOW: GET /api/restaurant_settings took 5007ms
+[2026-06-02T09:04:45.707Z] SLOW: GET /api/client_configs took 5008ms
+[2026-06-02T09:04:45.817Z] SLOW: GET /api/staff_attendance?date=2026-06-02 took 5010ms
+[2026-06-02T09:04:45.990Z] ERROR: ❌ [SYNC QUEUE] Error: connect ECONNREFUSED 127.0.0.1:27017
+[2026-06-02T09:04:45.991Z] SLOW: GET /api/sync/queue?limit=500 took 5011ms
+[2026-06-02T09:04:45.993Z] SLOW: GET /api/admins took 5012ms
+[2026-06-02T09:04:45.995Z] SLOW: GET /api/staff_attendance?date=2026-06-02 took 5014ms
+[2026-06-02T09:04:46.805Z] SLOW: GET /api/admins took 5005ms
+[2026-06-02T09:04:48.893Z] SLOW: GET /api/staff_attendance?date=2026-06-02 took 5016ms
+[2026-06-02T09:04:50.724Z] SLOW: GET /api/restaurant_settings took 5016ms
+[2026-06-02T09:04:50.726Z] SLOW: GET /api/receipt_settings took 5017ms
+[2026-06-02T09:04:50.728Z] SLOW: GET /api/security_configs took 5018ms
+[2026-06-02T09:04:50.730Z] SLOW: GET /api/branches took 5020ms
+[2026-06-02T09:04:50.731Z] SLOW: GET /api/client_configs took 5020ms
+[2026-06-02T09:04:50.732Z] SLOW: GET /api/restaurant_settings took 5021ms
+[2026-06-02T09:04:50.834Z] SLOW: GET /api/admins took 5014ms
+[2026-06-02T09:04:51.010Z] SLOW: GET /api/staff_attendance?date=2026-06-02 took 5014ms
+[2026-06-02T09:04:51.012Z] SLOW: GET /api/admins took 5015ms
+[2026-06-02T09:04:51.014Z] SLOW: GET /api/staff_attendance?date=2026-06-02 took 5016ms
+[2026-06-02T09:04:51.809Z] SLOW: GET /api/admins took 5002ms
+[2026-06-02T09:04:53.902Z] SLOW: GET /api/staff_attendance?date=2026-06-02 took 5006ms
+[2026-06-02T09:04:55.749Z] SLOW: GET /api/receipt_settings took 5016ms
+[2026-06-02T09:04:55.752Z] SLOW: GET /api/security_configs took 5017ms
+[2026-06-02T09:04:55.753Z] SLOW: GET /api/branches took 5017ms
+[2026-06-02T09:04:55.755Z] SLOW: GET /api/admins/superadmin@gmail.com took 5018ms
+[2026-06-02T09:04:55.756Z] SLOW: GET /api/client_configs took 5019ms
+[2026-06-02T09:04:55.757Z] SLOW: GET /api/restaurant_settings took 5019ms
+[2026-06-02T09:04:55.844Z] SLOW: GET /api/admins took 5008ms
+[2026-06-02T09:04:56.025Z] SLOW: GET /api/staff_attendance?date=2026-06-02 took 5009ms
+[2026-06-02T09:04:56.027Z] SLOW: GET /api/admins took 5010ms
+[2026-06-02T09:04:56.028Z] SLOW: GET /api/staff_attendance?date=2026-06-02 took 5011ms
+[2026-06-02T09:04:56.815Z] SLOW: GET /api/admins took 5004ms
+[2026-06-02T09:04:58.918Z] SLOW: GET /api/staff_attendance?date=2026-06-02 took 5012ms
+[2026-06-02T09:05:00.764Z] SLOW: GET /api/receipt_settings took 5006ms
+[2026-06-02T09:05:00.766Z] SLOW: GET /api/security_configs took 5007ms
+[2026-06-02T09:05:00.767Z] SLOW: GET /api/branches took 5008ms
+[2026-06-02T09:05:00.768Z] SLOW: GET /api/admins/superadmin@gmail.com took 5009ms
+[2026-06-02T09:05:00.769Z] SLOW: GET /api/client_configs took 5009ms
+[2026-06-02T09:05:00.770Z] SLOW: GET /api/client_configs took 5010ms
+[2026-06-02T09:05:00.857Z] SLOW: GET /api/admins took 5008ms
+[2026-06-02T09:05:01.032Z] SLOW: GET /api/staff_attendance?date=2026-06-02 took 5003ms
+[2026-06-02T09:05:01.033Z] SLOW: GET /api/admins took 5003ms
+[2026-06-02T09:05:01.034Z] SLOW: GET /api/staff_attendance?date=2026-06-02 took 5004ms
+[2026-06-02T09:05:01.829Z] SLOW: GET /api/categories took 5012ms
+[2026-06-02T09:05:03.928Z] SLOW: GET /api/finance_accounts took 5008ms
+[2026-06-02T09:05:05.778Z] SLOW: GET /api/restaurant_settings took 5007ms
+[2026-06-02T09:05:05.780Z] SLOW: GET /api/restaurant_settings took 5009ms
+[2026-06-02T09:05:05.782Z] SLOW: GET /api/receipt_settings took 5010ms
+[2026-06-02T09:05:05.784Z] SLOW: GET /api/receipt_settings took 5012ms
+[2026-06-02T09:05:05.786Z] SLOW: GET /api/security_configs took 5014ms
+[2026-06-02T09:05:05.788Z] SLOW: GET /api/branches took 5015ms
+[2026-06-02T09:05:05.862Z] SLOW: GET /api/admins took 5004ms
+[2026-06-02T09:05:06.043Z] SLOW: GET /api/shifts took 5008ms
+[2026-06-02T09:05:06.045Z] SLOW: GET /api/staff_attendance?date=2026-06-02 took 5010ms
+[2026-06-02T09:05:06.046Z] SLOW: GET /api/admins took 5010ms
+[2026-06-02T09:05:06.842Z] SLOW: GET /api/staff_attendance?date=2026-06-02 took 5011ms
+[2026-06-02T09:05:08.944Z] SLOW: GET /api/admins took 5014ms
+[2026-06-02T09:05:10.803Z] SLOW: GET /api/security_configs took 5013ms
+[2026-06-02T09:05:10.807Z] SLOW: GET /api/branches took 5016ms
+[2026-06-02T09:05:10.809Z] SLOW: GET /api/client_configs took 5017ms
+[2026-06-02T09:05:10.810Z] SLOW: GET /api/restaurant_settings took 5017ms
+[2026-06-02T09:05:10.811Z] SLOW: GET /api/receipt_settings took 5017ms
+[2026-06-02T09:05:10.812Z] SLOW: GET /api/security_configs took 5017ms
+[2026-06-02T09:05:10.873Z] SLOW: GET /api/staff_attendance?date=2026-06-02 took 5009ms
+[2026-06-02T09:05:11.059Z] SLOW: GET /api/admins took 5012ms
+[2026-06-02T09:05:11.060Z] SLOW: GET /api/staff_attendance?date=2026-06-02 took 5013ms
+[2026-06-02T09:05:11.062Z] SLOW: GET /api/admins took 5014ms
+[2026-06-02T09:05:11.855Z] SLOW: GET /api/staff_attendance?date=2026-06-02 took 5011ms
+[2026-06-02T09:05:13.963Z] SLOW: GET /api/categories took 5015ms
+[2026-06-02T09:05:15.817Z] SLOW: GET /api/branches took 5004ms
+[2026-06-02T09:05:15.818Z] SLOW: GET /api/admins/superadmin@gmail.com took 5005ms
+[2026-06-02T09:05:15.819Z] SLOW: GET /api/client_configs took 5006ms
+[2026-06-02T09:05:15.820Z] SLOW: GET /api/restaurant_settings took 5006ms
+[2026-06-02T09:05:15.821Z] SLOW: GET /api/receipt_settings took 5007ms
+[2026-06-02T09:05:15.821Z] SLOW: GET /api/security_configs took 5007ms
+[2026-06-02T09:05:15.882Z] SLOW: GET /api/staff_attendance?date=2026-06-02 took 5009ms
+[2026-06-02T09:05:16.072Z] SLOW: GET /api/admins took 5010ms
+[2026-06-02T09:05:16.074Z] SLOW: GET /api/admins took 5011ms
+[2026-06-02T09:05:16.077Z] SLOW: GET /api/staff_attendance?date=2026-06-02 took 5014ms
+[2026-06-02T09:05:16.871Z] SLOW: GET /api/admins took 5014ms
+[2026-06-02T09:05:18.975Z] SLOW: GET /api/staff_attendance?date=2026-06-02 took 5006ms
+[2026-06-02T09:05:20.834Z] SLOW: GET /api/branches took 5012ms
+[2026-06-02T09:05:20.837Z] SLOW: GET /api/admins/superadmin@gmail.com took 5015ms
+[2026-06-02T09:05:20.840Z] SLOW: GET /api/client_configs took 5017ms
+[2026-06-02T09:05:20.843Z] SLOW: GET /api/client_configs took 5020ms
+[2026-06-02T09:05:20.844Z] SLOW: GET /api/restaurant_settings took 5021ms
+[2026-06-02T09:05:20.846Z] SLOW: GET /api/restaurant_settings took 5023ms
+[2026-06-02T09:05:20.901Z] SLOW: GET /api/admins took 5014ms
+[2026-06-02T09:05:21.087Z] SLOW: GET /api/staff_attendance?date=2026-06-02 took 5008ms
+[2026-06-02T09:05:21.091Z] SLOW: GET /api/admins took 5011ms
+[2026-06-02T09:05:21.093Z] SLOW: GET /api/staff_attendance?date=2026-06-02 took 5012ms
+[2026-06-02T09:05:21.884Z] SLOW: GET /api/categories took 5010ms
+[2026-06-02T09:05:23.983Z] SLOW: GET /api/admins took 5005ms
+[2026-06-02T09:05:25.859Z] SLOW: GET /api/receipt_settings took 5011ms
+[2026-06-02T09:05:25.862Z] SLOW: GET /api/security_configs took 5013ms
+[2026-06-02T09:05:25.864Z] SLOW: GET /api/receipt_settings took 5014ms
+[2026-06-02T09:05:25.867Z] SLOW: GET /api/security_configs took 5016ms
+[2026-06-02T09:05:25.870Z] SLOW: GET /api/branches took 5019ms
+[2026-06-02T09:05:25.872Z] SLOW: GET /api/branches took 5020ms
+[2026-06-02T09:05:25.907Z] SLOW: GET /api/staff_attendance?date=2026-06-02 took 5005ms
+[2026-06-02T09:05:26.105Z] SLOW: GET /api/admins took 5009ms
+[2026-06-02T09:05:26.106Z] SLOW: GET /api/staff_attendance?date=2026-06-02 took 5009ms
+[2026-06-02T09:05:26.107Z] SLOW: GET /api/admins took 5008ms
+[2026-06-02T09:05:26.891Z] SLOW: GET /api/staff_attendance?date=2026-06-02 took 5004ms
+[2026-06-02T09:05:28.995Z] SLOW: GET /api/categories took 5010ms
+[2026-06-02T09:05:30.880Z] SLOW: GET /api/client_configs took 5005ms
+[2026-06-02T09:05:30.883Z] SLOW: GET /api/restaurant_settings took 5006ms
+[2026-06-02T09:05:30.886Z] SLOW: GET /api/receipt_settings took 5008ms
+[2026-06-02T09:05:30.891Z] SLOW: GET /api/security_configs took 5012ms
+[2026-06-02T09:05:30.899Z] SLOW: GET /api/branches took 5019ms
+[2026-06-02T09:05:30.902Z] SLOW: GET /api/admins/superadmin@gmail.com took 5021ms
+[2026-06-02T09:05:30.924Z] SLOW: GET /api/admins took 5015ms
+[2026-06-02T09:05:31.111Z] SLOW: GET /api/staff_attendance?date=2026-06-02 took 5004ms
+[2026-06-02T09:05:31.115Z] SLOW: GET /api/admins took 5007ms
+[2026-06-02T09:05:31.118Z] SLOW: GET /api/staff_attendance?date=2026-06-02 took 5009ms
+[2026-06-02T09:05:31.896Z] SLOW: GET /api/categories took 5003ms
+[2026-06-02T09:05:34.004Z] SLOW: GET /api/categories took 5006ms
+[2026-06-02T09:05:35.895Z] SLOW: GET /api/client_configs took 5008ms
+[2026-06-02T09:05:35.896Z] SLOW: GET /api/restaurant_settings took 5007ms
+[2026-06-02T09:05:35.906Z] SLOW: GET /api/receipt_settings took 5003ms
+[2026-06-02T09:05:35.907Z] SLOW: GET /api/security_configs took 5001ms
+[2026-06-02T09:05:35.908Z] SLOW: GET /api/branches took 5001ms
+[2026-06-02T09:05:35.910Z] SLOW: GET /api/admins/superadmin@gmail.com took 5002ms
+[2026-06-02T09:05:35.940Z] SLOW: GET /api/admins took 5010ms
+[2026-06-02T09:05:36.134Z] SLOW: GET /api/staff_attendance?date=2026-06-02 took 5014ms
+[2026-06-02T09:05:36.136Z] SLOW: GET /api/admins took 5015ms
+[2026-06-02T09:05:36.137Z] SLOW: GET /api/staff_attendance?date=2026-06-02 took 5014ms
+[2026-06-02T09:05:36.905Z] SLOW: GET /api/admins took 5005ms
+[2026-06-02T09:05:39.009Z] SLOW: GET /api/staff_attendance?date=2026-06-02 took 5003ms
+[2026-06-02T09:05:40.908Z] SLOW: GET /api/client_configs took 5011ms
+[2026-06-02T09:05:40.911Z] SLOW: GET /api/restaurant_settings took 5014ms
+[2026-06-02T09:05:40.915Z] SLOW: GET /api/client_configs took 5006ms
+[2026-06-02T09:05:40.918Z] SLOW: GET /api/receipt_settings took 5009ms
+[2026-06-02T09:05:40.922Z] SLOW: GET /api/security_configs took 5012ms
+[2026-06-02T09:05:40.926Z] SLOW: GET /api/branches took 5015ms
+[2026-06-02T09:05:40.949Z] SLOW: GET /api/admins took 5006ms
+[2026-06-02T09:05:41.154Z] SLOW: GET /api/staff_attendance?date=2026-06-02 took 5016ms
+[2026-06-02T09:05:41.158Z] SLOW: GET /api/admins took 5019ms
+[2026-06-02T09:05:41.161Z] SLOW: GET /api/staff_attendance?date=2026-06-02 took 5022ms
+[2026-06-02T09:05:41.926Z] SLOW: GET /api/categories took 5016ms
+[2026-06-02T09:05:44.029Z] SLOW: GET /api/admins took 5016ms
+[2026-06-02T09:05:45.920Z] SLOW: GET /api/restaurant_settings took 5007ms
+[2026-06-02T09:05:45.936Z] SLOW: GET /api/receipt_settings took 5008ms
+[2026-06-02T09:05:45.939Z] SLOW: GET /api/security_configs took 5009ms
+[2026-06-02T09:05:45.942Z] SLOW: GET /api/branches took 5010ms
+[2026-06-02T09:05:45.944Z] SLOW: GET /api/client_configs took 5011ms
+[2026-06-02T09:05:45.947Z] SLOW: GET /api/restaurant_settings took 5013ms
+[2026-06-02T09:05:45.956Z] SLOW: GET /api/staff_attendance?date=2026-06-02 took 5005ms
+[2026-06-02T09:05:46.170Z] SLOW: GET /api/admins took 5007ms
+[2026-06-02T09:05:46.172Z] SLOW: GET /api/staff_attendance?date=2026-06-02 took 5007ms
+[2026-06-02T09:05:46.175Z] SLOW: GET /api/admins took 5009ms
+[2026-06-02T09:05:46.932Z] SLOW: GET /api/staff_attendance?date=2026-06-02 took 5003ms
+[2026-06-02T09:05:49.040Z] SLOW: GET /api/categories took 5010ms
+[2026-06-02T09:05:50.927Z] SLOW: GET /api/receipt_settings took 5005ms
+[2026-06-02T09:05:50.959Z] SLOW: GET /api/security_configs took 5010ms
+[2026-06-02T09:05:50.960Z] SLOW: GET /api/branches took 5009ms
+[2026-06-02T09:05:50.961Z] SLOW: GET /api/admins/superadmin@gmail.com took 5008ms
+[2026-06-02T09:05:50.962Z] SLOW: GET /api/client_configs took 5008ms
+[2026-06-02T09:05:50.962Z] SLOW: GET /api/restaurant_settings took 5004ms
+[2026-06-02T09:05:50.965Z] SLOW: GET /api/admins took 5006ms
+[2026-06-02T09:05:51.184Z] SLOW: GET /api/staff_attendance?date=2026-06-02 took 5007ms
+[2026-06-02T09:05:51.187Z] SLOW: GET /api/categories took 5008ms
+[2026-06-02T09:05:51.191Z] SLOW: GET /api/categories took 5011ms
+[2026-06-02T09:05:51.943Z] SLOW: GET /api/categories took 5010ms
+[2026-06-02T09:05:54.046Z] SLOW: GET /api/finance_accounts took 5003ms
+[2026-06-02T09:05:55.931Z] SLOW: GET /api/receipt_settings took 5003ms
+[2026-06-02T09:05:55.978Z] SLOW: GET /api/security_configs took 5015ms
+[2026-06-02T09:05:55.981Z] SLOW: GET /api/branches took 5018ms
+[2026-06-02T09:05:55.983Z] SLOW: GET /api/client_configs took 5019ms
+[2026-06-02T09:05:55.986Z] SLOW: GET /api/admins/superadmin@gmail.com took 5022ms
+[2026-06-02T09:05:55.988Z] SLOW: GET /api/restaurant_settings took 5023ms
+[2026-06-02T09:05:55.990Z] SLOW: GET /api/admins took 5024ms
+[2026-06-02T09:05:56.193Z] SLOW: GET /api/categories took 5004ms
+[2026-06-02T09:05:56.194Z] SLOW: GET /api/shifts took 5001ms
+[2026-06-02T09:05:56.196Z] SLOW: GET /api/categories took 5002ms
+[2026-06-02T09:05:56.962Z] SLOW: GET /api/categories took 5014ms
+[2026-06-02T09:05:59.058Z] SLOW: GET /api/categories took 5010ms
+[2026-06-02T09:06:00.944Z] SLOW: GET /api/receipt_settings took 5009ms
+[2026-06-02T09:06:01.010Z] SLOW: GET /api/client_configs took 5014ms
+[2026-06-02T09:06:01.011Z] SLOW: GET /api/restaurant_settings took 5014ms
+[2026-06-02T09:06:01.012Z] SLOW: GET /api/security_configs took 5013ms
+[2026-06-02T09:06:01.013Z] SLOW: GET /api/branches took 5013ms
+[2026-06-02T09:06:01.014Z] SLOW: GET /api/receipt_settings took 5013ms
+[2026-06-02T09:06:01.015Z] SLOW: GET /api/categories took 5013ms
+[2026-06-02T09:06:01.207Z] SLOW: GET /api/staff_attendance?date=2026-06-02 took 5012ms
+[2026-06-02T09:06:01.208Z] SLOW: GET /api/categories took 5011ms
+[2026-06-02T09:06:01.210Z] SLOW: GET /api/categories took 5013ms
+[2026-06-02T09:06:01.972Z] SLOW: GET /api/categories took 5007ms
+[2026-06-02T09:06:04.079Z] SLOW: GET /api/categories took 5019ms
+[2026-06-02T09:06:05.949Z] SLOW: GET /api/security_configs took 5003ms
+[2026-06-02T09:06:06.027Z] SLOW: GET /api/branches took 5012ms
+[2026-06-02T09:06:06.029Z] SLOW: GET /api/client_configs took 5013ms
+[2026-06-02T09:06:06.033Z] SLOW: GET /api/restaurant_settings took 5017ms
+[2026-06-02T09:06:06.036Z] SLOW: GET /api/receipt_settings took 5020ms
+[2026-06-02T09:06:06.038Z] SLOW: GET /api/security_configs took 5021ms
+[2026-06-02T09:06:06.042Z] SLOW: GET /api/categories took 5024ms
+[2026-06-02T09:06:06.220Z] SLOW: GET /api/categories took 5010ms
+[2026-06-02T09:06:06.223Z] SLOW: GET /api/categories took 5012ms
+[2026-06-02T09:06:06.226Z] SLOW: GET /api/categories took 5014ms
+[2026-06-02T09:06:06.230Z] INFO: [SSE] Client connected. Total clients: 1
+[2026-06-02T09:06:06.983Z] SLOW: GET /api/categories took 5010ms
+[2026-06-02T09:06:09.094Z] SLOW: GET /api/categories took 5012ms
+[2026-06-02T09:06:10.954Z] SLOW: GET /api/branches took 5002ms
+[2026-06-02T09:06:11.046Z] SLOW: GET /api/admins/superadmin@gmail.com took 5002ms
+[2026-06-02T09:06:11.047Z] SLOW: GET /api/client_configs took 5001ms
+[2026-06-02T09:06:11.049Z] SLOW: GET /api/restaurant_settings took 5002ms
+[2026-06-02T09:06:11.050Z] SLOW: GET /api/receipt_settings took 5002ms
+[2026-06-02T09:06:11.052Z] SLOW: GET /api/security_configs took 5003ms
+[2026-06-02T09:06:11.052Z] SLOW: GET /api/finance_accounts took 5002ms
+[2026-06-02T09:06:11.233Z] ERROR: ❌ [SYNC QUEUE] Error: connect ECONNREFUSED 127.0.0.1:27017
+[2026-06-02T09:06:11.234Z] SLOW: GET /api/sync/queue?limit=500 took 5006ms
+[2026-06-02T09:06:11.236Z] SLOW: GET /api/categories took 5003ms
+[2026-06-02T09:06:11.996Z] SLOW: GET /api/categories took 5010ms
+[2026-06-02T09:06:12.651Z] SLOW: GET /api/branches took 1695ms
+[2026-06-02T09:06:12.661Z] SLOW: GET /api/categories took 3564ms
+[2026-06-02T09:06:12.662Z] SLOW: GET /api/categories took 664ms
+[2026-06-02T09:06:12.677Z] SLOW: GET /api/categories took 1623ms
+[2026-06-02T09:06:12.678Z] SLOW: GET /api/admins/superadmin@gmail.com took 1629ms
+[2026-06-02T09:06:12.679Z] SLOW: GET /api/categories took 1444ms
+[2026-06-02T09:06:12.692Z] SLOW: GET /api/finance_accounts took 1455ms
+[2026-06-02T09:06:12.713Z] SLOW: GET /api/client_configs took 1664ms
+[2026-06-02T09:06:12.726Z] SLOW: GET /api/client_configs took 1673ms
+[2026-06-02T09:06:12.727Z] SLOW: GET /api/restaurant_settings took 1676ms
+[2026-06-02T09:06:12.728Z] SLOW: GET /api/restaurant_settings took 1675ms
+[2026-06-02T09:06:12.890Z] INFO: [SSE] Client connected. Total clients: 2
+[2026-06-02T09:06:12.941Z] INFO: [SSE] Client connected. Total clients: 3
+[2026-06-02T09:06:12.951Z] INFO: [SSE] Client disconnected. Total clients: 2
+[2026-06-02T09:06:18.064Z] INFO: [SSE] Client disconnected. Total clients: 1
+[2026-06-02T09:06:18.073Z] INFO: [SSE] Client disconnected. Total clients: 0
+[2026-06-02T09:06:19.312Z] SLOW: GET /api/client_configs took 5018ms
+[2026-06-02T09:06:19.314Z] ERROR: ❌ [SYNC QUEUE] Error: connect ECONNREFUSED 127.0.0.1:27017
+[2026-06-02T09:06:19.317Z] SLOW: GET /api/sync/queue?limit=500 took 6454ms
+[2026-06-02T09:06:19.320Z] SLOW: GET /api/security_configs took 5024ms
+[2026-06-02T09:06:19.323Z] SLOW: GET /api/finance_accounts took 5026ms
+[2026-06-02T09:06:19.326Z] SLOW: GET /api/branches took 5033ms
+[2026-06-02T09:06:19.332Z] SLOW: GET /api/restaurant_settings took 5037ms
+[2026-06-02T09:06:19.335Z] SLOW: GET /api/receipt_settings took 5040ms
+[2026-06-02T09:06:19.338Z] SLOW: GET /api/shifts took 5047ms
+[2026-06-02T09:06:19.340Z] SLOW: GET /api/security_configs took 5048ms
+[2026-06-02T09:06:20.327Z] SLOW: GET /api/products took 5001ms
+[2026-06-02T09:06:23.391Z] SLOW: GET /api/categories took 5012ms
+[2026-06-02T09:06:23.393Z] SLOW: GET /api/deals took 5013ms
+[2026-06-02T09:06:24.347Z] SLOW: GET /api/admins/superadmin@gmail.com took 5007ms
+[2026-06-02T09:06:24.350Z] SLOW: GET /api/tables took 5009ms
+[2026-06-02T09:06:24.354Z] SLOW: GET /api/client_configs took 5010ms
+[2026-06-02T09:06:24.361Z] SLOW: GET /api/inventory took 5016ms
+[2026-06-02T09:06:24.364Z] SLOW: GET /api/branches took 5018ms
+[2026-06-02T09:06:24.366Z] SLOW: GET /api/restaurant_settings took 5020ms
+[2026-06-02T09:06:24.366Z] SLOW: GET /api/receipt_settings took 5019ms
+[2026-06-02T09:06:24.367Z] SLOW: GET /api/branches took 5020ms
+[2026-06-02T09:06:24.368Z] SLOW: GET /api/security_configs took 5021ms
+[2026-06-02T09:06:25.341Z] SLOW: GET /api/admins took 5010ms
+[2026-06-02T09:06:28.408Z] SLOW: GET /api/staff_attendance?date=2026-06-02 took 5014ms
+[2026-06-02T09:06:28.413Z] ERROR: ❌ [SYNC QUEUE] Error: connect ECONNREFUSED 127.0.0.1:27017
+[2026-06-02T09:06:28.416Z] SLOW: GET /api/sync/queue?limit=500 took 5021ms
+[2026-06-02T09:06:29.361Z] SLOW: GET /api/branches took 5005ms
+[2026-06-02T09:06:29.364Z] SLOW: GET /api/finance_accounts took 5005ms
+[2026-06-02T09:06:29.370Z] SLOW: GET /api/client_configs took 5002ms
+[2026-06-02T09:06:29.372Z] SLOW: GET /api/shifts took 5003ms
+[2026-06-02T09:06:29.375Z] SLOW: GET /api/restaurant_settings took 5006ms
+[2026-06-02T09:06:29.376Z] SLOW: GET /api/receipt_settings took 5006ms
+[2026-06-02T09:06:29.378Z] SLOW: GET /api/security_configs took 5008ms
+[2026-06-02T09:06:29.379Z] SLOW: GET /api/products took 5009ms
+[2026-06-02T09:06:29.380Z] SLOW: GET /api/branches took 5009ms
+[2026-06-02T09:06:30.359Z] SLOW: GET /api/categories took 5012ms
+[2026-06-02T09:06:33.434Z] SLOW: GET /api/deals took 5015ms
+[2026-06-02T09:06:33.469Z] SLOW: GET /api/tables took 5007ms
+[2026-06-02T09:06:34.380Z] SLOW: GET /api/admins/superadmin@gmail.com took 5014ms
+[2026-06-02T09:06:34.383Z] SLOW: GET /api/inventory took 5016ms
+[2026-06-02T09:06:34.389Z] SLOW: GET /api/client_configs took 5009ms
+[2026-06-02T09:06:34.391Z] SLOW: GET /api/branches took 5010ms
+[2026-06-02T09:06:34.395Z] SLOW: GET /api/restaurant_settings took 5014ms
+[2026-06-02T09:06:34.399Z] SLOW: GET /api/receipt_settings took 5018ms
+[2026-06-02T09:06:34.401Z] SLOW: GET /api/security_configs took 5019ms
+[2026-06-02T09:06:34.404Z] SLOW: GET /api/admins took 5022ms
+[2026-06-02T09:06:34.407Z] SLOW: GET /api/branches took 5025ms
+[2026-06-02T09:06:35.383Z] SLOW: GET /api/staff_attendance?date=2026-06-02 took 5016ms
+[2026-06-02T09:06:35.385Z] INFO: [SSE] Client connected. Total clients: 1
+[2026-06-02T09:06:38.441Z] SLOW: GET /api/finance_accounts took 5004ms
+[2026-06-02T09:06:38.473Z] SLOW: GET /api/shifts took 5003ms
+[2026-06-02T09:06:39.397Z] SLOW: GET /api/client_configs took 5012ms
+[2026-06-02T09:06:39.414Z] SLOW: GET /api/products took 5006ms
+[2026-06-02T09:06:39.415Z] SLOW: GET /api/admins/superadmin@gmail.com took 5006ms
+[2026-06-02T09:06:39.418Z] SLOW: GET /api/categories took 5008ms
+[2026-06-02T09:06:39.418Z] SLOW: GET /api/restaurant_settings took 5007ms
+[2026-06-02T09:06:39.419Z] SLOW: GET /api/client_configs took 5008ms
+[2026-06-02T09:06:39.420Z] SLOW: GET /api/restaurant_settings took 5008ms
+[2026-06-02T09:06:39.420Z] ERROR: ❌ [SYNC QUEUE] Error: connect ECONNREFUSED 127.0.0.1:27017
+[2026-06-02T09:06:39.421Z] SLOW: GET /api/sync/queue?limit=500 took 5009ms
+[2026-06-02T09:06:39.422Z] SLOW: GET /api/receipt_settings took 5009ms
+[2026-06-02T09:06:40.487Z] INFO: [SSE] Client disconnected. Total clients: 0
+[2026-06-02T09:06:43.457Z] SLOW: GET /api/finance_accounts took 5015ms
+[2026-06-02T09:06:43.489Z] SLOW: GET /api/finance_accounts took 5015ms
+[2026-06-02T09:06:44.404Z] SLOW: GET /api/security_configs took 5004ms
+[2026-06-02T09:06:44.424Z] SLOW: GET /api/finance_accounts took 5002ms
+[2026-06-02T09:06:44.426Z] SLOW: GET /api/branches took 5003ms
+[2026-06-02T09:06:44.427Z] SLOW: GET /api/finance_accounts took 5004ms
+[2026-06-02T09:06:44.429Z] SLOW: GET /api/receipt_settings took 5006ms
+[2026-06-02T09:06:44.430Z] SLOW: GET /api/security_configs took 5006ms
+[2026-06-02T09:06:44.432Z] SLOW: GET /api/branches took 5008ms
+[2026-06-02T09:06:44.433Z] SLOW: GET /api/shifts took 5009ms
+[2026-06-02T09:06:44.434Z] SLOW: GET /api/client_configs took 5009ms
+[2026-06-02T09:06:45.810Z] SLOW: GET /api/shifts took 5014ms
+[2026-06-02T09:06:48.476Z] SLOW: GET /api/shifts took 5018ms
+[2026-06-02T09:06:48.494Z] SLOW: GET /api/shifts took 5004ms
+[2026-06-02T09:06:49.407Z] SLOW: GET /api/restaurant_settings took 5002ms
+[2026-06-02T09:06:49.434Z] SLOW: GET /api/shifts took 5004ms
+[2026-06-02T09:06:49.435Z] SLOW: GET /api/receipt_settings took 5004ms
+[2026-06-02T09:06:49.436Z] SLOW: GET /api/shifts took 5004ms
+[2026-06-02T09:06:49.436Z] SLOW: GET /api/security_configs took 5004ms
+[2026-06-02T09:06:49.438Z] SLOW: GET /api/branches took 5003ms
+[2026-06-02T09:06:49.439Z] SLOW: GET /api/admins/superadmin@gmail.com took 5004ms
+[2026-06-02T09:06:49.440Z] SLOW: GET /api/shifts took 5004ms
+[2026-06-02T09:06:49.443Z] SLOW: GET /api/client_configs took 5007ms
+[2026-06-02T09:06:50.823Z] SLOW: GET /api/shifts took 5012ms
+[2026-06-02T09:06:53.487Z] SLOW: GET /api/shifts took 5008ms
+[2026-06-02T09:06:53.503Z] SLOW: GET /api/shifts took 5007ms
+[2026-06-02T09:06:54.422Z] SLOW: GET /api/restaurant_settings took 5013ms
+[2026-06-02T09:06:54.453Z] SLOW: GET /api/deals took 5016ms
+[2026-06-02T09:06:54.456Z] SLOW: GET /api/receipt_settings took 5019ms
+[2026-06-02T09:06:54.457Z] SLOW: GET /api/tables took 5020ms
+[2026-06-02T09:06:54.458Z] SLOW: GET /api/security_configs took 5014ms
+[2026-06-02T09:06:54.460Z] SLOW: GET /api/branches took 5015ms
+[2026-06-02T09:06:54.462Z] SLOW: GET /api/client_configs took 5016ms
+[2026-06-02T09:06:54.463Z] SLOW: GET /api/shifts took 5017ms
+[2026-06-02T09:06:54.463Z] SLOW: GET /api/restaurant_settings took 5017ms
+[2026-06-02T09:06:55.832Z] SLOW: GET /api/shifts took 5008ms
+[2026-06-02T09:06:58.504Z] SLOW: GET /api/shifts took 5015ms
+[2026-06-02T09:06:58.506Z] SLOW: GET /api/shifts took 5000ms
+[2026-06-02T09:06:59.432Z] SLOW: GET /api/admins/superadmin@gmail.com took 5008ms
+[2026-06-02T09:06:59.476Z] SLOW: GET /api/shifts took 5012ms
+[2026-06-02T09:06:59.477Z] SLOW: GET /api/receipt_settings took 5012ms
+[2026-06-02T09:06:59.479Z] SLOW: GET /api/shifts took 5014ms
+[2026-06-02T09:06:59.480Z] SLOW: GET /api/client_configs took 5015ms
+[2026-06-02T09:06:59.481Z] SLOW: GET /api/restaurant_settings took 5016ms
+[2026-06-02T09:06:59.481Z] SLOW: GET /api/security_configs took 5015ms
+[2026-06-02T09:06:59.482Z] SLOW: GET /api/shifts took 5016ms
+[2026-06-02T09:06:59.483Z] SLOW: GET /api/branches took 5017ms
+[2026-06-02T09:07:00.852Z] SLOW: GET /api/shifts took 5018ms
+[2026-06-02T09:07:03.520Z] SLOW: GET /api/shifts took 5015ms
+[2026-06-02T09:07:03.521Z] SLOW: GET /api/inventory took 5014ms
+[2026-06-02T09:07:04.447Z] SLOW: GET /api/receipt_settings took 5012ms
+[2026-06-02T09:07:04.494Z] SLOW: GET /api/branches took 5010ms
+[2026-06-02T09:07:04.495Z] SLOW: GET /api/security_configs took 5011ms
+[2026-06-02T09:07:04.496Z] SLOW: GET /api/admins took 5012ms
+[2026-06-02T09:07:04.497Z] SLOW: GET /api/branches took 5012ms
+[2026-06-02T09:07:04.498Z] SLOW: GET /api/admins/superadmin@gmail.com took 5013ms
+[2026-06-02T09:07:04.499Z] SLOW: GET /api/receipt_settings took 5014ms
+[2026-06-02T09:07:04.499Z] SLOW: GET /api/staff_attendance?date=2026-06-02 took 5014ms
+[2026-06-02T09:07:04.500Z] SLOW: GET /api/security_configs took 5014ms
+[2026-06-02T09:07:05.863Z] SLOW: GET /api/admins took 5008ms
+[2026-06-02T09:07:08.530Z] SLOW: GET /api/staff_attendance?date=2026-06-02 took 5009ms
+[2026-06-02T09:07:08.531Z] SLOW: GET /api/admins took 5009ms
+[2026-06-02T09:07:08.940Z] SLOW: GET /api/branches took 4493ms
+[2026-06-02T09:07:08.949Z] SLOW: GET /api/staff_attendance?date=2026-06-02 took 4447ms
+[2026-06-02T09:07:08.959Z] SLOW: GET /api/restaurant_settings took 4456ms
+[2026-06-02T09:07:08.967Z] SLOW: GET /api/staff_attendance?date=2026-06-02 took 3101ms
+[2026-06-02T09:07:08.972Z] SLOW: GET /api/client_configs took 4470ms
+[2026-06-02T09:07:08.975Z] SLOW: GET /api/client_configs took 4472ms
+[2026-06-02T09:07:08.976Z] SLOW: GET /api/restaurant_settings took 4472ms
+[2026-06-02T09:07:09.000Z] SLOW: GET /api/admins/superadmin@gmail.com took 4497ms
+[2026-06-02T09:07:09.047Z] SLOW: GET /api/shifts took 4545ms
+[2026-06-02T09:07:09.048Z] SLOW: GET /api/admins took 515ms
+[2026-06-02T09:07:09.049Z] SLOW: GET /api/admins took 4545ms
+[2026-06-02T09:07:09.379Z] INFO: [SSE] Client connected. Total clients: 1
+[2026-06-02T09:07:10.073Z] SLOW: GET /api/sync/queue?limit=500 took 698ms
+[2026-06-02T09:07:12.741Z] INFO: [SSE] Client connected. Total clients: 2
+[2026-06-02T09:13:58.413Z] SLOW: GET /api/client_configs took 5008ms
+[2026-06-02T09:13:58.421Z] SLOW: GET /api/restaurant_settings took 5014ms
+[2026-06-02T09:13:58.427Z] SLOW: GET /api/receipt_settings took 5017ms
+[2026-06-02T09:13:58.431Z] SLOW: GET /api/security_configs took 5013ms
+[2026-06-02T09:13:58.434Z] SLOW: GET /api/branches took 5015ms
+[2026-06-02T09:13:58.440Z] SLOW: GET /api/admins/superadmin@gmail.com took 5007ms
+[2026-06-02T09:13:58.720Z] SLOW: GET /api/admins took 5008ms
+[2026-06-02T09:13:58.723Z] SLOW: GET /api/staff_attendance?date=2026-06-02 took 5009ms
+[2026-06-02T09:13:58.736Z] SLOW: GET /api/products took 5003ms
+[2026-06-02T09:13:58.738Z] ERROR: ❌ [SYNC QUEUE] Error: connect ECONNREFUSED 127.0.0.1:27017
+[2026-06-02T09:13:58.741Z] SLOW: GET /api/sync/queue?limit=500 took 5006ms
+[2026-06-02T09:14:03.435Z] SLOW: GET /api/client_configs took 5012ms
+[2026-06-02T09:14:03.451Z] SLOW: GET /api/restaurant_settings took 5015ms
+[2026-06-02T09:14:03.453Z] SLOW: GET /api/receipt_settings took 5016ms
+[2026-06-02T09:14:03.454Z] SLOW: GET /api/security_configs took 5016ms
+[2026-06-02T09:14:04.455Z] SLOW: GET /api/branches took 5009ms
+[2026-06-02T09:14:04.456Z] SLOW: GET /api/admins/superadmin@gmail.com took 5004ms
+[2026-06-02T09:14:04.457Z] SLOW: GET /api/categories took 5003ms
+[2026-06-02T09:14:04.459Z] SLOW: GET /api/deals took 5002ms
+[2026-06-02T09:14:04.460Z] SLOW: GET /api/tables took 5002ms
+[2026-06-02T09:14:04.462Z] SLOW: GET /api/inventory took 5002ms
+[2026-06-02T09:14:04.555Z] INFO: [SSE] Client disconnected. Total clients: 1
+[2026-06-02T09:14:09.465Z] SLOW: GET /api/branches took 5007ms
+[2026-06-02T09:14:09.466Z] SLOW: GET /api/products took 5003ms
+[2026-06-02T09:14:09.467Z] ERROR: ❌ [SYNC QUEUE] Error: connect ECONNREFUSED 127.0.0.1:27017
+[2026-06-02T09:14:09.468Z] SLOW: GET /api/sync/queue?limit=500 took 5005ms
+[2026-06-02T09:14:09.470Z] SLOW: GET /api/categories took 5006ms
+[2026-06-02T09:14:09.473Z] INFO: [SSE] Client connected. Total clients: 2
+[2026-06-02T09:14:09.589Z] INFO: [SSE] Client disconnected. Total clients: 1
+[2026-06-02T09:14:09.886Z] SLOW: GET /api/deals took 5016ms
+[2026-06-02T09:14:14.484Z] SLOW: GET /api/tables took 5015ms
+[2026-06-02T09:14:14.489Z] SLOW: GET /api/inventory took 5017ms
+[2026-06-02T09:14:14.493Z] SLOW: GET /api/branches took 5019ms
+[2026-06-02T09:14:14.496Z] INFO: [SSE] Client connected. Total clients: 2
+[2026-06-02T09:14:14.899Z] ERROR: ❌ [SYNC QUEUE] Error: connect ECONNREFUSED 127.0.0.1:27017
+[2026-06-02T09:14:14.900Z] SLOW: GET /api/sync/queue?limit=500 took 5009ms
+[2026-06-02T09:14:14.901Z] SLOW: GET /api/categories took 5007ms
+[2026-06-02T09:14:19.906Z] ERROR: ❌ [SYNC QUEUE] Error: connect ECONNREFUSED 127.0.0.1:27017
+[2026-06-02T09:14:19.908Z] SLOW: GET /api/sync/queue?limit=500 took 5006ms
+[2026-06-02T09:14:19.917Z] SLOW: GET /api/finance_accounts took 5012ms
+[2026-06-02T09:14:24.926Z] ERROR: ❌ [SYNC QUEUE] Error: connect ECONNREFUSED 127.0.0.1:27017
+[2026-06-02T09:14:24.927Z] SLOW: GET /api/sync/queue?limit=500 took 5006ms
+[2026-06-02T09:14:24.929Z] SLOW: GET /api/shifts took 5004ms
+[2026-06-02T09:14:29.940Z] ERROR: ❌ [SYNC QUEUE] Error: connect ECONNREFUSED 127.0.0.1:27017
+[2026-06-02T09:14:29.944Z] SLOW: GET /api/sync/queue?limit=500 took 5014ms
+[2026-06-02T09:14:58.421Z] SLOW: GET /api/client_configs took 5012ms
+[2026-06-02T09:14:58.424Z] SLOW: GET /api/restaurant_settings took 5009ms
+[2026-06-02T09:14:58.427Z] SLOW: GET /api/receipt_settings took 5004ms
+[2026-06-02T09:14:58.429Z] SLOW: GET /api/security_configs took 5005ms
+[2026-06-02T09:14:58.432Z] SLOW: GET /api/branches took 5007ms
+[2026-06-02T09:14:58.439Z] SLOW: GET /api/admins/superadmin@gmail.com took 5011ms
+[2026-06-02T09:14:58.721Z] SLOW: GET /api/admins took 5006ms
+[2026-06-02T09:14:58.725Z] SLOW: GET /api/staff_attendance?date=2026-06-02 took 5003ms
+[2026-06-02T09:14:58.742Z] ERROR: ❌ [SYNC QUEUE] Error: connect ECONNREFUSED 127.0.0.1:27017
+[2026-06-02T09:14:58.745Z] SLOW: GET /api/sync/queue?limit=500 took 5005ms
+[2026-06-02T09:15:03.445Z] SLOW: GET /api/client_configs took 5011ms
+[2026-06-02T09:15:03.448Z] SLOW: GET /api/restaurant_settings took 5013ms
+[2026-06-02T09:15:03.451Z] SLOW: GET /api/receipt_settings took 5014ms
+[2026-06-02T09:15:03.453Z] SLOW: GET /api/security_configs took 5012ms
+[2026-06-02T09:15:03.456Z] SLOW: GET /api/branches took 5014ms
+[2026-06-02T09:15:03.458Z] SLOW: GET /api/admins/superadmin@gmail.com took 5015ms
+[2026-06-02T09:15:03.733Z] SLOW: GET /api/categories took 5005ms
+[2026-06-02T09:15:03.752Z] ERROR: ❌ [SYNC QUEUE] Error: connect ECONNREFUSED 127.0.0.1:27017
+[2026-06-02T09:15:03.754Z] SLOW: GET /api/sync/queue?limit=500 took 5006ms
+[2026-06-02T09:15:08.748Z] SLOW: GET /api/finance_accounts took 5007ms
+[2026-06-02T09:15:13.766Z] SLOW: GET /api/shifts took 5010ms
+[2026-06-02T09:15:58.424Z] SLOW: GET /api/client_configs took 5004ms
+[2026-06-02T09:15:58.436Z] SLOW: GET /api/restaurant_settings took 5008ms
+[2026-06-02T09:15:58.443Z] SLOW: GET /api/receipt_settings took 5004ms
+[2026-06-02T09:15:58.450Z] SLOW: GET /api/security_configs took 5008ms
+[2026-06-02T09:15:58.454Z] SLOW: GET /api/branches took 5010ms
+[2026-06-02T09:15:58.460Z] SLOW: GET /api/admins/superadmin@gmail.com took 5008ms
+[2026-06-02T09:15:58.748Z] SLOW: GET /api/admins took 5014ms
+[2026-06-02T09:15:58.752Z] SLOW: GET /api/staff_attendance?date=2026-06-02 took 5017ms
+[2026-06-02T09:15:58.760Z] ERROR: ❌ [SYNC QUEUE] Error: connect ECONNREFUSED 127.0.0.1:27017
+[2026-06-02T09:15:58.765Z] SLOW: GET /api/sync/queue?limit=500 took 5010ms
+[2026-06-02T09:16:03.444Z] SLOW: GET /api/client_configs took 5014ms
+[2026-06-02T09:16:03.447Z] SLOW: GET /api/restaurant_settings took 5007ms
+[2026-06-02T09:16:03.468Z] SLOW: GET /api/receipt_settings took 5011ms
+[2026-06-02T09:16:03.472Z] SLOW: GET /api/security_configs took 5014ms
+[2026-06-02T09:16:03.476Z] SLOW: GET /api/branches took 5014ms
+[2026-06-02T09:16:03.479Z] SLOW: GET /api/admins/superadmin@gmail.com took 5013ms
+[2026-06-02T09:16:03.773Z] SLOW: GET /api/categories took 5015ms
+[2026-06-02T09:16:03.791Z] ERROR: ❌ [SYNC QUEUE] Error: connect ECONNREFUSED 127.0.0.1:27017
+[2026-06-02T09:16:03.798Z] SLOW: GET /api/sync/queue?limit=500 took 5012ms
+[2026-06-02T09:16:08.803Z] SLOW: GET /api/finance_accounts took 5022ms
+[2026-06-02T09:16:13.826Z] SLOW: GET /api/shifts took 5014ms
+[2026-06-02T09:16:58.414Z] SLOW: GET /api/client_configs took 5011ms
+[2026-06-02T09:16:58.422Z] SLOW: GET /api/restaurant_settings took 5006ms
+[2026-06-02T09:16:58.425Z] SLOW: GET /api/receipt_settings took 5006ms
+[2026-06-02T09:16:58.429Z] SLOW: GET /api/security_configs took 5007ms
+[2026-06-02T09:16:58.436Z] SLOW: GET /api/branches took 5012ms
+[2026-06-02T09:16:58.454Z] SLOW: GET /api/admins/superadmin@gmail.com took 5020ms
+[2026-06-02T09:16:58.721Z] SLOW: GET /api/admins took 5006ms
+[2026-06-02T09:16:58.728Z] SLOW: GET /api/staff_attendance?date=2026-06-02 took 5004ms
+[2026-06-02T09:16:58.744Z] ERROR: ❌ [SYNC QUEUE] Error: connect ECONNREFUSED 127.0.0.1:27017
+[2026-06-02T09:16:58.748Z] SLOW: GET /api/sync/queue?limit=500 took 5009ms
+[2026-06-02T09:17:03.426Z] SLOW: GET /api/client_configs took 5008ms
+[2026-06-02T09:17:03.447Z] SLOW: GET /api/restaurant_settings took 5015ms
+[2026-06-02T09:17:03.450Z] SLOW: GET /api/receipt_settings took 5018ms
+[2026-06-02T09:17:03.453Z] SLOW: GET /api/security_configs took 5006ms
+[2026-06-02T09:17:03.465Z] SLOW: GET /api/branches took 5009ms
+[2026-06-02T09:17:03.467Z] SLOW: GET /api/admins/superadmin@gmail.com took 5009ms
+[2026-06-02T09:17:03.739Z] SLOW: GET /api/categories took 5008ms
+[2026-06-02T09:17:03.771Z] ERROR: ❌ [SYNC QUEUE] Error: connect ECONNREFUSED 127.0.0.1:27017
+[2026-06-02T09:17:03.777Z] SLOW: GET /api/sync/queue?limit=500 took 5023ms
+[2026-06-02T09:17:08.754Z] SLOW: GET /api/finance_accounts took 5006ms
+[2026-06-02T09:17:13.775Z] SLOW: GET /api/shifts took 5011ms
+[2026-06-02T09:17:58.427Z] SLOW: GET /api/client_configs took 5008ms
+[2026-06-02T09:17:58.443Z] SLOW: GET /api/restaurant_settings took 5008ms
+[2026-06-02T09:17:58.446Z] SLOW: GET /api/receipt_settings took 5010ms
+[2026-06-02T09:17:58.450Z] SLOW: GET /api/security_configs took 5012ms
+[2026-06-02T09:17:58.459Z] SLOW: GET /api/branches took 5015ms
+[2026-06-02T09:17:58.485Z] SLOW: GET /api/admins/superadmin@gmail.com took 5014ms
+[2026-06-02T09:17:58.738Z] SLOW: GET /api/admins took 5012ms
+[2026-06-02T09:17:58.745Z] SLOW: GET /api/staff_attendance?date=2026-06-02 took 5009ms
+[2026-06-02T09:17:58.791Z] ERROR: ❌ [SYNC QUEUE] Error: connect ECONNREFUSED 127.0.0.1:27017
+[2026-06-02T09:17:58.812Z] SLOW: GET /api/sync/queue?limit=500 took 5038ms
+[2026-06-02T09:18:03.450Z] SLOW: GET /api/client_configs took 5018ms
+[2026-06-02T09:18:03.463Z] SLOW: GET /api/restaurant_settings took 5008ms
+[2026-06-02T09:18:03.467Z] SLOW: GET /api/receipt_settings took 5011ms
+[2026-06-02T09:18:03.477Z] SLOW: GET /api/security_configs took 5020ms
+[2026-06-02T09:18:03.480Z] SLOW: GET /api/branches took 5018ms
+[2026-06-02T09:18:03.493Z] SLOW: GET /api/admins/superadmin@gmail.com took 5004ms
+[2026-06-02T09:18:03.769Z] SLOW: GET /api/categories took 5016ms
+[2026-06-02T09:18:03.824Z] ERROR: ❌ [SYNC QUEUE] Error: connect ECONNREFUSED 127.0.0.1:27017
+[2026-06-02T09:18:03.827Z] SLOW: GET /api/sync/queue?limit=500 took 5008ms
+[2026-06-02T09:18:08.786Z] SLOW: GET /api/finance_accounts took 5003ms
+[2026-06-02T09:18:13.803Z] SLOW: GET /api/shifts took 5014ms
+[2026-06-02T09:18:58.442Z] SLOW: GET /api/client_configs took 5011ms
+[2026-06-02T09:18:58.446Z] SLOW: GET /api/restaurant_settings took 5005ms
+[2026-06-02T09:18:58.449Z] SLOW: GET /api/receipt_settings took 5005ms
+[2026-06-02T09:18:58.453Z] SLOW: GET /api/security_configs took 5006ms
+[2026-06-02T09:18:58.465Z] SLOW: GET /api/branches took 5011ms
+[2026-06-02T09:18:58.469Z] SLOW: GET /api/admins/superadmin@gmail.com took 5005ms
+[2026-06-02T09:18:58.743Z] SLOW: GET /api/admins took 5013ms
+[2026-06-02T09:18:58.746Z] SLOW: GET /api/staff_attendance?date=2026-06-02 took 5009ms
+[2026-06-02T09:18:58.775Z] ERROR: ❌ [SYNC QUEUE] Error: connect ECONNREFUSED 127.0.0.1:27017
+[2026-06-02T09:18:58.778Z] SLOW: GET /api/sync/queue?limit=500 took 5019ms
+[2026-06-02T09:19:03.469Z] SLOW: GET /api/client_configs took 5014ms
+[2026-06-02T09:19:03.474Z] SLOW: GET /api/restaurant_settings took 5014ms
+[2026-06-02T09:19:03.479Z] SLOW: GET /api/receipt_settings took 5018ms
+[2026-06-02T09:19:03.482Z] SLOW: GET /api/security_configs took 5016ms
+[2026-06-02T09:19:03.485Z] SLOW: GET /api/branches took 5014ms
+[2026-06-02T09:19:03.488Z] SLOW: GET /api/admins/superadmin@gmail.com took 5013ms
+[2026-06-02T09:19:03.772Z] SLOW: GET /api/categories took 5021ms
+[2026-06-02T09:19:03.784Z] ERROR: ❌ [SYNC QUEUE] Error: connect ECONNREFUSED 127.0.0.1:27017
+[2026-06-02T09:19:03.788Z] SLOW: GET /api/sync/queue?limit=500 took 5006ms
+[2026-06-02T09:19:08.800Z] SLOW: GET /api/finance_accounts took 5007ms
+[2026-06-02T09:19:13.828Z] SLOW: GET /api/shifts took 5019ms
+[2026-06-02T09:19:58.441Z] SLOW: GET /api/client_configs took 5014ms
+[2026-06-02T09:19:58.443Z] SLOW: GET /api/restaurant_settings took 5012ms
+[2026-06-02T09:19:58.444Z] SLOW: GET /api/receipt_settings took 5010ms
+[2026-06-02T09:19:58.460Z] SLOW: GET /api/security_configs took 5007ms
+[2026-06-02T09:19:58.462Z] SLOW: GET /api/branches took 5006ms
+[2026-06-02T09:19:58.465Z] SLOW: GET /api/admins/superadmin@gmail.com took 5004ms
+[2026-06-02T09:19:58.725Z] SLOW: GET /api/admins took 5006ms
+[2026-06-02T09:19:58.745Z] SLOW: GET /api/staff_attendance?date=2026-06-02 took 5014ms
+[2026-06-02T09:19:58.767Z] ERROR: ❌ [SYNC QUEUE] Error: connect ECONNREFUSED 127.0.0.1:27017
+[2026-06-02T09:19:58.771Z] SLOW: GET /api/sync/queue?limit=500 took 5014ms
+[2026-06-02T09:20:03.448Z] SLOW: GET /api/client_configs took 5003ms
+[2026-06-02T09:20:03.451Z] SLOW: GET /api/restaurant_settings took 5005ms
+[2026-06-02T09:20:03.455Z] SLOW: GET /api/receipt_settings took 5009ms
+[2026-06-02T09:20:03.472Z] SLOW: GET /api/security_configs took 5009ms
+[2026-06-02T09:20:03.474Z] SLOW: GET /api/branches took 5007ms
+[2026-06-02T09:20:03.477Z] SLOW: GET /api/admins/superadmin@gmail.com took 5009ms
+[2026-06-02T09:20:03.744Z] SLOW: GET /api/categories took 5003ms
+[2026-06-02T09:20:03.789Z] ERROR: ❌ [SYNC QUEUE] Error: connect ECONNREFUSED 127.0.0.1:27017
+[2026-06-02T09:20:03.796Z] SLOW: GET /api/sync/queue?limit=500 took 5020ms
+[2026-06-02T09:20:08.759Z] SLOW: GET /api/finance_accounts took 5006ms
+[2026-06-02T09:20:13.787Z] SLOW: GET /api/shifts took 5018ms
+[2026-06-02T09:20:58.442Z] SLOW: GET /api/client_configs took 5019ms
+[2026-06-02T09:20:58.445Z] SLOW: GET /api/receipt_settings took 5003ms
+[2026-06-02T09:20:58.448Z] SLOW: GET /api/restaurant_settings took 5004ms
+[2026-06-02T09:20:58.453Z] SLOW: GET /api/security_configs took 5007ms
+[2026-06-02T09:20:58.473Z] SLOW: GET /api/branches took 5026ms
+[2026-06-02T09:20:58.476Z] SLOW: GET /api/admins/superadmin@gmail.com took 5027ms
+[2026-06-02T09:20:58.742Z] SLOW: GET /api/admins took 5009ms
+[2026-06-02T09:20:58.744Z] SLOW: GET /api/staff_attendance?date=2026-06-02 took 5010ms
+[2026-06-02T09:20:58.754Z] ERROR: ❌ [SYNC QUEUE] Error: connect ECONNREFUSED 127.0.0.1:27017
+[2026-06-02T09:20:58.761Z] SLOW: GET /api/sync/queue?limit=500 took 5013ms
+[2026-06-02T09:21:03.470Z] SLOW: GET /api/client_configs took 5013ms
+[2026-06-02T09:21:03.473Z] SLOW: GET /api/receipt_settings took 5006ms
+[2026-06-02T09:21:03.476Z] SLOW: GET /api/restaurant_settings took 5005ms
+[2026-06-02T09:21:03.483Z] SLOW: GET /api/security_configs took 5005ms
+[2026-06-02T09:21:03.488Z] SLOW: GET /api/branches took 5004ms
+[2026-06-02T09:21:03.494Z] SLOW: GET /api/admins/superadmin@gmail.com took 5008ms
+[2026-06-02T09:21:03.764Z] SLOW: GET /api/categories took 5013ms
+[2026-06-02T09:21:03.774Z] ERROR: ❌ [SYNC QUEUE] Error: connect ECONNREFUSED 127.0.0.1:27017
+[2026-06-02T09:21:03.777Z] SLOW: GET /api/sync/queue?limit=500 took 5010ms
+[2026-06-02T09:21:08.782Z] SLOW: GET /api/finance_accounts took 5010ms
+[2026-06-02T09:21:13.800Z] SLOW: GET /api/shifts took 5009ms
+[2026-06-02T09:21:58.422Z] SLOW: GET /api/client_configs took 5006ms
+[2026-06-02T09:21:58.444Z] SLOW: GET /api/restaurant_settings took 5010ms
+[2026-06-02T09:21:58.448Z] SLOW: GET /api/receipt_settings took 5008ms
+[2026-06-02T09:21:58.459Z] SLOW: GET /api/security_configs took 5017ms
+[2026-06-02T09:21:58.462Z] SLOW: GET /api/branches took 5019ms
+[2026-06-02T09:21:58.464Z] SLOW: GET /api/admins/superadmin@gmail.com took 5016ms
+[2026-06-02T09:21:58.726Z] SLOW: GET /api/admins took 5007ms
+[2026-06-02T09:21:58.729Z] SLOW: GET /api/staff_attendance?date=2026-06-02 took 5008ms
+[2026-06-02T09:21:58.764Z] ERROR: ❌ [SYNC QUEUE] Error: connect ECONNREFUSED 127.0.0.1:27017
+[2026-06-02T09:21:58.768Z] SLOW: GET /api/sync/queue?limit=500 took 5009ms
+[2026-06-02T09:22:03.436Z] SLOW: GET /api/client_configs took 5009ms
+[2026-06-02T09:22:03.460Z] SLOW: GET /api/restaurant_settings took 5010ms
+[2026-06-02T09:22:03.475Z] SLOW: GET /api/receipt_settings took 5009ms
+[2026-06-02T09:22:03.478Z] SLOW: GET /api/security_configs took 5010ms
+[2026-06-02T09:22:03.481Z] SLOW: GET /api/branches took 5012ms
+[2026-06-02T09:22:03.486Z] SLOW: GET /api/admins/superadmin@gmail.com took 5015ms
+[2026-06-02T09:22:03.750Z] SLOW: GET /api/categories took 5013ms
+[2026-06-02T09:22:03.783Z] ERROR: ❌ [SYNC QUEUE] Error: connect ECONNREFUSED 127.0.0.1:27017
+[2026-06-02T09:22:03.786Z] SLOW: GET /api/sync/queue?limit=500 took 5015ms
+[2026-06-02T09:22:08.770Z] SLOW: GET /api/finance_accounts took 5008ms
+[2026-06-02T09:22:13.796Z] SLOW: GET /api/shifts took 5021ms
+[2026-06-02T09:22:58.442Z] SLOW: GET /api/client_configs took 5021ms
+[2026-06-02T09:22:58.458Z] SLOW: GET /api/restaurant_settings took 5018ms
+[2026-06-02T09:22:58.466Z] SLOW: GET /api/receipt_settings took 5014ms
+[2026-06-02T09:22:58.472Z] SLOW: GET /api/security_configs took 5011ms
+[2026-06-02T09:22:58.508Z] SLOW: GET /api/branches took 5034ms
+[2026-06-02T09:22:58.519Z] SLOW: GET /api/admins/superadmin@gmail.com took 5013ms
+[2026-06-02T09:22:58.740Z] SLOW: GET /api/admins took 5018ms
+[2026-06-02T09:22:58.744Z] SLOW: GET /api/staff_attendance?date=2026-06-02 took 5013ms
+[2026-06-02T09:22:58.800Z] ERROR: ❌ [SYNC QUEUE] Error: connect ECONNREFUSED 127.0.0.1:27017
+[2026-06-02T09:22:58.805Z] SLOW: GET /api/sync/queue?limit=500 took 5014ms
+[2026-06-02T09:23:03.473Z] SLOW: GET /api/client_configs took 5020ms
+[2026-06-02T09:23:03.509Z] SLOW: GET /api/restaurant_settings took 5016ms
+[2026-06-02T09:23:03.512Z] SLOW: GET /api/receipt_settings took 5014ms
+[2026-06-02T09:23:03.514Z] SLOW: GET /api/security_configs took 5012ms
+[2026-06-02T09:23:03.525Z] SLOW: GET /api/branches took 5010ms
+[2026-06-02T09:23:03.537Z] SLOW: GET /api/admins/superadmin@gmail.com took 5009ms
+[2026-06-02T09:23:03.762Z] SLOW: GET /api/categories took 5006ms
+[2026-06-02T09:23:03.818Z] ERROR: ❌ [SYNC QUEUE] Error: connect ECONNREFUSED 127.0.0.1:27017
+[2026-06-02T09:23:03.822Z] SLOW: GET /api/sync/queue?limit=500 took 5011ms
+[2026-06-02T09:23:08.810Z] SLOW: GET /api/finance_accounts took 5015ms
+[2026-06-02T09:23:13.839Z] SLOW: GET /api/shifts took 5012ms
+[2026-06-02T09:23:58.437Z] SLOW: GET /api/client_configs took 5014ms
+[2026-06-02T09:23:58.442Z] SLOW: GET /api/restaurant_settings took 5015ms
+[2026-06-02T09:23:58.447Z] SLOW: GET /api/receipt_settings took 5015ms
+[2026-06-02T09:23:58.468Z] SLOW: GET /api/security_configs took 5022ms
+[2026-06-02T09:23:58.487Z] SLOW: GET /api/branches took 5037ms
+[2026-06-02T09:23:58.492Z] SLOW: GET /api/admins/superadmin@gmail.com took 5031ms
+[2026-06-02T09:23:58.745Z] SLOW: GET /api/admins took 5015ms
+[2026-06-02T09:23:58.753Z] SLOW: GET /api/staff_attendance?date=2026-06-02 took 5022ms
+[2026-06-02T09:23:58.775Z] ERROR: ❌ [SYNC QUEUE] Error: connect ECONNREFUSED 127.0.0.1:27017
+[2026-06-02T09:23:58.779Z] SLOW: GET /api/sync/queue?limit=500 took 5011ms
+[2026-06-02T09:24:03.471Z] SLOW: GET /api/client_configs took 5013ms
+[2026-06-02T09:24:03.478Z] SLOW: GET /api/restaurant_settings took 5018ms
+[2026-06-02T09:24:03.482Z] SLOW: GET /api/receipt_settings took 5020ms
+[2026-06-02T09:24:03.509Z] SLOW: GET /api/security_configs took 5012ms
+[2026-06-02T09:24:03.520Z] SLOW: GET /api/branches took 5020ms
+[2026-06-02T09:24:03.525Z] SLOW: GET /api/admins/superadmin@gmail.com took 5023ms
+[2026-06-02T09:24:03.774Z] SLOW: GET /api/categories took 5011ms
+[2026-06-02T09:24:03.801Z] ERROR: ❌ [SYNC QUEUE] Error: connect ECONNREFUSED 127.0.0.1:27017
+[2026-06-02T09:24:03.805Z] SLOW: GET /api/sync/queue?limit=500 took 5014ms
+[2026-06-02T09:24:08.799Z] SLOW: GET /api/finance_accounts took 5012ms
+[2026-06-02T09:24:13.818Z] SLOW: GET /api/shifts took 5011ms
+[2026-06-02T09:24:58.447Z] SLOW: GET /api/client_configs took 5015ms
+[2026-06-02T09:24:58.495Z] SLOW: GET /api/restaurant_settings took 5021ms
+[2026-06-02T09:24:58.504Z] SLOW: GET /api/receipt_settings took 5027ms
+[2026-06-02T09:24:58.534Z] SLOW: GET /api/security_configs took 5052ms
+[2026-06-02T09:24:58.583Z] SLOW: GET /api/branches took 5085ms
+[2026-06-02T09:24:58.586Z] SLOW: GET /api/admins/superadmin@gmail.com took 5083ms
+[2026-06-02T09:24:58.737Z] SLOW: GET /api/admins took 5006ms
+[2026-06-02T09:24:58.748Z] SLOW: GET /api/staff_attendance?date=2026-06-02 took 5009ms
+[2026-06-02T09:24:58.796Z] ERROR: ❌ [SYNC QUEUE] Error: connect ECONNREFUSED 127.0.0.1:27017
+[2026-06-02T09:24:58.805Z] SLOW: GET /api/sync/queue?limit=500 took 5024ms
+[2026-06-02T09:25:03.474Z] SLOW: GET /api/client_configs took 5020ms
+[2026-06-02T09:25:03.580Z] SLOW: GET /api/restaurant_settings took 5028ms
+[2026-06-02T09:25:03.583Z] SLOW: GET /api/receipt_settings took 5010ms
+[2026-06-02T09:25:03.597Z] SLOW: GET /api/security_configs took 5010ms
+[2026-06-02T09:25:03.598Z] SLOW: GET /api/branches took 5010ms
+[2026-06-02T09:25:03.600Z] SLOW: GET /api/admins/superadmin@gmail.com took 5009ms
+[2026-06-02T09:25:03.789Z] SLOW: GET /api/categories took 5018ms
+[2026-06-02T09:25:03.827Z] ERROR: ❌ [SYNC QUEUE] Error: connect ECONNREFUSED 127.0.0.1:27017
+[2026-06-02T09:25:03.832Z] SLOW: GET /api/sync/queue?limit=500 took 5021ms
+[2026-06-02T09:25:08.813Z] SLOW: GET /api/finance_accounts took 5011ms
+[2026-06-02T09:25:13.843Z] SLOW: GET /api/shifts took 5016ms
+[2026-06-02T09:25:58.445Z] SLOW: GET /api/client_configs took 5021ms
+[2026-06-02T09:25:58.457Z] SLOW: GET /api/restaurant_settings took 5011ms
+[2026-06-02T09:25:58.467Z] SLOW: GET /api/receipt_settings took 5014ms
+[2026-06-02T09:25:58.488Z] SLOW: GET /api/security_configs took 5031ms
+[2026-06-02T09:25:58.495Z] SLOW: GET /api/branches took 5034ms
+[2026-06-02T09:25:58.499Z] SLOW: GET /api/admins/superadmin@gmail.com took 5032ms
+[2026-06-02T09:25:58.749Z] SLOW: GET /api/admins took 5005ms
+[2026-06-02T09:25:58.752Z] SLOW: GET /api/staff_attendance?date=2026-06-02 took 5006ms
+[2026-06-02T09:25:58.780Z] ERROR: ❌ [SYNC QUEUE] Error: connect ECONNREFUSED 127.0.0.1:27017
+[2026-06-02T09:25:58.784Z] SLOW: GET /api/sync/queue?limit=500 took 5011ms
+[2026-06-02T09:26:03.480Z] SLOW: GET /api/client_configs took 5028ms
+[2026-06-02T09:26:03.492Z] SLOW: GET /api/restaurant_settings took 5010ms
+[2026-06-02T09:26:03.514Z] SLOW: GET /api/receipt_settings took 5012ms
+[2026-06-02T09:26:03.522Z] SLOW: GET /api/security_configs took 5017ms
+[2026-06-02T09:26:03.529Z] SLOW: GET /api/branches took 5020ms
+[2026-06-02T09:26:03.536Z] SLOW: GET /api/admins/superadmin@gmail.com took 5025ms
+[2026-06-02T09:26:03.773Z] SLOW: GET /api/categories took 5009ms
+[2026-06-02T09:26:03.804Z] ERROR: ❌ [SYNC QUEUE] Error: connect ECONNREFUSED 127.0.0.1:27017
+[2026-06-02T09:26:03.810Z] SLOW: GET /api/sync/queue?limit=500 took 5015ms
+[2026-06-02T09:26:08.795Z] SLOW: GET /api/finance_accounts took 5010ms
+[2026-06-02T09:26:13.821Z] SLOW: GET /api/shifts took 5017ms
+[2026-06-02T09:26:58.426Z] SLOW: GET /api/client_configs took 5013ms
+[2026-06-02T09:26:58.431Z] SLOW: GET /api/restaurant_settings took 5014ms
+[2026-06-02T09:26:58.436Z] SLOW: GET /api/receipt_settings took 5008ms
+[2026-06-02T09:26:58.443Z] SLOW: GET /api/security_configs took 5007ms
+[2026-06-02T09:26:58.456Z] SLOW: GET /api/branches took 5017ms
+[2026-06-02T09:26:58.459Z] SLOW: GET /api/admins/superadmin@gmail.com took 5016ms
+[2026-06-02T09:26:58.753Z] SLOW: GET /api/admins took 5024ms
+[2026-06-02T09:26:58.758Z] SLOW: GET /api/staff_attendance?date=2026-06-02 took 5028ms
+[2026-06-02T09:26:58.764Z] ERROR: ❌ [SYNC QUEUE] Error: connect ECONNREFUSED 127.0.0.1:27017
+[2026-06-02T09:26:58.775Z] SLOW: GET /api/sync/queue?limit=500 took 5032ms
+[2026-06-02T09:27:03.449Z] SLOW: GET /api/client_configs took 5011ms
+[2026-06-02T09:27:03.454Z] SLOW: GET /api/restaurant_settings took 5009ms
+[2026-06-02T09:27:03.456Z] SLOW: GET /api/receipt_settings took 5006ms
+[2026-06-02T09:27:03.469Z] SLOW: GET /api/security_configs took 5009ms
+[2026-06-02T09:27:03.471Z] SLOW: GET /api/branches took 5009ms
+[2026-06-02T09:27:03.473Z] SLOW: GET /api/admins/superadmin@gmail.com took 5003ms
+[2026-06-02T09:27:03.796Z] ERROR: ❌ [SYNC QUEUE] Error: connect ECONNREFUSED 127.0.0.1:27017
+[2026-06-02T09:27:03.802Z] SLOW: GET /api/sync/queue?limit=500 took 5019ms
+[2026-06-02T09:27:03.827Z] SLOW: GET /api/categories took 5004ms
+[2026-06-02T09:27:08.852Z] SLOW: GET /api/finance_accounts took 5017ms
+[2026-06-02T09:27:13.880Z] SLOW: GET /api/shifts took 5012ms
+[2026-06-02T09:27:58.437Z] SLOW: GET /api/client_configs took 5009ms
+[2026-06-02T09:27:58.441Z] SLOW: GET /api/restaurant_settings took 5009ms
+[2026-06-02T09:27:58.450Z] SLOW: GET /api/receipt_settings took 5014ms
+[2026-06-02T09:27:58.453Z] SLOW: GET /api/security_configs took 5015ms
+[2026-06-02T09:27:58.459Z] SLOW: GET /api/branches took 5020ms
+[2026-06-02T09:27:58.464Z] SLOW: GET /api/admins/superadmin@gmail.com took 5021ms
+[2026-06-02T09:27:58.750Z] SLOW: GET /api/admins took 5026ms
+[2026-06-02T09:27:58.755Z] SLOW: GET /api/staff_attendance?date=2026-06-02 took 5023ms
+[2026-06-02T09:27:58.758Z] ERROR: ❌ [SYNC QUEUE] Error: connect ECONNREFUSED 127.0.0.1:27017
+[2026-06-02T09:27:58.763Z] SLOW: GET /api/sync/queue?limit=500 took 5012ms
+[2026-06-02T09:28:03.452Z] SLOW: GET /api/client_configs took 5009ms
+[2026-06-02T09:28:03.482Z] SLOW: GET /api/restaurant_settings took 5016ms
+[2026-06-02T09:28:03.491Z] SLOW: GET /api/receipt_settings took 5022ms
+[2026-06-02T09:28:03.496Z] SLOW: GET /api/security_configs took 5026ms
+[2026-06-02T09:28:03.500Z] SLOW: GET /api/branches took 5029ms
+[2026-06-02T09:28:03.503Z] SLOW: GET /api/admins/superadmin@gmail.com took 5030ms
+[2026-06-02T09:28:03.776Z] SLOW: GET /api/categories took 5010ms
+[2026-06-02T09:28:03.781Z] ERROR: ❌ [SYNC QUEUE] Error: connect ECONNREFUSED 127.0.0.1:27017
+[2026-06-02T09:28:03.790Z] SLOW: GET /api/sync/queue?limit=500 took 5023ms
+[2026-06-02T09:28:08.826Z] SLOW: GET /api/finance_accounts took 5027ms
+[2026-06-02T09:28:13.848Z] SLOW: GET /api/shifts took 5015ms
+[2026-06-02T09:28:58.453Z] SLOW: GET /api/client_configs took 5017ms
+[2026-06-02T09:28:58.460Z] SLOW: GET /api/restaurant_settings took 5012ms
+[2026-06-02T09:28:58.479Z] SLOW: GET /api/receipt_settings took 5021ms
+[2026-06-02T09:28:58.485Z] SLOW: GET /api/security_configs took 5019ms
+[2026-06-02T09:28:58.489Z] SLOW: GET /api/branches took 5019ms
+[2026-06-02T09:28:58.493Z] SLOW: GET /api/admins/superadmin@gmail.com took 5018ms
+[2026-06-02T09:28:58.759Z] SLOW: GET /api/admins took 5011ms
+[2026-06-02T09:28:58.763Z] SLOW: GET /api/staff_attendance?date=2026-06-02 took 5013ms
+[2026-06-02T09:28:58.797Z] ERROR: ❌ [SYNC QUEUE] Error: connect ECONNREFUSED 127.0.0.1:27017
+[2026-06-02T09:28:58.809Z] SLOW: GET /api/sync/queue?limit=500 took 5017ms
+[2026-06-02T09:29:03.491Z] SLOW: GET /api/client_configs took 5027ms
+[2026-06-02T09:29:03.501Z] SLOW: GET /api/restaurant_settings took 5004ms
+[2026-06-02T09:29:03.507Z] SLOW: GET /api/receipt_settings took 5008ms
+[2026-06-02T09:29:03.509Z] SLOW: GET /api/security_configs took 5002ms
+[2026-06-02T09:29:03.518Z] SLOW: GET /api/branches took 5009ms
+[2026-06-02T09:29:03.523Z] SLOW: GET /api/admins/superadmin@gmail.com took 5011ms
+[2026-06-02T09:29:03.790Z] SLOW: GET /api/categories took 5014ms
+[2026-06-02T09:29:03.825Z] ERROR: ❌ [SYNC QUEUE] Error: connect ECONNREFUSED 127.0.0.1:27017
+[2026-06-02T09:29:03.833Z] SLOW: GET /api/sync/queue?limit=500 took 5019ms
+[2026-06-02T09:29:08.818Z] SLOW: GET /api/finance_accounts took 5011ms
+[2026-06-02T09:29:13.850Z] SLOW: GET /api/shifts took 5021ms
+[2026-06-02T09:29:58.420Z] SLOW: GET /api/client_configs took 5014ms
+[2026-06-02T09:29:58.425Z] SLOW: GET /api/restaurant_settings took 5007ms
+[2026-06-02T09:29:58.434Z] SLOW: GET /api/receipt_settings took 5012ms
+[2026-06-02T09:29:58.438Z] SLOW: GET /api/security_configs took 5014ms
+[2026-06-02T09:29:58.442Z] SLOW: GET /api/branches took 5015ms
+[2026-06-02T09:29:58.457Z] SLOW: GET /api/admins/superadmin@gmail.com took 5015ms
+[2026-06-02T09:29:58.719Z] SLOW: GET /api/admins took 5006ms
+[2026-06-02T09:29:58.723Z] SLOW: GET /api/staff_attendance?date=2026-06-02 took 5008ms
+[2026-06-02T09:29:58.751Z] ERROR: ❌ [SYNC QUEUE] Error: connect ECONNREFUSED 127.0.0.1:27017
+[2026-06-02T09:29:58.754Z] SLOW: GET /api/sync/queue?limit=500 took 5009ms
+[2026-06-02T09:30:03.444Z] SLOW: GET /api/client_configs took 5014ms
+[2026-06-02T09:30:03.459Z] SLOW: GET /api/restaurant_settings took 5011ms
+[2026-06-02T09:30:03.463Z] SLOW: GET /api/receipt_settings took 5012ms
+[2026-06-02T09:30:03.467Z] SLOW: GET /api/security_configs took 5014ms
+[2026-06-02T09:30:03.480Z] SLOW: GET /api/branches took 5011ms
+[2026-06-02T09:30:03.483Z] SLOW: GET /api/admins/superadmin@gmail.com took 5012ms
+[2026-06-02T09:30:03.752Z] SLOW: GET /api/categories took 5020ms
+[2026-06-02T09:30:03.767Z] ERROR: ❌ [SYNC QUEUE] Error: connect ECONNREFUSED 127.0.0.1:27017
+[2026-06-02T09:30:03.770Z] SLOW: GET /api/sync/queue?limit=500 took 5011ms
+[2026-06-02T09:30:08.784Z] SLOW: GET /api/finance_accounts took 5012ms
+[2026-06-02T09:30:13.811Z] SLOW: GET /api/shifts took 5010ms
+[2026-06-02T09:30:58.417Z] SLOW: GET /api/client_configs took 5012ms
+[2026-06-02T09:30:58.421Z] SLOW: GET /api/restaurant_settings took 5013ms
+[2026-06-02T09:30:58.425Z] SLOW: GET /api/security_configs took 5011ms
+[2026-06-02T09:30:58.431Z] SLOW: GET /api/receipt_settings took 5016ms
+[2026-06-02T09:30:58.434Z] SLOW: GET /api/branches took 5016ms
+[2026-06-02T09:30:58.438Z] SLOW: GET /api/admins/superadmin@gmail.com took 5017ms
+[2026-06-02T09:30:58.716Z] SLOW: GET /api/admins took 5003ms
+[2026-06-02T09:30:58.721Z] SLOW: GET /api/staff_attendance?date=2026-06-02 took 5008ms
+[2026-06-02T09:30:58.730Z] ERROR: ❌ [SYNC QUEUE] Error: connect ECONNREFUSED 127.0.0.1:27017
+[2026-06-02T09:30:58.734Z] SLOW: GET /api/sync/queue?limit=500 took 5014ms
+[2026-06-02T09:31:03.442Z] SLOW: GET /api/client_configs took 5015ms
+[2026-06-02T09:31:03.446Z] SLOW: GET /api/restaurant_settings took 5017ms
+[2026-06-02T09:31:03.453Z] SLOW: GET /api/security_configs took 5012ms
+[2026-06-02T09:31:03.464Z] SLOW: GET /api/receipt_settings took 5022ms
+[2026-06-02T09:31:03.472Z] SLOW: GET /api/branches took 5027ms
+[2026-06-02T09:31:03.477Z] SLOW: GET /api/admins/superadmin@gmail.com took 5031ms
+[2026-06-02T09:31:03.745Z] SLOW: GET /api/categories took 5007ms
+[2026-06-02T09:31:03.747Z] ERROR: ❌ [SYNC QUEUE] Error: connect ECONNREFUSED 127.0.0.1:27017
+[2026-06-02T09:31:03.750Z] SLOW: GET /api/sync/queue?limit=500 took 5006ms
+[2026-06-02T09:31:08.773Z] SLOW: GET /api/finance_accounts took 5017ms
+[2026-06-02T09:31:13.790Z] SLOW: GET /api/shifts took 5004ms
+[2026-06-02T09:31:58.436Z] SLOW: GET /api/client_configs took 5019ms
+[2026-06-02T09:31:58.438Z] SLOW: GET /api/restaurant_settings took 5015ms
+[2026-06-02T09:31:58.441Z] SLOW: GET /api/receipt_settings took 5012ms
+[2026-06-02T09:31:58.443Z] SLOW: GET /api/security_configs took 5012ms
+[2026-06-02T09:31:58.451Z] SLOW: GET /api/branches took 5012ms
+[2026-06-02T09:31:58.454Z] SLOW: GET /api/admins/superadmin@gmail.com took 5013ms
+[2026-06-02T09:31:58.747Z] SLOW: GET /api/admins took 5008ms
+[2026-06-02T09:31:58.750Z] SLOW: GET /api/staff_attendance?date=2026-06-02 took 5009ms
+[2026-06-02T09:31:58.751Z] ERROR: ❌ [SYNC QUEUE] Error: connect ECONNREFUSED 127.0.0.1:27017
+[2026-06-02T09:31:58.754Z] SLOW: GET /api/sync/queue?limit=500 took 5012ms
+[2026-06-02T09:32:03.453Z] SLOW: GET /api/client_configs took 5005ms
+[2026-06-02T09:32:03.455Z] SLOW: GET /api/restaurant_settings took 5006ms
+[2026-06-02T09:32:03.457Z] SLOW: GET /api/receipt_settings took 5001ms
+[2026-06-02T09:32:03.462Z] SLOW: GET /api/security_configs took 5005ms
+[2026-06-02T09:32:03.465Z] SLOW: GET /api/branches took 5007ms
+[2026-06-02T09:32:03.467Z] SLOW: GET /api/admins/superadmin@gmail.com took 5007ms
+[2026-06-02T09:32:03.763Z] SLOW: GET /api/categories took 5006ms
+[2026-06-02T09:32:03.765Z] ERROR: ❌ [SYNC QUEUE] Error: connect ECONNREFUSED 127.0.0.1:27017
+[2026-06-02T09:32:03.768Z] SLOW: GET /api/sync/queue?limit=500 took 5010ms
+[2026-06-02T09:32:08.776Z] SLOW: GET /api/finance_accounts took 5003ms
+[2026-06-02T09:32:13.792Z] SLOW: GET /api/shifts took 5009ms
+[2026-06-02T09:32:58.423Z] SLOW: GET /api/client_configs took 5009ms
+[2026-06-02T09:32:58.427Z] SLOW: GET /api/restaurant_settings took 5006ms
+[2026-06-02T09:32:58.430Z] SLOW: GET /api/receipt_settings took 5005ms
+[2026-06-02T09:32:58.434Z] SLOW: GET /api/security_configs took 5006ms
+[2026-06-02T09:32:58.437Z] SLOW: GET /api/branches took 5005ms
+[2026-06-02T09:32:58.448Z] SLOW: GET /api/admins/superadmin@gmail.com took 5010ms
+[2026-06-02T09:32:58.734Z] SLOW: GET /api/admins took 5008ms
+[2026-06-02T09:32:58.737Z] SLOW: GET /api/staff_attendance?date=2026-06-02 took 5009ms
+[2026-06-02T09:32:58.751Z] ERROR: ❌ [SYNC QUEUE] Error: connect ECONNREFUSED 127.0.0.1:27017
+[2026-06-02T09:32:58.754Z] SLOW: GET /api/sync/queue?limit=500 took 5006ms
+[2026-06-02T09:33:03.439Z] SLOW: GET /api/client_configs took 5008ms
+[2026-06-02T09:33:03.444Z] SLOW: GET /api/restaurant_settings took 5005ms
+[2026-06-02T09:33:03.446Z] SLOW: GET /api/receipt_settings took 5004ms
+[2026-06-02T09:33:03.449Z] SLOW: GET /api/security_configs took 5003ms
+[2026-06-02T09:33:03.460Z] SLOW: GET /api/branches took 5010ms
+[2026-06-02T09:33:03.462Z] SLOW: GET /api/admins/superadmin@gmail.com took 5010ms
+[2026-06-02T09:33:03.752Z] SLOW: GET /api/categories took 5009ms
+[2026-06-02T09:33:03.762Z] ERROR: ❌ [SYNC QUEUE] Error: connect ECONNREFUSED 127.0.0.1:27017
+[2026-06-02T09:33:03.765Z] SLOW: GET /api/sync/queue?limit=500 took 5008ms
+[2026-06-02T09:33:08.777Z] SLOW: GET /api/finance_accounts took 5010ms
+[2026-06-02T09:33:13.793Z] SLOW: GET /api/shifts took 5008ms
+[2026-06-02T09:33:26.112Z] SLOW: GET /api/client_configs took 5005ms
+[2026-06-02T09:33:26.161Z] SLOW: GET /api/restaurant_settings took 5006ms
+[2026-06-02T09:33:26.164Z] SLOW: GET /api/security_configs took 5007ms
+[2026-06-02T09:33:26.168Z] SLOW: GET /api/receipt_settings took 5009ms
+[2026-06-02T09:33:26.171Z] SLOW: GET /api/admins/superadmin@gmail.com took 5009ms
+[2026-06-02T09:33:26.177Z] SLOW: GET /api/branches took 5014ms
+[2026-06-02T09:33:26.467Z] SLOW: GET /api/admins took 5016ms
+[2026-06-02T09:33:26.471Z] ERROR: ❌ [SYNC QUEUE] Error: connect ECONNREFUSED 127.0.0.1:27017
+[2026-06-02T09:33:26.475Z] SLOW: GET /api/sync/queue?limit=500 took 5023ms
+[2026-06-02T09:33:26.479Z] SLOW: GET /api/staff_attendance?date=2026-06-02 took 5025ms
+[2026-06-02T09:33:31.126Z] SLOW: GET /api/client_configs took 5010ms
+[2026-06-02T09:33:31.176Z] SLOW: GET /api/restaurant_settings took 5010ms
+[2026-06-02T09:33:31.204Z] ERROR: (node:41092) [MONGOOSE] Warning: mongoose: the `new` option for `findOneAndUpdate()` and `findOneAndReplace()` is deprecated. Use `returnDocument: 'after'` instead.
+[2026-06-02T09:33:31.212Z] SLOW: GET /api/security_configs took 5032ms
+[2026-06-02T09:33:31.219Z] SLOW: GET /api/receipt_settings took 5038ms
+[2026-06-02T09:33:31.226Z] SLOW: GET /api/admins/superadmin@gmail.com took 5043ms
+[2026-06-02T09:33:31.230Z] SLOW: GET /api/branches took 5043ms
+[2026-06-02T09:33:31.444Z] INFO: [SSE] Client disconnected. Total clients: 1
+[2026-06-02T09:33:31.483Z] SLOW: GET /api/admins took 5002ms
+[2026-06-02T09:33:31.485Z] ERROR: ❌ [SYNC QUEUE] Error: connect ECONNREFUSED 127.0.0.1:27017
+[2026-06-02T09:33:31.488Z] SLOW: GET /api/sync/queue?limit=500 took 5005ms
+[2026-06-02T09:33:31.495Z] SLOW: GET /api/categories took 5010ms
+[2026-06-02T09:33:31.498Z] SLOW: GET /api/staff_attendance?date=2026-06-02 took 5011ms
+[2026-06-02T09:33:35.527Z] INFO: [SSE] Client disconnected. Total clients: 0
+[2026-06-02T09:33:36.159Z] SLOW: GET /api/client_configs took 5020ms
+[2026-06-02T09:33:36.211Z] ERROR: ❌ Customer Update Error: connect ECONNREFUSED 127.0.0.1:27017
+[2026-06-02T09:33:36.214Z] SLOW: PUT /api/customers/randuwRwsUsIA8p0xvgH took 5020ms
+[2026-06-02T09:33:36.243Z] SLOW: GET /api/restaurant_settings took 5011ms
+[2026-06-02T09:33:36.247Z] SLOW: GET /api/security_configs took 5013ms
+[2026-06-02T09:33:36.250Z] SLOW: GET /api/receipt_settings took 5015ms
+[2026-06-02T09:33:36.263Z] SLOW: GET /api/admins/superadmin@gmail.com took 5026ms
+[2026-06-02T09:33:36.495Z] SLOW: GET /api/admins took 5004ms
+[2026-06-02T09:33:36.540Z] ERROR: ❌ [SYNC QUEUE] Error: connect ECONNREFUSED 127.0.0.1:27017
+[2026-06-02T09:33:36.544Z] SLOW: GET /api/sync/queue?limit=500 took 5045ms
+[2026-06-02T09:33:36.548Z] SLOW: GET /api/categories took 5046ms
+[2026-06-02T09:33:36.553Z] SLOW: GET /api/staff_attendance?date=2026-06-02 took 5049ms
+[2026-06-02T09:33:36.751Z] INFO: [SSE] Client connected. Total clients: 1
+[2026-06-02T09:33:36.820Z] SLOW: GET /api/finance_accounts took 5013ms
+[2026-06-02T09:33:41.177Z] SLOW: GET /api/branches took 5013ms
+[2026-06-02T09:33:41.226Z] SLOW: GET /api/client_configs took 5009ms
+[2026-06-02T09:33:41.260Z] SLOW: GET /api/restaurant_settings took 5006ms
+[2026-06-02T09:33:41.264Z] SLOW: GET /api/security_configs took 5004ms
+[2026-06-02T09:33:41.271Z] SLOW: GET /api/receipt_settings took 5007ms
+[2026-06-02T09:33:41.280Z] SLOW: GET /api/admins/superadmin@gmail.com took 5012ms
+[2026-06-02T09:33:41.570Z] SLOW: GET /api/admins took 5015ms
+[2026-06-02T09:33:41.574Z] SLOW: GET /api/categories took 5015ms
+[2026-06-02T09:33:41.577Z] SLOW: GET /api/staff_attendance?date=2026-06-02 took 5016ms
+[2026-06-02T09:33:41.750Z] ERROR: ❌ [SYNC QUEUE] Error: connect ECONNREFUSED 127.0.0.1:27017
+[2026-06-02T09:33:41.753Z] SLOW: GET /api/sync/queue?limit=500 took 5009ms
+[2026-06-02T09:33:41.845Z] SLOW: GET /api/finance_accounts took 5020ms
+[2026-06-02T09:33:46.189Z] SLOW: GET /api/branches took 5009ms
+[2026-06-02T09:33:46.238Z] SLOW: GET /api/client_configs took 5008ms
+[2026-06-02T09:33:46.287Z] SLOW: GET /api/restaurant_settings took 5019ms
+[2026-06-02T09:33:46.292Z] SLOW: GET /api/security_configs took 5019ms
+[2026-06-02T09:33:46.297Z] SLOW: GET /api/receipt_settings took 5014ms
+[2026-06-02T09:33:46.304Z] SLOW: GET /api/admins/superadmin@gmail.com took 5018ms
+[2026-06-02T09:33:46.596Z] SLOW: GET /api/shifts took 5015ms
+[2026-06-02T09:33:46.600Z] SLOW: GET /api/admins took 5014ms
+[2026-06-02T09:33:46.604Z] SLOW: GET /api/categories took 5013ms
+[2026-06-02T09:33:46.613Z] INFO: [SSE] Client connected. Total clients: 2
+[2026-06-02T09:33:46.770Z] SLOW: GET /api/staff_attendance?date=2026-06-02 took 5013ms
+[2026-06-02T09:33:46.854Z] SLOW: GET /api/finance_accounts took 5003ms
+[2026-06-02T09:33:51.212Z] SLOW: GET /api/branches took 5017ms
+[2026-06-02T09:33:51.251Z] SLOW: GET /api/client_configs took 5009ms
+[2026-06-02T09:33:51.308Z] SLOW: GET /api/restaurant_settings took 5009ms
+[2026-06-02T09:33:51.312Z] SLOW: GET /api/receipt_settings took 5011ms
+[2026-06-02T09:33:51.318Z] SLOW: GET /api/security_configs took 5012ms
+[2026-06-02T09:33:51.321Z] SLOW: GET /api/branches took 5013ms
+[2026-06-02T09:33:51.554Z] INFO: [SSE] Client disconnected. Total clients: 1
+[2026-06-02T09:33:51.612Z] ERROR: ❌ [SYNC QUEUE] Error: connect ECONNREFUSED 127.0.0.1:27017
+[2026-06-02T09:33:51.616Z] SLOW: GET /api/sync/queue?limit=500 took 5007ms
+[2026-06-02T09:33:51.626Z] SLOW: GET /api/admins took 5003ms
+[2026-06-02T09:33:51.783Z] SLOW: GET /api/staff_attendance?date=2026-06-02 took 5009ms
+[2026-06-02T09:33:51.861Z] SLOW: GET /api/admins took 5003ms
+[2026-06-02T09:33:55.354Z] INFO: [SSE] Client disconnected. Total clients: 0
+[2026-06-02T09:33:56.241Z] SLOW: GET /api/client_configs took 5021ms
+[2026-06-02T09:33:56.263Z] SLOW: GET /api/restaurant_settings took 5010ms
+[2026-06-02T09:33:56.327Z] SLOW: GET /api/receipt_settings took 5012ms
+[2026-06-02T09:33:56.332Z] SLOW: GET /api/security_configs took 5008ms
+[2026-06-02T09:33:56.342Z] SLOW: GET /api/branches took 5015ms
+[2026-06-02T09:33:56.346Z] SLOW: GET /api/client_configs took 5011ms
+[2026-06-02T09:33:56.641Z] SLOW: GET /api/staff_attendance?date=2026-06-02 took 5019ms
+[2026-06-02T09:33:56.644Z] SLOW: GET /api/shifts took 5013ms
+[2026-06-02T09:33:56.792Z] SLOW: GET /api/admins took 5007ms
+[2026-06-02T09:33:56.873Z] SLOW: GET /api/staff_attendance?date=2026-06-02 took 5008ms
+[2026-06-02T09:33:56.877Z] SLOW: GET /api/categories took 5009ms
+[2026-06-02T09:34:00.670Z] SLOW: GET /api/finance_accounts took 5003ms
+[2026-06-02T09:34:01.256Z] SLOW: GET /api/restaurant_settings took 5012ms
+[2026-06-02T09:34:01.276Z] SLOW: GET /api/receipt_settings took 5009ms
+[2026-06-02T09:34:01.341Z] SLOW: GET /api/security_configs took 5007ms
+[2026-06-02T09:34:01.370Z] SLOW: GET /api/branches took 5022ms
+[2026-06-02T09:34:01.374Z] SLOW: GET /api/client_configs took 5025ms
+[2026-06-02T09:34:01.377Z] SLOW: GET /api/restaurant_settings took 5026ms
+[2026-06-02T09:34:01.655Z] SLOW: GET /api/admins took 5009ms
+[2026-06-02T09:34:01.661Z] SLOW: GET /api/staff_attendance?date=2026-06-02 took 5013ms
+[2026-06-02T09:34:01.813Z] SLOW: GET /api/admins took 5012ms
+[2026-06-02T09:34:01.890Z] SLOW: GET /api/staff_attendance?date=2026-06-02 took 5010ms
+[2026-06-02T09:34:01.895Z] SLOW: GET /api/admins took 5013ms
+[2026-06-02T09:34:05.688Z] SLOW: GET /api/staff_attendance?date=2026-06-02 took 5014ms
+[2026-06-02T09:34:06.268Z] SLOW: GET /api/receipt_settings took 5009ms
+[2026-06-02T09:34:06.285Z] SLOW: GET /api/security_configs took 5007ms
+[2026-06-02T09:34:06.349Z] SLOW: GET /api/branches took 5006ms
+[2026-06-02T09:34:06.383Z] SLOW: GET /api/admins/superadmin@gmail.com took 5003ms
+[2026-06-02T09:34:06.386Z] SLOW: GET /api/branches took 5004ms
+[2026-06-02T09:34:06.389Z] SLOW: GET /api/client_configs took 5004ms
+[2026-06-02T09:34:06.672Z] SLOW: GET /api/admins took 5009ms
+[2026-06-02T09:34:06.675Z] SLOW: GET /api/staff_attendance?date=2026-06-02 took 5011ms
+[2026-06-02T09:34:06.835Z] ERROR: ❌ [SYNC QUEUE] Error: connect ECONNREFUSED 127.0.0.1:27017
+[2026-06-02T09:34:06.839Z] SLOW: GET /api/sync/queue?limit=500 took 5022ms
+[2026-06-02T09:34:06.910Z] SLOW: GET /api/admins took 5012ms
+[2026-06-02T09:34:06.916Z] SLOW: GET /api/staff_attendance?date=2026-06-02 took 5015ms
+[2026-06-02T09:34:10.702Z] SLOW: GET /api/admins took 5011ms
+[2026-06-02T09:34:11.274Z] SLOW: GET /api/restaurant_settings took 5004ms
+[2026-06-02T09:34:11.289Z] SLOW: GET /api/security_configs took 5003ms
+[2026-06-02T09:34:11.354Z] SLOW: GET /api/receipt_settings took 5003ms
+[2026-06-02T09:34:11.403Z] SLOW: GET /api/admins/superadmin@gmail.com took 5016ms
+[2026-06-02T09:34:11.407Z] SLOW: GET /api/client_configs took 5017ms
+[2026-06-02T09:34:11.410Z] SLOW: GET /api/restaurant_settings took 5019ms
+[2026-06-02T09:34:11.691Z] SLOW: GET /api/staff_attendance?date=2026-06-02 took 5014ms
+[2026-06-02T09:34:11.696Z] SLOW: GET /api/admins took 5015ms
+[2026-06-02T09:34:11.862Z] SLOW: GET /api/staff_attendance?date=2026-06-02 took 5019ms
+[2026-06-02T09:34:11.927Z] SLOW: GET /api/admins took 5008ms
+[2026-06-02T09:34:11.930Z] SLOW: GET /api/staff_attendance?date=2026-06-02 took 5010ms
+[2026-06-02T09:34:12.128Z] WARN: [start-mongo] Direct net start failed, checking for permission issue... Error: Command failed: net start MongoDB
+System error 5 has occurred.
+
+Access is denied.
+
+
+    at genericNodeError (node:internal/errors:983:15)
+    at wrappedFn (node:internal/errors:537:14)
+    at ChildProcess.exithandler (node:child_process:415:12)
+    at ChildProcess.emit (node:events:518:28)
+    at maybeClose (node:internal/child_process:1101:16)
+    at ChildProcess._handle.onexit (node:internal/child_process:304:5)
+[2026-06-02T09:34:12.136Z] INFO: [start-mongo] Requesting Windows administrator elevation...
+[2026-06-02T09:34:15.713Z] SLOW: GET /api/admins took 5007ms
+[2026-06-02T09:34:16.287Z] SLOW: GET /api/receipt_settings took 5008ms
+[2026-06-02T09:34:16.302Z] SLOW: GET /api/security_configs took 5008ms
+[2026-06-02T09:34:16.367Z] SLOW: GET /api/branches took 5009ms
+[2026-06-02T09:34:16.430Z] SLOW: GET /api/client_configs took 5017ms
+[2026-06-02T09:34:16.435Z] SLOW: GET /api/restaurant_settings took 5019ms
+[2026-06-02T09:34:16.438Z] SLOW: GET /api/receipt_settings took 5020ms
+[2026-06-02T09:34:16.719Z] SLOW: GET /api/staff_attendance?date=2026-06-02 took 5020ms
+[2026-06-02T09:34:16.722Z] SLOW: GET /api/shifts took 5020ms
+[2026-06-02T09:34:16.883Z] SLOW: GET /api/admins took 5017ms
+[2026-06-02T09:34:16.994Z] SLOW: GET /api/staff_attendance?date=2026-06-02 took 5005ms
+[2026-06-02T09:34:18.158Z] ERROR: [start-mongo] UAC prompt spawn failed: Error: Command failed: powershell -Command "Start-Process -FilePath 'net' -ArgumentList 'start', 'MongoDB' -Verb RunAs -WindowStyle Hidden"
+Start-Process : This command cannot be run due to the error: The operation was canceled by the user.
+At line:1 char:1
++ Start-Process -FilePath 'net' -ArgumentList 'start', 'MongoDB' -Verb  ...
++ ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : InvalidOperation: (:) [Start-Process], InvalidOperationException
+    + FullyQualifiedErrorId : InvalidOperationException,Microsoft.PowerShell.Commands.StartProcessCom 
+   mand
+ 
+
+    at genericNodeError (node:internal/errors:983:15)
+    at wrappedFn (node:internal/errors:537:14)
+    at ChildProcess.exithandler (node:child_process:415:12)
+    at ChildProcess.emit (node:events:518:28)
+    at maybeClose (node:internal/child_process:1101:16)
+    at ChildProcess._handle.onexit (node:internal/child_process:304:5)
+[2026-06-02T09:34:18.163Z] SLOW: POST /api/system/start-mongo took 6230ms
+[2026-06-02T09:34:20.721Z] SLOW: GET /api/categories took 5004ms
+[2026-06-02T09:34:21.294Z] SLOW: GET /api/security_configs took 5005ms
+[2026-06-02T09:34:21.311Z] SLOW: GET /api/branches took 5006ms
+[2026-06-02T09:34:21.375Z] SLOW: GET /api/client_configs took 5005ms
+[2026-06-02T09:34:21.454Z] SLOW: GET /api/restaurant_settings took 5014ms
+[2026-06-02T09:34:21.457Z] SLOW: GET /api/receipt_settings took 5016ms
+[2026-06-02T09:34:21.459Z] SLOW: GET /api/security_configs took 5017ms
+[2026-06-02T09:34:21.734Z] SLOW: GET /api/admins took 5010ms
+[2026-06-02T09:34:21.737Z] SLOW: GET /api/staff_attendance?date=2026-06-02 took 5012ms
+[2026-06-02T09:34:21.891Z] SLOW: GET /api/admins took 5004ms
+[2026-06-02T09:34:22.002Z] SLOW: GET /api/staff_attendance?date=2026-06-02 took 5004ms
+[2026-06-02T09:34:23.181Z] SLOW: GET /api/admins took 5013ms
+[2026-06-02T09:34:23.437Z] SLOW: GET /api/restaurant_settings took 1976ms
+[2026-06-02T09:34:23.449Z] SLOW: GET /api/client_configs took 2072ms
+[2026-06-02T09:34:23.463Z] SLOW: GET /api/security_configs took 2000ms
+[2026-06-02T09:34:23.481Z] SLOW: GET /api/finance_accounts took 1742ms
+[2026-06-02T09:34:23.500Z] SLOW: GET /api/staff_attendance?date=2026-06-02 took 2774ms
+[2026-06-02T09:34:23.503Z] SLOW: GET /api/staff_attendance?date=2026-06-02 took 1611ms
+[2026-06-02T09:34:23.531Z] SLOW: GET /api/receipt_settings took 2069ms
+[2026-06-02T09:34:23.553Z] SLOW: GET /api/branches took 2257ms
+[2026-06-02T09:34:23.622Z] SLOW: GET /api/admins took 1618ms
+[2026-06-02T09:34:23.625Z] SLOW: GET /api/admins/superadmin@gmail.com took 2312ms
+[2026-06-02T09:34:23.626Z] SLOW: GET /api/admins took 1885ms
+[2026-06-02T09:34:24.784Z] INFO: [SSE] Client connected. Total clients: 1
+[2026-06-02T09:34:25.306Z] SLOW: GET /api/sync/queue?limit=500 took 554ms
+[2026-06-02T09:34:28.602Z] INFO: [SSE] Client connected. Total clients: 2
+[2026-06-02T09:34:58.986Z] ERROR: (node:41092) [MONGOOSE] Warning: mongoose: the `new` option for `findOneAndUpdate()` and `findOneAndReplace()` is deprecated. Use `returnDocument: 'after'` instead.
+[2026-06-02T09:34:59.096Z] INFO: [SSE] Broadcasting 'sync-needed' to 2 clients
+[2026-06-02T09:34:59.102Z] INFO: ✏️ Customer Updated: Testing (randuwRwsUsIA8p0xvgH)
+[2026-06-02T09:35:03.929Z] INFO: ✅ [SYNC DONE-BATCH] Marked 1 items as synced.
+[2026-06-02T09:35:03.930Z] SLOW: POST /api/sync/done-batch took 1237ms
+[2026-06-02T09:35:03.932Z] INFO: ✅ [SYNC DONE-BATCH] Marked 0 items as synced.
+[2026-06-02T09:35:03.933Z] SLOW: POST /api/sync/done-batch took 1200ms
+[2026-06-02T09:35:05.663Z] ERROR: (node:41092) [MONGOOSE] Warning: mongoose: the `new` option for `findOneAndUpdate()` and `findOneAndReplace()` is deprecated. Use `returnDocument: 'after'` instead.
+[2026-06-02T09:35:05.674Z] INFO: [SSE] Broadcasting 'sync-needed' to 2 clients
+[2026-06-02T09:35:05.678Z] INFO: ✏️ Customer Updated: Muhammad Abdullah (b6UEcSzrjyO8wLZ6oZOV)
+[2026-06-02T09:35:07.630Z] INFO: ✅ [SYNC DONE-BATCH] Marked 1 items as synced.
+[2026-06-02T09:35:08.323Z] INFO: ✅ [SYNC DONE-BATCH] Marked 0 items as synced.
+[2026-06-02T09:42:34.217Z] INFO: [SSE] Client disconnected. Total clients: 1
+[2026-06-02T09:45:04.419Z] INFO: [SSE] Client disconnected. Total clients: 0
+[2026-06-02T09:45:07.144Z] SLOW: GET /api/restaurant_settings took 522ms
+[2026-06-02T09:45:07.206Z] SLOW: GET /api/receipt_settings took 584ms
+[2026-06-02T09:45:07.209Z] SLOW: GET /api/security_configs took 583ms
+[2026-06-02T09:45:07.222Z] SLOW: GET /api/branches took 584ms
+[2026-06-02T09:45:07.237Z] SLOW: GET /api/tables took 826ms
+[2026-06-02T09:45:07.336Z] SLOW: GET /api/products took 650ms
+[2026-06-02T09:45:07.346Z] SLOW: GET /api/inventory took 608ms
+[2026-06-02T09:45:07.355Z] SLOW: GET /api/categories took 601ms
+[2026-06-02T09:45:07.534Z] SLOW: GET /api/sync/queue?limit=500 took 1609ms
+[2026-06-02T09:45:10.486Z] INFO: [SSE] Client connected. Total clients: 1
+[2026-06-02T09:45:10.488Z] INFO: [SSE] Client connected. Total clients: 2
+[2026-06-02T09:45:25.060Z] INFO: 👥 Fetched 17 customers
+[2026-06-02T09:45:25.075Z] INFO: 👥 Fetched 17 customers
+[2026-06-02T09:51:13.719Z] INFO: [SSE] Client disconnected. Total clients: 1
+[2026-06-02T09:51:14.310Z] INFO: [SSE] Client connected. Total clients: 2
+[2026-06-02T09:52:54.142Z] INFO: [SSE] Client disconnected. Total clients: 1
+[2026-06-02T09:52:58.436Z] SLOW: GET /api/client_configs took 5008ms
+[2026-06-02T09:52:58.441Z] SLOW: GET /api/restaurant_settings took 5009ms
+[2026-06-02T09:52:58.453Z] SLOW: GET /api/receipt_settings took 5019ms
+[2026-06-02T09:52:58.457Z] SLOW: GET /api/security_configs took 5019ms
+[2026-06-02T09:52:58.461Z] SLOW: GET /api/branches took 5020ms
+[2026-06-02T09:52:58.464Z] SLOW: GET /api/admins/superadmin@gmail.com took 5021ms
+[2026-06-02T09:52:58.763Z] ERROR: [GET /api/orders] Error: MongoServerSelectionError: connect ECONNREFUSED 127.0.0.1:27017
+    at Topology.selectServer (D:\hafizsons\local-server\node_modules\.pnpm\mongodb@7.2.0\node_modules\mongodb\lib\sdam\topology.js:348:38)
+    at async executeOperationWithRetries (D:\hafizsons\local-server\node_modules\.pnpm\mongodb@7.2.0\node_modules\mongodb\lib\operations\execute_operation.js:157:18)
+    at async executeOperation (D:\hafizsons\local-server\node_modules\.pnpm\mongodb@7.2.0\node_modules\mongodb\lib\operations\execute_operation.js:83:16)
+    at async FindCursor._initialize (D:\hafizsons\local-server\node_modules\.pnpm\mongodb@7.2.0\node_modules\mongodb\lib\cursor\find_cursor.js:62:26)
+    at async FindCursor.cursorInit (D:\hafizsons\local-server\node_modules\.pnpm\mongodb@7.2.0\node_modules\mongodb\lib\cursor\abstract_cursor.js:620:27)
+    at async FindCursor.fetchBatch (D:\hafizsons\local-server\node_modules\.pnpm\mongodb@7.2.0\node_modules\mongodb\lib\cursor\abstract_cursor.js:654:13)
+    at async FindCursor.next (D:\hafizsons\local-server\node_modules\.pnpm\mongodb@7.2.0\node_modules\mongodb\lib\cursor\abstract_cursor.js:326:17)
+    at async [Symbol.asyncIterator] (D:\hafizsons\local-server\node_modules\.pnpm\mongodb@7.2.0\node_modules\mongodb\lib\cursor\abstract_cursor.js:254:34)
+    at async FindCursor.toArray (D:\hafizsons\local-server\node_modules\.pnpm\mongodb@7.2.0\node_modules\mongodb\lib\cursor\abstract_cursor.js:406:26)
+    at async model.Query._find (D:\hafizsons\local-server\node_modules\.pnpm\mongoose@9.6.1\node_modules\mongoose\lib\query.js:2473:14)
+[2026-06-02T09:52:58.789Z] SLOW: GET /api/orders?branchId=all&businessDate=2026-04-17&limit=100 took 5036ms
+[2026-06-02T09:52:58.791Z] ERROR: ❌ [SYNC QUEUE] Error: connect ECONNREFUSED 127.0.0.1:27017
+[2026-06-02T09:52:58.795Z] SLOW: GET /api/sync/queue?limit=500 took 5019ms
+[2026-06-02T09:52:58.798Z] SLOW: GET /api/products took 5019ms
+[2026-06-02T09:52:58.802Z] SLOW: GET /api/categories took 5017ms
+[2026-06-02T09:52:58.819Z] INFO: [SSE] Client connected. Total clients: 2
+[2026-06-02T09:52:59.060Z] INFO: [SSE] Client disconnected. Total clients: 1
+[2026-06-02T09:52:59.452Z] SLOW: GET /api/deals took 5004ms
+[2026-06-02T09:53:03.454Z] SLOW: GET /api/client_configs took 5007ms
+[2026-06-02T09:53:03.460Z] SLOW: GET /api/restaurant_settings took 5011ms
+[2026-06-02T09:53:03.474Z] SLOW: GET /api/receipt_settings took 5009ms
+[2026-06-02T09:53:03.477Z] SLOW: GET /api/security_configs took 5011ms
+[2026-06-02T09:53:03.481Z] SLOW: GET /api/branches took 5013ms
+[2026-06-02T09:53:03.485Z] SLOW: GET /api/admins/superadmin@gmail.com took 5016ms
+[2026-06-02T09:53:03.820Z] SLOW: GET /api/tables took 5014ms
+[2026-06-02T09:53:03.824Z] SLOW: GET /api/inventory took 5016ms
+[2026-06-02T09:53:03.826Z] SLOW: GET /api/branches took 5017ms
+[2026-06-02T09:53:03.838Z] INFO: [SSE] Client connected. Total clients: 2
+[2026-06-02T09:53:04.382Z] ERROR: ❌ [SYNC QUEUE] Error: connect ECONNREFUSED 127.0.0.1:27017
+[2026-06-02T09:53:04.388Z] SLOW: GET /api/sync/queue?limit=500 took 5014ms
+[2026-06-02T09:53:04.467Z] SLOW: GET /api/products took 5008ms
+[2026-06-02T09:53:08.835Z] SLOW: GET /api/categories took 5006ms
+[2026-06-02T09:53:08.847Z] SLOW: GET /api/deals took 5006ms
+[2026-06-02T09:53:09.399Z] SLOW: GET /api/tables took 5007ms
+[2026-06-02T09:53:09.483Z] SLOW: GET /api/inventory took 5010ms
+[2026-06-02T09:53:13.850Z] SLOW: GET /api/branches took 5010ms
+[2026-06-02T09:53:13.854Z] ERROR: ❌ [SYNC QUEUE] Error: connect ECONNREFUSED 127.0.0.1:27017
+[2026-06-02T09:53:13.857Z] SLOW: GET /api/sync/queue?limit=500 took 5006ms
+[2026-06-02T09:53:18.873Z] ERROR: ❌ [SYNC QUEUE] Error: connect ECONNREFUSED 127.0.0.1:27017
+[2026-06-02T09:53:18.880Z] SLOW: GET /api/sync/queue?limit=500 took 5016ms
+[2026-06-02T09:53:58.414Z] SLOW: GET /api/client_configs took 5010ms
+[2026-06-02T09:53:58.419Z] SLOW: GET /api/restaurant_settings took 5012ms
+[2026-06-02T09:53:58.423Z] SLOW: GET /api/receipt_settings took 5014ms
+[2026-06-02T09:53:58.427Z] SLOW: GET /api/security_configs took 5017ms
+[2026-06-02T09:53:58.432Z] SLOW: GET /api/branches took 5021ms
+[2026-06-02T09:53:58.443Z] SLOW: GET /api/admins/superadmin@gmail.com took 5030ms
+[2026-06-02T09:53:58.740Z] ERROR: ❌ [SYNC QUEUE] Error: connect ECONNREFUSED 127.0.0.1:27017
+[2026-06-02T09:53:58.747Z] SLOW: GET /api/sync/queue?limit=500 took 5023ms
+[2026-06-02T09:54:03.436Z] SLOW: GET /api/client_configs took 5001ms
+[2026-06-02T09:54:03.439Z] SLOW: GET /api/restaurant_settings took 5003ms
+[2026-06-02T09:54:03.440Z] SLOW: GET /api/receipt_settings took 5002ms
+[2026-06-02T09:54:03.445Z] SLOW: GET /api/security_configs took 5004ms
+[2026-06-02T09:54:03.447Z] SLOW: GET /api/branches took 5001ms
+[2026-06-02T09:54:03.461Z] SLOW: GET /api/admins/superadmin@gmail.com took 5013ms
+[2026-06-02T09:54:03.775Z] ERROR: ❌ [SYNC QUEUE] Error: connect ECONNREFUSED 127.0.0.1:27017
+[2026-06-02T09:54:03.780Z] SLOW: GET /api/sync/queue?limit=500 took 5017ms
+[2026-06-02T09:54:58.436Z] SLOW: GET /api/client_configs took 5014ms
+[2026-06-02T09:54:58.442Z] SLOW: GET /api/restaurant_settings took 5012ms
+[2026-06-02T09:54:58.446Z] SLOW: GET /api/receipt_settings took 5010ms
+[2026-06-02T09:54:58.450Z] SLOW: GET /api/security_configs took 5012ms
+[2026-06-02T09:54:58.454Z] SLOW: GET /api/branches took 5014ms
+[2026-06-02T09:54:58.461Z] SLOW: GET /api/admins/superadmin@gmail.com took 5012ms
+[2026-06-02T09:54:58.741Z] ERROR: ❌ [SYNC QUEUE] Error: connect ECONNREFUSED 127.0.0.1:27017
+[2026-06-02T09:54:58.745Z] SLOW: GET /api/sync/queue?limit=500 took 5011ms
+[2026-06-02T09:55:03.460Z] SLOW: GET /api/client_configs took 5016ms
+[2026-06-02T09:55:03.466Z] SLOW: GET /api/restaurant_settings took 5010ms
+[2026-06-02T09:55:03.471Z] SLOW: GET /api/receipt_settings took 5013ms
+[2026-06-02T09:55:03.476Z] SLOW: GET /api/security_configs took 5017ms
+[2026-06-02T09:55:03.479Z] SLOW: GET /api/branches took 5016ms
+[2026-06-02T09:55:03.482Z] SLOW: GET /api/admins/superadmin@gmail.com took 5017ms
+[2026-06-02T09:55:03.757Z] ERROR: ❌ [SYNC QUEUE] Error: connect ECONNREFUSED 127.0.0.1:27017
+[2026-06-02T09:55:03.761Z] SLOW: GET /api/sync/queue?limit=500 took 5011ms
+[2026-06-02T09:55:58.420Z] SLOW: GET /api/client_configs took 5004ms
+[2026-06-02T09:55:58.427Z] SLOW: GET /api/restaurant_settings took 5002ms
+[2026-06-02T09:55:58.430Z] SLOW: GET /api/receipt_settings took 5003ms
+[2026-06-02T09:55:58.439Z] SLOW: GET /api/security_configs took 5007ms
+[2026-06-02T09:55:58.445Z] SLOW: GET /api/branches took 5007ms
+[2026-06-02T09:55:58.449Z] SLOW: GET /api/admins/superadmin@gmail.com took 5008ms
+[2026-06-02T09:55:58.738Z] ERROR: ❌ [SYNC QUEUE] Error: connect ECONNREFUSED 127.0.0.1:27017
+[2026-06-02T09:55:58.740Z] SLOW: GET /api/sync/queue?limit=500 took 5007ms
+[2026-06-02T09:56:03.440Z] SLOW: GET /api/client_configs took 5016ms
+[2026-06-02T09:56:03.445Z] SLOW: GET /api/restaurant_settings took 5013ms
+[2026-06-02T09:56:03.449Z] SLOW: GET /api/receipt_settings took 5007ms
+[2026-06-02T09:56:03.457Z] SLOW: GET /api/security_configs took 5005ms
+[2026-06-02T09:56:03.460Z] SLOW: GET /api/branches took 5006ms
+[2026-06-02T09:56:03.465Z] SLOW: GET /api/admins/superadmin@gmail.com took 5009ms
+[2026-06-02T09:56:03.759Z] ERROR: ❌ [SYNC QUEUE] Error: connect ECONNREFUSED 127.0.0.1:27017
+[2026-06-02T09:56:03.765Z] SLOW: GET /api/sync/queue?limit=500 took 5021ms
+[2026-06-02T09:56:58.446Z] SLOW: GET /api/client_configs took 5019ms
+[2026-06-02T09:56:58.452Z] SLOW: GET /api/restaurant_settings took 5015ms
+[2026-06-02T09:56:58.458Z] SLOW: GET /api/receipt_settings took 5019ms
+[2026-06-02T09:56:58.469Z] SLOW: GET /api/security_configs took 5025ms
+[2026-06-02T09:56:58.471Z] SLOW: GET /api/branches took 5024ms
+[2026-06-02T09:56:58.474Z] SLOW: GET /api/admins/superadmin@gmail.com took 5015ms
+[2026-06-02T09:56:58.766Z] ERROR: ❌ [SYNC QUEUE] Error: connect ECONNREFUSED 127.0.0.1:27017
+[2026-06-02T09:56:58.769Z] SLOW: GET /api/sync/queue?limit=500 took 5018ms
+[2026-06-02T09:57:03.474Z] SLOW: GET /api/client_configs took 5011ms
+[2026-06-02T09:57:03.480Z] SLOW: GET /api/restaurant_settings took 5015ms
+[2026-06-02T09:57:03.483Z] SLOW: GET /api/receipt_settings took 5016ms
+[2026-06-02T09:57:03.486Z] SLOW: GET /api/security_configs took 5011ms
+[2026-06-02T09:57:03.491Z] SLOW: GET /api/branches took 5014ms
+[2026-06-02T09:57:03.495Z] SLOW: GET /api/admins/superadmin@gmail.com took 5015ms
+[2026-06-02T09:57:03.787Z] ERROR: ❌ [SYNC QUEUE] Error: connect ECONNREFUSED 127.0.0.1:27017
+[2026-06-02T09:57:03.792Z] SLOW: GET /api/sync/queue?limit=500 took 5020ms
+[2026-06-02T09:57:58.427Z] SLOW: GET /api/client_configs took 5016ms
+[2026-06-02T09:57:58.429Z] SLOW: GET /api/restaurant_settings took 5012ms
+[2026-06-02T09:57:58.430Z] SLOW: GET /api/receipt_settings took 5003ms
+[2026-06-02T09:57:58.444Z] SLOW: GET /api/security_configs took 5012ms
+[2026-06-02T09:57:58.445Z] SLOW: GET /api/branches took 5006ms
+[2026-06-02T09:57:58.460Z] SLOW: GET /api/admins/superadmin@gmail.com took 5008ms
+[2026-06-02T09:57:58.743Z] ERROR: ❌ [SYNC QUEUE] Error: connect ECONNREFUSED 127.0.0.1:27017
+[2026-06-02T09:57:58.744Z] SLOW: GET /api/sync/queue?limit=500 took 5008ms
+[2026-06-02T09:58:03.444Z] SLOW: GET /api/client_configs took 5014ms
+[2026-06-02T09:58:03.445Z] SLOW: GET /api/restaurant_settings took 5014ms
+[2026-06-02T09:58:03.446Z] SLOW: GET /api/receipt_settings took 5014ms
+[2026-06-02T09:58:03.447Z] SLOW: GET /api/security_configs took 5001ms
+[2026-06-02T09:58:03.448Z] SLOW: GET /api/branches took 5002ms
+[2026-06-02T09:58:03.477Z] SLOW: GET /api/admins/superadmin@gmail.com took 5016ms
+[2026-06-02T09:58:03.755Z] ERROR: ❌ [SYNC QUEUE] Error: connect ECONNREFUSED 127.0.0.1:27017
+[2026-06-02T09:58:03.757Z] SLOW: GET /api/sync/queue?limit=500 took 5011ms
+[2026-06-02T10:04:07.414Z] 🎬 TechDine Server Starting...
+[2026-06-02T10:04:07.416Z] 📂 Root Directory: D:\hafizsons\local-server
+[2026-06-02T10:04:07.417Z] INFO: 🚀 Root Directory: D:\hafizsons\local-server
+[2026-06-02T10:04:07.425Z] INFO: ⚡ RawPrinterHelper.exe exists, direct binary spooling ready.
+[2026-06-02T10:04:07.443Z] INFO: ◇ injected env (4) from .env [2m// tip: ⌘ suppress logs { quiet: true }[0m
+[2026-06-02T10:04:07.867Z] INFO: 🚀 Attempting to connect to MongoDB at: mongodb://127.0.0.1:27017/techdine_local?retryWrites=false&directConnection=true
+[2026-06-02T10:04:08.446Z] WARN: ⚠️ serviceAccountKey.json not found at: D:\hafizsons\local-server\serviceAccountKey.json
+[2026-06-02T10:04:08.483Z] INFO: 🚀 Local Server running on port 3001 (0.0.0.0)
+[2026-06-02T10:04:08.485Z] INFO: ⚡ Sync Engine Monitor Started...
+[2026-06-02T10:04:08.487Z] INFO: 🔄 Sync Engine Started
+[2026-06-02T10:04:08.603Z] INFO: ✅ Connected to Local MongoDB
+[2026-06-02T10:04:09.392Z] INFO: [SSE] Client connected. Total clients: 1
+[2026-06-02T10:04:10.707Z] SLOW: GET /api/sync/queue?limit=500 took 1379ms
+[2026-06-02T10:04:53.859Z] INFO: [SSE] Client connected. Total clients: 2
+[2026-06-02T10:18:53.522Z] INFO: [SSE] Client disconnected. Total clients: 1
+[2026-06-02T10:18:53.886Z] INFO: [SSE] Client disconnected. Total clients: 0
+[2026-06-02T10:44:50.304Z] INFO: [SSE] Client connected. Total clients: 1
+[2026-06-02T10:45:04.160Z] INFO: [SSE] Client disconnected. Total clients: 0
+[2026-06-02T10:49:58.408Z] INFO: [SSE] Client connected. Total clients: 1
+[2026-06-02T10:50:17.760Z] INFO: [SSE] Client connected. Total clients: 2
+[2026-06-02T10:56:55.386Z] SLOW: GET /api/orders?branchId=all&businessDate=2026-04-17&limit=100 took 363017ms
+[2026-06-02T10:56:55.390Z] SLOW: GET /api/admins/superadmin@gmail.com took 363014ms
+[2026-06-02T10:56:55.552Z] INFO: [SSE] Client disconnected. Total clients: 1
+[2026-06-02T10:56:55.590Z] INFO: [SSE] Client disconnected. Total clients: 0
+[2026-06-02T10:57:01.162Z] INFO: [SSE] Client connected. Total clients: 1
+[2026-06-02T10:57:01.405Z] INFO: [SSE] Client connected. Total clients: 2
+[2026-06-02T10:58:37.091Z] INFO: [SSE] Client disconnected. Total clients: 1
+[2026-06-02T10:58:50.536Z] INFO: [SSE] Client disconnected. Total clients: 0
+[2026-06-02T10:58:56.411Z] INFO: [SSE] Client connected. Total clients: 1
+[2026-06-02T10:59:26.546Z] INFO: [SSE] Client disconnected. Total clients: 0
+[2026-06-02T11:13:37.018Z] INFO: [SSE] Client connected. Total clients: 1
+[2026-06-02T11:13:46.214Z] INFO: [SSE] Client connected. Total clients: 2
+[2026-06-02T11:13:51.436Z] INFO: [SSE] Client disconnected. Total clients: 1
+[2026-06-02T11:13:51.445Z] INFO: [SSE] Client disconnected. Total clients: 0
+[2026-06-02T11:15:08.113Z] INFO: [SSE] Client connected. Total clients: 1
+[2026-06-02T11:15:12.634Z] INFO: [SSE] Client connected. Total clients: 2
+[2026-06-02T11:28:33.138Z] SLOW: GET /api/orders?branchId=all&businessDate=2026-04-17&limit=100 took 751200ms
+[2026-06-02T11:28:33.140Z] SLOW: GET /api/client_configs took 751199ms
+[2026-06-02T11:28:33.151Z] SLOW: GET /api/restaurant_settings took 751209ms
+[2026-06-02T11:28:33.155Z] SLOW: GET /api/admins/superadmin@gmail.com took 751215ms
+[2026-06-02T11:28:33.162Z] SLOW: GET /api/receipt_settings took 751215ms
+[2026-06-02T11:28:33.164Z] SLOW: GET /api/security_configs took 751214ms
+[2026-06-02T11:28:33.170Z] SLOW: GET /api/branches took 751217ms
+[2026-06-02T11:28:33.225Z] INFO: [SSE] Client disconnected. Total clients: 1
+[2026-06-02T11:28:33.287Z] INFO: [SSE] Client disconnected. Total clients: 0
+[2026-06-02T12:38:53.382Z] INFO: [SSE] Client connected. Total clients: 1
+[2026-06-02T12:38:53.655Z] INFO: [SSE] Client connected. Total clients: 2
+[2026-06-02T12:46:38.985Z] INFO: [SSE] Client disconnected. Total clients: 1
+[2026-06-02T12:47:20.553Z] INFO: [SSE] Client connected. Total clients: 2
+[2026-06-02T12:47:20.677Z] INFO: [SSE] Client disconnected. Total clients: 1
+[2026-06-02T12:47:20.682Z] INFO: [SSE] Client connected. Total clients: 2
+[2026-06-02T12:47:37.031Z] INFO: [SSE] Client disconnected. Total clients: 1
+[2026-06-02T13:14:44.544Z] INFO: [SSE] Client disconnected. Total clients: 0
+[2026-06-02T13:14:52.407Z] INFO: [SSE] Client connected. Total clients: 1
+[2026-06-02T13:15:57.387Z] INFO: [SSE] Client connected. Total clients: 2
+[2026-06-02T13:15:57.540Z] INFO: [SSE] Client disconnected. Total clients: 1
+[2026-06-02T13:15:57.691Z] INFO: [SSE] Client connected. Total clients: 2
+[2026-06-02T13:16:12.446Z] INFO: [SSE] Client disconnected. Total clients: 1

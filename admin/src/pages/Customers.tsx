@@ -9,7 +9,7 @@ import { useLocalServerStore } from '../store/useLocalServerStore';
 import CustomerDetailsModal from '../components/customers/CustomerDetailsModal';
 import CustomerEditModal from '../components/customers/CustomerEditModal';
 import CustomerAddModal from '../components/customers/CustomerAddModal';
-import { Users, Crown, UserPlus, Wallet, UserX, Star, Eye, AtSign, Phone, Edit2, Trash2, Loader2, BookOpen, DollarSign, ChevronUp, ChevronDown, FileDown, FileText, CloudDownload, Server } from 'lucide-react';
+import { Users, Crown, UserPlus, Wallet, UserX, Star, Eye, AtSign, Phone, Edit2, Trash2, Loader2, BookOpen, DollarSign, ChevronUp, ChevronDown, FileDown, FileText, Server } from 'lucide-react';
 import LedgerSettlementModal from '../components/customers/LedgerSettlementModal';
 import { generateCustomerListPDF } from '../services/pdf/customerListReport';
 
@@ -40,7 +40,6 @@ export default function Customers() {
     const [showStats, setShowStats] = useState(true);
     const [searchCache, setSearchCache] = useState<Record<string, any[]>>({});
     const [isAddingCustomer, setIsAddingCustomer] = useState(false);
-    const [isSyncing, setIsSyncing] = useState(false);
 
     const [pageSize, setPageSize] = useState(() => {
         return Number(localStorage.getItem('admin_customers_page_size')) || 20;
@@ -440,35 +439,6 @@ export default function Customers() {
         doc.save(`Customer_Directory_${new Date().toLocaleDateString().replace(/\//g, '-')}.pdf`);
     };
 
-    const handleSyncFromCloud = async () => {
-        if (!isMongoLocalEnabled) return;
-        if (!window.confirm("Are you sure you want to pull ALL customers from Firebase to the local MongoDB? This will overwrite local data for existing customers.")) return;
-        
-        setIsSyncing(true);
-        try {
-            const usersRef = collection(db, 'users');
-            const snapshot = await getDocs(query(usersRef));
-            const allUsers = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
-            
-            const ip = getTargetIp();
-            const res = await fetch(`http://${ip}:3001/api/sync/customers`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ customers: allUsers })
-            });
-            
-            if (!res.ok) throw new Error('Sync failed');
-            const data = await res.json();
-            alert(`Successfully synced ${data.count} customers to MongoDB. (Upserted: ${data.upserted}, Modified: ${data.modified})`);
-            
-            fetchInitialUsers(pageSize);
-        } catch (err: any) {
-            console.error("Sync error:", err);
-            alert("Failed to sync: " + err.message);
-        } finally {
-            setIsSyncing(false);
-        }
-    };
 
     if (loading) {
         return (
@@ -513,16 +483,6 @@ export default function Customers() {
                         <FileDown className="w-4 h-4 text-green-500" />
                         CSV
                     </button>
-                    {isMongoLocalEnabled && (
-                        <button
-                            onClick={handleSyncFromCloud}
-                            disabled={isSyncing}
-                            className="flex-1 lg:flex-none flex items-center justify-center gap-2.5 px-5 py-2.5 rounded-xl bg-blue-500/10 border border-blue-500/20 text-blue-500 text-[10px] font-black uppercase tracking-widest hover:bg-blue-500/20 transition-all cursor-pointer shadow-lg disabled:opacity-50"
-                        >
-                            {isSyncing ? <Loader2 className="w-4 h-4 animate-spin" /> : <CloudDownload className="w-4 h-4" />}
-                            {isSyncing ? 'Syncing...' : 'Sync Local'}
-                        </button>
-                    )}
                     <button
                         onClick={() => setIsAddingCustomer(true)}
                         className="flex-1 lg:flex-none flex items-center justify-center gap-2.5 px-5 py-2.5 rounded-xl bg-primary text-black text-[10px] font-black uppercase tracking-widest hover:scale-[1.02] active:scale-[0.98] transition-all cursor-pointer shadow-xl shadow-primary/20"

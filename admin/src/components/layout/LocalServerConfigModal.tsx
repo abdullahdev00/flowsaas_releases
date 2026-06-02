@@ -173,7 +173,8 @@ export default function LocalServerConfigModal({
         admins: true, attendance: true, finance_accounts: true,
         finance_transactions: true, shifts: true, receipt_settings: true,
         branches: true, coupons: true, kitchen_sections: true,
-        client_configs: true, restaurant_settings: true, security_configs: true
+        client_configs: true, restaurant_settings: true, security_configs: true,
+        customers: true
     });
     const { addNotification } = useNotificationStore();
 
@@ -187,6 +188,7 @@ export default function LocalServerConfigModal({
         { key: 'orders', label: 'Orders (Last 500)', icon: ShoppingCart },
         { key: 'counter', label: 'Order Counter', icon: BarChart3 },
         { key: 'suppliers', label: 'Suppliers', icon: Users },
+        { key: 'customers', label: 'Customers', icon: Users },
         { key: 'supplier_transactions', label: 'Supplier Ledger', icon: ArrowLeftRight },
         { key: 'ledger_settlements', label: 'Ledger Settlements', icon: ArrowLeftRight },
         { key: 'expenses', label: 'Expenses', icon: FileText },
@@ -338,6 +340,21 @@ export default function LocalServerConfigModal({
                 if (suppliers.length > 0) {
                     const res = await fetch(`${LOCAL_API}/sync/suppliers`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ suppliers }) });
                     if (!res.ok) throw new Error(`Suppliers sync failed: ${res.statusText}`);
+                }
+            }
+
+            if (selectedSyncItems.customers) {
+                setSyncProgress({ current: stepIdx++, total: totalSteps, stage: 'Syncing Customers...' });
+                const usersRef = collection(db, 'users');
+                const snap = await getDocs(query(usersRef));
+                const customers = snap.docs.map(doc => ({ id: doc.id, ...processData(doc.data()) }));
+                if (customers.length > 0) {
+                    const res = await fetch(`${LOCAL_API}/sync/customers`, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ customers })
+                    });
+                    if (!res.ok) throw new Error(`Customers sync failed: ${res.statusText}`);
                 }
             }
 
