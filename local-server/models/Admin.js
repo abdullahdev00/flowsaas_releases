@@ -13,6 +13,10 @@ const AdminSchema = new mongoose.Schema({
   },
   isDeveloper: Boolean,
   walletBalance: { type: Number, default: 0 },
+  address: String,
+  cnic: String,
+  mobileNumber: String,
+  joiningDate: String,
   
   // Sync Management
   isSynced: { type: Boolean, default: false },

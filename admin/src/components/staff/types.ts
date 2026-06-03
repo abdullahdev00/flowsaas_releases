@@ -30,6 +30,10 @@ export interface Staff {
     branchAccess?: string[];
     websiteOrdersOnly?: boolean;
     stationId?: string;
+    address?: string;
+    cnic?: string;
+    mobileNumber?: string;
+    joiningDate?: string;
     createdAt?: any;
 }
 

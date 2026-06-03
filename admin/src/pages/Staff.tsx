@@ -38,6 +38,7 @@ import StaffCashReconciliation from '../components/staff/StaffCashReconciliation
 import ShiftManagement from '../components/staff/ShiftManagement';
 import CheckoutModal from '../components/staff/CheckoutModal';
 import StaffWalletHistory from '../components/staff/StaffWalletHistory';
+import StaffDetailModal from '../components/staff/StaffDetailModal';
 import type { CheckoutResult } from '../components/staff/CheckoutModal';
 import type { Staff, AttendanceRecord, Shift } from '../components/staff/types';
 import { Clock } from 'lucide-react';
@@ -85,6 +86,7 @@ export default function StaffManagement() {
     const [analyticsStaff, setAnalyticsStaff] = useState<Staff | null>(null);
     const [checkoutStaff, setCheckoutStaff] = useState<Staff | null>(null);
     const [walletHistoryStaff, setWalletHistoryStaff] = useState<Staff | null>(null);
+    const [detailStaff, setDetailStaff] = useState<Staff | null>(null);
 
     const { sync: syncMenu, unsync: unsyncMenu } = useMenuStore();
 
@@ -626,6 +628,10 @@ export default function StaffManagement() {
                 requireOnlineVerification: formData.requireOnlineVerification ?? true,
                 branchAccess: formData.branchAccess || [],
                 websiteOrdersOnly: formData.websiteOrdersOnly || false,
+                address: formData.address || '',
+                cnic: formData.cnic || '',
+                mobileNumber: formData.mobileNumber || '',
+                joiningDate: formData.joiningDate || '',
                 updatedAt: isMongoLocalEnabled ? new Date().toISOString() : serverTimestamp(),
                 createdAt: editingStaff?.createdAt || (isMongoLocalEnabled ? new Date().toISOString() : serverTimestamp())
             };
@@ -897,6 +903,7 @@ export default function StaffManagement() {
                     loading={loading}
                     onViewAnalytics={(staff) => setAnalyticsStaff(staff)}
                     onViewWalletHistory={(staff) => setWalletHistoryStaff(staff)}
+                    onViewDetails={(staff) => setDetailStaff(staff)}
                     onEdit={handleEdit}
                     shifts={shifts}
                     onDelete={(staff) => setConfirmModal({
@@ -956,6 +963,14 @@ export default function StaffManagement() {
                 confirmText="Delete Account"
                 variant="danger"
                 isLoading={isSubmitting}
+            />
+
+            <StaffDetailModal
+                isOpen={!!detailStaff}
+                onClose={() => setDetailStaff(null)}
+                staff={detailStaff}
+                shifts={shifts}
+                branches={branches}
             />
         </div>
     );

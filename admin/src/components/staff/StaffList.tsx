@@ -1,4 +1,4 @@
-import { Edit2, Trash2, SearchX, TrendingUp, History } from 'lucide-react';
+import { Edit2, Trash2, SearchX, TrendingUp, History, Info } from 'lucide-react';
 import type { Staff } from './types';
 import { useAuth } from '../../context/AuthContext';
 
@@ -9,10 +9,11 @@ interface StaffListProps {
     onDelete: (staff: Staff) => void;
     onViewAnalytics: (staff: Staff) => void;
     onViewWalletHistory?: (staff: Staff) => void;
+    onViewDetails: (staff: Staff) => void;
     shifts?: any[];
 }
 
-export default function StaffList({ staffList, loading, onEdit, onDelete, onViewAnalytics, onViewWalletHistory, shifts = [] }: StaffListProps) {
+export default function StaffList({ staffList, loading, onEdit, onDelete, onViewAnalytics, onViewWalletHistory, onViewDetails, shifts = [] }: StaffListProps) {
     const { role } = useAuth();
     const isPrivileged = role === 'superadmin' || role === 'admin' || role === 'accountant';
     const canManageStaff = role === 'superadmin' || role === 'admin';
@@ -142,6 +143,13 @@ export default function StaffList({ staffList, loading, onEdit, onDelete, onView
                                 <td className="p-6 text-right pr-10">
                                     <div className="flex items-center justify-end gap-2">
                                         <button
+                                            onClick={() => onViewDetails(member)}
+                                            className="size-9 rounded-full border border-border-subtle hover:border-primary/30 hover:bg-primary/10 text-text-muted hover:text-primary transition-all flex items-center justify-center cursor-pointer"
+                                            title="View Profile Details"
+                                        >
+                                            <Info className="size-4" />
+                                        </button>
+                                        <button
                                             onClick={() => onViewAnalytics(member)}
                                             className="size-9 rounded-full border border-border-subtle hover:border-blue-500/30 hover:bg-blue-500/10 text-text-muted hover:text-blue-500 transition-all flex items-center justify-center cursor-pointer"
                                             title="View Analytics"
@@ -192,6 +200,7 @@ export default function StaffList({ staffList, loading, onEdit, onDelete, onView
                             </span>
                         </div>
 
+
                         {isPrivileged && (
                             <div className="grid grid-cols-2 gap-2 mt-2">
                                 <div 
@@ -230,12 +239,10 @@ export default function StaffList({ staffList, loading, onEdit, onDelete, onView
                                 )}
                             </div>
                             <div className="bg-surface-light/50 border border-border-subtle rounded-xl p-3 flex flex-col gap-1">
-                                <div className="flex items-center gap-1">
-                                    <span className={`text-sm font-black ${isPrivileged && member.walletBalance && member.walletBalance > 0 ? 'text-green-500' : 'text-text-main'}`}>
-                                        {isPrivileged ? (member.walletBalance || 0).toLocaleString() : (member.permissions?.length || 0)}
-                                    </span>
-                                    {!isPrivileged && <span className="text-[8px] font-bold text-text-muted uppercase tracking-wider">Pages</span>}
-                                </div>
+                                <span className="text-[8px] font-black text-text-muted uppercase tracking-widest">Active Pages</span>
+                                <span className="text-sm font-black text-text-main">
+                                    {(member.permissions?.length || 0)} Pages
+                                </span>
                             </div>
                         </div>
 
@@ -254,22 +261,32 @@ export default function StaffList({ staffList, loading, onEdit, onDelete, onView
                         )}
 
                         {canManageStaff && (
-                            <div className="pt-4 border-t border-border-subtle flex gap-3">
+                            <div className="pt-4 border-t border-border-subtle grid grid-cols-4 gap-2">
+                                <button
+                                    onClick={() => onViewDetails(member)}
+                                    className="h-10 flex items-center justify-center bg-primary/10 border border-primary/25 text-primary rounded-xl hover:bg-primary hover:text-black transition-all cursor-pointer"
+                                    title="View Profile Details"
+                                >
+                                    <Info className="size-4" />
+                                </button>
                                 <button
                                     onClick={() => onViewAnalytics(member)}
-                                    className="size-10 flex items-center justify-center bg-blue-500/10 border border-blue-500/20 text-blue-500 rounded-xl hover:bg-blue-500 hover:text-white transition-all cursor-pointer"
+                                    className="h-10 flex items-center justify-center bg-blue-500/10 border border-blue-500/20 text-blue-500 rounded-xl hover:bg-blue-500 hover:text-white transition-all cursor-pointer"
+                                    title="View Analytics"
                                 >
                                     <TrendingUp className="size-4" />
                                 </button>
                                 <button
                                     onClick={() => onEdit(member)}
-                                    className="flex-1 h-10 flex items-center justify-center gap-2 bg-primary text-black rounded-xl text-[10px] font-black uppercase tracking-widest hover:scale-[1.02] active:scale-[0.98] transition-all shadow-lg shadow-primary/20"
+                                    className="h-10 flex items-center justify-center bg-primary text-black rounded-xl hover:scale-[1.02] active:scale-[0.98] transition-all cursor-pointer shadow-lg shadow-primary/10"
+                                    title="Edit Profile"
                                 >
-                                    <Edit2 className="size-3" /> Edit Profile
+                                    <Edit2 className="size-4" />
                                 </button>
                                 <button
                                     onClick={() => onDelete(member)}
-                                    className="size-10 flex items-center justify-center bg-red-500/10 border border-red-500/20 text-red-500 rounded-xl hover:bg-red-500 hover:text-white transition-all"
+                                    className="h-10 flex items-center justify-center bg-red-500/10 border border-red-500/20 text-red-500 rounded-xl hover:bg-red-500 hover:text-white transition-all cursor-pointer"
+                                    title="Delete Account"
                                 >
                                     <Trash2 className="size-4" />
                                 </button>

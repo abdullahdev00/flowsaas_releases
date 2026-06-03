@@ -619,7 +619,7 @@ export default function Header({ onMenuClick, onOpenShortcuts }: HeaderProps) {
     return (
         <header className="sticky top-0 z-40 bg-dark/80 backdrop-blur-xl border-b border-border-subtle">
             <div className="h-16 md:h-20 px-4 md:px-6 flex items-center justify-between gap-4 md:gap-8">
-            <div className="flex items-center gap-4">
+            <div className="flex items-center gap-4 flex-1 min-w-0">
                 <button
                     onClick={onMenuClick}
                     className="lg:hidden p-2 -ml-2 text-text-muted hover:text-text-main transition-colors cursor-pointer"
@@ -628,7 +628,7 @@ export default function Header({ onMenuClick, onOpenShortcuts }: HeaderProps) {
                 </button>
 
                 {/* Search Bar - Optimized for all screens */}
-                <div className="flex flex-1 min-w-0 sm:min-w-[200px] md:min-w-[400px] max-w-2xl relative group">
+                <div className="flex flex-1 min-w-0 sm:min-w-[150px] md:min-w-[260px] max-w-md relative group">
                     <Search className="absolute left-3 md:left-4 top-1/2 -translate-y-1/2 text-text-muted group-focus-within:text-primary transition-colors text-lg md:text-xl" size={20} />
                     <input
                         ref={searchInputRef}
@@ -756,24 +756,24 @@ export default function Header({ onMenuClick, onOpenShortcuts }: HeaderProps) {
                 </div>
             </div>
             {/* Branch Switcher & Right Side Actions */}
-            <div className="flex items-center gap-2 md:gap-4 relative">
+            <div className="flex items-center gap-2 lg:gap-4 relative">
 
                 {/* Branch Switcher */}
                 {accessibleBranches.length >= 1 && (
                     <div className="relative">
                         <button
                             onClick={() => setIsBranchSwitcherOpen(true)}
-                            className="flex items-center gap-0 md:gap-2 p-1.5 md:px-3 md:py-2 bg-primary/10 border border-primary/20 rounded-xl hover:bg-primary/20 transition-all cursor-pointer group"
+                            className="flex items-center gap-1 lg:gap-1.5 p-1.5 lg:px-2.5 lg:py-1 bg-primary/10 border border-primary/20 rounded-xl hover:bg-primary/20 transition-all cursor-pointer group"
                             title="Switch Branch"
                         >
-                            <Building2 size={18} className="text-primary md:w-4 md:h-4 pointer-events-none" />
-                            <div className="hidden md:flex flex-col items-start md:min-w-[120px] pointer-events-none">
-                                <span className="hidden md:block text-[8px] font-black text-primary uppercase tracking-widest opacity-70 pointer-events-none">Current Branch</span>
-                                <span className="text-[10px] font-bold text-text-main truncate max-w-[100px] md:max-w-[150px] pointer-events-none">
+                            <Building2 size={16} className="text-primary pointer-events-none" />
+                            <div className="hidden lg:flex flex-col items-start pointer-events-none">
+                                <span className="hidden lg:block text-[8px] font-black text-primary uppercase tracking-widest opacity-70 leading-none mb-0.5 pointer-events-none">Branch</span>
+                                <span className="text-[10px] font-bold text-text-main truncate max-w-[80px] lg:max-w-[100px] pointer-events-none">
                                     {activeBranchId === 'all' ? 'All Branches' : (activeBranch?.name || 'Select Branch')}
                                 </span>
                             </div>
-                            <ChevronDown size={14} className={`hidden md:block text-text-muted transition-transform duration-300 ${isBranchSwitcherOpen ? 'rotate-180' : ''} pointer-events-none`} />
+                            <ChevronDown size={12} className={`hidden lg:block text-text-muted transition-transform duration-300 ${isBranchSwitcherOpen ? 'rotate-180' : ''} pointer-events-none`} />
                         </button>
 
                         <BranchSelectorModal
@@ -795,12 +795,12 @@ export default function Header({ onMenuClick, onOpenShortcuts }: HeaderProps) {
                     {isSuperAdmin && (
                         <button
                             onClick={() => setIsPlanModalOpen(true)}
-                            className={`p-2.5 rounded-xl border ${isExpired || isExpiringSoon ? 'text-red-500 bg-red-500/10 border-red-500/20 shadow-red-500/5' : 'text-primary bg-primary/10 border-primary/20'} hover:bg-surface-lighter transition-all cursor-pointer shadow-sm flex items-center gap-2 group`}
+                            className={`hidden xl:flex p-2.5 rounded-xl border ${isExpired || isExpiringSoon ? 'text-red-500 bg-red-500/10 border-red-500/20 shadow-red-500/5' : 'text-primary bg-primary/10 border-primary/20'} hover:bg-surface-lighter transition-all cursor-pointer shadow-sm items-center gap-2 group`}
                             title="View System Plan"
                         >
                             <ShieldCheck size={20} className={`${isExpired || isExpiringSoon ? 'text-red-500 animate-pulse' : 'text-primary'} group-hover:scale-110 transition-transform`} />
                             <span className="hidden md:inline text-[9px] font-black uppercase tracking-widest">
-                                {isExpired ? 'Expired' : (isExpiringSoon ? 'Renew Soon' : plan?.name || 'Plan')}
+                                {isExpired ? 'Expired' : (isExpiringSoon ? 'Renew Soon' : 'Plan')}
                             </span>
                         </button>
                     )}
@@ -808,7 +808,7 @@ export default function Header({ onMenuClick, onOpenShortcuts }: HeaderProps) {
                     {/* Printer Configuration Button */}
                     <button
                         onClick={() => setIsPrinterConfigOpen(true)}
-                        className="p-2.5 rounded-xl bg-surface-light border border-border-subtle text-text-muted hover:text-primary hover:bg-surface-lighter transition-all cursor-pointer shadow-sm group"
+                        className="hidden xl:inline-flex p-2.5 rounded-xl bg-surface-light border border-border-subtle text-text-muted hover:text-primary hover:bg-surface-lighter transition-all cursor-pointer shadow-sm group"
                         title="Printer Settings"
                     >
                         <Printer size={20} className="group-hover:scale-110 transition-transform" />
@@ -816,7 +816,7 @@ export default function Header({ onMenuClick, onOpenShortcuts }: HeaderProps) {
 
                     <button
                         onClick={onOpenShortcuts}
-                        className="p-2.5 rounded-xl bg-surface-light border border-border-subtle text-text-muted hover:text-primary hover:bg-surface-lighter transition-all cursor-pointer shadow-sm group"
+                        className="hidden xl:inline-flex p-2.5 rounded-xl bg-surface-light border border-border-subtle text-text-muted hover:text-primary hover:bg-surface-lighter transition-all cursor-pointer shadow-sm group"
                         title="Keyboard Shortcuts (?)"
                     >
                         <Keyboard size={20} className="group-hover:scale-110 transition-transform" />
@@ -824,7 +824,7 @@ export default function Header({ onMenuClick, onOpenShortcuts }: HeaderProps) {
 
                     <button
                         onClick={toggleTheme}
-                        className="p-2.5 rounded-xl bg-surface-light border border-border-subtle text-text-muted hover:text-primary hover:bg-surface-lighter transition-all cursor-pointer shadow-sm"
+                        className="hidden xl:inline-flex p-2.5 rounded-xl bg-surface-light border border-border-subtle text-text-muted hover:text-primary hover:bg-surface-lighter transition-all cursor-pointer shadow-sm"
                         title={`Switch to ${theme === 'light' ? 'dark' : 'light'} mode`}
                     >
                         {theme === 'light' ? <Moon size={20} /> : <Sun size={20} />}
@@ -833,7 +833,7 @@ export default function Header({ onMenuClick, onOpenShortcuts }: HeaderProps) {
 
                     <button
                         onClick={() => setIsIpConfigOpen(true)}
-                        className={`p-1.5 md:p-2.5 rounded-xl border transition-all cursor-pointer shadow-sm flex items-center gap-2 group ${
+                        className={`hidden xl:flex p-1.5 md:p-2.5 rounded-xl border transition-all cursor-pointer shadow-sm items-center gap-2 group ${
                             isMongoLocalEnabled 
                                 ? isMongoOnline ? 'bg-green-500/10 border-green-500 text-green-500' : 'bg-orange-500/10 border-orange-500 text-orange-500'
                                 : isLocalFirst ? 'bg-primary/20 border-primary text-primary' : 'bg-surface-light border-border-subtle text-text-muted hover:text-primary hover:bg-surface-lighter'
@@ -860,7 +860,7 @@ export default function Header({ onMenuClick, onOpenShortcuts }: HeaderProps) {
                     {/* Notifications Bell (Desktop) */}
                     <button
                         onClick={() => setIsNotificationOpen(!isNotificationOpen)}
-                        className={`p-2.5 rounded-xl bg-surface-light border border-border-subtle text-text-muted hover:text-primary hover:bg-surface-lighter transition-all cursor-pointer shadow-sm relative group`}
+                        className={`hidden xl:inline-flex p-2.5 rounded-xl bg-surface-light border border-border-subtle text-text-muted hover:text-primary hover:bg-surface-lighter transition-all cursor-pointer shadow-sm relative group`}
                         title="Notifications"
                     >
                         < Bell size={20} className={`${count > 0 ? 'animate-bounce' : ''} group-hover:scale-110 transition-transform`} />
@@ -873,8 +873,8 @@ export default function Header({ onMenuClick, onOpenShortcuts }: HeaderProps) {
                 </div>
 
 
-                {/* Mobile "More" Menu - 3 Dot Action */}
-                <div className="md:hidden relative">
+                {/* Mobile & Medium Screen "More" Menu - 3 Dot Action */}
+                <div className="xl:hidden relative">
                     <button
                         onClick={() => setIsMoreMenuOpen(!isMoreMenuOpen)}
                         className={`p-2.5 rounded-xl bg-surface-light border border-border-subtle text-text-muted hover:text-primary hover:bg-surface-lighter transition-all cursor-pointer shadow-sm relative`}
@@ -1118,9 +1118,9 @@ export default function Header({ onMenuClick, onOpenShortcuts }: HeaderProps) {
                 <div className="relative group">
                     <button
                         onClick={() => setIsProfileOpen(!isProfileOpen)}
-                        className="flex items-center gap-2 md:gap-3 pl-0 md:pl-2 group/avatar cursor-pointer outline-none"
+                        className="flex items-center gap-2 lg:gap-3 pl-0 lg:pl-2 group/avatar cursor-pointer outline-none"
                     >
-                        <div className="hidden md:flex flex-col items-end mr-1">
+                        <div className="hidden lg:flex flex-col items-end mr-1">
                             <p className="text-[10px] font-black text-text-main tracking-widest uppercase truncate max-w-[150px]">
                                 {staffName}
                             </p>

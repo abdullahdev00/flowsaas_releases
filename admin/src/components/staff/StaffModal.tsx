@@ -72,7 +72,11 @@ export default function StaffModal({ isOpen, onClose, editingStaff, categories, 
         websiteOrdersOnly: false,
         stationId: '',
         allowedStatusUpdates: [] as string[],
-        allowedQuantityReductionStatuses: [] as string[]
+        allowedQuantityReductionStatuses: [] as string[],
+        address: '',
+        cnic: '',
+        mobileNumber: '',
+        joiningDate: ''
     });
     const [showPassword, setShowPassword] = useState(false);
     const [isCustomRole, setIsCustomRole] = useState(false);
@@ -111,7 +115,11 @@ export default function StaffModal({ isOpen, onClose, editingStaff, categories, 
                 websiteOrdersOnly: editingStaff.websiteOrdersOnly || false,
                 stationId: editingStaff.stationId || '',
                 allowedStatusUpdates: editingStaff.allowedStatusUpdates || [],
-                allowedQuantityReductionStatuses: editingStaff.allowedQuantityReductionStatuses || []
+                allowedQuantityReductionStatuses: editingStaff.allowedQuantityReductionStatuses || [],
+                address: editingStaff.address || '',
+                cnic: editingStaff.cnic || '',
+                mobileNumber: editingStaff.mobileNumber || '',
+                joiningDate: editingStaff.joiningDate || ''
             });
 
             if (isCustom) {
@@ -149,7 +157,11 @@ export default function StaffModal({ isOpen, onClose, editingStaff, categories, 
                 websiteOrdersOnly: false,
                 stationId: '',
                 allowedStatusUpdates: [],
-                allowedQuantityReductionStatuses: []
+                allowedQuantityReductionStatuses: [],
+                address: '',
+                cnic: '',
+                mobileNumber: '',
+                joiningDate: ''
             });
             setIsCustomRole(false);
             setCustomRoleValue('');
@@ -452,6 +464,51 @@ export default function StaffModal({ isOpen, onClose, editingStaff, categories, 
                                     <p className="text-[9px] text-text-muted italic px-1 opacity-70">
                                         Staff will only see data (orders, items, etc.) for selected branches.
                                     </p>
+                                </div>
+                            </div>
+
+                            {/* Personal Information */}
+                            <div className="space-y-4 border-t border-border-subtle pt-4">
+                                <h3 className="text-[10px] font-black text-primary uppercase tracking-widest">Personal Information</h3>
+                                <div className="grid grid-cols-2 gap-4">
+                                    <div className="space-y-1.5 col-span-2">
+                                        <label className="text-[10px] font-black text-text-muted uppercase tracking-widest ml-1">Address</label>
+                                        <textarea
+                                            value={formData.address}
+                                            onChange={(e) => setFormData({ ...formData, address: e.target.value })}
+                                            className="w-full bg-surface-light border border-border-subtle rounded-xl p-4 text-text-main focus:border-primary outline-none transition-all font-bold text-sm resize-none h-20"
+                                            placeholder="Complete physical address"
+                                        />
+                                    </div>
+                                    <div className="space-y-1.5">
+                                        <label className="text-[10px] font-black text-text-muted uppercase tracking-widest ml-1">CNIC Number</label>
+                                        <input
+                                            type="text"
+                                            value={formData.cnic}
+                                            onChange={(e) => setFormData({ ...formData, cnic: e.target.value })}
+                                            className="w-full bg-surface-light border border-border-subtle rounded-xl p-4 text-text-main focus:border-primary outline-none transition-all font-bold text-sm"
+                                            placeholder="e.g. 35202-XXXXXXX-X"
+                                        />
+                                    </div>
+                                    <div className="space-y-1.5">
+                                        <label className="text-[10px] font-black text-text-muted uppercase tracking-widest ml-1">Mobile Number</label>
+                                        <input
+                                            type="text"
+                                            value={formData.mobileNumber}
+                                            onChange={(e) => setFormData({ ...formData, mobileNumber: e.target.value })}
+                                            className="w-full bg-surface-light border border-border-subtle rounded-xl p-4 text-text-main focus:border-primary outline-none transition-all font-bold text-sm"
+                                            placeholder="e.g. 03XXXXXXXXX"
+                                        />
+                                    </div>
+                                    <div className="space-y-1.5 col-span-2">
+                                        <label className="text-[10px] font-black text-text-muted uppercase tracking-widest ml-1">Joining Date</label>
+                                        <input
+                                            type="date"
+                                            value={formData.joiningDate}
+                                            onChange={(e) => setFormData({ ...formData, joiningDate: e.target.value })}
+                                            className="w-full bg-surface-light border border-border-subtle rounded-xl p-4 text-text-main focus:border-primary outline-none transition-all font-bold text-sm [color-scheme:dark]"
+                                        />
+                                    </div>
                                 </div>
                             </div>
 
