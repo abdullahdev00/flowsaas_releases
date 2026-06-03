@@ -183,42 +183,45 @@ export default function StaffList({ staffList, loading, onEdit, onDelete, onView
             {/* Mobile Card View */}
             <div className="lg:hidden space-y-4">
                 {staffList.map((member) => (
-                    <div key={member.id} className="bg-surface border border-border-subtle rounded-3xl p-5 space-y-4 shadow-xl">
+                    <div key={member.id} className="bg-surface border border-border-subtle rounded-3xl p-4 sm:p-5 space-y-4 shadow-xl">
                         {/* Header */}
-                        <div className="flex items-start justify-between">
-                            <div className="flex items-center gap-3">
-                                <div className="size-12 rounded-2xl bg-gradient-to-br from-primary/20 to-primary/5 flex items-center justify-center text-primary font-black text-lg border border-primary/20 shadow-inner">
+                        <div className="flex items-start justify-between gap-2 min-w-0">
+                            <div className="flex items-center gap-3 min-w-0">
+                                <div className="size-11 sm:size-12 rounded-2xl bg-gradient-to-br from-primary/20 to-primary/5 flex items-center justify-center text-primary font-black text-base sm:text-lg border border-primary/20 shadow-inner shrink-0">
                                     {member.displayName?.[0].toUpperCase() || '?'}
                                 </div>
-                                <div className="flex flex-col">
-                                    <span className="font-black text-text-main text-base uppercase tracking-tight leading-none mb-1">{member.displayName}</span>
-                                    <span className="text-[10px] text-text-muted font-bold uppercase tracking-wider opacity-60">{member.email}</span>
+                                <div className="flex flex-col min-w-0">
+                                    <span className="font-black text-text-main text-sm sm:text-base uppercase tracking-tight leading-none mb-1 truncate" title={member.displayName}>
+                                        {member.displayName}
+                                    </span>
+                                    <span className="text-[9px] sm:text-[10px] text-text-muted font-bold uppercase tracking-wider opacity-60 truncate" title={member.email}>
+                                        {member.email}
+                                    </span>
                                 </div>
                             </div>
-                            <span className={`px-2.5 py-1 rounded-lg text-[8px] font-black uppercase tracking-widest border ${getRoleBadgeColor(member.role)}`}>
+                            <span className={`px-2.5 py-1 rounded-lg text-[8px] font-black uppercase tracking-widest border shrink-0 ${getRoleBadgeColor(member.role)}`}>
                                 {member.role}
                             </span>
                         </div>
 
-
                         {isPrivileged && (
-                            <div className="grid grid-cols-2 gap-2 mt-2">
+                            <div className="grid grid-cols-[repeat(auto-fit,minmax(120px,1fr))] gap-2 mt-2">
                                 <div 
                                     onClick={() => onViewWalletHistory?.(member)}
-                                    className="bg-dark/30 p-2.5 rounded-xl border border-border-subtle flex flex-col items-center relative group/wallet cursor-pointer hover:border-primary/40 active:scale-95 transition-all"
+                                    className="bg-dark/30 p-2 sm:p-2.5 rounded-xl border border-border-subtle flex flex-col items-center relative group/wallet cursor-pointer hover:border-primary/40 active:scale-95 transition-all min-w-0"
                                     title="View Wallet History"
                                 >
-                                    <span className="text-[8px] font-black text-text-muted uppercase tracking-widest mb-1 group-hover/wallet:text-primary transition-colors">Cash in Hand</span>
-                                    <div className="flex items-center gap-1">
-                                        <span className={`text-sm font-black tracking-tighter ${member.walletBalance && member.walletBalance > 0 ? 'text-green-500' : 'text-text-muted'}`}>
+                                    <span className="text-[8px] font-black text-text-muted uppercase tracking-widest mb-1 group-hover/wallet:text-primary transition-colors truncate w-full text-center">Cash in Hand</span>
+                                    <div className="flex items-center gap-1 min-w-0 justify-center">
+                                        <span className={`text-xs sm:text-sm font-black tracking-tighter truncate ${member.walletBalance && member.walletBalance > 0 ? 'text-green-500' : 'text-text-muted'}`}>
                                             {(member.walletBalance || 0).toLocaleString()}
                                         </span>
-                                        <History className="size-3 text-text-muted opacity-60 group-hover/wallet:opacity-100 transition-opacity" />
+                                        <History className="size-3 text-text-muted opacity-60 group-hover/wallet:opacity-100 transition-opacity shrink-0" />
                                     </div>
                                 </div>
-                                <div className="bg-dark/30 p-2.5 rounded-xl border border-border-subtle flex flex-col items-center">
-                                    <span className="text-[8px] font-black text-text-muted uppercase tracking-widest mb-1">Personal Dues</span>
-                                    <span className={`text-sm font-black tracking-tighter ${member.loanBalance && member.loanBalance > 0 ? 'text-orange-500' : 'text-text-muted'}`}>
+                                <div className="bg-dark/30 p-2 sm:p-2.5 rounded-xl border border-border-subtle flex flex-col items-center min-w-0">
+                                    <span className="text-[8px] font-black text-text-muted uppercase tracking-widest mb-1 truncate w-full text-center">Personal Dues</span>
+                                    <span className={`text-xs sm:text-sm font-black tracking-tighter truncate ${member.loanBalance && member.loanBalance > 0 ? 'text-orange-500' : 'text-text-muted'}`}>
                                         {(member.loanBalance || 0).toLocaleString()}
                                     </span>
                                 </div>
@@ -226,21 +229,21 @@ export default function StaffList({ staffList, loading, onEdit, onDelete, onView
                         )}
 
                         {/* Salary & Permissions Grid */}
-                        <div className="grid grid-cols-2 gap-3">
-                            <div className="bg-surface-light/50 border border-border-subtle rounded-xl p-3 flex flex-col gap-1">
-                                <span className="text-[8px] font-black text-text-muted uppercase tracking-widest">Salary</span>
+                        <div className="grid grid-cols-[repeat(auto-fit,minmax(120px,1fr))] gap-2 sm:gap-3">
+                            <div className="bg-surface-light/50 border border-border-subtle rounded-xl p-2.5 sm:p-3 flex flex-col gap-1 min-w-0 justify-center">
+                                <span className="text-[8px] font-black text-text-muted uppercase tracking-widest truncate w-full">Salary</span>
                                 {member.salary?.amount ? (
-                                    <div className="flex flex-col">
-                                        <span className="text-sm font-black text-text-main">{Number(member.salary.amount).toLocaleString()}</span>
-                                        <span className="text-[8px] font-bold text-primary uppercase tracking-wider">{member.salary.frequency}</span>
+                                    <div className="flex flex-col min-w-0">
+                                        <span className="text-xs sm:text-sm font-black text-text-main truncate">{(Number(member.salary.amount) || 0).toLocaleString()}</span>
+                                        <span className="text-[8px] font-bold text-primary uppercase tracking-wider truncate">{member.salary.frequency}</span>
                                     </div>
                                 ) : (
                                     <span className="text-[10px] font-bold text-text-muted italic">Not set</span>
                                 )}
                             </div>
-                            <div className="bg-surface-light/50 border border-border-subtle rounded-xl p-3 flex flex-col gap-1">
-                                <span className="text-[8px] font-black text-text-muted uppercase tracking-widest">Active Pages</span>
-                                <span className="text-sm font-black text-text-main">
+                            <div className="bg-surface-light/50 border border-border-subtle rounded-xl p-2.5 sm:p-3 flex flex-col gap-1 min-w-0 justify-center">
+                                <span className="text-[8px] font-black text-text-muted uppercase tracking-widest truncate w-full">Active Pages</span>
+                                <span className="text-xs sm:text-sm font-black text-text-main truncate">
                                     {(member.permissions?.length || 0)} Pages
                                 </span>
                             </div>
@@ -251,51 +254,77 @@ export default function StaffList({ staffList, loading, onEdit, onDelete, onView
                             <div className="space-y-1.5">
                                 <span className="text-[8px] font-black text-text-muted uppercase tracking-widest ml-1">Active Permissions</span>
                                 <div className="flex flex-wrap gap-1.5">
-                                    {member.permissions.map(p => (
+                                    {member.permissions.slice(0, 4).map(p => (
                                         <span key={p} className="px-2 py-1 bg-surface-light border border-border-subtle rounded-md text-[8px] font-black text-text-muted uppercase tracking-tight">
                                             {p}
                                         </span>
                                     ))}
+                                    {member.permissions.length > 4 && (
+                                        <span className="px-2 py-1 bg-primary/10 border border-primary/20 rounded-md text-[8px] font-black text-primary uppercase tracking-tight">
+                                            +{member.permissions.length - 4} More
+                                        </span>
+                                    )}
                                 </div>
                             </div>
                         )}
 
-                        {canManageStaff && (
-                            <div className="pt-4 border-t border-border-subtle grid grid-cols-4 gap-2">
-                                <button
-                                    onClick={() => onViewDetails(member)}
-                                    className="h-10 flex items-center justify-center bg-primary/10 border border-primary/25 text-primary rounded-xl hover:bg-primary hover:text-black transition-all cursor-pointer"
-                                    title="View Profile Details"
-                                >
-                                    <Info className="size-4" />
-                                </button>
-                                <button
-                                    onClick={() => onViewAnalytics(member)}
-                                    className="h-10 flex items-center justify-center bg-blue-500/10 border border-blue-500/20 text-blue-500 rounded-xl hover:bg-blue-500 hover:text-white transition-all cursor-pointer"
-                                    title="View Analytics"
-                                >
-                                    <TrendingUp className="size-4" />
-                                </button>
-                                <button
-                                    onClick={() => onEdit(member)}
-                                    className="h-10 flex items-center justify-center bg-primary text-black rounded-xl hover:scale-[1.02] active:scale-[0.98] transition-all cursor-pointer shadow-lg shadow-primary/10"
-                                    title="Edit Profile"
-                                >
-                                    <Edit2 className="size-4" />
-                                </button>
-                                <button
-                                    onClick={() => onDelete(member)}
-                                    className="h-10 flex items-center justify-center bg-red-500/10 border border-red-500/20 text-red-500 rounded-xl hover:bg-red-500 hover:text-white transition-all cursor-pointer"
-                                    title="Delete Account"
-                                >
-                                    <Trash2 className="size-4" />
-                                </button>
-                            </div>
-                        )}
-                    </div >
-                ))
-                }
-            </div >
+                        {/* Actions */}
+                        <div className="pt-4 border-t border-border-subtle">
+                            {canManageStaff ? (
+                                <div className="grid grid-cols-4 gap-2">
+                                    <button
+                                        onClick={() => onViewDetails(member)}
+                                        className="h-10 flex items-center justify-center bg-primary/10 border border-primary/25 text-primary rounded-xl hover:bg-primary hover:text-black transition-all cursor-pointer active:scale-95"
+                                        title="View Profile Details"
+                                    >
+                                        <Info className="size-4" />
+                                    </button>
+                                    <button
+                                        onClick={() => onViewAnalytics(member)}
+                                        className="h-10 flex items-center justify-center bg-blue-500/10 border border-blue-500/20 text-blue-500 rounded-xl hover:bg-blue-500 hover:text-white transition-all cursor-pointer active:scale-95"
+                                        title="View Analytics"
+                                    >
+                                        <TrendingUp className="size-4" />
+                                    </button>
+                                    <button
+                                        onClick={() => onEdit(member)}
+                                        className="h-10 flex items-center justify-center bg-primary text-black rounded-xl hover:scale-[1.02] active:scale-[0.98] transition-all cursor-pointer shadow-lg shadow-primary/10"
+                                        title="Edit Profile"
+                                    >
+                                        <Edit2 className="size-4" />
+                                    </button>
+                                    <button
+                                        onClick={() => onDelete(member)}
+                                        className="h-10 flex items-center justify-center bg-red-500/10 border border-red-500/20 text-red-500 rounded-xl hover:bg-red-500 hover:text-white transition-all cursor-pointer active:scale-95"
+                                        title="Delete Account"
+                                    >
+                                        <Trash2 className="size-4" />
+                                    </button>
+                                </div>
+                            ) : (
+                                <div className="grid grid-cols-2 gap-2">
+                                    <button
+                                        onClick={() => onViewDetails(member)}
+                                        className="h-10 flex items-center justify-center bg-primary/10 border border-primary/25 text-primary rounded-xl hover:bg-primary hover:text-black transition-all cursor-pointer active:scale-95"
+                                        title="View Profile Details"
+                                    >
+                                        <Info className="size-4 mr-2" />
+                                        <span className="text-[10px] font-black uppercase tracking-wider">Details</span>
+                                    </button>
+                                    <button
+                                        onClick={() => onViewAnalytics(member)}
+                                        className="h-10 flex items-center justify-center bg-blue-500/10 border border-blue-500/20 text-blue-500 rounded-xl hover:bg-blue-500 hover:text-white transition-all cursor-pointer active:scale-95"
+                                        title="View Analytics"
+                                    >
+                                        <TrendingUp className="size-4 mr-2" />
+                                        <span className="text-[10px] font-black uppercase tracking-wider">Analytics</span>
+                                    </button>
+                                </div>
+                            )}
+                        </div>
+                    </div>
+                ))}
+            </div>
         </>
     );
 }
