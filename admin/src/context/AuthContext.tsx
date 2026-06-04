@@ -82,7 +82,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const [deliveryMethodAccess, setDeliveryMethodAccess] = useState<string[]>([]);
     const [financeAccountAccess, setFinanceAccountAccess] = useState<string[]>([]);
     const [branchAccess, setBranchAccess] = useState<string[]>([]);
-    const [activeBranchId, setActiveBranchIdState] = useState<string | null>(null);
+    const [activeBranchId, setActiveBranchIdState] = useState<string | null>(() => {
+        return localStorage.getItem('pos_active_branch_id');
+    });
     // Ref to track latest activeBranchId inside closures (prevents stale closure in onSnapshot)
     const activeBranchIdRef = useRef(activeBranchId);
     const [loading, setLoading] = useState(true);
@@ -108,6 +110,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const setActiveBranchId = (id: string) => {
         activeBranchIdRef.current = id;
         setActiveBranchIdState(id);
+        if (id) {
+            localStorage.setItem('pos_active_branch_id', id);
+        } else {
+            localStorage.removeItem('pos_active_branch_id');
+        }
     };
 
     useEffect(() => {
@@ -418,7 +425,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     return (
         <AuthContext.Provider value={{
             user, isAdmin, role, businessId, permissions, categoryAccess, deliveryMethodAccess, financeAccountAccess, branchAccess,
-            activeBranchId, setActiveBranchId, loading, name, walletBalance, shiftStart, shiftEnd, canAssignStaff,
+            activeBranchId: loading ? null : activeBranchId, setActiveBranchId, loading, name, walletBalance, shiftStart, shiftEnd, canAssignStaff,
             canEditOrder, canUpdateOrderStatus, canAddDiscount, canDeleteOrder, staffRoleAccess, defaultFinanceAccount, requireOnlineVerification, stationId, allowedStatusUpdates,
             allowedQuantityReductionStatuses, websiteOrdersOnly, isDeveloper, isFirebaseLegacy
         }}>
