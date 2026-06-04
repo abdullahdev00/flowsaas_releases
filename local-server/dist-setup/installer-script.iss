@@ -34,7 +34,7 @@ Filename: "{sys}\sc.exe"; Parameters: "delete TechDineLocalServer"; Flags: runhi
 ; Create the proper Windows Service
 Filename: "{sys}\sc.exe"; Parameters: "create TechDineLocalServer binPath= ""{app}\TechDineService.exe"" start= auto DisplayName= ""TechDine Local Server"""; Flags: runhidden
 ; Add Firewall Exception Rules for Ports 3001 and 5173
-Filename: "{sys}\powershell.exe"; Parameters: "-Command ""New-NetFirewallRule -DisplayName 'TechDine Server Ports' -Direction Inbound -LocalPort 3001,5173 -Protocol TCP -Action Allow -Force -ErrorAction SilentlyContinue"""; Flags: runhidden
+Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-Command ""New-NetFirewallRule -DisplayName 'TechDine Server Ports' -Direction Inbound -LocalPort 3001,5173 -Protocol TCP -Action Allow -Force -ErrorAction SilentlyContinue"""; Flags: runhidden
 ; Start the service
 Filename: "{sys}\sc.exe"; Parameters: "start TechDineLocalServer"; Flags: runhidden
 
@@ -43,7 +43,7 @@ Filename: "{sys}\sc.exe"; Parameters: "start TechDineLocalServer"; Flags: runhid
 Filename: "{sys}\sc.exe"; Parameters: "stop TechDineLocalServer"; Flags: runhidden
 Filename: "{sys}\sc.exe"; Parameters: "delete TechDineLocalServer"; Flags: runhidden
 ; Clean up Firewall rules
-Filename: "{sys}\powershell.exe"; Parameters: "-Command ""Remove-NetFirewallRule -DisplayName 'TechDine Server Ports' -ErrorAction SilentlyContinue"""; Flags: runhidden
+Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-Command ""Remove-NetFirewallRule -DisplayName 'TechDine Server Ports' -ErrorAction SilentlyContinue"""; Flags: runhidden
 
 [Code]
 function PrepareToInstall(var NeedsRestart: Boolean): String;

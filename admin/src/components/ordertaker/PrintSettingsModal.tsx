@@ -16,6 +16,7 @@ export interface PrintSettings {
         kiosk: boolean;
     };
     printOnUpdate: boolean;
+    askEverytime?: boolean;
 }
 
 export interface TerminalPrinter {
@@ -152,27 +153,53 @@ export const PrintSettingsModal: React.FC<PrintSettingsModalProps> = ({
                                 <span className="size-1.5 bg-yellow-500 rounded-full animate-pulse"></span>
                                 <p className="text-[11px] text-text-main font-black uppercase tracking-[0.2em]">Order Automation</p>
                             </div>
-                            <div className="flex items-center justify-between p-4 bg-surface-light border border-border-subtle rounded-2xl">
-                                <div className="flex items-center gap-3">
-                                    <ClipboardList className={`w-[18px] h-[18px] ${autoPrintKOT ? 'text-primary' : 'text-text-muted'}`} />
-                                    <div className="flex flex-col">
-                                        <span className="text-[10px] font-black text-text-muted uppercase tracking-widest">Auto-Print KOT</span>
-                                        <span className="text-[7px] text-text-muted/60 uppercase font-bold tracking-widest leading-none mt-1">Automatically print upon order arrival</span>
+                            <div className="flex flex-col gap-3">
+                                <div className="flex items-center justify-between p-4 bg-surface-light border border-border-subtle rounded-2xl">
+                                    <div className="flex items-center gap-3">
+                                        <ClipboardList className={`w-[18px] h-[18px] ${autoPrintKOT ? 'text-primary' : 'text-text-muted'}`} />
+                                        <div className="flex flex-col">
+                                            <span className="text-[10px] font-black text-text-muted uppercase tracking-widest">Auto-Print KOT</span>
+                                            <span className="text-[7px] text-text-muted/60 uppercase font-bold tracking-widest leading-none mt-1">Automatically print upon order arrival</span>
+                                        </div>
                                     </div>
+                                    <label className="relative inline-flex items-center cursor-pointer">
+                                        <input
+                                            type="checkbox"
+                                            checked={autoPrintKOT}
+                                            onChange={(e) => {
+                                                const val = e.target.checked;
+                                                setAutoPrintKOT(val);
+                                                localStorage.setItem('orders_auto_print_kot', String(val));
+                                            }}
+                                            className="sr-only peer"
+                                        />
+                                        <div className="w-9 h-5 bg-surface-lighter rounded-full peer peer-checked:after:translate-x-full after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-yellow-500 border border-border-subtle"></div>
+                                    </label>
                                 </div>
-                                <label className="relative inline-flex items-center cursor-pointer">
-                                    <input
-                                        type="checkbox"
-                                        checked={autoPrintKOT}
-                                        onChange={(e) => {
-                                            const val = e.target.checked;
-                                            setAutoPrintKOT(val);
-                                            localStorage.setItem('orders_auto_print_kot', String(val));
-                                        }}
-                                        className="sr-only peer"
-                                    />
-                                    <div className="w-9 h-5 bg-surface-lighter rounded-full peer peer-checked:after:translate-x-full after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-yellow-500 border border-border-subtle"></div>
-                                </label>
+
+                                <div className="flex items-center justify-between p-4 bg-surface-light border border-border-subtle rounded-2xl">
+                                    <div className="flex items-center gap-3">
+                                        <PrinterIcon className={`w-[18px] h-[18px] ${localSettings.askEverytime ? 'text-primary' : 'text-text-muted'}`} />
+                                        <div className="flex flex-col">
+                                            <span className="text-[10px] font-black text-text-muted uppercase tracking-widest">Ask Everytime</span>
+                                            <span className="text-[7px] text-text-muted/60 uppercase font-bold tracking-widest leading-none mt-1">Prompt for print options on checkout</span>
+                                        </div>
+                                    </div>
+                                    <label className="relative inline-flex items-center cursor-pointer">
+                                        <input
+                                            type="checkbox"
+                                            checked={localSettings.askEverytime || false}
+                                            onChange={(e) => {
+                                                const val = e.target.checked;
+                                                const newSettings = { ...localSettings, askEverytime: val };
+                                                setLocalSettings(newSettings);
+                                                onSave(newSettings);
+                                            }}
+                                            className="sr-only peer"
+                                        />
+                                        <div className="w-9 h-5 bg-surface-lighter rounded-full peer peer-checked:after:translate-x-full after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-primary border border-border-subtle"></div>
+                                    </label>
+                                </div>
                             </div>
                         </div>
                     </div>

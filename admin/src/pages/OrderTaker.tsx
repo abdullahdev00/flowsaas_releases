@@ -32,6 +32,7 @@ import ActiveOrdersModal from '../components/ordertaker/ActiveOrdersModal';
 import ServeQueueModal from '../components/ordertaker/ServeQueueModal';
 import VariantSelectionModal from '../components/ordertaker/VariantSelectionModal';
 import { PrintSettingsModal } from '../components/ordertaker/PrintSettingsModal';
+import { PrintSelectionModal } from '../components/ordertaker/PrintSelectionModal';
 import AssignStaffModal from '../components/ordertaker/AssignStaffModal';
 import StationSettingsModal from '../components/ordertaker/StationSettingsModal';
 import { ChargeAdjustmentModal } from '../components/ordertaker/ChargeAdjustmentModal';
@@ -572,9 +573,12 @@ export default function OrderTaker() {
     const [printSettings, setPrintSettings] = useState<any>({
         receipt: { dine_in: true, pickup: true, delivery: true, kiosk: true },
         kot: { dine_in: false, pickup: false, delivery: false, kiosk: false },
-        printOnUpdate: true
+        printOnUpdate: true,
+        askEverytime: false
     });
     const [showPrintSettings, setShowPrintSettings] = useState(false);
+    const [showPrintSelectionModal, setShowPrintSelectionModal] = useState(false);
+    const [pendingOrderParams, setPendingOrderParams] = useState<{ confirmedStaff?: any; skipShopCheck?: boolean } | null>(null);
     const [showShortcutsHelp, setShowShortcutsHelp] = useState(false);
     const { lastOrder: lastPlacedOrder, printOrder: handlePrint, activePrintType, isPrinting } = useThermalPrint();
     const [showChargeAdjustmentModal, setShowChargeAdjustmentModal] = useState(false);
@@ -1893,7 +1897,7 @@ export default function OrderTaker() {
         }
     }, [selectedCustomer, formData, db, setSelectedCustomer, setCustomerActionStatus, setSearchCache, setIsUpdatingCustomer, isMongoLocalEnabled, mongoIp, addNotification]);
 
-    const handlePlaceOrder = useCallback(async (confirmedStaff?: any, skipShopCheck = false) => {
+    const handlePlaceOrder = useCallback(async (confirmedStaff?: any, skipShopCheck = false, overridePrintTarget?: 'customer' | 'kot' | 'all' | 'none') => {
         if (cart.length === 0) return;
 
         // Enforce branch selection: Cannot place order if "All" branch is selected
@@ -1957,6 +1961,13 @@ export default function OrderTaker() {
                 message: `You do not have permission to place ${orderType.replace('_', ' ')} orders.`,
                 type: 'error'
             });
+            return;
+        }
+
+        // "Ask Everytime" Print Dispatcher Interception
+        if (printSettings.askEverytime && overridePrintTarget === undefined) {
+            setPendingOrderParams({ confirmedStaff: validatedStaff, skipShopCheck });
+            setShowPrintSelectionModal(true);
             return;
         }
 
@@ -2241,8 +2252,12 @@ export default function OrderTaker() {
                 offlineRef: String(confirmedNumber).includes('-') ? confirmedNumber : null,
                 branchId: activeBranchId,
                 businessDate: localBusinessDate || globalSettings?.businessDate || new Date().toISOString().split('T')[0],
-                isPrinted: !!printSettings.receipt[orderType as keyof typeof printSettings.receipt],
-                isKotPrinted: !!printSettings.kot[orderType as keyof typeof printSettings.kot],
+                isPrinted: overridePrintTarget !== undefined 
+                    ? (overridePrintTarget === 'customer' || overridePrintTarget === 'all')
+                    : !!printSettings.receipt[orderType as keyof typeof printSettings.receipt],
+                isKotPrinted: overridePrintTarget !== undefined 
+                    ? (overridePrintTarget === 'kot' || overridePrintTarget === 'all')
+                    : !!printSettings.kot[orderType as keyof typeof printSettings.kot],
                 deliveryPartnerId: selectedPartner?.id || null,
                 deliveryPartnerName: selectedPartner?.name || null,
                 status: tempStatus || originalOrder?.status || 'pending',
@@ -2266,8 +2281,12 @@ export default function OrderTaker() {
             (baseOrderData as any).assignedByEmail = staff.email;
 
             // Trigger Print & Clear UI (After confirmed number)
-            const sR = printSettings.receipt[orderType as keyof typeof printSettings.receipt];
-            const sK = printSettings.kot[orderType as keyof typeof printSettings.kot];
+            const sR = overridePrintTarget !== undefined 
+                ? (overridePrintTarget === 'customer' || overridePrintTarget === 'all')
+                : printSettings.receipt[orderType as keyof typeof printSettings.receipt];
+            const sK = overridePrintTarget !== undefined 
+                ? (overridePrintTarget === 'kot' || overridePrintTarget === 'all')
+                : printSettings.kot[orderType as keyof typeof printSettings.kot];
             const printObj = { ...baseOrderData, orderNumber: confirmedNumber, createdAt: new Date() };
 
             // Check if we should print (Always on new, Conditional on update)
@@ -3085,7 +3104,7 @@ export default function OrderTaker() {
             setIsPlacing(false);
             addNotification({ title: 'Order Failed', message: 'Order placement failed. Please check your connection.', type: 'error', persistent: false });
         }
-    }, [cart, settings, role, orderType, stationConfig, tables, tableNumber, formData, subtotal, canAssignStaff, pendingStaffAssignment, assignToMe, deliveryMethodAccess, user, name, selectedCustomer, editingOrderId, originalOrder, db, tax, deliveryFee, packagingCharges, total, isPaid, paymentMethod, printSettings, handlePrint, addNotification, clearManualAdjustments, defaultFinanceAccount, requireOnlineVerification]);
+    }, [cart, settings, role, orderType, stationConfig, tables, tableNumber, formData, subtotal, canAssignStaff, pendingStaffAssignment, assignToMe, deliveryMethodAccess, user, name, selectedCustomer, editingOrderId, originalOrder, db, tax, deliveryFee, packagingCharges, total, isPaid, paymentMethod, printSettings, handlePrint, addNotification, clearManualAdjustments, defaultFinanceAccount, requireOnlineVerification, showPrintSelectionModal, pendingOrderParams]);
     const handleUpdateOrderStatus = useCallback((newStatus: string) => {
         const statusesToConfirm = ['cancelled', 'refunded', 'void'];
         if (statusesToConfirm.includes(newStatus) && editingOrderId && originalOrder) {
@@ -3407,6 +3426,19 @@ export default function OrderTaker() {
                 />
             )}
             <PrintSettingsModal isOpen={showPrintSettings} onClose={() => setShowPrintSettings(false)} settings={printSettings} onSave={handleSavePrintSettings} />
+            <PrintSelectionModal
+                isOpen={showPrintSelectionModal}
+                onClose={() => {
+                    setShowPrintSelectionModal(false);
+                    setPendingOrderParams(null);
+                }}
+                onSelect={(choice) => {
+                    setShowPrintSelectionModal(false);
+                    const params = pendingOrderParams || {};
+                    setPendingOrderParams(null);
+                    handlePlaceOrder(params.confirmedStaff, params.skipShopCheck, choice);
+                }}
+            />
             {showActiveOrdersModal && (
                 <ActiveOrdersModal
                     orders={activeOrders}
