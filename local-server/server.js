@@ -290,6 +290,7 @@ const LedgerSettlement = require('./models/LedgerSettlement');
 const ClientConfig = require('./models/ClientConfig');
 const RestaurantSetting = require('./models/RestaurantSetting');
 const SecurityConfig = require('./models/SecurityConfig');
+const AnalyticsVault = require('./models/AnalyticsVault');
 
 const app = express();
 
@@ -1105,7 +1106,8 @@ app.get('/api/sync/queue', async (req, res) => {
             { model: LedgerSettlement, type: 'ledger_settlements' },
             { model: ClientConfig, type: 'clientConfigs' },
             { model: RestaurantSetting, type: 'restaurantSettings' },
-            { model: SecurityConfig, type: 'securityConfigs' }
+            { model: SecurityConfig, type: 'securityConfigs' },
+            { model: AnalyticsVault, type: 'analytics_vault' }
         ];
 
         const modelsToProcess = type
@@ -1173,7 +1175,7 @@ app.post('/api/sync/done-batch', async (req, res) => {
             Expense, Supplier, SupplierTransaction, Admin, StaffAttendance, FinanceAccount, 
             FinanceTransaction, Shift, CashSettlement, WalletLog, Customer, DeliveryPartner, 
             ReceiptSetting, Branch, Coupon, KitchenSection, LedgerSettlement, ClientConfig, 
-            RestaurantSetting, SecurityConfig
+            RestaurantSetting, SecurityConfig, AnalyticsVault
         ];
 
         let updatedCount = 0;
@@ -1225,7 +1227,8 @@ app.get('/api/sync/status', async (req, res) => {
             { model: LedgerSettlement, name: 'ledger_settlements' },
             { model: ClientConfig, name: 'clientConfigs' },
             { model: RestaurantSetting, name: 'restaurantSettings' },
-            { model: SecurityConfig, name: 'securityConfigs' }
+            { model: SecurityConfig, name: 'securityConfigs' },
+            { model: AnalyticsVault, name: 'analytics_vault' }
         ];
 
         let localOrders = 0;
@@ -1986,6 +1989,93 @@ app.put('/api/security_configs/:id', async (req, res) => {
             { new: true, upsert: true }
         );
         res.json({ success: true, data: updated });
+    } catch (error) {
+        res.status(500).json({ success: false, error: error.message });
+    }
+});
+
+// --- ANALYTICS VAULT (SHIFT REPORTS) ---
+
+app.post('/api/sync/analytics_vault', async (req, res) => {
+    try {
+        const reports = Array.isArray(req.body) ? req.body : (req.body.reports || []);
+        if (!Array.isArray(reports)) {
+            return res.status(400).json({ success: false, error: 'Data must be an array' });
+        }
+        const ops = reports.map(item => {
+            const { _id, ...data } = item;
+            return {
+                updateOne: {
+                    filter: { id: item.id },
+                    update: { $set: { ...data, isSynced: true } },
+                    upsert: true
+                }
+            };
+        });
+        if (ops.length > 0) {
+            await AnalyticsVault.bulkWrite(ops);
+        }
+        res.json({ success: true, message: `Successfully synced ${reports.length} reports` });
+    } catch (error) {
+        console.error('❌ Sync Analytics Vault Error:', error);
+        res.status(500).json({ success: false, error: error.message });
+    }
+});
+
+app.get('/api/analytics_vault', async (req, res) => {
+    try {
+        const reports = await AnalyticsVault.find();
+        res.json({ success: true, data: reports });
+    } catch (error) {
+        res.status(500).json({ success: false, error: error.message });
+    }
+});
+
+app.get('/api/analytics_vault/:id', async (req, res) => {
+    try {
+        const report = await AnalyticsVault.findOne({ id: req.params.id });
+        if (report) {
+            res.json({ success: true, data: report });
+        } else {
+            res.status(404).json({ success: false, message: 'Report not found' });
+        }
+    } catch (error) {
+        res.status(500).json({ success: false, error: error.message });
+    }
+});
+
+app.post('/api/analytics_vault', async (req, res) => {
+    try {
+        const newReport = new AnalyticsVault({ ...req.body, id: req.body.id || `${Date.now()}`, isSynced: false });
+        await newReport.save();
+        res.json({ success: true, data: newReport });
+    } catch (error) {
+        res.status(500).json({ success: false, error: error.message });
+    }
+});
+
+app.put('/api/analytics_vault/:id', async (req, res) => {
+    try {
+        const updated = await AnalyticsVault.findOneAndUpdate(
+            { id: req.params.id },
+            { $set: { ...req.body, isSynced: false } },
+            { new: true, upsert: true }
+        );
+        res.json({ success: true, data: updated });
+    } catch (error) {
+        res.status(500).json({ success: false, error: error.message });
+    }
+});
+
+app.delete('/api/analytics_vault/:id', async (req, res) => {
+    try {
+        const deleted = await AnalyticsVault.findOneAndDelete({ id: req.params.id });
+        if (deleted) {
+            await DeletionLog.create({ collectionName: 'analytics_vault', itemId: req.params.id, isSynced: false });
+            res.json({ success: true, message: 'Report deleted' });
+        } else {
+            res.status(404).json({ success: false, message: 'Report not found' });
+        }
     } catch (error) {
         res.status(500).json({ success: false, error: error.message });
     }

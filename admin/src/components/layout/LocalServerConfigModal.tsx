@@ -174,7 +174,7 @@ export default function LocalServerConfigModal({
         finance_transactions: true, shifts: true, receipt_settings: true,
         branches: true, coupons: true, kitchen_sections: true,
         client_configs: true, restaurant_settings: true, security_configs: true,
-        customers: true
+        customers: true, analytics_vault: true
     });
     const { addNotification } = useNotificationStore();
 
@@ -203,7 +203,8 @@ export default function LocalServerConfigModal({
         { key: 'kitchen_sections', label: 'Kitchen Sections', icon: ChefHat },
         { key: 'client_configs', label: 'Client Configs', icon: Sliders },
         { key: 'restaurant_settings', label: 'Restaurant Settings', icon: Settings },
-        { key: 'security_configs', label: 'Security Configs', icon: Lock }
+        { key: 'security_configs', label: 'Security Configs', icon: Lock },
+        { key: 'analytics_vault', label: 'Shift Reports', icon: FileText }
     ];
 
     const handleFullSync = async () => {
@@ -519,8 +520,25 @@ export default function LocalServerConfigModal({
                 const scSnap = await getDocs(collection(db, 'securityConfigs'));
                 const configs = scSnap.docs.map(doc => ({ id: doc.id, ...processData(doc.data()) }));
                 if (configs.length > 0) {
-                    const res = await fetch(`${LOCAL_API}/sync/security_configs`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ configs }) });
+                    const res = await fetch(`${LOCAL_API}/sync/security_configs`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ configs: configs }) });
                     if (!res.ok) throw new Error(`Security configs sync failed: ${res.statusText}`);
+                }
+            }
+
+            if (selectedSyncItems.analytics_vault) {
+                setSyncProgress({ current: stepIdx++, total: totalSteps, stage: 'Syncing Shift Reports...' });
+                const vaultQ = activeBranchId === 'all'
+                    ? query(collection(db, 'analytics_vault'), orderBy('metadata.date', 'desc'), limit(100))
+                    : query(collection(db, 'analytics_vault'), where('branchId', '==', activeBranchId), orderBy('metadata.date', 'desc'), limit(100));
+                const snap = await getDocs(vaultQ);
+                const reports = snap.docs.map(doc => ({ id: doc.id, ...processData(doc.data()) }));
+                if (reports.length > 0) {
+                    const res = await fetch(`${LOCAL_API}/sync/analytics_vault`, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ reports })
+                    });
+                    if (!res.ok) throw new Error(`Shift Reports sync failed: ${res.statusText}`);
                 }
             }
 

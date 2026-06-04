@@ -25,6 +25,7 @@ const RestaurantSetting = require('./models/RestaurantSetting');
 const SecurityConfig = require('./models/SecurityConfig');
 const LedgerSettlement = require('./models/LedgerSettlement');
 const WalletLog = require('./models/WalletLog');
+const AnalyticsVault = require('./models/AnalyticsVault');
 const fs = require('fs');
 const path = require('path');
 
@@ -573,6 +574,22 @@ const syncWalletLogsToCloud = async () => {
 };
 
 
+const syncAnalyticsVaultToCloud = async () => {
+  if (!syncEnabled) return;
+  try {
+    const unsynced = await AnalyticsVault.find({ isSynced: false }).limit(10);
+    for (const item of unsynced) {
+      const data = item.toObject();
+      const id = data.id;
+      delete data._id; delete data.__v; delete data.isSynced;
+      await db.collection('analytics_vault').doc(id).set({ ...data, syncedAt: admin.firestore.FieldValue.serverTimestamp() }, { merge: true });
+      item.isSynced = true;
+      await item.save();
+      console.log(`✅ Synced Analytics Vault: ${id}`);
+    }
+  } catch (error) { console.error('❌ Analytics Vault Sync Error:', error.message); }
+};
+
 const startSyncEngine = () => {
   console.log('⚡ Sync Engine Monitor Started...');
   setInterval(async () => {
@@ -602,6 +619,7 @@ const startSyncEngine = () => {
     await syncSecurityConfigsToCloud();
     await syncLedgerSettlementsToCloud();
     await syncWalletLogsToCloud();
+    await syncAnalyticsVaultToCloud();
     await processDeletions();
   }, 10000); // 10 seconds interval
 };

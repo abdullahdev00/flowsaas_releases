@@ -119,11 +119,11 @@ export default function OrderSettingsModal({ isOpen, onClose }: OrderSettingsMod
                     await runTransaction(db, async (t) => {
                         const snap = await t.get(counterRef);
                         const currentCloud = snap.exists() ? (snap.data().lastOrderNumber || 0) : 0;
-                        if (maxBatchOrderNumber > currentCloud) {
-                            t.update(counterRef, {
+                        if (maxBatchOrderNumber > currentCloud || !snap.exists()) {
+                            t.set(counterRef, {
                                 lastOrderNumber: maxBatchOrderNumber,
                                 updatedAt: serverTimestamp()
-                            });
+                            }, { merge: true });
                         }
                     }).catch(e => console.warn("Counter Transaction Failed (Non-Critical):", e));
                 }

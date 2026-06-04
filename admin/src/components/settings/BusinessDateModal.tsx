@@ -4,6 +4,7 @@ import { Calendar, RefreshCw, CheckCircle2, AlertTriangle } from 'lucide-react';
 import { doc, getDoc } from 'firebase/firestore';
 import { db } from '../../firebase';
 import { useNotificationStore } from '../../store/useNotificationStore';
+import { useLocalServerStore } from '../../store/useLocalServerStore';
 
 interface BusinessDateModalProps {
     isOpen: boolean;
@@ -19,6 +20,7 @@ interface BusinessDateModalProps {
 const BusinessDateModal: FC<BusinessDateModalProps> = ({
     isOpen, onClose, onConfirm, onGenerateOnly, isLoading, currentDate, branchId, branchName = 'Global'
 }) => {
+    const { isMongoLocalEnabled, localServerUrl } = useLocalServerStore();
     const [mounted, setMounted] = useState(false);
     const [targetDate, setTargetDate] = useState('');
     const [alreadyExists, setAlreadyExists] = useState(false);
@@ -50,8 +52,20 @@ const BusinessDateModal: FC<BusinessDateModalProps> = ({
             try {
                 // Key format: YYYY-MM-DD_branchId or just YYYY-MM-DD for global
                 const vaultId = branchId ? `${targetDate}_${branchId}` : targetDate;
-                const docSnap = await getDoc(doc(db, 'analytics_vault', vaultId));
-                setAlreadyExists(docSnap.exists());
+                if (isMongoLocalEnabled) {
+                    const res = await fetch(`${localServerUrl}/api/analytics_vault/${vaultId}`);
+                    if (res.ok) {
+                        const result = await res.json();
+                        setAlreadyExists(!!result.data);
+                    } else if (res.status === 404) {
+                        setAlreadyExists(false);
+                    } else {
+                        throw new Error('Local server returned error status');
+                    }
+                } else {
+                    const docSnap = await getDoc(doc(db, 'analytics_vault', vaultId));
+                    setAlreadyExists(docSnap.exists());
+                }
             } catch (err) {
                 useNotificationStore.getState().addNotification({
                     type: 'error',

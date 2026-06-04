@@ -89,6 +89,7 @@ export default function LocalServerSyncModal({
         clientConfigs: { name: 'clientConfigs', label: 'Client Configs', icon: Sliders, firestoreCol: 'clientConfigs', localEndpoint: '/sync/client_configs', bodyKey: 'configs', canPull: true, canPush: true },
         restaurantSettings: { name: 'restaurantSettings', label: 'Restaurant Settings', icon: Settings, firestoreCol: 'restaurantSettings', localEndpoint: '/sync/restaurant_settings', bodyKey: 'settings', canPull: true, canPush: true },
         securityConfigs: { name: 'securityConfigs', label: 'Security Configs', icon: Lock, firestoreCol: 'securityConfigs', localEndpoint: '/sync/security_configs', bodyKey: 'configs', canPull: true, canPush: true },
+        analytics_vault: { name: 'analytics_vault', label: 'Shift Reports', icon: FileText, firestoreCol: 'analytics_vault', localEndpoint: '/sync/analytics_vault', bodyKey: 'reports', canPull: true, canPush: true },
         deletions: { name: 'deletions', label: 'Pending Deletions', icon: X, firestoreCol: 'deletions', canPull: false, canPush: true }
     };
 
@@ -266,6 +267,12 @@ export default function LocalServerSyncModal({
                 q = query(collection(db, config.firestoreCol), where('branchId', '==', activeBranchId), orderBy('date', 'desc'), limit(500));
             } else if (collectionName === 'staff_attendance') {
                 q = query(collection(db, config.firestoreCol), where('branchId', '==', activeBranchId), orderBy('date', 'desc'), limit(500));
+            } else if (collectionName === 'analytics_vault') {
+                if (activeBranchId && activeBranchId !== 'all') {
+                    q = query(collection(db, config.firestoreCol), where('branchId', '==', activeBranchId), orderBy('metadata.date', 'desc'), limit(100));
+                } else {
+                    q = query(collection(db, config.firestoreCol), orderBy('metadata.date', 'desc'), limit(100));
+                }
             }
 
             const snap = await getDocs(q);

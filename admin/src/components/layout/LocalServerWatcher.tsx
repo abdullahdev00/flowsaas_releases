@@ -458,11 +458,11 @@ export default function LocalServerWatcher() {
                     await runTransaction(db, async (t) => {
                         const snap = await t.get(counterRef);
                         const current = snap.exists() ? (snap.data().lastOrderNumber || 0) : 0;
-                        if (maxOrderNumber > current) {
-                            t.update(counterRef, {
+                        if (maxOrderNumber > current || !snap.exists()) {
+                            t.set(counterRef, {
                                 lastOrderNumber: maxOrderNumber,
-                                lastSyncAt: serverTimestamp() // Use lastSyncAt instead of updatedAt for routine syncs
-                            });
+                                updatedAt: serverTimestamp()
+                            }, { merge: true });
                          }
                     }).catch(_e => {
                         useNotificationStore.getState().addNotification({

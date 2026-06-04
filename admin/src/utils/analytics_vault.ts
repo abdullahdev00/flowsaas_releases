@@ -25,104 +25,126 @@ export const recalculateAnalyticsForRange = async (startTime: Date, endTime: Dat
 
 
 
-        // Try to fetch by businessDate first
-        let constraints: any[] = [
-            where('businessDate', '==', businessDate)
-        ];
+        const { isLocalFirst, localServerUrl, isServerOnline, isMongoLocalEnabled } = useLocalServerStore.getState();
+        let orders: any[] = [];
 
-        if (branchId && branchId !== 'all') {
-            constraints.push(where('branchId', '==', branchId));
-        }
-
-        let q = query(collection(db, 'orders'), ...constraints);
-        let snapshot = await getDocs(q);
-
-        // Optional Fallback: ONLY collect legacy orders (without a businessDate) that fall in the timestamp range.
-        // This ensures retro-compatibility without mixing dates.
-        if (snapshot.empty) {
-
-            const fallbackConstraints = [
-                where('createdAt', '>=', Timestamp.fromDate(startTime)),
-                where('createdAt', '<=', Timestamp.fromDate(endTime))
-            ];
-            if (branchId && branchId !== 'all') {
-                fallbackConstraints.push(where('branchId', '==', branchId));
-            }
-            const fallbackQ = query(collection(db, 'orders'), ...fallbackConstraints);
-            const fallbackSnap = await getDocs(fallbackQ);
-
-            // ONLY include orders that DO NOT have a businessDate set to avoid double counting or mixing
-            const legacyOrders = fallbackSnap.docs.filter(d => {
-                const data = d.data();
-                return !(data as any).businessDate;
-            });
-
-            if (legacyOrders.length > 0) {
-
-                snapshot = { docs: legacyOrders } as any;
-            }
-        }
-        const cloudOrders = snapshot.docs.map(d => ({ id: d.id, ...(d.data() as any) } as any));
-
-        // 2. Fetch Local Orders (if in hybrid mode)
-        let orders = [...cloudOrders.map(o => ({ ...o, _source: 'cloud' }))];
-        const { isLocalFirst, localServerIp, isServerOnline } = useLocalServerStore.getState();
-
-        if (isLocalFirst && isServerOnline) {
+        if (isMongoLocalEnabled) {
             try {
-                const controller = new AbortController();
-                const timeoutId = setTimeout(() => controller.abort(), 8000); // 8 second timeout
-
-                const localUrl = `http://${localServerIp}:3001/api/orders?branchId=${branchId || 'all'}&businessDate=${businessDate || ''}&limit=1000`;
-                const localRes = await fetch(localUrl, { signal: controller.signal });
-                clearTimeout(timeoutId);
-
-                if (localRes.ok) {
-                    const localResult = await localRes.json();
-                    const localOrders = localResult.data || [];
-
-                    // Normalize local dates to look like cloud dates (POJO format) for store consistency
-                    const normalize = (val: any) => {
-                        if (!val || typeof val !== 'string') return val;
-                        const d = new Date(val);
-                        if (isNaN(d.getTime())) return val;
-                        return {
-                            seconds: Math.floor(d.getTime() / 1000),
-                            nanoseconds: 0,
-                            toDate: () => d
-                        };
-                    };
-
-                    const map = new Map();
-                    // 1. Add Cloud (Base)
-                    cloudOrders.forEach(o => map.set(o.id, { ...o, _source: 'cloud' }));
-                    
-                    // 2. Overlay Local (Primary if exists)
-                    localOrders.forEach((lo: any) => {
-                         const normalizedLocal = {
-                            ...lo,
-                            createdAt: normalize(lo.createdAt),
-                            updatedAt: normalize(lo.updatedAt),
-                            sessionStartDate: normalize(lo.sessionStartDate),
-                            _source: 'local'
-                        };
-                        
-                        // If it already exists in cloud, we mark it as 'both' for the breakdown
-                        if (map.has(lo.id)) {
-                            map.set(lo.id, { ...normalizedLocal, _source: 'both' });
-                        } else {
-                            map.set(lo.id, normalizedLocal);
-                        }
-                    });
-
-                    orders = Array.from(map.values());
+                let url = `${localServerUrl}/api/orders?limit=2000`;
+                if (branchId && branchId !== 'all') {
+                    url += `&branchId=${branchId}`;
+                }
+                if (businessDate) {
+                    url += `&businessDate=${businessDate}`;
+                }
+                const res = await fetch(url);
+                if (res.ok) {
+                    const result = await res.json();
+                    const localOrders = result.data || [];
+                    orders = localOrders.map((o: any) => ({ ...o, _source: 'local' }));
+                } else {
+                    throw new Error('Local server returned error status');
                 }
             } catch (err) {
-                useNotificationStore.getState().addNotification({
-                    type: 'warning',
-                    title: 'Analytics Sync Delay',
-                    message: 'Failed to fetch some local orders. Reporting may be incomplete.'
+                console.error('Failed to fetch orders from local Mongo:', err);
+                throw err;
+            }
+        } else {
+            // Try to fetch by businessDate first
+            let constraints: any[] = [
+                where('businessDate', '==', businessDate)
+            ];
+
+            if (branchId && branchId !== 'all') {
+                constraints.push(where('branchId', '==', branchId));
+            }
+
+            let q = query(collection(db, 'orders'), ...constraints);
+            let snapshot = await getDocs(q);
+
+            // Optional Fallback: ONLY collect legacy orders (without a businessDate) that fall in the timestamp range.
+            // This ensures retro-compatibility without mixing dates.
+            if (snapshot.empty) {
+                const fallbackConstraints = [
+                    where('createdAt', '>=', Timestamp.fromDate(startTime)),
+                    where('createdAt', '<=', Timestamp.fromDate(endTime))
+                ];
+                if (branchId && branchId !== 'all') {
+                    fallbackConstraints.push(where('branchId', '==', branchId));
+                }
+                const fallbackQ = query(collection(db, 'orders'), ...fallbackConstraints);
+                const fallbackSnap = await getDocs(fallbackQ);
+
+                // ONLY include orders that DO NOT have a businessDate set to avoid double counting or mixing
+                const legacyOrders = fallbackSnap.docs.filter(d => {
+                    const data = d.data();
+                    return !(data as any).businessDate;
                 });
+
+                if (legacyOrders.length > 0) {
+                    snapshot = { docs: legacyOrders } as any;
+                }
+            }
+            const cloudOrders = snapshot.docs.map(d => ({ id: d.id, ...(d.data() as any) } as any));
+
+            orders = [...cloudOrders.map(o => ({ ...o, _source: 'cloud' }))];
+
+            if (isLocalFirst && isServerOnline) {
+                try {
+                    const controller = new AbortController();
+                    const timeoutId = setTimeout(() => controller.abort(), 8000); // 8 second timeout
+
+                    const localUrl = `${localServerUrl}/api/orders?branchId=${branchId || 'all'}&businessDate=${businessDate || ''}&limit=1000`;
+                    const localRes = await fetch(localUrl, { signal: controller.signal });
+                    clearTimeout(timeoutId);
+
+                    if (localRes.ok) {
+                        const localResult = await localRes.json();
+                        const localOrders = localResult.data || [];
+
+                        // Normalize local dates to look like cloud dates (POJO format) for store consistency
+                        const normalize = (val: any) => {
+                            if (!val || typeof val !== 'string') return val;
+                            const d = new Date(val);
+                            if (isNaN(d.getTime())) return val;
+                            return {
+                                seconds: Math.floor(d.getTime() / 1000),
+                                nanoseconds: 0,
+                                toDate: () => d
+                            };
+                        };
+
+                        const map = new Map();
+                        // 1. Add Cloud (Base)
+                        cloudOrders.forEach(o => map.set(o.id, { ...o, _source: 'cloud' }));
+                        
+                        // 2. Overlay Local (Primary if exists)
+                        localOrders.forEach((lo: any) => {
+                             const normalizedLocal = {
+                                ...lo,
+                                createdAt: normalize(lo.createdAt),
+                                updatedAt: normalize(lo.updatedAt),
+                                sessionStartDate: normalize(lo.sessionStartDate),
+                                _source: 'local'
+                            };
+                            
+                            // If it already exists in cloud, we mark it as 'both' for the breakdown
+                            if (map.has(lo.id)) {
+                                map.set(lo.id, { ...normalizedLocal, _source: 'both' });
+                            } else {
+                                map.set(lo.id, normalizedLocal);
+                            }
+                        });
+
+                        orders = Array.from(map.values());
+                    }
+                } catch (err) {
+                    useNotificationStore.getState().addNotification({
+                        type: 'warning',
+                        title: 'Analytics Sync Delay',
+                        message: 'Failed to fetch some local orders. Reporting may be incomplete.'
+                    });
+                }
             }
         }
 
@@ -361,9 +383,25 @@ export const recalculateAnalyticsForRange = async (startTime: Date, endTime: Dat
 
         // 4. Save to Vault (Overwrite)
         if (saveToVault) {
-            const vaultRef = doc(db, 'analytics_vault', effectiveVaultKey);
-            await setDoc(vaultRef, data);
-
+            if (isMongoLocalEnabled) {
+                try {
+                    const { localServerUrl } = useLocalServerStore.getState();
+                    const res = await fetch(`${localServerUrl}/api/analytics_vault/${effectiveVaultKey}`, {
+                        method: 'PUT',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ ...data, id: effectiveVaultKey, branchId: data.branchId || 'all' })
+                    });
+                    if (!res.ok) {
+                        throw new Error('Failed to save analytics vault to local server');
+                    }
+                } catch (err) {
+                    console.error('Failed to save report to local MongoDB:', err);
+                    throw err;
+                }
+            } else {
+                const vaultRef = doc(db, 'analytics_vault', effectiveVaultKey);
+                await setDoc(vaultRef, data);
+            }
         }
         return data;
     } catch (err: any) {

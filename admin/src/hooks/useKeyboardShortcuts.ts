@@ -10,8 +10,8 @@ export const useKeyboardShortcuts = (actions: UseKeyboardShortcutsProps) => {
             // Don't trigger shortcuts when typing in inputs, unless it's a combo like Ctrl+Enter
             const isInput = ['INPUT', 'TEXTAREA', 'SELECT'].includes((event.target as HTMLElement).tagName);
 
-            let key = event.key.toLowerCase();
-            const isLetter = event.key.length === 1 && /[a-z]/i.test(event.key);
+            let key = (event.key || '').toLowerCase();
+            const isLetter = event.key && event.key.length === 1 && /[a-z]/i.test(event.key);
 
             let keyParts = [];
             if (event.ctrlKey) keyParts.push('ctrl');
