@@ -26,7 +26,7 @@ import {
     History as HistoryIcon
 } from 'lucide-react';
 import { doc, serverTimestamp, arrayUnion, increment, collection, writeBatch } from 'firebase/firestore';
-import { useNavigate } from 'react-router-dom';
+
 import ConfirmationModal from '../ui/ConfirmationModal';
 import { useAuth } from '../../context/AuthContext';
 import { useConfig } from '../../context/ConfigContext';
@@ -55,8 +55,7 @@ export default function OrderDetailsModal({ order: initialOrder, onClose, canAdd
     const { printOrder, activePrintType, isPrinting } = useThermalPrint();
     const [isUpdatingPayment, setIsUpdatingPayment] = useState(false);
     const [isHistoryModalOpen, setIsHistoryModalOpen] = useState(false);
-    const [showUpgradeModal, setShowUpgradeModal] = useState(false);
-    const navigate = useNavigate();
+
     const [isSyncingTax, setIsSyncingTax] = useState(false);
     const [feedbackModal, setFeedbackModal] = useState<{
         isOpen: boolean;
@@ -462,8 +461,6 @@ export default function OrderDetailsModal({ order: initialOrder, onClose, canAdd
         'escape': () => {
             if (feedbackModal.isOpen) {
                 setFeedbackModal(prev => ({ ...prev, isOpen: false }));
-            } else if (showUpgradeModal) {
-                setShowUpgradeModal(false);
             } else if (isHistoryModalOpen) {
                 setIsHistoryModalOpen(false);
             } else {
@@ -774,15 +771,7 @@ export default function OrderDetailsModal({ order: initialOrder, onClose, canAdd
                                             Operations Audit
                                         </h3>
                                         <button 
-                                            onClick={() => {
-                                                setFeedbackModal({
-                                                    isOpen: true,
-                                                    title: 'Coming Soon',
-                                                    message: 'The Edit History feature is coming soon!',
-                                                    variant: 'primary',
-                                                    onConfirm: () => setFeedbackModal(prev => ({ ...prev, isOpen: false }))
-                                                });
-                                            }}
+                                            onClick={() => setIsHistoryModalOpen(true)}
                                             className="h-6 px-2.5 flex items-center gap-1.5 hover:bg-surface-lighter rounded-lg transition-colors cursor-pointer text-[9px] font-black uppercase tracking-wider border border-border-subtle bg-surface-light shadow-sm text-text-muted hover:text-primary"
                                         >
                                             <HistoryIcon className="w-3 h-3" />
@@ -1086,20 +1075,7 @@ export default function OrderDetailsModal({ order: initialOrder, onClose, canAdd
                 editHistory={order.editHistory || []}
             />
 
-            <ConfirmationModal
-                isOpen={showUpgradeModal}
-                onClose={() => setShowUpgradeModal(false)}
-                onConfirm={() => {
-                    setShowUpgradeModal(false);
-                    onClose();
-                    navigate('/plugins');
-                }}
-                title="Unlock Premium Feature"
-                message="Viewing the order edit history timeline is gated behind the Advanced Security & Audit Plugin. Would you like to go to the Plugins Store to unlock it for this branch?"
-                confirmText="Go to Plugins Store"
-                cancelText="Not Now"
-                variant="primary"
-            />
+
         </div >
     );
 }

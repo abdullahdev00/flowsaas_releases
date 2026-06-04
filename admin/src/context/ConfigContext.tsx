@@ -23,7 +23,6 @@ export interface Features {
     orderCutoff: boolean;
     marketplace: boolean;
     localServer: boolean;
-    advancedSecurity: boolean;
     receiptQrPayment: boolean;
     cloudBackup: boolean;
 }
@@ -104,7 +103,6 @@ const DEFAULT_FEATURES: Features = {
     orderCutoff: true,
     marketplace: true,
     localServer: true,
-    advancedSecurity: false,
     receiptQrPayment: false,
     cloudBackup: false,
 };

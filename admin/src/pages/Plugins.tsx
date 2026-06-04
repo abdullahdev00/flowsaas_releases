@@ -1,4 +1,4 @@
-import { Sparkles, ShieldAlert, QrCode, Zap, Lock } from 'lucide-react';
+import { Sparkles, QrCode, Zap, Lock } from 'lucide-react';
 
 interface Plugin {
     id: string;
@@ -14,23 +14,6 @@ interface Plugin {
 }
 
 const pluginsList: Plugin[] = [
-    {
-        id: 'advancedSecurity',
-        title: 'Advanced Security & Audit',
-        tagline: 'Full cashier accountability',
-        description: 'Complete order modification history with cashier-level accountability. Track every item change, quantity adjustment, and cancellation — with timestamps and staff attribution.',
-        icon: <ShieldAlert size={28} />,
-        features: [
-            'Cashier-level edit history logging',
-            'Quantity change logs (+ / - details)',
-            'Visual timeline: who edited, what & when',
-            'Canceled & voided item verification',
-        ],
-        colorFrom: 'from-amber-500',
-        colorTo: 'to-orange-600',
-        textColor: 'text-amber-500',
-        bgAccent: 'bg-amber-500/10 border-amber-500/20',
-    },
     {
         id: 'receiptQrPayment',
         title: 'QR Code Payments',

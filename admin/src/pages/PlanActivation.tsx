@@ -1066,18 +1066,6 @@ export default function PlanActivation() {
                                         </div>
 
                                         <div className="flex flex-wrap items-center gap-3">
-                                            {/* Advanced Security Toggle */}
-                                            <button
-                                                type="button"
-                                                onClick={() => handleToggleBranchFeature(b.id, 'advancedSecurity')}
-                                                className={`flex items-center gap-2 px-3 py-2 rounded-xl border text-[9px] font-black uppercase tracking-wider transition-all cursor-pointer ${b.features?.advancedSecurity ? 'bg-amber-500/15 border-amber-500/35 text-amber-500' : 'bg-transparent border-border-subtle text-text-muted'}`}
-                                            >
-                                                <span>Security Plugin</span>
-                                                <div className={`size-3 rounded flex items-center justify-center ${b.features?.advancedSecurity ? 'bg-amber-500 text-black' : 'border border-text-main/10'}`}>
-                                                    {b.features?.advancedSecurity && <Check size={8} strokeWidth={5} />}
-                                                </div>
-                                            </button>
-
                                             {/* Receipt QR Payment Toggle */}
                                             <button
                                                 type="button"
