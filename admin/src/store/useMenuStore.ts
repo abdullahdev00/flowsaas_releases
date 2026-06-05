@@ -164,11 +164,61 @@ export const useMenuStore = create<MenuState>((set, get) => ({
                             return filtered;
                         };
 
+                        // Map products to apply branch overrides exactly like Firestore listener
+                        const mappedProducts = filterByBranchAndBusiness(pData.data || []).map((item: any) => {
+                            const overrides = item.branchOverrides?.[currentActiveBranchId || ''];
+                            
+                            // 1. Start with the base item, applying top-level overrides if they exist
+                            const mergedItem = overrides ? {
+                                ...item,
+                                price: overrides.price ?? item.price,
+                                costPrice: overrides.costPrice ?? item.costPrice,
+                                isAvailable: overrides.isAvailable ?? item.isAvailable,
+                            } : item;
+
+                            // 2. Always apply variant overrides if variants exist
+                            return {
+                                ...mergedItem,
+                                variants: item.variants?.map((v: any) => {
+                                    const vOverrides = v.branchOverrides?.[currentActiveBranchId || ''];
+                                    if (vOverrides) {
+                                        return {
+                                            ...v,
+                                            price: vOverrides.price ?? v.price,
+                                            costPrice: vOverrides.costPrice ?? v.costPrice,
+                                            isAvailable: vOverrides.isAvailable ?? v.isAvailable,
+                                        };
+                                    }
+                                    return v;
+                                })
+                            };
+                        });
+
+                        // Map deals to apply branch overrides, set category: 'deals', and default isActive: true
+                        const mappedDeals = filterByBranchAndBusiness(dData.data || []).map((deal: any) => {
+                            const baseDeal = {
+                                ...deal,
+                                category: 'deals',
+                                isActive: deal.isActive !== false // safe fallback to true
+                            };
+                            
+                            const overrides = deal.branchOverrides?.[currentActiveBranchId || ''];
+                            if (overrides) {
+                                return {
+                                    ...baseDeal,
+                                    price: overrides.price ?? deal.price,
+                                    costPrice: overrides.costPrice ?? deal.costPrice,
+                                    isAvailable: overrides.isAvailable ?? deal.isAvailable,
+                                };
+                            }
+                            return baseDeal;
+                        });
+
                         // For Menu items, we strictly replace if in local mode to ensure price/availability consistency
                         return {
-                            products: filterByBranchAndBusiness(pData.data || []),
+                            products: mappedProducts,
                             categories: filterByBranchAndBusiness(cData.data || []),
-                            deals: filterByBranchAndBusiness(dData.data || []),
+                            deals: mappedDeals,
                             tables: (tData.data || []).filter((t: any) => {
                                 const branchMatch = currentActiveBranchId === 'all' || 
                                     t.branchId === currentActiveBranchId || 

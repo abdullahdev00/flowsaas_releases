@@ -5,6 +5,7 @@ const DealSchema = new mongoose.Schema({
   name: { type: String, required: true },
   price: Number,
   isAvailable: { type: Boolean, default: true },
+  isActive: { type: Boolean, default: true },
   branchId: String,
   branchIds: [String],
   
