@@ -136,6 +136,7 @@ export default function OrderTaker() {
     const [customerSearchQuery, setCustomerSearchQuery] = useState('');
     const [isPaid, setIsPaid] = useState(false);
     const [paymentMethod, setPaymentMethod] = useState<'cash' | 'card' | 'ledger'>('cash');
+    const [generalNote, setGeneralNote] = useState('');
 
     const [isPartial, setIsPartial] = useState(false);
     const [partialAmounts, setPartialAmounts] = useState({ cash: 0, card: 0, ledger: 0 });
@@ -336,6 +337,7 @@ export default function OrderTaker() {
         setPaymentMethod(o.paymentMethod || 'cash');
         setIsPartial(!!o.paymentSplits);
         setPartialAmounts(o.paymentSplits || { cash: 0, card: 0, ledger: 0 });
+        setGeneralNote(o.kitchenInstructions || o.deliveryInstructions || o.instructions || '');
 
         //  LOAD ADJUSTMENTS & DISCOUNTS
         setManualAdjustments({
@@ -405,6 +407,7 @@ export default function OrderTaker() {
         setPartialAmounts({ cash: 0, card: 0, ledger: 0 });
         setPendingStaffAssignment(null);
         setTempStatus(null);
+        setGeneralNote('');
         clearManualAdjustments();
     }, [stationConfig.defaultPaymentPaid, stationConfig.defaultPaymentMethod, clearManualAdjustments]);
 
@@ -1374,6 +1377,15 @@ export default function OrderTaker() {
         return base;
     }, []);
 
+    const updateCartItemNote = useCallback((cartItemKey: string, note: string) => {
+        setCart(prev => prev.map(item => {
+            if (getCartItemKey(item) === cartItemKey) {
+                return { ...item, notes: note, instructions: note };
+            }
+            return item;
+        }));
+    }, [getCartItemKey]);
+
     const handleDealConfigComplete = useCallback((selections: any[]) => {
         if (!configuringDeal) return;
         
@@ -2150,7 +2162,9 @@ export default function OrderTaker() {
                         servedQuantity: alreadyServed,
                         subItems: i.subItems ? JSON.parse(JSON.stringify(i.subItems)) : null,
                         items: i.items ? JSON.parse(JSON.stringify(i.items)) : null,
-                        selectedSelections: i.selectedSelections ? JSON.parse(JSON.stringify(i.selectedSelections)) : null
+                        selectedSelections: i.selectedSelections ? JSON.parse(JSON.stringify(i.selectedSelections)) : null,
+                        notes: i.notes || i.instructions || "",
+                        instructions: i.instructions || i.notes || ""
                     };
                 });
 
@@ -2211,7 +2225,9 @@ export default function OrderTaker() {
                         servedQuantity: alreadyServed,
                         subItems: i.subItems ? JSON.parse(JSON.stringify(i.subItems)) : null,
                         items: i.items ? JSON.parse(JSON.stringify(i.items)) : null,
-                        selectedSelections: i.selectedSelections ? JSON.parse(JSON.stringify(i.selectedSelections)) : null
+                        selectedSelections: i.selectedSelections ? JSON.parse(JSON.stringify(i.selectedSelections)) : null,
+                        notes: i.notes || i.instructions || "",
+                        instructions: i.instructions || i.notes || ""
                     };
                 }),
                 categories: Array.from(new Set(cart.map(i => i.category).filter(Boolean))),
@@ -2221,6 +2237,8 @@ export default function OrderTaker() {
                 packagingCharges,
                 discount,
                 total,
+                kitchenInstructions: generalNote,
+                deliveryInstructions: generalNote,
                 manualDiscount: {
                     amount: manualAdjustments.discountAmount,
                     type: manualAdjustments.discountType
@@ -2546,6 +2564,7 @@ export default function OrderTaker() {
                     setPaymentMethod(stationConfig.defaultPaymentMethod);
                     setIsPartial(false);
                     setPartialAmounts({ cash: 0, card: 0, ledger: 0 });
+                    setGeneralNote('');
                     setOrderType(stationConfig.defaultOrderType);
                     clearManualAdjustments();
                     setDeductInfo(null);
@@ -2820,6 +2839,7 @@ export default function OrderTaker() {
             setPaymentMethod(stationConfig.defaultPaymentMethod);
             setIsPartial(false);
             setPartialAmounts({ cash: 0, card: 0, ledger: 0 });
+            setGeneralNote('');
             setOrderType(stationConfig.defaultOrderType);
             clearManualAdjustments();
             setDeductInfo(null);
@@ -3156,7 +3176,7 @@ export default function OrderTaker() {
             setIsPlacing(false);
             addNotification({ title: 'Order Failed', message: 'Order placement failed. Please check your connection.', type: 'error', persistent: false });
         }
-    }, [cart, settings, role, orderType, stationConfig, tables, tableNumber, formData, subtotal, canAssignStaff, pendingStaffAssignment, assignToMe, deliveryMethodAccess, user, name, selectedCustomer, editingOrderId, originalOrder, db, tax, deliveryFee, packagingCharges, total, isPaid, paymentMethod, printSettings, handlePrint, addNotification, clearManualAdjustments, defaultFinanceAccount, requireOnlineVerification, showPrintSelectionModal, pendingOrderParams]);
+    }, [cart, settings, role, orderType, stationConfig, tables, tableNumber, formData, subtotal, canAssignStaff, pendingStaffAssignment, assignToMe, deliveryMethodAccess, user, name, selectedCustomer, editingOrderId, originalOrder, db, tax, deliveryFee, packagingCharges, total, isPaid, paymentMethod, printSettings, handlePrint, addNotification, clearManualAdjustments, defaultFinanceAccount, requireOnlineVerification, showPrintSelectionModal, pendingOrderParams, generalNote]);
     const handleUpdateOrderStatus = useCallback((newStatus: string) => {
         const statusesToConfirm = ['cancelled', 'refunded', 'void'];
         if (statusesToConfirm.includes(newStatus) && editingOrderId && originalOrder) {
@@ -3442,6 +3462,9 @@ export default function OrderTaker() {
                         assignToMe={assignToMe}
                         setAssignToMe={setAssignToMe}
                         pendingStaffAssignment={pendingStaffAssignment}
+                        updateCartItemNote={updateCartItemNote}
+                        generalNote={generalNote}
+                        onChangeGeneralNote={setGeneralNote}
                         onChangeStaff={() => setShowAssignStaffModal(true)}
                         onOpenAdjustments={() => setShowChargeAdjustmentModal(true)}
                         isManualTax={manualAdjustments.tax !== null}

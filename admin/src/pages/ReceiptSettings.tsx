@@ -4,6 +4,7 @@ import { useConfig } from '../context/ConfigContext';
 import { db } from '../firebase';
 import { doc, setDoc, addDoc, collection } from 'firebase/firestore';
 import { useAuth } from '../context/AuthContext';
+import { useLocalServerStore } from '../store/useLocalServerStore';
 import { Printer, Save, RefreshCcw, Layout, Type, Italic, CaseUpper } from 'lucide-react';
 import OrderReceipts from '../components/orders/OrderReceipts';
 import ConfirmationModal from '../components/ui/ConfirmationModal';
@@ -73,6 +74,10 @@ interface ReceiptSettingsData {
     };
     pagePadding?: number;
     kotPrintMode?: 'consolidated' | 'incremental';
+    showItemNotesOnReceipt?: boolean;
+    showGeneralNotesOnReceipt?: boolean;
+    showItemNotesOnKOT?: boolean;
+    showGeneralNotesOnKOT?: boolean;
 }
 
 const DEFAULT_TYPO = (size: number, weight: 'normal' | 'medium' | 'bold' | 'black' = 'bold', up: boolean = true, lh: number = 1.2, sp: number = 0): TypographySettings => ({
@@ -140,6 +145,10 @@ const DEFAULT_SETTINGS: ReceiptSettingsData = {
     printWidth: '80mm',
     receiptDesign: 'classic',
     kotPrintMode: 'consolidated',
+    showItemNotesOnReceipt: true,
+    showGeneralNotesOnReceipt: true,
+    showItemNotesOnKOT: true,
+    showGeneralNotesOnKOT: true,
     common: {
         footerMessage: 'Thank you! Visit again.',
     },
@@ -188,6 +197,7 @@ const MOCK_ORDER = {
 export default function ReceiptSettings() {
     const { receiptSettings, settings: restaurantSettings } = useConfig();
     const { businessId } = useAuth();
+    const { isMongoLocalEnabled, mongoIp } = useLocalServerStore();
     const navigate = useNavigate();
     const [showUpgradeModal, setShowUpgradeModal] = useState(false);
     const [localSettings, setLocalSettings] = useState<ReceiptSettingsData>(DEFAULT_SETTINGS);
@@ -204,6 +214,10 @@ export default function ReceiptSettings() {
                 ...DEFAULT_SETTINGS,
                 ...receiptSettings,
                 kotPrintMode: receiptSettings.kotPrintMode || 'consolidated',
+                showItemNotesOnReceipt: receiptSettings.showItemNotesOnReceipt !== false,
+                showGeneralNotesOnReceipt: receiptSettings.showGeneralNotesOnReceipt !== false,
+                showItemNotesOnKOT: receiptSettings.showItemNotesOnKOT !== false,
+                showGeneralNotesOnKOT: receiptSettings.showGeneralNotesOnKOT !== false,
                 types: {
                     ...DEFAULT_SETTINGS.types,
                     ...(receiptSettings.types || {})
@@ -226,8 +240,33 @@ export default function ReceiptSettings() {
                 updatedAt: new Date().toISOString(),
             };
 
-            // If we have an existing doc ID from the loaded receipt settings, update it
-            const existingDocId = receiptSettings?._docId;
+            // --- Local MongoDB Mode: save to local server ONLY (no Firebase fallback) ---
+            if (isMongoLocalEnabled && mongoIp) {
+                const targetIp = (mongoIp === 'localhost' || mongoIp === '127.0.0.1') ? '127.0.0.1' : mongoIp;
+                const existingLocalId = (receiptSettings as any)?.id || (receiptSettings as any)?._id || 'default';
+
+                console.log(`[ReceiptSettings] Saving to local MongoDB: http://${targetIp}:3001/api/receipt_settings/${existingLocalId}`);
+                const res = await Promise.race([
+                    fetch(`http://${targetIp}:3001/api/receipt_settings/${existingLocalId}`, {
+                        method: 'PUT',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ ...payload, id: existingLocalId }),
+                    }),
+                    new Promise<Response>((_, reject) => setTimeout(() => reject(new Error('TIMEOUT')), 5000))
+                ]);
+
+                if (!res.ok) {
+                    throw new Error(`Local server responded with ${res.status}`);
+                }
+
+                console.log('[ReceiptSettings] Local MongoDB save successful');
+                localStorage.setItem('receipt_settings', JSON.stringify(localSettings));
+                setHasChanges(false);
+                return;
+            }
+
+            // --- Firestore Mode (only when NOT in local MongoDB mode) ---
+            const existingDocId = (receiptSettings as any)?._docId;
             if (existingDocId) {
                 await setDoc(doc(db, 'receiptSettings', existingDocId), payload, { merge: true });
             } else {
@@ -304,7 +343,11 @@ export default function ReceiptSettings() {
         receiptDesign: localSettings.receiptDesign,
         footerMessage: localSettings.types[activeTab].footerMessage || localSettings.common.footerMessage,
         typography: localSettings.typography,
-        pagePadding: localSettings.pagePadding
+        pagePadding: localSettings.pagePadding,
+        showItemNotesOnReceipt: localSettings.showItemNotesOnReceipt !== false,
+        showGeneralNotesOnReceipt: localSettings.showGeneralNotesOnReceipt !== false,
+        showItemNotesOnKOT: localSettings.showItemNotesOnKOT !== false,
+        showGeneralNotesOnKOT: localSettings.showGeneralNotesOnKOT !== false,
     };
 
     const previewOrder = {
@@ -436,6 +479,66 @@ export default function ReceiptSettings() {
                                         }`} />
                                     </button>
                                 ))}
+                            </div>
+                        </section>
+
+                        {/* Notes & Instructions Visibility Toggles */}
+                        <section className="bg-surface rounded-3xl p-5 border border-border-subtle shadow-sm">
+                            <h3 className="text-[10px] font-black text-text-muted uppercase tracking-widest mb-4 flex items-center gap-2">
+                                <span className="size-1.5 bg-primary rounded-full" />
+                                Notes & MSG Visibility
+                            </h3>
+                            <div className="grid grid-cols-1 gap-3">
+                                <div className="border-b border-border-subtle pb-2">
+                                    <span className="text-[9px] font-black text-text-muted uppercase tracking-widest block mb-2">Customer Receipt</span>
+                                    <div className="grid grid-cols-2 gap-2">
+                                        <button
+                                            onClick={() => {
+                                                setLocalSettings(prev => ({ ...prev, showItemNotesOnReceipt: !prev.showItemNotesOnReceipt }));
+                                                setHasChanges(true);
+                                            }}
+                                            className={`p-2.5 rounded-xl border flex items-center justify-between gap-2 transition-all cursor-pointer ${localSettings.showItemNotesOnReceipt ? 'border-primary/50 bg-primary/5' : 'border-border-subtle bg-surface-light opacity-60'}`}
+                                        >
+                                            <span className="text-[9px] font-bold text-text-main uppercase">Item Notes</span>
+                                            <div className={`size-2 rounded-full ${localSettings.showItemNotesOnReceipt ? 'bg-primary shadow-[0_0_8px_rgba(255,193,7,0.5)]' : 'bg-text-muted'}`} />
+                                        </button>
+                                        <button
+                                            onClick={() => {
+                                                setLocalSettings(prev => ({ ...prev, showGeneralNotesOnReceipt: !prev.showGeneralNotesOnReceipt }));
+                                                setHasChanges(true);
+                                            }}
+                                            className={`p-2.5 rounded-xl border flex items-center justify-between gap-2 transition-all cursor-pointer ${localSettings.showGeneralNotesOnReceipt ? 'border-primary/50 bg-primary/5' : 'border-border-subtle bg-surface-light opacity-60'}`}
+                                        >
+                                            <span className="text-[9px] font-bold text-text-main uppercase">General Note</span>
+                                            <div className={`size-2 rounded-full ${localSettings.showGeneralNotesOnReceipt ? 'bg-primary shadow-[0_0_8px_rgba(255,193,7,0.5)]' : 'bg-text-muted'}`} />
+                                        </button>
+                                    </div>
+                                </div>
+                                <div>
+                                    <span className="text-[9px] font-black text-text-muted uppercase tracking-widest block mb-2">Kitchen Order Ticket (KOT)</span>
+                                    <div className="grid grid-cols-2 gap-2">
+                                        <button
+                                            onClick={() => {
+                                                setLocalSettings(prev => ({ ...prev, showItemNotesOnKOT: !prev.showItemNotesOnKOT }));
+                                                setHasChanges(true);
+                                            }}
+                                            className={`p-2.5 rounded-xl border flex items-center justify-between gap-2 transition-all cursor-pointer ${localSettings.showItemNotesOnKOT ? 'border-primary/50 bg-primary/5' : 'border-border-subtle bg-surface-light opacity-60'}`}
+                                        >
+                                            <span className="text-[9px] font-bold text-text-main uppercase">Item Notes</span>
+                                            <div className={`size-2 rounded-full ${localSettings.showItemNotesOnKOT ? 'bg-primary shadow-[0_0_8px_rgba(255,193,7,0.5)]' : 'bg-text-muted'}`} />
+                                        </button>
+                                        <button
+                                            onClick={() => {
+                                                setLocalSettings(prev => ({ ...prev, showGeneralNotesOnKOT: !prev.showGeneralNotesOnKOT }));
+                                                setHasChanges(true);
+                                            }}
+                                            className={`p-2.5 rounded-xl border flex items-center justify-between gap-2 transition-all cursor-pointer ${localSettings.showGeneralNotesOnKOT ? 'border-primary/50 bg-primary/5' : 'border-border-subtle bg-surface-light opacity-60'}`}
+                                        >
+                                            <span className="text-[9px] font-bold text-text-main uppercase">General Note (MSG)</span>
+                                            <div className={`size-2 rounded-full ${localSettings.showGeneralNotesOnKOT ? 'bg-primary shadow-[0_0_8px_rgba(255,193,7,0.5)]' : 'bg-text-muted'}`} />
+                                        </button>
+                                    </div>
+                                </div>
                             </div>
                         </section>
 

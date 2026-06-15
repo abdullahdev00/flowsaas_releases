@@ -312,6 +312,10 @@ export class ReceiptGenerator {
                       res += `    + ${group.quantity > 1 ? `${group.quantity}x ` : ''}${group.item.title}${priceAdd}\n`;
                   });
               }
+              // Notes
+              if ((item.notes || item.instructions) && options.receiptSettings?.showItemNotesOnReceipt !== false) {
+                  res += `    * NOTE: ${(item.notes || item.instructions).toUpperCase()}\n`;
+              }
           });
       } else {
           // Classic layout
@@ -382,6 +386,10 @@ export class ReceiptGenerator {
                       res += `  + ${group.quantity > 1 ? `${group.quantity}x ` : ''}${group.item.title}${priceAdd}\n`;
                   });
               }
+              // Notes
+              if ((item.notes || item.instructions) && options.receiptSettings?.showItemNotesOnReceipt !== false) {
+                  res += `  * NOTE: ${(item.notes || item.instructions).toUpperCase()}\n`;
+              }
           });
       }
       res += this.drawLine(options.width, '-');
@@ -429,7 +437,7 @@ export class ReceiptGenerator {
     }
 
     // Customer Note (Delivery Instructions)
-    if (order.deliveryInstructions) {
+    if (order.deliveryInstructions && options.receiptSettings?.showGeneralNotesOnReceipt !== false) {
       res += '\n' + this.drawLine(options.width, '*');
       res += this.CMD.BOLD_ON;
       res += 'CUSTOMER NOTE:\n';
@@ -650,11 +658,11 @@ export class ReceiptGenerator {
 
       res += `${qtyStr}x ${item.title || item.name}${titleSuffix}\n`;
       
-      if (item.selectedVariant || item.selectedFlavor || item.instructions) {
+      if (item.selectedVariant || item.selectedFlavor || (item.instructions && options.receiptSettings?.showItemNotesOnKOT !== false)) {
         res += this.CMD.NORMAL_TEXT + this.CMD.BOLD_ON;
         if (item.selectedVariant) res += `   > ${item.selectedVariant.label}\n`;
         if (item.selectedFlavor) res += `   > ${item.selectedFlavor.label}\n`;
-        if (item.instructions) res += `   * NOTE: ${item.instructions}\n`;
+        if (item.instructions && options.receiptSettings?.showItemNotesOnKOT !== false) res += `   * NOTE: ${item.instructions}\n`;
         res += this.CMD.DOUBLE_HEIGHT;
       }
 
@@ -695,7 +703,7 @@ export class ReceiptGenerator {
     res += this.CMD.NORMAL_TEXT + this.CMD.BOLD_OFF;
 
     res += this.drawLine(options.width);
-    if (order.kitchenInstructions) {
+    if (order.kitchenInstructions && options.receiptSettings?.showGeneralNotesOnKOT !== false) {
         res += 'GENERAL NOTE:\n';
         res += order.kitchenInstructions + '\n';
     }

@@ -76,6 +76,9 @@ interface CartSectionProps {
     onEditBundle?: (cartItemKey: string) => void;
     onRemoveSubItem?: (cartItemKey: string, subItemIndex: number) => void;
     onEditDeal?: (cartItemKey: string) => void;
+    updateCartItemNote?: (cartItemKey: string, note: string) => void;
+    generalNote: string;
+    onChangeGeneralNote: (note: string) => void;
 }
 
 const CartSection: FC<CartSectionProps> = memo(({
@@ -133,7 +136,10 @@ const CartSection: FC<CartSectionProps> = memo(({
     onRemoveBuildingSubItem,
     onEditBundle,
     onRemoveSubItem,
-    onEditDeal
+    onEditDeal,
+    updateCartItemNote,
+    generalNote,
+    onChangeGeneralNote
 }) => {
     const [expandedBundles, setExpandedBundles] = useState<Record<string, boolean>>({});
     const [expandedBuildingSubs, setExpandedBuildingSubs] = useState<Record<string, boolean>>({});
@@ -476,7 +482,7 @@ const CartSection: FC<CartSectionProps> = memo(({
                                     </div>
 
                                     {/* [Sub-items Display with Expand/Collapse & Delete] */}
-                                    {isBundle && (
+                                                                    {isBundle && (
                                         <div className={`mt-2 ml-10 space-y-1 overflow-hidden transition-all duration-300 ${isExpanded ? 'max-h-96 opacity-100' : 'max-h-0 opacity-0'}`}>
                                             {groupSubItems(item.subItems || []).map((group) => {
                                                 const subKey = `${cartItemKey}-${group.key}`;
@@ -511,6 +517,17 @@ const CartSection: FC<CartSectionProps> = memo(({
                                             })}
                                         </div>
                                     )}
+
+                                    {/* Item Note Input */}
+                                    <div className="mt-2 ml-10">
+                                        <input
+                                            type="text"
+                                            placeholder="Add item note (e.g. no onion, extra sauce)..."
+                                            value={item.notes || item.instructions || ''}
+                                            onChange={(e) => updateCartItemNote?.(cartItemKey, e.target.value)}
+                                            className="w-full bg-surface-light border border-border-subtle/50 rounded-xl px-3 py-1.5 text-[10px] font-bold text-text-main outline-none focus:border-primary/50 transition-all placeholder:text-text-muted/30"
+                                        />
+                                    </div>
                                 </div>
                             );
                         })}
@@ -519,6 +536,18 @@ const CartSection: FC<CartSectionProps> = memo(({
             </div>
 
             <div className="p-3 lg:p-5 bg-surface-lighter border-t border-border-subtle space-y-1.5 lg:space-y-3">
+                {/* General Order Note */}
+                <div className="space-y-1 mb-2">
+                    <label className="text-[8px] lg:text-[9.5px] font-black text-text-muted uppercase tracking-wider block">General Order Note</label>
+                    <textarea
+                        rows={1}
+                        placeholder="Add note for the entire order..."
+                        value={generalNote}
+                        onChange={(e) => onChangeGeneralNote(e.target.value)}
+                        className="w-full bg-surface-light border border-border-subtle rounded-xl px-3 py-2 text-[10px] lg:text-xs font-medium text-text-main outline-none focus:border-primary/50 transition-all placeholder:text-text-muted/30 resize-none custom-scrollbar"
+                    />
+                </div>
+
                 <div className="space-y-0.5 lg:space-y-1.5">
                     <div className="flex justify-between text-[8px] lg:text-[11px] text-text-main/70 font-bold uppercase tracking-wider">
                         <span>Subtotal</span>
