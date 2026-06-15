@@ -590,8 +590,136 @@ const syncAnalyticsVaultToCloud = async () => {
   } catch (error) { console.error('❌ Analytics Vault Sync Error:', error.message); }
 };
 
+let activeListeners = [];
+
+const startCloudToLocalSync = async () => {
+  if (!syncEnabled || !db) return;
+
+  // Unsubscribe existing listeners
+  activeListeners.forEach(unsub => {
+    try { unsub(); } catch (e) {}
+  });
+  activeListeners = [];
+
+  try {
+    let branchIds = [];
+    const branchIdConfig = process.env.BRANCH_ID || '';
+    
+    if (branchIdConfig && branchIdConfig.toLowerCase() !== 'all') {
+      branchIds = branchIdConfig.split(',').map(id => id.trim()).filter(id => id);
+    } else {
+      // Fetch all branch IDs from Firestore
+      const branchesSnapshot = await db.collection('branches').get();
+      branchIds = branchesSnapshot.docs.map(doc => doc.id);
+    }
+
+    if (branchIds.length === 0) {
+      console.warn('⚠️ No branches found/configured for Cloud-to-Local sync.');
+      return;
+    }
+
+    console.log(`📡 Cloud-to-Local background sync active for branches: ${branchIds.join(', ')}`);
+
+    // 1. Listen to branch_counters in Firestore
+    const countersListener = db.collection('branch_counters')
+      .onSnapshot(async (snapshot) => {
+        for (const change of snapshot.docChanges()) {
+          if (change.type === 'added' || change.type === 'modified') {
+            const data = change.doc.data();
+            const branchId = change.doc.id;
+            
+            if (branchIds.includes(branchId)) {
+              const cloudVal = data.lastOrderNumber || 0;
+              try {
+                const localCounter = await Counter.findOne({ branchId });
+                const localVal = localCounter ? (localCounter.lastOrderNumber || 0) : 0;
+                
+                if (cloudVal > localVal || !localCounter) {
+                  await Counter.findOneAndUpdate(
+                    { branchId },
+                    { 
+                      $set: { 
+                        id: branchId,
+                        branchId: branchId,
+                        lastOrderNumber: cloudVal,
+                        lastResetAt: data.lastResetAt ? (data.lastResetAt.toDate ? data.lastResetAt.toDate() : new Date(data.lastResetAt)) : null,
+                        localSessionStartDate: data.localSessionStartDate || '',
+                        updatedAt: new Date(),
+                        isSynced: true
+                      } 
+                    },
+                    { upsert: true, new: true }
+                  );
+                  console.log(`📥 [syncEngine] Synced counter for branch ${branchId} = ${cloudVal}`);
+                }
+              } catch (err) {
+                console.error(`❌ [syncEngine] Counter Sync Error for branch ${branchId}:`, err.message);
+              }
+            }
+          }
+        }
+      }, (err) => {
+        console.error('❌ Firestore counters background listener error:', err.message);
+      });
+
+    activeListeners.push(countersListener);
+
+    // 2. Listen to orders in Firestore (only last 2 days)
+    const twoDaysAgo = new Date();
+    twoDaysAgo.setDate(twoDaysAgo.getDate() - 2);
+
+    const chunkSize = 10;
+    for (let i = 0; i < branchIds.length; i += chunkSize) {
+      const chunk = branchIds.slice(i, i + chunkSize);
+      
+      const ordersListener = db.collection('orders')
+        .where('branchId', 'in', chunk)
+        .where('createdAt', '>=', twoDaysAgo.toISOString())
+        .onSnapshot(async (snapshot) => {
+          const ordersToSync = [];
+          for (const change of snapshot.docChanges()) {
+            if (change.type === 'added' || change.type === 'modified') {
+              ordersToSync.push({ id: change.doc.id, ...change.doc.data() });
+            }
+          }
+
+          if (ordersToSync.length > 0) {
+            const operations = ordersToSync.map(order => ({
+              updateOne: {
+                filter: { id: order.id },
+                update: { $set: { ...order, isSynced: true } },
+                upsert: true
+              }
+            }));
+
+            try {
+              await Order.bulkWrite(operations);
+              console.log(`📥 [syncEngine] Synced ${ordersToSync.length} orders for branches: ${chunk.join(', ')}`);
+            } catch (err) {
+              console.error('❌ [syncEngine] Orders BulkWrite Error:', err.message);
+            }
+          }
+        }, (err) => {
+          console.error(`❌ Firestore orders background listener error for chunk ${chunk.join(',')}:`, err.message);
+        });
+
+      activeListeners.push(ordersListener);
+    }
+
+  } catch (error) {
+    console.error('❌ Cloud-to-Local sync setup failed:', error.message);
+  }
+};
+
 const startSyncEngine = () => {
   console.log('⚡ Sync Engine Monitor Started...');
+  
+  if (syncEnabled) {
+    startCloudToLocalSync().catch(err => {
+      console.error('❌ Cloud-to-Local background sync initial setup failed:', err.message);
+    });
+  }
+
   setInterval(async () => {
     await syncOrdersToCloud();
     await syncInventoryToCloud();
