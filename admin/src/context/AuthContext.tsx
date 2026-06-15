@@ -159,28 +159,38 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
                     });
 
                     if (nextLoadingState) {
+                        setLoading(false);
+                        // Run fallback verification in the background (non-blocking)
                         try {
-                            // 1. Try a one-time getDoc to bypass potential snapshot hang
-                            const { getDoc } = await import('firebase/firestore');
-                            const docSnap = await getDoc(docRef);
-                            if (docSnap.exists()) {
-                                const data = docSnap.data();
-                                setIsAdmin(true);
-                                setRole(data.role || 'staff');
-                                setName(data.displayName || data.name || currentUser.displayName || 'Admin');
-                            } else {
-                                // 2. Try claims fallback
-                                const token = await currentUser.getIdTokenResult(true);
-                                if (token.claims.admin) {
-                                    setIsAdmin(true);
-                                    setRole('superadmin');
-                                    setName(currentUser.displayName || 'Admin');
-                                }
-                            }
+                            import('firebase/firestore').then(async ({ getDoc }) => {
+                                getDoc(docRef).then(async (docSnap) => {
+                                    if (docSnap.exists()) {
+                                        const data = docSnap.data();
+                                        setIsAdmin(true);
+                                        setRole(data.role || 'staff');
+                                        setName(data.displayName || data.name || currentUser.displayName || 'Admin');
+                                    } else {
+                                        // 2. Try claims fallback
+                                        const token = await currentUser.getIdTokenResult(true);
+                                        if (token.claims.admin) {
+                                            setIsAdmin(true);
+                                            setRole('superadmin');
+                                            setName(currentUser.displayName || 'Admin');
+                                        }
+                                    }
+                                }).catch(async () => {
+                                    // Try claims fallback on getDoc error
+                                    const token = await currentUser.getIdTokenResult(true);
+                                    if (token.claims.admin) {
+                                        setIsAdmin(true);
+                                        setRole('superadmin');
+                                        setName(currentUser.displayName || 'Admin');
+                                    }
+                                });
+                            });
                         } catch (e) {
                             // Ignore error
                         }
-                        setLoading(false);
                     }
                 }, 6000);
 

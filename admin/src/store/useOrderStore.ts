@@ -142,7 +142,7 @@ export const useOrderStore = create<OrderState>((set, get) => ({
         // Save for potential automated re-sync (on counter reset)
         set({ _lastSyncParams: params });
 
-        const { isLocalFirst, isServerOnline } = useLocalServerStore.getState();
+        const { isLocalFirst, isServerOnline, isSqliteLocalEnabled } = useLocalServerStore.getState();
 
         const getOrderTime = (o: any) => {
             if (o.updatedAt) return getTsMillis(o.updatedAt);
@@ -209,13 +209,81 @@ export const useOrderStore = create<OrderState>((set, get) => ({
         // We poll Local Server only if isLocalFirst is active.
         const pollLocalSources = async () => {
             const state = get();
-            const { isLocalFirst, localServerIp, isServerOnline, isMongoLocalEnabled, isMongoOnline, mongoIp } = useLocalServerStore.getState();
+            const { isLocalFirst, localServerIp, isServerOnline, isMongoLocalEnabled, isMongoOnline, mongoIp, isSqliteLocalEnabled } = useLocalServerStore.getState();
             
             let serverOrders: any[] = [];
             let browserOrders: any[] = [];
 
+            // A0. Fetch from local SQLite Database
+            if (isSqliteLocalEnabled) {
+                try {
+                    const { sqliteService } = await import('../services/sqliteService');
+                    await sqliteService.initialize();
+                    
+                    // Track SQLite Counter for active session reset date
+                    const branchKey = activeBranchId && activeBranchId !== 'all' ? activeBranchId : 'default';
+                    const counterRows = await sqliteService.query('SELECT data FROM counters WHERE id = ?', [branchKey]);
+                    let sqliteResetTs: any = null;
+                    
+                    if (counterRows.length > 0) {
+                        const cData = JSON.parse(counterRows[0].data);
+                        const rawReset = cData.lastResetAt || cData.updatedAt || new Date().toISOString();
+                        const cDate = new Date(getTsMillis(rawReset));
+                        
+                        sqliteResetTs = {
+                            seconds: Math.floor(cDate.getTime() / 1000),
+                            nanoseconds: 0,
+                            toDate: () => cDate,
+                            toMillis: () => cDate.getTime()
+                        };
+                        
+                        const existingTs = state.currentResetTimestamp;
+                        if (!existingTs || cDate.getTime() > getTsMillis(existingTs)) {
+                            set({ currentResetTimestamp: sqliteResetTs, localResetTimestamp: sqliteResetTs });
+                        }
+                    }
+                    
+                    const rows = await sqliteService.query('SELECT data FROM orders');
+                    const rawOrders = rows.map((r: any) => {
+                        const o = JSON.parse(r.data);
+                        return {
+                            ...o,
+                            id: o.id || r.id,
+                            _source: 'sqlite_local'
+                        };
+                    });
+
+                    // Filter SQLite orders by time and branch locally
+                    const now = new Date().getTime();
+                    serverOrders = rawOrders.filter((o: any) => {
+                        // Time Filter
+                        if (state.pulseHours === -1) {
+                            return o.businessDate === (businessDate || new Date().toISOString().split('T')[0]);
+                        } else if (state.pulseHours === 0) {
+                            const globalTs = state.currentResetTimestamp;
+                            const localTs = state.localResetTimestamp;
+                            const globalResetTime = globalTs ? (globalTs.toMillis ? globalTs.toMillis() : new Date(globalTs).getTime()) : 0;
+                            const localResetTime = localTs ? (localTs.toMillis ? localTs.toMillis() : new Date(localTs).getTime()) : 0;
+                            const resetTime = Math.max(globalResetTime, localResetTime);
+                            
+                            const oTime = o.createdAt ? new Date(o.createdAt).getTime() : 0;
+                            if (resetTime > 0) {
+                                return oTime >= resetTime || o.isProvisional;
+                            }
+                            return oTime >= (now - 12 * 60 * 60 * 1000) || o.isProvisional;
+                        } else {
+                            const timeLimit = now - (state.pulseHours as number) * 60 * 60 * 1000;
+                            const oTime = o.createdAt ? new Date(o.createdAt).getTime() : 0;
+                            return oTime >= timeLimit || o.isProvisional;
+                        }
+                    });
+                } catch (err) {
+                    console.error("SQLite order polling failed:", err);
+                }
+            }
+
             // A. Fetch from Local Server (Hybrid Mode Only)
-            if (isLocalFirst && isServerOnline) {
+            if (isLocalFirst && isServerOnline && !isSqliteLocalEnabled) {
                 try {
                     const isCurrentSession = state.pulseHours === 0;
                     let sinceTs = '';
@@ -433,7 +501,7 @@ export const useOrderStore = create<OrderState>((set, get) => ({
         });
 
         const { deviceRole } = useLocalServerStore.getState();
-        const skipCloudListener = isLocalFirst && deviceRole === 'client' && isServerOnline;
+        const skipCloudListener = (isLocalFirst && deviceRole === 'client' && isServerOnline) || isSqliteLocalEnabled;
 
         if (skipCloudListener) {
             useNotificationStore.getState().addNotification({
@@ -636,7 +704,8 @@ useLocalServerStore.subscribe(
                         state.localServerIp !== lastLocalState.localServerIp ||
                         state.isServerOnline !== lastLocalState.isServerOnline ||
                         state.isMongoLocalEnabled !== lastLocalState.isMongoLocalEnabled ||
-                        state.isMongoOnline !== lastLocalState.isMongoOnline;
+                        state.isMongoOnline !== lastLocalState.isMongoOnline ||
+                        state.isSqliteLocalEnabled !== lastLocalState.isSqliteLocalEnabled;
         
         if (changed) {
             lastLocalState = { ...state };

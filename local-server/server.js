@@ -639,7 +639,11 @@ app.get('/api/orders/next-number', async (req, res) => {
     
     const counter = await Counter.findOneAndUpdate(
       { branchId: bid },
-      { $inc: { lastOrderNumber: 1 }, $set: { updatedAt: new Date() } },
+      { 
+        $inc: { lastOrderNumber: 1 }, 
+        $set: { updatedAt: new Date() },
+        $setOnInsert: { id: bid }
+      },
       { upsert: true, new: true, setDefaultsOnInsert: true }
     );
     
@@ -710,6 +714,50 @@ app.post('/api/orders/cloud-sync', async (req, res) => {
         }
         res.json({ success: true });
     } catch (error) {
+        res.status(500).json({ success: false, error: error.message });
+    }
+});
+
+// 1.1b Cloud Sync Batch (Push from Frontend to Local)
+app.post('/api/orders/cloud-sync-batch', async (req, res) => {
+    try {
+        const { orders } = req.body;
+        if (!orders || !Array.isArray(orders)) {
+            return res.status(400).json({ success: false, error: 'Orders must be an array' });
+        }
+
+        const operations = orders.map(order => ({
+            updateOne: {
+                filter: { id: order.id },
+                update: { $set: { ...order, isSynced: true } },
+                upsert: true
+            }
+        }));
+
+        if (operations.length > 0) {
+            await Order.bulkWrite(operations);
+        }
+
+        // Update branch counters for these orders
+        for (const order of orders) {
+            if (order.orderNumber && order.branchId) {
+                const num = parseInt(order.orderNumber.split('-').pop());
+                if (!isNaN(num)) {
+                    await Counter.findOneAndUpdate(
+                        { branchId: order.branchId },
+                        { 
+                            $max: { lastOrderNumber: num }, 
+                            $set: { id: order.branchId, updatedAt: new Date() } 
+                        },
+                        { upsert: true }
+                    );
+                }
+            }
+        }
+
+        res.json({ success: true, count: orders.length });
+    } catch (error) {
+        console.error('❌ Cloud sync batch error:', error.message);
         res.status(500).json({ success: false, error: error.message });
     }
 });
@@ -4246,8 +4294,12 @@ app.get('/api/config', (req, res) => {
     const envContent = fs.readFileSync(envPath, 'utf8');
     const config = {};
     envContent.split('\n').forEach(line => {
-      const [key, value] = line.split('=');
-      if (key && value) config[key.trim()] = value.trim();
+      const equalsIndex = line.indexOf('=');
+      if (equalsIndex !== -1) {
+        const key = line.substring(0, equalsIndex).trim();
+        const value = line.substring(equalsIndex + 1).trim();
+        if (key) config[key] = value;
+      }
     });
     res.json(config);
   } catch (error) {
@@ -4258,7 +4310,7 @@ app.get('/api/config', (req, res) => {
 app.post('/api/config', (req, res) => {
   try {
     const { MONGO_URI, PORT, BRANCH_ID } = req.body;
-    const envPath = path.join(path.dirname(process.execPath), '.env');
+    const envPath = path.join(rootDir, '.env');
     let content = `MONGO_URI=${MONGO_URI}\nPORT=${PORT}\nBRANCH_ID=${BRANCH_ID || ''}`;
     fs.writeFileSync(envPath, content);
     res.json({ message: 'Config updated. Please restart server.' });

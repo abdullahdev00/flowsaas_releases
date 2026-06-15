@@ -83,7 +83,9 @@ export default function LocalServerConfigModal({
         isPrintBridgeOnline,
         setPrintBridgeEnabled,
         setPrintBridgeIp,
-        setPrintBridgeOnline
+        setPrintBridgeOnline,
+        isSqliteLocalEnabled,
+        setSqliteLocalEnabled
     } = useLocalServerStore();
     const { features } = useConfig();
     const [showSyncViewer, setShowSyncViewer] = useState(false);
@@ -210,13 +212,16 @@ export default function LocalServerConfigModal({
     const handleFullSync = async () => {
         if (isPerformingFullSync) return;
 
-        const activeIp = isMongoLocalEnabled ? mongoIp : useLocalServerStore.getState().localServerIp;
-        if (!activeIp) {
-            addNotification({ title: 'Error', message: 'Set an IP first!', type: 'error' });
-            return;
+        if (!isSqliteLocalEnabled) {
+            const activeIp = isMongoLocalEnabled ? mongoIp : useLocalServerStore.getState().localServerIp;
+            if (!activeIp) {
+                addNotification({ title: 'Error', message: 'Set an IP first!', type: 'error' });
+                return;
+            }
         }
 
-        const LOCAL_API = `http://${activeIp}:3001/api`;
+        const activeIp = isSqliteLocalEnabled ? '' : (isMongoLocalEnabled ? mongoIp : useLocalServerStore.getState().localServerIp);
+        const LOCAL_API = isSqliteLocalEnabled ? '' : `http://${activeIp}:3001/api`;
         setIsPerformingFullSync(true);
 
         try {
@@ -237,6 +242,23 @@ export default function LocalServerConfigModal({
                 return newObj;
             };
 
+            const upsertToSqlite = async (table: string, items: any[]) => {
+                if (!items || items.length === 0) return;
+                const { sqliteService } = await import('../../services/sqliteService');
+                await sqliteService.initialize();
+                const now = new Date().toISOString();
+                await sqliteService.transaction(async (dbInstance) => {
+                    for (const item of items) {
+                        const id = item.id;
+                        const dataStr = JSON.stringify(item);
+                        await dbInstance.run(
+                            `INSERT INTO ${table} (id, data, updatedAt, syncStatus) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET data=excluded.data, updatedAt=excluded.updatedAt, syncStatus=excluded.syncStatus`,
+                            [id, dataStr, now, 'synced']
+                        );
+                    }
+                });
+            };
+
             let items: any[] = [], products: any[] = [], suppliers: any[] = [], expenses: any[] = [], admins: any[] = [];
 
             if (selectedSyncItems.inventory) {
@@ -245,8 +267,12 @@ export default function LocalServerConfigModal({
                 const snap = await getDocs(q);
                 items = snap.docs.map(doc => ({ id: doc.id, ...processData(doc.data()) }));
                 if (items.length > 0) {
-                    const res = await fetch(`${LOCAL_API}/sync/inventory`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ items }) });
-                    if (!res.ok) throw new Error(`Inventory sync failed: ${res.statusText}`);
+                    if (isSqliteLocalEnabled) {
+                        await upsertToSqlite('inventories', items);
+                    } else {
+                        const res = await fetch(`${LOCAL_API}/sync/inventory`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ items }) });
+                        if (!res.ok) throw new Error(`Inventory sync failed: ${res.statusText}`);
+                    }
                 }
             }
 
@@ -256,8 +282,12 @@ export default function LocalServerConfigModal({
                 const hSnap = await getDocs(hq);
                 const logs = hSnap.docs.map(doc => { const data = doc.data(); return { id: doc.id, ...data, timestamp: data.timestamp instanceof Timestamp ? data.timestamp.toDate().toISOString() : data.timestamp }; });
                 if (logs.length > 0) {
-                    const res = await fetch(`${LOCAL_API}/sync/history`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ logs }) });
-                    if (!res.ok) throw new Error(`History sync failed: ${res.statusText}`);
+                    if (isSqliteLocalEnabled) {
+                        await upsertToSqlite('inventoryhistories', logs);
+                    } else {
+                        const res = await fetch(`${LOCAL_API}/sync/history`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ logs }) });
+                        if (!res.ok) throw new Error(`History sync failed: ${res.statusText}`);
+                    }
                 }
             }
 
@@ -266,8 +296,12 @@ export default function LocalServerConfigModal({
                 const pSnap = await getDocs(query(collection(db, 'products')));
                 products = pSnap.docs.map(doc => ({ id: doc.id, ...processData(doc.data()) }));
                 if (products.length > 0) {
-                    const res = await fetch(`${LOCAL_API}/sync/products`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ products }) });
-                    if (!res.ok) throw new Error(`Product sync failed: ${res.statusText}`);
+                    if (isSqliteLocalEnabled) {
+                        await upsertToSqlite('products', products);
+                    } else {
+                        const res = await fetch(`${LOCAL_API}/sync/products`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ products }) });
+                        if (!res.ok) throw new Error(`Product sync failed: ${res.statusText}`);
+                    }
                 }
             }
 
@@ -276,8 +310,12 @@ export default function LocalServerConfigModal({
                 const cSnap = await getDocs(query(collection(db, 'categories'), orderBy('order', 'asc')));
                 const categories = cSnap.docs.map(doc => ({ id: doc.id, ...processData(doc.data()) }));
                 if (categories.length > 0) {
-                    const res = await fetch(`${LOCAL_API}/sync/categories`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ categories }) });
-                    if (!res.ok) throw new Error(`Category sync failed: ${res.statusText}`);
+                    if (isSqliteLocalEnabled) {
+                        await upsertToSqlite('categories', categories);
+                    } else {
+                        const res = await fetch(`${LOCAL_API}/sync/categories`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ categories }) });
+                        if (!res.ok) throw new Error(`Category sync failed: ${res.statusText}`);
+                    }
                 }
             }
 
@@ -286,8 +324,12 @@ export default function LocalServerConfigModal({
                 const dSnap = await getDocs(query(collection(db, 'deals'), orderBy('createdAt', 'desc')));
                 const deals = dSnap.docs.map(doc => ({ id: doc.id, ...processData(doc.data()) }));
                 if (deals.length > 0) {
-                    const res = await fetch(`${LOCAL_API}/sync/deals`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ deals }) });
-                    if (!res.ok) throw new Error(`Deals sync failed: ${res.statusText}`);
+                    if (isSqliteLocalEnabled) {
+                        await upsertToSqlite('deals', deals);
+                    } else {
+                        const res = await fetch(`${LOCAL_API}/sync/deals`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ deals }) });
+                        if (!res.ok) throw new Error(`Deals sync failed: ${res.statusText}`);
+                    }
                 }
             }
 
@@ -297,8 +339,12 @@ export default function LocalServerConfigModal({
                 const tSnap = await getDocs(tq);
                 const tables = tSnap.docs.map(doc => ({ id: doc.id, ...processData(doc.data()) }));
                 if (tables.length > 0) {
-                    const res = await fetch(`${LOCAL_API}/sync/tables`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ tables }) });
-                    if (!res.ok) throw new Error(`Tables sync failed: ${res.statusText}`);
+                    if (isSqliteLocalEnabled) {
+                        await upsertToSqlite('tables', tables);
+                    } else {
+                        const res = await fetch(`${LOCAL_API}/sync/tables`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ tables }) });
+                        if (!res.ok) throw new Error(`Tables sync failed: ${res.statusText}`);
+                    }
                 }
             }
 
@@ -309,11 +355,15 @@ export default function LocalServerConfigModal({
                     const oSnap = await getDocs(oq);
                     const orders = oSnap.docs.map(doc => ({ id: doc.id, ...processData(doc.data()) }));
                     if (orders.length > 0) {
-                        const chunkSize = 100;
-                        for (let i = 0; i < orders.length; i += chunkSize) {
-                            const chunk = orders.slice(i, i + chunkSize);
-                            await fetch(`${LOCAL_API}/sync/orders`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ orders: chunk }) });
-                            setSyncProgress({ current: stepIdx - 1, total: totalSteps, stage: `Orders (${Math.min(i + chunkSize, orders.length)}/${orders.length})` });
+                        if (isSqliteLocalEnabled) {
+                            await upsertToSqlite('orders', orders);
+                        } else {
+                            const chunkSize = 100;
+                            for (let i = 0; i < orders.length; i += chunkSize) {
+                                const chunk = orders.slice(i, i + chunkSize);
+                                await fetch(`${LOCAL_API}/sync/orders`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ orders: chunk }) });
+                                setSyncProgress({ current: stepIdx - 1, total: totalSteps, stage: `Orders (${Math.min(i + chunkSize, orders.length)}/${orders.length})` });
+                            }
                         }
                     }
                 } catch (orderErr) { console.warn("Orders sync skipped:", orderErr); }
@@ -328,7 +378,18 @@ export default function LocalServerConfigModal({
                     const counterSnap = await getDoc(counterRef);
                     if (counterSnap.exists()) {
                         const cloudVal = counterSnap.data().lastOrderNumber || 0;
-                        await fetch(`${LOCAL_API}/orders/counter/sync`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ branchId: activeBranchId || 'default', lastOrderNumber: cloudVal }) });
+                        if (isSqliteLocalEnabled) {
+                            const cData = counterSnap.data();
+                            await upsertToSqlite('counters', [{
+                                id: targetBranchId,
+                                lastOrderNumber: cloudVal,
+                                lastResetAt: cData.lastResetAt || null,
+                                localSessionStartDate: cData.localSessionStartDate || null,
+                                updatedAt: new Date().toISOString()
+                            }]);
+                        } else {
+                            await fetch(`${LOCAL_API}/orders/counter/sync`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ branchId: activeBranchId || 'default', lastOrderNumber: cloudVal }) });
+                        }
                     }
                 } catch (cErr) { console.warn("Counter sync skipped:", cErr); }
             }
@@ -339,8 +400,12 @@ export default function LocalServerConfigModal({
                 const supSnap = await getDocs(supQ);
                 suppliers = supSnap.docs.map(doc => ({ id: doc.id, ...processData(doc.data()) }));
                 if (suppliers.length > 0) {
-                    const res = await fetch(`${LOCAL_API}/sync/suppliers`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ suppliers }) });
-                    if (!res.ok) throw new Error(`Suppliers sync failed: ${res.statusText}`);
+                    if (isSqliteLocalEnabled) {
+                        await upsertToSqlite('suppliers', suppliers);
+                    } else {
+                        const res = await fetch(`${LOCAL_API}/sync/suppliers`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ suppliers }) });
+                        if (!res.ok) throw new Error(`Suppliers sync failed: ${res.statusText}`);
+                    }
                 }
             }
 
@@ -350,12 +415,16 @@ export default function LocalServerConfigModal({
                 const snap = await getDocs(query(usersRef));
                 const customers = snap.docs.map(doc => ({ id: doc.id, ...processData(doc.data()) }));
                 if (customers.length > 0) {
-                    const res = await fetch(`${LOCAL_API}/sync/customers`, {
-                        method: 'POST',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({ customers })
-                    });
-                    if (!res.ok) throw new Error(`Customers sync failed: ${res.statusText}`);
+                    if (isSqliteLocalEnabled) {
+                        await upsertToSqlite('customers', customers);
+                    } else {
+                        const res = await fetch(`${LOCAL_API}/sync/customers`, {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({ customers })
+                        });
+                        if (!res.ok) throw new Error(`Customers sync failed: ${res.statusText}`);
+                    }
                 }
             }
 
@@ -364,8 +433,12 @@ export default function LocalServerConfigModal({
                 const txSnap = await getDocs(query(collection(db, 'supplier_transactions'), orderBy('date', 'desc'), limit(500)));
                 const transactions = txSnap.docs.map(doc => ({ id: doc.id, ...processData(doc.data()) }));
                 if (transactions.length > 0) {
-                    const res = await fetch(`${LOCAL_API}/sync/supplier_transactions`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ transactions }) });
-                    if (!res.ok) throw new Error(`Supplier transactions sync failed: ${res.statusText}`);
+                    if (isSqliteLocalEnabled) {
+                        await upsertToSqlite('suppliertransactions', transactions);
+                    } else {
+                        const res = await fetch(`${LOCAL_API}/sync/supplier_transactions`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ transactions }) });
+                        if (!res.ok) throw new Error(`Supplier transactions sync failed: ${res.statusText}`);
+                    }
                 }
             }
 
@@ -381,8 +454,12 @@ export default function LocalServerConfigModal({
                     }
                     const settlements = lsSnap.docs.map(doc => ({ id: doc.id, ...processData(doc.data()) }));
                     if (settlements.length > 0) {
-                        const res = await fetch(`${LOCAL_API}/sync/ledger_settlements`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ settlements }) });
-                        if (!res.ok) throw new Error(`Ledger Settlements sync failed: ${res.statusText}`);
+                        if (isSqliteLocalEnabled) {
+                            await upsertToSqlite('ledgersettlements', settlements);
+                        } else {
+                            const res = await fetch(`${LOCAL_API}/sync/ledger_settlements`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ settlements }) });
+                            if (!res.ok) throw new Error(`Ledger Settlements sync failed: ${res.statusText}`);
+                        }
                     }
                 } catch (lsErr) {
                     console.error("Ledger settlements sync skipped/failed:", lsErr);
@@ -395,8 +472,12 @@ export default function LocalServerConfigModal({
                 const expSnap = await getDocs(expQ);
                 expenses = expSnap.docs.map(doc => ({ id: doc.id, ...processData(doc.data()) }));
                 if (expenses.length > 0) {
-                    const res = await fetch(`${LOCAL_API}/sync/expenses`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ expenses }) });
-                    if (!res.ok) throw new Error(`Expenses sync failed: ${res.statusText}`);
+                    if (isSqliteLocalEnabled) {
+                        await upsertToSqlite('expenses', expenses);
+                    } else {
+                        const res = await fetch(`${LOCAL_API}/sync/expenses`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ expenses }) });
+                        if (!res.ok) throw new Error(`Expenses sync failed: ${res.statusText}`);
+                    }
                 }
             }
 
@@ -405,8 +486,12 @@ export default function LocalServerConfigModal({
                 const adminSnap = await getDocs(collection(db, 'admins'));
                 admins = adminSnap.docs.map(doc => ({ id: doc.id, ...processData(doc.data()) }));
                 if (admins.length > 0) {
-                    const res = await fetch(`${LOCAL_API}/sync/admins`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ admins }) });
-                    if (!res.ok) throw new Error(`Staff sync failed: ${res.statusText}`);
+                    if (isSqliteLocalEnabled) {
+                        await upsertToSqlite('admins', admins);
+                    } else {
+                        const res = await fetch(`${LOCAL_API}/sync/admins`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ admins }) });
+                        if (!res.ok) throw new Error(`Staff sync failed: ${res.statusText}`);
+                    }
                 }
             }
 
@@ -416,8 +501,12 @@ export default function LocalServerConfigModal({
                 const attSnap = await getDocs(attQ);
                 const attendance = attSnap.docs.map(doc => ({ id: doc.id, ...processData(doc.data()) }));
                 if (attendance.length > 0) {
-                    const res = await fetch(`${LOCAL_API}/sync/staff_attendance`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ attendance }) });
-                    if (!res.ok) throw new Error(`Attendance sync failed: ${res.statusText}`);
+                    if (isSqliteLocalEnabled) {
+                        await upsertToSqlite('staffattendances', attendance);
+                    } else {
+                        const res = await fetch(`${LOCAL_API}/sync/staff_attendance`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ attendance }) });
+                        if (!res.ok) throw new Error(`Attendance sync failed: ${res.statusText}`);
+                    }
                 }
             }
 
@@ -426,7 +515,7 @@ export default function LocalServerConfigModal({
                 const accQ = activeBranchId === 'all' ? query(collection(db, 'finance_accounts')) : query(collection(db, 'finance_accounts'), where('branchId', '==', activeBranchId));
                 const accSnap = await getDocs(accQ);
                 const accounts = accSnap.docs.map(doc => ({ id: doc.id, ...processData(doc.data()) }));
-                if (accounts.length > 0) {
+                if (accounts.length > 0 && !isSqliteLocalEnabled) {
                     const res = await fetch(`${LOCAL_API}/sync/finance_accounts`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ accounts }) });
                     if (!res.ok) throw new Error(`Finance accounts sync failed: ${res.statusText}`);
                 }
@@ -438,8 +527,12 @@ export default function LocalServerConfigModal({
                 const ftxSnap = await getDocs(ftxQ);
                 const ftx = ftxSnap.docs.map(doc => ({ id: doc.id, ...processData(doc.data()) }));
                 if (ftx.length > 0) {
-                    const res = await fetch(`${LOCAL_API}/sync/finance_transactions`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ transactions: ftx }) });
-                    if (!res.ok) throw new Error(`Finance transactions sync failed: ${res.statusText}`);
+                    if (isSqliteLocalEnabled) {
+                        await upsertToSqlite('financetransactions', ftx);
+                    } else {
+                        const res = await fetch(`${LOCAL_API}/sync/finance_transactions`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ transactions: ftx }) });
+                        if (!res.ok) throw new Error(`Finance transactions sync failed: ${res.statusText}`);
+                    }
                 }
             }
 
@@ -448,7 +541,7 @@ export default function LocalServerConfigModal({
                 const shiftQ = activeBranchId === 'all' ? query(collection(db, 'shifts')) : query(collection(db, 'shifts'), where('branchId', '==', activeBranchId));
                 const shiftSnap = await getDocs(shiftQ);
                 const shifts = shiftSnap.docs.map(doc => ({ id: doc.id, ...processData(doc.data()) }));
-                if (shifts.length > 0) {
+                if (shifts.length > 0 && !isSqliteLocalEnabled) {
                     const res = await fetch(`${LOCAL_API}/sync/shifts`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ shifts }) });
                     if (!res.ok) throw new Error(`Shifts sync failed: ${res.statusText}`);
                 }
@@ -459,8 +552,12 @@ export default function LocalServerConfigModal({
                 const rsSnap = await getDocs(collection(db, 'receiptSettings'));
                 const receiptSettings = rsSnap.docs.map(doc => ({ id: doc.id, ...processData(doc.data()) }));
                 if (receiptSettings.length > 0) {
-                    const res = await fetch(`${LOCAL_API}/sync/receipt_settings`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ settings: receiptSettings }) });
-                    if (!res.ok) throw new Error(`Receipt settings sync failed: ${res.statusText}`);
+                    if (isSqliteLocalEnabled) {
+                        await upsertToSqlite('receiptsettings', receiptSettings);
+                    } else {
+                        const res = await fetch(`${LOCAL_API}/sync/receipt_settings`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ settings: receiptSettings }) });
+                        if (!res.ok) throw new Error(`Receipt settings sync failed: ${res.statusText}`);
+                    }
                 }
             }
 
@@ -470,8 +567,12 @@ export default function LocalServerConfigModal({
                 const branchSnap = await getDocs(collection(db, 'branches'));
                 const branches = branchSnap.docs.map(doc => ({ id: doc.id, ...processData(doc.data()) }));
                 if (branches.length > 0) {
-                    const res = await fetch(`${LOCAL_API}/sync/branches`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ branches }) });
-                    if (!res.ok) throw new Error(`Branches sync failed: ${res.statusText}`);
+                    if (isSqliteLocalEnabled) {
+                        await upsertToSqlite('branches', branches);
+                    } else {
+                        const res = await fetch(`${LOCAL_API}/sync/branches`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ branches }) });
+                        if (!res.ok) throw new Error(`Branches sync failed: ${res.statusText}`);
+                    }
                 }
             }
 
@@ -480,8 +581,12 @@ export default function LocalServerConfigModal({
                 const couponSnap = await getDocs(collection(db, 'coupons'));
                 const coupons = couponSnap.docs.map(doc => ({ id: doc.id, ...processData(doc.data()) }));
                 if (coupons.length > 0) {
-                    const res = await fetch(`${LOCAL_API}/sync/coupons`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ coupons }) });
-                    if (!res.ok) throw new Error(`Coupons sync failed: ${res.statusText}`);
+                    if (isSqliteLocalEnabled) {
+                        await upsertToSqlite('coupons', coupons);
+                    } else {
+                        const res = await fetch(`${LOCAL_API}/sync/coupons`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ coupons }) });
+                        if (!res.ok) throw new Error(`Coupons sync failed: ${res.statusText}`);
+                    }
                 }
             }
 
@@ -490,8 +595,12 @@ export default function LocalServerConfigModal({
                 const ksSnap = await getDocs(query(collection(db, 'kitchen_sections'), orderBy('order', 'asc')));
                 const sections = ksSnap.docs.map(doc => ({ id: doc.id, ...processData(doc.data()) }));
                 if (sections.length > 0) {
-                    const res = await fetch(`${LOCAL_API}/sync/kitchen_sections`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sections }) });
-                    if (!res.ok) throw new Error(`Kitchen sections sync failed: ${res.statusText}`);
+                    if (isSqliteLocalEnabled) {
+                        await upsertToSqlite('kitchensections', sections);
+                    } else {
+                        const res = await fetch(`${LOCAL_API}/sync/kitchen_sections`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sections }) });
+                        if (!res.ok) throw new Error(`Kitchen sections sync failed: ${res.statusText}`);
+                    }
                 }
             }
 
@@ -500,8 +609,12 @@ export default function LocalServerConfigModal({
                 const ccSnap = await getDocs(collection(db, 'clientConfigs'));
                 const configs = ccSnap.docs.map(doc => ({ id: doc.id, ...processData(doc.data()) }));
                 if (configs.length > 0) {
-                    const res = await fetch(`${LOCAL_API}/sync/client_configs`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ configs }) });
-                    if (!res.ok) throw new Error(`Client configs sync failed: ${res.statusText}`);
+                    if (isSqliteLocalEnabled) {
+                        await upsertToSqlite('clientconfigs', configs);
+                    } else {
+                        const res = await fetch(`${LOCAL_API}/sync/client_configs`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ configs }) });
+                        if (!res.ok) throw new Error(`Client configs sync failed: ${res.statusText}`);
+                    }
                 }
             }
 
@@ -510,8 +623,12 @@ export default function LocalServerConfigModal({
                 const rsSnap = await getDocs(collection(db, 'restaurantSettings'));
                 const settings = rsSnap.docs.map(doc => ({ id: doc.id, ...processData(doc.data()) }));
                 if (settings.length > 0) {
-                    const res = await fetch(`${LOCAL_API}/sync/restaurant_settings`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ settings }) });
-                    if (!res.ok) throw new Error(`Restaurant settings sync failed: ${res.statusText}`);
+                    if (isSqliteLocalEnabled) {
+                        await upsertToSqlite('restaurantsettings', settings);
+                    } else {
+                        const res = await fetch(`${LOCAL_API}/sync/restaurant_settings`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ settings }) });
+                        if (!res.ok) throw new Error(`Restaurant settings sync failed: ${res.statusText}`);
+                    }
                 }
             }
 
@@ -520,8 +637,12 @@ export default function LocalServerConfigModal({
                 const scSnap = await getDocs(collection(db, 'securityConfigs'));
                 const configs = scSnap.docs.map(doc => ({ id: doc.id, ...processData(doc.data()) }));
                 if (configs.length > 0) {
-                    const res = await fetch(`${LOCAL_API}/sync/security_configs`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ configs: configs }) });
-                    if (!res.ok) throw new Error(`Security configs sync failed: ${res.statusText}`);
+                    if (isSqliteLocalEnabled) {
+                        await upsertToSqlite('securityconfigs', configs);
+                    } else {
+                        const res = await fetch(`${LOCAL_API}/sync/security_configs`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ configs: configs }) });
+                        if (!res.ok) throw new Error(`Security configs sync failed: ${res.statusText}`);
+                    }
                 }
             }
 
@@ -533,12 +654,16 @@ export default function LocalServerConfigModal({
                 const snap = await getDocs(vaultQ);
                 const reports = snap.docs.map(doc => ({ id: doc.id, ...processData(doc.data()) }));
                 if (reports.length > 0) {
-                    const res = await fetch(`${LOCAL_API}/sync/analytics_vault`, {
-                        method: 'POST',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({ reports })
-                    });
-                    if (!res.ok) throw new Error(`Shift Reports sync failed: ${res.statusText}`);
+                    if (isSqliteLocalEnabled) {
+                        await upsertToSqlite('analyticsvaults', reports);
+                    } else {
+                        const res = await fetch(`${LOCAL_API}/sync/analytics_vault`, {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({ reports })
+                        });
+                        if (!res.ok) throw new Error(`Shift Reports sync failed: ${res.statusText}`);
+                    }
                 }
             }
 
@@ -616,6 +741,20 @@ export default function LocalServerConfigModal({
                                 </div>
                             </div>
                         )}
+                        {isSqliteLocalEnabled && (
+                            <>
+                                <div className="h-px bg-border-subtle/50" />
+                                <div className="flex items-center justify-between">
+                                    <span className="text-[10px] font-black text-text-muted uppercase tracking-widest">SQLite Database</span>
+                                    <div className="flex items-center gap-2">
+                                        <div className="size-2 rounded-full bg-green-500 animate-pulse" />
+                                        <span className="text-[10px] font-black uppercase text-green-500">
+                                            Embedded Active
+                                        </span>
+                                    </div>
+                                </div>
+                            </>
+                        )}
                         {isPrintBridgeEnabled && (
                             <>
                                 <div className="h-px bg-border-subtle/50" />
@@ -637,8 +776,14 @@ export default function LocalServerConfigModal({
                         <div className="flex items-center justify-between px-2">
                             <span className="text-[10px] font-black text-text-muted uppercase tracking-widest">Active Protocols</span>
                             <div className="flex items-center gap-2">
-                                {isMongoLocalEnabled && (
+                                {isSqliteLocalEnabled && (
                                     <div className="flex items-center gap-1">
+                                        <div className="size-1.5 rounded-full bg-green-500 animate-pulse" />
+                                        <span className="text-[8px] font-black uppercase text-text-muted font-bold">SQLite</span>
+                                    </div>
+                                )}
+                                {isMongoLocalEnabled && (
+                                    <div className={`flex items-center gap-1 ${isSqliteLocalEnabled ? 'border-l border-border-subtle pl-2' : ''}`}>
                                         <div className={`size-1.5 rounded-full ${storeMongoOnline ? 'bg-green-500 animate-pulse' : 'bg-red-500'}`} />
                                         <span className="text-[8px] font-black uppercase text-text-muted">Mongo</span>
                                     </div>
@@ -766,6 +911,27 @@ export default function LocalServerConfigModal({
                                         )}
                                     </>
                                 )}
+                            </div>
+
+                            {/* 1.5 Dedicated SQLite Embedded Mode */}
+                            <div className={`p-3 rounded-2xl border transition-all ${isSqliteLocalEnabled ? 'bg-primary/5 border-primary/20' : 'bg-surface border-border-subtle'}`}>
+                                <div className="flex items-center justify-between">
+                                    <div className="flex items-center gap-3">
+                                        <div className={`size-8 rounded-xl flex items-center justify-center ${isSqliteLocalEnabled ? 'bg-primary text-black' : 'bg-surface-light text-text-muted'}`}>
+                                            <Database size={16} />
+                                        </div>
+                                        <div>
+                                            <h4 className="text-xs font-black uppercase tracking-tight text-text-main">SQLite Protocol</h4>
+                                            <p className="text-[9px] font-medium text-text-muted">Local Embedded SQL Database (Offline First)</p>
+                                        </div>
+                                    </div>
+                                    <button
+                                        onClick={() => setSqliteLocalEnabled(!isSqliteLocalEnabled)}
+                                        className={`relative w-8 h-4 rounded-full transition-all ${isSqliteLocalEnabled ? 'bg-primary' : 'bg-surface-light border border-border-subtle'}`}
+                                    >
+                                        <div className={`absolute top-[2px] transition-all size-3 rounded-full ${isSqliteLocalEnabled ? 'left-[1.1rem] bg-black' : 'left-[2px] bg-text-muted'}`} />
+                                    </button>
+                                </div>
                             </div>
 
                             {/* 2. Electron Local Server Mode */}
@@ -1021,7 +1187,7 @@ export default function LocalServerConfigModal({
                     )}
 
                     {/* Protocol Operations - THE SYNC BRAIN */}
-                    {(isMongoLocalEnabled || isLocalServerEnabled) && (
+                    {(isMongoLocalEnabled || isLocalServerEnabled || isSqliteLocalEnabled) && (
                         <div className="pt-2 border-t border-border-subtle space-y-3">
                             <div className="px-2 flex items-center justify-between">
                                 <span className="text-[9px] font-black text-text-muted uppercase tracking-widest">Protocol Operations</span>

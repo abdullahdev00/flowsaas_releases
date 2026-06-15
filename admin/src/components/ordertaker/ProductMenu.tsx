@@ -3,6 +3,7 @@ import type { FC } from 'react';
 import { LayoutGrid, List, ChevronLeft, ChevronRight } from 'lucide-react';
 import type { Category, MenuItem } from './types';
 import PosItemCard from '../ui/ordertaker/PosItemCard';
+import { useGridNavigation } from '../../hooks/useGridNavigation';
 
 interface ProductMenuProps {
     categories: Category[];
@@ -31,7 +32,10 @@ const ProductMenu: FC<ProductMenuProps> = memo(({
 }) => {
     const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
     const scrollRef = useRef<HTMLDivElement>(null);
+    const gridRef = useRef<HTMLDivElement>(null);
     const [showLeftArrow, setShowLeftArrow] = useState(false);
+    
+    useGridNavigation({ containerRef: gridRef, itemSelector: '.pos-item-card' });
     const [showRightArrow, setShowRightArrow] = useState(false);
 
     const checkScroll = useCallback(() => {
@@ -168,7 +172,9 @@ const ProductMenu: FC<ProductMenuProps> = memo(({
 
             {/* Matrix / List */}
             <div className="flex-1 overflow-y-auto pr-0.5 custom-scrollbar min-w-0">
-                <div className={`
+                <div 
+                    ref={gridRef}
+                    className={`
                     ${viewMode === 'grid'
                         ? `grid ${
                             gridColumns === 1 ? 'grid-cols-1 sm:grid-cols-1 md:grid-cols-1 lg:grid-cols-1 xl:grid-cols-1' :

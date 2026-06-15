@@ -68,27 +68,35 @@ export function PlanProvider({ children }: { children: React.ReactNode }) {
 
         // Safety Timeout: If loading takes more than 6 seconds, force it to false
         safetyTimeout = setTimeout(async () => {
-            if (loading) {                
+            const nextLoadingState = await new Promise<boolean>((resolve) => {
+                setLoading(prev => {
+                    resolve(prev);
+                    return prev;
+                });
+            });
+            if (nextLoadingState) {
+                setLoading(false);
+                // Attempt one-shot read as fallback in background
                 try {
-                    const snap = await getDocs(planQuery);
-                    if (!snap.empty) {
-                        setPlan({ ...snap.docs[0].data() as PlanDetails, _docId: snap.docs[0].id });
-                        setLoading(false);
-                    } else {
-                        // Legacy fallback: try old settings/plan path
-                        const { getDocFromServer } = await import('firebase/firestore');
-                        const legacySnap = await getDocFromServer(doc(db, 'settings', 'plan'));
-                        if (legacySnap.exists()) {
-                            setPlan(legacySnap.data() as PlanDetails);
-                            setLoading(false);
+                    getDocs(planQuery).then(async (snap) => {
+                        if (!snap.empty) {
+                            setPlan({ ...snap.docs[0].data() as PlanDetails, _docId: snap.docs[0].id });
                         } else {
-                            setLoading(false);
-                            setIsExpired(true);
+                            // Legacy fallback: try old settings/plan path
+                            const { getDocFromServer } = await import('firebase/firestore');
+                            const legacySnap = await getDocFromServer(doc(db, 'settings', 'plan'));
+                            if (legacySnap.exists()) {
+                                setPlan(legacySnap.data() as PlanDetails);
+                            } else {
+                                setIsExpired(true);
+                            }
                         }
-                    }
+                    }).catch((e) => {
+                        console.error("Plan recovery failed:", e);
+                        setIsExpired(true);
+                    });
                 } catch (e) {
                     console.error("Plan recovery failed:", e);
-                    setLoading(false);
                     setIsExpired(true);
                 }
             }

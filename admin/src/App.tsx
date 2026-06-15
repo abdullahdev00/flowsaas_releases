@@ -50,6 +50,7 @@ import ReloadPrompt from './components/ui/ReloadPrompt';
 import OrderSyncFinalizer from './components/common/OrderSyncFinalizer';
 import { isTechdineApp } from './firebase';
 import ActivationLogin from './pages/ActivationLogin';
+import { useSqliteInit } from './hooks/sqlite/useSqliteInit';
 
 const ColorInjector = () => {
   const { branding } = useConfig();
@@ -166,6 +167,9 @@ const RouteGuard = ({ children, permission, feature }: { children: React.ReactNo
 function App() {
   const setDeferredPrompt = usePWAStore((state) => state.setDeferredPrompt);
   const clearPrompt = usePWAStore((state) => state.clearPrompt);
+
+  // Initialize SQLite database conditionally (watches store toggle)
+  useSqliteInit();
 
   useEffect(() => {
     const handler = (e: any) => {

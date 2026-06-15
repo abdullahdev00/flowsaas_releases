@@ -73,12 +73,13 @@ export default function OrderTaker() {
         unsync: unsyncMenu
     } = useMenuStore();
 
-    const { isLocalFirst: storeIsLocalFirst, localServerIp, isServerOnline, isLocalServerEnabled: storeIsLocalServerEnabled, isMongoLocalEnabled: storeIsMongoLocalEnabled, mongoIp, isMongoOnline } = useLocalServerStore();
+    const { isLocalFirst: storeIsLocalFirst, localServerIp, isServerOnline, isLocalServerEnabled: storeIsLocalServerEnabled, isMongoLocalEnabled: storeIsMongoLocalEnabled, mongoIp, isMongoOnline, isSqliteLocalEnabled: storeIsSqliteLocalEnabled } = useLocalServerStore();
     
     // Force disable local features if the global feature flag is off
     const isLocalFirst = features.localServer && storeIsLocalFirst;
     const isLocalServerEnabled = features.localServer && storeIsLocalServerEnabled;
     const isMongoLocalEnabled = features.localServer && storeIsMongoLocalEnabled;
+    const isSqliteLocalEnabled = features.localServer && storeIsSqliteLocalEnabled;
 
     const updateLocalStaffWallet = useCallback(async (staffEmail: string, increment: number, type: string, orderId: string, orderNumber: string, note: string) => {
         if (!isMongoLocalEnabled || !mongoIp || increment === 0) return;
@@ -686,64 +687,7 @@ export default function OrderTaker() {
         }).length;
     }, [activeOrders, user, stationConfig.readyNotifications, activeBranchId]);
 
-    // KEYBOARD SHORTCUTS IMPLEMENTATION
-    useKeyboardShortcuts({
-        '/': () => document.getElementById('customer-search-input')?.focus(),
-        'ctrl+enter': () => !isPlacing && cart.length > 0 && handlePlaceOrder(),
-        'escape': () => {
-            if (showActiveOrdersModal) setShowActiveOrdersModal(false);
-            else if (showStationSettings) setShowStationSettings(false);
-            else if (showPrintSettings) setShowPrintSettings(false);
-            else if (showShortcutsHelp) setShowShortcutsHelp(false);
-            else if (variantSelectionItem) setVariantSelectionItem(null);
-            else if (cart.length > 0) {
-                setCart([]);
-            }
-        },
-        'alt+1': () => {
-            if (!deliveryMethodAccess || deliveryMethodAccess.length === 0 || deliveryMethodAccess.includes('dine_in')) {
-                setOrderType('dine_in');
-            }
-        },
-        'alt+2': () => {
-            if (!deliveryMethodAccess || deliveryMethodAccess.length === 0 || deliveryMethodAccess.includes('pickup')) {
-                setOrderType('pickup');
-            }
-        },
-        'alt+3': () => {
-            if (!deliveryMethodAccess || deliveryMethodAccess.length === 0 || deliveryMethodAccess.includes('delivery')) {
-                setOrderType('delivery');
-            }
-        },
-        'alt+f': () => setIsFullScreen(!isFullScreen),
-        'alt+h': () => setIsDetailsHidden(!isDetailsHidden),
-        'alt+s': () => setShowStationSettings(true),
-        'alt+a': () => setShowActiveOrdersModal(true),
-        'alt+n': () => document.getElementById('customer-fullname')?.focus(),
-        'alt+m': () => document.getElementById('customer-phone')?.focus(),
-        'alt+d': () => document.getElementById('delivery-address')?.focus(),
-        'alt+e': () => {
-            if (activeOrders.length > 0) {
-                handleEditOrder(activeOrders[0]);
-            }
-        },
-        '?': () => setShowShortcutsHelp(true),
-        'ctrl+p': () => {
-            if (lastPlacedOrder) {
-                handleManualPrint(lastPlacedOrder, 'customer');
-            } else if (activeOrders.length > 0) {
-                // Focus on the most recent order but check if it's fresh
-                handleManualPrint(activeOrders[0], 'customer');
-            }
-        },
-        'ctrl+k': () => {
-            if (lastPlacedOrder) {
-                handleManualPrint(lastPlacedOrder, 'kot');
-            } else if (activeOrders.length > 0) {
-                handleManualPrint(activeOrders[0], 'kot');
-            }
-        }
-    });
+
 
     useEffect(() => {
         document.body.style.overflow = isFullScreen ? 'hidden' : 'unset';
@@ -1297,8 +1241,27 @@ export default function OrderTaker() {
         try {
             let res: Customer[] = [];
 
-            // 2a. MONGODB LOCAL SEARCH
-            if (isMongoLocalEnabled && mongoIp) {
+            // 2a. SQLITE LOCAL SEARCH
+            if (isSqliteLocalEnabled) {
+                try {
+                    const { sqliteService } = await import('../services/sqliteService');
+                    await sqliteService.initialize();
+                    const wild = `%${q}%`;
+                    const rows = await sqliteService.query(
+                        "SELECT id, data FROM customers WHERE id LIKE ? OR data LIKE ? LIMIT 20",
+                        [wild, wild]
+                    );
+                    res = rows.map((row: any) => {
+                        const parsed = JSON.parse(row.data);
+                        return {
+                            ...parsed,
+                            id: parsed.id || row.id
+                        };
+                    });
+                } catch (sqliteErr) {
+                    console.error('SQLite customer search failed:', sqliteErr);
+                }
+            } else if (isMongoLocalEnabled && mongoIp) {
                 try {
                     const targetIp = (mongoIp === 'localhost' || mongoIp === '127.0.0.1') ? '127.0.0.1' : mongoIp;
                     const response = await fetch(`http://${targetIp}:3001/api/customers?search=${encodeURIComponent(q)}&limit=10`);
@@ -1314,8 +1277,8 @@ export default function OrderTaker() {
                 }
             }
 
-            // 2b. FIREBASE SEARCH (Primary if not Mongo)
-            if (!isMongoLocalEnabled && res.length === 0) {
+            // 2c. FIREBASE SEARCH (Primary if not Mongo or SQLite)
+            if (!isMongoLocalEnabled && !isSqliteLocalEnabled && res.length === 0) {
                 const isNum = /^\+?[\d\s-]+$/.test(q);
                 if (isNum) {
                     let c = q.replace(/[\s-+]/g, ''); if (c.startsWith('92')) c = c.slice(2); if (c.startsWith('0')) c = c.slice(1);
@@ -1601,6 +1564,174 @@ export default function OrderTaker() {
         });
     }, [cart, editingOrderId, originalOrder, role, allowedQuantityReductionStatuses, getCartItemKey, addNotification]);
 
+    const adjustLastCartItemQuantity = useCallback((delta: number) => {
+        if (cart.length === 0) return;
+        const lastItem = cart[cart.length - 1];
+        const key = getCartItemKey(lastItem);
+        updateQuantity(key, delta);
+    }, [cart, getCartItemKey, updateQuantity]);
+
+    const deleteLastCartItem = useCallback(() => {
+        if (cart.length === 0) return;
+        const lastItem = cart[cart.length - 1];
+        const key = getCartItemKey(lastItem);
+        setCart(prev => prev.filter(i => getCartItemKey(i) !== key));
+    }, [cart, getCartItemKey]);
+
+    const cyclePaymentMethod = useCallback(() => {
+        const canOnline = permissions?.includes('online_payment') || role === 'superadmin';
+        setPaymentMethod(prev => {
+            if (prev === 'cash') {
+                return canOnline ? 'card' : 'ledger';
+            } else if (prev === 'card') {
+                return 'ledger';
+            } else {
+                return 'cash';
+            }
+        });
+    }, [permissions, role]);
+
+    const togglePaidStatus = useCallback(() => {
+        setIsPaid(prev => !prev);
+    }, []);
+
+    useEffect(() => {
+        const handleCartKeys = (e: KeyboardEvent) => {
+            const active = document.activeElement;
+            if (!active || !active.classList.contains('pos-cart-item')) return;
+
+            const cartItems = Array.from(document.querySelectorAll('.pos-cart-item')) as HTMLElement[];
+            const idx = cartItems.indexOf(active as HTMLElement);
+            if (idx === -1) return;
+
+            const itemKey = active.getAttribute('data-itemkey');
+            if (!itemKey) return;
+
+            switch (e.key) {
+                case 'ArrowDown':
+                    e.preventDefault();
+                    if (idx < cartItems.length - 1) {
+                        cartItems[idx + 1].focus();
+                    } else {
+                        const paidBtn = document.getElementById('cart-btn-paid');
+                        if (paidBtn) {
+                            paidBtn.focus();
+                        }
+                    }
+                    break;
+                case 'ArrowUp':
+                    e.preventDefault();
+                    if (idx > 0) {
+                        cartItems[idx - 1].focus();
+                    }
+                    break;
+                case '+':
+                    e.preventDefault();
+                    updateQuantity(itemKey, 1);
+                    break;
+                case '-':
+                    e.preventDefault();
+                    updateQuantity(itemKey, -1);
+                    break;
+                case 'Delete':
+                case 'Backspace':
+                    e.preventDefault();
+                    setCart(prev => prev.filter(i => getCartItemKey(i) !== itemKey));
+                    break;
+            }
+        };
+
+        window.addEventListener('keydown', handleCartKeys);
+        return () => window.removeEventListener('keydown', handleCartKeys);
+    }, [updateQuantity, getCartItemKey]);
+
+    // KEYBOARD SHORTCUTS IMPLEMENTATION
+    useKeyboardShortcuts({
+        '/': () => document.getElementById('customer-search-input')?.focus(),
+        'ctrl+enter': () => !isPlacing && cart.length > 0 && handlePlaceOrder(),
+        'escape': () => {
+            if (showActiveOrdersModal) setShowActiveOrdersModal(false);
+            else if (showStationSettings) setShowStationSettings(false);
+            else if (showPrintSettings) setShowPrintSettings(false);
+            else if (showShortcutsHelp) setShowShortcutsHelp(false);
+            else if (variantSelectionItem) setVariantSelectionItem(null);
+            else if (cart.length > 0) {
+                setCart([]);
+            }
+        },
+        'alt+1': () => {
+            if (!deliveryMethodAccess || deliveryMethodAccess.length === 0 || deliveryMethodAccess.includes('dine_in')) {
+                setOrderType('dine_in');
+            }
+        },
+        'alt+2': () => {
+            if (!deliveryMethodAccess || deliveryMethodAccess.length === 0 || deliveryMethodAccess.includes('pickup')) {
+                setOrderType('pickup');
+            }
+        },
+        'alt+3': () => {
+            if (!deliveryMethodAccess || deliveryMethodAccess.length === 0 || deliveryMethodAccess.includes('delivery')) {
+                setOrderType('delivery');
+            }
+        },
+        'alt+f': () => setIsFullScreen(!isFullScreen),
+        'alt+h': () => setIsDetailsHidden(!isDetailsHidden),
+        'alt+s': () => setShowStationSettings(true),
+        'alt+a': () => setShowActiveOrdersModal(true),
+        'alt+n': () => document.getElementById('customer-fullname')?.focus(),
+        'alt+m': () => document.getElementById('customer-phone')?.focus(),
+        'alt+d': () => document.getElementById('delivery-address')?.focus(),
+        'alt+e': () => {
+            if (activeOrders.length > 0) {
+                handleEditOrder(activeOrders[0]);
+            }
+        },
+        '?': () => setShowShortcutsHelp(true),
+        'ctrl+p': () => {
+            if (lastPlacedOrder) {
+                handleManualPrint(lastPlacedOrder, 'customer');
+            } else if (activeOrders.length > 0) {
+                handleManualPrint(activeOrders[0], 'customer');
+            }
+        },
+        'ctrl+k': () => {
+            if (lastPlacedOrder) {
+                handleManualPrint(lastPlacedOrder, 'kot');
+            } else if (activeOrders.length > 0) {
+                handleManualPrint(activeOrders[0], 'kot');
+            }
+        },
+        '+': () => adjustLastCartItemQuantity(1),
+        '-': () => adjustLastCartItemQuantity(-1),
+        'delete': deleteLastCartItem,
+        'alt+backspace': deleteLastCartItem,
+        'alt+p': cyclePaymentMethod,
+        'alt+y': togglePaidStatus,
+        'alt+c': () => {
+            const firstCartItem = document.querySelector('.pos-cart-item') as HTMLElement;
+            if (firstCartItem) {
+                firstCartItem.focus();
+            }
+        },
+        'alt+o': () => {
+            const paidBtn = document.getElementById('cart-btn-paid');
+            if (paidBtn) {
+                paidBtn.focus();
+            }
+        },
+        'alt+i': () => {
+            const splitBtn = document.getElementById('cart-btn-split');
+            if (splitBtn) {
+                splitBtn.click();
+            }
+        },
+        'alt+j': () => {
+            const adjustBtn = document.getElementById('cart-btn-adjust');
+            if (adjustBtn) {
+                adjustBtn.click();
+            }
+        }
+    });
 
     const subtotal = useMemo(() => {
         const cartTotal = cart.reduce((acc, i) => {
@@ -1642,7 +1773,59 @@ export default function OrderTaker() {
             let cleanWhatsapp = (formData.whatsappNumber || formData.phoneNumber).replace(/[\s-+]/g, '');
             if (cleanWhatsapp.startsWith('92')) cleanWhatsapp = '0' + cleanWhatsapp.slice(2);
 
-            if (isMongoLocalEnabled) {
+            if (isSqliteLocalEnabled) {
+                const { sqliteService } = await import('../services/sqliteService');
+                await sqliteService.initialize();
+
+                // Check for uniqueness in SQLite
+                const checkRows = await sqliteService.query(
+                    "SELECT id, data FROM customers WHERE data LIKE ? OR data LIKE ?",
+                    [`%${cleanPhone}%`, `%${cleanWhatsapp}%`]
+                );
+                
+                let conflict: any = null;
+                for (const row of checkRows) {
+                    const c = JSON.parse(row.data);
+                    if (
+                        c.phoneNumber === cleanPhone || c.whatsappNumber === cleanPhone ||
+                        c.phoneNumber === cleanWhatsapp || c.whatsappNumber === cleanWhatsapp
+                    ) {
+                        conflict = { id: row.id, ...c };
+                        break;
+                    }
+                }
+
+                if (conflict) {
+                    setAlertModal({ isOpen: true, title: 'Already Exists', message: `Number belongs to ${conflict.displayName || 'another user'}.`, type: 'warning' });
+                    setSelectedCustomer(conflict as Customer);
+                    setCustomerActionStatus('error');
+                    setTimeout(() => setCustomerActionStatus('idle'), 2000);
+                    return;
+                }
+
+                const generatedId = `cust_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
+                const customerData = {
+                    id: generatedId,
+                    displayName: formData.fullName,
+                    phoneNumber: cleanPhone,
+                    whatsappNumber: formData.whatsappNumber || cleanPhone,
+                    addresses: formData.address ? [{ address: formData.address, isDefault: true }] : [],
+                    searchKeywords: generateSearchKeywords(formData.fullName, cleanPhone, formData.whatsappNumber),
+                    createdAt: new Date().toISOString(),
+                    role: 'customer',
+                    source: 'order-taker-pos'
+                };
+
+                await sqliteService.run(
+                    'INSERT INTO customers (id, data, updatedAt, syncStatus) VALUES (?, ?, ?, ?)',
+                    [generatedId, JSON.stringify(customerData), new Date().toISOString(), 'pending']
+                );
+
+                setSelectedCustomer(customerData as Customer);
+                setCustomerActionStatus('success');
+                setTimeout(() => setCustomerActionStatus('idle'), 3000);
+                setSearchCache({});
+            } else if (isMongoLocalEnabled) {
                 // ⚡ LOCAL-FIRST: MongoDB flow
                 const targetIp = (mongoIp === 'localhost' || mongoIp === '127.0.0.1') ? '127.0.0.1' : mongoIp;
                 const baseUrl = `http://${targetIp}:3001`;
@@ -1768,7 +1951,73 @@ export default function OrderTaker() {
             let cleanWhatsapp = (formData.whatsappNumber || formData.phoneNumber).replace(/[\s-+]/g, '');
             if (cleanWhatsapp.startsWith('92')) cleanWhatsapp = '0' + cleanWhatsapp.slice(2);
 
-            if (isMongoLocalEnabled) {
+            if (isSqliteLocalEnabled) {
+                const { sqliteService } = await import('../services/sqliteService');
+                await sqliteService.initialize();
+
+                // Check for uniqueness if changed
+                if (cleanPhone !== selectedCustomer.phoneNumber || cleanWhatsapp !== selectedCustomer.whatsappNumber) {
+                    const validations = [];
+                    if (cleanPhone !== selectedCustomer.phoneNumber) validations.push({ val: cleanPhone, label: 'Phone' });
+                    if (cleanWhatsapp !== selectedCustomer.whatsappNumber) validations.push({ val: cleanWhatsapp, label: 'WhatsApp' });
+
+                    for (const validation of validations) {
+                        const checkRows = await sqliteService.query(
+                            "SELECT id, data FROM customers WHERE data LIKE ?",
+                            [`%${validation.val}%`]
+                        );
+                        
+                        const conflict = checkRows.find((row: any) => {
+                            const c = JSON.parse(row.data);
+                            return (row.id !== selectedCustomer.id && c.id !== selectedCustomer.id) &&
+                                   (c.phoneNumber === validation.val || c.whatsappNumber === validation.val);
+                        });
+
+                        if (conflict) {
+                            const cData = JSON.parse(conflict.data);
+                            const name = cData.displayName || 'another user';
+                            setAlertModal({
+                                isOpen: true,
+                                title: 'Conflict',
+                                message: `${validation.label} Number (${validation.val}) is already used by "${name}".`,
+                                type: 'error'
+                            });
+                            setCustomerActionStatus('error');
+                            setTimeout(() => setCustomerActionStatus('idle'), 2000);
+                            return;
+                        }
+                    }
+                }
+
+                const currentAddresses = selectedCustomer.addresses || [];
+                let finalAddresses = [...currentAddresses];
+                if (formData.address) {
+                    const addressIndex = currentAddresses.findIndex((a: any) => a.address === formData.address);
+                    if (addressIndex === -1) {
+                        finalAddresses = [{ address: formData.address, isDefault: true }, ...currentAddresses.slice(0, 4)];
+                    }
+                }
+
+                const updateData: any = {
+                    ...selectedCustomer,
+                    displayName: formData.fullName,
+                    phoneNumber: cleanPhone,
+                    whatsappNumber: cleanWhatsapp,
+                    addresses: finalAddresses,
+                    searchKeywords: generateSearchKeywords(formData.fullName, cleanPhone, cleanWhatsapp),
+                    updatedAt: new Date().toISOString(),
+                };
+
+                await sqliteService.run(
+                    'INSERT INTO customers (id, data, updatedAt, syncStatus) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET data=excluded.data, updatedAt=excluded.updatedAt, syncStatus=excluded.syncStatus',
+                    [selectedCustomer.id, JSON.stringify(updateData), new Date().toISOString(), 'pending']
+                );
+
+                setSelectedCustomer(prev => prev ? ({ ...prev, ...updateData }) : null);
+                setCustomerActionStatus('success');
+                setTimeout(() => setCustomerActionStatus('idle'), 3000);
+                setSearchCache({});
+            } else if (isMongoLocalEnabled) {
                 // ⚡ LOCAL-FIRST: MongoDB flow
                 const targetIp = (mongoIp === 'localhost' || mongoIp === '127.0.0.1') ? '127.0.0.1' : mongoIp;
                 const baseUrl = `http://${targetIp}:3001`;
@@ -2027,6 +2276,57 @@ export default function OrderTaker() {
                     return null;
                 };
 
+                // Try SQLite Counter offline first
+                const trySqliteCounter = async (): Promise<string | null> => {
+                    try {
+                        const { sqliteService } = await import('../services/sqliteService');
+                        await sqliteService.initialize();
+                        const branchKey = branchIdForLocal;
+                        
+                        const rows = await sqliteService.query('SELECT data FROM counters WHERE id = ?', [branchKey]);
+                        let nextNum = 1;
+                        let lastResetAt = new Date().toISOString();
+                        let existingData: any = {};
+                        
+                        if (rows.length > 0) {
+                            existingData = JSON.parse(rows[0].data);
+                            const lastNum = typeof existingData.lastOrderNumber === 'number'
+                                ? existingData.lastOrderNumber
+                                : (typeof existingData.counter === 'number' ? existingData.counter : 0);
+                            nextNum = lastNum + 1;
+                            lastResetAt = existingData.lastResetAt || existingData.updatedAt || new Date().toISOString();
+                        } else {
+                            const localKey = `pos_local_counter_${branchKey}`;
+                            const localVal = parseInt(localStorage.getItem(localKey) || '0');
+                            if (localVal > 0) {
+                                nextNum = localVal + 1;
+                            }
+                        }
+                        
+                        // Dual safety update to localStorage
+                        const localKey = `pos_local_counter_${branchKey}`;
+                        localStorage.setItem(localKey, nextNum.toString());
+                        
+                        const updatedData = {
+                            ...existingData,
+                            id: branchKey,
+                            lastOrderNumber: nextNum,
+                            lastResetAt,
+                            updatedAt: new Date().toISOString()
+                        };
+                        
+                        await sqliteService.run(
+                            'INSERT INTO counters (id, data, updatedAt, syncStatus) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET data=excluded.data, updatedAt=excluded.updatedAt, syncStatus=excluded.syncStatus',
+                            [branchKey, JSON.stringify(updatedData), new Date().toISOString(), 'synced']
+                        );
+                        
+                        return nextNum.toString();
+                    } catch (err) {
+                        console.error('Failed to get/increment SQLite counter:', err);
+                        return null;
+                    }
+                };
+
                 // Fallback to localStorage if everything else fails
                 const tryLocalStorage = () => {
                     const localKey = `pos_local_counter_${branchIdForLocal}`;
@@ -2035,8 +2335,13 @@ export default function OrderTaker() {
                     return `${sId}-${nextVal}`;
                 };
 
-                // Scenario 1: Local First or Mongo Local Mode -> Local Server is primary
-                if (isLocalFirst || isMongoLocalEnabled) {
+                // Scenario 1: Local First, Mongo Local, or SQLite Local Mode -> Local Server/SQLite is primary
+                if (isLocalFirst || isMongoLocalEnabled || isSqliteLocalEnabled) {
+                    if (isSqliteLocalEnabled) {
+                        const sqliteNum = await trySqliteCounter();
+                        if (sqliteNum) return sqliteNum;
+                        return tryLocalStorage();
+                    }
                     const localNum = await tryLocalServer();
                     if (localNum) return localNum;
                     
@@ -2075,8 +2380,13 @@ export default function OrderTaker() {
                         }),
                         new Promise<string>((_, reject) => setTimeout(() => reject(new Error('TIMEOUT')), 15000))
                     ]);
-                } catch (_err) {
-                    addNotification({ title: 'Cloud Sync Issue', message: 'Cloud counter failed. Falling back to local server for order numbering.', type: 'warning' });
+                } catch (_err: any) {
+                    console.error('Cloud counter transaction failed:', _err);
+                    addNotification({ 
+                        title: 'Cloud Sync Issue', 
+                        message: `Cloud counter failed: ${_err?.message || String(_err)}. Falling back to local server for order numbering.`, 
+                        type: 'warning' 
+                    });
                     const localNum = await tryLocalServer();
                     if (localNum) return localNum;
                     
@@ -2296,7 +2606,7 @@ export default function OrderTaker() {
             }
 
             // --- LOCAL FIRST / MONGO HYBRID LOGIC INTERCEPTION ---
-            if (isLocalFirst || isMongoLocalEnabled) {
+            if (isLocalFirst || isMongoLocalEnabled || isSqliteLocalEnabled) {
                 // Prepare common local data structure
                 const localOrderData = {
                     ...baseOrderData,
@@ -2304,7 +2614,7 @@ export default function OrderTaker() {
                     orderNumber: confirmedNumber,
                     status: editingOrderId && originalOrder ? (tempStatus || originalOrder.status) : (globalSettings?.defaultOrderStatus || (globalSettings?.orderVerification?.staff ? 'verifying' : 'pending')),
                     source: 'order-taker-pos',
-                    _source: 'mongo_local',
+                    _source: isSqliteLocalEnabled ? 'sqlite_local' : 'mongo_local',
                     processedBy: staff,
                     isProvisional: String(confirmedNumber).includes('-'),
                     sessionStartDate: baseOrderData.sessionStartDate 
@@ -2333,7 +2643,75 @@ export default function OrderTaker() {
                         }]
                 };
 
+                const trySqliteSave = async () => {
+                    if (isSqliteLocalEnabled) {
+                        try {
+                            const { sqliteService } = await import('../services/sqliteService');
+                            await sqliteService.initialize();
+                            const now = new Date().toISOString();
+                            const dataStr = JSON.stringify(localOrderData);
+                            await sqliteService.run(
+                                'INSERT INTO orders (id, data, updatedAt, syncStatus) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET data=excluded.data, updatedAt=excluded.updatedAt, syncStatus=excluded.syncStatus',
+                                [localOrderData.id, dataStr, now, 'pending']
+                            );
+                            return 'sqlite';
+                        } catch (err) {
+                            console.error('[SQLite Mode] Save Failed:', err);
+                        }
+                    }
+                    return null;
+                };
 
+                const deductInventorySqlite = async () => {
+                    try {
+                        const { sqliteService } = await import('../services/sqliteService');
+                        await sqliteService.initialize();
+
+                        for (const item of localOrderData.items) {
+                            const invRows = await sqliteService.query('SELECT data FROM inventories WHERE id = ?', [item.id]);
+                            if (invRows.length > 0) {
+                                const invData = JSON.parse(invRows[0].data);
+                                const currentQty = invData.quantity || 0;
+                                const deductQty = item.quantity || 0;
+                                const newQty = Math.max(0, currentQty - deductQty);
+                                
+                                const updatedInv = {
+                                    ...invData,
+                                    quantity: newQty,
+                                    updatedAt: new Date().toISOString()
+                                };
+                                
+                                await sqliteService.run(
+                                    'UPDATE inventories SET data = ?, updatedAt = ?, syncStatus = ? WHERE id = ?',
+                                    [JSON.stringify(updatedInv), new Date().toISOString(), 'pending', item.id]
+                                );
+
+                                const historyId = `inv_hist_${Date.now()}_${Math.random().toString(36).substr(2, 5)}`;
+                                const historyData = {
+                                    id: historyId,
+                                    itemId: item.id,
+                                    itemName: item.title,
+                                    quantityChanged: -deductQty,
+                                    previousQuantity: currentQty,
+                                    newQuantity: newQty,
+                                    type: 'sale',
+                                    referenceId: localOrderData.id,
+                                    referenceType: 'order',
+                                    timestamp: new Date().toISOString(),
+                                    branchId: activeBranchId,
+                                    user: staff.name
+                                };
+
+                                await sqliteService.run(
+                                    'INSERT INTO inventoryhistories (id, data, updatedAt, syncStatus) VALUES (?, ?, ?, ?)',
+                                    [historyId, JSON.stringify(historyData), new Date().toISOString(), 'pending']
+                                );
+                            }
+                        }
+                    } catch (err) {
+                        console.error('Failed to deduct SQLite inventory:', err);
+                    }
+                };
 
                 const tryServerSave = async () => {
                     // --- Try MongoDB mode first (independent protocol) ---
@@ -2395,7 +2773,8 @@ export default function OrderTaker() {
                 };
 
                 // --- OPTIMISTIC LOCAL SAVING ---
-                const serverSaveResult = await tryServerSave();
+                const sqliteSaveResult = await trySqliteSave();
+                const serverSaveResult = sqliteSaveResult || await tryServerSave();
                 let saved: boolean = !!serverSaveResult;
                 let usedFallback = false;
                 // Track which IP was used for inventory processing
@@ -2408,8 +2787,10 @@ export default function OrderTaker() {
                 }
                 
                 if (saved) {
-                    // --- NEW: Process Inventory locally (Background/Non-blocking) ---
-                    if (savedViaIp && !usedFallback) {
+                    if (serverSaveResult === 'sqlite') {
+                        // Deduct inventory in SQLite locally
+                        deductInventorySqlite();
+                    } else if (savedViaIp && !usedFallback) {
                         const runInventoryProcess = async () => {
                             try {
                                 const invPort = serverSaveResult === 'mongo' ? 3001 : 3001;

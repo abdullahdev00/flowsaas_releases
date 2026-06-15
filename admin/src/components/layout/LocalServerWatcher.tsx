@@ -56,6 +56,7 @@ export default function LocalServerWatcher() {
     
     // Status: 'checking' | 'offline' | 'syncing' | 'synced' | 'error'
     const [status, setStatus] = useState<'checking' | 'offline' | 'syncing' | 'synced' | 'error'>('checking');
+    const [configuredBranches, setConfiguredBranches] = useState<string[]>([]);
  
     const isDev = import.meta.env.MODE === 'development';
     const lastSyncHash = useRef(''); 
@@ -103,20 +104,53 @@ export default function LocalServerWatcher() {
         return () => {};
     }, []);
     
+    // 1.2 📋 Fetch Configured Branches from Local Server
+    useEffect(() => {
+        if (!isServerOnline || !activeLocalIp) return;
+        const fetchConfig = async () => {
+            try {
+                const res = await fetch(`${LOCAL_API}/config`);
+                if (res.ok) {
+                    const data = await res.json();
+                    const branchIdStr = data.BRANCH_ID || '';
+                    if (branchIdStr && branchIdStr.toLowerCase() !== 'all') {
+                        const ids = branchIdStr.split(',').map((id: string) => id.trim()).filter((id: string) => id);
+                        setConfiguredBranches(ids);
+                    } else {
+                        setConfiguredBranches(['all']);
+                    }
+                }
+            } catch (err) {
+                console.error("Failed to fetch local server config:", err);
+            }
+        };
+        fetchConfig();
+    }, [isServerOnline, activeLocalIp, LOCAL_API]);
+    
 
 
     // 1.5 🧊 Real-time Inventory Sync (Cloud -> Local)
     useEffect(() => {
         const { deviceRole } = useLocalServerStore.getState();
         // Allow sync if status is checking OR synced (don't block during initial check)
-        if (!features?.cloudBackup || deviceRole !== 'server' || !activeBranchId || status === 'offline' || !autoSync) return;
+        if (!features?.cloudBackup || deviceRole !== 'server' || status === 'offline' || !autoSync) return;
 
-        const q = activeBranchId === 'all'
+        const targetBranches = configuredBranches.length > 0
+            ? configuredBranches
+            : (activeBranchId && activeBranchId !== 'all' ? [activeBranchId] : []);
+
+        if (targetBranches.length === 0) return;
+
+        const branchesToListen = targetBranches.includes('all')
+            ? ['all']
+            : [...targetBranches, 'global', 'all', ''];
+
+        const q = branchesToListen.includes('all')
             ? query(collection(db, 'inventory'))
             : query(
                 collection(db, 'inventory'),
-                where('branchId', 'in', [activeBranchId, 'global', 'all', ''])
-            );
+                where('branchId', 'in', branchesToListen)
+              );
 
         let hasInitialSynced = false;
         
@@ -143,7 +177,7 @@ export default function LocalServerWatcher() {
         });
 
         return () => unsub();
-    }, [deviceRole, status, LOCAL_API, autoSync, activeBranchId, features]);
+    }, [deviceRole, status, LOCAL_API, autoSync, activeBranchId, configuredBranches, features]);
 
     // 2. 🔌 Server & Service Health Connection Check (Mongoose, Electron, Print Bridge)
     useEffect(() => {
@@ -513,24 +547,35 @@ export default function LocalServerWatcher() {
             clearInterval(interval);
             window.removeEventListener('mongo-sync-needed', handleSyncNeeded);
         };
-    }, [status, LOCAL_API, autoSync, activeBranchId, features]);
+    }, [status, LOCAL_API, autoSync, activeBranchId, configuredBranches, features]);
 
     // 5. ☁️ Cloud -> Local Sync (Incoming Cloud Orders)
-    // ONLY the server (Boss PC) pulls from Firestore and pushes to Local PouchDB.
-    // It strictly pulls only orders matching the activeBranchId.
+    // ONLY the server (Boss PC) pulls from Firestore and pushes to Local MongoDB.
     useEffect(() => {
-        if (!features?.cloudBackup || deviceRole !== 'server' || !activeBranchId || activeBranchId === 'all' || status === 'offline' || !autoSync) return;
+        if (!features?.cloudBackup || deviceRole !== 'server' || status === 'offline' || !autoSync) return;
+
+        const targetBranches = configuredBranches.length > 0
+            ? configuredBranches
+            : (activeBranchId && activeBranchId !== 'all' ? [activeBranchId] : []);
+
+        if (targetBranches.length === 0) return;
 
         // Pull orders from the last 2 days to catch up with any gaps
         const twoDaysAgo = new Date();
         twoDaysAgo.setDate(twoDaysAgo.getDate() - 2);
         
-        const cloudQuery = query(
-            collection(db, 'orders'),
-            where('branchId', '==', activeBranchId),
-            where('createdAt', '>=', Timestamp.fromDate(twoDaysAgo)),
-            orderBy('createdAt', 'desc')
-        );
+        const cloudQuery = targetBranches.includes('all')
+            ? query(
+                collection(db, 'orders'),
+                where('createdAt', '>=', Timestamp.fromDate(twoDaysAgo)),
+                orderBy('createdAt', 'desc')
+              )
+            : query(
+                collection(db, 'orders'),
+                where('branchId', 'in', targetBranches),
+                where('createdAt', '>=', Timestamp.fromDate(twoDaysAgo)),
+                orderBy('createdAt', 'desc')
+              );
 
         const unsub = onSnapshot(cloudQuery, async (snapshot: QuerySnapshot) => {
             const changes = snapshot.docChanges();
@@ -538,7 +583,7 @@ export default function LocalServerWatcher() {
 
             const ordersToSync = [];
             
-            for (const change of changes) {
+            for (const change of snapshot.docChanges()) {
                 if (change.type === 'added' || change.type === 'modified') {
                     const orderData = change.doc.data();
                     ordersToSync.push({ id: change.doc.id, ...orderData });
@@ -564,7 +609,7 @@ export default function LocalServerWatcher() {
         });
 
         return () => unsub();
-    }, [deviceRole, status, LOCAL_API, autoSync, activeBranchId, features]);
+    }, [deviceRole, status, LOCAL_API, autoSync, activeBranchId, configuredBranches, features]);
 
     // 5c. 🖥️ Browser -> Cloud/Local Sync (Fallback Recovery)
     // Periodically checks for orders stuck in Browser Storage and pushes them to Firestore/Local Server
@@ -635,100 +680,125 @@ export default function LocalServerWatcher() {
 
     // 6. 🕒 Cloud -> Local Counter Sync
     useEffect(() => {
-        // We check role inside the listener to be reactive to store changes
-        if (!features?.cloudBackup || !activeBranchId || activeBranchId === 'all' || status === 'offline' || !autoSync) return;
+        if (!features?.cloudBackup || status === 'offline' || !autoSync) return;
 
-        const counterRef = doc(db, 'branch_counters', activeBranchId);
-        // FORCE Firestore to check metadata changes to bypass stale local cache
-        const unsub = onSnapshot(counterRef, { includeMetadataChanges: true }, async (snap) => {
-            // CRITICAL: Only the primary server (Boss PC) should perform this sync
-            const currentRole = useLocalServerStore.getState().deviceRole;
-            const isServer = isElectron || currentRole === 'server';
-            if (!isServer) return;
+        const targetBranches = configuredBranches.length > 0
+            ? configuredBranches
+            : (activeBranchId && activeBranchId !== 'all' ? [activeBranchId] : []);
 
-            if (snap.exists()) {
-                const data = snap.data();
-                const cloudVal = data.lastOrderNumber || 0;
+        if (targetBranches.length === 0) return;
 
-                try {
-                    // 1. Send cloud value to local server.
-                    // The server will update PouchDB if cloudVal > localVal
-                    const res = await fetch(`${LOCAL_API}/orders/counter/sync`, {
-                        method: 'POST',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({ 
-                            branchId: activeBranchId, 
-                            lastOrderNumber: cloudVal 
-                        })
-                    });
+        const syncSingleCounter = async (bId: string, cloudVal: number, data: any) => {
+            try {
+                const res = await fetch(`${LOCAL_API}/orders/counter/sync`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ 
+                        branchId: bId, 
+                        lastOrderNumber: cloudVal 
+                    })
+                });
 
-                    if (res.ok) {
-                        const result = await res.json();
-                        const localCounter = result.counter; // Full counter doc from PouchDB
-                        
-                        // 2. DETECT SYNC DIRECTION:
-                        const getTsMillis = (val: any) => {
-                            if (!val) return 0;
-                            if (typeof val === 'string') return new Date(val).getTime();
-                            if (typeof val.toDate === 'function') return val.toDate().getTime();
-                            if (val.seconds) return val.seconds * 1000;
-                            return new Date(val).getTime();
-                        };
+                if (res.ok) {
+                    const result = await res.json();
+                    const localCounter = result.counter;
+                    if (!localCounter) return;
+                    
+                    const getTsMillis = (val: any) => {
+                        if (!val) return 0;
+                        if (typeof val === 'string') return new Date(val).getTime();
+                        if (typeof val.toDate === 'function') return val.toDate().getTime();
+                        if (val.seconds) return val.seconds * 1000;
+                        return new Date(val).getTime();
+                    };
 
-                        const cloudLocalSessionMillis = getTsMillis(data.localSessionStartDate);
-                        const localUpdateDate = new Date(localCounter.updatedAt || 0);
-                        const isReset = (localCounter.lastNumber === 0 && cloudVal > 0);
-                        const cloudHasField = !!data.localSessionStartDate;
-                        const sessionDateChanged = localUpdateDate.getTime() > cloudLocalSessionMillis + 1000;
+                    const cloudLocalSessionMillis = getTsMillis(data.localSessionStartDate);
+                    const localUpdateDate = new Date(localCounter.updatedAt || 0);
+                    const isReset = (localCounter.lastNumber === 0 && cloudVal > 0);
+                    const cloudHasField = !!data.localSessionStartDate;
+                    const sessionDateChanged = localUpdateDate.getTime() > cloudLocalSessionMillis + 1000;
 
-                        if (result.success && (result.currentLocal > cloudVal || isReset || sessionDateChanged || !cloudHasField)) {
-                            await runTransaction(db, async (transaction) => {
-                                const counterDoc = await transaction.get(counterRef);
-                                const cData = counterDoc.exists() ? counterDoc.data() : {};
-                                const currentCloudVal = cData.lastOrderNumber || 0;
-                                const cloudLocalSessionMillis = getTsMillis(cData.localSessionStartDate);
-                                const localStartIso = localCounter.updatedAt; // Assuming it's ISO already from PouchDB
-                                const localStartMillis = new Date(localStartIso).getTime();
+                    if (result.success && (result.currentLocal > cloudVal || isReset || sessionDateChanged || !cloudHasField)) {
+                        const counterRef = doc(db, 'branch_counters', bId);
+                        await runTransaction(db, async (transaction) => {
+                            const counterDoc = await transaction.get(counterRef);
+                            const cData = counterDoc.exists() ? counterDoc.data() : {};
+                            const currentCloudVal = cData.lastOrderNumber || 0;
+                            const cloudLocalSessionMillis = getTsMillis(cData.localSessionStartDate);
+                            const localStartIso = localCounter.updatedAt;
+                            const localStartMillis = new Date(localStartIso).getTime();
 
-                                const isLocalAhead = result.currentLocal > currentCloudVal;
-                                const isFullReset = (localCounter.lastNumber === 0 && currentCloudVal > 0);
-                                const isNewerSession = localStartMillis > cloudLocalSessionMillis + 1000;
+                            const isLocalAhead = result.currentLocal > currentCloudVal;
+                            const isFullReset = (localCounter.lastNumber === 0 && currentCloudVal > 0);
+                            const isNewerSession = localStartMillis > cloudLocalSessionMillis + 1000;
 
-                                const updateObj: any = {
-                                    updatedAt: serverTimestamp()
-                                };
+                            const updateObj: any = {
+                                updatedAt: serverTimestamp()
+                            };
 
-                                if (isFullReset || isLocalAhead) {
-                                    updateObj.lastOrderNumber = localCounter.lastNumber || 0;
+                            if (isFullReset || isLocalAhead) {
+                                updateObj.lastOrderNumber = localCounter.lastNumber || 0;
+                            }
+
+                            if (isNewerSession) {
+                                updateObj.localSessionStartDate = localStartIso;
+                                if (isFullReset) {
+                                    updateObj.lastResetAt = serverTimestamp();
                                 }
+                            }
 
-                                // ONLY update localSessionStartDate if it's NEWER than what cloud has
-                                if (isNewerSession) {
-                                    updateObj.localSessionStartDate = localStartIso;
-                                    // If this is a local reset, sync the main cloud reset timestamp too
-                                    if (isFullReset) {
-                                        updateObj.lastResetAt = serverTimestamp();
-                                    }
-                                }
-
-                                if (Object.keys(updateObj).length > 1) { // More than just updatedAt
-                                    transaction.set(counterRef, updateObj, { merge: true });
-                                }
-                            });
-                        }
+                            if (Object.keys(updateObj).length > 1) {
+                                transaction.set(counterRef, updateObj, { merge: true });
+                            }
+                        });
                     }
-                 } catch (_err) {
-                    useNotificationStore.getState().addNotification({
-                        title: 'Sequence Error',
-                        message: 'Local and Cloud order numbers are out of sync.',
-                        type: 'warning'
-                    });
                 }
+            } catch (_err) {
+                console.error("Error in syncSingleCounter for branch", bId, _err);
             }
-        });
+        };
 
-        return () => unsub();
-    }, [deviceRole, status, LOCAL_API, autoSync, activeBranchId]);
+        const unsubs: (() => void)[] = [];
+
+        if (targetBranches.includes('all')) {
+            const countersCol = collection(db, 'branch_counters');
+            const unsub = onSnapshot(countersCol, { includeMetadataChanges: true }, async (snapshot) => {
+                const currentRole = useLocalServerStore.getState().deviceRole;
+                const isServer = isElectron || currentRole === 'server';
+                if (!isServer) return;
+
+                for (const change of snapshot.docChanges()) {
+                    if (change.type === 'added' || change.type === 'modified') {
+                        const data = change.doc.data();
+                        const branchId = change.doc.id;
+                        const cloudVal = data.lastOrderNumber || 0;
+                        await syncSingleCounter(branchId, cloudVal, data);
+                    }
+                }
+            });
+            unsubs.push(unsub);
+        } else {
+            targetBranches.forEach(bId => {
+                const counterRef = doc(db, 'branch_counters', bId);
+                const unsub = onSnapshot(counterRef, { includeMetadataChanges: true }, async (snap) => {
+                    const currentRole = useLocalServerStore.getState().deviceRole;
+                    const isServer = isElectron || currentRole === 'server';
+                    if (!isServer) return;
+
+                    if (snap.exists()) {
+                        const data = snap.data();
+                        const cloudVal = data.lastOrderNumber || 0;
+                        await syncSingleCounter(bId, cloudVal, data);
+                    }
+                });
+                unsubs.push(unsub);
+            });
+        }
+
+        return () => {
+            unsubs.forEach(unsub => unsub());
+        };
+    }, [deviceRole, status, LOCAL_API, autoSync, activeBranchId, configuredBranches, features]);
 
     // 7. Render a small indicator/toggle for Force Local Mode
     if (!isElectron && !isLocalFirst && !isDev) return null;

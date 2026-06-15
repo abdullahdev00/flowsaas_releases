@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import Sidebar from './Sidebar';
 import Header from './Header';
+import OfflineSyncBanner from './OfflineSyncBanner';
 import Footer from './Footer';
 import { useKeyboardShortcuts } from '../../hooks/useKeyboardShortcuts';
 import { useTheme } from '../../context/ThemeContext';
@@ -44,6 +45,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
             <div className={`flex-1 flex flex-col min-h-screen transition-all duration-300 print-reset ${isCollapsed ? 'lg:pl-20' : 'lg:pl-64'}`}>
                 {/* Header Component */}
                 <div className="no-print sticky top-0 z-50">
+                    <OfflineSyncBanner />
                     <Header
                         onMenuClick={() => setIsMobileOpen(true)}
                         onOpenShortcuts={() => setIsShortcutsOpen(true)}

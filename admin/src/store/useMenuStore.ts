@@ -61,8 +61,8 @@ export const useMenuStore = create<MenuState>((set, get) => ({
     sync: (pageId, branchId = null, businessId = null, isFirebaseLegacy = false, force = false) => {
         if (!branchId) return;
         const state = get();
-        const { isLocalFirst, isServerOnline, isMongoLocalEnabled, isMongoOnline } = useLocalServerStore.getState();
-        const isLocal = (isLocalFirst && isServerOnline) || (isMongoLocalEnabled && isMongoOnline);
+        const { isLocalFirst, isServerOnline, isMongoLocalEnabled, isMongoOnline, isSqliteLocalEnabled } = useLocalServerStore.getState();
+        const isLocal = (isLocalFirst && isServerOnline) || (isMongoLocalEnabled && isMongoOnline) || isSqliteLocalEnabled;
         const pulseKey = `${branchId}-${isLocal}`;
 
         // If branch changed, we must restart everything
@@ -120,9 +120,129 @@ export const useMenuStore = create<MenuState>((set, get) => ({
 
         // --- LOCAL DATA POLLING ---
         const pollLocalMenu = async () => {
-            const { isLocalFirst, localServerIp, isServerOnline, isMongoLocalEnabled, isMongoOnline, mongoIp } = useLocalServerStore.getState();
+            const { isLocalFirst, localServerIp, isServerOnline, isMongoLocalEnabled, isMongoOnline, mongoIp, isSqliteLocalEnabled } = useLocalServerStore.getState();
             
-            if ((isLocalFirst && isServerOnline) || (isMongoLocalEnabled && isMongoOnline)) {
+            if (isSqliteLocalEnabled) {
+                try {
+                    const { sqliteService } = await import('../services/sqliteService');
+                    await sqliteService.initialize();
+
+                    const [pRows, cRows, dRows, tRows, iRows, bRows, sRows] = await Promise.all([
+                        sqliteService.query('SELECT data FROM products'),
+                        sqliteService.query('SELECT data FROM categories'),
+                        sqliteService.query('SELECT data FROM deals'),
+                        sqliteService.query('SELECT data FROM tables'),
+                        sqliteService.query('SELECT data FROM inventories'),
+                        sqliteService.query('SELECT data FROM branches'),
+                        sqliteService.query('SELECT data FROM restaurantsettings')
+                    ]);
+
+                    const pData = { data: pRows.map(r => JSON.parse(r.data)) };
+                    const cData = { data: cRows.map(r => JSON.parse(r.data)) };
+                    const dData = { data: dRows.map(r => JSON.parse(r.data)) };
+                    const tData = { data: tRows.map(r => JSON.parse(r.data)) };
+                    const iData = { data: iRows.map(r => JSON.parse(r.data)) };
+                    const bData = { data: bRows.map(r => JSON.parse(r.data)) };
+                    const sData = sRows.length > 0 ? JSON.parse(sRows[0].data) : null;
+
+                    set(() => {
+                        const filterByBranchAndBusiness = (list: any[]) => {
+                            let filtered = list;
+                            if (currentActiveBranchId && currentActiveBranchId !== 'all') {
+                                filtered = filtered.filter((item: any) => 
+                                    item.branchId === currentActiveBranchId || 
+                                    item.branchId === 'all' ||
+                                    (item.branchIds && Array.isArray(item.branchIds) && (item.branchIds.includes(currentActiveBranchId) || item.branchIds.includes('all')))
+                                );
+                            }
+                            
+                            // Business Filter
+                            if (!isFirebaseLegacy && businessId) {
+                                filtered = filtered.filter((item: any) => !item.businessId || item.businessId === businessId);
+                            }
+                            
+                            return filtered;
+                        };
+
+                        // Map products to apply branch overrides exactly like Firestore listener
+                        const mappedProducts = filterByBranchAndBusiness(pData.data || []).map((item: any) => {
+                            const overrides = item.branchOverrides?.[currentActiveBranchId || ''];
+                            
+                            // 1. Start with the base item, applying top-level overrides if they exist
+                            const mergedItem = overrides ? {
+                                ...item,
+                                price: overrides.price ?? item.price,
+                                costPrice: overrides.costPrice ?? item.costPrice,
+                                isAvailable: overrides.isAvailable ?? item.isAvailable,
+                            } : item;
+
+                            // 2. Always apply variant overrides if variants exist
+                            return {
+                                ...mergedItem,
+                                variants: item.variants?.map((v: any) => {
+                                    const vOverrides = v.branchOverrides?.[currentActiveBranchId || ''];
+                                    if (vOverrides) {
+                                        return {
+                                            ...v,
+                                            price: vOverrides.price ?? v.price,
+                                            costPrice: vOverrides.costPrice ?? v.costPrice,
+                                            isAvailable: vOverrides.isAvailable ?? v.isAvailable,
+                                        };
+                                    }
+                                    return v;
+                                })
+                            };
+                        });
+
+                        // Map deals to apply branch overrides, set category: 'deals', and default isActive: true
+                        const mappedDeals = filterByBranchAndBusiness(dData.data || []).map((deal: any) => {
+                            const baseDeal = {
+                                ...deal,
+                                category: 'deals',
+                                isActive: deal.isActive !== false // safe fallback to true
+                            };
+                            
+                            const overrides = deal.branchOverrides?.[currentActiveBranchId || ''];
+                            if (overrides) {
+                                return {
+                                    ...baseDeal,
+                                    price: overrides.price ?? deal.price,
+                                    costPrice: overrides.costPrice ?? deal.costPrice,
+                                    isAvailable: overrides.isAvailable ?? deal.isAvailable,
+                                };
+                            }
+                            return baseDeal;
+                        });
+
+                        // For Menu items, we strictly replace if in local mode to ensure price/availability consistency
+                        return {
+                            products: mappedProducts,
+                            categories: filterByBranchAndBusiness(cData.data || []),
+                            deals: mappedDeals,
+                            tables: (tData.data || []).filter((t: any) => {
+                                const branchMatch = currentActiveBranchId === 'all' || 
+                                    t.branchId === currentActiveBranchId || 
+                                    t.branchId === 'all' ||
+                                    (t.branchIds && Array.isArray(t.branchIds) && (t.branchIds.includes(currentActiveBranchId) || t.branchIds.includes('all')));
+                                
+                                if (!branchMatch) return false;
+                                if (!isFirebaseLegacy && businessId) return !t.businessId || t.businessId === businessId;
+                                return true;
+                            }),
+                            inventory: filterByBranchAndBusiness(iData.data || []),
+                            branches: (bData.data || []).filter((b: any) => {
+                                if (!isFirebaseLegacy && businessId) return !b.businessId || b.businessId === businessId;
+                                return true;
+                            }),
+                            restaurantSettings: sData,
+                            loading: false,
+                            isSynced: true
+                        };
+                    });
+                } catch (err) {
+                    console.warn("[MenuStore] SQLite polling failed:", err);
+                }
+            } else if ((isLocalFirst && isServerOnline) || (isMongoLocalEnabled && isMongoOnline)) {
                 try {
                     const targetIp = (isMongoLocalEnabled && isMongoOnline) ? (mongoIp || localServerIp) : localServerIp;
                     

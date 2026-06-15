@@ -609,11 +609,21 @@ export default function Header({ onMenuClick, onOpenShortcuts }: HeaderProps) {
     // Determine placeholder based on current page
     const getPlaceholder = () => {
         const path = location.pathname;
-        if (path.includes('menu')) return "Search menu...";
+        if (path.includes('menu') || path.includes('order-taker')) return "Search menu...";
         if (path.includes('orders')) return "Search orders...";
         if (path.includes('customers')) return "Search users...";
         if (path.includes('health')) return "Search Date (YYYY-MM-DD)...";
         return "Search...";
+    };
+
+    const handleSearchKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+        if (e.key === 'ArrowDown' && location.pathname.includes('order-taker')) {
+            e.preventDefault();
+            const firstCard = document.querySelector('.pos-item-card') as HTMLElement;
+            if (firstCard) {
+                firstCard.focus();
+            }
+        }
     };
 
     return (
@@ -626,17 +636,19 @@ export default function Header({ onMenuClick, onOpenShortcuts }: HeaderProps) {
                 >
                     <Menu className="text-2xl font-bold" size={24} />
                 </button>
-
+ 
                 {/* Search Bar - Optimized for all screens */}
                 <div className="flex flex-1 min-w-0 sm:min-w-[150px] md:min-w-[260px] max-w-md relative group">
                     <Search className="absolute left-3 md:left-4 top-1/2 -translate-y-1/2 text-text-muted group-focus-within:text-primary transition-colors text-lg md:text-xl" size={20} />
                     <input
                         ref={searchInputRef}
+                        id="product-search-input"
                         className={`w-full bg-surface-light border border-border-subtle rounded-xl md:rounded-2xl py-2 md:py-2.5 pl-10 md:pl-12 text-[10px] md:text-sm text-text-main placeholder-text-muted/50 focus:ring-1 focus:ring-primary focus:border-primary/50 outline-none transition-all group-hover:bg-surface-lighter ${searchQuery ? 'pr-32 md:pr-36' : 'pr-24 md:pr-28'}`}
                         placeholder={`${getPlaceholder()} (Alt + K)`}
                         type="text"
                         value={searchQuery}
                         onChange={(e) => setSearchQuery(e.target.value)}
+                        onKeyDown={handleSearchKeyDown}
                     />
                     <div className="absolute right-2 md:right-3 top-1/2 -translate-y-1/2 flex items-center gap-1">
                         {searchQuery && (

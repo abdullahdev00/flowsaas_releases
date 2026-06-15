@@ -311,19 +311,20 @@ export function ConfigProvider({ children }: { children: React.ReactNode }) {
                 });
             });
             if (nextLoadingState) {
-                // Attempt one-shot read as fallback
+                setLoading(false);
+                // Attempt one-shot read as fallback in background (non-blocking)
                 try {
                     const receiptQuery = businessId
                         ? query(collection(db, 'receiptSettings'), where('businessId', '==', businessId), limit(1))
                         : query(collection(db, 'receiptSettings'), limit(1));
-                    const snap = await getDocs(receiptQuery);
-                    if (!snap.empty) {
-                        setReceiptSettings({ ...snap.docs[0].data(), _docId: snap.docs[0].id });
-                    }
+                    getDocs(receiptQuery).then((snap) => {
+                        if (!snap.empty) {
+                            setReceiptSettings({ ...snap.docs[0].data(), _docId: snap.docs[0].id });
+                        }
+                    }).catch(() => {});
                 } catch (_e) {
                     // Ignore
                 }
-                setLoading(false);
             }
         }, 5000);
 
@@ -459,6 +460,7 @@ export function ConfigProvider({ children }: { children: React.ReactNode }) {
                 setLoading(false);
             } catch (err) {
                 console.warn('[ConfigContext] Failed to fetch config from local MongoDB:', err);
+                setLoading(false);
             }
         };
 

@@ -39,7 +39,7 @@ const PosItemCard: FC<PosItemCardProps> = memo(({ item, addToCart, viewMode, car
             <button
                 onClick={handleClick}
                 disabled={item.isAvailable === false}
-                className={`group w-full bg-surface-light rounded-xl border border-border-subtle p-2 flex items-center gap-3 transition-all cursor-pointer ${item.isAvailable === false ? 'opacity-40 grayscale pointer-events-none' : 'hover:border-primary/50 hover:bg-surface-lighter'}`}
+                className={`pos-item-card group w-full bg-surface-light rounded-xl border border-border-subtle p-2 flex items-center gap-3 transition-all cursor-pointer focus:ring-2 focus:ring-primary focus:outline-none ${item.isAvailable === false ? 'opacity-40 grayscale pointer-events-none' : 'hover:border-primary/50 hover:bg-surface-lighter'}`}
             >
                 <div className="size-12 rounded-lg overflow-hidden border border-border-subtle shrink-0 relative flex items-center justify-center bg-surface-lighter">
                     {item.imageUrl ? (
@@ -87,7 +87,7 @@ const PosItemCard: FC<PosItemCardProps> = memo(({ item, addToCart, viewMode, car
         <button
             onClick={handleClick}
             disabled={item.isAvailable === false}
-            className={`group relative bg-surface-light rounded-lg lg:rounded-2xl border border-border-subtle overflow-hidden transition-all text-left w-full cursor-pointer flex flex-col ${cardDesign === 'compact' || cardDesign === 'text' ? 'h-auto min-h-[50px] lg:min-h-[64px]' : 'aspect-[4/3.3]'} ${item.isAvailable === false ? 'opacity-40 grayscale pointer-events-none' : 'hover:border-primary/50 hover:shadow-xl hover:shadow-primary/5'}`}
+            className={`pos-item-card group relative bg-surface-light rounded-lg lg:rounded-2xl border border-border-subtle overflow-hidden transition-all text-left w-full cursor-pointer flex flex-col focus:ring-4 focus:ring-primary focus:outline-none ${cardDesign === 'compact' || cardDesign === 'text' ? 'h-auto min-h-[50px] lg:min-h-[64px]' : 'aspect-[4/3.3]'} ${item.isAvailable === false ? 'opacity-40 grayscale pointer-events-none' : 'hover:border-primary/50 hover:shadow-xl hover:shadow-primary/5'}`}
         >
             {cardDesign === 'compact' ? (
                 <div className="flex items-center gap-2 p-1.5 h-full w-full">

@@ -28,6 +28,7 @@ interface LocalServerState {
     isPrintBridgeEnabled: boolean;
     printBridgeIp: string;
     isPrintBridgeOnline: boolean;
+    isSqliteLocalEnabled: boolean;
     setForceLocal: (enabled: boolean) => void;
     setLocalServerEnabled: (enabled: boolean) => void;
     setMongoLocalEnabled: (enabled: boolean) => void;
@@ -46,6 +47,7 @@ interface LocalServerState {
     setPrintBridgeEnabled: (enabled: boolean) => void;
     setPrintBridgeIp: (ip: string) => void;
     setPrintBridgeOnline: (online: boolean) => void;
+    setSqliteLocalEnabled: (enabled: boolean) => void;
 }
 
 export const useLocalServerStore = create<LocalServerState>((set, get) => ({
@@ -77,6 +79,7 @@ export const useLocalServerStore = create<LocalServerState>((set, get) => ({
     isPrintBridgeEnabled: localStorage.getItem('print_bridge_enabled') === 'true',
     printBridgeIp: localStorage.getItem('print_bridge_ip') || 'localhost',
     isPrintBridgeOnline: false,
+    isSqliteLocalEnabled: localStorage.getItem('sqlite_local_enabled') === 'true',
     
     setLocalFirst: (enabled) => {
         if (get().isLocalFirst === enabled) return;
@@ -192,5 +195,11 @@ export const useLocalServerStore = create<LocalServerState>((set, get) => ({
     setPrintBridgeOnline: (online) => {
         if (get().isPrintBridgeOnline === online) return;
         set({ isPrintBridgeOnline: online });
+    },
+
+    setSqliteLocalEnabled: (enabled) => {
+        if (get().isSqliteLocalEnabled === enabled) return;
+        localStorage.setItem('sqlite_local_enabled', String(enabled));
+        set({ isSqliteLocalEnabled: enabled });
     },
 }));
