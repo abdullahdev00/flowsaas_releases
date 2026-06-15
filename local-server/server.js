@@ -1405,6 +1405,49 @@ app.post('/api/sync/history', async (req, res) => {
     }
 });
 
+// Helper to merge cloud product updates with local inventory state
+function mergeProductInventoryState(incoming, existing) {
+    if (!existing) return { product: incoming, changed: false };
+    
+    let changed = false;
+    
+    // Top-level product
+    const localMode = existing.inventoryConfig?.mode || 'none';
+    if (localMode !== 'none') {
+        if (incoming.inventoryConfig && incoming.inventoryConfig.currentStock !== existing.inventoryConfig.currentStock) {
+            incoming.inventoryConfig.currentStock = existing.inventoryConfig.currentStock;
+            changed = true;
+        }
+        if (incoming.isAvailable !== existing.isAvailable) {
+            incoming.isAvailable = existing.isAvailable;
+            changed = true;
+        }
+    }
+    
+    // Variants
+    if (incoming.variants && existing.variants) {
+        incoming.variants = incoming.variants.map(v => {
+            const existingVar = existing.variants.find(ev => ev.id === v.id);
+            if (existingVar) {
+                const varMode = existingVar.inventoryConfig?.mode || 'none';
+                if (varMode !== 'none') {
+                    if (v.inventoryConfig && v.inventoryConfig.currentStock !== existingVar.inventoryConfig.currentStock) {
+                        v.inventoryConfig.currentStock = existingVar.inventoryConfig.currentStock;
+                        changed = true;
+                    }
+                    if (v.isAvailable !== existingVar.isAvailable) {
+                        v.isAvailable = existingVar.isAvailable;
+                        changed = true;
+                    }
+                }
+            }
+            return v;
+        });
+    }
+    
+    return { product: incoming, changed };
+}
+
 // 2.4 Mass Sync Products from Cloud
 app.post('/api/sync/products', async (req, res) => {
     try {
@@ -1412,12 +1455,17 @@ app.post('/api/sync/products', async (req, res) => {
         if (!products || products.length === 0) {
             return res.json({ success: true, count: 0 });
         }
+        const existingProducts = await Product.find({ id: { $in: products.map(p => p.id) } });
+        const existingMap = new Map(existingProducts.map(p => [p.id, p]));
+
         const ops = products.map(p => {
             const { _id, ...data } = p;
+            const existing = existingMap.get(p.id);
+            const { product: mergedData, changed } = mergeProductInventoryState(data, existing);
             return {
                 updateOne: {
                     filter: { id: p.id },
-                    update: { $set: { ...data, isSynced: true } },
+                    update: { $set: { ...mergedData, isSynced: !changed } },
                     upsert: true
                 }
             };
@@ -1440,12 +1488,17 @@ app.post('/api/sync/menu', async (req, res) => {
 
         // 1. Sync Products
         if (products && products.length > 0) {
+            const existingProducts = await Product.find({ id: { $in: products.map(p => p.id) } });
+            const existingMap = new Map(existingProducts.map(p => [p.id, p]));
+
             const productOps = products.map(p => {
                 const { _id, ...data } = p;
+                const existing = existingMap.get(p.id);
+                const { product: mergedData, changed } = mergeProductInventoryState(data, existing);
                 return {
                     updateOne: {
                         filter: { id: p.id },
-                        update: { $set: { ...data, isSynced: true } },
+                        update: { $set: { ...mergedData, isSynced: !changed } },
                         upsert: true
                     }
                 };

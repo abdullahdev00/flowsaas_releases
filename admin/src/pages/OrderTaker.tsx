@@ -48,6 +48,8 @@ import { processOrderInventory, revertOrderInventory } from '../utils/inventory_
 import { useKeyboardShortcuts } from '../hooks/useKeyboardShortcuts';
 import { ShortcutsHelpModal } from '../components/ordertaker/ShortcutsHelpModal';
 import WalletModal from '../components/ordertaker/WalletModal';
+import CustomerEditModal from '../components/customers/CustomerEditModal';
+import LedgerSettlementModal from '../components/customers/LedgerSettlementModal';
 import { useOrderStore } from '../store/useOrderStore';
 import { useMenuStore } from '../store/useMenuStore';
 import { useStaffStore, ALL_STAFF_ROLES } from '../store/useStaffStore';
@@ -125,6 +127,8 @@ export default function OrderTaker() {
     const [orderType, setOrderType] = useState<OrderType>('dine_in');
     const [tableNumber, setTableNumber] = useState('');
     const [selectedCustomer, setSelectedCustomer] = useState<Customer | null>(null);
+    const [showCustomerEditModal, setShowCustomerEditModal] = useState(false);
+    const [showLedgerModal, setShowLedgerModal] = useState(false);
     const [assignToMe, setAssignToMe] = useState(false);
     const [isPlacing, setIsPlacing] = useState(false);
     const [orderSuccess, setOrderSuccess] = useState(false);
@@ -2565,6 +2569,41 @@ export default function OrderTaker() {
             const oldUid = originalOrder?.uid;
             const newUid = baseOrderData.uid;
 
+            const updateLocalCustomerStats = async (customerId: string, ledgerDiff: number, orderCountDiff: number) => {
+                if (!isMongoLocalEnabled) return;
+                try {
+                    const activeLocalIp = mongoIp || 'localhost';
+                    const targetIp = (activeLocalIp === 'localhost' || activeLocalIp === '127.0.0.1') ? '127.0.0.1' : activeLocalIp;
+                    const res = await fetch(`http://${targetIp}:3001/api/customers/${customerId}`);
+                    if (!res.ok) {
+                        console.warn('Customer not found on local MongoDB server:', customerId);
+                        return;
+                    }
+                    const data = await res.json();
+                    if (data.success && data.data) {
+                        const customer = data.data;
+                        const updatedPayload: any = {};
+                        if (ledgerDiff !== 0) {
+                            updatedPayload.ledgerBalance = Number(customer.ledgerBalance || 0) + Number(ledgerDiff);
+                        }
+                        if (orderCountDiff !== 0) {
+                            updatedPayload.totalOrders = Number(customer.totalOrders || 0) + Number(orderCountDiff);
+                        }
+                        
+                        if (Object.keys(updatedPayload).length > 0) {
+                            await fetch(`http://${targetIp}:3001/api/customers/${customerId}`, {
+                                method: 'PATCH',
+                                headers: { 'Content-Type': 'application/json' },
+                                body: JSON.stringify(updatedPayload)
+                            });
+                            console.log(`Successfully updated local MongoDB customer balance/count for ${customerId}`);
+                        }
+                    }
+                } catch (err) {
+                    console.error('Failed to update local customer stats in MongoDB:', err);
+                }
+            };
+
             // Definition of Ledger Liability: Method is ledger AND Status is NOT paid AND Status is NOT terminal
             const TERMINAL_STATUSES = ['cancelled', 'refunded', 'void'];
             const wasLedgerLiability = originalOrder?.paymentMethod === 'ledger' && originalOrder?.paymentStatus !== 'paid' && !TERMINAL_STATUSES.includes(originalOrder?.status || '');
@@ -2578,43 +2617,56 @@ export default function OrderTaker() {
                     const ledgerDiff = Number(newLedgerAmount) - Number(oldLedgerAmount);
 
                     if (ledgerDiff !== 0) {
-                        updateDoc(doc(db, 'users', newUid), {
-                            ledgerBalance: increment(ledgerDiff)
-                        }).catch(() => addNotification({ title: 'Ledger Update Failed', message: 'Failed to sync ledger balance for the customer.', type: 'error' }));
+                        if (isMongoLocalEnabled) {
+                            updateLocalCustomerStats(newUid, ledgerDiff, 0);
+                        } else {
+                            updateDoc(doc(db, 'users', newUid), {
+                                ledgerBalance: increment(ledgerDiff)
+                            }).catch(() => addNotification({ title: 'Ledger Update Failed', message: 'Failed to sync ledger balance for the customer.', type: 'error' }));
+                        }
                     }
 
                     // If it's a NEW order (not editing), increment totalOrders
                     if (!editingOrderId) {
-                        updateDoc(doc(db, 'users', newUid), {
-                            totalOrders: increment(1)
-                        }).catch(() => addNotification({ title: 'Stats Sync Failed', message: 'Failed to update order count for the customer.', type: 'warning' }));
+                        if (isMongoLocalEnabled) {
+                            updateLocalCustomerStats(newUid, 0, 1);
+                        } else {
+                            updateDoc(doc(db, 'users', newUid), {
+                                totalOrders: increment(1)
+                            }).catch(() => addNotification({ title: 'Stats Sync Failed', message: 'Failed to update order count for the customer.', type: 'warning' }));
+                        }
                     }
                 }
             } else {
                 // Case 2: Customer Swapped during Edit
                 // 2a. Revert old customer if they had a liability or order count
                 if (oldUid) {
-                    const updatePayload: any = {};
-                    if (wasLedgerLiability) updatePayload.ledgerBalance = increment(-(originalOrder?.total || 0));
-                    else if (originalOrder?.paymentSplits?.ledger) updatePayload.ledgerBalance = increment(-originalOrder.paymentSplits.ledger);
-
-                    // Since the order is being moved AWAY from this user, decrement their count
-                    updatePayload.totalOrders = increment(-1);
-
-                    updateDoc(doc(db, 'users', oldUid), updatePayload).catch(() => addNotification({ title: 'Reversion Failed', message: 'Failed to revert balance for the previous customer.', type: 'error' }));
+                    const ledgerDiff = wasLedgerLiability ? -(originalOrder?.total || 0) : (originalOrder?.paymentSplits?.ledger ? -originalOrder.paymentSplits.ledger : 0);
+                    if (isMongoLocalEnabled) {
+                        updateLocalCustomerStats(oldUid, ledgerDiff, -1);
+                    } else {
+                        const updatePayload: any = {};
+                        if (wasLedgerLiability) updatePayload.ledgerBalance = increment(-(originalOrder?.total || 0));
+                        else if (originalOrder?.paymentSplits?.ledger) updatePayload.ledgerBalance = increment(-originalOrder.paymentSplits.ledger);
+                        updatePayload.totalOrders = increment(-1);
+                        updateDoc(doc(db, 'users', oldUid), updatePayload).catch(() => addNotification({ title: 'Reversion Failed', message: 'Failed to revert balance for the previous customer.', type: 'error' }));
+                    }
                 }
 
                 // 2b. Add to new customer
                 if (newUid) {
-                    const updatePayload: any = { totalOrders: increment(1) };
-                    if (isNowLedgerLiability) updatePayload.ledgerBalance = increment(baseOrderData.total || 0);
-                    else if (isPartial && partialAmounts.ledger > 0) updatePayload.ledgerBalance = increment(partialAmounts.ledger);
-
-                    updateDoc(doc(db, 'users', newUid), updatePayload).catch(() => addNotification({ title: 'Balance Sync Failed', message: 'Failed to update ledger balance for the new customer.', type: 'error' }));
+                    const ledgerDiff = isNowLedgerLiability ? (baseOrderData.total || 0) : (isPartial && partialAmounts.ledger > 0 ? partialAmounts.ledger : 0);
+                    if (isMongoLocalEnabled) {
+                        updateLocalCustomerStats(newUid, ledgerDiff, 1);
+                    } else {
+                        const updatePayload: any = { totalOrders: increment(1) };
+                        if (isNowLedgerLiability) updatePayload.ledgerBalance = increment(baseOrderData.total || 0);
+                        else if (isPartial && partialAmounts.ledger > 0) updatePayload.ledgerBalance = increment(partialAmounts.ledger);
+                        updateDoc(doc(db, 'users', newUid), updatePayload).catch(() => addNotification({ title: 'Balance Sync Failed', message: 'Failed to update ledger balance for the new customer.', type: 'error' }));
+                    }
                 }
             }
 
-            // Wallet Balance (Cash drawer)
             // Wallet Balance (Cash drawer)
             if (user?.email) {
                 const wasCashPaid = originalOrder?.paymentStatus === 'paid' && originalOrder?.paymentMethod === 'cash';
@@ -3334,6 +3386,8 @@ export default function OrderTaker() {
                             onUpdateCustomer={handleUpdateCustomer}
                             isUpdatingCustomer={isUpdatingCustomer}
                             customerActionStatus={customerActionStatus}
+                            onOpenCustomerEditModal={() => setShowCustomerEditModal(true)}
+                            onOpenLedgerModal={() => setShowLedgerModal(true)}
                             onShowWallet={() => setShowWalletModal(true)}
                             canAssignStaff={canAssignStaff}
                             deliveryPartners={deliveryPartners}
@@ -3681,6 +3735,32 @@ export default function OrderTaker() {
                     cart={cart}
                     initialSelections={configuringDeal.selections}
                     selectedPartner={selectedPartner}
+                />
+            )}
+            {showCustomerEditModal && selectedCustomer && (
+                <CustomerEditModal
+                    customer={selectedCustomer}
+                    onClose={() => setShowCustomerEditModal(false)}
+                    onSuccess={(updatedData) => {
+                        setSelectedCustomer(prev => prev ? ({ ...prev, ...updatedData }) : null);
+                        setFormData(prev => ({
+                            ...prev,
+                            fullName: updatedData.displayName || prev.fullName,
+                            phoneNumber: updatedData.phoneNumber || prev.phoneNumber,
+                            whatsappNumber: updatedData.whatsappNumber || prev.whatsappNumber
+                        }));
+                        setSearchCache({});
+                    }}
+                />
+            )}
+            {showLedgerModal && selectedCustomer && (
+                <LedgerSettlementModal
+                    customer={selectedCustomer}
+                    onClose={() => setShowLedgerModal(false)}
+                    onSuccess={(amount) => {
+                        setSelectedCustomer(prev => prev ? ({ ...prev, ledgerBalance: (prev.ledgerBalance || 0) - amount }) : null);
+                        setSearchCache({});
+                    }}
                 />
             )}
             <WebsiteOrderAlertModal
