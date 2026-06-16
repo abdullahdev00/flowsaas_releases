@@ -10,6 +10,7 @@
     "dev": "vite",
     "dev:electron": "concurrently \"vite --port 5173 --strictPort\" \"wait-on http://localhost:5173 && electron . --dev\"",
     "build": "tsc -b && vite build",
+    "build:android": "build-apk.bat",
     "lint": "eslint .",
     "preview": "vite preview",
     "package:win": "pnpm build && electron-builder --win"
