@@ -2125,7 +2125,25 @@ app.post('/api/sync/analytics_vault', async (req, res) => {
 
 app.get('/api/analytics_vault', async (req, res) => {
     try {
-        const reports = await AnalyticsVault.find();
+        const { branchId, startDate, endDate, excludeDate } = req.query;
+        const query = {};
+        
+        if (branchId && branchId !== 'all') {
+            query.branchId = branchId;
+        }
+        
+        if (startDate || endDate) {
+            query['metadata.date'] = {};
+            if (startDate) query['metadata.date'].$gte = startDate;
+            if (endDate) query['metadata.date'].$lte = endDate + '\uf8ff';
+        }
+        
+        if (excludeDate) {
+            if (!query['metadata.date']) query['metadata.date'] = {};
+            query['metadata.date'].$ne = excludeDate;
+        }
+        
+        const reports = await AnalyticsVault.find(query).sort({ 'metadata.date': -1 });
         res.json({ success: true, data: reports });
     } catch (error) {
         res.status(500).json({ success: false, error: error.message });
@@ -4252,13 +4270,14 @@ app.get('/api/orders', async (req, res) => {
       query['contactInfo.phoneNumber'] = phoneNumber;
     }
 
-    const maxLimit = parseInt(limit) || 100;
+    const maxLimit = limit ? parseInt(limit) : null;
     const skipCount = parseInt(skip) || 0;
     
-    const orders = await Order.find(query)
-      .sort({ createdAt: -1 })
-      .skip(skipCount)
-      .limit(maxLimit);
+    let q = Order.find(query).sort({ createdAt: -1 }).skip(skipCount);
+    if (maxLimit) {
+      q = q.limit(maxLimit);
+    }
+    const orders = await q;
 
     // Ensure every order has an 'id' field for frontend merging
     const formattedOrders = orders.map(o => {

@@ -867,6 +867,24 @@ export default function Orders() {
                 } catch (walletErr: any) {
                     addNotification({ title: 'Error', type: 'error', message: `[Wallet] update failed: ${walletErr.message}` });
                 }
+
+                // Mark order as unpaid after wallet deduction (payment reversed)
+                if (!isRestore) {
+                    updateData.paymentStatus = 'unpaid';
+                    timelineEntries.push({
+                        action: 'payment_status_change',
+                        value: 'unpaid',
+                        at: new Date().toISOString(),
+                        user: {
+                            name: name || 'Admin',
+                            email: user?.email || '',
+                            role: role || 'admin'
+                        },
+                        note: `Payment reversed — Rs. ${amount} deducted from ${targetEmail}'s wallet`
+                    });
+                    // Update optimistic UI
+                    setOrders(prev => prev.map(o => o.id === orderId ? { ...o, paymentStatus: 'unpaid' } : o));
+                }
             }
 
             // Inventory Logic: Revert or Deduct based on status transition

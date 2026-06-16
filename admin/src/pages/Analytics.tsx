@@ -223,19 +223,55 @@ export default function Analytics() {
         const startOfToday = new Date(now);
         startOfToday.setHours(0, 0, 0, 0);
 
+        // Define range dates
+        let startDate = new Date();
+        let endDate = new Date(now);
+        endDate.setHours(23, 59, 59, 999);
+
+        if (selectedTimeRange === 'Yesterday') {
+            startDate.setDate(startDate.getDate() - 1);
+            startDate.setHours(0, 0, 0, 0);
+            endDate.setDate(endDate.getDate() - 1);
+            endDate.setHours(23, 59, 59, 999);
+        } else if (selectedTimeRange === 'Last 7 Days') {
+            startDate.setDate(startDate.getDate() - 7);
+            startDate.setHours(0, 0, 0, 0);
+        } else if (selectedTimeRange === 'Last 30 Days') {
+            startDate.setDate(startDate.getDate() - 30);
+            startDate.setHours(0, 0, 0, 0);
+        } else if (selectedTimeRange === 'This Year') {
+            startDate = new Date(now.getFullYear(), 0, 1);
+        } else if (selectedTimeRange === 'All Time') {
+            startDate = new Date(2020, 0, 1); // Older date
+        } else if (selectedTimeRange === 'Custom Range') {
+            startDate = new Date(appliedCustomRange.start);
+            startDate.setHours(0, 0, 0, 0);
+            endDate = new Date(appliedCustomRange.end);
+            endDate.setHours(23, 59, 59, 999);
+        } else if (selectedTimeRange === 'Single Date') {
+            startDate = new Date(appliedCustomRange.start);
+            startDate.setHours(0, 0, 0, 0);
+            endDate = new Date(appliedCustomRange.start);
+            endDate.setHours(23, 59, 59, 999);
+        }
+
+        const dateToId = (d: Date) => {
+            return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+        };
+
+        const todayId = dateToId(now);
+        const startId = dateToId(startDate);
+        const endId = dateToId(endDate);
+
         // Fetch Raw Orders ONLY if NOT using store pulse range
         let unsubscribeOrders = () => { };
-        if (!isWithinPulseRange && selectedTimeRange !== 'Single Date') {
-            const startOfToday = new Date(now);
-            startOfToday.setHours(0, 0, 0, 0);
-
+        if (!isWithinPulseRange) {
             if (isMongoLocalEnabled && isMongoOnline) {
                 const fetchLocalOrders = async () => {
                     try {
                         const ip = getTargetIp();
-                        // For Today's orders in Mongo, we use businessDate or since today ISO
-                        const since = startOfToday.toISOString();
-                        const url = `http://${ip}:3001/api/orders?branchId=${activeBranchId || 'all'}&since=${since}&limit=500`;
+                        const since = startDate.toISOString();
+                        const url = `http://${ip}:3001/api/orders?branchId=${activeBranchId || 'all'}&since=${since}&limit=1000`;
                         const res = await fetch(url);
                         if (res.ok) {
                             const result = await res.json();
@@ -253,22 +289,21 @@ export default function Analytics() {
                     }
                 };
                 fetchLocalOrders();
-                // Polling for local orders if needed, but here a single fetch might suffice for historical view
             } else {
                 const qConstraints = [
-                    where('createdAt', '>=', Timestamp.fromDate(startOfToday)),
+                    where('createdAt', '>=', Timestamp.fromDate(startDate)),
                     orderBy('createdAt', 'desc')
                 ];
                 if (activeBranchId && activeBranchId !== 'all') {
                     qConstraints.push(where('branchId', '==', activeBranchId));
                 }
 
-                const qToday = query(
+                const qRange = query(
                     collection(db, 'orders'),
                     ...qConstraints
                 );
 
-                unsubscribeOrders = onSnapshot(qToday, (snapshot) => {
+                unsubscribeOrders = onSnapshot(qRange, (snapshot) => {
                     setOrders(snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() })));
                     setLoading(false);
                 });
@@ -276,69 +311,54 @@ export default function Analytics() {
         }
 
         // Fetch Snapshots for Historical Data
-        let startDate = new Date();
-        let endDate = new Date(now);
-        endDate.setHours(23, 59, 59, 999);
+        let unsubscribeSnapshots = () => { };
 
-        if (selectedTimeRange === 'Yesterday') {
-            startDate.setDate(startDate.getDate() - 1);
-            startDate.setHours(0, 0, 0, 0);
-            endDate.setDate(endDate.getDate() - 1);
-            endDate.setHours(23, 59, 59, 999);
-        } else if (selectedTimeRange === 'Last 7 Days') {
-            startDate.setDate(startDate.getDate() - 7);
-        } else if (selectedTimeRange === 'Last 30 Days') {
-            startDate.setDate(startDate.getDate() - 30);
-        } else if (selectedTimeRange === 'This Year') {
-            startDate = new Date(now.getFullYear(), 0, 1);
-        } else if (selectedTimeRange === 'All Time') {
-            startDate = new Date(2020, 0, 1); // Older date
-        } else if (selectedTimeRange === 'Custom Range') {
-            startDate = new Date(appliedCustomRange.start);
-            startDate.setHours(0, 0, 0, 0);
-            endDate = new Date(appliedCustomRange.end);
-            endDate.setHours(23, 59, 59, 999);
-        } else if (selectedTimeRange === 'Single Date') {
-            startDate = new Date(appliedCustomRange.start);
-            startDate.setHours(0, 0, 0, 0);
-            endDate = new Date(appliedCustomRange.start);
-            endDate.setHours(23, 59, 59, 999);
+        if (isMongoLocalEnabled && isMongoOnline) {
+            const fetchLocalSnapshots = async () => {
+                try {
+                    const ip = getTargetIp();
+                    const branchParam = activeBranchId && activeBranchId !== 'all' ? `&branchId=${activeBranchId}` : '';
+                    const excludeParam = selectedTimeRange !== 'Single Date' ? `&excludeDate=${todayId}` : '';
+                    const url = `http://${ip}:3001/api/analytics_vault?startDate=${startId}&endDate=${endId}${branchParam}${excludeParam}`;
+                    
+                    const res = await fetch(url);
+                    if (res.ok) {
+                        const result = await res.json();
+                        setSnapshots(result.data || []);
+                        setLoading(false);
+                    }
+                } catch (e) {
+                    console.error("Local snapshots fetch failed in Analytics:", e);
+                }
+            };
+            fetchLocalSnapshots();
+            const snapInterval = setInterval(fetchLocalSnapshots, 10000);
+            unsubscribeSnapshots = () => clearInterval(snapInterval);
+        } else {
+            const snapConstraints = [
+                where('metadata.date', '>=', startId),
+                where('metadata.date', '<=', endId + '\uf8ff'),
+                orderBy('metadata.date', 'desc')
+            ];
+
+            if (selectedTimeRange !== 'Single Date') {
+                snapConstraints.push(where('metadata.date', '!=', todayId));
+            }
+
+            if (activeBranchId && activeBranchId !== 'all') {
+                snapConstraints.push(where('branchId', '==', activeBranchId));
+            }
+
+            const qSnapshots = query(
+                collection(db, 'analytics_vault'),
+                ...snapConstraints
+            );
+
+            unsubscribeSnapshots = onSnapshot(qSnapshots, (snapshot) => {
+                setSnapshots(snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() })));
+                setLoading(false);
+            });
         }
-
-        // Format dates for snapshot IDs (YYYY-MM-DD)
-        const dateToId = (d: Date) => {
-            return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-        };
-
-        const todayId = dateToId(now);
-        const startId = dateToId(startDate);
-        const endId = dateToId(endDate);
-
-        // Define query - For 'Single Date', we allow Today's snapshot. 
-        // For other ranges, we exclude Today to avoid double-counting with live effectiveOrders.
-        const snapConstraints = [
-            where('metadata.date', '>=', startId),
-            where('metadata.date', '<=', endId + '\uf8ff'),
-            orderBy('metadata.date', 'desc')
-        ];
-
-        if (selectedTimeRange !== 'Single Date') {
-            snapConstraints.push(where('metadata.date', '!=', todayId));
-        }
-
-        if (activeBranchId && activeBranchId !== 'all') {
-            snapConstraints.push(where('branchId', '==', activeBranchId));
-        }
-
-        const qSnapshots = query(
-            collection(db, 'analytics_vault'),
-            ...snapConstraints
-        );
-
-        const unsubscribeSnapshots = onSnapshot(qSnapshots, (snapshot) => {
-            setSnapshots(snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() })));
-            setLoading(false);
-        });
 
         return () => {
             unsubscribeOrders();
@@ -724,7 +744,7 @@ export default function Analytics() {
                 };
             })
             .sort((a, b) => b.revenue - a.revenue);
-    }, [orders, snapshots, categories]);
+    }, [effectiveOrders, snapshots, categories]);
 
     const revenueChartData = useMemo(() => {
         if (loading) return [];
@@ -894,39 +914,119 @@ export default function Analytics() {
                         else if (os === 'both') srcBoth++;
                         else srcCloud++;
                     });
-                } else if (isSingleDate && snap) {
-                    const hData = snap.breakdowns?.hourly?.[date.getHours()] || {};
-                    rev = hData.revenue || 0;
-                    prof = hData.profit || 0;
-                    count = hData.orders || 0;
-                    cash = hData.cash || 0;
-                    online = hData.online || 0;
-                    ledger = hData.ledger || 0;
-                    disc = hData.discount || 0;
-                    dineIn = hData.dineIn || 0;
-                    delivery = hData.delivery || 0;
-                    takeaway = hData.takeaway || 0;
-                    kiosk = hData.kiosk || 0;
-                    dineInRev = hData.dineInRev || 0;
-                    deliveryRev = hData.deliveryRev || 0;
-                    takeawayRev = hData.takeawayRev || 0;
-                    kioskRev = hData.kioskRev || 0;
-                    paidRev = hData.paidRev || 0;
-                    unpaidRev = hData.unpaidRev || 0;
-                    webOrdersCount = hData.webOrders || 0;
-                    staffOrdersCount = hData.staffOrders || 0;
-                    completedCount = hData.completedCount || 0;
-                    cancelledCount = hData.cancelledCount || 0;
-                    rejectedCount = hData.rejectedCount || 0;
-                    pRev_Direct = hData.pRev_Direct || 0;
-                    pRev_Foodpanda = hData.pRev_Foodpanda || 0;
-                    pRev_Others = hData.pRev_Others || 0;
+                } else if (isSingleDate) {
+                    if (snap) {
+                        const hData = snap.breakdowns?.hourly?.[date.getHours()] || {};
+                        rev = hData.revenue || 0;
+                        prof = hData.profit || 0;
+                        count = hData.orders || 0;
+                        cash = hData.cash || 0;
+                        online = hData.online || 0;
+                        ledger = hData.ledger || 0;
+                        disc = hData.discount || 0;
+                        dineIn = hData.dineIn || 0;
+                        delivery = hData.delivery || 0;
+                        takeaway = hData.takeaway || 0;
+                        kiosk = hData.kiosk || 0;
+                        dineInRev = hData.dineInRev || 0;
+                        deliveryRev = hData.deliveryRev || 0;
+                        takeawayRev = hData.takeawayRev || 0;
+                        kioskRev = hData.kioskRev || 0;
+                        paidRev = hData.paidRev || 0;
+                        unpaidRev = hData.unpaidRev || 0;
+                        webOrdersCount = hData.webOrders || 0;
+                        staffOrdersCount = hData.staffOrders || 0;
+                        completedCount = hData.completedCount || 0;
+                        cancelledCount = hData.cancelledCount || 0;
+                        rejectedCount = hData.rejectedCount || 0;
+                        pRev_Direct = hData.pRev_Direct || 0;
+                        pRev_Foodpanda = hData.pRev_Foodpanda || 0;
+                        pRev_Others = hData.pRev_Others || 0;
 
-                    // Source from Snapshot Hourly Breakdown
-                    const hSrc = hData.source || {};
-                    srcCloud = Number(hSrc.cloud) || 0;
-                    srcLocal = Number(hSrc.local) || 0;
-                    srcBoth = Number(hSrc.both) || 0;
+                        // Source from Snapshot Hourly Breakdown
+                        const hSrc = hData.source || {};
+                        srcCloud = Number(hSrc.cloud) || 0;
+                        srcLocal = Number(hSrc.local) || 0;
+                        srcBoth = Number(hSrc.both) || 0;
+                    } else {
+                        // Fallback: calculate hourly stats dynamically from effectiveOrders
+                        const hourlyOrders = effectiveOrders.filter(o => {
+                            const rawDate = o.createdAt;
+                            if (!rawDate) return false;
+                            const d = rawDate.toDate ? rawDate.toDate() : (rawDate instanceof Date ? rawDate : new Date(rawDate));
+                            return d && d.getHours() === date.getHours();
+                        });
+
+                        count = hourlyOrders.length;
+                        hourlyOrders.forEach(o => {
+                            const status = (o.status || 'pending').toLowerCase();
+                            const payStatus = (o.paymentStatus || 'unpaid').toLowerCase();
+                            const isAccounted = !['cancelled', 'rejected', 'returned'].includes(status);
+                            const orderAmt = o.total || 0;
+
+                            const isLedger = (o.paymentMethod || '').toLowerCase() === 'ledger';
+                            const isSplit = (o.paymentMethod || '').toLowerCase() === 'split';
+                            const isFinanciallyAccounted = ['paid', 'partial_ledger', 'ledger'].includes(payStatus) || isLedger || isSplit;
+
+                            if (isAccounted && isFinanciallyAccounted) {
+                                rev += orderAmt;
+                                disc += (o.discount || 0);
+
+                                const orderCost = o.items?.reduce((iSum: number, item: any) => {
+                                    const cp = item.selectedVariant?.costPrice || item.costPrice || 0;
+                                    return iSum + (cp * (item.quantity || 1));
+                                }, 0) || 0;
+                                const netAmount = (o.total || 0) - ((o.tax || 0) + (o.deliveryFee || 0) + (o.packagingCharges || 0));
+                                prof += (netAmount - orderCost);
+
+                                // Liquidity (Payment Breakdown) 
+                                const method = (o.paymentMethod || 'cash').toLowerCase();
+                                if (method === 'split' && o.paymentSplits) {
+                                    cash += (o.paymentSplits.cash || 0);
+                                    online += (o.paymentSplits.card || 0);
+                                    ledger += (o.paymentSplits.ledger || 0);
+                                } else {
+                                    if (method === 'card' || method === 'online') online += orderAmt;
+                                    else if (method === 'ledger') ledger += orderAmt;
+                                    else cash += orderAmt;
+                                }
+                            }
+
+                            if (isAccounted) {
+                                if (payStatus === 'paid') paidRev += orderAmt;
+                                else unpaidRev += orderAmt;
+
+                                const partner = o.deliveryPartnerName || 'Direct';
+                                if (partner === 'Direct') pRev_Direct += orderAmt;
+                                else if (partner.toLowerCase().includes('foodpanda')) pRev_Foodpanda += orderAmt;
+                                else pRev_Others += orderAmt;
+                            }
+
+                            const source = (o.source || '').toLowerCase();
+                            if (source === 'web-ordering' || status === 'kiosk' || (o.deliveryMethod || '').toLowerCase().includes('kiosk')) {
+                                webOrdersCount++;
+                            } else {
+                                staffOrdersCount++;
+                            }
+
+                            const type = (o.deliveryMethod || 'dine-in').toLowerCase();
+
+                            if (status === 'completed') completedCount++;
+                            else if (['cancelled', 'rejected', 'returned'].includes(status)) {
+                                if (status === 'cancelled') cancelledCount++; else rejectedCount++;
+                            }
+
+                            if (type.includes('delivery')) { delivery++; if (isAccounted && isFinanciallyAccounted) deliveryRev += orderAmt; }
+                            else if (type.includes('takeaway') || type.includes('pickup')) { takeaway++; if (isAccounted && isFinanciallyAccounted) takeawayRev += orderAmt; }
+                            else if (type.includes('kiosk') || type.includes('web')) { kiosk++; if (isAccounted && isFinanciallyAccounted) kioskRev += orderAmt; }
+                            else { dineIn++; if (isAccounted && isFinanciallyAccounted) dineInRev += orderAmt; }
+
+                            const os = o._source || 'cloud';
+                            if (os === 'local') srcLocal++;
+                            else if (os === 'both') srcBoth++;
+                            else srcCloud++;
+                        });
+                    }
                 }
 
                 dataPoints.push({
@@ -1148,6 +1248,90 @@ export default function Analytics() {
                             if (p === 'Direct' || p.toLowerCase().includes('foodpanda')) return sum;
                             return sum + (Number(v) || 0);
                         }, 0);
+                    } else {
+                        // Fallback: Calculate from live orders for this specific date
+                        const dayOrders = (isWithinPulseRange ? storeOrders : orders).filter(o => {
+                            const rawDate = o.createdAt;
+                            if (!rawDate) return false;
+                            const d = rawDate.toDate ? rawDate.toDate() : (rawDate instanceof Date ? rawDate : new Date(rawDate));
+                            const orderDateId = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+                            return o.businessDate === dateId || orderDateId === dateId;
+                        });
+
+                        dayOrders.forEach(o => {
+                            const type = (o.deliveryMethod || 'dine-in').toLowerCase();
+                            const orderAmt = o.total || 0;
+                            const isAccounted = o.status === 'completed' || (['paid', 'partial_ledger', 'ledger'].includes((o.paymentStatus || '').toLowerCase()) && !['cancelled', 'rejected', 'returned'].includes((o.status || '').toLowerCase()));
+                            const isWeb = type.includes('kiosk') || type.includes('web');
+
+                            if (isWeb) webOrdersCount++;
+                            else staffOrdersCount++;
+
+                            const status = (o.status || '').toLowerCase();
+                            if (status === 'completed') completedCount++;
+                            else if (['cancelled', 'rejected', 'returned'].includes(status)) {
+                                if (status === 'cancelled') cancelledCount++;
+                                else rejectedCount++;
+                            }
+
+                            if (!['cancelled', 'rejected', 'returned'].includes((o.status || '').toLowerCase())) {
+                                if (['paid', 'partial_ledger', 'ledger'].includes((o.paymentStatus || '').toLowerCase())) paidRev += orderAmt;
+                                else unpaidRev += orderAmt;
+                            }
+
+                            const partner = o.deliveryPartnerName || 'Direct';
+                            if (isAccounted) {
+                                if (partner === 'Direct') pRev_Direct += orderAmt;
+                                else if (partner.toLowerCase().includes('foodpanda')) pRev_Foodpanda += orderAmt;
+                                else pRev_Others += orderAmt;
+                            }
+
+                            if (isAccounted) {
+                                rev += orderAmt;
+                                disc += (o.discount || 0);
+                                count++;
+
+                                // Profit calculation
+                                const orderCost = o.items?.reduce((iSum: number, item: any) => {
+                                    const cp = item.selectedVariant?.costPrice || item.costPrice || 0;
+                                    return iSum + (cp * (item.quantity || 1));
+                                }, 0) || 0;
+                                const netAmount = (o.total || 0) - ((o.tax || 0) + (o.deliveryFee || 0) + (o.packagingCharges || 0));
+                                prof += (netAmount - orderCost);
+
+                                // Payments
+                                const method = (o.paymentMethod || 'cash').toLowerCase();
+                                if (method === 'split' && o.paymentSplits) {
+                                    cash += (o.paymentSplits.cash || 0);
+                                    online += (o.paymentSplits.card || 0);
+                                    ledger += (o.paymentSplits.ledger || 0);
+                                } else {
+                                    if (method === 'card' || method === 'online') online += orderAmt;
+                                    else if (method === 'ledger') ledger += orderAmt;
+                                    else cash += orderAmt;
+                                }
+                            }
+
+                            if (type.includes('delivery')) {
+                                delivery++;
+                                if (isAccounted) deliveryRev += orderAmt;
+                            } else if (type.includes('takeaway') || type.includes('pickup')) {
+                                takeaway++;
+                                if (isAccounted) takeawayRev += orderAmt;
+                            } else if (type.includes('kiosk') || type.includes('web')) {
+                                kiosk++;
+                                if (isAccounted) kioskRev += orderAmt;
+                            } else {
+                                dineIn++;
+                                if (isAccounted) dineInRev += orderAmt;
+                            }
+
+                            // Source Breakdown
+                            const os = o._source || 'cloud';
+                            if (os === 'local') srcLocal++;
+                            else if (os === 'both') srcBoth++;
+                            else srcCloud++;
+                        });
                     }
                 }
 
@@ -1187,7 +1371,7 @@ export default function Analytics() {
         }
 
         return dataPoints;
-    }, [effectiveOrders, snapshots, selectedTimeRange, loading]);
+    }, [effectiveOrders, snapshots, selectedTimeRange, loading, appliedCustomRange, branchBusinessDate, currentResetTimestamp, storeOrders, orders]);
 
     const chartTotals = useMemo(() => {
         const totals = {
@@ -1285,7 +1469,7 @@ export default function Analytics() {
                 { label: 'Order Count', value: t.orders.toLocaleString(), color: 'text-primary' }
             ];
         }
-    }, [chartTotals, chartView]);
+    }, [chartTotals, chartView, deliveryPartnerStats]);
 
 
     if (loading) {
