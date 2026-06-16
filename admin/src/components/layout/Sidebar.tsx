@@ -53,7 +53,7 @@ export default function Sidebar({ isCollapsed, setIsCollapsed, isMobileOpen, set
         { id: 'display-settings', label: 'TV Display', path: '/display-settings', icon: <Tv size={24} /> },
         { id: 'tax-management', label: 'Tax Compliance', path: '/tax-management', icon: <ShieldCheck size={24} /> },
          { id: 'settings', label: 'Settings', path: '/settings', icon: <Settings size={24} /> },
-         { id: 'delivery-partners', label: 'Delivery Partners', path: '/delivery-partners', icon: <Truck size={24} />, feature: 'marketplace', permission: 'settings' },
+         { id: 'delivery-partners', label: 'Delivery Partners', path: '/delivery-partners', icon: <Truck size={24} />, feature: 'marketplace', permission: 'delivery-partners' },
          { id: 'receipt-settings', label: 'Receipt Settings', path: '/receipt-settings', icon: <Receipt size={24} /> },
          { id: 'branches', label: 'Branches', path: '/branches', icon: <Building2 size={24} /> },
         { id: 'plan-activation', label: 'Plan Activation', path: '/plan-activation', icon: <Terminal size={24} />, developerOnly: true },

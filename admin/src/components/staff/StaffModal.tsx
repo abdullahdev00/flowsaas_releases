@@ -24,6 +24,7 @@ const ALL_PAGES = [
     { id: 'analytics', label: 'Analytics', icon: <BarChart3 className="size-4" />, path: '/analytics' },
     { id: 'finance', label: 'Finance Center', icon: <Landmark className="size-4" />, path: '/finance' },
     { id: 'settings', label: 'Settings', icon: <Settings className="size-4" />, path: '/settings' },
+    { id: 'delivery-partners', label: 'Delivery Partners', icon: <Truck className="size-4" />, path: '/delivery-partners' },
     { id: 'receipt-settings', label: 'Receipts', icon: <Printer className="size-4" />, path: '/receipt-settings' },
     { id: 'display-settings', label: 'Display', icon: <Monitor className="size-4" />, path: '/display-settings' },
     { id: 'pickup-status', label: 'KDS Display', icon: <Tv className="size-4" />, path: '/pickup-status' },
