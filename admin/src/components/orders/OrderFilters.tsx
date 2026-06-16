@@ -14,6 +14,8 @@ interface OrderFiltersProps {
     onPaymentStatusChange: (status: string) => void;
     selectedDiscountFilter: string;
     onDiscountFilterChange: (filter: string) => void;
+    selectedEditFilter: string;
+    onEditFilterChange: (filter: string) => void;
     onScrollToBottom?: () => void;
     onOpenSettings?: () => void;
 }
@@ -29,6 +31,8 @@ const OrderFilters = memo(({
     onPaymentStatusChange,
     selectedDiscountFilter,
     onDiscountFilterChange,
+    selectedEditFilter,
+    onEditFilterChange,
     onScrollToBottom,
     onOpenSettings
 }: OrderFiltersProps) => {
@@ -42,6 +46,7 @@ const OrderFilters = memo(({
         onTimeRangeChange('Last 24 Hours');
         onPaymentStatusChange('All');
         onDiscountFilterChange('All');
+        onEditFilterChange('All');
         setIsExpanded(false);
     };
 
@@ -63,6 +68,7 @@ const OrderFilters = memo(({
     const timeRanges = ['Business Date', 'Current Session', 'Last 24 Hours', 'Yesterday', 'Last 7 Days', 'Last 30 Days', 'All Time'];
     const paymentStatuses = ['All', 'Paid', 'Unpaid', 'Ledger'];
     const discountFilters = ['All', 'Applied', 'No Discount'];
+    const editFilters = ['All', 'Edited', 'Not Edited'];
     // ... rest of the component remains the same ...
     return (
         <div className="sticky top-0 z-20 border-b border-border-subtle bg-surface/80 backdrop-blur-xl overflow-hidden min-h-[60px] md:min-h-[80px] flex items-center shadow-sm">
@@ -206,6 +212,22 @@ const OrderFilters = memo(({
                                         }`}
                                 >
                                     {filter === 'All' ? 'All Discounts' : filter}
+                                </button>
+                            ))}
+                        </div>
+
+                        {/* Edit Status Segmented Control */}
+                        <div className="flex items-center gap-1 p-1 bg-dark/20 rounded-lg border border-border-subtle shadow-inner overflow-x-auto no-scrollbar shrink-0">
+                            {editFilters.map(filter => (
+                                <button
+                                    key={filter}
+                                    onClick={() => onEditFilterChange(filter)}
+                                    className={`px-3 md:px-5 py-2 md:py-2 rounded-md text-[8px] md:text-[10px] font-black uppercase tracking-tight transition-all duration-300 whitespace-nowrap cursor-pointer ${selectedEditFilter === filter
+                                        ? 'bg-primary text-black shadow-lg shadow-primary/20 scale-[1.02]'
+                                        : 'text-text-muted/60 hover:text-text-main hover:bg-surface-light/40'
+                                        }`}
+                                >
+                                    {filter === 'All' ? 'All Edits' : filter === 'Not Edited' ? 'Original' : filter}
                                 </button>
                             ))}
                         </div>
