@@ -112,11 +112,6 @@ const RouteGuard = ({ children, permission, feature }: { children: React.ReactNo
   const { features } = useConfig();
   const { plan } = usePlan();
 
-  const isLocalMode = typeof window !== 'undefined' && 
-      (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
-
-  if (isLocalMode) return <>{children}</>;
-
   // 1. Check Subscription Plan Permissions (HARD LOCK - Even for SuperAdmin, except Developer)
   if (plan?.allowedPermissions && !plan.allowedPermissions.includes(permission) && !isDeveloper) {
     return (

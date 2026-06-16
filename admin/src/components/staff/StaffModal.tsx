@@ -1,10 +1,11 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import {
     X, ChevronDown, ShoppingBag, Truck, Utensils, Smartphone, Tag,
     LayoutDashboard, Receipt, ChefHat, CreditCard, UserPlus, BarChart3, Settings,
-    Eye, EyeOff, Lock, Users, Ticket, Printer, Monitor, Activity, Tv, Boxes, Check, Landmark, Store
+    Eye, EyeOff, Lock, Users, Ticket, Printer, Monitor, Activity, Tv, Boxes, Check, Landmark, Store, ShieldCheck
 } from 'lucide-react';
 import type { Staff, Shift } from './types';
+import { usePlan } from '../../context/PlanContext';
 
 const ALL_PAGES = [
     { id: 'dashboard', label: 'Dashboard', icon: <LayoutDashboard className="size-4" />, path: '/' },
@@ -25,6 +26,7 @@ const ALL_PAGES = [
     { id: 'finance', label: 'Finance Center', icon: <Landmark className="size-4" />, path: '/finance' },
     { id: 'settings', label: 'Settings', icon: <Settings className="size-4" />, path: '/settings' },
     { id: 'delivery-partners', label: 'Delivery Partners', icon: <Truck className="size-4" />, path: '/delivery-partners' },
+    { id: 'tax-management', label: 'Tax Compliance', icon: <ShieldCheck className="size-4" />, path: '/tax-management' },
     { id: 'receipt-settings', label: 'Receipts', icon: <Printer className="size-4" />, path: '/receipt-settings' },
     { id: 'display-settings', label: 'Display', icon: <Monitor className="size-4" />, path: '/display-settings' },
     { id: 'pickup-status', label: 'KDS Display', icon: <Tv className="size-4" />, path: '/pickup-status' },
@@ -45,6 +47,13 @@ interface StaffModalProps {
 }
 
 export default function StaffModal({ isOpen, onClose, editingStaff, categories, financeAccounts, branches, shifts, onSave, isSubmitting, currentUserRole }: StaffModalProps) {
+    const { plan } = usePlan();
+
+    const allowedPages = useMemo(() => {
+        if (!plan?.allowedPermissions) return ALL_PAGES;
+        return ALL_PAGES.filter(p => plan.allowedPermissions?.includes(p.id));
+    }, [plan?.allowedPermissions]);
+
     const [formData, setFormData] = useState({
         email: '',
         password: '',
@@ -172,7 +181,7 @@ export default function StaffModal({ isOpen, onClose, editingStaff, categories, 
     // Superadmin Auto-Override & Security Reset
     useEffect(() => {
         if (formData.role === 'superadmin') {
-            const allPerms = [...ALL_PAGES.map(p => p.id), 'online_payment', 'order-taker'];
+            const allPerms = [...allowedPages.map(p => p.id), 'online_payment', 'order-taker'];
 
             // Only update if current data doesn't include everything important
             if (!formData.permissions.includes('online_payment') || !formData.canAssignStaff) {
@@ -206,7 +215,7 @@ export default function StaffModal({ isOpen, onClose, editingStaff, categories, 
                 }));
             }
         }
-    }, [formData.role, categories, financeAccounts, editingStaff, ALL_PAGES]);
+    }, [formData.role, categories, financeAccounts, editingStaff, allowedPages]);
 
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
@@ -650,7 +659,7 @@ export default function StaffModal({ isOpen, onClose, editingStaff, categories, 
                                 <div className="flex gap-2">
                                     <button
                                         type="button"
-                                        onClick={() => setFormData({ ...formData, permissions: ALL_PAGES.map(p => p.id) })}
+                                        onClick={() => setFormData({ ...formData, permissions: allowedPages.map(p => p.id) })}
                                         className="text-[8px] font-black text-primary hover:text-primary-dark uppercase tracking-tighter cursor-pointer"
                                     >
                                         Select All
@@ -666,7 +675,7 @@ export default function StaffModal({ isOpen, onClose, editingStaff, categories, 
                                 </div>
                             </div>
                             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                                {ALL_PAGES.map(perm => (
+                                {allowedPages.map(perm => (
                                     <button
                                         key={perm.id}
                                         type="button"
