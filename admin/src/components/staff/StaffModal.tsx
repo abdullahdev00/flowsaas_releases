@@ -28,7 +28,6 @@ const ALL_PAGES = [
     { id: 'display-settings', label: 'Display', icon: <Monitor className="size-4" />, path: '/display-settings' },
     { id: 'pickup-status', label: 'KDS Display', icon: <Tv className="size-4" />, path: '/pickup-status' },
     { id: 'branches', label: 'Branches', icon: <Store className="size-4" />, path: '/branches' },
-    { id: 'health', label: 'System Health', icon: <Activity className="size-4" />, path: '/health' },
 ];
 
 interface StaffModalProps {
@@ -347,36 +346,36 @@ export default function StaffModal({ isOpen, onClose, editingStaff, categories, 
                                 </div>
                                 <div className="space-y-1.5">
                                     <label className="text-[10px] font-black text-text-muted uppercase tracking-widest ml-1">Account Role</label>
-                                        <div className="relative">
-                                            <select
-                                                value={formData.role}
-                                                onChange={(e) => {
-                                                    const val = e.target.value;
-                                                    setFormData({ ...formData, role: val as any });
-                                                    setIsCustomRole(val === 'other');
-                                                }}
-                                                className="w-full bg-surface-light border border-border-subtle rounded-xl p-4 text-text-main focus:border-primary outline-none transition-all font-bold text-sm appearance-none cursor-pointer [&>option]:bg-surface [&>option]:text-text-main"
-                                            >
-                                                <optgroup label="Standard Roles">
-                                                    <option value="cashier">Cashier</option>
-                                                    <option value="waiter">Waiter</option>
-                                                    <option value="chef">Kitchen Staff</option>
-                                                    <option value="rider">Rider</option>
-                                                    <option value="accountant">Accountant</option>
-                                                </optgroup>
-                                                <optgroup label="Management">
-                                                    <option value="admin">Admin</option>
-                                                    <option value="manager">Manager</option>
-                                                    <option value="general_manager">General Manager</option>
-                                                    <option value="partner">Business Partner</option>
-                                                    <option value="superadmin">Superadmin</option>
-                                                </optgroup>
-                                                <optgroup label="Other">
-                                                    <option value="other">Custom Role</option>
-                                                </optgroup>
-                                            </select>
-                                            <ChevronDown className="absolute right-4 top-1/2 -translate-y-1/2 size-4 text-text-muted pointer-events-none" />
-                                        </div>
+                                    <div className="relative">
+                                        <select
+                                            value={formData.role}
+                                            onChange={(e) => {
+                                                const val = e.target.value;
+                                                setFormData({ ...formData, role: val as any });
+                                                setIsCustomRole(val === 'other');
+                                            }}
+                                            className="w-full bg-surface-light border border-border-subtle rounded-xl p-4 text-text-main focus:border-primary outline-none transition-all font-bold text-sm appearance-none cursor-pointer [&>option]:bg-surface [&>option]:text-text-main"
+                                        >
+                                            <optgroup label="Standard Roles">
+                                                <option value="cashier">Cashier</option>
+                                                <option value="waiter">Waiter</option>
+                                                <option value="chef">Kitchen Staff</option>
+                                                <option value="rider">Rider</option>
+                                                <option value="accountant">Accountant</option>
+                                            </optgroup>
+                                            <optgroup label="Management">
+                                                <option value="admin">Admin</option>
+                                                <option value="manager">Manager</option>
+                                                <option value="general_manager">General Manager</option>
+                                                <option value="partner">Business Partner</option>
+                                                <option value="superadmin">Superadmin</option>
+                                            </optgroup>
+                                            <optgroup label="Other">
+                                                <option value="other">Custom Role</option>
+                                            </optgroup>
+                                        </select>
+                                        <ChevronDown className="absolute right-4 top-1/2 -translate-y-1/2 size-4 text-text-muted pointer-events-none" />
+                                    </div>
                                 </div>
 
                                 {(formData.permissions.includes('order-taker') || currentUserRole === 'superadmin') && (

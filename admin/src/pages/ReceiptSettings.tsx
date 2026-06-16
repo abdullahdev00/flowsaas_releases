@@ -1,5 +1,4 @@
 import { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
 import { useConfig } from '../context/ConfigContext';
 import { db } from '../firebase';
 import { doc, setDoc, addDoc, collection } from 'firebase/firestore';
@@ -198,8 +197,6 @@ export default function ReceiptSettings() {
     const { receiptSettings, settings: restaurantSettings } = useConfig();
     const { businessId } = useAuth();
     const { isMongoLocalEnabled, mongoIp } = useLocalServerStore();
-    const navigate = useNavigate();
-    const [showUpgradeModal, setShowUpgradeModal] = useState(false);
     const [localSettings, setLocalSettings] = useState<ReceiptSettingsData>(DEFAULT_SETTINGS);
     const [activeTab, setActiveTab] = useState<OrderType>('delivery');
     const [isSaving, setIsSaving] = useState(false);
@@ -375,7 +372,7 @@ export default function ReceiptSettings() {
                             Unsaved Changes
                         </span>
                     )}
-                    <button 
+                    <button
                         onClick={handleSave}
                         disabled={!hasChanges || isSaving}
                         className={`px-8 py-3 rounded-2xl font-black text-sm uppercase flex items-center gap-2 transition-all shadow-lg active:scale-95 ${hasChanges ? 'bg-primary text-black hover:bg-primary-light cursor-pointer shadow-primary/20' : 'bg-surface-lighter text-text-muted opacity-50 cursor-not-allowed'}`}
@@ -410,7 +407,7 @@ export default function ReceiptSettings() {
                                     </button>
                                 ))}
                             </div>
-                            
+
                             <h3 className="text-[10px] font-black text-text-muted uppercase tracking-widest mt-4 mb-3 flex items-center gap-2">
                                 <Layout className="w-3 h-3 text-orange-500" />
                                 Kitchen Order Ticket (KOT) Mode
@@ -465,18 +462,16 @@ export default function ReceiptSettings() {
                                         onClick={() => {
                                             toggleTypeSetting(item.id as keyof ReceiptSectionSettings);
                                         }}
-                                        className={`p-2.5 rounded-xl border flex items-center justify-between gap-2 transition-all cursor-pointer ${
-                                            localSettings.types[activeTab][item.id as keyof ReceiptSectionSettings] 
-                                                ? 'border-primary/50 bg-primary/5' 
-                                                : 'border-border-subtle bg-surface-light opacity-60'
-                                        }`}
+                                        className={`p-2.5 rounded-xl border flex items-center justify-between gap-2 transition-all cursor-pointer ${localSettings.types[activeTab][item.id as keyof ReceiptSectionSettings]
+                                            ? 'border-primary/50 bg-primary/5'
+                                            : 'border-border-subtle bg-surface-light opacity-60'
+                                            }`}
                                     >
                                         <span className="text-[9px] font-bold text-text-main uppercase flex items-center gap-1.5">
                                             {item.label}
                                         </span>
-                                        <div className={`size-2 rounded-full ${
-                                            localSettings.types[activeTab][item.id as keyof ReceiptSectionSettings] ? 'bg-primary shadow-[0_0_8px_rgba(255,193,7,0.5)]' : 'bg-text-muted'
-                                        }`} />
+                                        <div className={`size-2 rounded-full ${localSettings.types[activeTab][item.id as keyof ReceiptSectionSettings] ? 'bg-primary shadow-[0_0_8px_rgba(255,193,7,0.5)]' : 'bg-text-muted'
+                                            }`} />
                                     </button>
                                 ))}
                             </div>
@@ -550,7 +545,7 @@ export default function ReceiptSettings() {
                                     Layout & Typography
                                 </h3>
                                 <div className="flex gap-2 items-center">
-                                    <button 
+                                    <button
                                         onClick={() => setShowResetConfirm(true)}
                                         className="px-2 py-1 bg-red-500/10 hover:bg-red-500/20 text-red-500 text-[8px] font-black uppercase rounded-lg border border-red-500/20 transition-all cursor-pointer flex items-center gap-1"
                                     >
@@ -570,7 +565,7 @@ export default function ReceiptSettings() {
                                     <span className="text-[9px] font-black text-text-muted uppercase">Global Page Padding</span>
                                     <span className="text-[10px] font-black text-primary px-2 py-0.5 bg-primary/10 rounded-full">{localSettings.pagePadding || 0}px</span>
                                 </div>
-                                <input 
+                                <input
                                     type="range"
                                     min="0"
                                     max="50"
@@ -587,11 +582,11 @@ export default function ReceiptSettings() {
                                 {Object.keys(localSettings.typography![activeTypoElement === 'kot' ? 'kot' : localSettings.receiptDesign]).map((elKey) => {
                                     const currentDesign = activeTypoElement === 'kot' ? 'kot' : localSettings.receiptDesign;
                                     const typo = localSettings.typography![currentDesign][elKey as keyof (DesignTypography | KOTTypography)];
-                                    
+
                                     return (
                                         <div key={elKey} className="group bg-surface-light border border-border-subtle rounded-2xl overflow-hidden transition-all duration-300">
-                                            <div 
-                                                className={`p-3.5 flex items-center justify-between transition-all duration-300 cursor-pointer ${activeTypoElement === elKey ? 'bg-primary text-black shadow-lg shadow-primary/20 scale-[1.02]' : 'bg-surface-lighter/50 text-text-muted hover:bg-surface-lighter hover:text-text-main hover:scale-[1.01]'}`} 
+                                            <div
+                                                className={`p-3.5 flex items-center justify-between transition-all duration-300 cursor-pointer ${activeTypoElement === elKey ? 'bg-primary text-black shadow-lg shadow-primary/20 scale-[1.02]' : 'bg-surface-lighter/50 text-text-muted hover:bg-surface-lighter hover:text-text-main hover:scale-[1.01]'}`}
                                                 onClick={() => setActiveTypoElement(elKey === activeTypoElement ? null : elKey)}
                                             >
                                                 <span className="text-[10px] font-black uppercase tracking-tight">{elKey.replace(/([A-Z])/g, ' $1')}</span>
@@ -600,18 +595,18 @@ export default function ReceiptSettings() {
                                                     <Layout className={`w-3 h-3 transition-all ${activeTypoElement === elKey ? 'rotate-180 text-black' : 'text-text-muted group-hover:text-primary'}`} />
                                                 </div>
                                             </div>
-                                            
+
                                             {activeTypoElement === elKey && (
                                                 <div className="bg-surface-light p-5 border-t border-border-subtle">
-                                                     {/* Triple Slider Grid */}
+                                                    {/* Triple Slider Grid */}
                                                     <div className="grid grid-cols-1 gap-5">
                                                         <div className="space-y-2">
                                                             <div className="flex justify-between text-[8px] font-bold text-text-muted uppercase mb-1">
                                                                 <span>Font Size</span>
                                                                 <span className="text-text-main">{typo.fontSize}px</span>
                                                             </div>
-                                                            <input 
-                                                                type="range" min="8" max="60" value={typo.fontSize} 
+                                                            <input
+                                                                type="range" min="8" max="60" value={typo.fontSize}
                                                                 onChange={(e) => updateTypography(currentDesign, elKey, 'fontSize', parseInt(e.target.value))}
                                                                 className="w-full h-1 bg-slate-300 dark:bg-white/10 rounded-lg appearance-none cursor-pointer accent-primary"
                                                             />
@@ -622,8 +617,8 @@ export default function ReceiptSettings() {
                                                                 <span>Line Height</span>
                                                                 <span className="text-text-main">{typo.lineHeight}x</span>
                                                             </div>
-                                                            <input 
-                                                                type="range" min="0.8" max="2.5" step="0.1" value={typo.lineHeight} 
+                                                            <input
+                                                                type="range" min="0.8" max="2.5" step="0.1" value={typo.lineHeight}
                                                                 onChange={(e) => updateTypography(currentDesign, elKey, 'lineHeight', parseFloat(e.target.value))}
                                                                 className="w-full h-1 bg-slate-300 dark:bg-white/10 rounded-lg appearance-none cursor-pointer accent-primary"
                                                             />
@@ -634,8 +629,8 @@ export default function ReceiptSettings() {
                                                                 <span>Vertical Spacing</span>
                                                                 <span className="text-text-main">{typo.spacing}px</span>
                                                             </div>
-                                                            <input 
-                                                                type="range" min="0" max="40" step="1" value={typo.spacing} 
+                                                            <input
+                                                                type="range" min="0" max="40" step="1" value={typo.spacing}
                                                                 onChange={(e) => updateTypography(currentDesign, elKey, 'spacing', parseInt(e.target.value))}
                                                                 className="w-full h-1 bg-slate-300 dark:bg-white/10 rounded-lg appearance-none cursor-pointer accent-primary"
                                                             />
@@ -645,7 +640,7 @@ export default function ReceiptSettings() {
                                                     <div className="flex gap-2 pt-2">
                                                         <div className="flex-1 flex bg-surface-lighter p-1 rounded-xl border border-border-subtle">
                                                             {(['normal', 'medium', 'bold', 'black'] as const).map(w => (
-                                                                <button 
+                                                                <button
                                                                     key={w} onClick={() => updateTypography(currentDesign, elKey, 'fontWeight', w)}
                                                                     className={`flex-1 py-1.5 rounded-lg text-[8px] font-black uppercase transition-all ${typo.fontWeight === w ? 'bg-white text-black shadow-sm' : 'text-text-muted hover:text-text-main'}`}
                                                                 >
@@ -653,13 +648,13 @@ export default function ReceiptSettings() {
                                                                 </button>
                                                             ))}
                                                         </div>
-                                                        <button 
+                                                        <button
                                                             onClick={() => updateTypography(currentDesign, elKey, 'isItalic', !typo.isItalic)}
                                                             className={`size-9 flex items-center justify-center rounded-xl border-2 transition-all ${typo.isItalic ? 'border-primary bg-primary/10 text-primary shadow-lg shadow-primary/10' : 'border-border-subtle text-text-muted'}`}
                                                         >
                                                             <Italic size={14} />
                                                         </button>
-                                                        <button 
+                                                        <button
                                                             onClick={() => updateTypography(currentDesign, elKey, 'isUppercase', !typo.isUppercase)}
                                                             className={`size-9 flex items-center justify-center rounded-xl border-2 transition-all ${typo.isUppercase ? 'border-primary bg-primary/10 text-primary shadow-lg shadow-primary/10' : 'border-border-subtle text-text-muted'}`}
                                                         >
@@ -687,9 +682,9 @@ export default function ReceiptSettings() {
                                 </h3>
                                 <p className="text-[10px] text-zinc-500 font-bold uppercase tracking-tight">Real-time print preview (80mm)</p>
                             </div>
-                        
+
                             <div className="flex items-center gap-2">
-                                <button 
+                                <button
                                     onClick={() => setShowOriginal(!showOriginal)}
                                     className={`px-5 py-2.5 transition-all cursor-pointer flex items-center gap-2 active:scale-95 select-none rounded-2xl font-black text-[10px] uppercase tracking-wider ${showOriginal ? 'bg-primary text-black shadow-lg shadow-primary/40' : 'bg-black/5 text-zinc-700 border border-black/10 hover:bg-black/10'}`}
                                 >
@@ -707,7 +702,7 @@ export default function ReceiptSettings() {
                                 </div>
                             )}
                             <div className="w-[350px] sm:w-[400px] h-fit bg-white shadow-[0_30px_60px_-15px_rgba(0,0,0,0.3)] rounded-sm border border-black/5 origin-top transition-all duration-300">
-                                 <OrderReceipts
+                                <OrderReceipts
                                     order={previewOrder}
                                     settings={restaurantSettings}
                                     receiptSettings={showOriginal ? (receiptSettings || DEFAULT_SETTINGS) : effectiveSettings}
@@ -729,20 +724,6 @@ export default function ReceiptSettings() {
                 confirmText="Reset Now"
                 cancelText="Keep My Changes"
                 variant="danger"
-            />
-
-            <ConfirmationModal
-                isOpen={showUpgradeModal}
-                onClose={() => setShowUpgradeModal(false)}
-                onConfirm={() => {
-                    setShowUpgradeModal(false);
-                    navigate('/plugins');
-                }}
-                title="Unlock Premium Feature"
-                message="Instant QR Payments printed directly on receipts is gated behind the QR Code Payments Plugin. Would you like to go to the Plugins Store to unlock it for this branch?"
-                confirmText="Go to Plugins Store"
-                cancelText="Not Now"
-                variant="primary"
             />
         </div>
     );

@@ -28,13 +28,11 @@ import DisplaySettings from './pages/DisplaySettings';
 import Inventory from './pages/Inventory';
 import Expenses from './pages/Expenses';
 import Suppliers from './pages/Suppliers';
-import DatabaseHealth from './pages/DatabaseHealth';
 import ResetPassword from './pages/ResetPassword';
 import FinanceHub from './pages/FinanceHub';
 import TaxManagement from './pages/TaxManagement';
 import DeliveryPartners from './pages/DeliveryPartners';
 import PlanActivation from './pages/PlanActivation';
-import Plugins from './pages/Plugins';
 import NotFound from './pages/NotFound';
 import { useAuth } from './context/AuthContext';
 import { ConfigProvider, useConfig } from './context/ConfigContext';
@@ -232,8 +230,6 @@ function App() {
                                <Route path="/delivery-partners" element={<RouteGuard permission="delivery-partners"><DeliveryPartners /></RouteGuard>} />
                                <Route path="/receipt-settings" element={<RouteGuard permission="receipt-settings"><ReceiptSettings /></RouteGuard>} />
                                <Route path="/display-settings" element={<RouteGuard permission="display-settings"><DisplaySettings /></RouteGuard>} />
-                               <Route path="/health" element={<RouteGuard permission="health"><DatabaseHealth /></RouteGuard>} />
-                               <Route path="/plugins" element={<RouteGuard permission="settings"><Plugins /></RouteGuard>} />
                                <Route path="/plan-activation" element={<PlanActivation />} />
                               <Route path="*" element={<NotFound />} />
                             </Routes>
