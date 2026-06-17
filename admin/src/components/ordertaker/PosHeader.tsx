@@ -8,6 +8,7 @@ import {
     X,
     History,
     UserPlus,
+    User,
     Maximize,
     Minimize,
     Search,
@@ -20,7 +21,9 @@ import {
     MicOff,
     Check,
     AlertCircle,
-    Wallet
+    Wallet,
+    MoreVertical,
+    BookOpen
 } from 'lucide-react';
 import type { OrderType, Table, Customer, DeliveryPartner } from './types';
 
@@ -61,12 +64,14 @@ interface PosHeaderProps {
     };
     onOpenSettings: () => void;
     restaurantSettings: any;
-    deliveryMethodAccess?: string[];
+        deliveryMethodAccess?: string[];
     onCreateCustomer?: () => void;
     isCreatingCustomer?: boolean;
     onUpdateCustomer?: () => void;
     isUpdatingCustomer?: boolean;
     customerActionStatus?: 'idle' | 'loading' | 'success' | 'error';
+    onOpenCustomerEditModal?: () => void;
+    onOpenLedgerModal?: () => void;
     onShowServeQueue?: () => void;
     readyOrdersCount?: number;
     onShowWallet?: () => void;
@@ -109,6 +114,8 @@ const PosHeader: FC<PosHeaderProps> = memo(({
     onUpdateCustomer,
     isUpdatingCustomer,
     customerActionStatus = 'idle',
+    onOpenCustomerEditModal,
+    onOpenLedgerModal,
     onShowServeQueue,
     readyOrdersCount = 0,
     onShowWallet,
@@ -120,6 +127,7 @@ const PosHeader: FC<PosHeaderProps> = memo(({
     const [focusedIndex, setFocusedIndex] = useState(-1);
     const [activeSpeechField, setActiveSpeechField] = useState<string | null>(null);
     const [isTypeDropdownOpen, setIsTypeDropdownOpen] = useState(false);
+    const [isCustomerDropdownOpen, setIsCustomerDropdownOpen] = useState(false);
 
     // Debounced search logic: Trigger search if user stops typing for 1 second
     useEffect(() => {
@@ -548,30 +556,75 @@ const PosHeader: FC<PosHeaderProps> = memo(({
 
                                 {/* Dynamic Action Button Outside Right */}
                                 {selectedCustomer ? (
-                                    <button
-                                        onClick={onUpdateCustomer}
-                                        disabled={isUpdatingCustomer || (customerActionStatus !== 'idle' && customerActionStatus !== 'loading')}
-                                        className={`flex items-center justify-center gap-2 h-[44px] lg:h-[54px] rounded-2xl text-[10px] font-black uppercase tracking-widest transition-all cursor-pointer shadow-lg shrink-0 ${customerActionStatus === 'success'
-                                            ? 'bg-green-500 text-white shadow-green-500/20 px-3.5 lg:px-6'
-                                            : customerActionStatus === 'error'
-                                                ? 'bg-red-500 text-white shadow-red-500/20 px-3.5 lg:px-6'
-                                                : selectedCustomer?.isBlocked
-                                                    ? 'bg-red-500/20 text-red-500 hover:bg-red-500/30 shadow-red-500/10 px-3.5 lg:px-6'
-                                                    : 'bg-blue-500/20 text-blue-500 hover:bg-blue-500/30 shadow-blue-500/20 px-3.5 lg:px-6'
-                                            }`}
-                                        title={selectedCustomer?.isBlocked ? 'Blocked User' : 'Update Profile'}
-                                    >
-                                        {customerActionStatus === 'loading' ? <Loader2 className="animate-spin" size={16} /> :
-                                            customerActionStatus === 'success' ? <Check size={16} /> :
-                                                customerActionStatus === 'error' ? <AlertCircle size={16} /> :
-                                                    <Edit size={16} />}
+                                    <div className="flex items-center gap-1.5 shrink-0">
+                                        <button
+                                            type="button"
+                                            onClick={onUpdateCustomer}
+                                            disabled={isUpdatingCustomer || (customerActionStatus !== 'idle' && customerActionStatus !== 'loading')}
+                                            className={`flex items-center justify-center gap-2 h-[44px] lg:h-[54px] rounded-2xl text-[10px] font-black uppercase tracking-widest transition-all cursor-pointer shadow-lg ${customerActionStatus === 'success'
+                                                ? 'bg-green-500 text-white shadow-green-500/20 px-3.5 lg:px-6'
+                                                : customerActionStatus === 'error'
+                                                    ? 'bg-red-500 text-white shadow-red-500/20 px-3.5 lg:px-6'
+                                                    : selectedCustomer?.isBlocked
+                                                        ? 'bg-red-500/20 text-red-500 hover:bg-red-500/30 shadow-red-500/10 px-3.5 lg:px-6'
+                                                        : 'bg-blue-500/20 text-blue-500 hover:bg-blue-500/30 shadow-blue-500/20 px-3.5 lg:px-6'
+                                                }`}
+                                            title={selectedCustomer?.isBlocked ? 'Blocked User' : 'Update Profile'}
+                                        >
+                                            {customerActionStatus === 'loading' ? <Loader2 className="animate-spin" size={16} /> :
+                                                customerActionStatus === 'success' ? <Check size={16} /> :
+                                                    customerActionStatus === 'error' ? <AlertCircle size={16} /> :
+                                                        <Edit size={16} />}
 
-                                        <span className="hidden lg:inline">
-                                            {customerActionStatus === 'success' ? 'Saved!' :
-                                                customerActionStatus === 'error' ? 'Failed' :
-                                                    selectedCustomer?.isBlocked ? 'Blocked User' : 'Update Profile'}
-                                        </span>
-                                    </button>
+                                            <span className="hidden lg:inline">
+                                                {customerActionStatus === 'success' ? 'Saved!' :
+                                                    customerActionStatus === 'error' ? 'Failed' :
+                                                        selectedCustomer?.isBlocked ? 'Blocked User' : 'Update'}
+                                            </span>
+                                        </button>
+                                        <div className="relative">
+                                            <button
+                                                type="button"
+                                                onClick={() => setIsCustomerDropdownOpen(!isCustomerDropdownOpen)}
+                                                className="group flex items-center justify-center size-[44px] lg:size-[54px] rounded-2xl bg-surface-light border border-border-subtle text-text-muted hover:text-primary transition-all cursor-pointer shadow-lg hover:border-primary/50 hover:bg-primary/5"
+                                                title="Customer Actions"
+                                            >
+                                                <MoreVertical className="w-5 h-5 group-hover:scale-110 transition-transform" />
+                                            </button>
+                                            {isCustomerDropdownOpen && (
+                                                <>
+                                                    <div
+                                                        className="fixed inset-0 z-[90]"
+                                                        onClick={() => setIsCustomerDropdownOpen(false)}
+                                                    />
+                                                    <div className="absolute top-full right-0 mt-2 w-48 bg-surface border border-border-subtle rounded-2xl shadow-2xl p-1.5 z-[100] animate-in fade-in slide-in-from-top-2 duration-200">
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => {
+                                                                setIsCustomerDropdownOpen(false);
+                                                                onOpenCustomerEditModal?.();
+                                                            }}
+                                                            className="w-full flex items-center gap-3 px-4 py-3 rounded-xl transition-all cursor-pointer text-text-main hover:bg-surface-lighter hover:text-primary group/item"
+                                                        >
+                                                            <User className="w-4 h-4 text-text-muted group-hover/item:text-primary transition-colors" />
+                                                            <span className="text-[10px] font-black uppercase tracking-wider">Profile</span>
+                                                        </button>
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => {
+                                                                setIsCustomerDropdownOpen(false);
+                                                                onOpenLedgerModal?.();
+                                                            }}
+                                                            className="w-full flex items-center gap-3 px-4 py-3 rounded-xl transition-all cursor-pointer text-text-main hover:bg-surface-lighter hover:text-blue-500 group/item border-t border-border-subtle mt-1 pt-2"
+                                                        >
+                                                            <BookOpen className="w-4 h-4 text-text-muted group-hover/item:text-blue-500 transition-colors" />
+                                                            <span className="text-[10px] font-black uppercase tracking-wider">Ledger / Khata</span>
+                                                        </button>
+                                                    </div>
+                                                </>
+                                            )}
+                                        </div>
+                                    </div>
                                 ) : (
                                     formData.fullName && formData.phoneNumber && onCreateCustomer && (
                                         <button

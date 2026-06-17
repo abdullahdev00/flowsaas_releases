@@ -214,11 +214,26 @@ export const useFinanceStore = create<FinanceState>((set, get) => ({
                             return !ent.businessId || ent.businessId === businessId;
                         });
 
+                    // 6. Fetch Vault Snapshots (last 30 days)
+                    const thirtyDaysAgoIso = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString().split('T')[0];
+                    let vaultUrl = `${baseUrl}/api/analytics_vault?startDate=${thirtyDaysAgoIso}`;
+                    if (branchId && branchId !== 'all') {
+                        vaultUrl += `&branchId=${branchId}`;
+                    }
+                    const vaultRes = await fetch(vaultUrl);
+                    const vaultData = await vaultRes.json();
+                    const rawVault = vaultData.success ? vaultData.data : [];
+                    const filteredVault = rawVault.filter((v: any) => {
+                        if (isFirebaseLegacy) return true;
+                        if (!businessId) return true;
+                        return !v.businessId || v.businessId === businessId;
+                    });
+
                     set({
                         accounts: filteredAccounts,
                         transactions: filteredTransactions.slice(0, 200),
                         entities: [...filteredSuppliers, ...filteredStaff, ...filteredCustomers],
-                        vaultSnapshots: [],
+                        vaultSnapshots: filteredVault,
                         loading: false
                     });
                 } catch (err: any) {
@@ -540,34 +555,49 @@ export const useFinanceStore = create<FinanceState>((set, get) => ({
                 const filteredCustomers = rawCusts
                     .filter((d: any) => d.ledgerBalance > 0)
                     .map((d: any) => ({
-                        id: d.id,
-                        name: d.displayName,
-                        type: 'customer',
-                        balance: d.ledgerBalance,
-                        businessId: d.businessId,
-                        branchId: d.branchId
-                    } as Entity))
-                    .filter((ent: any) => {
-                        if (branchId && branchId !== 'all') {
-                            if (ent.branchId !== branchId) return false;
-                        }
+                            id: d.id,
+                            name: d.displayName,
+                            type: 'customer',
+                            balance: d.ledgerBalance,
+                            businessId: d.businessId,
+                            branchId: d.branchId
+                        } as Entity))
+                        .filter((ent: any) => {
+                            if (branchId && branchId !== 'all') {
+                                if (ent.branchId !== branchId) return false;
+                            }
+                            if (isFirebaseLegacy) return true;
+                            if (!businessId) return true;
+                            return !ent.businessId || ent.businessId === businessId;
+                        });
+
+                    // 6. Fetch Vault Snapshots (last 30 days)
+                    const thirtyDaysAgoIso = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString().split('T')[0];
+                    let vaultUrl = `${baseUrl}/api/analytics_vault?startDate=${thirtyDaysAgoIso}`;
+                    if (branchId && branchId !== 'all') {
+                        vaultUrl += `&branchId=${branchId}`;
+                    }
+                    const vaultRes = await fetch(vaultUrl);
+                    const vaultData = await vaultRes.json();
+                    const rawVault = vaultData.success ? vaultData.data : [];
+                    const filteredVault = rawVault.filter((v: any) => {
                         if (isFirebaseLegacy) return true;
                         if (!businessId) return true;
-                        return !ent.businessId || ent.businessId === businessId;
+                        return !v.businessId || v.businessId === businessId;
                     });
 
-                set({
-                    accounts: filteredAccounts,
-                    transactions: filteredTransactions.slice(0, 200),
-                    entities: [...filteredSuppliers, ...filteredStaff, ...filteredCustomers],
-                    vaultSnapshots: [],
-                    loading: false
-                });
-            } catch (err: any) {
-                set({ error: err.message, loading: false });
+                    set({
+                        accounts: filteredAccounts,
+                        transactions: filteredTransactions.slice(0, 200),
+                        entities: [...filteredSuppliers, ...filteredStaff, ...filteredCustomers],
+                        vaultSnapshots: filteredVault,
+                        loading: false
+                    });
+                } catch (err: any) {
+                    set({ error: err.message, loading: false });
+                }
+                return;
             }
-            return;
-        }
 
         try {
             const thirtyDaysAgoIso = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString().split('T')[0];

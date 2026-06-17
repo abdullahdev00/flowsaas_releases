@@ -2,23 +2,23 @@ import React, { useState, useEffect } from 'react';
 import { usePlan } from '../context/PlanContext';
 import { useAuth } from '../context/AuthContext';
 import { db } from '../firebase';
-import { 
-    doc, 
-    setDoc, 
-    addDoc, 
+import {
+    doc,
+    setDoc,
+    addDoc,
     getDoc,
-    collection, 
-    serverTimestamp, 
+    collection,
+    serverTimestamp,
     Timestamp,
     getDocs,
     query,
     where,
     limit
 } from 'firebase/firestore';
-import { 
-    Infinity, 
-    Save, 
-    RefreshCw, 
+import {
+    Infinity,
+    Save,
+    RefreshCw,
     AlertCircle,
     CheckCircle2,
     Settings2,
@@ -40,23 +40,23 @@ const AVAILABLE_PERMISSIONS = [
     'customers',
     'dashboard',
     'deals',
+    'delivery-partners',
     'dispatch',
     'display-settings',
     'expenses',
     'finance',
-    'health',
     'inventory',
     'kitchen',
     'menu-managment',
     'order-taker',
     'orders',
+    'pickup-status',
     'receipt-settings',
     'settings',
     'staff',
     'suppliers',
     'tables',
-    'tax-management',
-    'delivery-partners'
+    'tax-management'
 ];
 
 export default function PlanActivation() {
@@ -163,7 +163,7 @@ export default function PlanActivation() {
         if (!cleanId) return;
 
         setSearchLoading(true);
-        
+
         // Reset success and errors
         setPlanSuccess(null); setPlanError(null);
         setConfigSuccess(null); setConfigError(null);
@@ -307,7 +307,7 @@ export default function PlanActivation() {
                     name: doc.data().name || 'Unnamed Branch',
                     features: doc.data().features || {}
                 }));
-                
+
                 // Fallback: If empty, fetch all and filter in memory (safeguard for indexes or older data)
                 if (list.length === 0) {
                     const allBranchSnap = await getDocs(collection(db, 'branches'));
@@ -561,8 +561,8 @@ export default function PlanActivation() {
                             className="w-full h-10 pl-3 pr-10 bg-surface-light border border-border-subtle rounded-xl text-xs font-black text-primary focus:border-primary/50 outline-none transition-all placeholder:text-text-muted/20"
                             placeholder="e.g. biz_hafizsons"
                         />
-                        <button 
-                            type="submit" 
+                        <button
+                            type="submit"
                             className="absolute right-2 top-2 p-1 text-text-muted hover:text-primary transition-colors cursor-pointer"
                         >
                             <Search size={16} />
@@ -584,7 +584,7 @@ export default function PlanActivation() {
             )}
 
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 items-start">
-                
+
                 {/* CARD 1: Business Registry (businesses) */}
                 <form onSubmit={handleSaveBusiness} className="bg-surface border border-border-subtle rounded-3xl p-5 md:p-6 space-y-6 shadow-xl flex flex-col justify-between min-h-[420px]">
                     <div className="space-y-6">
@@ -932,7 +932,7 @@ export default function PlanActivation() {
                         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                             <div className="space-y-4">
                                 <h4 className="text-[9px] font-black uppercase tracking-widest text-text-muted pb-1 border-b border-text-main/5">Brand Parameters</h4>
-                                
+
                                 <div className="space-y-1.5">
                                     <label className="text-[9px] font-black uppercase text-text-muted tracking-widest">Restaurant Display Name</label>
                                     <input

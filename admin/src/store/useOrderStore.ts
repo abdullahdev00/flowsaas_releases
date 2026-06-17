@@ -323,7 +323,7 @@ export const useOrderStore = create<OrderState>((set, get) => ({
                         sinceTs = timeLimit.toISOString();
                     }
 
-                    const url = `http://${localServerIp}:3001/api/orders?branchId=${activeBranchId || 'all'}&businessDate=${businessDate || ''}&since=${sinceTs}&limit=100`;
+                    const url = `http://${localServerIp}:3001/api/orders?branchId=${activeBranchId || 'all'}&businessDate=${businessDate || ''}&since=${sinceTs}`;
                     const response = await Promise.race([
                         fetch(url),
                         new Promise<Response>((_, reject) => setTimeout(() => reject(new Error('TIMEOUT')), 5000))
@@ -341,32 +341,36 @@ export const useOrderStore = create<OrderState>((set, get) => ({
                 }
             }
 
-            // A2. Fetch from Mongoose Server (Port 3001)
-            if (isMongoLocalEnabled && isMongoOnline) {
-                try {
-                    const mIp = mongoIp || localServerIp;
-                    const url = `http://${mIp}:3001/api/orders?branchId=${activeBranchId || 'all'}&businessDate=${businessDate || ''}&limit=100`;
-                    console.log(`[Mongo Poll] Fetching from: ${url}`);
-                    const response = await Promise.race([
-                        fetch(url),
-                        new Promise<Response>((_, reject) => setTimeout(() => reject(new Error('TIMEOUT')), 5000))
-                    ]);
-                    if (response.ok) {
-                        const result = await response.json();
-                        console.log(`[Mongo Poll] Success, count: ${result.data?.length || 0}`);
-                        const mOrders = (result.data || []).map((o: any) => ({
-                            ...o,
-                            id: o.id || o._id, // Normalize ID for merging
-                            _source: 'mongo_local'
-                        }));
-                        // Append to serverOrders if both are enabled, or replace if only mongo
-                        serverOrders = [...serverOrders, ...mOrders];
-                    } else {
-                        console.warn(`[Mongo Poll] Server responded with error: ${response.status}`);
+            // A2. Fetch from Mongoose Server (Mongo Mode — sole source of truth)
+            // When Mongo mode is active, Firebase listener is OFF.
+            // If Mongo is offline, serverOrders stays empty — NO Firebase fallback.
+            if (isMongoLocalEnabled) {
+                if (isMongoOnline) {
+                    try {
+                        const mIp = mongoIp || localServerIp;
+                        const url = `http://${mIp}:3001/api/orders?branchId=${activeBranchId || 'all'}&businessDate=${businessDate || ''}`;
+                        const response = await Promise.race([
+                            fetch(url),
+                            new Promise<Response>((_, reject) => setTimeout(() => reject(new Error('TIMEOUT')), 5000))
+                        ]);
+                        if (response.ok) {
+                            const result = await response.json();
+                            // In Mongo mode, Mongo orders ARE the server orders (replace, don't append)
+                            serverOrders = (result.data || []).map((o: any) => ({
+                                ...o,
+                                id: o.id || o._id,
+                                _source: 'mongo_local'
+                            }));
+                        } else {
+                            console.warn(`[Mongo Poll] Server responded with error: ${response.status}`);
+                        }
+                    } catch (err) {
+                        // Mongo offline: keep serverOrders empty. No Firebase rescue.
+                        console.warn('[Mongo Poll] Server unreachable. Orders go stale. No Firebase fallback.');
                     }
-                } catch (err) {
-                    console.warn("Mongoose server polling failed:", err);
                 }
+                // Mongo mode OFF but isMongoLocalEnabled true + isMongoOnline false:
+                // serverOrders remains [] — stale display, no crash.
             }
 
             // B. Fetch from Browser Fallback Storage (PouchDB) - Always active for unsynced orders
@@ -500,17 +504,42 @@ export const useOrderStore = create<OrderState>((set, get) => ({
             };
         });
 
-        const { deviceRole } = useLocalServerStore.getState();
-        const skipCloudListener = (isLocalFirst && deviceRole === 'client' && isServerOnline) || isSqliteLocalEnabled;
+        const { deviceRole, isMongoLocalEnabled, isSqliteLocalEnabled } = useLocalServerStore.getState();
+
+        // --- FIREBASE LISTENER SKIP LOGIC ---
+        // Rule 1: Mongo Mode OR SQLite Mode ON → Firebase listener NEVER starts. No fallback.
+        //         If local server is sole data source, orders go stale (no Firebase rescue).
+        // Rule 2: Hybrid Mode (isLocalFirst + client + server online) → Firebase suspended.
+        // Rule 3: Cloud Mode (everything else) → Firebase listener runs normally.
+        const isMongoModeActive = isMongoLocalEnabled;
+        const isSqliteModeActive = isSqliteLocalEnabled;
+        const isHybridModeActive = isLocalFirst && deviceRole === 'client' && isServerOnline;
+        const skipCloudListener = isMongoModeActive || isSqliteModeActive || isHybridModeActive;
 
         if (skipCloudListener) {
-            useNotificationStore.getState().addNotification({
-                id: 'local-mode-active',
-                title: 'Hybrid Mode',
-                message: 'Connected to Local Server. Cloud listener suspended for performance.',
-                type: 'info'
-            });
-            set({ isSynced: true }); 
+            if (isMongoModeActive) {
+                useNotificationStore.getState().addNotification({
+                    id: 'mongo-mode-active',
+                    title: 'Mongo Mode',
+                    message: 'Mongoose server is the sole data source. Firebase listener is offline.',
+                    type: 'info'
+                });
+            } else if (isSqliteModeActive) {
+                useNotificationStore.getState().addNotification({
+                    id: 'sqlite-mode-active',
+                    title: 'SQLite Mode',
+                    message: 'SQLite database is the sole data source. Firebase listener is offline.',
+                    type: 'info'
+                });
+            } else {
+                useNotificationStore.getState().addNotification({
+                    id: 'local-mode-active',
+                    title: 'Hybrid Mode',
+                    message: 'Connected to Local Server. Cloud listener suspended for performance.',
+                    type: 'info'
+                });
+            }
+            set({ isSynced: true });
             return;
         }
 

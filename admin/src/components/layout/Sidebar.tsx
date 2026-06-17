@@ -1,12 +1,13 @@
 import { Link, useLocation } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { useConfig } from '../../context/ConfigContext';
+import { usePlan } from '../../context/PlanContext';
 import { usePWAStore } from '../../store/usePWAStore';
 import {
     LayoutDashboard, ScrollText, ChefHat, Truck, MonitorSmartphone, Armchair,
     UtensilsCrossed, Package2, Wallet, Tag, Ticket, Users,
-    UserCog, LineChart, Settings, Tv, Database, ShieldCheck,
-    X, Download, ChevronRight, BookUser, Receipt, Landmark, Building2, Terminal, Puzzle
+    UserCog, LineChart, Settings, Tv, ShieldCheck,
+    X, Download, ChevronRight, BookUser, Receipt, Landmark, Building2, Terminal
 } from 'lucide-react';
 
 
@@ -22,6 +23,7 @@ export default function Sidebar({ isCollapsed, setIsCollapsed, isMobileOpen, set
 
     const { role, permissions, isDeveloper } = useAuth();
     const { features } = useConfig();
+    const { plan } = usePlan();
     const { deferredPrompt, isInstallable, clearPrompt } = usePWAStore();
 
     const handleInstallClick = async () => {
@@ -40,7 +42,7 @@ export default function Sidebar({ isCollapsed, setIsCollapsed, isMobileOpen, set
         { id: 'kitchen', label: 'Kitchen', path: '/kitchen', icon: <ChefHat size={24} /> },
         { id: 'dispatch', label: 'Dispatch', path: '/dispatch', icon: <Truck size={24} /> },
         { id: 'tables', label: 'Tables', path: '/tables', icon: <Armchair size={24} /> },
-        { id: 'menu', label: 'Menu Management', path: '/menu-managment', icon: <UtensilsCrossed size={24} /> },
+        { id: 'menu', label: 'Menu Management', path: '/menu-managment', icon: <UtensilsCrossed size={24} />, permission: 'menu-managment' },
         { id: 'deals', label: 'Deals', path: '/deals', icon: <Tag size={24} /> },
         { id: 'coupons', label: 'Coupons', path: '/coupons', icon: <Ticket size={24} /> },
         { id: 'inventory', label: 'Inventory', path: '/inventory', icon: <Package2 size={24} /> },
@@ -53,30 +55,33 @@ export default function Sidebar({ isCollapsed, setIsCollapsed, isMobileOpen, set
         { id: 'display-settings', label: 'TV Display', path: '/display-settings', icon: <Tv size={24} /> },
         { id: 'tax-management', label: 'Tax Compliance', path: '/tax-management', icon: <ShieldCheck size={24} /> },
          { id: 'settings', label: 'Settings', path: '/settings', icon: <Settings size={24} /> },
-         { id: 'delivery-partners', label: 'Delivery Partners', path: '/delivery-partners', icon: <Truck size={24} />, feature: 'marketplace', permission: 'settings' },
+         { id: 'delivery-partners', label: 'Delivery Partners', path: '/delivery-partners', icon: <Truck size={24} />, feature: 'marketplace', permission: 'delivery-partners' },
          { id: 'receipt-settings', label: 'Receipt Settings', path: '/receipt-settings', icon: <Receipt size={24} /> },
          { id: 'branches', label: 'Branches', path: '/branches', icon: <Building2 size={24} /> },
-        { id: 'health', label: 'DB Health', path: '/health', icon: <Database size={24} /> },
-        { id: 'plugins', label: 'Plugins Store', path: '/plugins', icon: <Puzzle size={24} />, permission: 'settings' },
         { id: 'plan-activation', label: 'Plan Activation', path: '/plan-activation', icon: <Terminal size={24} />, developerOnly: true },
     ];
 
 
     const filteredNavItems = navItems.filter(item => {
-        const isLocalMode = typeof window !== 'undefined' && 
-            (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
-        if (isLocalMode) return true;
-
-        const isSuperAdmin = role?.toLowerCase() === 'superadmin';
+        const requiredPermission = (item as any).permission || item.id;
         
-        // Check Feature Toggle First
+        // 1. Check Plan Permissions First (applies to everyone including superadmin, EXCEPT isDeveloper)
+        if (plan?.allowedPermissions && !isDeveloper) {
+            if (!plan.allowedPermissions.includes(requiredPermission)) {
+                return false;
+            }
+        }
+
+        // 2. Check Feature Toggle
         if ((item as any).feature && !features[(item as any).feature as keyof typeof features]) {
             return false;
         }
 
         if ((item as any).developerOnly) return isDeveloper;
+        
+        const isSuperAdmin = role?.toLowerCase() === 'superadmin';
         if (isSuperAdmin) return true;
-        const requiredPermission = (item as any).permission || item.id;
+        
         return permissions.includes(requiredPermission);
     });
 

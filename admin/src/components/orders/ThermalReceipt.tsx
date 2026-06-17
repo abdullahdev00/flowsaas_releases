@@ -270,6 +270,9 @@ export const generateThermalReceiptData = async (
                                             return <Text key={`sel-${sIdx}`}>{label}</Text>;
                                         })
                                     }
+                                    {(item.notes || item.instructions) && receiptSettings?.showItemNotesOnReceipt !== false && (
+                                        <Text>  * NOTE: {(item.notes || item.instructions).toUpperCase()}</Text>
+                                    )}
                                     <Br />
                                 </div>
                             ))}
@@ -296,7 +299,7 @@ export const generateThermalReceiptData = async (
                     )}
 
                     {/* Instructions */}
-                    {(order.deliveryInstructions || order.instructions) && (
+                    {(order.deliveryInstructions || order.instructions) && receiptSettings?.showGeneralNotesOnReceipt !== false && (
                         <>
                             <Text bold>NOTES:</Text>
                             <Text>{order.deliveryInstructions || order.instructions}</Text>
@@ -519,8 +522,8 @@ export const generateThermalReceiptData = async (
                                 )}
 
                                 {/* Cooking/Special Notes */}
-                                {item.notes && (
-                                    <Text bold> NOTE: {item.notes.toUpperCase()} </Text>
+                                {(item.notes || item.instructions) && (isKOT ? receiptSettings?.showItemNotesOnKOT !== false : receiptSettings?.showItemNotesOnReceipt !== false) && (
+                                    <Text bold> NOTE: {(item.notes || item.instructions).toUpperCase()} </Text>
                                 )}
 
                                 {!isKOT && <Br />}
@@ -531,7 +534,7 @@ export const generateThermalReceiptData = async (
                     <Line />
 
                     {/* Kitchen Instructions */}
-                    {(order.kitchenInstructions || order.instructions) && (
+                    {(order.kitchenInstructions || order.instructions) && receiptSettings?.showGeneralNotesOnKOT !== false && (
                         <>
                             <Text bold> MSG: {String(order.kitchenInstructions || order.instructions).toUpperCase()} </Text>
                             <Line />

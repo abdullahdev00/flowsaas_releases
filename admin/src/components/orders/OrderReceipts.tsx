@@ -384,6 +384,12 @@ export default function OrderReceipts({ order, settings, receiptSettings, printT
                                                         + {group.quantity > 1 ? `${group.quantity}x ` : ''}{group.item.title} {group.item.price > 0 && `(+${(group.item.price * group.quantity).toFixed(0)})`}
                                                     </div>
                                                 ))}
+                                                {/* [Item Notes] */}
+                                                {(item.notes || item.instructions) && receiptSettings?.showItemNotesOnReceipt !== false && (
+                                                    <div style={getTypoStyle('modern', 'itemSubContent')} className="pl-3 text-black italic font-bold">
+                                                        * NOTE: {item.notes || item.instructions}
+                                                    </div>
+                                                )}
                                             </div>
                                         );
                                     })}
@@ -428,8 +434,7 @@ export default function OrderReceipts({ order, settings, receiptSettings, printT
                                 </div>
                             )}
 
-                            {/* Delivery Instructions */}
-                            {deliveryInstructions && (
+                            {deliveryInstructions && receiptSettings?.showGeneralNotesOnReceipt !== false && (
                                 <div className="mt-4 p-2.5 bg-black text-white rounded-sm">
                                     <p className="text-[9px] font-black uppercase m-0">Customer Note:</p>
                                     <p className="text-[11px] font-bold uppercase leading-tight m-0 mt-0.5">{deliveryInstructions}</p>
@@ -582,6 +587,7 @@ export default function OrderReceipts({ order, settings, receiptSettings, printT
                                                                     <span style={getTypoStyle('classic', 'itemTitle')} className="leading-tight block break-words">{item.title}</span>
                                                                     {item.selectedVariant && <span style={getTypoStyle('classic', 'itemSubContent')} className="block">- SIZE: {item.selectedVariant.label}</span>}
                                                                     {item.selectedFlavor && <span style={getTypoStyle('classic', 'itemSubContent')} className="block">- FLAVOR: {item.selectedFlavor.label}</span>}
+                                                                    {(item.notes || item.instructions) && receiptSettings?.showItemNotesOnReceipt !== false && <span style={getTypoStyle('classic', 'itemSubContent')} className="block italic font-bold">* NOTE: {item.notes || item.instructions}</span>}
                                                                 </td>
                                                                  <td className="py-1.5 align-top">
                                                                      <div style={getTypoStyle('classic', 'itemContent')} className="text-center">{item.quantity}</div>
@@ -671,7 +677,7 @@ export default function OrderReceipts({ order, settings, receiptSettings, printT
                                     </div>
                                 )}
 
-                                {deliveryInstructions && (
+                                {deliveryInstructions && receiptSettings?.showGeneralNotesOnReceipt !== false && (
                                     <div className="mt-4 border-2 border-black p-2 bg-black text-white">
                                         <p className="text-[10px] font-black uppercase">Customer Note:</p>
                                         <p className="text-[12px] font-bold uppercase leading-tight">{deliveryInstructions}</p>
@@ -793,9 +799,9 @@ export default function OrderReceipts({ order, settings, receiptSettings, printT
                                                         {item.selectedVariant && <span style={getTypoStyle('kot', 'itemSubContent')}>- {item.selectedVariant.label}</span>}
                                                         {item.selectedFlavor && <span style={getTypoStyle('kot', 'itemSubContent')}>- {item.selectedFlavor.label}</span>}
                                                     </div>
-                                                    {item.notes && (
+                                                    {(item.notes || item.instructions) && receiptSettings?.showItemNotesOnKOT !== false && (
                                                         <div className="mt-1 text-xs font-black uppercase">
-                                                            NOTE: {item.notes}
+                                                            NOTE: {item.notes || item.instructions}
                                                         </div>
                                                     )}
                                                 </td>
@@ -838,7 +844,7 @@ export default function OrderReceipts({ order, settings, receiptSettings, printT
                         </table>
                     </div>
 
-                    {(kitchenInstructions || order.instructions) && (
+                    {(kitchenInstructions || order.instructions) && receiptSettings?.showGeneralNotesOnKOT !== false && (
                         <div className="border-t border-black pt-2 mt-1 uppercase text-black">
                             <h3 style={getTypoStyle('kot', 'instructions')} className="font-black underline">MSG:</h3>
                             <p style={getTypoStyle('kot', 'instructions')} className="font-black leading-tight tracking-tight">

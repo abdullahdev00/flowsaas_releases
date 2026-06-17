@@ -108,6 +108,7 @@ export interface SubItem {
 export interface CartItem extends MenuItem {
     quantity: number;
     notes?: string;
+    instructions?: string;
     selectedVariant?: Variant;
     selectedFlavor?: Flavor;
     isReady?: boolean;

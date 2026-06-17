@@ -612,7 +612,6 @@ export default function Header({ onMenuClick, onOpenShortcuts }: HeaderProps) {
         if (path.includes('menu') || path.includes('order-taker')) return "Search menu...";
         if (path.includes('orders')) return "Search orders...";
         if (path.includes('customers')) return "Search users...";
-        if (path.includes('health')) return "Search Date (YYYY-MM-DD)...";
         return "Search...";
     };
 

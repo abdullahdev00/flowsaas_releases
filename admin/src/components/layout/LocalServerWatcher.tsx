@@ -432,7 +432,9 @@ export default function LocalServerWatcher() {
                         
                         // A. Special Case: Deletion sync
                         if (entityType === 'deletions') {
-                            const deleteRef = doc(db, item.data.collectionName, item.data.itemId);
+                            let targetCol = item.data.collectionName;
+                            if (targetCol === 'customers') targetCol = 'users';
+                            const deleteRef = doc(db, targetCol, item.data.itemId);
                             batch.delete(deleteRef);
                             syncIds.push(item._id);
                             continue;
@@ -441,6 +443,7 @@ export default function LocalServerWatcher() {
                         // B. Determine Target Firestore Collection
                         let collectionName = entityType;
                         if (entityType === 'counter') collectionName = 'branch_counters';
+                        else if (entityType === 'customers') collectionName = 'users';
 
                         const targetRef = doc(db, collectionName, item.entityId);
                         const { _id, _rev, ...firestoreData } = item.data;

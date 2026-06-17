@@ -949,7 +949,7 @@ export default function FinanceHub() {
                         // Update Balances
                         for (const id of Object.keys(balances)) {
                             const acc = accounts.find(a => a.id === id);
-                            await fetch(`${baseUrl}/api/finance_accounts`, {
+                            const balRes = await fetch(`${baseUrl}/api/finance_accounts`, {
                                 method: 'POST',
                                 headers: { 'Content-Type': 'application/json' },
                                 body: JSON.stringify({
@@ -958,20 +958,34 @@ export default function FinanceHub() {
                                     updatedAt: new Date().toISOString()
                                 })
                             });
+                            if (!balRes.ok) {
+                                const errorData = await balRes.json();
+                                throw new Error(errorData.error || "Failed to update account balance");
+                            }
                         }
 
                         // Update Transaction
-                        await fetch(`${baseUrl}/api/finance_transactions`, {
+                        const txDateStr = tx.date && typeof tx.date.toDate === 'function'
+                            ? tx.date.toDate().toISOString()
+                            : (typeof tx.date === 'string' ? tx.date : new Date().toISOString());
+
+                        const txRes = await fetch(`${baseUrl}/api/finance_transactions`, {
                             method: 'POST',
                             headers: { 'Content-Type': 'application/json' },
                             body: JSON.stringify({
                                 ...tx,
+                                date: txDateStr,
                                 status: 'posted',
                                 voucherNo,
                                 updatedAt: new Date().toISOString(),
                                 verifiedBy: user?.displayName || user?.email || 'System'
                             })
                         });
+
+                        if (!txRes.ok) {
+                            const errorData = await txRes.json();
+                            throw new Error(errorData.error || "Failed to update transaction status");
+                        }
 
                         refreshAll(activeBranchId, businessId, isFirebaseLegacy);
 

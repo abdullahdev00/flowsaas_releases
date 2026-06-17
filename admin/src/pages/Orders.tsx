@@ -193,6 +193,7 @@ export default function Orders() {
     });
     const [selectedPaymentStatus, setSelectedPaymentStatus] = useState('All');
     const [selectedDiscountFilter, setSelectedDiscountFilter] = useState('All');
+    const [selectedEditFilter, setSelectedEditFilter] = useState('All');
     const { searchQuery } = useSearch();
     const [selectedOrder, setSelectedOrder] = useState<any | null>(null);
     const [isPrinterModalOpen, setIsPrinterModalOpen] = useState(false);
@@ -510,7 +511,7 @@ export default function Orders() {
 
     const filteredOrders = useMemo(() => {
         // Optimization: Handle sorting-only path correctly with sourceFilter
-        if (!searchQuery && sourceFilter === 'all' && selectedMethod === 'All' && selectedStatus === 'All' && selectedPaymentStatus === 'All' && selectedDiscountFilter === 'All') {
+        if (!searchQuery && sourceFilter === 'all' && selectedMethod === 'All' && selectedStatus === 'All' && selectedPaymentStatus === 'All' && selectedDiscountFilter === 'All' && selectedEditFilter === 'All') {
             return [...effectiveOrders].sort((a, b) => {
                 if (sortType === 'number') {
                     const orderA = getNumeric(a.orderNumber);
@@ -568,7 +569,12 @@ export default function Orders() {
                 (selectedDiscountFilter === 'Applied' && hasDiscount) ||
                 (selectedDiscountFilter === 'No Discount' && !hasDiscount);
 
-            if (!matchesMethod || !matchesStatus || !matchesPayment || !matchesDiscount) {
+            const isEdited = Array.isArray(order.timeline) && order.timeline.some((item: any) => item.action === 'order_updated');
+            const matchesEdit = selectedEditFilter === 'All' ||
+                (selectedEditFilter === 'Edited' && isEdited) ||
+                (selectedEditFilter === 'Not Edited' && !isEdited);
+
+            if (!matchesMethod || !matchesStatus || !matchesPayment || !matchesDiscount || !matchesEdit) {
                 if (order.id !== searchQuery.trim()) return false;
             }
 
@@ -612,7 +618,7 @@ export default function Orders() {
             const timeB = extractTime(b);
             return sortDirection === 'asc' ? timeA - timeB : timeB - timeA;
         });
-    }, [effectiveOrders, selectedMethod, selectedStatus, selectedPaymentStatus, selectedDiscountFilter, searchQuery, sortDirection, sortType, sourceFilter]);
+    }, [effectiveOrders, selectedMethod, selectedStatus, selectedPaymentStatus, selectedDiscountFilter, selectedEditFilter, searchQuery, sortDirection, sortType, sourceFilter]);
 
     // --- RENDER PAGINATION (Virtualization alternative for 400+ orders) ---
     const [renderLimit, setRenderLimit] = useState(() => {
@@ -866,6 +872,24 @@ export default function Orders() {
                     });
                 } catch (walletErr: any) {
                     addNotification({ title: 'Error', type: 'error', message: `[Wallet] update failed: ${walletErr.message}` });
+                }
+
+                // Mark order as unpaid after wallet deduction (payment reversed)
+                if (!isRestore) {
+                    updateData.paymentStatus = 'unpaid';
+                    timelineEntries.push({
+                        action: 'payment_status_change',
+                        value: 'unpaid',
+                        at: new Date().toISOString(),
+                        user: {
+                            name: name || 'Admin',
+                            email: user?.email || '',
+                            role: role || 'admin'
+                        },
+                        note: `Payment reversed — Rs. ${amount} deducted from ${targetEmail}'s wallet`
+                    });
+                    // Update optimistic UI
+                    setOrders(prev => prev.map(o => o.id === orderId ? { ...o, paymentStatus: 'unpaid' } : o));
                 }
             }
 
@@ -1338,6 +1362,8 @@ export default function Orders() {
                     onPaymentStatusChange={setSelectedPaymentStatus}
                     selectedDiscountFilter={selectedDiscountFilter}
                     onDiscountFilterChange={setSelectedDiscountFilter}
+                    selectedEditFilter={selectedEditFilter}
+                    onEditFilterChange={setSelectedEditFilter}
                     onScrollToBottom={scrollToBottom}
                     onOpenSettings={() => setIsSettingsModalOpen(true)}
                 />}
